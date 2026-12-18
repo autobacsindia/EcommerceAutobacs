@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { staffKeys } from '@/hooks/queries/keys';
 import { Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { errorMessage } from '@/components/staff/sales/types';
@@ -43,6 +44,7 @@ export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, on
   const [error, setError] = useState('');
   const asksNext = !!deadline && !!status && !deadline.closing.includes(status);
   const asksLate = !!deadline?.lateReasonNeeded;
+  const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: () => apiClient.post<FollowUpWrite<L>>(`${path}/follow-ups`, {
       status,
@@ -50,7 +52,11 @@ export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, on
       ...(asksNext && { nextAt }),
       ...(asksLate && { lateReason: lateReason.trim() }),
     }),
-    onSuccess: (res) => { setStatus(''); setNote(''); setNextAt(''); setLateReason(''); setError(''); onSaved(res); },
+    onSuccess: (res) => {
+      setStatus(''); setNote(''); setNextAt(''); setLateReason(''); setError(''); onSaved(res);
+      // Today's target counts on the server: re-read it so the ring moves at once.
+      queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() });
+    },
     onError: (e: unknown) => {
       const body = (e as { rawData?: FollowUpWrite<L> })?.rawData;
       if (body?.lead) onSaved({ ...body, warning: body.message });

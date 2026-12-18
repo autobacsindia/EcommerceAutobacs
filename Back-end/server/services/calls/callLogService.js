@@ -1,0 +1,305 @@
+/**
+ * The call log: every customer call to the business number, for the sales panel and
+ * the admin panel (routes/calls.js) and a lead's page (services/teamLeadService.js).
+ *
+ * Written from one place — recordCallEvent, called by the provider webhook
+ * (middleware/exotelWebhook.js) with a provider-neutral event (services/calls/
+ * exotelProvider.js parses Exotel's). Rules this file keeps:
+ *   • One row per call, keyed by the provider's call id: a replayed report is the same
+ *     row, and reports arriving out of order never move a call backwards.
+ *   • A missed call is "to call back" until someone does: the "Called back" button, or
+ *     a later answered call from the same number. A replay never reopens it.
+ *   • Who may see what: the GTM (sales) team and the admin only. A salesperson sees
+ *     their own calls and the missed calls that are theirs or nobody's; the GTM head
+ *     and the admin see everything. Recordings: the salesperson who took the call, the
+ *     GTM head and the admin.
+ */
+import AppError from '../../utils/AppError.js';
+import phoneCalls, { CALL_STATUSES, openCallbackClause, statusClause, RINGING_STALE_MS } from '../../repositories/phoneCallRepository.js';
+import leadRepository from '../../repositories/leadRepository.js';
+import orderRepository from '../../repositories/orderRepository.js';
+import userRepository from '../../repositories/userRepository.js';
+import { normalizePhone, toE164India } from '../../utils/identity.js';
+import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
+import { OPEN_LEAD_STATUSES } from '../../config/leadConstants.js';
+import { orderRefOf } from '../customerMessageLog.js';
+import { canSeeChats } from '../rexa/chatPanelService.js';
+
+const PAGE = 30;
+const MAX_PAGE = 50;
+const STAFF_CACHE_MS = 60 * 1000;
+const fail = (message, status) => new AppError(message, status, { expose: true });
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+const nameOf = (u) => String(u?.name || '').slice(0, 100);
+
+/** The GTM team and the admin — the same people who see customer WhatsApp chats. */
+export const canSeeCalls = canSeeChats;
+/** The GTM head and the admin see every call; everyone else their own. */
+export const canSeeAllCalls = (user) => user?.role === 'admin' || gtmRoleOf(user) === 'head';
+
+// ── Who is who ───────────────────────────────────────────────────────────────
+
+let staffCache = null;
+export const _resetStaffCache = () => { staffCache = null; };
+
+/**
+ * Salesperson's phone (10 digits) → { _id, name }. The GTM team plus the admins (an
+ * admin can sit in the Exotel group too). Cached for a minute: one read per minute,
+ * not one per call.
+ */
+async function staffByPhone(now = Date.now()) {
+  if (staffCache && now - staffCache.at < STAFF_CACHE_MS) return staffCache.map;
+  const [sales, admins] = await Promise.all([
+    userRepository.findActiveStaff(STAFF_TEAMS.SALES),
+    userRepository.findAdmins(),
+  ]);
+  const map = new Map();
+  for (const u of [...sales, ...admins]) {
+    const phone = normalizePhone(u.phone);
+    // Two people on one number cannot be told apart: neither is matched.
+    if (phone) map.set(phone, map.has(phone) ? null : { _id: u._id, name: nameOf(u) });
+  }
+  staffCache = { at: now, map };
+  return map;
+}
+
+/** Who the caller is to us: their open lead's name, else the name on their latest order. */
+async function callerIdentity(callerPhone) {
+  if (!callerPhone) return { lead: null, customerName: '' };
+  const lead = await leadRepository.findForPhone(callerPhone, OPEN_LEAD_STATUSES);
+  if (lead?.name) return { lead: lead._id, customerName: String(lead.name).slice(0, 120) };
+  const [order] = await orderRepository.findForCallerPhone(callerPhone, 1);
+  return {
+    lead: lead?._id || null,
+    customerName: String(order?.shippingAddress?.fullName || '').slice(0, 120),
+  };
+}
+
+// ── Writing ──────────────────────────────────────────────────────────────────
+
+/**
+ * Record one provider report about a call. `stage` 'start' = the call began (the
+ * greeting is playing); 'end' = the final report (answered or missed, who was rung,
+ * talk time, recording). Safe to call any number of times, in any order.
+ * @returns {Promise<string>} the row id
+ */
+export async function recordCallEvent(event, { now = new Date() } = {}) {
+  const id = `${event.provider}:${event.callId}`;
+  const callerPhone = normalizePhone(event.callerRaw);
+  const startedAt = event.startedAt || now;
+
+  const [staff, usual, who] = await Promise.all([
+    staffByPhone(now.getTime()),
+    phoneCalls.lastAnsweredBefore(callerPhone, startedAt),
+    callerIdentity(callerPhone),
+  ]);
+
+  const insert = {
+    provider: event.provider,
+    callId: event.callId,
+    direction: 'inbound',
+    callerPhone,
+    callerRaw: event.callerRaw || '',
+    businessNumber: event.businessNumber || '',
+    startedAt,
+    status: CALL_STATUSES.RINGING,
+    usualAgent: usual?.agent || null,
+    usualAgentName: usual?.agentName || '',
+    lead: who.lead,
+    customerName: who.customerName,
+    // Until the final report says otherwise, a started call is one to call back: if
+    // the caller hangs up during the greeting, no final report ever comes.
+    callback: {
+      needed: true, owner: usual?.agent || null, ownerName: usual?.agentName || '',
+      doneAt: null, doneBy: null, doneByName: '', how: null,
+    },
+  };
+
+  if (event.stage !== 'end') {
+    await phoneCalls.upsert(id, { insert });
+    return id;
+  }
+
+  const agentPhone = normalizePhone(event.agentPhoneRaw);
+  const agent = agentPhone ? staff.get(agentPhone) || null : null;
+  const answered = !!event.answered;
+  await phoneCalls.upsert(id, {
+    insert,
+    set: {
+      status: answered ? CALL_STATUSES.ANSWERED : CALL_STATUSES.MISSED,
+      providerStatus: event.providerStatus || '',
+      durationSec: event.durationSec || 0,
+      endedAt: event.endedAt || now,
+      finalAt: now,
+      agent: agent?._id || null,
+      agentName: agent?.name || '',
+      agentPhone,
+      ...(event.recordingUrl ? { recordingUrl: event.recordingUrl } : {}),
+    },
+  });
+
+  if (answered) {
+    await phoneCalls.clearCallback(id);
+    await phoneCalls.closeCallbacksAnswered(callerPhone, startedAt, {
+      by: agent?._id || null, byName: agent?.name || '', at: now,
+    });
+  } else {
+    // The salesperson who was rung calls back; else the caller's usual one; else anyone.
+    const owner = agent || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
+    await phoneCalls.openCallback(id, { owner: owner?._id || null, ownerName: owner?.name || '' });
+  }
+  return id;
+}
+
+// ── Reading ──────────────────────────────────────────────────────────────────
+
+function assertView(user) {
+  if (!canSeeCalls(user)) throw fail('Calls are for the GTM team and the admin', 403);
+}
+
+/** The status a person sees: a ringing call that never got its final report was missed. */
+export function shownStatus(row, now = new Date()) {
+  if (row.status !== CALL_STATUSES.RINGING) return row.status;
+  return now.getTime() - new Date(row.startedAt).getTime() > RINGING_STALE_MS ? CALL_STATUSES.MISSED : CALL_STATUSES.RINGING;
+}
+
+const mayPlay = (user, row) => canSeeAllCalls(user) || (!!row.agent && idOf(row.agent) === idOf(user?._id));
+const mayCallBack = (user, row) => canSeeCalls(user)
+  && (canSeeAllCalls(user) || !row.callback?.owner || idOf(row.callback.owner) === idOf(user?._id)
+    || idOf(row.agent) === idOf(user?._id));
+
+export function rowOf(row, user, now = new Date()) {
+  const cb = row.callback || {};
+  return {
+    id: row._id,
+    phone: toE164India(row.callerPhone) || row.callerPhone || '',
+    customerName: row.customerName || '',
+    leadId: row.lead ? String(row.lead) : null,
+    status: shownStatus(row, now),
+    durationSec: row.durationSec || 0,
+    startedAt: row.startedAt,
+    agent: row.agent ? { id: idOf(row.agent), name: row.agentName || '' } : null,
+    // A number Exotel rang that matches nobody's panel login: show it, so it can be fixed.
+    agentPhone: row.agent ? null : (row.agentPhone || null),
+    usualAgent: row.usualAgent ? { id: idOf(row.usualAgent), name: row.usualAgentName || '' } : null,
+    callback: {
+      needed: !!cb.needed,
+      owner: cb.owner ? { id: idOf(cb.owner), name: cb.ownerName || '' } : null,
+      doneAt: cb.doneAt || null,
+      doneByName: cb.doneByName || '',
+      how: cb.how || null,
+    },
+    hasRecording: !!row.recordingUrl,
+    canPlay: !!row.recordingUrl && mayPlay(user, row),
+    canMarkCalledBack: !!cb.needed && mayCallBack(user, row),
+  };
+}
+
+const encodeCursor = (row) => Buffer.from(JSON.stringify([new Date(row.startedAt).getTime(), row._id])).toString('base64url');
+function decodeCursor(raw) {
+  if (!raw) return null;
+  try {
+    const [ms, id] = JSON.parse(Buffer.from(String(raw), 'base64url').toString());
+    if (!Number.isFinite(ms) || typeof id !== 'string' || id.length > 120) return null;
+    return { at: new Date(ms), id };
+  } catch { return null; }
+}
+
+const objectIdLike = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
+
+/**
+ * One page of calls, newest first.
+ *   view   'calls' (default) | 'callback' ("To call back")
+ *   status 'answered' | 'missed' (calls view)
+ *   agent  a user id — the GTM head / admin only
+ */
+export async function listCalls(user, { view, status, agent, cursor, limit } = {}, { now = new Date() } = {}) {
+  assertView(user);
+  const all = canSeeAllCalls(user);
+  const size = Math.min(Math.max(Number(limit) || PAGE, 1), MAX_PAGE);
+  const me = user._id;
+  const agentFilter = all && objectIdLike(agent) ? agent : null;
+
+  let query;
+  if (view === 'callback') {
+    let owner = {};
+    if (!all) owner = { 'callback.owner': { $in: [me, null] } };
+    else if (agentFilter) owner = { 'callback.owner': agentFilter };
+    query = { ...openCallbackClause(now), ...owner };
+  } else {
+    const mine = !all ? { agent: me } : (agentFilter ? { agent: agentFilter } : {});
+    const st = statusClause(status, now);
+    query = Object.keys(st).length && Object.keys(mine).length ? { $and: [mine, st] } : { ...mine, ...st };
+  }
+
+  const rows = await phoneCalls.list({ query, cursor: decodeCursor(cursor), limit: size });
+  const page = rows.slice(0, size);
+  return {
+    calls: page.map((r) => rowOf(r, user, now)),
+    nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]) : null,
+    seesAll: all,
+  };
+}
+
+/** Midnight today in India. */
+export function startOfTodayIST(now = new Date()) {
+  const ist = new Date(now.getTime() + 5.5 * 3600_000);
+  ist.setUTCHours(0, 0, 0, 0);
+  return new Date(ist.getTime() - 5.5 * 3600_000);
+}
+
+/** The badges: calls waiting for a call back, and missed calls today. */
+export async function callsSummary(user, { now = new Date() } = {}) {
+  assertView(user);
+  const all = canSeeAllCalls(user);
+  const mineOnly = all ? {} : { agent: user._id };
+  const today = { startedAt: { $gte: startOfTodayIST(now) } };
+  const [toCallBack, missedToday, answeredToday] = await Promise.all([
+    phoneCalls.count({ ...openCallbackClause(now), ...(all ? {} : { 'callback.owner': { $in: [user._id, null] } }) }),
+    phoneCalls.count({ $and: [today, mineOnly, statusClause(CALL_STATUSES.MISSED, now)] }),
+    phoneCalls.count({ ...today, ...mineOnly, status: CALL_STATUSES.ANSWERED }),
+  ]);
+  return { toCallBack, missedToday, answeredToday, seesAll: all };
+}
+
+/** "Called back": closes a missed call. Clicking twice (or two people) is harmless. */
+export async function markCalledBack(user, id, { now = new Date() } = {}) {
+  assertView(user);
+  const row = await phoneCalls.findById(id);
+  if (!row) throw fail('Call not found', 404);
+  if (row.callback?.needed && !mayCallBack(user, row)) {
+    throw fail('This call is for someone else to call back. Ask the GTM head to move it.', 403);
+  }
+  await phoneCalls.markCalledBack(row._id, { by: user._id, byName: nameOf(user), at: now });
+  return rowOf(await phoneCalls.findById(row._id), user, now);
+}
+
+/** The private recording link for a call this person may play (the route streams it). */
+export async function recordingUrlFor(user, id) {
+  assertView(user);
+  const row = await phoneCalls.findById(id);
+  if (!row || !row.recordingUrl) throw fail('No recording for this call', 404);
+  if (!mayPlay(user, row)) throw fail('Only the salesperson who took this call, the GTM head and the admin can play it', 403);
+  return row.recordingUrl;
+}
+
+/** A lead's calls and orders, by phone, for the lead page. Null for people who cannot see calls. */
+export async function callsForPhone(user, rawPhone, { now = new Date() } = {}) {
+  if (!canSeeCalls(user)) return null;
+  const phone = normalizePhone(rawPhone);
+  if (!phone) return null;
+  const [calls, orders] = await Promise.all([
+    phoneCalls.forCaller(phone, 10),
+    orderRepository.findForCallerPhone(phone, 5),
+  ]);
+  return {
+    calls: calls.map((r) => rowOf(r, user, now)),
+    orders: orders.map((o) => ({
+      id: String(o._id), ref: orderRefOf(o._id), status: o.status, total: o.totalAmount ?? null, createdAt: o.createdAt,
+    })),
+  };
+}
+
+export default {
+  canSeeCalls, canSeeAllCalls, recordCallEvent, listCalls, callsSummary, markCalledBack, recordingUrlFor, callsForPhone, shownStatus, rowOf,
+};

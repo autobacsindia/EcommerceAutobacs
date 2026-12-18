@@ -56,6 +56,7 @@ import { publicEmail } from '../utils/customerContact.js';
 import { quotationDetailsForOrder } from './salesQuotationService.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
 import { streetLines } from '../utils/deliveryAddress.js';
+import { hasActiveTransfersIn } from '../utils/orderTransfer.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -106,6 +107,102 @@ export function cleanPaidOn(raw, now = Date.now()) {
     throw fail(`The payment date is more than ${PAID_ON_MAX_AGE_DAYS} days ago — ask accounts to record it.`, 400);
   }
   return d;
+}
+
+// ── Several payments for one order ──────────────────────────────────────────
+//
+// A customer may pay one order in pieces: ₹1,00,000 by NEFT on the 12th (UTR A)
+// and ₹85,000 by UPI on the 14th (UTR B) for a ₹1,85,000 order. One transfer then
+// holds both rows; accounts checks both credits and confirms once. The rows must add
+// up to the full amount to the paisa, and every UTR pays one thing only — across all
+// transfers, and never twice inside one entry.
+
+export const MAX_PAYMENT_ROWS = 5;
+const ymd = (d) => new Date(d).toISOString().slice(0, 10);
+
+/** A transfer's bank credits: its rows, or — recorded before rows existed — its one UTR. */
+export function paymentRows(t) {
+  if (t?.payments?.length) return t.payments;
+  return [{ reference: t.reference, referenceKey: t.referenceKey, amount: t.amount, paidOn: t.paidOn }];
+}
+
+/** "A ₹1,00,000 on 2026-12-12 + B ₹85,000 on 2026-12-14" — for chat and history. */
+export const describeRows = (rows) => rows.map((r) => `${r.reference} ${inr(r.amount)} on ${ymd(r.paidOn)}`).join(' + ');
+
+/** The transfer's own fields that follow its rows: every UTR (display + search), the first one's key, the last date. */
+function summarizeRows(rows) {
+  return {
+    payments: rows,
+    reference: rows.map((r) => r.reference).join(', '),
+    referenceKey: rows[0].referenceKey,
+    paidOn: new Date(Math.max(...rows.map((r) => new Date(r.paidOn).getTime()))),
+  };
+}
+
+function cleanRowAmount(raw) {
+  const n = Number(raw);
+  if (raw === '' || raw == null || !Number.isFinite(n) || n <= 0) throw fail('Enter the amount of this payment.', 400);
+  if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) throw fail('An amount can have at most 2 decimals (paise).', 400);
+  return Math.round(n * 100);
+}
+
+/**
+ * What GTM typed → clean rows that add up to `totalRupees`.
+ *   - `input.payments`: [{ reference, amount, paidOn }, …] (a JSON string from a form, or an array)
+ *   - otherwise one `reference` + `paidOn` for the whole amount (older screens and apps)
+ * `keepDates`: dates already on the transfer ('YYYY-MM-DD'), which a correction may
+ * keep even when they are now older than the 90-day limit.
+ */
+export function cleanPayments(input, totalRupees, { keepDates = [], now = Date.now() } = {}) {
+  let raw = input?.payments;
+  if (raw == null || raw === '') {
+    if (!Number.isFinite(Number(input?.amount)) || paise(input.amount) !== paise(totalRupees)) {
+      throw fail(`A bank transfer must be for the full order amount: ${inr(totalRupees)}.`, 400);
+    }
+    raw = [{ reference: input.reference, amount: totalRupees, paidOn: input.paidOn }];
+  } else if (typeof raw === 'string') {
+    try { raw = JSON.parse(raw); } catch { raw = null; }
+  }
+  if (!Array.isArray(raw) || !raw.length) throw fail('Add the payment: its UTR, amount and date paid.', 400);
+  if (raw.length > MAX_PAYMENT_ROWS) throw fail(`At most ${MAX_PAYMENT_ROWS} payments in one entry.`, 400);
+  const keep = new Set(keepDates);
+  const seen = new Set();
+  const rows = raw.map((r, i) => {
+    try {
+      const { reference, referenceKey } = cleanReference(r?.reference);
+      if (seen.has(referenceKey)) throw fail(`UTR ${reference} is typed twice.`, 400);
+      seen.add(referenceKey);
+      const amountPaise = cleanRowAmount(r?.amount);
+      const day = String(r?.paidOn ?? '');
+      const paidOn = keep.has(day) ? new Date(`${day}T00:00:00.000Z`) : cleanPaidOn(day, now);
+      return { reference, referenceKey, amount: amountPaise / 100, paidOn };
+    } catch (err) {
+      if (raw.length > 1 && err instanceof AppError) throw fail(`Payment ${i + 1}: ${err.message}`, err.statusCode || 400);
+      throw err;
+    }
+  });
+  const sum = rows.reduce((acc, r) => acc + paise(r.amount), 0);
+  const want = paise(totalRupees);
+  if (sum !== want) {
+    throw fail(sum < want
+      ? `The payments add up to ${inr(sum / 100)} — ${inr((want - sum) / 100)} short of the full amount ${inr(totalRupees)}.`
+      : `The payments add up to ${inr(sum / 100)} — ${inr((sum - want) / 100)} more than the full amount ${inr(totalRupees)}.`, 400);
+  }
+  return rows;
+}
+
+/** The first row whose UTR another pending or confirmed transfer already holds. */
+async function usedReference(rows, exceptId = null, many = rows.length > 1) {
+  for (const row of rows) {
+    // At most MAX_PAYMENT_ROWS lookups, each on a unique index.
+    const dup = await bankTransferRepository.findActiveByReference(row.referenceKey, exceptId);
+    if (dup) {
+      return fail(many
+        ? `UTR ${row.reference} is already recorded on order ${dup.orderNumber}.`
+        : `This UTR is already recorded on order ${dup.orderNumber}.`, 409);
+    }
+  }
+  return null;
 }
 
 /** Check every file's bytes before anything is stored or claimed. */
@@ -167,6 +264,7 @@ export function shape(t, viewer) {
     extraChargeId: idOf(t.extraCharge),
     reference: t.reference,
     paidOn: t.paidOn,
+    payments: paymentRows(t).map((r) => ({ reference: r.reference, amount: r.amount, paidOn: r.paidOn })),
     note: t.note || '',
     status: t.status,
     statusLabel: t.extraCharge && t.status === 'confirmed' ? 'Confirmed — extra charge paid' : STATUS_LABELS[t.status],
@@ -221,16 +319,17 @@ export async function recordBankTransfer(actor, orderId, input = {}, files = [],
   if ((order.paymentParts || []).some((p) => p.status === 'paid')) {
     throw fail('Part of this order is already paid by link, so a bank transfer cannot cover it. Ask accounts to record the rest.', 409);
   }
-  if (!Number.isFinite(Number(input.amount)) || paise(input.amount) !== paise(order.totalAmount)) {
-    throw fail(`A bank transfer must be for the full order amount: ${inr(order.totalAmount)}.`, 400);
+  // A bank transfer covers the full total; money moved from another order already paid part of it.
+  if (hasActiveTransfersIn(order)) {
+    throw fail('Part of this order is already paid by money moved from another order. Request the balance as a payment link instead.', 409);
   }
-  const { reference, referenceKey } = cleanReference(input.reference);
-  const paidOn = cleanPaidOn(input.paidOn);
+  const rows = cleanPayments(input, order.totalAmount);
+  const { reference, referenceKey, paidOn } = summarizeRows(rows);
   const note = String(input.note || '').trim().slice(0, 500);
   const checked = checkFiles(files);
 
-  const dup = await bankTransferRepository.findActiveByReference(referenceKey);
-  if (dup) throw fail(`This UTR is already recorded on order ${dup.orderNumber}.`, 409);
+  const used = await usedReference(rows);
+  if (used) throw used;
 
   // Claim the order: only one transfer waits at a time, and only on a still-unpaid order.
   const claimed = await orderRepository.model.findOneAndUpdate(
@@ -287,8 +386,10 @@ export async function recordBankTransfer(actor, orderId, input = {}, files = [],
       reference,
       referenceKey,
       paidOn,
+      payments: rows,
       note,
-      slipRead: slipProvenance(actor, input.slipRead, { files, reference, date: paidOn }),
+      // The slip that was read is the first payment's.
+      slipRead: slipProvenance(actor, input.slipRead, { files, reference: rows[0].reference, date: rows[0].paidOn }),
       files: stored,
       status: 'pending',
       active: true,
@@ -306,7 +407,7 @@ export async function recordBankTransfer(actor, orderId, input = {}, files = [],
   auditLogger.logAction(req, 'CREATE', 'BankTransfer', doc._id, { orderId: idOf(order._id), amount: doc.amount, reference });
   await tellChat(doc, 'recorded',
     `🏦 ${doc.orderNumber} — ${doc.customer.name || 'the customer'} paid ${inr(doc.amount)} by bank transfer `
-    + `(UTR ${reference}, ${paidOn.toISOString().slice(0, 10)}), recorded by ${actor.name}. Not paid on the website — `
+    + `(${rows.length > 1 ? `${rows.length} payments: ${describeRows(rows)}` : `UTR ${reference}, ${ymd(paidOn)}`}), recorded by ${actor.name}. Not paid on the website — `
     + 'the payment links were cancelled. Accounts: please check the bank and confirm or reject it.');
   return shape(doc, actor);
 }
@@ -372,6 +473,8 @@ export async function recordExtraChargeTransfer(actor, extraId, input = {}, file
       reference,
       referenceKey,
       paidOn,
+      // Its one row, so the every-UTR index covers it too.
+      payments: [{ reference, referenceKey, amount: extra.amount, paidOn }],
       note,
       slipRead: slipProvenance(actor, input.slipRead, { files, reference, date: paidOn }),
       files: stored,
@@ -419,17 +522,40 @@ export async function editBankTransfer(actor, id, input = {}, req) {
   const reason = String(input.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   const set = {};
   const changes = [];
-  if (input.reference != null && String(input.reference).trim() !== t0.reference) {
-    const { reference, referenceKey } = cleanReference(input.reference);
-    const dup = await bankTransferRepository.findActiveByReference(referenceKey, t0._id);
-    if (dup) throw fail(`This UTR is already recorded on order ${dup.orderNumber}.`, 409);
-    Object.assign(set, { reference, referenceKey });
-    changes.push(`UTR ${t0.reference} → ${reference}`);
-    markEdited(t0.slipRead, set, 'reference');
+  const was = paymentRows(t0);
+  let rows = null;
+  if (input.payments != null && input.payments !== '') {
+    if (t0.extraCharge) throw fail('An extra charge is paid in one payment — correct its UTR and date.', 400);
+    rows = cleanPayments({ payments: input.payments }, t0.amount, { keepDates: was.map((r) => ymd(r.paidOn)) });
+  } else if ((input.reference != null && String(input.reference).trim() !== t0.reference) || (input.paidOn != null && input.paidOn !== '')) {
+    // The single UTR / date form (older screens, and extra charges). On a transfer paid in
+    // several pieces it may only resend what is there (a note-only edit from an older app).
+    const sameDay = input.paidOn == null || input.paidOn === '' || input.paidOn === ymd(t0.paidOn);
+    if (was.length > 1 && (!sameDay || (input.reference != null && String(input.reference).trim() !== t0.reference))) {
+      throw fail('This transfer has several payments — correct them payment by payment.', 400);
+    }
+    const one = { ...was[0] };
+    if (was.length === 1) {
+      if (input.reference != null && String(input.reference).trim() !== t0.reference) Object.assign(one, cleanReference(input.reference));
+      if (input.paidOn != null && input.paidOn !== '') one.paidOn = cleanPaidOn(input.paidOn);
+      rows = [one];
+    }
   }
-  if (input.paidOn != null && input.paidOn !== '') {
-    const paidOn = cleanPaidOn(input.paidOn);
-    if (new Date(paidOn).getTime() !== new Date(t0.paidOn).getTime()) { set.paidOn = paidOn; changes.push('date paid'); markEdited(t0.slipRead, set, 'date'); }
+  const sameRow = (a, b) => !!a && !!b && a.referenceKey === b.referenceKey && paise(a.amount) === paise(b.amount)
+    && new Date(a.paidOn).getTime() === new Date(b.paidOn).getTime();
+  if (rows && (rows.length !== was.length || rows.some((r, i) => !sameRow(r, was[i])))) {
+    const before = new Set(was.map((r) => r.referenceKey));
+    const used = await usedReference(rows.filter((r) => !before.has(r.referenceKey)), t0._id, rows.length > 1);
+    if (used) throw used;
+    Object.assign(set, summarizeRows(rows));
+    if (rows.length === 1 && was.length === 1) {
+      if (rows[0].referenceKey !== was[0].referenceKey || rows[0].reference !== was[0].reference) changes.push(`UTR ${was[0].reference} → ${rows[0].reference}`);
+      if (new Date(rows[0].paidOn).getTime() !== new Date(was[0].paidOn).getTime()) changes.push('date paid');
+    } else {
+      changes.push(`payments ${describeRows(was)} → ${describeRows(rows)}`);
+    }
+    if (rows[0].referenceKey !== was[0].referenceKey) markEdited(t0.slipRead, set, 'reference');
+    if (new Date(rows[0].paidOn).getTime() !== new Date(was[0].paidOn).getTime()) markEdited(t0.slipRead, set, 'date');
   }
   if (input.note != null && String(input.note).trim().slice(0, 500) !== (t0.note || '')) {
     set.note = String(input.note).trim().slice(0, 500);

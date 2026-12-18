@@ -161,15 +161,21 @@ export interface ChatRow {
   handoff: ChatHandoff | null;
   lastMessageAt: string;
   lastInboundAt?: string;
+  /** Hidden from the list (only in the "Hidden" list). */
+  hidden?: boolean;
   preview: { dir: 'in' | 'out'; state: MessageState; text: string; type: string } | null;
 }
 
 export interface ChatPage { chats: ChatRow[]; nextCursor: string | null }
-export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
+export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt' | 'hidden'> {
   lastInboundAt?: string | null;
   lead?: ChatLead | null;
   /** The GTM head / admin may move the chat to someone else. */
   canMove?: boolean;
+  /** "Hide chat": who hid it and when; it comes back when the customer writes again. */
+  hidden?: { at: string; byName: string } | null;
+  /** The GTM head / admin may hide or unhide it. */
+  canHide?: boolean;
   reply?: ChatReplyState;
   /** Sprocket's one welcome reply to this chat (AI_REPLY_STYLE=first_reply). */
   firstReply?: FirstReply | null;
@@ -263,13 +269,18 @@ export const STATE_LABEL: Record<string, string> = {
 export function senderLabel(m: ChatMessage, assistantName: string): string {
   if (m.dir === 'in') return 'Customer';
   if (m.by === 'staff') return m.staffName || 'Team';
+  if (isWaplifyMessage(m)) return 'Waplify';
   if (m.by === 'system') return 'AI · automatic line';
   return `AI · ${assistantName}`;
 }
 
+/** Waplify's own automatic reply (welcome / away), or a very quick reply from its inbox. */
+const isWaplifyMessage = (m: Pick<ChatMessage, 'dir' | 'by' | 'staffName'>): boolean =>
+  m.dir === 'out' && m.by === 'system' && m.staffName === 'Waplify';
+
 /** Written by the AI (or its fixed fallback line), not by a person. */
-export const isAiMessage = (m: Pick<ChatMessage, 'dir' | 'by'>): boolean =>
-  m.dir === 'out' && (m.by === 'assistant' || m.by === 'system');
+export const isAiMessage = (m: Pick<ChatMessage, 'dir' | 'by' | 'staffName'>): boolean =>
+  m.dir === 'out' && (m.by === 'assistant' || m.by === 'system') && !isWaplifyMessage(m);
 
 /** The template's text with {{1}}… filled in (blank ones stay visible). Mirrors the server. */
 export function fillTemplate(body: string, params: string[]): string {
@@ -285,7 +296,7 @@ export function newSendKey(): string {
 /** The banner under the title. `{name}` is the assistant's name. */
 /** The banner when Sprocket sends one welcome per new chat (the default style). */
 export const FIRST_REPLY_MODE_TEXT: Record<ChatMode, string> = {
-  off: 'Automatic replies are off. Customers get no welcome message.',
+  off: 'Automatic replies are off: the team answers every chat, and "Waiting for a reply" lists the customers who wrote last.',
   shadow: 'Practice mode: {name} drafts one welcome reply per new chat here. Nothing is sent to customers.',
   allowlist: 'Test mode: {name} sends one welcome reply only to the test numbers. For everyone else it drafts it here.',
   live: '{name} sends ONE welcome reply to each new chat, only if nobody from the team answers first (5 minutes in office hours, at once when closed). After that, the team replies.',
@@ -293,23 +304,74 @@ export const FIRST_REPLY_MODE_TEXT: Record<ChatMode, string> = {
 
 /** The banner for the 24-hour AI salesman. `{min}` is how long a team reply keeps it quiet. */
 export const SALESMAN_MODE_TEXT: Record<ChatMode, string> = {
-  off: 'The AI salesman is switched off. Customers get no automatic reply.',
+  off: 'The AI salesman is switched off. Customers get no automatic reply: the team answers every chat, and "Waiting for a reply" lists the customers who wrote last.',
   shadow: 'Practice mode: the AI salesman only writes drafts here, marked AI. Nothing is sent to customers.',
   allowlist: 'Test mode: the AI salesman replies only to the test numbers. For everyone else it writes a draft here.',
   live: 'The AI salesman answers only when nobody from the team does: it waits {wait} minutes in office hours (30 seconds when closed). If you replied on the chat in the last {min} minutes, it waits {grace} minutes. Press "I\'ll handle this" to keep it out; it comes back after {hours} hours with no team message. Messages it wrote are marked AI.',
 };
 
 export const MODE_TEXT: Record<ChatMode, string> = {
-  off: '{name} is switched off. Customers get no automatic reply.',
+  off: '{name} is switched off. Customers get no automatic reply: the team answers every chat, and "Waiting for a reply" lists the customers who wrote last.',
   shadow: 'Practice mode: {name} only writes drafts here. Nothing is sent to customers.',
   allowlist: 'Test mode: {name} replies only to the test numbers. For everyone else it writes a draft here and sends nothing.',
   live: '{name} is replying to customers. Chats marked "Needs a person" are waiting for you.',
 };
 
+/** What a reaction (a customer's 👍 on one of our messages) reads as. */
+export const reactionText = (emoji: string | undefined): string => `Reacted ${String(emoji || '').trim()}`.trim();
+
+/** A STOP / START that turned WhatsApp messages off or back on (shown, never answered). */
+export const OPT_TEXT: Record<string, string> = {
+  opt_out: 'Replied STOP: WhatsApp messages to this customer are now off. They can send START to turn them back on.',
+  opt_in: 'Replied START: WhatsApp messages to this customer are on again.',
+};
+
+/** Messages that are shown but never need an answer, so no "waiting" badge. */
+export const isNoAnswerType = (type: string): boolean => type === 'reaction' || type in OPT_TEXT;
+
+/** What a message with no text is, by its WhatsApp type (owner 2026-12-17: all read "Photo or file"). */
+export function typeLabel(type: string): string {
+  switch (type) {
+    case 'image': return 'Photo';
+    case 'audio': case 'voice': return 'Voice note';
+    case 'video': return 'Video';
+    case 'document': return 'File';
+    case 'sticker': return 'Sticker';
+    case 'location': return 'Shared a location';
+    case 'contacts': case 'contact': return 'Shared a contact';
+    case 'button': case 'interactive': return 'Tapped a button';
+    default: return 'Photo, voice note or file';
+  }
+}
+
 /** One line for the chat list. */
 export function previewText(c: ChatRow): string {
   const p = c.preview;
   if (!p) return '';
+  if (p.type === 'reaction') return reactionText(p.text);
+  if (OPT_TEXT[p.type]) return p.type === 'opt_out' ? 'Replied STOP (messages off)' : 'Replied START (messages on)';
   const who = p.dir === 'in' ? '' : p.state === 'sent' ? 'Sent: ' : `${STATE_LABEL[p.state] ?? 'Draft'}: `;
-  return `${who}${p.text || (p.type !== 'text' ? 'Photo, voice note or file' : '')}`;
+  return `${who}${p.text || (p.type !== 'text' ? typeLabel(p.type) : '')}`;
+}
+
+/** The text in a message bubble. */
+export function messageBody(m: Pick<ChatMessage, 'text' | 'type' | 'media'>): string {
+  if (m.type === 'reaction') return reactionText(m.text);
+  if (OPT_TEXT[m.type]) return OPT_TEXT[m.type];
+  if (m.text) return m.text;
+  if (m.type === 'text') return '';
+  // A photo / voice note the panel shows needs no caption; anything else it cannot show.
+  return m.media ? '' : `${typeLabel(m.type)} (open the Waplify inbox to see it)`;
+}
+
+/** Pixels from the bottom that still count as "reading the newest messages". */
+export const NEAR_BOTTOM_PX = 120;
+export const isNearBottom = (el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean =>
+  el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+
+/** `piece` put at the caret, replacing any selection; the caret ends after it. Pure, for tests. */
+export function insertEmoji(text: string, start: number, end: number, piece: string) {
+  const a = Math.max(0, Math.min(start, text.length));
+  const b = Math.max(a, Math.min(end, text.length));
+  return { text: `${text.slice(0, a)}${piece}${text.slice(b)}`, start: a + piece.length, end: a + piece.length };
 }

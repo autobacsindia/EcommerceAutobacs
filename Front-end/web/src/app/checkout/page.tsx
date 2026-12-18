@@ -112,6 +112,10 @@ const fromSaved = (addr: SavedAddress): Address => {
   };
 };
 
+const UPDATES_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NO_UPDATES_CHANNEL = 'Choose WhatsApp or email (or both) for your order updates.';
+const BAD_UPDATES_EMAIL = 'Enter a valid email address for your order updates.';
+
 /** Review step, beside the address and on a blocked pay button. */
 const PIN_MISSING_AT_PAY = 'Your delivery address needs a valid 6-digit PIN code before you can pay.';
 
@@ -119,8 +123,11 @@ const EMPTY_ADDRESS: Omit<Address, 'fullName'> = {
   houseNumber: '', street: '', landmark: '', city: '', state: '', postalCode: '', country: 'India', phone: '',
 };
 
+/** Red "*" after a required field's label (owner, 2026-12-17). */
+const REQUIRED_STAR = " after:ml-0.5 after:text-red-600 after:content-['*']";
+
 /** A labelled delivery-address box that turns red with its own message. */
-function AddressInput({ field, label, value, error, className, onChange, type = 'text', placeholder, inputMode, maxLength, autoComplete }: {
+function AddressInput({ field, label, value, error, className, onChange, type = 'text', placeholder, inputMode, maxLength, autoComplete, required = false }: {
   field: AddressField;
   label: string;
   value: string;
@@ -132,14 +139,18 @@ function AddressInput({ field, label, value, error, className, onChange, type = 
   inputMode?: 'numeric' | 'tel';
   maxLength?: number;
   autoComplete?: string;
+  /** Shows a red star; the check itself is validateCheckoutAddress (and the server). */
+  required?: boolean;
 }) {
   const id = `checkout-${field}`;
   const errorId = `${id}-error`;
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-display font-semibold text-ink/70">{label}</label>
+      {/* The star is CSS, so the field's spoken name stays "Full name"; aria-required says it. */}
+      <label htmlFor={id} className={`mb-1 block text-xs font-display font-semibold text-ink/70${required ? REQUIRED_STAR : ''}`}>{label}</label>
       <input
         id={id}
+        aria-required={required || undefined}
         name={field}
         type={type}
         value={value}
@@ -379,6 +390,23 @@ function CheckoutPageContent() {
   // never offers. Saved on the order as the consent record; the server sends nothing
   // to an order without an explicit `true`.
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  /*
+    Email order updates (owner, pilot order 2026-12-17): the address is prefilled with
+    the login email and the customer may type another; "Send order updates on email"
+    is ticked by default and can be unticked. At least one of the two ticks must stay
+    on. The server re-checks both (utils/orderUpdatesEmail.js) and every order email
+    goes where this says.
+  */
+  const [updatesEmail, setUpdatesEmail] = useState('');
+  const updatesEmailTouched = useRef(false);
+  const [emailOptIn, setEmailOptIn] = useState(true);
+  useEffect(() => {
+    if (!updatesEmailTouched.current && user?.email) setUpdatesEmail(user.email);
+  }, [user?.email]);
+  const updatesEmailValid = UPDATES_EMAIL_RE.test(updatesEmail.trim());
+  const updatesChannelError = !whatsappOptIn && !emailOptIn
+    ? NO_UPDATES_CHANNEL
+    : emailOptIn && !updatesEmailValid ? BAD_UPDATES_EMAIL : null;
 
   /*
     A BUSINESS (B2B) ACCOUNT (owner 2026-11-30): every order is a business order,
@@ -399,6 +427,9 @@ function CheckoutPageContent() {
   // opens, never what is charged or how it is verified.
   const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>(PAYMENT_CHOICES.RAZORPAY);
   const paymentMethod = paymentMethodForChoice(paymentChoice);
+  // A coupon took the server's total to exactly ₹0: nothing to pay, so no payment
+  // window opens. The server re-checks all of it and confirms the order itself.
+  const freeWithCoupon = pricing.quote?.totalAmount === 0 && Boolean(pricing.couponCode);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [shouldSaveAddress, setShouldSaveAddress] = useState(false);
   const [showAddressForm, setShowAddressForm] = useState(false);
@@ -407,6 +438,26 @@ function CheckoutPageContent() {
   const [completingIndex, setCompletingIndex] = useState<number | null>(null);
   // Per-field messages from the last "Continue to Payment"; a box clears as it is edited.
   const [addressErrors, setAddressErrors] = useState<AddressErrors>({});
+
+  /*
+    PIN code locked on a new address (owner, pilot order 2026-12-17). The customer
+    already gave the PIN on the first step and was quoted delivery fees for it, so
+    the form shows that PIN read-only with a "Change" link back to the fee step —
+    a fee quoted for one area can't quietly ride along to another. Money stays
+    safe either way: the Review step and the server price from the address's PIN.
+    Completing an old saved address keeps its own PIN editable.
+  */
+  const lockedPin = showAddressForm && completingIndex === null && isValidPinCode(deliveryPin) ? deliveryPin : null;
+  useEffect(() => {
+    if (!lockedPin) return;
+    const place = reviewQuote?.deliveryFees?.pin === lockedPin ? reviewQuote.deliveryFees.place : null;
+    setAddress((prev) => {
+      const city = prev.city.trim() || place?.district || '';
+      const state = prev.state.trim() || place?.state || '';
+      if (prev.postalCode === lockedPin && city === prev.city && state === prev.state) return prev;
+      return { ...prev, postalCode: lockedPin, city, state };
+    });
+  }, [lockedPin, reviewQuote?.deliveryFees?.pin, reviewQuote?.deliveryFees?.place]);
 
   useEffect(() => {
     const validateCartStock = async () => {
@@ -551,6 +602,8 @@ function CheckoutPageContent() {
       toast.error(firstError);
       return;
     }
+    // A saved address in another PIN: the first step's fee quote follows it.
+    if (address.postalCode !== deliveryPin) setDeliveryPin(address.postalCode);
     if (!showAddressForm && selectedAddressIndex !== null) { setCurrentStep('payment'); return; }
     if ((shouldSaveAddress || completingIndex !== null) && isAuthenticated) {
       try {
@@ -604,6 +657,10 @@ function CheckoutPageContent() {
     // authoritative client-side check lives there.
     if (!acceptedTerms) {
       toast.error('Please accept the Terms and Conditions to place your order');
+      return;
+    }
+    if (updatesChannelError) {
+      toast.error(updatesChannelError);
       return;
     }
     setLoading(true);
@@ -669,6 +726,10 @@ function CheckoutPageContent() {
       toast.error(PIN_MISSING_AT_PAY);
       return;
     }
+    if (updatesChannelError) {
+      toast.error(updatesChannelError);
+      return;
+    }
     setLoading(true);
     setPriceConfirmationPending(false);
     try {
@@ -703,6 +764,8 @@ function CheckoutPageContent() {
         // that the box was ticked.
         acceptTerms: acceptedTerms,
         whatsappOptIn,
+        emailUpdatesOptIn: emailOptIn,
+        ...(emailOptIn && { updatesEmail: updatesEmail.trim() }),
         shippingAddress: {
           fullName: address.fullName,
           houseNumber: address.houseNumber, addressLine1: address.street,
@@ -733,6 +796,8 @@ function CheckoutPageContent() {
         // The account type the total on screen was priced for. If accounts switched
         // this customer meanwhile, the server answers 409 and nothing is charged.
         ...(!isGuest && pricing.quote?.accountType && { pricedAccountType: pricing.quote.accountType }),
+        // "The customer saw ₹0." Without it the server refuses a ₹0 order (409).
+        ...(freeWithCoupon && { confirmFreeOrder: true }),
       };
 
       const endpoint = isGuest ? '/orders/guest' : '/orders';
@@ -748,7 +813,18 @@ function CheckoutPageContent() {
         });
       }
 
-      if (paymentMethod === PAYMENT_METHODS.RAZORPAY) {
+      if (response.order.freeCheckout) {
+        // ₹0 with a coupon: the server already confirmed the order. No payment window.
+        purchasedRef.current = true;
+        trackPurchase({
+          orderId: newOrderId,
+          value: 0,
+          itemCount: lastItemCountRef.current,
+          ...lastAttributionRef.current,
+        });
+        await clearCart();
+        router.push(`/order/${newOrderId}/success`);
+      } else if (paymentMethod === PAYMENT_METHODS.RAZORPAY) {
         // Pass the post-discount charged total as a hint for the Razorpay modal display.
         // The backend /razorpay/create-order ignores this and uses order.totalAmount
         // from the DB — the browser never controls the charged amount.
@@ -774,7 +850,11 @@ function CheckoutPageContent() {
         setCurrentStep('confirmation');
       }
     } catch (err: any) {
-      if (err?.status === 409) {
+      if (err?.status === 409 && /now ₹0|already being placed/.test(err.message || '')) {
+        // ₹0 order: the total changed to ₹0 since the page priced it, or the first
+        // click is still placing it. Nothing was charged; say so and let them look.
+        toast.error(err.message, { duration: 8000 });
+      } else if (err?.status === 409) {
         // The Black Friday offer ended between the quote and Pay. Drop the intent so
         // the summary re-quotes with the fees, and let the customer review the new
         // total before paying — never charge more than they were shown.
@@ -911,6 +991,22 @@ function CheckoutPageContent() {
     { id: 'review', label: 'Review', icon: Check },
   ];
 
+  /*
+    Going back (owner, pilot order 2026-12-17): from Payment or Review the customer can
+    return to an earlier step — e.g. to change the payment method — and everything
+    typed is kept, because every field lives in this component's state. Never once an
+    order has been created (its payment is all that is left) or while one is being placed.
+  */
+  const currentIndex = steps.findIndex((s) => s.id === currentStep);
+  const canGoBack = !loading && !isRazorpayProcessing && !placedPaymentRef.current;
+  const goBackTo = (target: CheckoutStep) => {
+    if (!canGoBack) return;
+    if (steps.findIndex((s) => s.id === target) >= currentIndex) return;
+    setPriceConfirmationPending(false);
+    setCurrentStep(target);
+  };
+  const backButtonClass = 'mb-4 inline-flex items-center gap-1 text-sm text-gold hover:text-ink font-display font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+
   const inputClass = 'w-full bg-obsidian-raised border border-hairline text-ink placeholder:text-ink-muted rounded-lg px-4 py-2.5 focus:outline-none focus:border-gold font-display text-sm transition-colors';
 
   return (
@@ -928,15 +1024,31 @@ function CheckoutPageContent() {
           {steps.map((step, index) => {
             const Icon = step.icon;
             const isActive = step.id === currentStep;
-            const isCompleted = steps.findIndex(s => s.id === currentStep) > index;
+            const isCompleted = currentIndex > index;
+            // A finished step is a button back to it (goBackTo keeps everything typed).
+            const clickable = isCompleted && canGoBack;
+            const circle = (
+              <>
+                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-colors ${isActive ? 'bg-gold text-white' : isCompleted ? 'bg-green-500/20 border border-green-500/50 text-green-700' : 'bg-obsidian-raised border border-hairline text-ink-muted'}${clickable ? ' group-hover:border-gold group-hover:text-gold' : ''}`}>
+                  <Icon className="h-5 w-5" />
+                </div>
+                <span className={`text-[10px] sm:text-xs mt-2 font-display font-bold uppercase tracking-wider sm:tracking-widest ${isActive ? 'text-gold' : isCompleted ? 'text-green-700' : 'text-ink-muted'}${clickable ? ' underline-offset-2 group-hover:underline' : ''}`}>{step.label}</span>
+              </>
+            );
             return (
               <div key={step.id} className={`flex min-w-0 items-center ${index < steps.length - 1 ? 'flex-1' : ''}`}>
-                <div className="flex shrink-0 flex-col items-center">
-                  <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-colors ${isActive ? 'bg-gold text-white' : isCompleted ? 'bg-green-500/20 border border-green-500/50 text-green-700' : 'bg-obsidian-raised border border-hairline text-ink-muted'}`}>
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span className={`text-[10px] sm:text-xs mt-2 font-display font-bold uppercase tracking-wider sm:tracking-widest ${isActive ? 'text-gold' : isCompleted ? 'text-green-700' : 'text-ink-muted'}`}>{step.label}</span>
-                </div>
+                {clickable ? (
+                  <button
+                    type="button"
+                    onClick={() => goBackTo(step.id)}
+                    aria-label={`Back to ${step.label}`}
+                    className="group flex shrink-0 flex-col items-center"
+                  >
+                    {circle}
+                  </button>
+                ) : (
+                  <div className="flex shrink-0 flex-col items-center" aria-current={isActive ? 'step' : undefined}>{circle}</div>
+                )}
                 {index < steps.length - 1 && (
                   <div className={`mb-6 h-px min-w-3 flex-1 mx-1.5 sm:mx-4 ${isCompleted ? 'bg-green-500/50' : 'bg-obsidian-raised'}`} />
                 )}
@@ -1081,7 +1193,7 @@ function CheckoutPageContent() {
               {/* Business (B2B) accounts get no offers (owner 2026-11-30): no code box. */}
               {isBusinessAccount ? (
                 <p className="mt-4 text-xs text-ink-muted font-display">
-                  Business (B2B) account: you pay the regular website price and get a GST invoice. Offers and coupons
+                  Business account: you pay the regular website price and get a GST invoice. Offers and coupons
                   are for personal customers.
                 </p>
               ) : (
@@ -1108,6 +1220,29 @@ function CheckoutPageContent() {
         {currentStep === 'address' && (
           <div>
             <h2 ref={stepHeadingRef} tabIndex={-1} className="text-xl font-display font-bold text-ink tracking-[-0.01em] mb-6 focus:outline-none">Shipping Address</h2>
+
+            {isAuthenticated && (
+              <div className="mb-6 bg-obsidian border border-hairline rounded-lg p-5">
+                <label htmlFor="checkout-updatesEmail" className="mb-1 block text-xs font-display font-semibold text-ink/70">
+                  Email for order updates
+                </label>
+                <input
+                  id="checkout-updatesEmail"
+                  type="email"
+                  autoComplete="email"
+                  value={updatesEmail}
+                  onChange={(e) => { updatesEmailTouched.current = true; setUpdatesEmail(e.target.value); }}
+                  aria-invalid={emailOptIn && updatesEmail.trim() !== '' && !updatesEmailValid ? true : undefined}
+                  aria-describedby="checkout-updatesEmail-hint"
+                  className={inputClass}
+                />
+                <p id="checkout-updatesEmail-hint" className="mt-1 text-xs font-display text-ink-muted">
+                  {emailOptIn && updatesEmail.trim() !== '' && !updatesEmailValid
+                    ? <span className="text-red-600">{BAD_UPDATES_EMAIL}</span>
+                    : 'Your login email is filled in — change it if you want updates somewhere else. You choose WhatsApp and/or email before you pay.'}
+                </p>
+              </div>
+            )}
 
             {!isAuthenticated && (
               <div className="mb-6 bg-obsidian border border-hairline rounded-lg p-6">
@@ -1180,7 +1315,7 @@ function CheckoutPageContent() {
 
               {isBusinessAccount && (
                 <p className="text-xs text-ink-muted font-display mt-3">
-                  Your account is a business (B2B) account, so this order is a business purchase at the regular
+                  Your account is a business account, so this order is a business purchase at the regular
                   website price. To change your account type, please contact us.
                 </p>
               )}
@@ -1343,22 +1478,43 @@ function CheckoutPageContent() {
                 )}
                 {/* noValidate: our own per-box messages replace the browser's
                     bubble, which named no field once the placeholders were gone. */}
-                <AddressInput field="fullName" label="Full name" autoComplete="name" value={address.fullName} error={addressErrors.fullName} className={inputClass} onChange={onAddressChange} />
+                <AddressInput required field="fullName" label="Full name" autoComplete="name" value={address.fullName} error={addressErrors.fullName} className={inputClass} onChange={onAddressChange} />
                 {completingIndex !== null && (
                   <p role="status" className="rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-display text-amber-900">
                     This saved address is missing some details. Please add your house name or flat number, street & area, and a nearby landmark so the courier doesn&apos;t have to call you.
                   </p>
                 )}
-                <AddressInput field="houseNumber" label={ADDRESS_FIELD_TEXT.houseNumber.label} placeholder={ADDRESS_FIELD_TEXT.houseNumber.placeholder} autoComplete="address-line1" maxLength={ADDRESS_LIMITS.houseNumber} value={address.houseNumber} error={addressErrors.houseNumber} className={inputClass} onChange={onAddressChange} />
-                <AddressInput field="street" label={ADDRESS_FIELD_TEXT.addressLine1.label} placeholder={ADDRESS_FIELD_TEXT.addressLine1.placeholder} autoComplete="address-line2" maxLength={ADDRESS_LIMITS.street} value={address.street} error={addressErrors.street} className={inputClass} onChange={onAddressChange} />
-                <AddressInput field="landmark" label={ADDRESS_FIELD_TEXT.landmark.label} placeholder={ADDRESS_FIELD_TEXT.landmark.placeholder} autoComplete="off" maxLength={ADDRESS_LIMITS.landmark} value={address.landmark} error={addressErrors.landmark} className={inputClass} onChange={onAddressChange} />
+                <AddressInput required field="houseNumber" label={ADDRESS_FIELD_TEXT.houseNumber.label} placeholder={ADDRESS_FIELD_TEXT.houseNumber.placeholder} autoComplete="address-line1" maxLength={ADDRESS_LIMITS.houseNumber} value={address.houseNumber} error={addressErrors.houseNumber} className={inputClass} onChange={onAddressChange} />
+                <AddressInput required field="street" label={ADDRESS_FIELD_TEXT.addressLine1.label} placeholder={ADDRESS_FIELD_TEXT.addressLine1.placeholder} autoComplete="address-line2" maxLength={ADDRESS_LIMITS.street} value={address.street} error={addressErrors.street} className={inputClass} onChange={onAddressChange} />
+                <AddressInput required field="landmark" label={ADDRESS_FIELD_TEXT.landmark.label} placeholder={ADDRESS_FIELD_TEXT.landmark.placeholder} autoComplete="off" maxLength={ADDRESS_LIMITS.landmark} value={address.landmark} error={addressErrors.landmark} className={inputClass} onChange={onAddressChange} />
                 <div className="grid grid-cols-2 gap-4">
-                  <AddressInput field="city" label="City" autoComplete="address-level2" value={address.city} error={addressErrors.city} className={inputClass} onChange={onAddressChange} />
-                  <AddressInput field="state" label="State" autoComplete="address-level1" value={address.state} error={addressErrors.state} className={inputClass} onChange={onAddressChange} />
+                  <AddressInput required field="city" label="City" autoComplete="address-level2" value={address.city} error={addressErrors.city} className={inputClass} onChange={onAddressChange} />
+                  <AddressInput required field="state" label="State" autoComplete="address-level1" value={address.state} error={addressErrors.state} className={inputClass} onChange={onAddressChange} />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <AddressInput field="postalCode" label="PIN code" placeholder="6 digits" inputMode="numeric" maxLength={6} autoComplete="postal-code" value={address.postalCode} error={addressErrors.postalCode} className={inputClass} onChange={onAddressChange} />
-                  <AddressInput field="phone" label="Mobile number" placeholder="10 digits" type="tel" inputMode="tel" autoComplete="tel" value={address.phone} error={addressErrors.phone} className={inputClass} onChange={onAddressChange} />
+                  {lockedPin ? (
+                    <div>
+                      <label htmlFor="checkout-postalCode" className={`mb-1 block text-xs font-display font-semibold text-ink/70${REQUIRED_STAR}`}>PIN code</label>
+                      <input
+                        id="checkout-postalCode"
+                        name="postalCode"
+                        value={lockedPin}
+                        readOnly
+                        aria-required
+                        aria-describedby="checkout-postalCode-locked"
+                        className={`${inputClass} cursor-not-allowed opacity-80`}
+                      />
+                      <p id="checkout-postalCode-locked" className="mt-1 text-xs font-display text-ink-muted">
+                        Your delivery fee is for this PIN.{' '}
+                        <button type="button" onClick={() => setCurrentStep('cart')} className="font-semibold text-gold underline hover:text-ink">
+                          Change
+                        </button>
+                      </p>
+                    </div>
+                  ) : (
+                    <AddressInput required field="postalCode" label="PIN code" placeholder="6 digits" inputMode="numeric" maxLength={6} autoComplete="postal-code" value={address.postalCode} error={addressErrors.postalCode} className={inputClass} onChange={onAddressChange} />
+                  )}
+                  <AddressInput required field="phone" label="Mobile number" placeholder="10 digits" type="tel" inputMode="tel" autoComplete="tel" value={address.phone} error={addressErrors.phone} className={inputClass} onChange={onAddressChange} />
                 </div>
                 {isAuthenticated && (
                   <div className="flex items-center gap-3 mt-2">
@@ -1366,6 +1522,13 @@ function CheckoutPageContent() {
                     <label htmlFor="saveAddress" className="text-sm text-ink/70 font-display">Save this address for future orders</label>
                   </div>
                 )}
+                {/* Partner invite (owner, 2026-12-17). New tab, so the checkout keeps what's typed. */}
+                <p className="text-sm font-display text-ink/70" data-testid="partner-invite">
+                  Do you want to become our partner?{' '}
+                  <Link href="/partnership" target="_blank" rel="noopener" className="font-semibold text-gold underline hover:text-ink">
+                    See how it works
+                  </Link>
+                </p>
                 <button type="submit" className="w-full bg-gold hover:opacity-90 text-white font-display font-bold py-3 rounded-full transition-colors mt-4">
                   Continue to Payment
                 </button>
@@ -1377,6 +1540,9 @@ function CheckoutPageContent() {
         {/* Payment Method */}
         {currentStep === 'payment' && (
           <div>
+            <button type="button" onClick={() => goBackTo('address')} disabled={!canGoBack} className={backButtonClass}>
+              ← Back to Shipping
+            </button>
             <h2 ref={stepHeadingRef} tabIndex={-1} className="text-xl font-display font-bold text-ink tracking-[-0.01em] mb-6 focus:outline-none">Payment Method</h2>
             <div className="mb-8">
               <PaymentMethodSelector
@@ -1393,6 +1559,11 @@ function CheckoutPageContent() {
         {/* Review Order */}
         {currentStep === 'review' && (
           <div>
+            {canGoBack && (
+              <button type="button" onClick={() => goBackTo('payment')} className={backButtonClass}>
+                ← Back to Payment
+              </button>
+            )}
             <h2 ref={stepHeadingRef} tabIndex={-1} className="text-xl font-display font-bold text-ink tracking-[-0.01em] mb-6 focus:outline-none">Review Your Order</h2>
 
             {/* Price-change confirmation banner — shown when server prices differ from CartContext */}
@@ -1430,7 +1601,7 @@ function CheckoutPageContent() {
                     <div className="flex gap-3">
                       <button
                         onClick={() => placeOrderWithValidation(serverValidation)}
-                        disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}
+                        disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin || Boolean(updatesChannelError)}
                         className="flex-1 bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-2.5 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors text-sm"
                       >
                         {loading || isRazorpayProcessing ? (
@@ -1453,7 +1624,12 @@ function CheckoutPageContent() {
 
             <div className="bg-obsidian border border-hairline rounded-lg p-6 mb-6 space-y-5">
               <div>
-                <h3 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-2">Shipping Address</h3>
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em]">Shipping Address</h3>
+                  {canGoBack && (
+                    <button type="button" onClick={() => goBackTo('address')} className="text-xs font-display font-semibold text-gold underline hover:text-ink">Change</button>
+                  )}
+                </div>
                 <p className="text-ink font-display text-sm font-semibold">{address.fullName}</p>
                 {streetLines({ houseNumber: address.houseNumber, addressLine1: address.street, landmark: address.landmark }).map((line, i) => (
                   <p key={i} className="text-ink/70 font-display text-sm">{line}</p>
@@ -1470,7 +1646,12 @@ function CheckoutPageContent() {
                 )}
               </div>
               <div className="border-t border-hairline pt-4">
-                <h3 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-2">Payment Method</h3>
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em]">Payment Method</h3>
+                  {canGoBack && (
+                    <button type="button" onClick={() => goBackTo('payment')} className="text-xs font-display font-semibold text-gold underline hover:text-ink">Change</button>
+                  )}
+                </div>
                 <p className="text-ink/70 font-display text-sm">{PAYMENT_CHOICE_LABELS[paymentChoice]}</p>
               </div>
               <div className="border-t border-hairline pt-4">
@@ -1507,9 +1688,29 @@ function CheckoutPageContent() {
                   Send my order updates on WhatsApp{address.phone ? <> to <span className="text-ink">{address.phone}</span></> : null}
                 </span>
               </label>
+              <label className="mt-3 flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={emailOptIn}
+                  onChange={(e) => setEmailOptIn(e.target.checked)}
+                  className="h-4 w-4 mt-0.5 accent-gold rounded border-hairline bg-obsidian-raised shrink-0"
+                  aria-describedby="whatsapp-detail"
+                />
+                <span className="text-sm text-ink/70 font-display">
+                  Send my order updates on email{updatesEmail.trim() ? <> to <span className="text-ink break-all">{updatesEmail.trim()}</span></> : null}
+                </span>
+              </label>
               <p id="whatsapp-detail" className="text-xs text-ink-muted font-display mt-2 pl-7">
-                Order confirmation, shipping, delivery and refund updates only — no offers. Untick if you prefer email only.
+                Order confirmation, shipping, delivery and refund updates only — no offers. Keep at least one ticked.
               </p>
+              {updatesChannelError && (
+                <p role="alert" data-testid="updates-channel-error" className="mt-2 pl-7 text-sm font-display text-red-600">
+                  {updatesChannelError}{' '}
+                  {updatesChannelError === BAD_UPDATES_EMAIL && (
+                    <button type="button" onClick={() => setCurrentStep('address')} className="underline font-semibold">Change email</button>
+                  )}
+                </p>
+              )}
             </div>
 
             {/* ── Legal acceptance ─────────────────────────────────────────
@@ -1603,11 +1804,13 @@ function CheckoutPageContent() {
             {!priceConfirmationPending && !paymentNotOpened && (
               <button
                 onClick={handlePlaceOrder}
-                disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}
+                disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin || Boolean(updatesChannelError)}
                 className="w-full bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-3 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
               >
                 {loading || isRazorpayProcessing ? (
                   <><Loader2 className="h-5 w-5 animate-spin" /><span>Processing...</span></>
+                ) : freeWithCoupon ? (
+                  'Place Order · ₹0 to pay'
                 ) : (
                   'Place Order'
                 )}

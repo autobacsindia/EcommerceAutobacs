@@ -1,6 +1,6 @@
 'use client';
 
-import * as Sentry from '@sentry/nextjs';
+import * as Sentry from '@sentry/react';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
@@ -686,7 +686,7 @@ function CartPageContent() {
 
               {businessAccount && (
                 <p className="mt-6 pt-6 border-t border-hairline text-xs text-ink-muted font-display">
-                  Business (B2B) account: you pay the regular website price and get a GST invoice.
+                  Business account: you pay the regular website price and get a GST invoice.
                   Offers and coupons are for personal customers.
                 </p>
               )}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import type { InfiniteData } from '@tanstack/react-query';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil, MessageCircle } from 'lucide-react';
@@ -16,9 +17,11 @@ import {
   type LeadSourceType, type LeadStatus,
 } from '@/lib/leads';
 import { FOLLOW_UP_OPTIONS, followUpOption, type FollowUpStatus } from './followUpStatus';
-import FollowUpRecorder, { type FollowUpWrite } from './FollowUpRecorder';
+import FollowUpRecorder, { type FollowUpDeadline, type FollowUpWrite } from './FollowUpRecorder';
 import RichText from '@/components/ui/RichText';
 import ProductLink from '@/components/staff/ProductLink';
+import LeadPhoneHistory from '@/components/staff/calls/LeadPhoneHistory';
+import type { LeadPhoneHistory as PhoneHistory } from '@/components/staff/calls/callTypes';
 
 /**
  * One product behind the lead. `removed` = the name is gone (product deleted, nothing saved).
@@ -73,6 +76,13 @@ type You = { canFollowUp: boolean; canReassign: boolean; repId: string | null };
 type Page = { leads: TeamLead[]; nextCursor: string | null; you: You };
 type People = { people: { repId: string; name: string }[]; sellers?: { userId: string; name: string }[] };
 type WriteResult = FollowUpWrite<TeamLead>;
+
+/** Website leads ask "when to try again" only after No response (the server requires it then). */
+const NO_RESPONSE_ASKS_NEXT: FollowUpDeadline = {
+  closing: ['responded', 'whatsapp', 'converted', 'not_interested', 'other'],
+  lateReasonNeeded: false,
+  dueAt: null,
+};
 
 const VIEWS = [
   { value: 'all', label: 'All' },
@@ -163,7 +173,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
 
   const detail = useQuery({
     queryKey: staffKeys.leadOne(lead.id),
-    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
+    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp; phone?: PhoneHistory | null } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
     enabled: open,
   });
 
@@ -268,7 +278,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
           ) : you.canFollowUp && !closed ? (
             <button type="button" disabled={busy} onClick={() => follow.mutate()}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">
-              {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Follow up
+              {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Take lead
             </button>
           ) : (
             <p className="text-sm text-gray-500">{closed ? 'Closed' : 'Free — nobody yet'}</p>
@@ -282,7 +292,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
       {contact && (contact.phone || contact.email) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {contact.phone && (
-            <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+            <a onClick={() => noteCallTap('lead', lead.id, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
               <Phone className="h-4 w-4 text-emerald-700" /> {contact.phone}
             </a>
           )}
@@ -343,7 +353,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
       </div>
 
       {recording && mayRecord && (
-        <FollowUpRecorder<TeamLead> path={path} onSaved={onRecorded} onClose={() => setRecording(false)} />
+        <FollowUpRecorder<TeamLead> path={path} deadline={NO_RESPONSE_ASKS_NEXT} onSaved={onRecorded} onClose={() => setRecording(false)} />
       )}
 
       {open && (
@@ -351,6 +361,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
           {detail.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
           {detail.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(detail.error, 'Could not load the history.')}</p>}
           {detail.data?.lead.whatsapp && <LeadWhatsAppLink chat={detail.data.lead.whatsapp} />}
+          {detail.data?.lead.phone && <LeadPhoneHistory history={detail.data.lead.phone} />}
           {detail.data && (detail.data.lead.history.length === 0
             ? <p className="text-sm text-gray-500">Nothing logged yet.</p>
             : (
@@ -372,7 +383,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
 }
 
 /**
- * The GTM leads sheet: every lead, who is following up on each, and a Follow up
+ * The GTM leads sheet: every lead, who is following up on each, and a Take lead
  * button. The server decides who may take, give back or move a lead, and who sees
  * phone numbers; the view, search and filters live in the address. The page must
  * wrap this in <Suspense>.
@@ -400,6 +411,8 @@ export default function TeamLeadsList({ source = '' }: {
     ...(v.to ? { to: v.to } : {}),
     ...(whatsapp ? { channel: 'whatsapp' } : {}),
     ...(source ? { source } : {}),
+    // ?open=<id> (a hot-soup link): the server lists just that lead.
+    ...(v.open ? { id: v.open } : {}),
   };
   const filtered = !!(v.q || v.rep || v.followUp || v.from || v.to || (v.status && v.status !== 'open'));
 
@@ -425,6 +438,12 @@ export default function TeamLeadsList({ source = '' }: {
 
   return (
     <div className="space-y-4">
+      {v.open && (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+          <span>Showing <strong>one lead</strong>, from a link.</span>
+          <button type="button" onClick={() => set({ open: '' })} className="font-medium underline">Show all leads</button>
+        </p>
+      )}
       {whatsapp && (
         <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-900">
           <span>Showing <strong>WhatsApp leads</strong> — people who only wrote to us on WhatsApp. They are not on Website leads.</span>
@@ -458,7 +477,7 @@ export default function TeamLeadsList({ source = '' }: {
       </div>
 
       {!you.canFollowUp && q.isSuccess && (
-        <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">You can see every lead and who is following up. Everyone in the GTM team can take a free lead with Follow up.</p>
+        <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">You can see every lead and who is following up. Everyone in the GTM team can take a free lead with Take lead.</p>
       )}
       {q.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
       {q.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load leads.')}</p>}

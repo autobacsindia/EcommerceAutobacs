@@ -82,8 +82,8 @@ export const TEAM_HELP: TeamHelpSection[] = [
         links: [{ label: 'Order processing', href: '/team/orders' }],
       },
       {
-        question: 'What is the difference between "Purchase order" and "Procurement order"?',
-        answer: 'A Purchase order (blue tag) is a customer buying from us. A Procurement order (purple tag) is us buying from a supplier — a supplier payment request.',
+        question: 'What is the difference between "Customer order" and "Supplier order"?',
+        answer: 'A Customer order (blue tag) is a customer buying from us. A Supplier order (purple tag) is us buying from a supplier — a supplier payment request.',
       },
       {
         question: 'I pressed the wrong button. Can I undo it?',
@@ -103,7 +103,7 @@ export const TEAM_HELP: TeamHelpSection[] = [
     items: [
       {
         question: 'How do I take a lead?',
-        answer: 'Open Website leads and press Follow up on a free lead. It is now yours: everyone in GTM sees "Following up: your name" and the time, and only you (plus the GTM head) see the phone number. If someone pressed first, the lead shows their name instead. Finished with it? Press Stop following up and it is free again. The GTM head can move a lead to someone else.',
+        answer: 'Open Website leads and press Take lead on a free lead. It is now yours: everyone in GTM sees "Following up: your name" and the time, and only you (plus the GTM head) see the phone number. If someone pressed first, the lead shows their name instead. Finished with it? Press Stop following up and it is free again. The GTM head can move a lead to someone else.',
         links: [{ label: 'Website leads', href: '/team/leads' }],
       },
       {

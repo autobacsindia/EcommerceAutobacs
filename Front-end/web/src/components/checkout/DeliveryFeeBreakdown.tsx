@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, PartyPopper, Tag, X } from 'lucide-react';
 import { formatRupees } from '@/lib/formatRupees';
+import { customerFeeLines } from '@/lib/checkout/customerFeeLines';
 import { isValidPinCode } from '@/lib/utils';
 import type { DeliveryFeesQuote } from '@/hooks/useCheckoutQuote';
 import { hasCelebratedOffer, markOfferCelebrated } from '@/hooks/useDeliveryFeeOffer';
@@ -139,7 +140,8 @@ export default function DeliveryFeeBreakdown({
             </p>
           )}
           <ul className="space-y-1.5">
-            {fees.lines.map((l) => (
+            {/* Docket, fuel and platform fees are shown inside "Shipping fee" (owner 2026-12-17). */}
+            {customerFeeLines(fees.lines).map((l) => (
               <li key={l.code} className="flex justify-between text-sm">
                 <span className="text-ink-muted font-display">{l.label}</span>
                 <span className={`font-display ${waived ? 'text-ink-muted line-through' : 'text-ink/70'}`}>

@@ -33,6 +33,19 @@ const nextConfig: NextConfig = {
     'es-toolkit',
     'eventemitter3',
     'victory-vendor',
+    // Sentry's browser SDK ships ES2022 class fields; now that Sentry.init runs in
+    // the browser (src/instrumentation-client.ts) they reach the shipped chunks.
+    // Nested copies (node_modules/@sentry/browser/node_modules/@sentry/core) match too.
+    '@sentry/react',
+    '@sentry/browser',
+    '@sentry/browser-utils',
+    '@sentry/core',
+    '@sentry/conventions',
+    '@sentry/replay',
+    '@sentry/replay-canvas',
+    '@sentry/feedback',
+    // @sentry/browser-utils 11 imports the web-vitals package (class fields too).
+    'web-vitals',
   ],
   devIndicators: false,
   // PostHog reverse-proxy (ADR-005) sends events to /ingest/* on our own domain; keep the

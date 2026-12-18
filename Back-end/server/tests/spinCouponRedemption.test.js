@@ -208,7 +208,7 @@ describe('a coupon won on the wheel discounts the NEXT order', () => {
     expect(next.totalAmount).toBe(50);
   });
 
-  it('refuses to create a ₹0 order rather than sending one to Razorpay', async () => {
+  it('refuses a ₹0 order the checkout did not confirm (never sends one to Razorpay)', async () => {
     /*
       The narrow edge where a won coupon covers the ENTIRE cart (₹200 off a ₹150 basket
       with free shipping). pricingService clamps the discount to the subtotal, so the
@@ -224,9 +224,12 @@ describe('a coupon won on the wheel discounts the NEXT order', () => {
     const { code } = await winACoupon();
     const cheap = await seedProduct(150);
 
+    // Since 2026-12-17 a ₹0 coupon order is allowed — but only from a checkout that
+    // showed the customer ₹0 (`confirmFreeOrder`); without it the server refuses.
+    // The ₹0 path itself is pinned in tests/freeCouponOrder.test.js.
     await expect(orderService.createOrder(
       user._id, [{ product: cheap._id, quantity: 1 }], ADDRESS, { couponCode: code },
-    )).rejects.toThrow(/greater than zero/i);
+    )).rejects.toThrow(/now ₹0/i);
 
     // The prize survives a rejected checkout — they can still spend it on a bigger cart.
     expect((await Coupon.findOne({ code })).usedCount).toBe(0);

@@ -325,6 +325,50 @@ describe('OrderController Unit Tests', () => {
       }));
     });
 
+    // Order updates (owner 2026-12-17): the controller decides the email fields; a
+    // client cannot smuggle them in, and "no channel at all" is refused before any write.
+    it('stores the order-updates email the customer typed (lowercased)', async () => {
+      req.user.email = 'login@example.com';
+      req.body = {
+        items: [{ product: 'p1', quantity: 1 }], shippingAddress: { city: 'Kochi' }, acceptTerms: true,
+        emailUpdatesOptIn: true, updatesEmail: ' Orders@Example.com ', whatsappOptIn: true,
+        orderUpdates: { updatesEmail: 'attacker@evil.test' },
+      };
+      const doc = { _id: 'p1', name: 'P', price: 100, stock: 'in', isActive: true };
+      mockProduct.findById.mockResolvedValue(doc);
+      mockProduct.findOne.mockResolvedValue(doc);
+      mockOrder.create.mockResolvedValue([{ _id: 'o1', totalAmount: 118 }]);
+
+      await createOrder(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(201);
+      const saved = mockOrder.create.mock.calls[0][0][0];
+      expect(saved.updatesEmail).toBe('orders@example.com');
+      expect(saved.emailUpdatesOptIn).toBe(true);
+      expect(saved.orderUpdates).toBeUndefined();
+    });
+
+    it('refuses an order with both WhatsApp and email switched off, before writing anything', async () => {
+      req.body = {
+        items: [{ product: 'p1', quantity: 1 }], shippingAddress: { city: 'Kochi' }, acceptTerms: true,
+        emailUpdatesOptIn: false, whatsappOptIn: false,
+      };
+      await createOrder(req, res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/WhatsApp or email/) }));
+      expect(mockOrder.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a malformed order-updates email', async () => {
+      req.body = {
+        items: [{ product: 'p1', quantity: 1 }], shippingAddress: { city: 'Kochi' }, acceptTerms: true,
+        emailUpdatesOptIn: true, updatesEmail: 'not-an-email',
+      };
+      await createOrder(req, res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(mockOrder.create).not.toHaveBeenCalled();
+    });
+
     it('should fail if product is out of stock', async () => {
       req.body = {
         items: [{ product: 'p1', quantity: 1 }],

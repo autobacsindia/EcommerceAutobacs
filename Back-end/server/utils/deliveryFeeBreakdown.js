@@ -14,6 +14,8 @@
  * Money is rounded to paise; nothing here re-prices anything.
  */
 
+import { customerFeeLines } from './customerFeeLines.js';
+
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /**
@@ -34,8 +36,10 @@ export function deliveryFeeBreakdown(order) {
   if (!fees) return null;
 
   const waived = Boolean(fees.offer?.applied);
-  const lines = (Array.isArray(fees.lines) ? fees.lines : [])
-    .map((l) => ({ code: String(l.code || ''), label: String(l.label || ''), amount: r2(l.amount) }));
+  // Customer view: docket / fuel / platform fees shown inside "Shipping fee"
+  // (utils/customerFeeLines.js). Same total; the snapshot itself is untouched.
+  const lines = customerFeeLines((Array.isArray(fees.lines) ? fees.lines : [])
+    .map((l) => ({ code: String(l.code || ''), label: String(l.label || ''), amount: r2(l.amount) })));
   const total = r2(fees.total);
   const charged = waived ? 0 : r2(fees.charged);
   const orderTotal = r2(order.totalAmount);

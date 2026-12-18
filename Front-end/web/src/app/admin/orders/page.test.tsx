@@ -226,10 +226,10 @@ describe('AdminOrdersPage', () => {
     }
   });
 
-  it('tags every customer order in the table as a purchase order', async () => {
+  it('tags every customer order in the table as a customer order', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText(/ORD-002/)).toBeInTheDocument());
-    expect(screen.getAllByText('Purchase order')).toHaveLength(2);
+    expect(screen.getAllByText('Customer order')).toHaveLength(2);
   });
 
   it('confirms via modal before updating status, and warns about the customer email', async () => {

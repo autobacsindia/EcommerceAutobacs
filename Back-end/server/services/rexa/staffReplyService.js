@@ -15,6 +15,7 @@ import {
 import { claimIfUnowned } from './chatOwnerService.js';
 import { getAiReplyStyle } from '../../config/whatsappAssistant.js';
 import { recordPanelReply } from '../gtmMetricsService.js';
+import { recordMessageSent } from '../salesActivityService.js';
 
 /**
  * A salesperson replies to a customer's WhatsApp chat from the panel
@@ -308,9 +309,12 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     return { outcome: 'shadow', chat: await getChat(phone, { user, now }) };
   }
 
+  // Only the provider call decides "sent" or "not sent". Once WhatsApp has accepted
+  // the message, a database or panel hiccup afterwards must never show it as
+  // "Not sent": the salesperson would send it again and the customer gets it twice.
+  let sent;
   try {
     const msg = { to: phone, contactName: conv.contactName };
-    let sent;
     if (stored) {
       const mediaUrl = stored.provider === 'r2'
         ? await r2PrivateUrl({ key: stored.publicId, ttlSeconds: PHOTO_LINK_TTL_S, contentType: want.photo.mime })
@@ -321,12 +325,6 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     } else {
       sent = await sendText({ ...msg, text: body }, cfg, fetchImpl);
     }
-    const { messageId } = sent;
-    await conversations.settleStaffSend(phone, want.key, { state: 'sent', waId: messageId, media });
-    // GTM reply time + chats responded to (services/gtmMetricsService.js). Never throws.
-    await recordPanelReply({ user, phone, messagesBefore: conv.messages, sentAt: now });
-    console.log(`[SalesChat] Staff reply sent to ${tail(phone)} by ${user._id}${template ? ' (template)' : ''}${stored ? ' (photo)' : ''}`);
-    return { outcome: 'sent', chat: await getChat(phone, { user, now }) };
   } catch (err) {
     let note;
     if (err instanceof WhatsAppSendError && err.windowClosed) {
@@ -341,6 +339,42 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     if (!(err instanceof WhatsAppSendError)) throw err;
     return { outcome: 'failed', reason: note, chat: await getChat(phone, { user, now }) };
   }
+
+  console.log(`[SalesChat] Staff reply sent to ${tail(phone)} by ${user._id}${template ? ' (template)' : ''}${stored ? ' (photo)' : ''}`);
+  await settleSent(phone, want.key, { state: 'sent', waId: sent?.messageId, media });
+  // GTM reply time + chats responded to (services/gtmMetricsService.js). Never throws.
+  await recordPanelReply({ user, phone, messagesBefore: conv.messages, sentAt: now });
+  // Messages sent + the daily follow-up target (services/salesActivityService.js). Never throws.
+  await recordMessageSent({ user, phone, key: want.key, at: now });
+  let chat = null;
+  try {
+    chat = await getChat(phone, { user, now });
+  } catch (err) {
+    // The panel re-reads the chat itself when `chat` is null.
+    console.warn(`[SalesChat] Reply to ${tail(phone)} sent, but the chat could not be re-read: ${err.message}`);
+  }
+  return { outcome: 'sent', chat };
+}
+
+/**
+ * Record a reply WhatsApp already accepted. Retried, because the message really went
+ * out. If every try fails it stays `sending` (the panel says it may have gone out),
+ * never `failed`, and the error is logged loudly.
+ */
+async function settleSent(phone, key, fields, tries = 3) {
+  for (let i = 1; i <= tries; i += 1) {
+    try {
+      await conversations.settleStaffSend(phone, key, fields);
+      return true;
+    } catch (err) {
+      if (i === tries) {
+        console.error(`[SalesChat] Reply to ${tail(phone)} WAS sent but could not be recorded: ${err.message}`);
+        return false;
+      }
+      await new Promise((r) => { setTimeout(r, 200 * i); });
+    }
+  }
+  return false;
 }
 
 export default { sendStaffReply, listReplyTemplates, whyUnusable, canReplyToChat, windowOpen, windowClosesAt, fillTemplate };

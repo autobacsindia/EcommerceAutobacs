@@ -724,6 +724,11 @@ export async function ensureCriticalIndexes() {
       { referenceKey: 1 },
       { unique: true, partialFilterExpression: { active: true }, name: 'bank_transfer_utr_active', background: true }
     );
+    // Every UTR of a transfer paid in several pieces (payments[]): same rule, same reason.
+    await db.collection('banktransfers').createIndex(
+      { 'payments.referenceKey': 1 },
+      { unique: true, partialFilterExpression: { active: true, 'payments.referenceKey': { $type: 'string' } }, name: 'bank_transfer_payment_utr_active', background: true }
+    );
     await db.collection('banktransfers').createIndex(
       { status: 1, createdAt: -1, _id: -1 },
       { name: 'bank_transfer_status_recent', background: true }

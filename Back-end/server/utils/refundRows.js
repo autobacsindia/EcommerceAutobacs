@@ -9,6 +9,7 @@
 import { needsRefundRepair } from '../services/cancellationService.js';
 import { remainingCancellable } from './orderCancellation.js';
 import { fromPaise } from './money.js';
+import { refundableValuePaise } from './orderTransfer.js';
 
 /** `statusFilter`: one refund status, or '' / 'all' for every listed one. */
 export function refundRowsOf(orders, statusFilter = '') {
@@ -82,7 +83,7 @@ export function refundRowsOf(orders, statusFilter = '') {
         user: { name: order.user ? order.user.name : 'Unknown' },
         // What was actually sent once claimed (the headroom cap can lower it); before
         // that, the server-priced value of the cancelled lines.
-        amount: fromPaise(r.amountPaise > 0 ? r.amountPaise : (r.productValuePaise || 0)),
+        amount: fromPaise(r.amountPaise > 0 ? r.amountPaise : refundableValuePaise(c)),
         refundType: 'cancelled_items',
         items: (c.lines || []).map((l) => `${nameOf(order, l.itemId)} × ${l.quantity}`),
         refundMethod: r.offlineMethod ? 'offline' : 'original_payment',

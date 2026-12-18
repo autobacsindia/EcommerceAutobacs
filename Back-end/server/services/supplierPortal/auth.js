@@ -17,6 +17,7 @@ import { fail } from './errors.js';
 import { onlyKeys, str, email as emailOf, phone as phoneOf, password as passwordOf, sixDigitCode } from './validate.js';
 import { issueCode, consumeCode, releaseCooldown } from './codes.js';
 import { sendCodeEmail } from './notify.js';
+import pushDevices from '../../repositories/supplierPushRepository.js';
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCK_MS = 15 * 60 * 1000;
@@ -144,6 +145,9 @@ export async function reset(body) {
   if (account.status === S.EMAIL_UNVERIFIED) Object.assign($set, { status: S.DRAFT, emailVerifiedAt: new Date() });
   // sessionVersion bump signs out every device that had the old password.
   const done = await consumeCode(account, 'reset', code, { $set, $inc: { sessionVersion: 1 } });
+  // Signed-out phones must stop getting this supplier's pop-ups too (a lost
+  // phone is the usual reason for a reset). This phone registers again on sign-in.
+  await pushDevices.removeDevicesOf(done._id);
   return session(done);
 }
 
@@ -175,5 +179,9 @@ export async function changePassword(supplierId, body) {
 export async function logoutAll(supplierId) {
   const done = await accounts.updateWhere({ _id: supplierId }, { $inc: { sessionVersion: 1 } });
   if (!done) throw fail(401, 'UNAUTHENTICATED', 'Please sign in again');
+  // Every phone is signed out, so none may keep getting this supplier's
+  // enquiries and payments as pop-ups (they could not unregister themselves:
+  // their tokens just stopped working).
+  await pushDevices.removeDevicesOf(supplierId);
   return { message: 'Signed out on every device.' };
 }

@@ -43,6 +43,8 @@ export interface Cancellation {
   refund?: {
     productValuePaise: number;
     amountPaise: number;
+    /** Paise of this value moved to another order instead of refunded (owed = value − this). */
+    transferredPaise?: number;
     status: 'not_applicable' | 'pending' | 'processing' | 'completed' | 'failed';
     razorpayRefundId?: string;
     completedAt?: string;

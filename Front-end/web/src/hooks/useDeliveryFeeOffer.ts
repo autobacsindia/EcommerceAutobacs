@@ -113,6 +113,12 @@ const PIN_KEY = 'ab:deliveryPin';
 const pinListeners = new Set<() => void>();
 let pinMemory: string | null = null;
 
+/** Test seam. */
+export function resetDeliveryPin() {
+  pinMemory = null;
+  try { window.sessionStorage.removeItem(PIN_KEY); } catch { /* ignore */ }
+}
+
 function readPin(): string {
   if (pinMemory !== null) return pinMemory;
   try {

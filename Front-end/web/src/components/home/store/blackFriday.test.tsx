@@ -155,9 +155,11 @@ describe('Black Friday home page', () => {
     const list = within(perks).getByRole('list', { name: 'Black Friday delivery offer' });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((li) => li.textContent)).toEqual(FESTIVAL_THEMES.blackfriday.perks!.map((p) => `${p.strong} ${p.text}`));
-    for (const name of ['Shipping', 'Packing', 'Handling', 'Platform fee']) {
+    for (const name of ['Shipping', 'Packing', 'Handling']) {
       expect(list).toHaveTextContent(name);
     }
+    // Docket, fuel and platform fees are shown inside "Shipping fee" (2026-12-17): no chip of their own.
+    expect(list).not.toHaveTextContent(/Platform fee|Fuel surcharge|Docket/);
     // Insurance is no longer a fee (removed 2026-11-20), so the strip must not promise it.
     expect(list).not.toHaveTextContent('Insurance');
     // It sits at the top of the hero, before the headline.

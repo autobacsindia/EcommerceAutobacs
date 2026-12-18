@@ -287,6 +287,19 @@ describe('the list', () => {
     await request(app).get(`${BASE}/staff/leads`).query({ view: 'person' }).set(as(arjun)).expect(400);
   });
 
+  it('?id= (a hot-soup link) shows exactly that lead, whatever its status or the other filters; a sign-up never', async () => {
+    const won = await makeLead({ status: 'won' });
+    await makeLead({ name: 'Other' });
+    const nurture = await makeLead({ primarySource: 'dormant_user', sources: [{ type: 'dormant_user' }] });
+    const arjun = await gtmLead('Arjun');
+    const ids = async (q) => (await request(app).get(`${BASE}/staff/leads`).query(q).set(as(arjun)).expect(200)).body.leads.map((l) => l.id);
+    expect(await ids({ id: String(won._id) })).toEqual([String(won._id)]);
+    expect(await ids({ id: String(won._id), view: 'mine', status: 'new', q: 'nobody' })).toEqual([String(won._id)]);
+    expect(await ids({ id: String(nurture._id) })).toEqual([]);
+    // A bad id is ignored, not an error: the ordinary list.
+    expect((await ids({ id: 'nope' })).length).toBeGreaterThan(0);
+  });
+
   it('tags a followed-up lead with no update for a week (but keeps the owner)', async () => {
     const lead = await makeLead();
     const priya = await gtmLead('Priya');

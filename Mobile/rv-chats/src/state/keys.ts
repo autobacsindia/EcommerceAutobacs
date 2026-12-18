@@ -16,9 +16,17 @@ export const keys = {
 
 export type Timeline = { messages: import('../api/types').Message[]; nextBefore: number | null };
 
-/** Which chat is on screen right now (its new messages are read, not counted unread). */
-let openChannelId: string | null = null;
-export const setOpenChannel = (id: string | null) => {
-  openChannelId = id;
+/**
+ * What is on screen right now — a chat's messages, its Order updates, or one
+ * thread. Only messages of THAT view are read (not counted unread, no banner):
+ * a thread being open must not swallow the main chat's new messages.
+ * Pure helpers using it: lib/openView.ts.
+ */
+export type OpenView =
+  | { channelId: string; view: 'chat' | 'updates' }
+  | { channelId: string; view: 'thread'; threadRoot: string };
+let openView: OpenView | null = null;
+export const setOpenView = (v: OpenView | null) => {
+  openView = v;
 };
-export const getOpenChannel = () => openChannelId;
+export const getOpenView = () => openView;

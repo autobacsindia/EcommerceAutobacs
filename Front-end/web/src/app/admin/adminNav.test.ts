@@ -16,7 +16,7 @@ const OLD_MENU = [
   '/admin/refunds', '/admin/spin', '/admin/support', '/admin/leads', '/admin/meta-leads', '/admin/sales-reps',
   '/admin/incentives', '/admin/google-reviews', '/admin/past-sales', '/admin/affiliates',
   '/admin/affiliates/payout-queue', '/admin/affiliates/payouts', '/admin/users', '/admin/reviews',
-  '/admin/sales-ratings', '/admin/consultation', '/admin/reels', '/admin/blog', '/admin/promo-banners',
+  '/admin/sales-ratings', '/admin/sales-report', '/admin/consultation', '/admin/reels', '/admin/blog', '/admin/promo-banners',
   '/admin/festival-theme', '/admin/media', '/admin/careers', '/admin/seo', '/admin/staff', '/admin/slip-templates',
   '/admin/team-activity', '/admin/delays', '/admin/hot-soup', '/admin/pop-ups', '/admin/site-errors', '/admin/payments',
   '/admin/approvals', '/admin/suppliers', '/admin/supplier-partners', '/admin/supplier-enquiries',
@@ -28,6 +28,8 @@ const OLD_MENU = [
   '/admin/staff-survey',
   // Added Dec 2026: customer WhatsApp chats answered by the assistant.
   '/admin/whatsapp-chats',
+  // Added Dec 2026: customer phone calls from Exotel (to call back, recordings).
+  '/admin/calls',
   // Added Dec 2026: every email / WhatsApp message to a customer, and whether it went.
   '/admin/customer-messages',
   // Added Dec 2026: the business facts Sprocket reads out on customer calls.

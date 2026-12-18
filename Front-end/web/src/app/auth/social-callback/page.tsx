@@ -37,8 +37,9 @@ export default function SocialCallbackPage() {
         console.log('[Social Callback] Starting callback handler');
         const params = new URLSearchParams(window.location.search);
         const code = params.get('code');
-        // Post-login destination threaded through OAuth (sanitized; defaults home).
-        const redirectTo = safeInternalPath(params.get('redirect')) ?? '/';
+        // Post-login destination threaded through OAuth (sanitized). With none, the
+        // customer's profile (owner, 2026-12-17), same as the email login.
+        const redirectTo = safeInternalPath(params.get('redirect')) ?? '/profile';
 
         console.log('[Social Callback] Code from URL:', code ? `${code.substring(0, 10)}...` : 'NOT FOUND');
 

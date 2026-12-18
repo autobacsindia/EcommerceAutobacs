@@ -1,27 +1,45 @@
 // Release slots — the logic behind .github/workflows/release-slots.yml.
 //
-// Four times a day (8:00 AM, 2:00 PM, 5:30 PM, 10:00 PM IST) whatever is on
-// `develop` and not yet on `main` goes live as ONE develop→main release. About
-// 41 minutes before each slot a "prepare" run opens/refreshes the Release PR and
-// starts the full CI on it, so the checks are green by slot time. The release
-// run fires 4 min after the slot and a backup release run 27 min after it (see
-// OFFSETS — GitHub drops scheduled runs at busy minutes).
+// Four times a day (8:00 AM, 2:00 PM, 5:30 PM, 10:00 PM IST) whatever was on
+// `develop` at the slot's CUT-OFF goes live as ONE release. The plan per slot
+// (measured 16 Dec 2026: full CI p90 12 min / worst 24; deploy + site checks
+// 2.6 min; back-merge 1 s):
+//
+//   slot −31  prepare   CUT-OFF: snapshot develop's head into a fresh branch
+//                       `release/<IST date>-<time>`, open the Release PR from
+//                       it and start the full CI on it. Anything merged into
+//                       develop after this goes out at the NEXT slot — nobody
+//                       has to hold a merge, and the release cannot change.
+//   slot −14  check     the flaky backend test is re-run now (not at the slot);
+//                       anything that will stop the release raises an alert.
+//   slot  +4  release   merge if every check is green on the snapshot commit
+//   slot +27  backup    same as release; no-op if the slot already went out
+//
+// A release that changes .github/workflows/** cannot use a snapshot branch:
+// GitHub never lets GITHUB_TOKEN create a ref that adds workflow changes, and
+// never lets it merge them. Such a release keeps the old develop→main PR and
+// a person merges it; the developers are alerted at the cut-off.
 //
 // Modes
-//   prepare  open/refresh the Release PR; start the full CI on its head
+//   prepare  snapshot + open the Release PR; start the full CI on it
+//   check    re-run a flaky shard, start missing CI, alert on anything blocking
 //   release  if everything is green → merge (pinned to the checked commit),
 //            carry main back into develop, wait for the deploy, check the site
 //   verify   only the post-deploy checks, against the current main head
 //
+// Alerts: no email. A line `RELEASE-ALERT {json}` in the log is picked up by the
+// backend (services/releaseSlots/alertWatcher.js), which sends it as a phone
+// notification to the developer team in RV Workspace. The `key` makes a repeat
+// (check, release and backup all seeing the same problem) one notification.
+//
 // Safety rules (all enforced below, all covered by release-slot.test.mjs):
 //   • skip when: paused by an open `release-paused` issue · nothing new ·
-//     main not contained in develop · develop moved during the run · any
-//     required CI not green on the exact head commit · workflow files changed
-//     (GITHUB_TOKEN may not merge those — a person merges that release)
+//     main not contained in the release head · the head moved during the run ·
+//     any required CI not green on the exact head commit · workflow files changed
 //   • the merge is pinned with `sha` (= gh's --match-head-commit)
-//   • a failed post-release check opens a `release-paused` issue (assigned to
-//     the repo owner) and fails the run. Nothing is ever reverted automatically.
-//   • DRY_RUN=1 performs no writes at all: no PR, no dispatch, no merge, no issue.
+//   • a failed post-release check opens a `release-paused` issue and fails the
+//     run (the pause switch; rare). Nothing is ever reverted automatically.
+//   • DRY_RUN=1 performs no writes at all: no branch, PR, dispatch, merge, issue.
 //
 // No dependencies: Node 20 built-ins only (fetch, node:test).
 
@@ -52,7 +70,10 @@ export const SLOTS = [
  * merged release leaves "nothing new on develop" → skip), and raises a
  * `release-late` issue when the slot's own run never started.
  */
-export const OFFSETS = { prepare: -41, release: 4, backup: 27 };
+export const OFFSETS = { prepare: -31, check: -14, release: 4, backup: 27 };
+
+/** Snapshot branches are named `release/…`; the old flow's PR head is `develop`. */
+export const RELEASE_BRANCH_PREFIX = 'release/';
 
 /** How long after the slot a release still counts as "the slot ran". */
 export const LATE_WINDOW_MIN = 90;
@@ -62,6 +83,7 @@ const cronOf = (utcMin) => { const m = ((utcMin % 1440) + 1440) % 1440; return `
 /** UTC cron (as written in the workflow) → what that run does. */
 export const SCHEDULE = Object.fromEntries(SLOTS.flatMap(({ slot, utcMin }) => [
   [cronOf(utcMin + OFFSETS.prepare), { mode: 'prepare', slot }],
+  [cronOf(utcMin + OFFSETS.check), { mode: 'check', slot }],
   [cronOf(utcMin + OFFSETS.release), { mode: 'release', slot }],
   [cronOf(utcMin + OFFSETS.backup), { mode: 'release', slot, backup: true }],
 ]));
@@ -124,7 +146,6 @@ export function findLateSlots({ nowMs, run, runs, selfId }) {
   return out;
 }
 
-export const LATE_LABEL = 'release-late';
 
 /**
  * The CI workflows that must have passed IN FULL on the release head. A plain
@@ -180,7 +201,7 @@ export function resolveRun({ event, schedule, inputMode }) {
     return { backup: false, ...hit, scheduled: true };
   }
   const mode = inputMode || 'release';
-  if (!['prepare', 'release', 'verify'].includes(mode)) throw new Error(`Unknown mode "${mode}"`);
+  if (!['prepare', 'check', 'release', 'verify'].includes(mode)) throw new Error(`Unknown mode "${mode}"`);
   return { mode, slot: 'manual run', scheduled: false, backup: false };
 }
 
@@ -235,29 +256,138 @@ function latestByStart(list) {
 }
 
 /**
- * The release decision. Inputs are plain facts gathered by main().
- * @returns {{action:'skip'|'merge', reason:string, fail?:boolean}}
+ * The release decision. Inputs are plain facts gathered by main(); `headSha` is
+ * the Release PR's head (the snapshot commit, or develop for a workflow release).
+ * @returns {{action:'skip'|'merge', kind?:string, reason:string, fail?:boolean}}
+ *   kind (skips only): paused · nothing · main-missing · needs-person · no-pr ·
+ *   moved · not-green — alertForSkip() decides which of these page a developer.
  */
 export function decideRelease(f) {
-  if (f.paused) return { action: 'skip', reason: `paused — issue #${f.paused} is open with label "${PAUSE_LABEL}". Close it once the site is fine.` };
-  if (!f.pendingCount) return { action: 'skip', reason: 'nothing new on develop' };
-  if (!f.mainInDevelop) return { action: 'skip', fail: true, reason: 'main has commits develop lacks (a hotfix was not carried back) — fix develop first' };
-  if (f.workflowChanges.length) return { action: 'skip', reason: `this release changes workflow files (${f.workflowChanges.join(', ')}); GitHub does not let the automatic token merge those — a person must merge this Release PR` };
-  if (!f.prNumber) return { action: 'skip', fail: true, reason: 'no Release PR could be opened' };
-  if (f.prHeadSha !== f.developSha) return { action: 'skip', reason: 'develop moved while checking — next slot' };
+  const skip = (kind, reason, fail) => ({ action: 'skip', kind, reason, ...(fail ? { fail: true } : {}) });
+  if (f.paused) return skip('paused', `paused — issue #${f.paused} is open with label "${PAUSE_LABEL}". Close it once the site is fine.`);
+  if (!f.pendingCount) return skip('nothing', 'nothing new to release');
+  if (!f.mainInHead) return skip('main-missing', 'main has commits the release lacks (a hotfix was not carried back into develop) — fix develop first', true);
+  if (f.workflowChanges.length) return skip('needs-person', `this release changes workflow files (${f.workflowChanges.join(', ')}); GitHub does not let the automatic token merge those — a person must merge this Release PR`);
+  if (!f.prNumber) return skip('no-pr', 'no Release PR could be opened', true);
+  if (f.prHeadSha !== f.headSha) return skip('moved', 'the release head moved while checking — next run');
   if (f.gate.state !== 'green') {
     const what = [...f.gate.failed.map((x) => `failed: ${x}`), ...f.gate.pending.map((x) => `still running: ${x}`), ...f.gate.missing.map((x) => `not run yet: ${x}`)];
-    return { action: 'skip', reason: `checks not green on ${f.developSha.slice(0, 7)} (${what.join('; ')})` };
+    return skip('not-green', `checks not green on ${f.headSha.slice(0, 7)} (${what.join('; ')})`);
   }
-  return { action: 'merge', reason: `all checks green on ${f.developSha.slice(0, 7)}` };
+  return { action: 'merge', reason: `all checks green on ${f.headSha.slice(0, 7)}` };
 }
 
-/** What prepare/release should do to get the checks moving (never in dry run). */
+/** What prepare/check/release should do to get the checks moving (never in dry run). */
 export function remediation(gate) {
   return {
     dispatch: gate.missing.filter((m) => !m.startsWith('check:')),
     rerun: gate.rerun,
   };
+}
+
+// ── Snapshot branch + Release PR choice ──────────────────────────────────────
+
+const istParts = (ms) => {
+  const d = new Date(ms + 330 * 60_000).toISOString(); // 2026-12-16T13:29:…
+  return { date: d.slice(0, 10), compact: d.slice(0, 10).replaceAll('-', ''), hhmm: d.slice(11, 16).replace(':', '') };
+};
+
+/** `release/20261216-1329` — the IST moment the snapshot was taken. Unique per prepare run. */
+export function snapshotBranch(nowMs) {
+  const { compact, hhmm } = istParts(nowMs);
+  return `${RELEASE_BRANCH_PREFIX}${compact}-${hhmm}`;
+}
+
+/** Is this open PR (GitHub "pull" object) a Release PR? Head `develop` or `release/…`, base main. */
+export function isReleasePr(pr) {
+  if (pr?.base?.ref !== 'main') return false;
+  const ref = pr?.head?.ref || '';
+  return ref === 'develop' || ref.startsWith(RELEASE_BRANCH_PREFIX);
+}
+
+/**
+ * What prepare should do with the open Release PRs.
+ * @param prs              open PRs into main (any)
+ * @param developSha       develop's head now
+ * @param workflowChanges  workflow files that differ between main and develop
+ * @returns {{action:'keep'|'snapshot'|'develop-pr', keep:object|null, close:object[]}}
+ *   keep        — an open Release PR already holds exactly what should go out
+ *   snapshot    — take a new `release/…` snapshot at developSha (close the rest)
+ *   develop-pr  — workflow files change: use a develop→main PR, a person merges
+ */
+export function planSnapshot({ prs, developSha, workflowChanges }) {
+  const releases = prs.filter(isReleasePr).sort((a, b) => b.number - a.number);
+  if (workflowChanges.length) {
+    const keep = releases.find((p) => p.head.ref === 'develop') || null;
+    return { action: keep ? 'keep' : 'develop-pr', keep, close: releases.filter((p) => p !== keep) };
+  }
+  const same = releases.find((p) => p.head.ref.startsWith(RELEASE_BRANCH_PREFIX) && p.head.sha === developSha) || null;
+  return same
+    ? { action: 'keep', keep: same, close: releases.filter((p) => p !== same) }
+    : { action: 'snapshot', keep: null, close: releases };
+}
+
+/** The Release PR a check/release run works on: the newest open one. */
+export function currentReleasePr(prs) {
+  return prs.filter(isReleasePr).sort((a, b) => b.number - a.number)[0] || null;
+}
+
+// ── Alerts (phone notification to the developer team, never email) ───────────
+
+export const ALERT_MARK = 'RELEASE-ALERT';
+
+/**
+ * Which skips page a developer. Quiet: paused (the pause issue already says it),
+ * nothing new, and a head that moved (the next run handles it). A not-green
+ * release at the slot is loud only when no automatic help is coming: the backup
+ * run still follows a primary release whose checks are merely running or whose
+ * flaky shard is being re-run.
+ * @returns {null | {kind:string, title:string, body:string}}
+ */
+export function alertForSkip({ run, decision, gate, prNumber }) {
+  const slot = run.slot === 'manual run' ? 'Next' : run.slot;
+  const pr = prNumber ? ` (Release PR #${prNumber})` : '';
+  switch (decision.kind) {
+    case 'needs-person':
+      return { kind: 'needs-person', title: `${slot} release needs you`, body: `It changes GitHub workflow files, which the robot may not merge. Merge Release PR #${prNumber} at the slot (Create a merge commit).` };
+    case 'main-missing':
+      return { kind: 'main-missing', title: `${slot} release blocked`, body: 'main has a hotfix that develop lacks. Open a PR main → develop and merge it.' };
+    case 'no-pr':
+      return { kind: 'no-pr', title: `${slot} release blocked`, body: 'The Release PR could not be opened. Check the Release slots run in GitHub Actions.' };
+    case 'not-green': {
+      const helpComing = !run.backup && run.mode === 'release' && gate && !gate.failed.length;
+      const rerunning = gate && gate.failed.length && gate.failed.every((f) => AUTO_RERUN_WORKFLOWS.includes(f)) && gate.rerun.length;
+      if (helpComing || (rerunning && !run.backup)) return null;
+      const failed = gate?.failed.length ? `Failed: ${gate.failed.map((x) => x.split('/').pop()).join(', ')}.` : 'Checks did not finish in time.';
+      return { kind: 'not-green', title: `${slot} release skipped`, body: `${failed} It waits for the next slot${pr}.` };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Alerts raised by the check run (slot −14), before anything is skipped. */
+export function alertForCheck({ run, gate, prNumber, workflowChanges }) {
+  const slot = run.slot === 'manual run' ? 'Next' : run.slot;
+  if (workflowChanges.length) return alertForSkip({ run, decision: { kind: 'needs-person' }, gate, prNumber });
+  if (!prNumber) return { kind: 'no-pr', title: `${slot} release has no Release PR`, body: 'The cut-off run did not open one. Check the Release slots run in GitHub Actions.' };
+  const hardFail = gate.failed.filter((f) => !gate.rerun.length || !AUTO_RERUN_WORKFLOWS.includes(f));
+  if (hardFail.length) {
+    return { kind: 'not-green', title: `${slot} release will be skipped`, body: `Failed: ${hardFail.map((x) => x.split('/').pop()).join(', ')} on Release PR #${prNumber}. Fix it on develop; it goes at the next slot.` };
+  }
+  return null;
+}
+
+/**
+ * The log line the backend turns into one phone notification. `key` dedupes:
+ * one per slot instance and problem kind (check, release and backup repeating
+ * the same problem → one notification).
+ */
+export function alertLine({ nowMs, run, alert }) {
+  const { date } = istParts(nowMs);
+  const slot = run.slot === 'manual run' ? 'manual' : run.slot;
+  const key = alert.key || `release:${date}:${slot}:${alert.kind}`;
+  return `${ALERT_MARK} ${JSON.stringify({ key, title: alert.title, body: alert.body })}`;
 }
 
 /**
@@ -302,7 +432,7 @@ export function evaluateSite(results) {
   return { ok: !bad.length, bad: bad.map(([k, code]) => `${k}: got ${results[k]}, expected ${code}`) };
 }
 
-export function renderBody({ commits, sha, slot, files }) {
+export function renderBody({ commits, sha, slot, files, frozen = true }) {
   return [
     `## What goes live at the ${slot} IST slot`,
     '',
@@ -315,10 +445,12 @@ export function renderBody({ commits, sha, slot, files }) {
     `Files changed: ${files}`,
     '',
     '## How this release works',
+    frozen
+      ? '- This is a **snapshot of `develop` taken at the cut-off** (31 min before the slot). It does not change: anything merged into `develop` after the cut-off goes out at the next slot.'
+      : '- ⚠ This release changes **GitHub workflow files**, so it cannot be a snapshot and the robot may not merge it: **a person merges it at the slot** (Create a merge commit). It follows `develop` until then.',
     '- At the slot time the **Release slots** workflow merges this PR **only if** every check is green on the commit above.',
-    '- Not green, or nothing new → the slot is skipped and everything waits for the next one (8:00 AM · 2:00 PM · 5:30 PM · 10:00 PM IST).',
+    '- Not green, or nothing new → the slot is skipped and everything waits for the next one (8:00 AM · 2:00 PM · 5:30 PM · 10:00 PM IST). Anything that needs a person is sent to the developer team as a phone notification (RV Workspace), never by email.',
     '- After merging it waits for Railway + Vercel, then checks the API health, the home page and that a wrong password is refused. If anything fails it opens a `release-paused` issue and no more automatic releases happen until that issue is closed.',
-    '- Changes merged into `develop` after this was opened ride along; the list is refreshed at each run.',
     '- You can still merge it by hand any time (use **Create a merge commit**). Urgent fix → hotfix PR straight to `main`.',
     '',
     '_Kept up to date by the release-slots workflow._',
@@ -362,6 +494,14 @@ function setOutput(key, value) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
 }
 
+/** Print the alert line the backend sends to the developers' phones (never email). */
+function raiseAlert({ run, alert, dryRun }) {
+  if (!alert) return;
+  const line = alertLine({ nowMs: Date.now(), run, alert });
+  summary(`📱 ${dryRun ? 'DRY RUN — would alert' : 'Alert'} the developer team: **${alert.title}** — ${alert.body}`);
+  if (!dryRun) console.log(line);
+}
+
 async function openPause(api, { dryRun, title, body, owner }) {
   if (dryRun) { summary(`DRY RUN — would open issue: ${title}`); return; }
   try { await api('POST', '/labels', { name: PAUSE_LABEL, color: 'B60205', description: 'Automatic releases are paused until this is closed' }); } catch (e) { if (e.status !== 422) throw e; }
@@ -370,27 +510,19 @@ async function openPause(api, { dryRun, title, body, owner }) {
   summary(`🚨 Opened issue #${issue.number} — automatic releases paused.`);
 }
 
-async function raiseLateAlarms(api, { run, owner, dryRun, selfId }) {
+async function raiseLateAlarms(api, { run, dryRun, selfId }) {
   try {
     const since = new Date(Date.now() - 26 * 3_600_000).toISOString();
     const runs = (await api('GET', `/actions/workflows/release-slots.yml/runs?created=%3E%3D${since}&per_page=100`)).workflow_runs;
-    const late = findLateSlots({ nowMs: Date.now(), run, runs, selfId });
-    if (!late.length) return;
-    const open = await api('GET', `/issues?labels=${LATE_LABEL}&state=all&per_page=30`);
-    for (const l of late) {
-      const day = new Date(l.at + 330 * 60_000).toISOString().slice(0, 10); // IST date
-      const title = l.kind === 'primary-missed'
-        ? `⏰ GitHub did not start the ${l.slot} release on ${day} — the backup run took over`
-        : `⏰ The ${l.slot} release on ${day} never ran — nothing went live at that slot`;
-      if (open.some((i) => i.title === title)) continue;
-      const body = l.kind === 'primary-missed'
-        ? `@${owner} GitHub skipped (or is very late with) the scheduled ${l.slot} IST release run. The backup run ${run.slot === l.slot ? 'that opened this issue is releasing instead' : 'ran'}, about 27 minutes after the slot. Nothing to do — this is a note, not a pause.\n\nClose this issue whenever you like.`
-        : `@${owner} neither the ${l.slot} IST release run nor its backup started on ${day} (GitHub's scheduler dropped both). Whatever was waiting on \`develop\` goes out at the next slot.\n\nTo release now instead: GitHub → Actions → Release slots → Run workflow → mode **release**, untick **Dry run**.\n\nThis does **not** pause releases. Close it once seen.`;
-      if (dryRun) { summary(`DRY RUN — would open issue: ${title}`); continue; }
-      try { await api('POST', '/labels', { name: LATE_LABEL, color: 'FBCA04', description: 'A release slot ran late or not at all (does not pause releases)' }); } catch (e) { if (e.status !== 422) throw e; }
-      const issue = await api('POST', '/issues', { title, body, labels: [LATE_LABEL] });
-      try { await api('POST', `/issues/${issue.number}/assignees`, { assignees: [owner] }); } catch { /* best effort */ }
-      summary(`⏰ Opened issue #${issue.number}: ${title}`);
+    for (const l of findLateSlots({ nowMs: Date.now(), run, runs, selfId })) {
+      // primary-missed is informational (the backup is releasing) — no alert.
+      if (l.kind !== 'slot-missed') { summary(`(the ${l.slot} release run never started; this backup run took over)`); continue; }
+      const day = new Date(l.at + 330 * 60_000).toISOString().slice(0, 10);
+      raiseAlert({ run, dryRun, alert: {
+        key: `release-late:${day}:${l.slot}`,
+        title: `${l.slot} release never ran`,
+        body: 'Neither the release run nor its backup started. The work goes out at the next slot, or run Release slots by hand (mode release).',
+      } });
     }
   } catch (e) {
     // The alarm must never block a release.
@@ -409,12 +541,12 @@ async function gatherGate(api, sha) {
   return evaluateGate({ runs, checkRuns });
 }
 
-async function remediate(api, gate, dryRun) {
+async function remediate(api, gate, dryRun, ref) {
   const { dispatch, rerun } = remediation(gate);
   for (const path of dispatch) {
     const file = path.split('/').pop();
-    if (dryRun) summary(`DRY RUN — would start ${file} on develop`);
-    else { await api('POST', `/actions/workflows/${file}/dispatches`, { ref: 'develop' }); summary(`Started ${file} on develop`); }
+    if (dryRun) summary(`DRY RUN — would start ${file} on ${ref}`);
+    else { await api('POST', `/actions/workflows/${file}/dispatches`, { ref }); summary(`Started ${file} on ${ref}`); }
   }
   for (const id of rerun) {
     if (dryRun) summary(`DRY RUN — would re-run failed jobs of run ${id} (known flaky test)`);
@@ -477,6 +609,11 @@ async function verifyDeployAndSite(api, { sha, owner, dryRun, prNumber }) {
         `Run: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
       ].join('\n'),
     });
+    raiseAlert({ run: { slot: 'manual run' }, dryRun, alert: {
+      key: `release-broken:${sha.slice(0, 12)}`,
+      title: 'Release went live but the site check failed',
+      body: `${problem}. Automatic releases are paused. Check the site; roll back if broken (docs/HOW-TO-RELEASE.md), then close the release-paused issue.`,
+    } });
   }
   return ok;
 }
@@ -521,78 +658,113 @@ export async function main(env = process.env) {
     return;
   }
 
-  await raiseLateAlarms(api, { run, owner, dryRun, selfId: Number(env.GITHUB_RUN_ID) || 0 });
+  await raiseLateAlarms(api, { run, dryRun, selfId: Number(env.GITHUB_RUN_ID) || 0 });
 
-  // Facts
+  // Facts about develop (what a NEW snapshot would contain)
   const paused = (await api('GET', `/issues?labels=${PAUSE_LABEL}&state=open&per_page=1`))[0]?.number || null;
   const developSha = git('rev-parse', 'origin/develop');
-  const commits = git('log', '--no-merges', '--format=%h %s (%an)', 'origin/main..origin/develop');
-  const pendingCount = commits ? commits.split('\n').length : 0;
-  const mainInDevelop = (() => { try { git('merge-base', '--is-ancestor', 'origin/main', 'origin/develop'); return true; } catch { return false; } })();
-  const changed = git('diff', '--name-only', 'origin/main', 'origin/develop').split('\n').filter(Boolean);
-  const workflowChanges = changed.filter((f) => f.startsWith('.github/workflows/'));
-  summary(`develop \`${developSha.slice(0, 7)}\` · ${pendingCount} new commit(s) · ${changed.length} file(s)${paused ? ` · ⏸ paused by #${paused}` : ''}`);
-  if (commits) summary(`\n\`\`\`\n${commits}\n\`\`\`\n`);
+  const workflowFilesBetween = (from, to) => git('diff', '--name-only', from, to).split('\n').filter((f) => f.startsWith('.github/workflows/'));
+  const newOnDevelop = git('rev-list', '--count', '--no-merges', 'origin/main..origin/develop') !== '0';
+  summary(`develop \`${developSha.slice(0, 7)}\`${paused ? ` · ⏸ paused by #${paused}` : ''}`);
 
-  // Open / refresh the standing Release PR (prepare and release both do this).
-  let pr = (await api('GET', `/pulls?state=open&base=main&head=${owner}:develop&per_page=1`))[0] || null;
-  if (pendingCount && !paused) {
-    const title = `Release — ${run.slot === 'manual run' ? 'next slot' : `${run.slot} IST`} (${pendingCount} change(s))`;
-    const body = renderBody({ commits, sha: developSha, slot: run.slot === 'manual run' ? 'next' : run.slot, files: changed.length });
-    if (dryRun) summary(`DRY RUN — would ${pr ? `refresh PR #${pr.number}` : 'open a Release PR develop → main'} titled "${title}"`);
-    else if (pr) { await api('PATCH', `/pulls/${pr.number}`, { title, body }); summary(`Refreshed Release PR #${pr.number}`); }
-    else {
-      try {
-        pr = await api('POST', '/pulls', { base: 'main', head: 'develop', title, body });
-        summary(`Opened Release PR #${pr.number}`);
-      } catch (e) {
-        summary(`❌ Could not open the Release PR: ${e.message}`);
-        if (e.status === 403) summary('→ Owner: Settings → Actions → General → Workflow permissions → tick "Allow GitHub Actions to create and approve pull requests" → Save.');
+  const openPrs = await api('GET', '/pulls?state=open&base=main&per_page=50');
+  let pr = currentReleasePr(openPrs);
+
+  // ── Cut-off: take the snapshot (prepare; or any run that finds no Release PR at all)
+  if ((run.mode === 'prepare' || !pr) && newOnDevelop && !paused) {
+    const plan = planSnapshot({ prs: openPrs, developSha, workflowChanges: workflowFilesBetween('origin/main', 'origin/develop') });
+    for (const old of plan.close) {
+      if (dryRun) { summary(`DRY RUN — would close the older Release PR #${old.number}`); continue; }
+      await api('PATCH', `/pulls/${old.number}`, { state: 'closed' });
+      if (old.head.ref.startsWith(RELEASE_BRANCH_PREFIX)) await api('DELETE', `/git/refs/heads/${old.head.ref}`).catch(() => {});
+      summary(`Closed the older Release PR #${old.number} (a newer cut-off replaces it)`);
+    }
+    if (plan.action === 'keep') {
+      pr = plan.keep;
+      summary(`Release PR #${pr.number} already holds develop \`${developSha.slice(0, 7)}\``);
+    } else {
+      const head = plan.action === 'snapshot' ? snapshotBranch(Date.now()) : 'develop';
+      const title = `Release — ${run.slot === 'manual run' ? 'next slot' : `${run.slot} IST`}`;
+      if (dryRun) {
+        summary(`DRY RUN — would ${plan.action === 'snapshot' ? `snapshot develop into ${head} and ` : ''}open a Release PR ${head} → main`);
+        pr = null;
+      } else {
+        try {
+          if (plan.action === 'snapshot') await api('POST', '/git/refs', { ref: `refs/heads/${head}`, sha: developSha });
+          pr = await api('POST', '/pulls', { base: 'main', head, title, body: 'Filling in…' });
+          summary(`Cut-off: opened Release PR #${pr.number} from \`${head}\` at \`${developSha.slice(0, 7)}\``);
+        } catch (e) {
+          pr = null;
+          summary(`❌ Could not open the Release PR: ${e.message}`);
+          if (e.status === 403) summary('→ Owner: Settings → Actions → General → Workflow permissions → tick "Allow GitHub Actions to create and approve pull requests" → Save.');
+        }
       }
     }
   }
-  const prHeadSha = pr ? pr.head.sha : null;
 
-  const gate = pendingCount ? await gatherGate(api, developSha) : { state: 'missing', missing: [], pending: [], failed: [], rerun: [], notes: [] };
-  if (pendingCount) summary(`Checks on \`${developSha.slice(0, 7)}\`: **${gate.state}**${[...gate.failed, ...gate.pending, ...gate.missing].length ? ` — ${[...gate.failed.map((x) => `failed ${x}`), ...gate.pending.map((x) => `running ${x}`), ...gate.missing.map((x) => `missing ${x}`)].join(', ')}` : ''}`);
+  // ── Facts about THE RELEASE (the PR's head — a frozen snapshot, or develop)
+  const headRef = pr?.head.ref || 'develop';
+  const headSha = pr?.head.sha || developSha;
+  const ensureLocal = () => { try { git('cat-file', '-e', `${headSha}^{commit}`); } catch { git('fetch', '-q', 'origin', headSha); } };
+  if (pr) ensureLocal();
+  const commits = git('log', '--no-merges', '--format=%h %s (%an)', `origin/main..${headSha}`);
+  const pendingCount = commits ? commits.split('\n').length : 0;
+  const mainInHead = (() => { try { git('merge-base', '--is-ancestor', 'origin/main', headSha); return true; } catch { return false; } })();
+  const changed = git('diff', '--name-only', 'origin/main', headSha).split('\n').filter(Boolean);
+  const workflowChanges = changed.filter((f) => f.startsWith('.github/workflows/'));
+  summary(`Release ${pr ? `PR #${pr.number} · \`${headRef}\`` : '(no Release PR)'} · \`${headSha.slice(0, 7)}\` · ${pendingCount} commit(s) · ${changed.length} file(s)`);
+  if (commits) summary(`\n\`\`\`\n${commits}\n\`\`\`\n`);
+  if (pr && !dryRun && pendingCount) {
+    const title = `Release — ${run.slot === 'manual run' ? 'next slot' : `${run.slot} IST`} (${pendingCount} change(s))`;
+    await api('PATCH', `/pulls/${pr.number}`, { title, body: renderBody({ commits, sha: headSha, slot: run.slot === 'manual run' ? 'next' : run.slot, files: changed.length, frozen: headRef !== 'develop' }) });
+  }
 
-  if (run.mode === 'prepare') {
-    if (pendingCount && !paused && !workflowChanges.length) await remediate(api, gate, dryRun);
-    if (workflowChanges.length) summary(`⚠ Workflow files change in this release (${workflowChanges.join(', ')}) — the slot will leave it for a person to merge.`);
+  const gate = pr && pendingCount ? await gatherGate(api, headSha) : { state: 'missing', missing: [], pending: [], failed: [], rerun: [], notes: [] };
+  if (pr && pendingCount) summary(`Checks on \`${headSha.slice(0, 7)}\`: **${gate.state}**${[...gate.failed, ...gate.pending, ...gate.missing].length ? ` — ${[...gate.failed.map((x) => `failed ${x}`), ...gate.pending.map((x) => `running ${x}`), ...gate.missing.map((x) => `missing ${x}`)].join(', ')}` : ''}`);
+  const canHelp = pr && pendingCount && !paused && !workflowChanges.length;
+
+  if (run.mode === 'prepare' || run.mode === 'check') {
+    if (canHelp) await remediate(api, gate, dryRun, headRef);
+    if (run.mode === 'check' && pendingCount && !paused) raiseAlert({ run, dryRun, alert: alertForCheck({ run, gate, prNumber: pr?.number, workflowChanges }) });
+    if (run.mode === 'prepare' && workflowChanges.length && pr) raiseAlert({ run, dryRun, alert: alertForSkip({ run, decision: { kind: 'needs-person' }, gate, prNumber: pr.number }) });
+    if (workflowChanges.length) summary(`⚠ Workflow files change in this release (${workflowChanges.join(', ')}) — a person merges it at the slot.`);
     return;
   }
 
   // release
   const decision = decideRelease({
-    paused, pendingCount, mainInDevelop, workflowChanges,
+    paused, pendingCount, mainInHead, workflowChanges,
     prNumber: dryRun && !pr ? 'dry-run' : pr?.number,
-    prHeadSha: dryRun && !pr ? developSha : prHeadSha,
-    developSha, gate,
+    prHeadSha: dryRun && !pr ? headSha : pr?.head.sha,
+    headSha, gate,
   });
   summary(`**Decision: ${decision.action.toUpperCase()}** — ${decision.reason}`);
   if (decision.action === 'skip') {
-    // Get the checks moving so the NEXT slot can go.
-    if (pendingCount && !paused && !workflowChanges.length && gate.state !== 'green') await remediate(api, gate, dryRun);
+    // Get the checks moving so the backup / next slot can go.
+    if (canHelp && gate.state !== 'green') await remediate(api, gate, dryRun, headRef);
+    raiseAlert({ run, dryRun, alert: alertForSkip({ run, decision, gate, prNumber: pr?.number }) });
     if (decision.fail) process.exitCode = 1;
     return;
   }
 
-  if (dryRun) { summary(`DRY RUN — would merge PR #${pr?.number ?? '(new)'} pinned to ${developSha}, carry main into develop, then check the deploy.`); return; }
+  if (dryRun) { summary(`DRY RUN — would merge PR #${pr?.number ?? '(new)'} pinned to ${headSha}, carry main into develop, then check the deploy.`); return; }
 
   let mergeSha;
   try {
     const res = await api('PUT', `/pulls/${pr.number}/merge`, {
-      sha: developSha, // = --match-head-commit: refuse if the head moved
+      sha: headSha, // = --match-head-commit: refuse if the head moved
       merge_method: 'merge',
-      commit_title: `Merge pull request #${pr.number} from ${owner}/develop`,
+      commit_title: `Merge pull request #${pr.number} from ${owner}/${headRef}`,
       commit_message: `${pr.title}\n\nAutomatic ${run.slot} IST release.`,
     });
     mergeSha = res.sha;
   } catch (e) {
     summary(`Merge refused, slot skipped: ${e.message}`);
+    raiseAlert({ run, dryRun, alert: { kind: 'merge-refused', title: `${run.slot === 'manual run' ? 'Next' : run.slot} release: merge refused`, body: `GitHub refused to merge Release PR #${pr.number}: ${e.message.slice(0, 140)}` } });
     return;
   }
   summary(`✅ Merged PR #${pr.number} → main \`${mergeSha.slice(0, 7)}\``);
+  if (headRef.startsWith(RELEASE_BRANCH_PREFIX)) await api('DELETE', `/git/refs/heads/${headRef}`).catch(() => {});
   setOutput('merged', 'true');
   setOutput('merge_sha', mergeSha);
   setOutput('pr_number', String(pr.number));

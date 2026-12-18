@@ -1,5 +1,5 @@
 import { ApiError } from '../src/api/http';
-import { refusalReason } from '../src/lib/sending';
+import { MAX_TEXT, refusalReason, sendButton } from '../src/lib/sending';
 import { fitInMessage, MAX_FILES, MAX_TOTAL_BYTES, uploadTimeoutMs } from '../src/lib/files';
 import { IDLE, callReducer, type CallUiState, type ServerCall } from '../src/calls/callState';
 
@@ -83,5 +83,25 @@ describe('a call card after a gap in the live feed', () => {
     const inCall: CallUiState = { ...ringing, phase: 'connected' };
     expect(callReducer(inCall, { type: 'live', callId: null })).toBe(inCall);
     expect(callReducer(IDLE, { type: 'live', callId: null })).toBe(IDLE);
+  });
+});
+
+// Bug: the message box sent while the chat was still loading (or had failed to
+// load). The "sending" bubble had no list to go in, so a failed send vanished
+// along with the already-cleared draft.
+describe('the message box waits for the chat to load', () => {
+  test('not loaded yet: Send stays off (the words stay in the box), and no voice recording', () => {
+    expect(sendButton(false, 'hello', 0, true)).toBe('disabled');
+    expect(sendButton(false, '', 1, true)).toBe('disabled');
+    expect(sendButton(false, '', 0, true)).toBe('disabled');
+  });
+
+  test('loaded: the usual rules', () => {
+    expect(sendButton(true, 'hello', 0, true)).toBe('send');
+    expect(sendButton(true, '', 1, true)).toBe('send');
+    expect(sendButton(true, '', 0, true)).toBe('mic');
+    expect(sendButton(true, '', 0, false)).toBe('disabled');
+    expect(sendButton(true, '   ', 0, true)).toBe('disabled');
+    expect(sendButton(true, 'x'.repeat(MAX_TEXT + 1), 0, true)).toBe('disabled');
   });
 });

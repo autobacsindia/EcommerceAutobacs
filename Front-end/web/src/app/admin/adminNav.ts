@@ -14,9 +14,10 @@ import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
-  MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
+  MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
+  BarChart3,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
@@ -143,9 +144,11 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/leads', label: 'Leads', icon: Briefcase, keywords: 'crm enquiries' },
       { href: '/admin/meta-leads', label: 'Leads from Meta ads', icon: Briefcase, keywords: 'meta leads facebook instagram' },
       { href: '/admin/whatsapp-chats', label: 'WhatsApp chats', icon: MessagesSquare, keywords: 'rexa assistant bot customer chat waplify' },
+      { href: '/admin/calls', label: 'Calls', icon: PhoneIncoming, keywords: 'phone exotel missed call back recording' },
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
       { href: '/admin/incentives', label: 'Roav Points (staff rewards)', icon: Trophy, keywords: 'incentives' },
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },
+      { href: '/admin/sales-report', label: 'Sales team report', icon: BarChart3 },
       { href: '/admin/sales-ratings', label: 'Service ratings', icon: Star },
       { href: '/admin/past-sales', label: 'Past sales', icon: History, keywords: 'offline import' },
       { href: '/admin/sprocket/facts', label: 'Sprocket facts', icon: SprocketIcon, keywords: 'ai call answers delivery cod returns warranty fitting store policy' },

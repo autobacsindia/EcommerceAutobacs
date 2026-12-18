@@ -5,6 +5,7 @@
  *   - sign-up / verify / resend / login / forgot / reset: codes hashed, 15-min
  *     expiry, 5 tries, 60 s resend cooldown; login lockout; no "email not found" leak
  *   - auth failure is never 200; reset and logout-all revoke old tokens
+ *     and forget every phone of the account (no pop-ups to signed-out phones)
  *   - a supplier only ever reaches its OWN listings — another supplier's id is 404
  *   - bodies are allow-lists: no selling price, productId, status… can be sent
  *   - every edit bumps rev (CAS); a stale editor is refused
@@ -73,6 +74,7 @@ const { app } = await import('../app.js');
 const dbHandler = await import('./db-handler.js');
 const { default: SupplierAccount } = await import('../models/SupplierAccount.js');
 const { default: SupplierListing } = await import('../models/SupplierListing.js');
+const { default: SupplierPushDevice } = await import('../models/SupplierPushDevice.js');
 const { default: SupplierPriceReview } = await import('../models/SupplierPriceReview.js');
 const { default: Product } = await import('../models/Product.js');
 const { default: User } = await import('../models/User.js');
@@ -343,6 +345,7 @@ describe('sign-in, lockout, reset, sign out everywhere', () => {
     expect(known.body.message).toBe(unknown.body.message);
     const code = lastCode();
 
+    await SupplierPushDevice.create({ account: signup.account.id, token: 'ExponentPushToken[lostphonexxxx]', platform: 'ios' });
     const bad = await g.post('/auth/reset', { email: 'login@example.test', code: code === '000000' ? '111111' : '000000', password: 'brand-new-pass' });
     expect(bad.status).toBe(400);
     const ok = await g.post('/auth/reset', { email: 'login@example.test', code, password: 'brand-new-pass' });
@@ -350,18 +353,28 @@ describe('sign-in, lockout, reset, sign out everywhere', () => {
     expect(ok.body.account.status).toBe('draft'); // the code proved the inbox
     expect((await as(signup.token).get('/me')).status).toBe(401);
     expect((await as(ok.body.token).get('/me')).status).toBe(200);
+    // Regression: phones signed out by the reset stop getting pop-ups too.
+    expect(await SupplierPushDevice.countDocuments({ account: signup.account.id })).toBe(0);
     expect((await g.post('/auth/login', { email: 'login@example.test', password: PW })).status).toBe(401);
     expect((await g.post('/auth/login', { email: 'login@example.test', password: 'brand-new-pass' })).status).toBe(200);
     // A used code does not work twice.
     expect((await g.post('/auth/reset', { email: 'login@example.test', code, password: 'another-pass-1' })).status).toBe(400);
   });
 
-  test('logout-all revokes every token', async () => {
+  test('logout-all revokes every token and forgets every phone of the account', async () => {
     const { account, api } = await makeSupplier('draft');
+    const someoneElse = await makeSupplier('draft');
     const other = as(signSupplierToken(account));
+    const phone = (s, n) => SupplierPushDevice.create({ account: s._id, token: `ExponentPushToken[${n.padEnd(12, 'x')}]`, platform: 'android' });
+    await phone(account, 'lost');
+    await phone(account, 'mine');
+    await phone(someoneElse.account, 'theirs');
     expect((await api.post('/auth/logout-all')).status).toBe(200);
     expect((await api.get('/me')).status).toBe(401);
     expect((await other.get('/me')).status).toBe(401);
+    // Regression: a lost phone kept getting enquiry/payment pop-ups for up to 120 days.
+    expect(await SupplierPushDevice.countDocuments({ account: account._id })).toBe(0);
+    expect(await SupplierPushDevice.countDocuments({ account: someoneElse.account._id })).toBe(1);
   });
 
   test('no token / a customer cookie never gets a 200', async () => {

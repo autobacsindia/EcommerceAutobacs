@@ -35,6 +35,7 @@ import { errorHandler, notFound, requestLogger } from "./middleware/errorMiddlew
 import razorpayWebhook from './middleware/razorpayWebhook.js';
 import whatsappWebhook from './middleware/whatsappWebhook.js';
 import waplifyWebhook from './middleware/waplifyWebhook.js';
+import exotelWebhook from './middleware/exotelWebhook.js';
 import supportInboundWebhook from './middleware/supportInboundWebhook.js';
 // Sanitization middleware
 import { mongoSanitization, requestSanitization } from "./middleware/sanitizationMiddleware.js";
@@ -628,6 +629,9 @@ app.use('/api/v1/webhooks/whatsapp', express.raw({ type: () => true, limit: '1mb
 // Waplify (WHATSAPP_PROVIDER=waplify): delivery statuses + STOP/START replies. Same
 // reasons as above — HMAC over the raw bytes, no CSRF token on a server-to-server call.
 app.use('/api/v1/webhooks/waplify', express.raw({ type: () => true, limit: '1mb' }), waplifyWebhook);
+// Exotel call reports (Passthru applets in the call flow): a server-to-server GET/POST
+// with no CSRF token. Checked by the secret in the path (middleware/exotelWebhook.js).
+app.use('/api/v1/webhooks/exotel', express.urlencoded({ extended: false, limit: '64kb' }), exotelWebhook);
 
 // ── CRITICAL: Postmark inbound-email webhook (MUST be before csrfProtection) ──
 // Same reasoning as above: a server-to-server POST with no cookie and no CSRF
@@ -761,7 +765,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-session-id', 'X-Session-Id', 'X-XSRF-TOKEN', 'X-CSRF-Token', 'X-Client'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'x-session-id', 'X-Session-Id', 'X-XSRF-TOKEN', 'X-CSRF-Token', 'X-Client', 'Idempotency-Key'],
   maxAge: process.env.NODE_ENV === 'production' ? 7200 : 0  // Cache preflight 2h in prod
 };
 

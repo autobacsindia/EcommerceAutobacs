@@ -13,7 +13,7 @@ import { Appearance, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { applyLook, currentLook } from '../theme';
 import { setHapticsEnabled } from '../ui/haptics';
-import { loadSettings, mergeSettings, resolveScheme, saveSettings, type Settings, type SettingsPatch, type SettingsStorage } from './settings';
+import { loadSettings, mergeSettings, nextPhoneScheme, resolveScheme, saveSettings, type Settings, type SettingsPatch, type SettingsStorage } from './settings';
 
 /** SecureStore is native-only; Expo web (previews) uses localStorage. */
 const storage: SettingsStorage =
@@ -49,6 +49,8 @@ type Ctx = {
   update: (patch: SettingsPatch) => void;
   /** Changes whenever the look changes; the root uses it as a key. */
   lookKey: string;
+  /** The root sets this while a form is open: phone-made look changes then wait. */
+  setLookHold: (hold: boolean) => void;
   /** False when the phone refused to save the last change. */
   saved: boolean;
 };
@@ -67,9 +69,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, []);
 
+  // A phone-made change (automatic dark mode) is held while a form is open, so
+  // the re-mount never throws away typing; it applies once the supplier leaves.
+  const [hold, setLookHold] = useState(false);
+  const [appliedPhone, setAppliedPhone] = useState(phone);
+  const nextPhone = nextPhoneScheme(appliedPhone, phone, hold);
+  if (nextPhone !== appliedPhone) setAppliedPhone(nextPhone); // derived state: React re-renders at once
+
   // One place turns settings + phone scheme into the active look. Done while
   // rendering (idempotent) so the children below render with it in this pass.
-  applyLook({ scheme: resolveScheme(settings.appearance, phone), textSize: settings.textSize });
+  applyLook({ scheme: resolveScheme(settings.appearance, nextPhone), textSize: settings.textSize });
   const lookKey = keyOf();
 
   const update = useCallback((patch: SettingsPatch) => {
@@ -80,7 +89,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setSettings(next);
   }, []);
 
-  const value = useMemo(() => ({ settings, update, lookKey, saved }), [settings, update, lookKey, saved]);
+  const value = useMemo(() => ({ settings, update, lookKey, saved, setLookHold }), [settings, update, lookKey, saved]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 

@@ -29,6 +29,7 @@ import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js'
 import { fromPaise } from '../utils/money.js';
 import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import { creditSalesCoupon } from '../utils/salesCouponCredit.js';
+import { hasActiveTransfersIn, transfersInPaise } from '../utils/orderTransfer.js';
 
 // Bounds on the refund listings below. A payment has a handful of refunds at most; the
 // account-wide fallback scans every refund created since the payment, which for this
@@ -216,6 +217,11 @@ class RazorpayService {
     // A cancelled order has nothing to pay for (an EXTRA charge has its own checks).
     if (!extra && order.status === 'cancelled') {
       throw new Error('This order is cancelled — a payment link cannot be sent for it');
+    }
+    // Part of this order is paid by money moved from another order: a whole-order link
+    // would charge the customer that part again. The balance goes in payment parts.
+    if (!extra && !part && hasActiveTransfersIn(order)) {
+      throw new Error('Part of this order is already paid by money moved from another order — request the balance as a payment part instead of a full payment link');
     }
     try {
       const Razorpay = await import('razorpay');
@@ -696,9 +702,11 @@ class RazorpayService {
         part.paidAt = new Date();
         partNowPaid = true;
 
+        // Money moved here from another order ("Transfer to another order") is paid too.
         const paidPaise = (order.paymentParts || [])
           .filter((p) => p.status === 'paid')
-          .reduce((sum, p) => sum + Math.round(Number(p.amount) * 100), 0);
+          .reduce((sum, p) => sum + Math.round(Number(p.amount) * 100), 0)
+          + transfersInPaise(order);
         const totalPaise = Math.round(Number(order.totalAmount) * 100);
         if (paidPaise > totalPaise) {
           console.error(`[PAYMENT] Order ${orderId} received ₹${paidPaise / 100} against ₹${totalPaise / 100} — refund the excess`);
@@ -718,7 +726,8 @@ class RazorpayService {
               userId: null,
               isAdmin: true,
               reason: 'payment_verified',
-              notes: `Fully paid via Razorpay in ${order.paymentParts.filter((p) => p.status === 'paid').length} payment(s). Last: ${paymentEntity.id}`,
+              notes: `Fully paid via Razorpay in ${order.paymentParts.filter((p) => p.status === 'paid').length} payment(s)`
+                + `${transfersInPaise(order) > 0 ? ` plus ₹${transfersInPaise(order) / 100} moved from another order` : ''}. Last: ${paymentEntity.id}`,
               metadata: { gatewayId: paymentEntity.id, transactionId: paymentEntity.id },
               session,
             });

@@ -19,7 +19,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, API_URL, http } from '../api';
 import type { Channel, ChatEvent, Message } from '../api/types';
 import { applySeen, applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
-import { getOpenChannel, keys, type Timeline } from '../state/keys';
+import { getOpenView, keys, type Timeline } from '../state/keys';
 import { backoffMs, openStream, type StreamHandle } from './sse';
 import { callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onKeepAliveChange } from './callEvents';
 import { clearTyping, noteTyping } from './typing';
@@ -38,7 +38,7 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
           t ? { root: ev.thread ?? t.root, replies: applyToThread(m.threadRoot!, t.replies, ev) } : t,
         );
       }
-      qc.setQueryData<Channel[]>(keys.channels, (list) => (list ? bumpChannel(list, m, meId, getOpenChannel()) : list));
+      qc.setQueryData<Channel[]>(keys.channels, (list) => (list ? bumpChannel(list, m, meId, getOpenView()) : list));
       // Someone @mentioned me: the Mentions tab is out of date.
       if (m.sender?.id !== meId && (m.mentions.includes(meId) || m.mentionAll)) void qc.invalidateQueries({ queryKey: keys.mentions });
       return;

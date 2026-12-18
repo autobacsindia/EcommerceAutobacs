@@ -13,6 +13,7 @@
 import orderRepository from '../repositories/orderRepository.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import emailHandler from './emailHandler.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 import { readPrivateAsset } from './storage/privateUploads.js';
 import { hashOf } from './deliveryUpdateEmailService.js';
 import { getNotificationsQueue } from '../queue/queues.js';
@@ -88,7 +89,8 @@ export const emailOrderStatusUpdate = async (orderId, status, opts = {}) => {
   if (!stillRelevant(order, status, shipment)) return { status: 'stale' };
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
-  const to = user?.email || order.guestEmail;
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+  const to = orderUpdatesEmailTo(order, user);
   if (!to) {
     console.warn(`[StatusEmail] No recipient email for order ${orderId} — skipping ${status} email`);
     return { status: 'no-recipient' };

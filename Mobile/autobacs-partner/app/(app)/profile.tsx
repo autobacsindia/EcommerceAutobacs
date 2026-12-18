@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import { useAccount, useSession } from '../../src/auth/session';
+import { unregisterPush } from '../../src/push/push';
 import { colors, spacing, themed } from '../../src/theme';
 import { Banner, Button, Divider, Logo, Screen, Section, T } from '../../src/ui';
 
@@ -17,7 +18,12 @@ export default function Profile() {
   const { signOut } = useSession();
 
   const everywhere = useMutation({
-    mutationFn: () => api.signOutEverywhere(),
+    // This phone's pop-ups first, while the token still works: logout-all ends
+    // it, and the server then also forgets every phone of this account.
+    mutationFn: async () => {
+      await unregisterPush();
+      await api.signOutEverywhere();
+    },
     onSuccess: () => void signOut(),
   });
 

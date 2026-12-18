@@ -75,6 +75,7 @@ import {
   getReturnRequest,
   updateReturnStatus
 } from "../controllers/orderController.js";
+import { getTransfers, getTransferOptions, postTransfer, postUndoTransfer } from '../controllers/orderTransferController.js';
 
 const router = express.Router();
 
@@ -143,6 +144,14 @@ router.post("/:id/refund", protect, admin, validateOrderRefundBody, asyncHandler
 //          line — through the existing idempotent refund paths (Admin only)
 // @access  Private/Admin
 router.post("/:id/refund-all", protect, admin, validateIdParam, asyncHandler(refundAll));
+
+// ── Transfer to another order (services/orderTransferService.js) ─────────────
+// Money paid on this order and owed back as a refund is moved to another unpaid order
+// of the same customer instead. Never calls Razorpay. Admin only.
+router.get("/:id/transfers", protect, admin, validateIdParam, asyncHandler(getTransfers));
+router.get("/:id/transfer-options", protect, admin, validateIdParam, asyncHandler(getTransferOptions));
+router.post("/:id/transfer", protect, admin, validateIdParam, asyncHandler(postTransfer));
+router.post("/:id/transfers/:transferId/undo", protect, admin, validateIdParam, asyncHandler(postUndoTransfer));
 
 // @route   POST /orders/:id/refunds/check-razorpay
 // @desc    Record refunds Razorpay holds that this order has no record of (read-only at Razorpay)

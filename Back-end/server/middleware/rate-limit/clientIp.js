@@ -1,3 +1,4 @@
+import { ipKeyGenerator } from 'express-rate-limit';
 import { isValidIP } from './ipValidator.js';
 import { isTrustedStorefrontProxy, PROXY_CLIENT_IP_HEADER } from './trustedClient.js';
 
@@ -28,6 +29,32 @@ import { isTrustedStorefrontProxy, PROXY_CLIENT_IP_HEADER } from './trustedClien
 export const getClientIp = (req) =>
   getProxiedClientIp(req) ||
   req.headers?.['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress;
+
+/**
+ * IPv6 prefix length used for rate-limit buckets.
+ *
+ * One IPv6 device is usually handed a whole /64, so keying on the full address
+ * lets a single phone or script dodge a limit by rotating the last 64 bits.
+ * express-rate-limit's default groups by /56, but Indian mobile carriers hand out
+ * one /64 per device from shared blocks, so a /56 could pool unrelated shoppers
+ * into one bucket on the checkout path. /64 closes the rotation trick without
+ * that risk.
+ */
+export const IPV6_SUBNET = 64;
+
+/**
+ * The real client IP (see getClientIp) in the form a rate-limit key should use:
+ * IPv4 unchanged, IPv6 reduced to its /64 network via express-rate-limit's own
+ * `ipKeyGenerator`. Use this for every limiter built on `express-rate-limit`,
+ * which otherwise warns `ERR_ERL_KEY_GEN_IPV6` and leaves the rotation gap open.
+ *
+ * @param {import('express').Request} req
+ * @returns {string|undefined}
+ */
+export const getClientIpKey = (req) => {
+  const ip = getClientIp(req);
+  return ip ? ipKeyGenerator(ip, IPV6_SUBNET) : ip;
+};
 
 /**
  * The visitor address forwarded by our own storefront proxy, or undefined when

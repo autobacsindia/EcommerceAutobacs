@@ -4,10 +4,11 @@
  * Status wording mirrors the website so an email, the site and the app never
  * describe the same parcel three different ways.
  */
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
-import { fetchOrders, type Order } from '../src/api/account';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { fetchOrders, ORDERS_PAGE_SIZE, type Order } from '../src/api/account';
+import { joinPages, nextPageParam } from '../src/net/pages';
 import { Photo } from '../src/components/ui';
 import { colors, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, StaggerIn } from '../src/ui';
@@ -67,7 +68,20 @@ function OrderRow({ order, last, onPress }: { order: Order; last: boolean; onPre
 export default function OrdersScreen() {
   const router = useRouter();
   const { customer } = useApp();
-  const orders = useQuery({ queryKey: ['orders'], queryFn: () => fetchOrders(), enabled: !!customer });
+  // Paged: a customer with more than one page of orders can scroll to the oldest
+  // (it used to stop at the latest 30). Key stays ['orders'] so every existing
+  // invalidation still refreshes this list.
+  const pages = useInfiniteQuery({
+    queryKey: ['orders'],
+    queryFn: ({ pageParam, signal }) => fetchOrders(pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last, all) => nextPageParam(all.length, last.hasNext, last.orders.length, ORDERS_PAGE_SIZE),
+    enabled: !!customer,
+  });
+  const orders = {
+    ...pages,
+    data: pages.data ? joinPages(pages.data.pages.map((p) => p.orders), (o) => o.id) : undefined,
+  };
 
   if (!customer) {
     return (
@@ -118,8 +132,13 @@ export default function OrdersScreen() {
       keyExtractor={(o) => o.id}
       contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl }}
       showsVerticalScrollIndicator={false}
+      onEndReachedThreshold={0.5}
+      onEndReached={() => {
+        if (pages.hasNextPage && !pages.isFetchingNextPage) void pages.fetchNextPage();
+      }}
+      ListFooterComponent={pages.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} /> : undefined}
       refreshControl={
-        <RefreshControl refreshing={orders.isFetching} onRefresh={() => { orders.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
+        <RefreshControl refreshing={orders.isRefetching && !pages.isFetchingNextPage} onRefresh={() => { orders.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
       }
       renderItem={({ item, index }) => (
         <StaggerIn index={index}>

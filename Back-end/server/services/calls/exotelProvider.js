@@ -1,0 +1,131 @@
+/**
+ * Exotel, the telephony provider behind the business number (customers' calls are
+ * forwarded to the Exotel number, whose call flow rings the "Sales" group).
+ *
+ * Two things live here, nothing else:
+ *   1. parseExotelPassthru — turn what Exotel's Passthru applet sends into the
+ *      provider-neutral call event services/calls/callLogService.js records.
+ *   2. fetchRecording — fetch a call recording for staff to play. Exotel recordings
+ *      are private (since Oct 2024): they need the API key + token as Basic auth.
+ *
+ * Exotel's Passthru applet sends a GET with URL-encoded query parameters (docs:
+ * support.exotel.com "Working with Passthru Applet"). The ones used:
+ *   CallSid            the call's id — the idempotency key
+ *   CallFrom / From    the customer's number, e.g. 09876543210
+ *   CallTo / To        the Exotel number they reached
+ *   StartTime          "YYYY-MM-DD HH:mm:ss" in IST
+ *   DialCallStatus     completed | busy | no-answer | failed | canceled (after Connect)
+ *   DialCallDuration   seconds talked with the salesperson
+ *   DialWhomNumber     the salesperson's number Exotel rang last
+ *   RecordingUrl       the recording (after Connect with recording on)
+ * EndTime is documented as unreliable and is not used.
+ *
+ * Env (Railway; placeholders in .env.example — never commit values):
+ *   EXOTEL_WEBHOOK_TOKEN  the secret in the Passthru URLs (middleware/exotelWebhook.js)
+ *   EXOTEL_API_KEY / EXOTEL_API_TOKEN  Basic auth for recordings
+ */
+
+const IST_OFFSET = '+05:30';
+const clip = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
+
+/** Exotel's "2026-12-17 10:15:00" (IST, no zone) → Date, or null. */
+export function parseExotelTime(raw) {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(String(raw || '').trim());
+  if (!m) return null;
+  const d = new Date(`${m[1]}T${m[2]}${IST_OFFSET}`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+const ANSWERED_STATUSES = new Set(['completed', 'answered']);
+
+/**
+ * The call event from one Passthru request, or null when it is not a call (no CallSid).
+ * @param {Record<string, unknown>} params  req.query (GET) or req.body (POST form)
+ * @param {'start'|'end'} stage  which Passthru in the flow sent it: `start` sits before
+ *   the greeting, `end` after Connect (both of its exits).
+ * @param {Date} [now]
+ */
+export function parseExotelPassthru(params, stage, now = new Date()) {
+  const p = params || {};
+  const one = (k) => (Array.isArray(p[k]) ? p[k][0] : p[k]);
+  const callId = clip(one('CallSid'), 100);
+  if (!/^[A-Za-z0-9_-]{6,100}$/.test(callId)) return null;
+
+  const dialStatus = clip(one('DialCallStatus'), 40).toLowerCase();
+  const duration = Math.max(0, Math.floor(Number(one('DialCallDuration')) || 0));
+  const recording = clip(one('RecordingUrl'), 1000);
+  const final = stage === 'end';
+
+  return {
+    provider: 'exotel',
+    callId,
+    stage: final ? 'end' : 'start',
+    callerRaw: clip(one('CallFrom') || one('From'), 30),
+    businessNumber: clip(one('CallTo') || one('To'), 30),
+    startedAt: parseExotelTime(one('StartTime')) || now,
+    // Only the end report says how it went. Answered = Exotel says the dial completed,
+    // or there was talk time; anything else after Connect is a missed call.
+    answered: final ? (ANSWERED_STATUSES.has(dialStatus) || duration > 0) : null,
+    providerStatus: dialStatus || clip(one('CallStatus') || one('Status'), 40).toLowerCase(),
+    durationSec: duration,
+    agentPhoneRaw: clip(one('DialWhomNumber'), 30),
+    recordingUrl: /^https:\/\//i.test(recording) ? recording : null,
+    endedAt: final ? now : null,
+  };
+}
+
+/**
+ * Where a recording may be fetched from. The URL arrived on a webhook, so it is never
+ * followed blindly: Exotel's own hosts (which get the API key) or Exotel's recordings
+ * bucket on S3 (which does not). Anything else is refused.
+ * @returns {{ url: URL, withAuth: boolean } | null}
+ */
+export function recordingTarget(raw) {
+  let url;
+  try { url = new URL(String(raw || '')); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase();
+  if (host === 'exotel.com' || host.endsWith('.exotel.com') || host === 'exotel.in' || host.endsWith('.exotel.in')) {
+    return { url, withAuth: true };
+  }
+  if (/^s3[.-][a-z0-9.-]*amazonaws\.com$/.test(host) && url.pathname.startsWith('/exotelrecordings/')) {
+    return { url, withAuth: false };
+  }
+  return null;
+}
+
+export const recordingsConfigured = () => !!(process.env.EXOTEL_API_KEY && process.env.EXOTEL_API_TOKEN);
+
+export class RecordingUnavailable extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+/**
+ * Fetch a recording. Resolves to the provider's Response (status 200/206, body a
+ * stream); rejects with RecordingUnavailable (status = what to answer staff with).
+ * `range` is passed through so the audio player can seek.
+ */
+export async function fetchRecording(rawUrl, { range = null, fetchImpl = fetch, timeoutMs = 60_000 } = {}) {
+  const target = recordingTarget(rawUrl);
+  if (!target) throw new RecordingUnavailable('This recording link is not from Exotel', 404);
+  const headers = { Accept: 'audio/*' };
+  if (range && /^bytes=\d*-\d*$/.test(range)) headers.Range = range;
+  if (target.withAuth) {
+    if (!recordingsConfigured()) {
+      throw new RecordingUnavailable('Recordings need the Exotel API key and token on the server', 503);
+    }
+    const basic = Buffer.from(`${process.env.EXOTEL_API_KEY}:${process.env.EXOTEL_API_TOKEN}`).toString('base64');
+    headers.Authorization = `Basic ${basic}`;
+  }
+  let res;
+  try {
+    res = await fetchImpl(target.url.toString(), { headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+  } catch {
+    throw new RecordingUnavailable('Exotel did not send the recording. Try again in a minute.', 502);
+  }
+  if (res.status === 200 || res.status === 206) return res;
+  if (res.status === 404) throw new RecordingUnavailable('Exotel has no recording for this call', 404);
+  throw new RecordingUnavailable('Exotel refused the recording request', 502);
+}
+
+export default { parseExotelPassthru, parseExotelTime, recordingTarget, recordingsConfigured, fetchRecording, RecordingUnavailable };

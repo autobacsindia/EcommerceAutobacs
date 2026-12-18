@@ -16,6 +16,7 @@ import { jest } from '@jest/globals';
 const { app } = await import('../app.js');
 const { default: User } = await import('../models/User.js');
 const { default: WhatsAppConversation } = await import('../models/WhatsAppConversation.js');
+const { default: SalesActivity } = await import('../models/SalesActivity.js');
 const { default: conversations } = await import('../repositories/whatsappConversationRepository.js');
 const { default: optOuts } = await import('../repositories/whatsappOptOutRepository.js');
 const { _resetTemplateCache, fillTemplate, listReplyTemplates } = await import('../services/rexa/staffReplyService.js');
@@ -90,6 +91,51 @@ afterAll(() => { process.env = ENV; });
 const sends = () => calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/templates/sync'));
 const syncs = () => calls.filter((c) => c.url.endsWith('/api/v1/templates/sync'));
 
+describe('a reply WhatsApp accepted is never shown as "Not sent" (owner 2026-12-17)', () => {
+  it('a database blip while recording it: retried, stays sent, sent ONCE', async () => {
+    await say();
+    const real = conversations.settleStaffSend;
+    let first = true;
+    jest.spyOn(conversations, 'settleStaffSend').mockImplementation(async (...args) => {
+      if (first) { first = false; throw new Error('connection reset'); }
+      return real.apply(conversations, args);
+    });
+    const res = await send(sales, { text: 'Yes, in stock.', clientKey: key() });
+    expect(res.status).toBe(200);
+    expect(res.body.outcome).toBe('sent');
+    expect(sends()).toHaveLength(1);
+    const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.dir === 'out');
+    expect(out).toMatchObject({ by: 'staff', state: 'sent' });
+    expect(out.note).toBeUndefined();
+  });
+
+  it('it can never be recorded: still "sent" to the salesperson, left as "sending" (may have gone out), not "failed"', async () => {
+    await say();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const real = conversations.settleStaffSend;
+    jest.spyOn(conversations, 'settleStaffSend').mockImplementation(async (phone, k, fields) => {
+      if (fields.state === 'sent') throw new Error('database down');
+      return real.call(conversations, phone, k, fields);
+    });
+    const res = await send(sales, { text: 'Yes, in stock.', clientKey: key() });
+    expect(res.status).toBe(200);
+    expect(res.body.outcome).toBe('sent');
+    expect(sends()).toHaveLength(1);
+    const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.dir === 'out');
+    expect(out.state).toBe('sending');
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('WAS sent but could not be recorded'));
+  });
+
+  it('WhatsApp refused it: still "failed" with the reason (unchanged)', async () => {
+    await say();
+    next.push(respond(400, { status: 'error', message: 'Invalid recipient' }));
+    const res = await send(sales, { text: 'Hello', clientKey: key() });
+    expect(res.body.outcome).toBe('failed');
+    const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.dir === 'out');
+    expect(out.state).toBe('failed');
+  });
+});
+
 describe('inside the 24-hour window', () => {
   it('sends free text through Waplify, stores who wrote it, and the assistant goes quiet', async () => {
     await say();
@@ -109,6 +155,9 @@ describe('inside the 24-hour window', () => {
     expect(c.needsHuman).toBe(false);
     expect(res.body.chat.messages.at(-1)).toMatchObject({ by: 'staff', state: 'sent' });
     expect(res.body.chat.reply).toMatchObject({ allowed: true, windowOpen: true, optedOut: false });
+    // Counted for the daily target: one message, and the customer as one follow-up.
+    expect(await SalesActivity.countDocuments({ kind: 'message', customer: '9876543210' })).toBe(1);
+    expect(await SalesActivity.countDocuments({ kind: 'follow_up', customer: '9876543210', outcome: 'whatsapp' })).toBe(1);
   });
 
   it('AI_REPLY_STYLE=salesman: the reply does NOT pause the AI for good (it goes quiet on time instead)', async () => {
@@ -148,6 +197,8 @@ describe('inside the 24-hour window', () => {
     expect(sends()).toHaveLength(1);
     const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.by === 'staff');
     expect(out).toMatchObject({ state: 'failed' });
+    // A failed send counts nothing toward the daily target.
+    expect(await SalesActivity.countDocuments()).toBe(0);
   });
 
   it('a timeout is reported as "may or may not have reached the customer", not re-sent', async () => {

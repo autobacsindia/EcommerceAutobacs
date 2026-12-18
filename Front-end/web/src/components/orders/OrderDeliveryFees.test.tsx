@@ -55,3 +55,24 @@ it('an old order that carried insurance still shows it, as charged', () => {
   expect(screen.getByText('Insurance fee')).toBeInTheDocument();
   expect(screen.getByText('Delivery fees charged').nextSibling).toHaveTextContent('1,400');
 });
+
+describe('docket / fuel / platform fees (owner 2026-12-17)', () => {
+  const fees = {
+    lines: [
+      { code: 'shipping', label: 'Shipping fee', amount: 500 },
+      { code: 'docket', label: 'Docket / Processing fee', amount: 150 },
+      { code: 'fuel', label: 'Fuel surcharge', amount: 30 },
+      { code: 'payment', label: 'Platform / Payment fee', amount: 98.93 },
+    ],
+    total: 778.93, charged: 778.93, offer: { code: 'none', applied: false, saving: 0 },
+  };
+  it('customer: shown inside "Shipping fee"', () => {
+    render(<OrderDeliveryFees fees={fees} shippingCost={778.93} />);
+    expect(screen.getByText('Shipping fee').parentElement).toHaveTextContent('₹778.93');
+    expect(screen.queryByText(/Fuel surcharge|Docket|Platform/)).not.toBeInTheDocument();
+  });
+  it('staff (admin view): every line stays', () => {
+    render(<OrderDeliveryFees fees={fees} shippingCost={778.93} admin />);
+    for (const l of ['Docket / Processing fee', 'Fuel surcharge', 'Platform / Payment fee']) expect(screen.getByText(l)).toBeInTheDocument();
+  });
+});

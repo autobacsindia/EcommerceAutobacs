@@ -42,10 +42,9 @@
 import notificationLogRepository from '../repositories/notificationLogRepository.js';
 import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
-import { acceptInbound } from '../services/rexa/replyService.js';
-import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
-import { assignOwnerIfNone, applyWaplifyAssignment } from '../services/rexa/chatOwnerService.js';
-import { scheduleFirstReply } from '../services/rexa/firstReplyService.js';
+import { acceptInbound, recordOptChange } from '../services/rexa/replyService.js';
+import { applyWaplifyAssignment } from '../services/rexa/chatOwnerService.js';
+import { followUpNewMessage } from '../services/rexa/newMessageFollowUp.js';
 import { noteProviderSend } from '../services/rexa/inboxSendService.js';
 import conversations from '../repositories/whatsappConversationRepository.js';
 import { toE164India } from '../utils/identity.js';
@@ -130,14 +129,13 @@ export default async function waplifyWebhook(req, res, next) {
         if (optOut === 'ignored') {
           // Stored once per message_id; only a first sighting touches the sales lead.
           const stored = await acceptInbound(msg);
-          if (stored === 'new') {
-            await syncEnquiryLead(msg);
-            // After the lead, so a lead that already has an owner gives the chat to them.
-            await assignOwnerIfNone(msg.contact_phone);
-            // A brand-new chat books Sprocket's ONE welcome reply (once per chat,
-            // atomic; nothing when a person already wrote or the reply is off).
-            await scheduleFirstReply(msg.contact_phone);
-          }
+          // The lead, the chat's owner and Sprocket's welcome reply run in a queued job
+          // (services/rexa/newMessageFollowUp.js), so Waplify gets its answer at once
+          // and never times out and retries while we talk to Waplify's own API.
+          if (stored === 'new') await followUpNewMessage(msg);
+        } else {
+          // Shown on the chat, so staff see why replies are now blocked (or open again).
+          await recordOptChange(msg, optOut);
         }
       }
     } catch (err) {

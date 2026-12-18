@@ -22,7 +22,7 @@ jest.mock('@/lib/http/tokenManager', () => ({
   tokenManager: { ensureCsrfToken: jest.fn().mockResolvedValue(undefined), getHeaders: () => ({}) },
 }));
 const captureMessage = jest.fn();
-jest.mock('@sentry/nextjs', () => ({ captureMessage: (...a: unknown[]) => captureMessage(...a) }));
+jest.mock('@sentry/react', () => ({ captureMessage: (...a: unknown[]) => captureMessage(...a) }));
 jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 const mockUser = { role: 'staff', staff: { team: 'sales', isHead: false, active: true } };
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }));

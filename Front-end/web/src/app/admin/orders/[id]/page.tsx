@@ -25,6 +25,7 @@ import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import OrderWhatsAppStatus from '@/components/orders/OrderWhatsAppStatus';
 import OrderCancellations from '@/components/admin/OrderCancellations';
 import RefundAllPanel from '@/components/admin/RefundAllPanel';
+import OrderTransfers from '@/components/admin/OrderTransfers';
 import CheckRazorpayButton from '@/components/admin/CheckRazorpayButton';
 import { cancelledQuantityForItem } from '@/lib/orderFulfilment';
 import { outstandingParcels } from '@/lib/orderFulfilment';
@@ -1143,6 +1144,17 @@ function AdminOrderDetailPageInner() {
                 single Refund button that sends every line refund still owed. The whole-
                 order block below would offer a "full refund" the server refuses (409).
               */}
+              {/* Money moved to / from other orders ("Transfer to another order"). Hides itself when none. */}
+              {canManage && (
+                <OrderTransfers
+                  orderId={orderId}
+                  orderTotal={order.totalAmount}
+                  paymentStatus={order.paymentStatus}
+                  refreshKey={refundsVersion}
+                  onChanged={refreshRefunds}
+                />
+              )}
+
               {canManage && (order.cancellations?.length ?? 0) > 0 && (
                 <RefundAllPanel
                   orderId={orderId}

@@ -34,6 +34,7 @@ import { AttachmentStrip } from '../../src/ui/Attachments';
 import { DetailSkeleton, ReasonBox, Section } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { WhenField } from '../../src/ui/WhenField';
+import { loaded } from '../../src/lib/queryState';
 
 export const PAYMENT_KEY = ['payment-request'] as const;
 
@@ -217,16 +218,18 @@ export default function PaymentDetail() {
     onError: () => { void query.refetch(); },
   });
 
-  if (query.isPending) return <><Stack.Screen options={{ title: 'Payment' }} /><DetailSkeleton /></>;
-  if (query.error) {
+  // A failed refetch (e.g. after a pay error offline) keeps the screen and the half-filled form.
+  const v = loaded(query);
+  if (v.kind === 'loading') return <><Stack.Screen options={{ title: 'Payment' }} /><DetailSkeleton /></>;
+  if (v.kind === 'failed') {
     return (
       <Screen>
         <Stack.Screen options={{ title: 'Payment' }} />
-        <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
+        <ErrorState message={errorMessage(v.error)} onRetry={() => void query.refetch()} />
       </Screen>
     );
   }
-  const r = query.data;
+  const r = v.data;
   const can = r.can ?? {};
   const below = !!r.margin?.below;
   const busy = act.isPending || pay.isPending;

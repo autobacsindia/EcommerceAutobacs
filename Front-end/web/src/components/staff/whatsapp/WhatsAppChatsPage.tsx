@@ -1,26 +1,34 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowLeft, Bot, Loader2, Maximize2, Minimize2, Pause, Play, UserRound,
+  AlertTriangle, ArrowLeft, Bot, EyeOff, Loader2, Maximize2, Minimize2, Pause, Play, Search, UserRound, X,
 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
+import { useAuth } from '@/context/AuthContext';
 import ReplyBox from './ReplyBox';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
-  MODE_TEXT, FIRST_REPLY_MODE_TEXT, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, isNearBottom, messageBody, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, isNoAnswerType, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
 
 /** The photo / voice note / video / file on a message, from our own API. */
+/** A hand-over (refund, complaint…) is the reason only if nothing came in after it. */
+function handedOver(c: ChatRow): boolean {
+  if (!c.handoff?.at) return false;
+  return !c.lastInboundAt || new Date(c.handoff.at).getTime() >= new Date(c.lastInboundAt).getTime();
+}
+
 function MessageMedia({ m, phone }: { m: ChatMessage; phone: string }) {
   const [broken, setBroken] = useState(false);
   const kind = mediaKind(m);
@@ -59,12 +67,12 @@ function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: st
           {isAiMessage(m) && <span className="mr-1.5 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Written by the AI, not by a person">AI</span>}
           {senderLabel(m, assistantName)}{m.template ? ' · template' : ''}
           {notSent && <span className="ml-2 rounded bg-white/70 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>}
-          {!mine && m.state !== 'answered' && m.state !== 'pending' && (
+          {!mine && !isNoAnswerType(m.type) && m.state !== 'answered' && m.state !== 'pending' && (
             <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>
           )}
         </p>
         <MessageMedia m={m} phone={phone} />
-        <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' && !m.media ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
+        <p className="whitespace-pre-wrap break-words">{messageBody(m)}</p>
         <MessageTranslate phone={phone} m={m} />
         {m.note && <p className="mt-1 text-xs text-gray-600">{m.note}</p>}
         <p className="mt-1 text-right text-[11px] text-gray-400">{formatDateTimeIST(m.at)}</p>
@@ -115,7 +123,7 @@ function OwnerLine({ chat, onError }: { chat: ChatDetail; onError: (msg: string)
   );
 }
 
-function ChatView({ phone, assistantName, style, onBack }: { phone: string; assistantName: string; style: ReplyStyle; onBack: () => void }) {
+function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone: string; assistantName: string; style: ReplyStyle; aiOff: boolean; onBack: () => void }) {
   const queryClient = useQueryClient();
   const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
@@ -133,11 +141,26 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
     },
     onError: (e: unknown) => setError(errorMessage(e, 'Could not change this chat. Please try again.')),
   });
+  const [confirmHide, setConfirmHide] = useState(false);
+  useEffect(() => { setConfirmHide(false); }, [phone]);
+  const hide = useMutation({
+    mutationFn: (action: 'hide' | 'unhide') => apiClient.post<{ chat: ChatDetail }>(`${path}/${action}`, {}),
+    onSuccess: (res) => {
+      setError('');
+      setConfirmHide(false);
+      queryClient.setQueryData(staffKeys.whatsappChat(phone), res);
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChatLists() });
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChatSummary() });
+    },
+    onError: (e: unknown) => setError(errorMessage(e, 'Could not hide this chat. Please try again.')),
+  });
   const chat = q.data?.chat;
   // first_reply (the default): Sprocket sends ONE welcome per new chat; there is no
   // assistant to "pause" afterwards, so the panel shows that welcome's status instead.
   const firstReplyStyle = style === 'first_reply';
-  const welcome = firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
+  // AI off (owner 2026-12-17): no pause / resume button and no AI notes. Nothing
+  // automatic writes to customers, so they would only confuse the team.
+  const welcome = aiOff ? null : firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
   // A one-second tick only while a countdown is on screen.
   const counting = !!chat?.ai?.replyAt && new Date(chat.ai.replyAt).getTime() > Date.now();
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -147,7 +170,18 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, [counting, chat?.ai?.replyAt]);
-  const aiLine = firstReplyStyle ? null : aiTimingLine(chat?.ai, assistantName, nowMs, formatDateTimeIST);
+  const aiLine = firstReplyStyle || aiOff ? null : aiTimingLine(chat?.ai, assistantName, nowMs, formatDateTimeIST);
+
+  // Like WhatsApp: a chat opens at its newest message, and a new message scrolls into
+  // view — unless the person scrolled up to read older ones.
+  const listRef = useRef<HTMLOListElement>(null);
+  const stickToBottom = useRef(true);
+  const lastId = chat?.messages[chat.messages.length - 1]?.id;
+  useEffect(() => { stickToBottom.current = true; }, [phone]);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [phone, lastId]);
 
   const back = (
     <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-sm text-gray-700 hover:underline lg:hidden">
@@ -168,7 +202,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           </button>
           <div className="min-w-0">
           <h2 className="font-semibold text-gray-900">{chat.name || 'Customer'}</h2>
-          <a href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
+          <a onClick={() => noteCallTap('whatsapp', chat.phone, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
           {chat.lead ? (
             <a href={leadHref(chat.lead, chat.phone, inAdmin)} className="mt-1 flex items-center gap-1.5 text-sm text-gray-700 hover:underline">
               <UserRound className="h-4 w-4 text-gray-500" aria-hidden />
@@ -180,7 +214,8 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           </div>
         </div>
         {/* first_reply: the only thing to stop is a welcome not sent yet. */}
-        {(!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
+        {/* Only someone who may reply here (owner, GTM head, admin): the server refuses anyone else. */}
+        {!aiOff && chat.reply?.allowed && (!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
           <button
             type="button"
             disabled={toggle.isPending}
@@ -193,7 +228,36 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
               : (chat.paused ? `Give back to ${assistantName}` : "I'll handle this (pause AI)")}
           </button>
         )}
+        {chat.canHide && !chat.hidden && !confirmHide && (
+          <button
+            type="button"
+            onClick={() => setConfirmHide(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"
+          >
+            <EyeOff className="h-4 w-4" aria-hidden /> Hide chat
+          </button>
+        )}
       </header>
+      {confirmHide && !chat.hidden && (
+        <div role="alertdialog" aria-label="Hide this chat?" className="flex flex-wrap items-center gap-3 bg-gray-50 p-3 text-sm text-gray-800">
+          <span className="min-w-0 flex-1">Hide this chat from the list for everyone? Nothing is deleted, and it comes back by itself when the customer writes again.</span>
+          <button type="button" disabled={hide.isPending} onClick={() => hide.mutate('hide')}
+            className="rounded-lg bg-gray-900 px-3 py-1.5 font-medium text-white disabled:opacity-60">Hide</button>
+          <button type="button" onClick={() => setConfirmHide(false)} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5">Cancel</button>
+        </div>
+      )}
+      {chat.hidden && (
+        <p className="flex flex-wrap items-center gap-2 bg-gray-50 p-3 text-sm text-gray-800">
+          <EyeOff className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">
+            Hidden from the list{chat.hidden.byName ? ` by ${chat.hidden.byName}` : ''}, {formatDateTimeIST(chat.hidden.at)}. It comes back when the customer writes again.
+          </span>
+          {chat.canHide && (
+            <button type="button" disabled={hide.isPending} onClick={() => hide.mutate('unhide')}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium disabled:opacity-60">Show in the list again</button>
+          )}
+        </p>
+      )}
 
       {firstReplyStyle && welcome && (
         <p className="flex items-start gap-2 bg-blue-50 p-3 text-sm text-blue-900">
@@ -207,7 +271,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           <span>{aiLine}</span>
         </p>
       )}
-      {chat.paused && !firstReplyStyle && (
+      {chat.paused && !firstReplyStyle && !aiOff && (
         <p className="flex items-start gap-2 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
@@ -219,7 +283,11 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
       )}
       {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
-      <ol className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
+      <ol
+        ref={listRef}
+        onScroll={(e) => { stickToBottom.current = isNearBottom(e.currentTarget); }}
+        className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4"
+      >
         {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} phone={chat.phone} />)}
       </ol>
       <ReplyBox phone={chat.phone} chat={chat} />
@@ -230,7 +298,10 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
 /** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
 export default function WhatsAppChatsPage() {
   useLiveWhatsApp();
-  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human'>('all');
+  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human' | 'hidden'>('all');
+  const { user } = useAuth();
+  // Same rule as the server (canHideChats): the admin and the GTM head.
+  const canHide = user?.role === 'admin' || (user?.staff?.team === 'sales' && !!user?.staff?.isHead);
   // ?phone=… (from a lead's "Open chat") opens that chat straight away.
   const [open, setOpen] = useState<string | null>(useSearchParams()?.get('phone') || null);
   // Full screen: the list and the chat fill the window (Esc leaves it).
@@ -247,15 +318,27 @@ export default function WhatsAppChatsPage() {
     };
   }, [expanded]);
 
+  // The search box: typed text, sent to the server a moment after typing stops.
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchText.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchText]);
+
   const summary = useQuery({
     queryKey: staffKeys.whatsappChatSummary(),
     queryFn: () => apiClient.get<ChatSummary>('/staff/whatsapp-chats/summary'),
     refetchInterval: 60_000,
   });
   const q = useInfiniteQuery({
-    queryKey: staffKeys.whatsappChatList(filter),
+    queryKey: staffKeys.whatsappChatList(filter, search),
     queryFn: ({ pageParam }) => {
-      const qs = new URLSearchParams({ ...(filter !== 'all' ? { filter } : {}), ...(pageParam ? { cursor: pageParam } : {}) });
+      const qs = new URLSearchParams({
+        ...(filter !== 'all' ? { filter } : {}),
+        ...(search ? { q: search } : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      });
       return apiClient.get<ChatPage>(`/staff/whatsapp-chats?${qs}`);
     },
     initialPageParam: '' as string,
@@ -275,7 +358,9 @@ export default function WhatsAppChatsPage() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900">WhatsApp chats</h1>
       <p className="mb-4 text-sm text-gray-500">
-        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. {style === 'first_reply'
+        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. {mode === 'off'
+          ? <>The AI is off: the team answers every chat.</>
+          : style === 'first_reply'
           ? <>Reply to a new chat yourself and {name} sends nothing.</>
           : style === 'salesman'
             ? <>When you reply, the AI salesman stays quiet on that chat for {quietMin} minutes.</>
@@ -306,8 +391,11 @@ export default function WhatsAppChatsPage() {
             <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={pill(filter === 'all')}>All chats</button>
             <button type="button" role="tab" aria-selected={filter === 'mine'} onClick={() => setFilter('mine')} className={pill(filter === 'mine')}>My chats</button>
             <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
-              Needs a person{waiting > 0 ? ` (${waiting})` : ''}
+              Waiting for a reply{waiting > 0 ? ` (${waiting})` : ''}
             </button>
+            {canHide && (
+              <button type="button" role="tab" aria-selected={filter === 'hidden'} onClick={() => setFilter('hidden')} className={pill(filter === 'hidden')}>Hidden</button>
+            )}
           </div>
           <button
             type="button"
@@ -324,10 +412,28 @@ export default function WhatsAppChatsPage() {
         <div className="flex min-h-0 flex-1">
           {/* Chat list. Small screens: only when no chat is open. */}
           <div className={`${open ? 'hidden lg:block' : 'block'} w-full shrink-0 overflow-y-auto border-gray-200 p-3 lg:w-[22rem] lg:border-r`}>
+            <div className="relative mb-3">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
+              <input
+                type="search"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="Search name or number"
+                aria-label="Search chats by customer name or phone number"
+                maxLength={50}
+                className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-8 pr-8 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none"
+              />
+              {searchText && (
+                <button type="button" onClick={() => { setSearchText(''); setSearch(''); }} aria-label="Clear search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:bg-gray-100">
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              )}
+            </div>
             {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
             {!q.isLoading && !q.isError && rows.length === 0 && (
               <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-                {filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
+                {search ? `No chat matches "${search}".` : filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No customer is waiting for a reply.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
               </p>
             )}
             <ul className="space-y-2">
@@ -347,7 +453,7 @@ export default function WhatsAppChatsPage() {
                     <span className="mt-0.5 block truncate text-xs text-gray-500">{c.owner ? `Owner: ${c.owner.name}` : 'No owner yet'}</span>
                     {c.needsHuman && (
                       <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
-                        Needs a person{c.handoff ? `: ${c.handoff.label}` : ''}
+                        {handedOver(c) ? `Needs a person: ${c.handoff!.label}` : 'Waiting for a reply'}
                       </span>
                     )}
                   </button>
@@ -365,7 +471,7 @@ export default function WhatsAppChatsPage() {
           {/* The open conversation. Small screens: only when a chat is open. */}
           <div className={`${open ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
             {open
-              ? <ChatView key={open} phone={open} assistantName={name} style={style} onBack={() => setOpen(null)} />
+              ? <ChatView key={open} phone={open} assistantName={name} style={style} aiOff={mode === 'off'} onBack={() => setOpen(null)} />
               : <p className="p-6 text-sm text-gray-500">Pick a chat to read it.</p>}
           </div>
         </div>

@@ -94,8 +94,9 @@ export default function LoginClient({ reason, redirect, offer }: AuthPageParams 
     try {
       setIsLoading(true);
       const signedIn = await login(formData.email.trim(), formData.password);
-      // Staff land on their panel unless they were sent here from a specific page.
-      router.push(redirectTo === '/' && signedIn?.role === 'staff' ? '/team' : redirectTo);
+      // With no page to return to, staff land on their panel and customers on their
+      // profile (owner, 2026-12-17). A ?redirect= (e.g. /checkout) always wins.
+      router.push(redirectTo !== '/' ? redirectTo : signedIn?.role === 'staff' ? '/team' : '/profile');
     } catch (err: any) {
       // Migrated WooCommerce accounts (ADR-005) have no password yet — send them to set one.
       if (err.rawData?.code === 'PASSWORD_RESET_REQUIRED') {

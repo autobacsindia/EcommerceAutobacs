@@ -238,7 +238,7 @@ class UserRepository extends BaseRepository {
 
   /** Every admin account. A handful of rows (rides the role index). */
   async findAdmins() {
-    return User.find({ role: 'admin' }).select('_id name role').lean();
+    return User.find({ role: 'admin' }).select('_id name role phone').lean();
   }
 
   /** Who can use team chat: admins and active staff. The finders below also drop staff past their last day. */

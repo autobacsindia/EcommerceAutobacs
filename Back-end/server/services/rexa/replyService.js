@@ -21,6 +21,7 @@ import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
 import { checkReply, tidyReply, dropRepeats, linksIn } from './guard.js';
 import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
 import { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat } from './handoverTiming.js';
+import { inboundText } from './inboundText.js';
 
 export { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
 
@@ -83,10 +84,13 @@ export async function acceptInbound(msg, now = new Date()) {
 
   const outcome = await conversations.recordInbound(phone, {
     waId,
-    text: typeof msg.content === 'string' ? msg.content : '',
+    // A location / contact card / button tap: something a person can read (inboundText.js).
+    text: inboundText(msg),
     type: String(msg.message_type || 'text').slice(0, 20),
     name: typeof msg.contact_name === 'string' ? msg.contact_name : '',
     at: now,
+    // Nobody automatic answers it: flag the chat as waiting for the team.
+    awaitTeam: config.mode === 'off' || !ANSWERING_STYLES.has(config.style),
     // A photo / voice note / file: Waplify's link, so the panel can show it.
     media: typeof msg.media_url === 'string' && /^https:\/\//i.test(msg.media_url)
       ? { url: msg.media_url, mime: typeof msg.mime_type === 'string' ? msg.mime_type : '', filename: typeof msg.filename === 'string' ? msg.filename : '' }
@@ -105,6 +109,25 @@ export async function acceptInbound(msg, now = new Date()) {
     enqueueReply(phone, waId, baseWaitMs(config, now) + config.debounceMs);
   }
   return outcome;
+}
+
+/**
+ * A bare STOP / START (services/whatsapp/optOutService.js) shown on the chat, so staff
+ * see why they can no longer reply (owner 2026-12-17: it was silently dropped). Never
+ * answered, never "waiting for a reply". Once per message id, like every inbound.
+ * @param {'opted-out'|'opted-in'} change
+ */
+export async function recordOptChange(msg, change, now = new Date()) {
+  const phone = toE164India(msg?.contact_phone);
+  const waId = String(msg?.message_id || '').slice(0, 200);
+  if (!phone || !waId || (change !== 'opted-out' && change !== 'opted-in')) return 'ignored';
+  return conversations.recordInbound(phone, {
+    waId,
+    text: typeof msg.content === 'string' ? msg.content : '',
+    type: change === 'opted-out' ? 'opt_out' : 'opt_in',
+    name: typeof msg.contact_name === 'string' ? msg.contact_name : '',
+    at: now,
+  });
 }
 
 /** Styles in which Rexa's per-message job answers (first_reply is Sprocket's job). */

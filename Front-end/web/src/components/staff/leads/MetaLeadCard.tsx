@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import type { InfiniteData } from '@tanstack/react-query';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Clock, FileText, Hand, Link2, Loader2, Mail, MessageSquarePlus, Phone, UserRoundX } from 'lucide-react';
@@ -49,7 +50,7 @@ function FromTheSheet({ lead }: { lead: MetaLead }) {
   );
 }
 
-/** One enquiry: who is following up, the Follow up button, how it went. The server decides who may do each. */
+/** One enquiry: who is following up, the Take lead button, how it went. The server decides who may do each. */
 export default function MetaLeadCard({ lead, you, members, onDetails }: {
   lead: MetaLead;
   you: MetaLeadYou;
@@ -151,7 +152,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
           ) : you.canFollowUp ? (
             <button type="button" disabled={busy} onClick={() => follow.mutate()}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">
-              {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Follow up
+              {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Take lead
             </button>
           ) : (
             <p className="text-sm text-gray-500">Unclaimed</p>
@@ -174,7 +175,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
       {(lead.phone || lead.email) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {lead.phone && (
-            <a href={`tel:${lead.phone}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+            <a onClick={() => noteCallTap('meta_lead', lead.id, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} href={`tel:${lead.phone}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
               <Phone className="h-4 w-4 text-emerald-700" aria-hidden /> {lead.phone}
             </a>
           )}
@@ -185,7 +186,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
           )}
         </div>
       )}
-      {lead.contactHidden && !f && you.canFollowUp && <p className="mt-2 text-xs text-gray-500">Click Follow up to see the phone number.</p>}
+      {lead.contactHidden && !f && you.canFollowUp && <p className="mt-2 text-xs text-gray-500">Click Take lead to see the phone number.</p>}
 
       {(lead.others.length > 0 || lead.inWebsiteLeads) && (
         <p className="mt-2 flex items-start gap-1.5 text-sm text-indigo-800">

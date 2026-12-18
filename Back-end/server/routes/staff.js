@@ -98,6 +98,7 @@ import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffGtmMetricsRoutes from './staffGtmMetrics.js';
+import staffSalesActivityRoutes from './staffSalesActivity.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
 import staffWorkspaceRoutes from './staffWorkspace.js';
 import {
@@ -235,6 +236,8 @@ router.use('/returns', staffReturnRoutes);
 router.use('/leads', staffLeadRoutes);
 // GTM reply time and closing rate: admin + GTM head (routes/staffGtmMetrics.js).
 router.use('/gtm-metrics', staffGtmMetricsRoutes);
+// Daily follow-up target, my day, everyone's numbers (routes/staffSalesActivity.js).
+router.use('/sales-activity', staffSalesActivityRoutes);
 // The Meta leads tab: rows from the sales lead sheet (routes/staffMetaLeads.js).
 router.use('/meta-leads', staffMetaLeadRoutes);
 
@@ -601,7 +604,7 @@ router.get('/bank-transfers/filter-options', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await transferFilterOptions(req.user)) });
 }));
 
-// @route  PUT /staff/bank-transfers/:id { reference?, paidOn?, note? } — correct a pending one
+// @route  PUT /staff/bank-transfers/:id { payments?: [{ reference, amount, paidOn }], reference?, paidOn?, note? } — correct one
 router.put('/bank-transfers/:id', validateBankTransferId, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, transfer: await editBankTransfer(req.user, req.params.id, req.body, req) });
 }));

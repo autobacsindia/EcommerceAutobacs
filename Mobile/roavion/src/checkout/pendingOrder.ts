@@ -22,6 +22,12 @@ export interface PendingLine {
 export interface PendingOrder {
   orderId: string;
   fingerprint: string;
+  /**
+   * Set when Razorpay reported the payment as made but the server has not yet
+   * confirmed it (verify-payment failed, e.g. no signal). The money has left
+   * the customer, so the next tap must CONFIRM this order, never pay again.
+   */
+  paidResponse?: Record<string, string>;
 }
 
 /** Stable key for "this exact cart to this exact address". Order of lines is irrelevant. */
@@ -52,10 +58,50 @@ export function reusableOrderId(pending: PendingOrder | null, fingerprint: strin
   return pending && pending.fingerprint === fingerprint ? pending.orderId : null;
 }
 
+export type PayAction =
+  | { kind: 'confirm'; orderId: string; response: Record<string, string> }
+  | { kind: 'reuse'; orderId: string }
+  | { kind: 'create' };
+
+/**
+ * What "Place order and pay" must do now (2026-12-18 double-charge fix).
+ *
+ * A payment that went through but is unconfirmed always wins, even if the cart
+ * or address changed since: creating or paying another order there would
+ * charge the customer twice. Otherwise reuse the unpaid order when nothing
+ * changed, else create a fresh one.
+ */
+export function nextPayAction(pending: PendingOrder | null, fingerprint: string): PayAction {
+  if (pending?.paidResponse) return { kind: 'confirm', orderId: pending.orderId, response: pending.paidResponse };
+  const reuse = reusableOrderId(pending, fingerprint);
+  return reuse ? { kind: 'reuse', orderId: reuse } : { kind: 'create' };
+}
+
+/** Remember that Razorpay took the money for this order, before asking the server to confirm. */
+export function markPaid(pending: PendingOrder | null, orderId: string, response: Record<string, string>): PendingOrder {
+  return { orderId, fingerprint: pending?.orderId === orderId ? pending.fingerprint : '', paidResponse: response };
+}
+
 export type CreatePaymentOutcome = 'already-paid' | 'expired' | 'other';
 
 /** How to react when the server refuses to open payment for an order. */
 export function classifyCreatePaymentError(err: { status?: number; code?: string } | null | undefined): CreatePaymentOutcome {
   if (!err || err.status !== 409) return 'other';
   return err.code === 'ORDER_ALREADY_PAID' ? 'already-paid' : 'expired';
+}
+
+/**
+ * The Idempotency-Key for creating the order of this checkout attempt
+ * (2026-12-18). The same cart to the same address keeps the same key until an
+ * order exists, so a "Place order" retry after a timeout gets back the order
+ * the first tap made instead of a second one. A changed cart/address is a new
+ * attempt with a new key. `makeKey` is injected so tests are deterministic.
+ */
+export interface AttemptKey {
+  fingerprint: string;
+  key: string;
+}
+
+export function attemptKeyFor(prev: AttemptKey | null, fingerprint: string, makeKey: () => string): AttemptKey {
+  return prev && prev.fingerprint === fingerprint ? prev : { fingerprint, key: makeKey() };
 }

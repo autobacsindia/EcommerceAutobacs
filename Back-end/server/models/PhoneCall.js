@@ -1,0 +1,99 @@
+import mongoose from 'mongoose';
+
+/**
+ * One customer phone call to the business number, as the telephony provider reported
+ * it (Exotel today — services/calls/exotelProvider.js). Written only by the provider's
+ * webhook (middleware/exotelWebhook.js); staff read it in the sales panel and the admin
+ * panel ("Calls") and on a lead's page.
+ *
+ * Keyed by `<provider>:<call id>` (`_id`), like WhatsAppConversation is keyed by the
+ * phone number: the once-only write of a call is one atomic upsert on `_id`, so a
+ * replayed or doubled webhook is ONE row — and that holds before any index is built on
+ * the live cluster (prod runs autoIndex off), which a unique index on a field would not.
+ *
+ * Provider-neutral on purpose: switching to another provider (e.g. Acefone) is a new
+ * provider module that writes the same fields, not a second call log.
+ *
+ * `recordingUrl` is the provider's private link. It is never sent to a browser: staff
+ * play a recording through GET /staff/calls/:id/recording, which fetches it with the
+ * provider's API key on the server.
+ */
+export const CALL_STATUSES = Object.freeze({
+  RINGING: 'ringing', // the call started; the final report has not arrived (yet)
+  ANSWERED: 'answered',
+  MISSED: 'missed',
+});
+export const CALL_STATUS_VALUES = Object.freeze(Object.values(CALL_STATUSES));
+
+const personSnapshot = {
+  type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null,
+};
+
+const PhoneCallSchema = new mongoose.Schema(
+  {
+    _id: { type: String, required: true }, // `${provider}:${callId}`
+    provider: { type: String, required: true, enum: ['exotel'] },
+    callId: { type: String, required: true, maxlength: 100 },
+    direction: { type: String, enum: ['inbound', 'outbound'], default: 'inbound' },
+
+    // The customer: 10 significant digits (utils/identity.js normalizePhone), and the
+    // spelling the provider sent, clipped.
+    callerPhone: { type: String, default: null, maxlength: 20 },
+    callerRaw: { type: String, default: '', maxlength: 30 },
+    businessNumber: { type: String, default: '', maxlength: 30 },
+
+    status: { type: String, enum: CALL_STATUS_VALUES, required: true },
+    providerStatus: { type: String, default: '', maxlength: 40 },
+    durationSec: { type: Number, default: 0, min: 0 },
+    startedAt: { type: Date, required: true },
+    endedAt: { type: Date, default: null },
+    // The final report arrived (answered / missed are settled, not guessed).
+    finalAt: { type: Date, default: null },
+
+    // The salesperson the provider rang last (matched by their phone to a panel login).
+    agent: personSnapshot,
+    agentName: { type: String, default: '', maxlength: 100 },
+    agentPhone: { type: String, default: null, maxlength: 20 },
+    // Who answered this caller's most recent earlier answered call — "their usual
+    // salesperson", the same idea as the provider's sticky agent. Snapshot at write.
+    usualAgent: personSnapshot,
+    usualAgentName: { type: String, default: '', maxlength: 100 },
+
+    // Who the caller is to us, matched by phone when the call was written.
+    lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
+    customerName: { type: String, default: '', maxlength: 120 },
+
+    recordingUrl: { type: String, default: null, maxlength: 1000 },
+
+    // A missed call waits on "To call back" until someone calls back. `owner` is who
+    // should: the salesperson who was rung, else the caller's usual salesperson, else
+    // nobody (anyone in sales may). Closed by the "Called back" button or by a later
+    // answered call from the same number.
+    callback: {
+      needed: { type: Boolean, default: false },
+      owner: personSnapshot,
+      ownerName: { type: String, default: '', maxlength: 100 },
+      doneAt: { type: Date, default: null },
+      doneBy: personSnapshot,
+      doneByName: { type: String, default: '', maxlength: 100 },
+      how: { type: String, enum: ['button', 'answered_later', null], default: null },
+    },
+  },
+  { timestamps: true, versionKey: false },
+);
+
+// Every list is newest first, keyset on (startedAt, _id).
+PhoneCallSchema.index({ startedAt: -1, _id: -1 }, { name: 'phone_call_recent' });
+// One salesperson's calls.
+PhoneCallSchema.index({ agent: 1, startedAt: -1, _id: -1 }, { name: 'phone_call_agent' });
+// The admin's answered / missed filter and the missed-call counts.
+PhoneCallSchema.index({ status: 1, startedAt: -1, _id: -1 }, { name: 'phone_call_status' });
+// A caller's calls (lead page, usual salesperson, closing their missed calls).
+PhoneCallSchema.index({ callerPhone: 1, startedAt: -1 }, { name: 'phone_call_caller' });
+// "To call back": only the open ones are indexed.
+PhoneCallSchema.index(
+  { 'callback.owner': 1, startedAt: -1, _id: -1 },
+  { name: 'phone_call_callback_open', partialFilterExpression: { 'callback.needed': true } },
+);
+
+export default mongoose.models.PhoneCall || mongoose.model('PhoneCall', PhoneCallSchema);

@@ -19,7 +19,7 @@ import { recordHrAudit } from '../audit.js';
 import { getHrSettings } from '../settings.js';
 import * as ephemeral from '../attendance/ephemeral.js';
 import { refuse, fail } from '../attendance/errors.js';
-import { getFaceEngine } from './engine.js';
+import { faceEngineVersion, getFaceEngine } from './engine.js';
 import {
   FACE_CONSENT_VERSION, CHALLENGE_ACTIONS, CHALLENGE_PURPOSES, CHALLENGE_TTL_SECONDS,
   MIN_FRAMES, MAX_FRAMES, MAX_FRAME_BYTES, SCORE_ANCHOR, CONSISTENCY_MARGIN, FRAME_REPLAY_TTL_SECONDS, ENROL_POSES,
@@ -64,8 +64,16 @@ export function shapeFaceProfile(p) {
   };
 }
 
+/**
+ * `needsReenrol`: the setup was made by an older face engine, so every punch
+ * would be refused (not_enrolled). The app asks for a new setup BEFORE the
+ * clock-in instead of after a failed one. Same rule as verifyForPunch.
+ */
 export async function faceStatus(employeeId) {
-  return shapeFaceProfile(await faceRepository.findProfile(employeeId));
+  const profile = await faceRepository.findProfile(employeeId);
+  const shaped = shapeFaceProfile(profile);
+  const stale = profile?.status === 'enrolled' && !!profile.modelVersion && profile.modelVersion !== faceEngineVersion();
+  return { ...shaped, needsReenrol: stale };
 }
 
 // ── Challenges ───────────────────────────────────────────────────────────────

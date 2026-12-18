@@ -4,7 +4,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit, whatsappReplyRateLimit, whatsappTranslateRateLimit } from '../middleware/rateLimitMiddleware.js';
 import {
-  canSeeChats, summary, listChats, getChat, pauseChat, resumeChat, mayReply,
+  canSeeChats, canHideChats, summary, listChats, getChat, pauseChat, resumeChat, setChatHidden, mayReply,
 } from '../services/rexa/chatPanelService.js';
 import { sendStaffReply, listReplyTemplates, PHOTO_MAX_BYTES } from '../services/rexa/staffReplyService.js';
 import { getMessageMedia, MediaUnavailable } from '../services/rexa/chatMediaService.js';
@@ -38,11 +38,18 @@ router.get('/summary', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await summary()) });
 }));
 
-// GET /staff/whatsapp-chats?filter=needs_human|mine&cursor=… — newest first, cursor-paginated
+// GET /staff/whatsapp-chats?filter=needs_human|mine|hidden&q=…&cursor=… — newest first, cursor-paginated
+// (q: the search box — a full number, or part of a name / number)
+// (hidden: the admin and the GTM head only)
 router.get('/', asyncHandler(async (req, res) => {
+  if (req.query.filter === 'hidden' && !canHideChats(req.user)) {
+    return res.status(403).json({ success: false, message: 'Only the GTM head or the admin can see hidden chats' });
+  }
   res.json({ success: true, ...(await listChats({
     filter: req.query.filter, cursor: req.query.cursor, limit: req.query.limit, user: req.user,
+    q: typeof req.query.q === 'string' ? req.query.q : '',
   })) });
+  return undefined;
 }));
 
 // GET /staff/whatsapp-chats/templates[?fresh=1] — approved templates for a chat past
@@ -75,16 +82,42 @@ router.get('/:phone', asyncHandler(async (req, res) => {
 }));
 
 // POST /staff/whatsapp-chats/:phone/pause — a person takes the chat
+// Only someone who may reply on it: its owner, the GTM head, the admin (or anyone in
+// GTM while nobody owns it) — so a colleague cannot hand someone else's chat to the AI.
+const mayActOn = async (req, res) => {
+  const allowed = await mayReply(req.params.phone, req.user);
+  if (allowed === null) { notFound(res); return false; }
+  if (!allowed) {
+    res.status(403).json({ success: false, message: 'Only the person handling this chat, the GTM head or the admin can do this' });
+    return false;
+  }
+  return true;
+};
+
 router.post('/:phone/pause', asyncHandler(async (req, res) => {
+  if (!(await mayActOn(req, res))) return undefined;
   const chat = await pauseChat(req.params.phone, req.user);
   return chat ? res.json({ success: true, chat }) : notFound(res);
 }));
 
 // POST /staff/whatsapp-chats/:phone/resume — give it back to the assistant
 router.post('/:phone/resume', asyncHandler(async (req, res) => {
+  if (!(await mayActOn(req, res))) return undefined;
   const chat = await resumeChat(req.params.phone, req.user);
   return chat ? res.json({ success: true, chat }) : notFound(res);
 }));
+
+// POST /staff/whatsapp-chats/:phone/hide | /unhide — off the list until the customer
+// writes again (nothing is deleted). Admin and the GTM head only.
+for (const [path, hidden] of [['hide', true], ['unhide', false]]) {
+  router.post(`/:phone/${path}`, asyncHandler(async (req, res) => {
+    if (!canHideChats(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only the GTM head or the admin can hide a chat' });
+    }
+    const chat = await setChatHidden(req.params.phone, hidden, req.user);
+    return chat ? res.json({ success: true, chat }) : notFound(res);
+  }));
+}
 
 // POST /staff/whatsapp-chats/:phone/reply { text } | { template, params[] }, clientKey
 // — send to the customer. 200 sent / shadow / duplicate; 502 when WhatsApp refused it

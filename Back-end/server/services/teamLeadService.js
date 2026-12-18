@@ -23,6 +23,7 @@
  * one winner and the history never records a move that did not happen.
  */
 
+import { recordFollowUpOutcome } from './salesActivityService.js';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import leadRepository from '../repositories/leadRepository.js';
@@ -41,7 +42,12 @@ import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, is
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
+import { callsForPhone } from './calls/callLogService.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
+import { readNextAt } from './metaLeadDeadlineService.js';
+import { istMidnight } from './followUp/officeClock.js';
+
+const DAY_MS = 24 * 3_600_000;
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const DAY = 24 * 60 * 60 * 1000;
@@ -297,8 +303,13 @@ export async function listTeamLeads(actor, params = {}) {
   const sources = parseLeadSources(f.source);
   const myRep = await salesRepRepository.findByUser(actor._id);
 
+  // ?id= — one lead (a hot-soup or notification link): every other filter is dropped so
+  // the lead shows whatever its status, channel or owner. Access was checked above.
+  const only = isObjectId(f.id) ? { _id: new mongoose.Types.ObjectId(f.id) } : null;
+
   let owner = null;
-  if (view === 'free') owner = { assignedRep: null };
+  if (only) owner = null;
+  else if (view === 'free') owner = { assignedRep: null };
   else if (view === 'mine') {
     if (!myRep) return { leads: [], nextCursor: null, sort: sortName, you: youOf(actor, null) };
     owner = { assignedRep: myRep._id };
@@ -307,7 +318,7 @@ export async function listTeamLeads(actor, params = {}) {
     owner = { assignedRep: new mongoose.Types.ObjectId(f.rep) };
   }
 
-  const query = and(
+  const query = only ? and({ primarySource: { $ne: NURTURE_SOURCE } }, only) : and(
     { primarySource: { $ne: NURTURE_SOURCE } },
     // WhatsApp-only leads live on the WhatsApp chats screen, not on Website leads —
     // unless the list asks for exact sources, which say their own channel.
@@ -395,8 +406,12 @@ export async function getTeamLead(actor, leadId) {
   history.sort((a, b) => new Date(b.at) - new Date(a.at));
   const signals = (lead.sources || []).map((s) => ({ type: s.type, at: s.capturedAt }));
   // Their WhatsApp chat with us, for the people who can open the chats page.
-  const whatsapp = canSeeChats(actor) && lead.phone ? await chatForLeadPhone(lead.phone) : null;
-  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp } };
+  // Their phone calls to the business number and the orders on that phone (Calls page).
+  const [whatsapp, phone] = await Promise.all([
+    canSeeChats(actor) && lead.phone ? chatForLeadPhone(lead.phone) : null,
+    lead.phone ? callsForPhone(actor, lead.phone) : null,
+  ]);
+  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp, phone } };
 }
 
 // ── Writes ────────────────────────────────────────────────────────────────────
@@ -562,6 +577,15 @@ export async function recordFollowUp(actor, leadId, body = {}) {
   const { value: note, tooLong } = cleanRichTextWithin(body.note, FOLLOW_UP_NOTE_MAX);
   if (tooLong) throw fail(`Keep the note under ${FOLLOW_UP_NOTE_MAX} characters.`, 400);
   if (status === 'other' && !note) throw fail('Type what happened when you pick "Others".', 400);
+  // "No response": when to try again (as on Meta leads), moved into office hours. The
+  // website always asks; a caller that sends none (the phone app) gets the next
+  // working day at 11 am rather than a refusal. A date that IS sent must be valid.
+  let nextAt = null;
+  if (status === 'no_response') {
+    const now = new Date();
+    const given = body.nextAt != null && body.nextAt !== '';
+    nextAt = readNextAt(given ? body.nextAt : new Date(istMidnight(now.getTime()) + DAY_MS + 11 * 3_600_000).toISOString(), now);
+  }
 
   const current = await leadRepository.teamDetail(leadId, 1);
   if (!current) throw fail('Lead not found.', 404);
@@ -585,14 +609,19 @@ export async function recordFollowUp(actor, leadId, body = {}) {
 
   const set = { followUpStatus: status, followUpStatusAt: now };
   if (REACHED.has(status) || status === 'not_interested') Object.assign(set, { lastContactedAt: now, contactedBy: actor._id });
+  // A call nobody answered is still a contact attempt: it restarts the hot-soup clock,
+  // and the next try is due when they said (the lead stays "new" until someone answers).
+  if (status === 'no_response') Object.assign(set, { lastContactedAt: now, contactedBy: actor._id, nextFollowUpAt: nextAt });
   const saved = await leadRepository.recordTeamFollowUp(leadId, {
     ownerRepId: rep._id,
     openStatuses: OPEN_LEAD_STATUSES,
     // Credited to the owner when it is theirs; otherwise the head / admin by login.
-    entry: { type: 'follow_up', by: actor._id, rep: mine ? rep._id : null, at: now, notes: note, meta: { status, via: 'team' } },
+    entry: { type: 'follow_up', by: actor._id, rep: mine ? rep._id : null, at: now, notes: note, meta: { status, via: 'team', ...(nextAt && { nextAt }) } },
     set,
   });
   if (!saved) return { outcome: 'changed', lead: await loadRow(leadId, actor) };
+  // The daily target (services/salesActivityService.js decides whether it counts). Never throws.
+  await recordFollowUpOutcome({ user: actor, source: 'lead', subjectId: String(leadId), phone: current.phone, outcome: status, at: now });
 
   // The lead's own status. The follow-up is already saved; if this step fails the
   // card says so instead of pretending, and choosing the status again finishes it.

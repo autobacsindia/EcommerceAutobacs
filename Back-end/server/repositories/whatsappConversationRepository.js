@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import WhatsAppConversation from '../models/WhatsAppConversation.js';
 import { chatChanged } from '../services/rexa/liveChats.js';
+import { cutText } from '../utils/cutText.js';
 import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../config/whatsappAssistant.js';
 
 /**
@@ -15,7 +16,7 @@ const MAX_OUTBOUND_KEYS = 200;
 const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
 
 const LIST_FIELDS = {
-  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
+  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, hiddenAt: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
   // The last message only — the list shows a one-line preview.
   messages: { $slice: -1 },
 };
@@ -28,6 +29,31 @@ const ownerSet = (user, at, agentId) => ({
   ...(agentId ? { waplifyOwnerId: String(agentId), waplifyOwnerName: String(user.name || '').slice(0, 100) } : {}),
 });
 
+const escapeRegex = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The panel's search box. `{ phone }` is an exact number (the _id: one index lookup).
+ * `{ text }` matches part of the customer's name, or part of the number when it holds
+ * 3+ digits. Bounded by the list's own limit and cursor.
+ */
+function searchFilter(search) {
+  if (!search) return {};
+  if (search.phone) return { _id: search.phone };
+  const text = String(search.text || '').trim().slice(0, 50);
+  if (!text) return {};
+  const or = [{ contactName: { $regex: escapeRegex(text), $options: 'i' } }];
+  const digits = text.replace(/\D/g, '');
+  if (digits.length >= 3) or.push({ _id: { $regex: escapeRegex(digits) } });
+  return { $or: or };
+}
+
+/**
+ * Customer messages that are shown but never answered: a reaction (👍), and a STOP /
+ * START that turned WhatsApp messages off or back on (shown since 2026-12-17, so staff
+ * see why the reply box is blocked). Stored as `skipped`: no reply job, no "waiting".
+ */
+export const NO_ANSWER_TYPES = new Set(['reaction', 'opt_out', 'opt_in']);
+
 const whatsappConversationRepository = {
   model: WhatsAppConversation,
 
@@ -36,9 +62,11 @@ const whatsappConversationRepository = {
    * (a webhook retry) changes nothing.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date(), media = null }) {
+  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date(), media = null, awaitTeam = false }) {
     const message = {
-      dir: 'in', by: 'customer', text: String(text ?? '').slice(0, 4096), type, waId, state: 'pending', at,
+      // A reaction (👍 on one of our messages) is shown, never answered: stored as
+      // `skipped`, so no reply job and no "waiting for a reply" clock picks it up.
+      dir: 'in', by: 'customer', text: cutText(text, 4096), type, waId, state: NO_ANSWER_TYPES.has(type) ? 'skipped' : 'pending', at,
       ...(media?.url ? { media: { url: String(media.url).slice(0, 2000), ...(media.mime ? { mime: String(media.mime).slice(0, 100) } : {}), ...(media.filename ? { filename: String(media.filename).slice(0, 200) } : {}) } } : {}),
     };
     const filter = { _id: phone, inboundIds: { $ne: waId } };
@@ -46,6 +74,12 @@ const whatsappConversationRepository = {
       $push: { messages: pushMessage(message), inboundIds: { $each: [waId], $slice: -MAX_INBOUND_IDS } },
       $set: {
         lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
+        // The customer wrote again: a hidden chat comes back to the list.
+        hiddenAt: null,
+        // No AI answers this chat: it now waits for someone from the team ("Waiting for
+        // a reply" tab + badge) until a staff or Waplify-inbox reply clears it. Not for a
+        // reaction (👍), which needs no answer.
+        ...(awaitTeam && !NO_ANSWER_TYPES.has(type) ? { needsHuman: true } : {}),
         ...(name ? { contactName: String(name).slice(0, 100) } : {}),
       },
     };
@@ -109,7 +143,7 @@ const whatsappConversationRepository = {
       {
         _id: phone,
         paused: { $ne: true },
-        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', at: { $gte: since } } } },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', state: { $ne: 'failed' }, at: { $gte: since } } } },
       },
       { $set: { 'messages.$[m].state': 'answered' } },
       { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
@@ -132,7 +166,7 @@ const whatsappConversationRepository = {
         paused: true,
         'handoff.at': handoffAt,
         messages: { $not: { $elemMatch: { dir: 'out', $or: [
-          { by: 'staff', at: { $gte: handoffAt } },
+          { by: 'staff', state: { $ne: 'failed' }, at: { $gte: handoffAt } },
           { note, at: { $gte: new Date(now.getTime() - gapMs) } },
         ] } } },
       },
@@ -145,7 +179,7 @@ const whatsappConversationRepository = {
   /** Append what we sent, drafted or blocked. */
   appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
     const message = {
-      dir: 'out', by, text: String(text ?? '').slice(0, 4096), type: 'text', state, at,
+      dir: 'out', by, text: cutText(text, 4096), type: 'text', state, at,
       ...(waId ? { waId: String(waId).slice(0, 200) } : {}),
       ...(note ? { note: String(note).slice(0, 300) } : {}),
       ...(tools?.length ? { tools: tools.slice(0, 10) } : {}),
@@ -164,7 +198,7 @@ const whatsappConversationRepository = {
    */
   async claimStaffSend(phone, key, { text, template, staff, staffName, pause = true, type = 'text' }, at = new Date()) {
     const message = {
-      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type, state: 'sending', at, key,
+      dir: 'out', by: 'staff', text: cutText(text, 4096), type, state: 'sending', at, key,
       ...(template ? { template: String(template).slice(0, 200) } : {}),
       ...(staff ? { staff } : {}),
       ...(staffName ? { staffName: String(staffName).slice(0, 100) } : {}),
@@ -233,7 +267,7 @@ const whatsappConversationRepository = {
         _id: phone,
         'firstReply.state': 'claimed',
         paused: { $ne: true },
-        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff' } } },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', state: { $ne: 'failed' } } } },
       },
       { $set: { 'firstReply.state': 'sending', 'firstReply.at': now } },
     );
@@ -258,6 +292,8 @@ const whatsappConversationRepository = {
         ...(media ? { 'messages.$[m].media': media } : {}),
         ...(waId ? { 'messages.$[m].waId': String(waId).slice(0, 200) } : {}),
         ...(note ? { 'messages.$[m].note': String(note).slice(0, 300) } : {}),
+        // The reply did not go out: the customer is still waiting for the team.
+        ...(state === 'failed' ? { needsHuman: true } : {}),
       },
     },
     { arrayFilters: [{ 'm.by': 'staff', 'm.key': key }] },
@@ -352,18 +388,20 @@ const whatsappConversationRepository = {
    * the message itself tells the AI a person is on the chat.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async recordInboxSend(phone, { waId, staffName, text }, at = new Date()) {
+  async recordInboxSend(phone, { waId, staffName, text, note = 'Sent from the Waplify inbox', personOnChat = true }, at = new Date()) {
     const key = `wa:${String(waId).slice(0, 200)}`;
     const message = {
-      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sent', at,
+      // Not a person for sure (Waplify's own automatic reply, maybe): 'system', so the
+      // AI timing and "a person is on the chat" checks do not count it.
+      dir: 'out', by: personOnChat ? 'staff' : 'system', text: cutText(text, 4096), type: 'text', state: 'sent', at,
       waId: String(waId).slice(0, 200), staffName: String(staffName || '').slice(0, 100),
-      note: 'Sent from the Waplify inbox',
+      note: String(note).slice(0, 300),
     };
     const res = await WhatsAppConversation.updateOne(
       { _id: phone, outboundKeys: { $ne: key } },
       {
         $push: { messages: pushMessage(message), outboundKeys: { $each: [key], $slice: -MAX_OUTBOUND_KEYS } },
-        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), needsHuman: false },
+        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), ...(personOnChat ? { needsHuman: false } : {}) },
       },
     );
     return res.matchedCount ? 'new' : 'duplicate';
@@ -392,6 +430,15 @@ const whatsappConversationRepository = {
     return res.modifiedCount === 1;
   },
 
+  /** One message of a chat by WhatsApp's message id (lean), or null. */
+  async findMessageByWaId(phone, waId) {
+    const c = await WhatsAppConversation.findOne(
+      { _id: phone },
+      { messages: { $elemMatch: { waId: String(waId).slice(0, 200) } } },
+    ).lean();
+    return c?.messages?.[0] || null;
+  },
+
   /** One message of a chat by its id (lean), or null. */
   async findMessage(phone, messageId) {
     if (!mongoose.isValidObjectId(messageId)) return null;
@@ -405,7 +452,7 @@ const whatsappConversationRepository = {
   /** Keep a message's English translation. Only the first one is kept. */
   setTranslation: (phone, messageId, { text, lang }, at = new Date()) => WhatsAppConversation.updateOne(
     { _id: phone },
-    { $set: { 'messages.$[m].translation': { text: String(text).slice(0, 4096), lang: String(lang).slice(0, 20), at } } },
+    { $set: { 'messages.$[m].translation': { text: cutText(text, 4096), lang: String(lang).slice(0, 20), at } } },
     { arrayFilters: [{ 'm._id': new mongoose.Types.ObjectId(String(messageId)), 'm.translation': { $exists: false } }] },
   ),
 
@@ -429,7 +476,9 @@ const whatsappConversationRepository = {
     {
       $set: {
         paused: true,
-        needsHuman: true,
+        // "I'll handle this": a person has it now, so it is not waiting for one. An AI
+        // hand-over (complaint, refund…) still lands in "Needs a person".
+        needsHuman: reason !== 'staff',
         handoff: {
           reason, summary: String(summary).slice(0, 400), at,
           ...(lead ? { lead } : {}),
@@ -463,8 +512,13 @@ const whatsappConversationRepository = {
    * The panel list, newest first. Keyset on (lastMessageAt, _id) — never skip.
    * @param {{ needsHuman?: boolean, owner?: ObjectId|null, cursor?: {at: Date, id: string}|null, limit: number }} args
    */
-  list({ needsHuman = false, owner = null, cursor = null, limit }) {
+  list({ needsHuman = false, owner = null, hidden = false, cursor = null, limit, search = null }) {
+    const found = searchFilter(search);
     const filter = {
+      // The search's own $or must not collide with the cursor's.
+      ...(found.$or ? { $and: [{ $or: found.$or }] } : found),
+      // Hidden chats only in the "Hidden" list; `null` also matches chats from before the field.
+      hiddenAt: hidden ? { $type: 'date' } : null,
       ...(needsHuman ? { needsHuman: true } : {}),
       ...(owner ? { owner } : {}),
       ...(cursor
@@ -475,11 +529,20 @@ const whatsappConversationRepository = {
       .sort({ lastMessageAt: -1, _id: -1 })
       .limit(limit + 1)
       .select(LIST_FIELDS)
+      // A name search walks the recent-first index; never let it run long.
+      .maxTimeMS(search ? 5000 : 0)
       .lean();
   },
 
   /** How many chats are waiting for a person (the menu badge). Bounded count. */
-  countNeedsHuman: () => WhatsAppConversation.countDocuments({ needsHuman: true }).limit(100),
+  countNeedsHuman: () => WhatsAppConversation.countDocuments({ needsHuman: true, hiddenAt: null }).limit(100),
+
+  /** Hide / unhide on the panel list (who and when). null when there is no such chat. */
+  setHidden: (phone, hidden, byName = '', at = new Date()) => WhatsAppConversation.findOneAndUpdate(
+    { _id: phone },
+    { $set: hidden ? { hiddenAt: at, hiddenByName: String(byName).slice(0, 100) } : { hiddenAt: null, hiddenByName: '' } },
+    { new: true },
+  ).lean(),
 };
 
 /**
@@ -492,7 +555,7 @@ export const VISIBLE_WRITES = Object.freeze([
   'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
   'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
   'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed',
-  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume',
+  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden',
 ]);
 
 for (const name of VISIBLE_WRITES) {

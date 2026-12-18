@@ -18,6 +18,7 @@ import { useAlarms } from '../src/alarms/AlarmProvider';
 import { buildAnswer, CHOICES, HEADLINE, OVERTIME_OPTIONS, suggestArrival } from '../src/alarms/answers';
 import { silenceShown } from '../src/alarms/native';
 import { istDate } from '../src/lib/dates';
+import { faceSetup } from '../src/lib/faceSetup';
 import { newClientId } from '../src/lib/device';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, Card, Field, FadeIn, haptic, PressScale, Screen, T } from '../src/ui';
@@ -54,7 +55,7 @@ export default function Alarm() {
   const [done, setDone] = useState(false);
 
   const head = HEADLINE[kind];
-  const faceReady = status?.face.status === 'enrolled';
+  const faceReady = !!status && faceSetup(status.face) === 'ready';
   const punch = (type: PunchType) => {
     haptic.light();
     if (faceReady) router.replace({ pathname: '/face/check', params: { purpose: 'punch', type } });

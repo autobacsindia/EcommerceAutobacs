@@ -212,6 +212,36 @@ describe('Accounts can review and correct anyone’s entries (owner 2026-12-15)'
       expect((await mentioned(ops.user._id)).some((m) => /corrected the payment record/.test(m.text || ''))).toBe(true);
     });
 
+    // Fathima (Accounts head, 2026-12-17): "we couldn't edit the details we already added" — PR-0256,
+    // a UPI expense the requester had already edited once before it was approved and paid.
+    it('the accounts HEAD corrects a paid UPI payment the requester edited before approval: UTR, time and screenshot', async () => {
+      const head = await makeUser('Fathima', 'staff', staff('accounts', true));
+      const r = await raised();
+      expect((await ops.session.put(`/payment-requests/${r.id}`, { description: 'Diesel for delivery van — Christmas sale', reason: 'Christmas sale added' })).status).toBe(200);
+      expect((await head.session.post(`/payment-requests/${r.id}/approve`)).status).toBe(200);
+      expect((await pay(r.id, '635098759489')).status).toBe(200);
+      const seen = (await head.session.get(`/payment-requests/${r.id}`)).body.request;
+      expect(seen.can.editPayment).toBe(true);
+      expect(seen.can.edit).toBe(false); // the details stay locked once paid (rule unchanged)
+      const at = new Date(Date.now() - 3 * 3600e3);
+      at.setUTCSeconds(0, 0);
+      const res = await head.session.form(`/payment-requests/${r.id}/payment`,
+        { method: 'upi', reference: '635098759490', transactionAt: at.toISOString(), reason: 'UTR and time from the bank statement' },
+        [{ field: 'proof', buffer: JPEG, name: 'statement.jpg', type: 'image/jpeg' }], 'put');
+      expect(res.status).toBe(200);
+      const doc = await PaymentRequest.findById(r.id).lean();
+      expect(doc.amount).toBe(1250.5);
+      expect(doc.payment).toMatchObject({ method: 'upi', reference: '635098759490' });
+      expect(new Date(doc.payment.transactionAt).getTime()).toBe(at.getTime());
+      expect(doc.files.filter((f) => f.kind === 'proof')).toHaveLength(1);
+      expect(doc.edits).toHaveLength(1); // the requester's earlier edit is kept as it was
+      expect(doc.history.at(-1)).toMatchObject({ action: 'payment_edited', byName: 'Fathima', note: expect.stringMatching(/reference 635098759489 → 635098759490.*transaction time.*1 screenshot added.*Reason: UTR and time from the bank statement/) });
+      expect((await mentioned(ops.user._id)).some((m) => /corrected the payment record/.test(m.text || ''))).toBe(true);
+      // The list (Paid tab) shows the corrected record too.
+      const list = (await head.session.get('/payment-requests?status=paid')).body.requests;
+      expect(list.find((x) => x.id === r.id).payment.reference).toBe('635098759490');
+    });
+
     it('other teams cannot; the amount of a paid rupee payment stays locked', async () => {
       const r = await paid();
       expect((await fix(ops.session, r.id, { reference: 'X', reason: 'mine' })).status).toBe(403);

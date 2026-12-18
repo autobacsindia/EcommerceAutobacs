@@ -12,6 +12,7 @@ import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
 import { checkReply, tidyReply } from './guard.js';
 import { deliveryPlan, RetryLater } from './replyService.js';
+import { isTeamMessage } from './handoverTiming.js';
 
 /**
  * Sprocket's ONE welcome reply to a new WhatsApp chat (AI_REPLY_STYLE=first_reply,
@@ -193,7 +194,7 @@ export async function processFirstReply({ phone: rawPhone }, { finalAttempt = fa
     return { status };
   };
   if (conv.paused) return skip('A team member is handling this chat. No automatic reply.', 'paused');
-  if ((conv.messages || []).some((m) => m.dir === 'out' && m.by === 'staff')) {
+  if ((conv.messages || []).some(isTeamMessage)) {
     return skip('A team member replied first. No automatic reply.', 'staff_replied');
   }
   if (await isOptedOut(phone)) return skip('This customer replied STOP. No automatic reply.', 'opted_out');

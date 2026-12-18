@@ -15,6 +15,7 @@ const { syncMetaLeadsFromSheet } = await import('../services/metaLeadSync.js');
 const { runDeadlineSweep, bellItemsFor, readNextAt } = await import('../services/metaLeadDeadlineService.js');
 const { snapToOffice, addOfficeMinutes, isOfficeTime, sheetDateTime } = await import('../utils/officeHours.js');
 const { parseSheetDate } = await import('../utils/metaLeadSheet.js');
+const { activityWindowStart } = await import('../services/metaLeadService.js');
 
 jest.setTimeout(120000);
 const BASE = '/api/v1/staff/meta-leads';
@@ -269,6 +270,14 @@ describe('reminders and escalations', () => {
 });
 
 describe('what managers see', () => {
+  test('team activity periods are India calendar days: Today starts at midnight India time', () => {
+    const at = new Date('2026-12-17T03:30:00Z'); // 9:00 am IST
+    expect(activityWindowStart(1, at).toISOString()).toBe('2026-12-16T18:30:00.000Z'); // 17 Dec 00:00 IST
+    expect(activityWindowStart(7, at).toISOString()).toBe('2026-12-10T18:30:00.000Z'); // 11 Dec 00:00 IST
+    // Just after midnight India time it is already the new day.
+    expect(activityWindowStart(1, new Date('2026-12-17T18:35:00Z')).toISOString()).toBe('2026-12-17T18:30:00.000Z');
+  });
+
   test('team activity: counts per person, the late list, the reasons; only reviewers', async () => {
     await seed();
     const { headers: a } = await login(...GTM);

@@ -2,7 +2,10 @@ import { jest } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getClientIp, getProxiedClientIp } from '../middleware/rate-limit/clientIp.js';
+import { getClientIp, getClientIpKey, getProxiedClientIp } from '../middleware/rate-limit/clientIp.js';
+import express from 'express';
+import request from 'supertest';
+import expressRateLimit from 'express-rate-limit';
 import { GLOBAL_SITE_MAX, globalIdentity } from '../middleware/rate-limit/apiLimiters.js';
 import { signToken } from '../utils/jwtSecretManager.js';
 import jwt from 'jsonwebtoken';
@@ -284,6 +287,61 @@ describe('razorpay payment limiters (express-rate-limit)', () => {
   });
 });
 
+describe('IPv6 visitors are grouped by /64 network (express-rate-limit limiters)', () => {
+  const V6_A1 = '2405:201:1:2:aaaa:bbbb:cccc:1';
+  const V6_A2 = '2405:201:1:2:ffff:eeee:dddd:9'; // same /64 as A1, rotated host bits
+  const V6_B = '2405:201:1:3::1'; // neighbouring /64 — a different device
+
+  it('two addresses in the same /64 share one bucket', () => {
+    expect(getClientIpKey(viaCloudflare(V6_A1))).toBe(getClientIpKey(viaCloudflare(V6_A2)));
+    expect(getClientIpKey(viaCloudflare(V6_A1))).toBe('2405:201:1:2::/64');
+  });
+
+  it('a neighbouring /64 is a different bucket', () => {
+    expect(getClientIpKey(viaCloudflare(V6_A1))).not.toBe(getClientIpKey(viaCloudflare(V6_B)));
+  });
+
+  it('IPv4 keys are unchanged and still come from cf-connecting-ip, not the edge', () => {
+    expect(getClientIpKey(viaCloudflare(VISITOR_A))).toBe(VISITOR_A);
+    expect(getClientIpKey(viaCloudflare(VISITOR_A))).not.toBe(getClientIpKey(viaCloudflare(VISITOR_B)));
+  });
+
+  it('passes through a missing address instead of throwing', () => {
+    expect(getClientIpKey({ headers: {} })).toBeUndefined();
+  });
+
+  it('the payment limiter key rotates no more than the /64 for guests', () => {
+    expect(paymentIdentityKey(viaCloudflare(V6_A1))).toBe(paymentIdentityKey(viaCloudflare(V6_A2)));
+    expect(paymentIdentityKey(viaCloudflare(V6_A1))).toBe('ip:2405:201:1:2::/64');
+  });
+
+  it('express-rate-limit raises no ERR_ERL_KEY_GEN_IPV6 warning and counts rotated addresses together', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const app = express();
+      app.use(expressRateLimit({
+        windowMs: 60_000, limit: 1, standardHeaders: true, legacyHeaders: false,
+        keyGenerator: getClientIpKey,
+      }));
+      app.get('/', (_req, res) => res.send('ok'));
+
+      const first = await request(app).get('/').set('cf-connecting-ip', V6_A1);
+      const rotated = await request(app).get('/').set('cf-connecting-ip', V6_A2);
+      const other = await request(app).get('/').set('cf-connecting-ip', V6_B);
+      expect(first.status).toBe(200);
+      expect(rotated.status).toBe(429);
+      expect(other.status).toBe(200);
+
+      const logged = [...errSpy.mock.calls, ...warnSpy.mock.calls].flat().map(String).join('\n');
+      expect(logged).not.toMatch(/KEY_GEN_IPV6/);
+    } finally {
+      errSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+});
+
 describe('emergency (Redis-down) limiter', () => {
   const mockRes = () => {
     const res = {};
@@ -336,12 +394,15 @@ describe('regression guard: no limiter keys on bare req.ip', () => {
 
     // express-rate-limit's DEFAULT key is req.ip, so every limiter built from it
     // must pass an explicit keyGenerator.
-    if (/from ['"]express-rate-limit['"]/.test(src)) {
+    if (/from ['"]express-rate-limit['"]/.test(src) && /rateLimit\(\{/.test(src)) {
       const blocks = src.split(/=\s*rateLimit\(\{/).slice(1);
       blocks.forEach((block) => {
         const body = block.slice(0, block.indexOf('});'));
         expect(body).toMatch(/keyGenerator/);
       });
+      // ...and key IPv6 by network, through getClientIpKey (ipKeyGenerator),
+      // never the bare getClientIp, or the library warns ERR_ERL_KEY_GEN_IPV6.
+      expect(src).not.toMatch(/\bgetClientIp\(|keyGenerator:\s*getClientIp\b/);
     }
   });
 });

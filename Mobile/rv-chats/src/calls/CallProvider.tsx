@@ -472,14 +472,18 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
   }, [ringingId, ringUntil, recheckLive]);
 
   // Ringing on screen: the "is calling you" notification comes down (its ringtone
-  // would play over ours), and an Answer / Decline pressed on it is carried out.
+  // would play over ours), and an Answer / Decline pressed on it is carried out —
+  // whether it was pressed before the ring reached the screen (a cold start) or
+  // after (the app was open, and the press came from the shade or lock screen).
+  const [callPresses, setCallPresses] = useState(0);
+  useEffect(() => pendingCallAction.subscribe(() => setCallPresses((n) => n + 1)), []);
   useEffect(() => {
     if (!ringingId) return;
     void clearCallNotifications();
     const pressed = pendingCallAction.take(ringingId);
     if (pressed === 'answer') void answer();
     else if (pressed === 'decline') void decline();
-  }, [ringingId, answer, decline]);
+  }, [ringingId, answer, decline, callPresses]);
 
   useEffect(() => onCallEvent(onEvent), [onEvent]);
 

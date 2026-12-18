@@ -34,6 +34,7 @@
 import crypto from 'node:crypto';
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
 // Namespace import, resolved at call time: the order-tracking and team-panel services
 // import this module, and many of their tests stub queues.js with a partial mock.
@@ -128,7 +129,8 @@ export async function emailDeliveryUpdate(orderId, shipmentId = null, { now = Da
   if (notice.hash === hash) return { status: 'unchanged' };
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
-  const to = clean(user?.email || order.guestEmail);
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+  const to = clean(orderUpdatesEmailTo(order, user));
   // A phone-only customer carries a placeholder `.invalid` address: no mailbox behind it.
   if (!to || isInternalEmail(to)) {
     console.warn(`[DeliveryUpdate] No customer email on order ${orderId} — not sent`);

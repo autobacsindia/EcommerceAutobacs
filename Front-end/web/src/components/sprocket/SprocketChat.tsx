@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import * as Sentry from '@sentry/nextjs';
+import * as Sentry from '@sentry/react';
 import {
   BadgeIndianRupee, Clock, Flame, Loader2, Package, Phone, RefreshCw, Search, Send, Sparkles, Sun, ThumbsDown, ThumbsUp,
   type LucideIcon,

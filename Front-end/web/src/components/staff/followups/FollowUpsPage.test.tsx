@@ -10,6 +10,7 @@ import { addressBar } from '@/test-utils/addressBarMock';
 
 jest.mock('next/navigation', () => jest.requireActual('@/test-utils/addressBarMock').nextNavigation);
 jest.mock('@/components/staff/whatsapp/WhatsAppChatsPage', () => ({ __esModule: true, default: () => <div>CHATS</div> }));
+jest.mock('@/components/staff/salesActivity/DailyTargetCard', () => ({ __esModule: true, default: () => <div>TARGET</div> }));
 const get = jest.fn();
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a), post: jest.fn() } }));
 

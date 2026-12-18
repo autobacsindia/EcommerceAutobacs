@@ -14,7 +14,7 @@ import { NO_PEOPLE, usePeople, useReact, useSend, useThread } from '../../src/ch
 import { MessageBubble } from '../../src/chat/MessageBubble';
 import { MessageList } from '../../src/chat/MessageList';
 import { typingLine, useTyping } from '../../src/live/typing';
-import { setOpenChannel } from '../../src/state/keys';
+import { setOpenView } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { ErrorState, Loading } from '../../src/ui';
 
@@ -32,9 +32,10 @@ export default function ThreadScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setOpenChannel(channelId);
-      return () => setOpenChannel(null);
-    }, [channelId]),
+      // Only this thread's replies are being read — not the rest of the chat.
+      if (channelId) setOpenView({ channelId, view: 'thread', threadRoot: id });
+      return () => setOpenView(null);
+    }, [channelId, id]),
   );
 
   if (q.isPending) return <Loading label="Loading thread…" />;

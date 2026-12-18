@@ -14,6 +14,7 @@ import {
 import BankTransferDetails, { BANK_TRANSFER_BADGE, type BankTransferStatus } from './BankTransferDetails';
 import EntityLink from '@/components/ui/EntityLink';
 import { DateField } from '@/components/ui/DateField';
+import { MAX_PAYMENT_ROWS, PaymentRowsEditor, PaymentRowsList, rowsProblem, toPayload, type PaymentRow, type PaymentRowInput } from './PaymentRows';
 
 export { transferFileHref, type BankTransferStatus } from './BankTransferDetails';
 
@@ -26,6 +27,8 @@ export type BankTransfer = {
   amount: number;
   reference: string;
   paidOn: string;
+  /** Each bank credit (one for a single payment; older servers may not send it). */
+  payments?: PaymentRow[];
   note: string;
   status: BankTransferStatus;
   extraChargeId?: string | null;
@@ -83,6 +86,9 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [fix, setFix] = useState({ reference: t.reference, paidOn: String(t.paidOn || '').slice(0, 10), note: t.note || '', reason: '' });
+  // Paid in pieces (or being split now): the rows are edited, not the single UTR / date.
+  const rowsOf = (): PaymentRowInput[] => (t.payments || []).map((p) => ({ reference: p.reference, amount: String(p.amount), paidOn: String(p.paidOn || '').slice(0, 10) }));
+  const [rows, setRows] = useState<PaymentRowInput[] | null>(() => ((t.payments?.length ?? 0) > 1 ? rowsOf() : null));
   // Confirming pays the order, so every order list refreshes with the transfer lists.
   const refresh = () => queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
 
@@ -97,9 +103,9 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
     onError: (e) => setError(errorMessage(e, 'Could not reject this transfer.')),
   });
   const edit = useMutation({
-    mutationFn: () => apiClient.put(`/staff/bank-transfers/${encodeURIComponent(t.id)}`, {
-      reference: fix.reference.trim(), paidOn: fix.paidOn, note: fix.note.trim(), reason: fix.reason.trim(),
-    }),
+    mutationFn: () => apiClient.put(`/staff/bank-transfers/${encodeURIComponent(t.id)}`, rows
+      ? { payments: toPayload(rows), note: fix.note.trim(), reason: fix.reason.trim() }
+      : { reference: fix.reference.trim(), paidOn: fix.paidOn, note: fix.note.trim(), reason: fix.reason.trim() }),
     onSuccess: () => { setError(''); setEditing(false); refresh(); },
     onError: (e) => setError(errorMessage(e, 'Could not save the changes.')),
   });
@@ -128,8 +134,11 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
       </div>
 
       <p className="mt-2 text-sm text-gray-600">
-        Paid on {formatDateIST(t.paidOn)} · UTR <span className="font-mono break-all text-gray-900">{t.reference}</span>
+        {(t.payments?.length ?? 0) > 1 ? `Paid in ${t.payments!.length} payments, the last on ${formatDateIST(t.paidOn)}:` : (
+          <>Paid on {formatDateIST(t.paidOn)} · UTR <span className="font-mono break-all text-gray-900">{t.reference}</span></>
+        )}
       </p>
+      <PaymentRowsList payments={t.payments} />
       <button type="button" onClick={() => onOpen(t.id)}
         className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline">
         View full details <ChevronRight className="h-4 w-4" />
@@ -152,13 +161,32 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
         </button>
       )}
       {editing && (
-        <form className="mt-3 space-y-2" aria-label="Edit bank transfer" onSubmit={(e) => { e.preventDefault(); edit.mutate(); }}>
+        <form className="mt-3 space-y-2" aria-label="Edit bank transfer" onSubmit={(e) => {
+          e.preventDefault();
+          const problem = rows ? rowsProblem(rows, t.amount) : null;
+          if (problem) { setError(problem); return; }
+          edit.mutate();
+        }}>
+          {rows ? (
+            <div className="space-y-2">
+              <PaymentRowsEditor rows={rows} onChange={setRows} max={MAX_PAYMENT_ROWS} minRows={1}
+                today={new Date().toISOString().slice(0, 10)} />
+              <p className="text-sm text-gray-700" aria-live="polite">{rowsProblem(rows, t.amount) ?? `Adds up to ${rupees(t.amount)}.`}</p>
+            </div>
+          ) : (<>
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">UTR / bank reference</span>
               <input value={fix.reference} onChange={(e) => setFix({ ...fix, reference: e.target.value })} required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>
             <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">Date paid</span>
               <DateField value={fix.paidOn} onChange={(v) => setFix({ ...fix, paidOn: v })} required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>
           </div>
+          {!t.extraChargeId && (
+            <button type="button" className="text-sm font-medium text-emerald-800 hover:underline"
+              onClick={() => setRows([{ reference: fix.reference, amount: String(t.amount), paidOn: fix.paidOn }, { reference: '', amount: '', paidOn: fix.paidOn }])}>
+              Paid in parts? Split into several payments
+            </button>
+          )}
+          </>)}
           <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">Note</span>
             <textarea value={fix.note} onChange={(e) => setFix({ ...fix, note: e.target.value })} rows={2} maxLength={500} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>
           <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">Why the change</span>
@@ -169,7 +197,7 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
             <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
               {edit.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Save changes
             </button>
-            <button type="button" onClick={() => setEditing(false)} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700">Cancel</button>
+            <button type="button" onClick={() => { setEditing(false); setRows((t.payments?.length ?? 0) > 1 ? rowsOf() : null); }} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700">Cancel</button>
           </div>
         </form>
       )}
@@ -178,7 +206,7 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" disabled={busy}
             onClick={() => {
-              if (window.confirm(`Is ${rupees(t.amount)} with reference ${t.reference} in the company bank account? Confirming marks ${t.orderNumber} as paid and sends it to Procurement.`)) confirm.mutate();
+              if (window.confirm(`Is ${(t.payments?.length ?? 0) > 1 ? `every payment (${t.payments!.map((p) => `${rupees(p.amount)} UTR ${p.reference}`).join(' + ')})` : `${rupees(t.amount)} with reference ${t.reference}`} in the company bank account? Confirming marks ${t.orderNumber} as paid and sends it to Procurement.`)) confirm.mutate();
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
             {confirm.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Money is in the bank — confirm

@@ -21,6 +21,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import { PAYMENT_LINK_TTL_MS } from './offlineOrderService.js';
 import { STAFF_TEAMS, canSell } from '../config/staff.js';
 import { publicEmail } from '../utils/customerContact.js';
+import { transfersInPaise } from '../utils/orderTransfer.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -56,11 +57,14 @@ export function paymentSummary(order, now = Date.now()) {
   const paid = parts.filter((p) => p.status === 'paid').reduce((s, p) => s + paise(p.amount), 0);
   const requested = parts.filter((p) => ['paid', 'pending'].includes(p.status)).reduce((s, p) => s + paise(p.amount), 0);
   const total = paise(order.totalAmount);
+  // Money moved here from another order counts as paid AND as already requested.
+  const moved = transfersInPaise(order);
   return {
     parts,
-    amountPaid: paid / 100,
-    amountRequested: requested / 100,
-    amountToRequest: Math.max(0, total - requested) / 100,
+    amountPaid: (paid + moved) / 100,
+    amountMovedIn: moved / 100,
+    amountRequested: (requested + moved) / 100,
+    amountToRequest: Math.max(0, total - requested - moved) / 100,
   };
 }
 
@@ -101,7 +105,8 @@ export async function requestPayment(actor, orderId, amounts, req) {
   if (existingLive.length + wanted.length > MAX_PARTS) {
     throw fail(`An order can be paid in at most ${MAX_PARTS} parts.`, 400);
   }
-  const already = existingLive.reduce((s, p) => s + paise(p.amount), 0);
+  // Money moved here from another order is already paid: only the balance is asked for.
+  const already = existingLive.reduce((s, p) => s + paise(p.amount), 0) + transfersInPaise(order);
   const total = paise(order.totalAmount);
   const asking = wanted.reduce((s, a) => s + a, 0);
   if (already + asking !== total) {

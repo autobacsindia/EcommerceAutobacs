@@ -5,6 +5,10 @@ import CheckoutPage from './page';
 import apiClient from '@/lib/api';
 import { toast } from 'react-hot-toast';
 import { trackPurchase } from '@/lib/analytics';
+import { resetDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
+
+// The PIN from the first step is shared module state: never let one test's PIN leak.
+beforeEach(() => resetDeliveryPin());
 
 // Mock dependencies
 jest.mock('@/hooks/queries/useDeliveryEstimates', () => ({ useDeliveryEstimates: () => ({ estimates: null, pending: false }) }));
@@ -604,6 +608,9 @@ describe('CheckoutPage', () => {
     expect(screen.getByRole('link', { name: 'View order' })).toHaveAttribute('href', '/orders/order_123');
     // Not sent to the (empty) cart.
     expect(mockPush).not.toHaveBeenCalledWith('/cart');
+    // The order exists now: no going back to edit it (only paying it is left).
+    expect(screen.queryByRole('button', { name: /back to payment/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^back to (cart|shipping|payment)$/i })).not.toBeInTheDocument();
 
     mockProcessPayment.mockClear();
     (apiClient.post as jest.Mock).mockClear();
@@ -844,5 +851,335 @@ describe('CheckoutPage — PIN code is required to pay', () => {
     expect(await screen.findByText('Enter a valid 6-digit PIN code')).toBeInTheDocument();
     expect(screen.getByLabelText('PIN code')).toHaveValue('012345');
     expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
+  });
+});
+
+describe('CheckoutPage — shipping form (pilot order fixes)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+
+  const openForm = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+  };
+
+  it('marks every address box as required (red star), landmark included', async () => {
+    await openForm();
+    for (const label of ['Full name', 'House name / flat / building no.', 'Street / Area', 'Landmark', 'City', 'State', 'PIN code', 'Mobile number']) {
+      const box = screen.getByLabelText(label);
+      expect(box).toHaveAttribute('aria-required', 'true');
+      expect(document.querySelector(`label[for="${box.id}"]`)!.className).toContain("after:content-['*']");
+    }
+  });
+
+  it('an empty required box blocks Continue with its own message', async () => {
+    await openForm();
+    // The name comes prefilled from the account; empty it to test the rule.
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: '' } });
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    expect(await screen.findByText('Enter the name of the person receiving the parcel')).toBeInTheDocument();
+    expect(screen.getByText('Enter the city')).toBeInTheDocument();
+    expect(screen.getByText('Enter the state')).toBeInTheDocument();
+    expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
+  });
+
+  it('with no PIN from the first step the PIN box stays editable', async () => {
+    await openForm();
+    expect(screen.getByLabelText('PIN code')).not.toHaveAttribute('readonly');
+  });
+
+  it('locks the PIN quoted on the first step, fills city/state from it, and Change goes back', async () => {
+    window.sessionStorage.setItem('ab:deliveryPin', '682019');
+    (apiClient.post as jest.Mock).mockImplementation(async (url: string) => {
+      if (/quote/i.test(url)) {
+        return { success: true, quote: { totalAmount: 118, subtotalBeforeTax: 100, tax: 18, couponDiscount: 0, deliveryFees: { pin: '682019', place: { district: 'Ernakulam', state: 'Kerala' }, lines: [], total: 0, offer: { available: false, applied: false, requested: false } } } };
+      }
+      return { isValid: true };
+    });
+    await openForm();
+    const pin = screen.getByLabelText('PIN code');
+    expect(pin).toHaveAttribute('readonly');
+    expect(pin).toHaveValue('682019');
+    // Typing cannot change it.
+    fireEvent.change(pin, { target: { value: '110001' } });
+    expect(pin).toHaveValue('682019');
+    await waitFor(() => expect(screen.getByLabelText('City')).toHaveValue('Ernakulam'));
+    expect(screen.getByLabelText('State')).toHaveValue('Kerala');
+    // Still editable: the customer may prefer "Kochi".
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Kochi' } });
+    expect(screen.getByLabelText('City')).toHaveValue('Kochi');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(await screen.findByText('Review Your Cart')).toBeInTheDocument();
+  });
+
+  it('a saved address in another PIN re-prices the first-step quote for that PIN', async () => {
+    window.sessionStorage.setItem('ab:deliveryPin', '682019');
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      success: true,
+      user: { addresses: [{ fullName: 'Delhi Office', houseNumber: 'Flat 2', addressLine1: '5 Janpath Road', landmark: 'Near Metro', city: 'Delhi', state: 'Delhi', postalCode: '110001', country: 'India', phone: '9876543210', isDefault: true }] },
+    });
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByText('Delhi Office')).toBeInTheDocument());
+    fireEvent.click(screen.getByText(/deliver to this address/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    expect(window.sessionStorage.getItem('ab:deliveryPin')).toBe('110001');
+  });
+
+  it('invites the customer to become a partner, in a new tab', async () => {
+    await openForm();
+    const link = screen.getByRole('link', { name: /see how it works/i });
+    expect(screen.getByTestId('partner-invite')).toHaveTextContent('Do you want to become our partner?');
+    expect(link).toHaveAttribute('href', '/partnership');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+});
+
+describe('CheckoutPage — going back from Review keeps everything', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const reachReview = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+    fill('Full name', 'Rahul Menon');
+    fill('House name / flat / building no.', 'Flat 4B');
+    fill('Street / Area', '12 MG Road');
+    fill('Landmark', 'Opp. Lulu Mall');
+    fill('City', 'Kochi');
+    fill('State', 'Kerala');
+    fill('PIN code', '682016');
+    fill('Mobile number', '9876543210');
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Select EMI'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+
+  it('Back to Payment: change the method and return, address untouched', async () => {
+    await reachReview();
+    fireEvent.click(screen.getByText('← Back to Payment'));
+    expect(screen.getByTestId('selected-method')).toHaveTextContent('razorpay_emi');
+    fireEvent.click(screen.getByText('Select Razorpay'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+    expect(screen.getByText('Rahul Menon')).toBeInTheDocument();
+    expect(screen.getByText(/Kochi, Kerala 682016/)).toBeInTheDocument();
+  });
+
+  it('the Shipping step circle goes back with every typed box still filled', async () => {
+    await reachReview();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Shipping' }));
+    expect(await screen.findByLabelText('Full name')).toHaveValue('Rahul Menon');
+    expect(screen.getByLabelText('Street / Area')).toHaveValue('12 MG Road');
+    expect(screen.getByLabelText('Mobile number')).toHaveValue('9876543210');
+    // Forward again without retyping; the payment choice is still EMI.
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('selected-method')).toHaveTextContent('razorpay_emi'));
+  });
+
+  it('the Cart step circle goes back to the cart; ticked boxes on Review survive the round trip', async () => {
+    await reachReview();
+    acceptTerms();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Cart' }));
+    expect(await screen.findByText('Review Your Cart')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toHaveValue('Rahul Menon'));
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: /accept the Terms and Conditions/i })).toBeChecked();
+  });
+
+  it('a step not reached yet is not clickable', async () => {
+    render(<CheckoutPage />);
+    await screen.findByText('Review Your Cart');
+    expect(screen.queryByRole('button', { name: /back to (shipping|payment|review)/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('CheckoutPage — where order updates go (WhatsApp and/or email)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const reachReview = async (typeEmail?: string) => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+    if (typeEmail !== undefined) fill('Email for order updates', typeEmail);
+    fill('Full name', 'Rahul Menon');
+    fill('House name / flat / building no.', 'Flat 4B');
+    fill('Street / Area', '12 MG Road');
+    fill('Landmark', 'Opp. Lulu Mall');
+    fill('City', 'Kochi');
+    fill('State', 'Kerala');
+    fill('PIN code', '682016');
+    fill('Mobile number', '9876543210');
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+  const placeOrder = async () => {
+    (apiClient.post as jest.Mock).mockResolvedValue({ success: true, order: { _id: 'order_9', totalAmount: 118 } });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+  };
+  const emailBox = () => screen.getByRole('checkbox', { name: /order updates on email/i });
+  const whatsappBox = () => screen.getByRole('checkbox', { name: /order updates on WhatsApp/i });
+
+  it('prefills the login email; both ticks on by default; the order says email + that address', async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    expect(await screen.findByLabelText('Email for order updates')).toHaveValue('test@example.com');
+  });
+
+  it('untouched, the order sends the login email with email ticked', async () => {
+    await reachReview();
+    expect(screen.getByText('test@example.com', { selector: 'span' })).toBeInTheDocument();
+    await placeOrder();
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({
+      emailUpdatesOptIn: true, updatesEmail: 'test@example.com', whatsappOptIn: true,
+    })));
+  });
+
+  it('a different email typed on Shipping is what the order sends', async () => {
+    await reachReview('orders@mygarage.in');
+    expect(emailBox()).toBeChecked();
+    expect(whatsappBox()).toBeChecked();
+    expect(screen.getByText('orders@mygarage.in', { selector: 'span' })).toBeInTheDocument();
+    await placeOrder();
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({
+      emailUpdatesOptIn: true, updatesEmail: 'orders@mygarage.in', whatsappOptIn: true,
+    })));
+  });
+
+  it('WhatsApp only: unticking email sends emailUpdatesOptIn: false and no address', async () => {
+    await reachReview();
+    fireEvent.click(emailBox());
+    await placeOrder();
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ emailUpdatesOptIn: false, whatsappOptIn: true })));
+    const body = (apiClient.post as jest.Mock).mock.calls.find(([url]) => url === '/orders')![1];
+    expect(body).not.toHaveProperty('updatesEmail');
+  });
+
+  it('both unticked: says so, Place Order is disabled and nothing is posted', async () => {
+    await reachReview();
+    fireEvent.click(emailBox());
+    fireEvent.click(whatsappBox());
+    expect(screen.getByTestId('updates-channel-error')).toHaveTextContent(/WhatsApp or email/);
+    acceptTerms();
+    const btn = screen.getByText(/place order/i).closest('button')!;
+    expect(btn).toBeDisabled();
+    (apiClient.post as jest.Mock).mockClear();
+    await act(async () => { fireEvent.click(btn); });
+    expect((apiClient.post as jest.Mock).mock.calls.filter(([u]) => u === '/orders')).toEqual([]);
+  });
+
+  it('a malformed email blocks paying until fixed or email is unticked', async () => {
+    await reachReview('not-an-email');
+    acceptTerms();
+    expect(screen.getByTestId('updates-channel-error')).toHaveTextContent(/valid email/);
+    expect(screen.getByText(/place order/i).closest('button')).toBeDisabled();
+    fireEvent.click(emailBox());
+    expect(screen.queryByTestId('updates-channel-error')).not.toBeInTheDocument();
+    expect(screen.getByText(/place order/i).closest('button')).toBeEnabled();
+  });
+});
+
+/**
+ * ₹0 orders (owner, pilot order 2026-12-17): a coupon took the server's total to ₹0.
+ * The page says so on the button, tells the server it showed ₹0, and never opens a
+ * payment window — the server confirms the order itself.
+ */
+describe('CheckoutPage — ₹0 order with a coupon', () => {
+  const reachReview = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText(/full name/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
+    fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
+    fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
+    fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9999999999' } });
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    fireEvent.click(screen.getByText('Select Razorpay'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+  const FREE_QUOTE = {
+    subtotal: 100, couponDiscount: 100, karmaDiscount: 0, discount: 100,
+    shippingCost: 0, tax: 0, totalAmount: 0,
+    appliedCoupon: { code: 'FREE100', type: 'percentage', value: 100 }, appliedCampaign: null,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRazorpayCallbacks = {};
+    mockGetByEndpoint();
+  });
+  afterEach(() => { mockQuote = null; });
+
+  it('places the order with no payment window and goes to the order-placed page', async () => {
+    mockQuote = FREE_QUOTE;
+    await reachReview();
+    expect(screen.getByRole('button', { name: 'Place Order · ₹0 to pay' })).toBeInTheDocument();
+
+    (apiClient.post as jest.Mock).mockResolvedValue({
+      success: true,
+      order: { _id: 'order_free', totalAmount: 0, paymentStatus: 'paid', freeCheckout: { coupon: 'FREE100' } },
+    });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Place Order · ₹0 to pay' })); });
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/order/order_free/success'));
+    expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ confirmFreeOrder: true, couponCode: 'FREE100' }));
+    expect(mockProcessPayment).not.toHaveBeenCalled();
+    expect(mockClearCart).toHaveBeenCalled();
+    expect((trackPurchase as jest.Mock).mock.calls[0][0]).toMatchObject({ orderId: 'order_free', value: 0 });
+  });
+
+  it('a paid total never sends confirmFreeOrder and still opens the payment window', async () => {
+    mockQuote = { ...FREE_QUOTE, couponDiscount: 50, discount: 50, totalAmount: 50 };
+    await reachReview();
+    expect(screen.queryByText('Place Order · ₹0 to pay')).not.toBeInTheDocument();
+    (apiClient.post as jest.Mock).mockResolvedValue({ success: true, order: { _id: 'order_paid', totalAmount: 50 } });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+    await waitFor(() => expect(mockProcessPayment).toHaveBeenCalled());
+    expect((apiClient.post as jest.Mock).mock.calls[0][1]).not.toHaveProperty('confirmFreeOrder');
+  });
+
+  it('server says the total became ₹0 (409) → a message, the delivery offer is kept, nothing charged', async () => {
+    mockQuote = { ...FREE_QUOTE, couponDiscount: 50, discount: 50, totalAmount: 50 };
+    await reachReview();
+    (apiClient.post as jest.Mock).mockRejectedValue(Object.assign(new Error('Your total is now ₹0. Please review your order and place it again.'), { status: 409 }));
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Your total is now ₹0. Please review your order and place it again.', expect.anything()));
+    expect(mockProcessPayment).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalledWith(expect.stringMatching(/success/));
   });
 });
