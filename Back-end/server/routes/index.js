@@ -93,6 +93,7 @@ import supportRoutes from './support.js';
 import careersRoutes from './careers.js';
 import clientErrorRoutes from './clientErrors.js';
 import customerMessageRoutes from './customerMessages.js';
+import instagramAutoDmRoutes from './instagramAutoDm.js';
 
 import rateLimitDashboardRoutes from './rateLimitDashboard.js';
 import adaptiveThrottlingRoutes from './adaptiveThrottling.js';
@@ -333,6 +334,7 @@ apiRouter.use('/careers', publicBrowsingRateLimit, careersRoutes);
 apiRouter.use('/client-errors', clientErrorRoutes);
 // Every email / WhatsApp message to a customer and whether it went: admin + marketing, read only.
 apiRouter.use('/customer-messages', customerMessageRoutes);
+apiRouter.use('/instagram-autodm', instagramAutoDmRoutes);
 
 // ============================================================================
 // SECURITY DOMAIN

@@ -133,7 +133,9 @@ class LeadSyncService {
   async _upsertSource(identity, source, extra = {}) {
     const email = normalizeEmail(identity.email);
     const phone = normalizePhone(identity.phone);
-    const identityKey = buildIdentityKey({ email, phone });
+    // `identity.key` is for people with no email or phone at all — an Instagram
+    // commenter is `ig:<instagram user id>` (upsertFromInstagramComment).
+    const identityKey = identity.key || buildIdentityKey({ email, phone });
     if (!identityKey) return null; // no contact info → can't be worked, skip
 
     let lead = await leadRepository.findByIdentityKey(identityKey);
@@ -347,6 +349,46 @@ class LeadSyncService {
       // A bare message ("where is my parcel?") does not reopen a won / lost lead; a
       // hand-over to the team (upsertFromWhatsAppChat) still does.
       { noReopen: true },
+    );
+    return { lead, created: !!lead && !existing };
+  }
+
+  /**
+   * Commented a keyword under our Instagram reel/post (services/instagram/autoDmService.js).
+   *
+   * Instagram gives no phone or email, so the person is keyed by their Instagram user
+   * id (`ig:<id>`): one lead per Instagram account. Each keyword is its own source,
+   * deduped by the rule (`ref`), so ten comments of "PRICE" are one source that is
+   * refreshed, and "PRICE" then "FITTING" is one lead with two sources (owner,
+   * 2026-12-18: one card per person). A new keyword on a closed lead reopens it like
+   * any new signal; the same keyword again does not.
+   *
+   * @param {{ igUserId: string, username?: string, rule: { _id: any, name?: string }, keyword: string, mediaId?: string, commentId?: string }} args
+   * @returns {Promise<{ lead: object|null, created: boolean }>}
+   */
+  async upsertFromInstagramComment({ igUserId, username = '', rule, keyword, mediaId = '', commentId = '' }) {
+    const id = String(igUserId || '').trim();
+    if (!id || !rule?._id) return { lead: null, created: false };
+    const key = `ig:${id}`;
+    const existing = await leadRepository.findByIdentityKey(key);
+    const handle = String(username || '').replace(/^@/, '').slice(0, 60);
+    const lead = await this._upsertSource(
+      { key, name: handle ? `@${handle}` : '' },
+      {
+        type: 'instagram_comment',
+        ref: rule._id,
+        refModel: 'InstagramAutoDmRule',
+        snapshot: {
+          reason: 'instagram_comment',
+          summary: `Commented "${String(keyword).slice(0, 40)}" on Instagram`,
+          instagramUserId: id,
+          instagramUsername: handle,
+          keyword: String(keyword).slice(0, 40),
+          ruleName: String(rule.name || '').slice(0, 80),
+          mediaId: String(mediaId || ''),
+          commentId: String(commentId || ''),
+        },
+      },
     );
     return { lead, created: !!lead && !existing };
   }

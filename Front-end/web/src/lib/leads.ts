@@ -16,6 +16,7 @@ export type LeadSourceType =
   | 'backorder_waitlist'
   | 'whatsapp_chat'
   | 'partner_application'
+  | 'instagram_comment'
   | 'dormant_user';
 
 export interface LeadSource {
@@ -141,6 +142,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSourceType, string> = {
   backorder_waitlist: 'Backorder waitlist',
   whatsapp_chat: 'WhatsApp chat',
   partner_application: 'Partner application',
+  instagram_comment: 'Instagram comment',
   dormant_user: 'Never purchased',
 };
 
@@ -177,6 +179,7 @@ export const LEAD_SOURCE_COLORS: Record<LeadSourceType, string> = {
   backorder_waitlist: 'bg-amber-100 text-amber-800',
   whatsapp_chat: 'bg-emerald-100 text-emerald-800',
   partner_application: 'bg-indigo-100 text-indigo-800',
+  instagram_comment: 'bg-pink-100 text-pink-800',
   dormant_user: 'bg-slate-100 text-slate-700',
 };
 

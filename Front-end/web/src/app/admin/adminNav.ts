@@ -143,6 +143,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin/leads', label: 'Leads', icon: Briefcase, keywords: 'crm enquiries' },
       { href: '/admin/meta-leads', label: 'Leads from Meta ads', icon: Briefcase, keywords: 'meta leads facebook instagram' },
+      // Comment a keyword on our reel → automatic DM + GTM lead (Dec 2026).
+      { href: '/admin/instagram-autodm', label: 'Instagram auto-DM', icon: MessageSquareQuote, keywords: 'instagram comment keyword reel dm direct message manychat' },
       { href: '/admin/whatsapp-chats', label: 'WhatsApp chats', icon: MessagesSquare, keywords: 'rexa assistant bot customer chat waplify' },
       { href: '/admin/calls', label: 'Calls', icon: PhoneIncoming, keywords: 'phone exotel missed call back recording' },
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
