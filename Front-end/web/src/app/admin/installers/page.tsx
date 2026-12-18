@@ -4,20 +4,25 @@
  * Staff panel → Installers: the fitting partners on the public Installer Finder
  * (/installers) and in the customer app.
  *
- * Admin and marketing can add and edit; only admin can delete (the API enforces
- * both). Saving purges the site's caches, so a change is live within seconds.
- * Mounted at /admin/installers and re-exported at /team/marketing/installers.
+ * Admin and the Operations team can add and edit; only admin can delete (the API
+ * enforces both). Saving purges the site's caches, so a change is live within
+ * seconds. Mounted at /admin/installers and re-exported at /team/installers.
+ *
+ * Adding one is a single paste (owner, 2026-12-18): a Google Maps link or the full
+ * address copied from Google. The server finds the pin and the address parts;
+ * the pin shows on the map at once, and everything else is optional, folded
+ * under "More details".
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { MapPin, Plus, Search, Trash2, X, Upload, ExternalLink } from 'lucide-react';
+import { MapPin, Plus, Search, Trash2, X, Upload, ExternalLink, Loader2, CheckCircle2 } from 'lucide-react';
 import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { usePanel } from '@/lib/usePanel';
 import { uploadImagesToCloudinary } from '@/lib/cloudinaryUpload';
 import SeoPanel, { EMPTY_SEO, toSeoFormValue, type SeoFormValue } from '@/components/admin/SeoPanel';
 import { WEEK_DAYS, type LatLng } from '@/lib/installers';
-import { emptyInstallerForm, formFromInstaller, latLngFromMapsLink, payloadFromForm, type InstallerForm } from '@/lib/installerForm';
+import { applyFoundPlace, emptyInstallerForm, formFromInstaller, latLngFromMapsLink, payloadFromForm, type FoundPlace, type InstallerForm } from '@/lib/installerForm';
 import '../../../components/installers/installers.css';
 
 const InstallerMap = dynamic(() => import('@/components/installers/InstallerMap'), {
@@ -62,6 +67,12 @@ export default function AdminInstallersPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [place, setPlace] = useState('');
+  const [finding, setFinding] = useState(false);
+  const [placeError, setPlaceError] = useState<string | null>(null);
+  const [found, setFound] = useState<string | null>(null);
+  /** The latest pasted text, so an answer to an older paste is dropped. */
+  const latestPlace = useRef('');
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 350);
@@ -90,9 +101,29 @@ export default function AdminInstallersPage() {
 
   const set = <K extends keyof InstallerForm>(key: K, value: InstallerForm[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+  const resetPlace = () => { latestPlace.current = ''; setPlace(''); setPlaceError(null); setFound(null); setFinding(false); };
+
   const startCreate = () => {
     setEditingId(null); setForm(emptyInstallerForm()); setSeo(EMPTY_SEO);
-    setFieldErrors({}); setFormError(null); setOpen(true);
+    setFieldErrors({}); setFormError(null); resetPlace(); setOpen(true);
+  };
+
+  /** Look up what was pasted and drop the pin. A stale answer (staff pasted again meanwhile) is ignored. */
+  const findPlace = async (text: string) => {
+    const value = text.trim();
+    if (!value) return;
+    setFinding(true); setPlaceError(null); setFound(null);
+    latestPlace.current = value;
+    try {
+      const res = await apiClient.post<{ place: FoundPlace }>(API_ENDPOINTS.INSTALLER_LOOKUP, { place: value });
+      if (latestPlace.current !== value) return;
+      setForm((f) => applyFoundPlace(f, res.place));
+      setFound([res.place.address, res.place.city, res.place.state].filter(Boolean).join(', ') || `${res.place.lat}, ${res.place.lng}`);
+    } catch (err) {
+      if (latestPlace.current === value) setPlaceError(errorsOf(err).message);
+    } finally {
+      if (latestPlace.current === value) setFinding(false);
+    }
   };
 
   const startEdit = async (id: string) => {
@@ -102,6 +133,7 @@ export default function AdminInstallersPage() {
       setEditingId(id);
       setForm(formFromInstaller(res.installer));
       setSeo(toSeoFormValue(res.installer.seo));
+      resetPlace();
       setOpen(true);
     } catch (err) {
       setNotice(errorsOf(err).message);
@@ -204,7 +236,7 @@ export default function AdminInstallersPage() {
                   <button type="button" className="text-left font-semibold text-gray-900 hover:text-emerald-700" onClick={(e) => { e.stopPropagation(); void startEdit(r._id); }}>{r.name}</button>
                   <div className="text-xs text-gray-500">/installers/{r.slug}</div>
                 </td>
-                <td className="px-4 py-3 text-gray-700">{r.city}, {r.state} {r.pincode}</td>
+                <td className="px-4 py-3 text-gray-700">{[r.city, r.state].filter(Boolean).join(', ')} {r.pincode}</td>
                 <td className="px-4 py-3 text-gray-700">{r.phone || '—'}</td>
                 <td className="px-4 py-3">
                   <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>{r.isActive ? 'On website' : 'Hidden'}</span>
@@ -237,39 +269,70 @@ export default function AdminInstallersPage() {
             <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
               {formError && <div className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">{formError}</div>}
 
+              <section className="space-y-3 rounded-xl border-2 border-emerald-600/30 bg-emerald-50/40 p-4">
+                <label className="block text-sm font-bold text-gray-900" htmlFor="in-place">
+                  {editingId ? 'Change location (optional)' : 'Paste the Google Maps link or the full address'}
+                </label>
+                <div className="flex gap-2">
+                  <textarea
+                    id="in-place"
+                    className={`${input} min-h-[44px] flex-1`}
+                    rows={2}
+                    value={place}
+                    onChange={(e) => setPlace(e.target.value)}
+                    onPaste={(e) => { const text = e.clipboardData.getData('text'); if (text.trim()) { e.preventDefault(); setPlace(text); void findPlace(text); } }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void findPlace(place); } }}
+                    placeholder={'https://maps.app.goo.gl/…\nor: Kakkanad Car Care, Seaport-Airport Rd, Kakkanad, Kochi, Kerala 682030'}
+                    autoFocus={!editingId}
+                  />
+                  <button type="button" onClick={() => void findPlace(place)} disabled={finding || !place.trim()} className="inline-flex items-center gap-1 self-start rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                    {finding ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />} {finding ? 'Finding…' : 'Find'}
+                  </button>
+                </div>
+                <p className="text-xs text-gray-600">In Google Maps: open the shop → <b>Share</b> → <b>Copy link</b>, then paste here. Or copy the full address from Google.</p>
+                {placeError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{placeError}</p>}
+                {found && <p className="flex items-start gap-1.5 text-sm text-emerald-900" role="status"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Found: {found}</p>}
+                <FieldError text={fieldErrors.place || fieldErrors.location} />
+
+                {point && (
+                  <div className="rounded-lg border border-gray-200 bg-white p-2">
+                    <InstallerMap
+                      installers={[{ _id: 'pin', name: form.name || 'Installer', slug: 'pin', address: form.address, city: form.city, state: form.state, pincode: form.pincode, lat: point.lat, lng: point.lng, directionsUrl: '#', mapsUrl: '#' }]}
+                      single
+                      fitKey={`${form.lat},${form.lng}`}
+                      height={260}
+                      onPick={(p) => setForm((f) => ({ ...f, lat: String(p.lat), lng: String(p.lng) }))}
+                      ariaLabel="The installer's pin. Click the map to move it."
+                    />
+                    <p className="px-1 pt-2 text-xs text-gray-500">Pin in the wrong spot? Zoom in and click the right place to move it.</p>
+                  </div>
+                )}
+
+                <div><label className={label} htmlFor="in-name">Business name *</label><input id="in-name" className={input} value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={120} required placeholder="Filled from the link — change it if needed" /><FieldError text={fieldErrors.name} /></div>
+              </section>
+
+              <details className="group rounded-xl border border-gray-200" open={Boolean(editingId)}>
+                <summary className="cursor-pointer select-none px-4 py-3 text-sm font-bold text-gray-800">More details (optional) — address, phone, hours, photos</summary>
+                <div className="space-y-6 border-t px-4 py-4">
               <section className="grid gap-4 sm:grid-cols-2">
-                <div className="sm:col-span-2"><label className={label} htmlFor="in-name">Business name *</label><input id="in-name" className={input} value={form.name} onChange={(e) => set('name', e.target.value)} maxLength={120} required /><FieldError text={fieldErrors.name} /></div>
                 <div className="sm:col-span-2"><label className={label} htmlFor="in-slug">Page link (optional)</label><div className="flex items-center gap-1 text-sm text-gray-500">/installers/<input id="in-slug" className={input} value={form.slug} onChange={(e) => set('slug', e.target.value)} placeholder="made from name + city" maxLength={140} /></div><FieldError text={fieldErrors.slug} /></div>
                 <div className="sm:col-span-2"><label className={label} htmlFor="in-desc">About (shown on their page)</label><textarea id="in-desc" className={input} rows={3} value={form.description} onChange={(e) => set('description', e.target.value)} maxLength={1000} /></div>
               </section>
 
               <section className="space-y-4">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-gray-800"><MapPin className="h-4 w-4 text-emerald-700" /> Address &amp; location</h3>
-                <div><label className={label} htmlFor="in-addr">Street address *</label><input id="in-addr" className={input} value={form.address} onChange={(e) => set('address', e.target.value)} maxLength={300} required /><FieldError text={fieldErrors.address} /></div>
+                <h3 className="flex items-center gap-2 text-sm font-bold text-gray-800"><MapPin className="h-4 w-4 text-emerald-700" /> Address (filled from the link)</h3>
+                <div><label className={label} htmlFor="in-addr">Street address</label><input id="in-addr" className={input} value={form.address} onChange={(e) => set('address', e.target.value)} maxLength={300} /><FieldError text={fieldErrors.address} /></div>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <div><label className={label} htmlFor="in-city">City *</label><input id="in-city" className={input} value={form.city} onChange={(e) => set('city', e.target.value)} maxLength={80} required /><FieldError text={fieldErrors.city} /></div>
-                  <div><label className={label} htmlFor="in-state">State *</label><input id="in-state" className={input} list="in-states" value={form.state} onChange={(e) => set('state', e.target.value)} maxLength={80} required /><FieldError text={fieldErrors.state} /></div>
-                  <div><label className={label} htmlFor="in-pin">Pincode *</label><input id="in-pin" className={input} inputMode="numeric" value={form.pincode} onChange={(e) => set('pincode', e.target.value)} maxLength={6} required /><FieldError text={fieldErrors.pincode} /></div>
+                  <div><label className={label} htmlFor="in-city">City</label><input id="in-city" className={input} value={form.city} onChange={(e) => set('city', e.target.value)} maxLength={80} /><FieldError text={fieldErrors.city} /></div>
+                  <div><label className={label} htmlFor="in-state">State</label><input id="in-state" className={input} list="in-states" value={form.state} onChange={(e) => set('state', e.target.value)} maxLength={80} /><FieldError text={fieldErrors.state} /></div>
+                  <div><label className={label} htmlFor="in-pin">Pincode</label><input id="in-pin" className={input} inputMode="numeric" value={form.pincode} onChange={(e) => set('pincode', e.target.value)} maxLength={6} /><FieldError text={fieldErrors.pincode} /></div>
                 </div>
                 <datalist id="in-states">{INDIAN_STATES.map((s) => <option key={s} value={s} />)}</datalist>
-                <div><label className={label} htmlFor="in-gmap">Google Maps link</label><input id="in-gmap" className={input} value={form.googleMapsUrl} onChange={(e) => onMapsLink(e.target.value)} placeholder="Paste from Google Maps → Share → Copy link" />
-                  <p className="mt-1 text-xs text-gray-500">A link with the pin in it (…/@9.98,76.29…) fills the location below. Short links (maps.app.goo.gl) don&apos;t carry it — click the map instead.</p><FieldError text={fieldErrors.googleMapsUrl} /></div>
-                <div className="rounded-lg border border-gray-200 p-2">
-                  <InstallerMap
-                    installers={point ? [{ _id: 'pin', name: form.name || 'Installer', slug: 'pin', address: form.address, city: form.city, state: form.state, pincode: form.pincode, lat: point.lat, lng: point.lng, directionsUrl: '#', mapsUrl: '#' }] : []}
-                    single
-                    fitKey={editingId || 'new'}
-                    height={260}
-                    onPick={(p) => setForm((f) => ({ ...f, lat: String(p.lat), lng: String(p.lng) }))}
-                    ariaLabel="Click the map to place the installer's pin"
-                  />
-                  <p className="px-1 pt-2 text-xs text-gray-500">Click the map to place the pin (zoom in first for accuracy).</p>
-                </div>
+                <div><label className={label} htmlFor="in-gmap">Google Maps link (for the &ldquo;Open in Google Maps&rdquo; button)</label><input id="in-gmap" className={input} value={form.googleMapsUrl} onChange={(e) => onMapsLink(e.target.value)} placeholder="https://maps.app.goo.gl/…" /><FieldError text={fieldErrors.googleMapsUrl} /></div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div><label className={label} htmlFor="in-lat">Latitude *</label><input id="in-lat" className={input} inputMode="decimal" value={form.lat} onChange={(e) => set('lat', e.target.value)} placeholder="e.g. 9.9816" /></div>
-                  <div><label className={label} htmlFor="in-lng">Longitude *</label><input id="in-lng" className={input} inputMode="decimal" value={form.lng} onChange={(e) => set('lng', e.target.value)} placeholder="e.g. 76.2999" /></div>
+                  <div><label className={label} htmlFor="in-lat">Latitude</label><input id="in-lat" className={input} inputMode="decimal" value={form.lat} onChange={(e) => set('lat', e.target.value)} placeholder="e.g. 9.9816" /></div>
+                  <div><label className={label} htmlFor="in-lng">Longitude</label><input id="in-lng" className={input} inputMode="decimal" value={form.lng} onChange={(e) => set('lng', e.target.value)} placeholder="e.g. 76.2999" /></div>
                 </div>
-                <FieldError text={fieldErrors.location} />
               </section>
 
               <section className="grid gap-4 sm:grid-cols-3">
@@ -330,11 +393,13 @@ export default function AdminInstallersPage() {
 
               <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.isActive} onChange={(e) => set('isActive', e.target.checked)} /> Show on website and app</label>
 
-              <SeoPanel value={seo} onChange={setSeo} defaults={{ title: form.name ? `${form.name} — Car Accessory Installer in ${form.city}` : '', description: form.description, url: form.slug ? `/installers/${form.slug}` : undefined }} />
+              <SeoPanel value={seo} onChange={setSeo} defaults={{ title: form.name ? `${form.name} — Car Accessory Installer${form.city ? ` in ${form.city}` : ''}` : '', description: form.description, url: form.slug ? `/installers/${form.slug}` : undefined }} />
+                </div>
+              </details>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 border-t px-5 py-4">
-              <button type="submit" disabled={saving || uploading} className="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add installer'}</button>
+              <button type="submit" disabled={saving || uploading || finding || !point} title={point ? undefined : 'Paste a link or address first'} className="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{saving ? 'Saving…' : editingId ? 'Save changes' : 'Add installer'}</button>
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>
               {editingId && form.slug && <a href={`/installers/${form.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-emerald-700 hover:underline">View page <ExternalLink className="h-3.5 w-3.5" /></a>}
               {editingId && isAdmin && <button type="button" onClick={() => void remove()} className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-red-600 hover:underline"><Trash2 className="h-4 w-4" /> Delete</button>}

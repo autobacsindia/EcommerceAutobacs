@@ -5,11 +5,14 @@
  *                            ?state=&city=&pincode=&q=&cursor=&limit=
  *   GET    /sitemap          slug + updatedAt for sitemap.xml
  *   GET    /:slug            one active installer (404 otherwise)
- *   GET    /admin            staff list (all, incl. inactive)   admin + marketing
- *   GET    /admin/:id        one, for the editor                admin + marketing
- *   POST   /admin            create                             admin + marketing
- *   PUT    /admin/:id        update                             admin + marketing
+ *   GET    /admin            staff list (all, incl. inactive)   admin + operations
+ *   GET    /admin/:id        one, for the editor                admin + operations
+ *   POST   /admin            create                             admin + operations
+ *   PUT    /admin/:id        update                             admin + operations
  *   DELETE /admin/:id        delete                             admin only
+ *   POST   /admin/lookup     { place } → pin + address parts    admin + operations
+ *                            (a pasted Google Maps link or full address)
+ *   GET    /area?q=          "Kakkanad" → { lat, lng, bbox } for the map's area box
  *
  * Mounted under publicBrowsingRateLimit (cf-connecting-ip keyed). Admin routes are
  * declared first so "admin" / "sitemap" are never read as a slug.
@@ -33,6 +36,7 @@ import {
   removeInstaller,
   InstallerInputError,
 } from '../services/installerService.js';
+import { lookupPlace, lookupArea, PlaceLookupError } from '../services/placeLookupService.js';
 
 const router = express.Router();
 
@@ -63,6 +67,17 @@ router.get('/admin/:id', protect, installerStaff, asyncHandler(async (req, res) 
   res.json({ success: true, installer });
 }));
 
+router.post('/admin/lookup', protect, installerStaff, asyncHandler(async (req, res) => {
+  try {
+    const place = await lookupPlace(String(req.body?.place ?? '').slice(0, 2000));
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, place });
+  } catch (err) {
+    if (err instanceof PlaceLookupError) return res.status(err.status).json({ success: false, message: err.message });
+    throw err;
+  }
+}));
+
 router.post('/admin', protect, installerStaff, withInputErrors(async (req, res) => {
   const installer = await createInstaller(req.body || {});
   res.status(201).json({ success: true, installer });
@@ -85,6 +100,21 @@ router.get('/sitemap', asyncHandler(async (_req, res) => {
   const installers = await sitemapEntries();
   res.set('Cache-Control', 'public, max-age=3600');
   res.json({ installers });
+}));
+
+// The public map's "Enter area" box. Results are cached in Redis by the lookup
+// service (30 days), so the same area costs the geocoder one call.
+router.get('/area', asyncHandler(async (req, res) => {
+  const { q } = plainQuery(req.query);
+  try {
+    const area = await lookupArea(q);
+    if (!area) return res.status(404).json({ success: false, message: 'No area found with that name' });
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.json({ success: true, area });
+  } catch (err) {
+    if (err instanceof PlaceLookupError) return res.status(503).json({ success: false, message: err.message });
+    throw err;
+  }
 }));
 
 router.get('/', httpCache('INSTALLER_LIST'), asyncHandler(async (req, res) => {

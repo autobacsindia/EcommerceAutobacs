@@ -23,6 +23,8 @@ import {
   MAX_PAGE,
 } from '../services/installerService.js';
 import { installerTags } from '../utils/nextTags.js';
+import { _resetThrottle } from '../services/placeLookupService.js';
+import { jest } from '@jest/globals';
 import { demoInstallers, refuseInProduction } from '../scripts/seed-demo-installers.js';
 import * as dbHandler from './db-handler.js';
 
@@ -56,9 +58,11 @@ describe('normalizeInstallerInput', () => {
     expect(normalizeInstallerInput(VALID)).toMatchObject({ ...VALID, lat: 9.98, lng: 76.3 });
   });
 
-  it('requires name, address, city, state, pincode and a location on create', () => {
+  it('requires only a name and a location on create — the address parts are optional', () => {
     const errors = errorsOf({});
-    expect(Object.keys(errors).sort()).toEqual(['address', 'city', 'location', 'name', 'pincode', 'state']);
+    expect(Object.keys(errors).sort()).toEqual(['location', 'name']);
+    expect(normalizeInstallerInput({ name: 'Pin Only', lat: 10.01, lng: 76.34 })).toEqual({ name: 'Pin Only', lat: 10.01, lng: 76.34 });
+    expect(normalizeInstallerInput({ ...VALID, pincode: '' }).pincode).toBe('');
   });
 
   it('only checks the sent fields on a partial update', () => {
@@ -325,6 +329,87 @@ describe('Installer API', () => {
     const former = await loginAs('staff', { team: 'operations', active: false });
     expect((await former.post('/installers/admin', VALID)).status).toBe(403);
     expect(await Installer.countDocuments()).toBe(0);
+  });
+
+  describe('one pasted link or address (owner, 2026-12-18)', () => {
+    const json = (body, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
+    let fetchSpy;
+    beforeEach(() => {
+      _resetThrottle();
+      fetchSpy = jest.spyOn(globalThis, 'fetch');
+    });
+    afterEach(() => fetchSpy.mockRestore());
+    const nominatimReverse = () => json({
+      display_name: 'Seaport-Airport Road, Kakkanad, Ernakulam, Kerala, 682030, India',
+      address: { road: 'Seaport-Airport Road', suburb: 'Kakkanad', city: 'Kochi', state: 'Kerala', postcode: '682030' },
+    });
+
+    it('creates an installer from nothing but a Google Maps link, pin and address filled in', async () => {
+      fetchSpy.mockImplementation(async () => nominatimReverse());
+      const ops = await loginAs('staff', { team: 'operations', active: true });
+      const link = 'https://www.google.com/maps/place/Kakkanad+Car+Care/@10.0159,76.3419,17z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d10.0161!4d76.3421?run=' + Date.now();
+      const res = await ops.post('/installers/admin', { place: link });
+      expect(res.status).toBe(201);
+      expect(res.body.installer).toMatchObject({
+        name: 'Kakkanad Car Care', lat: 10.0161, lng: 76.3421, city: 'Kochi', state: 'Kerala', pincode: '682030',
+        googleMapsUrl: link, slug: 'kakkanad-car-care-kochi',
+      });
+      // The link itself held the pin: only the address lookup went out, to OpenStreetMap.
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(String(fetchSpy.mock.calls[0][0])).toMatch(/^https:\/\/nominatim\.openstreetmap\.org\/reverse\?/);
+    });
+
+    it('a typed value wins over the looked-up one', async () => {
+      fetchSpy.mockImplementation(async () => nominatimReverse());
+      const ops = await loginAs('staff', { team: 'operations', active: true });
+      const res = await ops.post('/installers/admin', { place: '10.0159, 76.3419', name: 'My Name', city: 'Thrissur' });
+      expect(res.status).toBe(201);
+      expect(res.body.installer).toMatchObject({ name: 'My Name', city: 'Thrissur', state: 'Kerala', lat: 10.0159 });
+    });
+
+    it('says what to do — and saves nothing — when a link cannot be read', async () => {
+      const ops = await loginAs('staff', { team: 'operations', active: true });
+      const notGoogle = await ops.post('/installers/admin', { place: 'https://example.com/maps/@10,76', name: 'X' });
+      expect(notGoogle.status).toBe(400);
+      expect(notGoogle.body.errors.place).toMatch(/Only Google Maps links/);
+      fetchSpy.mockImplementation(async () => json([]));
+      const unknown = await ops.post('/installers/admin', { place: 'Nowhere Lane, Atlantis', name: 'X' });
+      expect(unknown.status).toBe(400);
+      expect(unknown.body.errors.place).toMatch(/Couldn't find this place/);
+      expect(await Installer.countDocuments()).toBe(0);
+    });
+
+    it('asks for the name when the pasted coordinates carry none', async () => {
+      fetchSpy.mockImplementation(async () => nominatimReverse());
+      const ops = await loginAs('staff', { team: 'operations', active: true });
+      const res = await ops.post('/installers/admin', { place: '10.0159, 76.3419' });
+      expect(res.status).toBe(400);
+      expect(res.body.errors.name).toMatch(/name/i);
+    });
+
+    it('previews a pasted place for staff only', async () => {
+      fetchSpy.mockImplementation(async () => nominatimReverse());
+      expect([401, 403]).toContain((await request(app).post(`${BASE}/installers/admin/lookup`).send({ place: '10.0159, 76.3419' })).status);
+      const customer = await loginAs('customer');
+      expect((await customer.post('/installers/admin/lookup', { place: '10.0159, 76.3419' })).status).toBe(403);
+      const ops = await loginAs('staff', { team: 'operations', active: true });
+      const ok = await ops.post('/installers/admin/lookup', { place: '10.0159, 76.3419' });
+      expect(ok.status).toBe(200);
+      expect(ok.body.place).toMatchObject({ lat: 10.0159, lng: 76.3419, city: 'Kochi', pincode: '682030', source: 'coordinates' });
+      const bad = await ops.post('/installers/admin/lookup', { place: '' });
+      expect(bad.status).toBe(422);
+      expect(bad.body.message).toMatch(/Paste a Google Maps link/);
+    });
+
+    it('finds an area for the public map box, and 404s an unknown one', async () => {
+      fetchSpy.mockImplementation(async () => json([{ lat: '10.01657', lon: '76.34275', name: 'Kakkanad', boundingbox: ['9.99', '10.03', '76.32', '76.36'], address: { suburb: 'Kakkanad', state: 'Kerala' }, display_name: 'Kakkanad, Kerala, India' }]));
+      const res = await pub('/installers/area?q=Kakkanad');
+      expect(res.status).toBe(200);
+      expect(res.body.area).toEqual({ lat: 10.01657, lng: 76.34275, bbox: [9.99, 76.32, 10.03, 76.36], label: 'Kakkanad' });
+      fetchSpy.mockImplementation(async () => json([]));
+      expect((await pub('/installers/area?q=Zzyzx')).status).toBe(404);
+      expect((await pub('/installers/area?q=a')).status).toBe(404);
+    });
   });
 
   it('lets an admin create, edit and delete — and every write purges the cached list', async () => {
