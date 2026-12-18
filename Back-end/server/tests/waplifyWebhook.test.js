@@ -53,7 +53,7 @@ beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(async () => {
-  await Promise.all([NotificationLog.deleteMany({}), WhatsAppOptOut.deleteMany({})]);
+  await Promise.all([NotificationLog.deleteMany({}), WhatsAppOptOut.deleteMany({}), mongoose.connection.collection('whatsappconversations').deleteMany({})]);
   jest.restoreAllMocks();
 });
 afterAll(() => {
@@ -96,6 +96,33 @@ describe('replies', () => {
     raw = inbound('start');
     expect((await post(raw, sign(raw))).status).toBe(200);
     expect(await WhatsAppOptOut.countDocuments()).toBe(0);
+  });
+
+  it('a STOP is shown on the chat, so staff see why replies are blocked; never "waiting"', async () => {
+    const { default: WhatsAppConversation } = await import('../models/WhatsAppConversation.js');
+    const raw = inbound('STOP');
+    expect((await post(raw, sign(raw))).status).toBe(200);
+    const conv = await WhatsAppConversation.findById('+919876543210').lean();
+    expect(conv.messages).toEqual([expect.objectContaining({ dir: 'in', type: 'opt_out', text: 'STOP', state: 'skipped' })]);
+    expect(conv.needsHuman).not.toBe(true);
+    // Waplify retries the same event: still one message.
+    expect((await post(raw, sign(raw))).status).toBe(200);
+    expect((await WhatsAppConversation.findById('+919876543210').lean()).messages).toHaveLength(1);
+  });
+
+  it('a shared location is stored as readable text with a map link', async () => {
+    const { default: WhatsAppConversation } = await import('../models/WhatsAppConversation.js');
+    const raw = JSON.stringify({
+      event: 'message.received',
+      message: {
+        message_id: 'wamid.loc', contact_phone: '919876543210', message_type: 'location',
+        content: { latitude: 9.9312, longitude: 76.2673, name: 'Autobacs Kochi' },
+      },
+    });
+    expect((await post(raw, sign(raw))).status).toBe(200);
+    const [m] = (await WhatsAppConversation.findById('+919876543210').lean()).messages;
+    expect(m).toMatchObject({ type: 'location', state: 'pending' });
+    expect(m.text).toBe('📍 Shared a location: Autobacs Kochi\nhttps://maps.google.com/?q=9.9312,76.2673');
   });
 
   it('an ordinary reply changes nothing', async () => {

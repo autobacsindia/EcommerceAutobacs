@@ -89,10 +89,12 @@ describe('Waplify webhook → the assistant', () => {
     expect(c.messages[0]).toMatchObject({ dir: 'in', text: 'hi', state: 'pending' });
   });
 
-  it('STOP is the opt-out only; it is not handed to the assistant', async () => {
+  it('STOP is the opt-out; shown on the chat (owner 2026-12-17), never answered or "waiting"', async () => {
     expect((await hook(received('STOP'))).status).toBe(200);
     expect(await WhatsAppOptOut.countDocuments()).toBe(1);
-    expect(await WhatsAppConversation.countDocuments()).toBe(0);
+    const c = await WhatsAppConversation.findById(RAVI).lean();
+    expect(c.messages).toEqual([expect.objectContaining({ type: 'opt_out', state: 'skipped' })]);
+    expect(c.needsHuman).not.toBe(true);
   });
 
   it('a photo with no text is stored as a non-text message', async () => {

@@ -269,13 +269,18 @@ export const STATE_LABEL: Record<string, string> = {
 export function senderLabel(m: ChatMessage, assistantName: string): string {
   if (m.dir === 'in') return 'Customer';
   if (m.by === 'staff') return m.staffName || 'Team';
+  if (isWaplifyMessage(m)) return 'Waplify';
   if (m.by === 'system') return 'AI · automatic line';
   return `AI · ${assistantName}`;
 }
 
+/** Waplify's own automatic reply (welcome / away), or a very quick reply from its inbox. */
+const isWaplifyMessage = (m: Pick<ChatMessage, 'dir' | 'by' | 'staffName'>): boolean =>
+  m.dir === 'out' && m.by === 'system' && m.staffName === 'Waplify';
+
 /** Written by the AI (or its fixed fallback line), not by a person. */
-export const isAiMessage = (m: Pick<ChatMessage, 'dir' | 'by'>): boolean =>
-  m.dir === 'out' && (m.by === 'assistant' || m.by === 'system');
+export const isAiMessage = (m: Pick<ChatMessage, 'dir' | 'by' | 'staffName'>): boolean =>
+  m.dir === 'out' && (m.by === 'assistant' || m.by === 'system') && !isWaplifyMessage(m);
 
 /** The template's text with {{1}}… filled in (blank ones stay visible). Mirrors the server. */
 export function fillTemplate(body: string, params: string[]): string {
@@ -315,19 +320,48 @@ export const MODE_TEXT: Record<ChatMode, string> = {
 /** What a reaction (a customer's 👍 on one of our messages) reads as. */
 export const reactionText = (emoji: string | undefined): string => `Reacted ${String(emoji || '').trim()}`.trim();
 
+/** A STOP / START that turned WhatsApp messages off or back on (shown, never answered). */
+export const OPT_TEXT: Record<string, string> = {
+  opt_out: 'Replied STOP: WhatsApp messages to this customer are now off. They can send START to turn them back on.',
+  opt_in: 'Replied START: WhatsApp messages to this customer are on again.',
+};
+
+/** Messages that are shown but never need an answer, so no "waiting" badge. */
+export const isNoAnswerType = (type: string): boolean => type === 'reaction' || type in OPT_TEXT;
+
+/** What a message with no text is, by its WhatsApp type (owner 2026-12-17: all read "Photo or file"). */
+export function typeLabel(type: string): string {
+  switch (type) {
+    case 'image': return 'Photo';
+    case 'audio': case 'voice': return 'Voice note';
+    case 'video': return 'Video';
+    case 'document': return 'File';
+    case 'sticker': return 'Sticker';
+    case 'location': return 'Shared a location';
+    case 'contacts': case 'contact': return 'Shared a contact';
+    case 'button': case 'interactive': return 'Tapped a button';
+    default: return 'Photo, voice note or file';
+  }
+}
+
 /** One line for the chat list. */
 export function previewText(c: ChatRow): string {
   const p = c.preview;
   if (!p) return '';
   if (p.type === 'reaction') return reactionText(p.text);
+  if (OPT_TEXT[p.type]) return p.type === 'opt_out' ? 'Replied STOP (messages off)' : 'Replied START (messages on)';
   const who = p.dir === 'in' ? '' : p.state === 'sent' ? 'Sent: ' : `${STATE_LABEL[p.state] ?? 'Draft'}: `;
-  return `${who}${p.text || (p.type !== 'text' ? 'Photo, voice note or file' : '')}`;
+  return `${who}${p.text || (p.type !== 'text' ? typeLabel(p.type) : '')}`;
 }
 
 /** The text in a message bubble. */
 export function messageBody(m: Pick<ChatMessage, 'text' | 'type' | 'media'>): string {
   if (m.type === 'reaction') return reactionText(m.text);
-  return m.text || (m.type !== 'text' && !m.media ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '');
+  if (OPT_TEXT[m.type]) return OPT_TEXT[m.type];
+  if (m.text) return m.text;
+  if (m.type === 'text') return '';
+  // A photo / voice note the panel shows needs no caption; anything else it cannot show.
+  return m.media ? '' : `${typeLabel(m.type)} (open the Waplify inbox to see it)`;
 }
 
 /** Pixels from the bottom that still count as "reading the newest messages". */

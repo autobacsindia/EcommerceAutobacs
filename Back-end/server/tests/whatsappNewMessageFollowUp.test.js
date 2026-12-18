@@ -13,6 +13,8 @@ const scheduleFirstReply = jest.fn(async () => 'off');
 jest.unstable_mockModule('../services/rexa/enquiryLeadService.js', () => ({ syncEnquiryLead, default: { syncEnquiryLead } }));
 jest.unstable_mockModule('../services/rexa/chatOwnerService.js', () => ({ assignOwnerIfNone, default: { assignOwnerIfNone } }));
 jest.unstable_mockModule('../services/rexa/firstReplyService.js', () => ({ scheduleFirstReply, default: { scheduleFirstReply } }));
+const keepInboundCopy = jest.fn(async () => 'copied');
+jest.unstable_mockModule('../services/rexa/chatMediaService.js', () => ({ keepInboundCopy, default: { keepInboundCopy } }));
 
 const { followUpNewMessage, processNewMessage, NEW_MESSAGE_JOB } = await import('../services/rexa/newMessageFollowUp.js');
 
@@ -32,7 +34,7 @@ it('with a queue: one job per message id, nothing slow runs in the webhook, no m
   expect(add).toHaveBeenCalledTimes(1);
   const [name, data, opts] = add.mock.calls[0];
   expect(name).toBe(NEW_MESSAGE_JOB);
-  expect(data).toEqual({ contact_phone: '919876543210', contact_name: 'Ravi' });
+  expect(data).toEqual({ contact_phone: '919876543210', contact_name: 'Ravi', message_id: 'wamid.ABC/12+=', has_media: false });
   expect(opts.jobId).toBe('wa-new|wamid.ABC_12_=');
   expect(opts.attempts).toBe(3);
   expect(syncEnquiryLead).not.toHaveBeenCalled();
@@ -62,7 +64,25 @@ it('the job runs the steps in order: lead first, so its owner gets the chat', as
   assignOwnerIfNone.mockImplementation(async () => { order.push('owner'); return 'assigned'; });
   scheduleFirstReply.mockImplementation(async () => { order.push('welcome'); return 'off'; });
   expect(await processNewMessage({ contact_phone: '919876543210', contact_name: 'Ravi' }))
-    .toEqual({ lead: 'created', owner: 'assigned', firstReply: 'off' });
+    .toEqual({ lead: 'created', owner: 'assigned', firstReply: 'off', media: 'none' });
   expect(order).toEqual(['lead', 'owner', 'welcome']);
   expect(syncEnquiryLead).toHaveBeenCalledWith({ contact_phone: '919876543210', contact_name: 'Ravi' });
+});
+
+it('a photo: the job copies it into our storage after the other steps', async () => {
+  keepInboundCopy.mockImplementation(async () => 'copied');
+  expect(await processNewMessage({ contact_phone: '919876543210', message_id: 'wamid.p', has_media: true }))
+    .toMatchObject({ media: 'copied' });
+  expect(keepInboundCopy).toHaveBeenCalledWith('919876543210', 'wamid.p');
+  expect(await processNewMessage({ contact_phone: '919876543210', message_id: 'wamid.t', has_media: false }))
+    .toMatchObject({ media: 'none' });
+  expect(keepInboundCopy).toHaveBeenCalledTimes(1);
+});
+
+it('inline (no queue): the copy is started, never awaited by the webhook', async () => {
+  delete process.env.REDIS_URL;
+  delete process.env.QUEUE_REDIS_URL;
+  keepInboundCopy.mockImplementation(() => new Promise(() => {})); // a huge video, never finishes
+  expect(await followUpNewMessage({ ...msg, media_url: 'https://x.example.com/v.mp4' })).toBe('inline');
+  expect(keepInboundCopy).toHaveBeenCalledWith('919876543210', 'wamid.ABC/12+=');
 });

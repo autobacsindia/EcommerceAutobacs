@@ -20,7 +20,8 @@ import { toE164India } from '../../utils/identity.js';
  *   auto_reply  it went out within AUTO_REPLY_WINDOW_MS of the customer's latest
  *               message AND that message could have triggered one: the chat's first
  *               customer message (welcome) or one outside office hours (away reply).
- *               Not a person → nothing to do. Owner 2026-12-16: a salesperson's quick
+ *               Shown on the chat as "Waplify" (since 2026-12-17), but not counted as
+ *               a person: the chat keeps waiting for a reply. Owner 2026-12-16: a salesperson's quick
  *               reply mid-conversation was read as an auto-reply and the AI talked over them.
  *   recorded    otherwise: stored on the chat as a staff reply (no text — Waplify does
  *               not give it), so the AI salesman treats a person as on the chat.
@@ -34,6 +35,8 @@ export const INBOX_SEND_JOB = 'waplify-inbox-send';
 export const CHECK_DELAY_MS = 20_000;
 export const AUTO_REPLY_WINDOW_MS = 15_000;
 export const INBOX_SEND_TEXT = '[Sent from the Waplify inbox. Waplify does not share the text.]';
+export const INBOX_AUTO_TEXT = '[Sent by Waplify. Waplify does not share the text.]';
+const INBOX_SEND_NOTE = 'Sent from the Waplify inbox (Waplify does not say by whom)';
 
 const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDIS_URL);
 const tail = (phone) => `…${String(phone).slice(-4)}`;
@@ -83,13 +86,25 @@ export async function processProviderSend({ phone, waId, at }) {
 
   const before = messages.filter((m) => m.dir === 'in' && new Date(m.at) <= sentAt);
   const lastIn = before.reduce((max, m) => Math.max(max, new Date(m.at).getTime()), 0);
-  if (lastIn && sentAt.getTime() - lastIn <= AUTO_REPLY_WINDOW_MS && mayTriggerAutoReply(before, lastIn)) {
-    return { status: 'auto_reply' };
-  }
+  // Probably Waplify's own welcome / away message, but a salesperson's very quick reply
+  // looks the same. Owner 2026-12-17: such replies went missing from the panel. Shown
+  // now, labelled as either; it does not count as a person on the chat, so the chat
+  // stays in "Waiting for a reply" until someone clearly answers.
+  const maybeAuto = !!lastIn && sentAt.getTime() - lastIn <= AUTO_REPLY_WINDOW_MS && mayTriggerAutoReply(before, lastIn);
 
   try {
-    const staffName = firstName(conv.ownerName || conv.waplifyOwnerName) || 'A team member';
-    const res = await conversations.recordInboxSend(e164, { waId: id, staffName, text: INBOX_SEND_TEXT }, sentAt);
+    // Waplify does not say who sent it. The agent Waplify has the chat assigned to is
+    // the person working in Waplify's inbox; our panel owner may be someone else (owner
+    // 2026-12-17: replies were labelled with the wrong salesperson). No guess otherwise.
+    const staffName = maybeAuto ? 'Waplify' : firstName(conv.waplifyOwnerName) || 'Team';
+    const res = await conversations.recordInboxSend(e164, {
+      waId: id,
+      staffName,
+      text: maybeAuto ? INBOX_AUTO_TEXT : INBOX_SEND_TEXT,
+      note: maybeAuto ? 'Waplify automatic reply, or a quick reply from the Waplify inbox' : INBOX_SEND_NOTE,
+      personOnChat: !maybeAuto,
+    }, sentAt);
+    if (maybeAuto) return { status: res === 'new' ? 'auto_reply' : 'duplicate' };
     return { status: res === 'new' ? 'recorded' : 'duplicate' };
   } catch (err) {
     Sentry.captureException(err, { tags: { component: 'rexa', step: 'inbox_send' } });
