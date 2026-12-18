@@ -12,7 +12,7 @@ const get = apiClient.get as jest.Mock;
 const week = ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17']
   .map((day, i) => ({ day, followUps: [50, 55, 0, 51, 60, 52, 32][i], messages: 0, calls: 0 }));
 const day = {
-  day: '2026-12-17', followUps: 32, messages: 20, calls: 14, target: 50, left: 18, streak: 5, streakCapped: false,
+  day: '2026-12-17', followUps: 32, messages: 20, calls: 14, target: 50, left: 18, taken: 12, takenTarget: 50, takenLeft: 38, overdue: 3, streak: 5, streakCapped: false,
   badges: [{ key: 'streak_5', label: '5-day streak', hint: '5 workdays in a row at the target' }], week,
 };
 
@@ -28,6 +28,8 @@ it('shows done of target, how many are left, the streak, badges and the week', a
   get.mockResolvedValue(day);
   renderCard();
   expect(await screen.findByRole('img', { name: '32 of 50 follow-ups done today' })).toBeInTheDocument();
+  expect(screen.getByText('New leads taken 12 / 50')).toBeInTheDocument();
+  expect(screen.getByText('3 follow-ups overdue')).toBeInTheDocument();
   expect(screen.getByText('18 left to reach 50')).toBeInTheDocument();
   expect(screen.getByText('5 workdays in a row at the target')).toBeInTheDocument();
   expect(screen.getByText('20 WhatsApp messages')).toBeInTheDocument();
@@ -57,4 +59,15 @@ it('a failed load says so instead of showing zero', async () => {
   renderCard();
   expect(await screen.findByRole('alert')).toHaveTextContent(/Could not load today/);
   expect(screen.queryByText(/left to reach/)).not.toBeInTheDocument();
+});
+
+it('says nothing about overdue when that count failed, and "Nothing overdue" at zero', async () => {
+  get.mockResolvedValue({ ...day, overdue: null });
+  const { unmount } = renderCard();
+  await screen.findByText('New leads taken 12 / 50');
+  expect(screen.queryByText(/overdue/i)).not.toBeInTheDocument();
+  unmount();
+  get.mockResolvedValue({ ...day, overdue: 0 });
+  renderCard();
+  expect(await screen.findByText('Nothing overdue')).toBeInTheDocument();
 });

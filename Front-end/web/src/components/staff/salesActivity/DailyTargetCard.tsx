@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Award, Flame, Info, MessageCircle, Phone, Target } from 'lucide-react';
+import { AlarmClock, Award, Flame, Info, MessageCircle, Phone, Target, UserPlus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import {
@@ -62,6 +62,16 @@ export default function DailyTargetCard({ compact = false }: { compact?: boolean
           <p className="flex items-center gap-1.5 text-sm text-gray-700">
             <Flame className={`h-4 w-4 ${d.streak > 0 ? 'text-orange-500' : 'text-gray-300'}`} aria-hidden />
             {streakText(d.streak, d.streakCapped)}
+          </p>
+          <p className="flex flex-wrap gap-3 text-sm">
+            <span className={`inline-flex items-center gap-1 font-medium ${d.takenLeft <= 0 ? 'text-emerald-700' : 'text-gray-800'}`}>
+              <UserPlus className="h-4 w-4" aria-hidden />New leads taken {d.taken} / {d.takenTarget}
+            </span>
+            {d.overdue !== null && (
+              <span className={`inline-flex items-center gap-1 font-medium ${d.overdue > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                <AlarmClock className="h-4 w-4" aria-hidden />{d.overdue > 0 ? `${d.overdue} follow-up${d.overdue === 1 ? '' : 's'} overdue` : 'Nothing overdue'}
+              </span>
+            )}
           </p>
           <p className="flex flex-wrap gap-3 text-xs text-gray-600">
             <span className="inline-flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" aria-hidden />{d.messages} WhatsApp messages</span>

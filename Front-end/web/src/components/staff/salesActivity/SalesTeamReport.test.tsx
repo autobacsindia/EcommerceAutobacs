@@ -2,7 +2,7 @@
  * The GTM team report: per-person counts for a day or range, reply time and closing,
  * and the admin's target editor (only the admin sees it).
  */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SalesTeamReport from './SalesTeamReport';
 
@@ -26,7 +26,7 @@ function answer(url: string) {
     return Promise.resolve({ from: q.get('from'), to: q.get('to'), target: 50, people: [person('b', 'Babu', 20), person('a', 'Anu', 55)] });
   }
   if (url.startsWith('/staff/gtm-metrics')) return Promise.resolve(metrics);
-  if (url === '/staff/sales-activity/target') return Promise.resolve({ target: { dailyFollowUps: 50, updatedAt: null, updatedByName: '' } });
+  if (url === '/staff/sales-activity/target') return Promise.resolve({ target: { dailyFollowUps: 50, dailyNewLeads: 50, updatedAt: null, updatedByName: '' } });
   return Promise.reject(new Error(`unexpected ${url}`));
 }
 
@@ -74,17 +74,30 @@ it('reply time and closing rate per person', async () => {
 });
 
 it('the admin changes the target; it must be 1 to 500', async () => {
-  put.mockResolvedValue({ target: { dailyFollowUps: 60, updatedAt: '2026-12-17T08:00:00Z', updatedByName: 'Admin' } });
+  put.mockResolvedValue({ target: { dailyFollowUps: 60, dailyNewLeads: 50, updatedAt: '2026-12-17T08:00:00Z', updatedByName: 'Admin' } });
   renderReport();
   const input = await screen.findByLabelText(/Daily follow-up target/);
-  await screen.findByDisplayValue('50');
+  await waitFor(() => expect(input).toHaveValue(50));
+  const form = within(input.closest('form') as HTMLElement);
   fireEvent.change(input, { target: { value: '0' } });
-  expect(screen.getByText('A whole number from 1 to 500.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(form.getByText('A whole number from 1 to 500.')).toBeInTheDocument();
+  expect(form.getByRole('button', { name: 'Save' })).toBeDisabled();
   fireEvent.change(input, { target: { value: '60' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(await screen.findByText('Saved. The daily target is now 60.')).toBeInTheDocument();
+  fireEvent.click(form.getByRole('button', { name: 'Save' }));
+  expect(await form.findByText('Saved. It is now 60.')).toBeInTheDocument();
   expect(put).toHaveBeenCalledWith('/staff/sales-activity/target', { dailyFollowUps: 60 });
+});
+
+it('the admin sets the new-leads target on its own', async () => {
+  put.mockResolvedValue({ target: { dailyFollowUps: 50, dailyNewLeads: 30, updatedAt: null, updatedByName: 'Admin' } });
+  renderReport();
+  const input = await screen.findByLabelText(/New leads to take a day/);
+  await waitFor(() => expect(input).toHaveValue(50));
+  const form = within(input.closest('form') as HTMLElement);
+  fireEvent.change(input, { target: { value: '30' } });
+  fireEvent.click(form.getByRole('button', { name: 'Save' }));
+  expect(await form.findByText('Saved. It is now 30.')).toBeInTheDocument();
+  expect(put).toHaveBeenCalledWith('/staff/sales-activity/target', { dailyNewLeads: 30 });
 });
 
 it('the GTM head sees the report but not the target editor', async () => {
