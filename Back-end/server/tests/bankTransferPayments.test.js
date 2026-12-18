@@ -159,8 +159,9 @@ describe('one order paid in several bank transfers', () => {
 
     // A transfer recorded before rows existed (no `payments`).
     const c = await salesOrder(lead, 50000);
+    const oldUtr = 'OLDUTR123456';
     await BankTransfer.collection.insertOne({
-      order: c._id, orderNumber: 'OLD1', amount: 50000, reference: 'OLDUTR123456', referenceKey: 'OLDUTR123456',
+      order: c._id, orderNumber: 'OLD1', amount: 50000, reference: oldUtr, referenceKey: oldUtr,
       paidOn: new Date(), status: 'confirmed', active: true, files: [], history: [], createdAt: new Date(), updatedAt: new Date(),
     });
     const d = await salesOrder(lead);
