@@ -987,6 +987,24 @@ class OrderRepository extends BaseRepository {
    * @param {string} e164 - "+91XXXXXXXXXX"
    * @param {number} [limit]
    */
+  /**
+   * A caller's orders, for staff (the Calls page and a lead's calls): the newest
+   * orders whose delivery phone is this number. Same exact-match spellings and the same
+   * `order_shipping_phone` index as findForDeliveryPhone; staff see the name and total.
+   * @param {string} digits10 - 10 significant digits (utils/identity.js normalizePhone)
+   */
+  async findForCallerPhone(digits10, limit = 5) {
+    const national = String(digits10 ?? '').replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(national)) return [];
+    const spellings = [national, `+91${national}`, `91${national}`, `0${national}`, `+91 ${national}`];
+    return Order.find({ 'shippingAddress.phone': { $in: spellings } })
+      .sort({ createdAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 10))
+      .select({ status: 1, createdAt: 1, totalAmount: 1, 'shippingAddress.fullName': 1 })
+      .maxTimeMS(5000)
+      .lean();
+  }
+
   async findForDeliveryPhone(e164, limit = 3) {
     const national = String(e164 ?? '').replace(/\D/g, '').slice(-10);
     if (!/^[6-9]\d{9}$/.test(national)) return [];

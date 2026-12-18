@@ -28,6 +28,8 @@ const OLD_MENU = [
   '/admin/staff-survey',
   // Added Dec 2026: customer WhatsApp chats answered by the assistant.
   '/admin/whatsapp-chats',
+  // Added Dec 2026: customer phone calls from Exotel (to call back, recordings).
+  '/admin/calls',
   // Added Dec 2026: every email / WhatsApp message to a customer, and whether it went.
   '/admin/customer-messages',
   // Added Dec 2026: the business facts Sprocket reads out on customer calls.
