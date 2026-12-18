@@ -43,10 +43,12 @@ const InstallerSchema = new mongoose.Schema(
     slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 140 },
     description: { type: String, trim: true, maxlength: 1000, default: '' },
 
-    address: { type: String, required: true, trim: true, maxlength: 300 },
-    city: { type: String, required: true, trim: true, maxlength: 80 },
-    state: { type: String, required: true, trim: true, maxlength: 80 },
-    pincode: { type: String, required: true, match: /^[1-9]\d{5}$/ },
+    // Optional since 2026-12-18: staff paste one Google link/address and these fill
+    // themselves when the lookup finds them. The pin (lat/lng) is what is required.
+    address: { type: String, trim: true, maxlength: 300, default: '' },
+    city: { type: String, trim: true, maxlength: 80, default: '' },
+    state: { type: String, trim: true, maxlength: 80, default: '' },
+    pincode: { type: String, trim: true, default: '', validate: { validator: (v) => !v || /^[1-9]\d{5}$/.test(v), message: 'Pincode must be 6 digits' } },
     cityKey: { type: String, lowercase: true, trim: true },
     stateKey: { type: String, lowercase: true, trim: true },
     lat: { type: Number, required: true, min: -90, max: 90 },

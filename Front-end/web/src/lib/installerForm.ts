@@ -68,6 +68,31 @@ export function payloadFromForm(f: InstallerForm) {
   };
 }
 
+/** What POST /installers/admin/lookup returns for a pasted link or address. */
+export interface FoundPlace {
+  lat: number; lng: number; name: string; address: string; city: string; state: string; pincode: string;
+  googleMapsUrl: string; source: 'link' | 'address' | 'coordinates';
+}
+
+/**
+ * Put a looked-up place into the form. The pin and the address parts are
+ * replaced (that is what "change location" means); the name is filled only when
+ * staff have not typed one, so a re-paste never overwrites their wording.
+ */
+export function applyFoundPlace(f: InstallerForm, p: FoundPlace): InstallerForm {
+  return {
+    ...f,
+    name: f.name.trim() ? f.name : p.name,
+    address: p.address || f.address,
+    city: p.city || f.city,
+    state: p.state || f.state,
+    pincode: p.pincode || f.pincode,
+    lat: String(p.lat),
+    lng: String(p.lng),
+    googleMapsUrl: p.googleMapsUrl || f.googleMapsUrl,
+  };
+}
+
 /**
  * The pin from a pasted Google Maps link or a plain "lat, lng": "@9.98,76.29,17z",
  * "?q=9.98,76.29", "!3d9.98!4d76.29" (the exact place). Null when the link has no

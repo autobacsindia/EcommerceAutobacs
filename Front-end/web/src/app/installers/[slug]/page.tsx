@@ -9,7 +9,7 @@ import { SITE_URL } from '@/lib/siteUrl';
 import { breadcrumbList, graph, titleText, webPage } from '@/lib/jsonLd';
 import { getInstaller } from '@/lib/installersServer';
 import {
-  formatPhone, installerLocalBusiness, installerPath, telHref, weekHours, whatsappHref, type Installer,
+  formatPhone, fullAddress, installerLocalBusiness, installerPath, placeLine, telHref, weekHours, whatsappHref, type Installer,
 } from '@/lib/installers';
 import '../../../components/installers/installers.css';
 
@@ -27,12 +27,12 @@ import '../../../components/installers/installers.css';
 export const revalidate = 600;
 
 function installerSeo(it: Installer) {
-  const where = `${it.city}, ${it.state}`;
+  const where = placeLine(it) || 'India';
   const description = it.description
     ? it.description.slice(0, 160).replace(/\n/g, ' ')
     : `${it.name} in ${where} — Autobacs India fitting partner. Address, phone, WhatsApp, opening hours and directions.`;
   return resolveSeo(it.seo as Parameters<typeof resolveSeo>[0], {
-    title: `${it.name} — Car Accessory Installer in ${it.city}`,
+    title: `${it.name} — Car Accessory Installer in ${it.city || where}`,
     description,
     url: `${SITE_URL}${installerPath(it.slug)}`,
     image: it.photos?.[0]?.url,
@@ -86,7 +86,7 @@ export default async function InstallerPage({ params }: { params: Promise<{ slug
       <StorePageHeader
         crumbs={[{ label: 'Installers', href: '/installers' }, { label: it.name }]}
         title={it.name}
-        subtitle={<>Autobacs fitting partner · {it.city}, {it.state}</>}
+        subtitle={<>Autobacs fitting partner{placeLine(it) ? ` · ${placeLine(it)}` : ''}</>}
       />
       <section className="if-page if-detail">
         <div className="if-detail-main">
@@ -97,7 +97,7 @@ export default async function InstallerPage({ params }: { params: Promise<{ slug
               {wa && <a className="sh-btn sh-btn-wa sh-btn-lg" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
             </div>
             <dl className="if-facts">
-              <div><dt>Address</dt><dd>{it.address}, {it.city}, {it.state} {it.pincode}</dd></div>
+              <div><dt>Address</dt><dd>{fullAddress(it)}</dd></div>
               {it.phone && <div><dt>Phone</dt><dd><a href={tel ?? undefined}>{formatPhone(it.phone)}</a></dd></div>}
               {it.whatsapp && <div><dt>WhatsApp</dt><dd>{wa ? <a href={wa} target="_blank" rel="noopener noreferrer">{formatPhone(it.whatsapp)}</a> : formatPhone(it.whatsapp)}</dd></div>}
               {it.email && <div><dt>Email</dt><dd><a href={`mailto:${it.email}`}>{it.email}</a></dd></div>}
