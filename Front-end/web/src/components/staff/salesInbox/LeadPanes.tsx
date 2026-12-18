@@ -35,7 +35,7 @@ function Header({ row, onBack }: { row: InboxRow; onBack: () => void }) {
 
 function Shell({ row, onBack, children }: { row: InboxRow; onBack: () => void; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#F7F8F7]">
+    <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
       <Header row={row} onBack={onBack} />
       <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
     </div>
