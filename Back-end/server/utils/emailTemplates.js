@@ -12,6 +12,7 @@ import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from './deliveryAddress.js';
 import { deliveryEstimateText } from './deliveryEstimateText.js';
 import { deliveredQuantityByItem } from './orderFulfilment.js';
+import { EMAIL_BRAND, supportLinkHtml } from './emailBrand.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -722,9 +723,9 @@ ${companyName}
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-    <div style="background:#111;padding:24px 30px;">
+    <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">Order Confirmed ✅</h1>
-      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
+      <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
@@ -735,9 +736,9 @@ ${companyName}
       <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:14px;">
         <thead>
           <tr>
-            <th style="text-align:left;padding:8px 0;border-bottom:2px solid #111;">Item</th>
-            <th style="text-align:center;padding:8px 0;border-bottom:2px solid #111;">Qty</th>
-            <th style="text-align:right;padding:8px 0;border-bottom:2px solid #111;">Amount</th>
+            <th style="text-align:left;padding:8px 0;border-bottom:2px solid ${EMAIL_BRAND.green};">Item</th>
+            <th style="text-align:center;padding:8px 0;border-bottom:2px solid ${EMAIL_BRAND.green};">Qty</th>
+            <th style="text-align:right;padding:8px 0;border-bottom:2px solid ${EMAIL_BRAND.green};">Amount</th>
           </tr>
         </thead>
         <tbody>${itemRows}</tbody>
@@ -760,7 +761,7 @@ ${companyName}
         <span style="color:#555;">${gstNote}</span>
       </p>
       <p style="font-size:14px;margin-top:16px;">We'll email you a tracking link as soon as your order ships.</p>
-      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportEmail}.</p>
+      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
       <p style="margin:4px 0;">© ${new Date().getFullYear()} ${companyName}. All rights reserved.</p>
@@ -1414,7 +1415,7 @@ ${companyName}
         <p style="margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#888;">Tracking details</p>
         <p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(trackingNumber)}</strong></p>
         ${carrierName ? `<p style="margin:4px 0;font-size:14px;">Carrier: <strong>${esc(carrierName)}</strong></p>` : ''}
-        ${trackPageUrl ? `<p style="margin:16px 0 4px;"><a href="${esc(trackPageUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px;">Track your order</a></p>` : ''}
+        ${trackPageUrl ? `<p style="margin:16px 0 4px;"><a href="${esc(trackPageUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px;">Track your order</a></p>` : ''}
         ${trackingUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(trackingUrl)}" style="color:#555;">Or track with the courier</a></p>` : ''}
         ${hasSlip ? `<p style="margin:12px 0 0;font-size:13px;color:#666;">📎 Your shipping slip is attached to this email.</p>` : ''}
       </div>`
@@ -1438,15 +1439,15 @@ ${companyName}
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-    <div style="background:#111;padding:24px 30px;">
+    <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${heading}</h1>
-      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
+      <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
       <p>${blurb}</p>
       ${stepNote ? `<p style="margin:12px 0;padding:12px 16px;background:#f7f7f7;border-radius:8px;font-size:14px;color:#555;">Courier note: ${esc(stepNote)}</p>` : ''}
-      ${payUrl ? `<p style="margin:20px 0;"><a href="${esc(payUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${payLabel}</a></p>` : ''}
+      ${payUrl ? `<p style="margin:20px 0;"><a href="${esc(payUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${payLabel}</a></p>` : ''}
       ${emiBlock}
       ${estimateLine ? `<p style="margin:16px 0 0;padding:10px 12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:14px;">🚚 <strong>${esc(estimateLine)}</strong></p>` : ''}
       ${trackingBlock}
@@ -1456,7 +1457,7 @@ ${companyName}
         <p style="margin:0 0 6px;font-size:14px;font-weight:600;color:#92400e;">🎥 Before you open it: record an unboxing video</p>
         <p style="margin:0;font-size:13px;color:#92400e;">Please record one continuous, unedited video while opening your parcel, starting with the sealed package and shipping label in view. We need this video for any return or replacement.</p>
       </div>` : ''}
-      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportEmail}.</p>
+      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
       <p style="margin:4px 0;">© ${new Date().getFullYear()} ${companyName}. All rights reserved.</p>
@@ -1532,9 +1533,9 @@ ${companyName}
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-    <div style="background:#111;padding:24px 30px;">
+    <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${heading} 🚚</h1>
-      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
+      <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
@@ -1543,10 +1544,10 @@ ${companyName}
         <p style="margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#888;">New delivery details</p>
         ${trackingNumber ? `<p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(trackingNumber)}</strong></p>` : ''}
         ${courier ? `<p style="margin:4px 0;font-size:14px;">Courier: <strong>${esc(courier)}</strong></p>` : ''}
-        ${orderUrl ? `<p style="margin:16px 0 4px;"><a href="${esc(orderUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px;">View your order</a></p>` : ''}
+        ${orderUrl ? `<p style="margin:16px 0 4px;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px;">View your order</a></p>` : ''}
         ${courierUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(courierUrl)}" style="color:#555;">Track with the courier</a></p>` : ''}
       </div>
-      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${esc(supportEmail)}.</p>
+      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
       <p style="margin:4px 0;">© ${new Date().getFullYear()} ${esc(companyName)}. All rights reserved.</p>
@@ -1618,7 +1619,7 @@ ${companyName}
         </td>
         <td style="padding:12px 0;border-bottom:1px solid #eee;font-size:14px;">${p.name}</td>
         <td style="padding:12px 0;border-bottom:1px solid #eee;text-align:right;">
-          <a href="${reviewUrl(p)}" style="display:inline-block;background:#111;color:#fff;padding:8px 16px;text-decoration:none;border-radius:6px;font-size:13px;font-weight:bold;white-space:nowrap;">Write a review</a>
+          <a href="${reviewUrl(p)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};padding:8px 16px;text-decoration:none;border-radius:6px;font-size:13px;font-weight:bold;white-space:nowrap;">Write a review</a>
         </td>
       </tr>`
     )
@@ -1634,9 +1635,9 @@ ${companyName}
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-    <div style="background:#111;padding:24px 30px;">
+    <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">How did we do? 🌟</h1>
-      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
+      <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
@@ -1644,7 +1645,7 @@ ${companyName}
       <table style="width:100%;border-collapse:collapse;margin-top:16px;">
         <tbody>${productRows}</tbody>
       </table>${ratingHtml}
-      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportEmail}.</p>
+      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
       <p style="margin:4px 0;">© ${new Date().getFullYear()} ${companyName}. All rights reserved.</p>
@@ -1815,7 +1816,7 @@ export const backInStockEmail = ({ product, user = null, variantLabel = null, ur
   const nameHtml = escapeHtml(name);
   const titleHtml = escapeHtml(title);
   const companyHtml = escapeHtml(companyName);
-  const supportHtml = escapeHtml(supportEmail);
+  const supportHtml = supportLinkHtml(supportEmail);
   const imageHtml = escapeHtml(product.image);
   const urlHtml = escapeHtml(url);
 
@@ -1847,7 +1848,7 @@ ${companyName}
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-    <div style="background:#111;padding:24px 30px;">
+    <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">It's back! 🎉</h1>
     </div>
     <div style="padding:30px;">
