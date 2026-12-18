@@ -16,7 +16,7 @@ import ReplyBox from './ReplyBox';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
-  MODE_TEXT, FIRST_REPLY_MODE_TEXT, isNearBottom, messageBody, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, isNearBottom, messageBody, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, isNoAnswerType, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
@@ -67,7 +67,7 @@ function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: st
           {isAiMessage(m) && <span className="mr-1.5 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Written by the AI, not by a person">AI</span>}
           {senderLabel(m, assistantName)}{m.template ? ' · template' : ''}
           {notSent && <span className="ml-2 rounded bg-white/70 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>}
-          {!mine && m.type !== 'reaction' && m.state !== 'answered' && m.state !== 'pending' && (
+          {!mine && !isNoAnswerType(m.type) && m.state !== 'answered' && m.state !== 'pending' && (
             <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>
           )}
         </p>
@@ -123,7 +123,7 @@ function OwnerLine({ chat, onError }: { chat: ChatDetail; onError: (msg: string)
   );
 }
 
-function ChatView({ phone, assistantName, style, onBack }: { phone: string; assistantName: string; style: ReplyStyle; onBack: () => void }) {
+function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone: string; assistantName: string; style: ReplyStyle; aiOff: boolean; onBack: () => void }) {
   const queryClient = useQueryClient();
   const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
@@ -158,7 +158,9 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
   // first_reply (the default): Sprocket sends ONE welcome per new chat; there is no
   // assistant to "pause" afterwards, so the panel shows that welcome's status instead.
   const firstReplyStyle = style === 'first_reply';
-  const welcome = firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
+  // AI off (owner 2026-12-17): no pause / resume button and no AI notes. Nothing
+  // automatic writes to customers, so they would only confuse the team.
+  const welcome = aiOff ? null : firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
   // A one-second tick only while a countdown is on screen.
   const counting = !!chat?.ai?.replyAt && new Date(chat.ai.replyAt).getTime() > Date.now();
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -168,7 +170,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
     const t = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(t);
   }, [counting, chat?.ai?.replyAt]);
-  const aiLine = firstReplyStyle ? null : aiTimingLine(chat?.ai, assistantName, nowMs, formatDateTimeIST);
+  const aiLine = firstReplyStyle || aiOff ? null : aiTimingLine(chat?.ai, assistantName, nowMs, formatDateTimeIST);
 
   // Like WhatsApp: a chat opens at its newest message, and a new message scrolls into
   // view — unless the person scrolled up to read older ones.
@@ -213,7 +215,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
         </div>
         {/* first_reply: the only thing to stop is a welcome not sent yet. */}
         {/* Only someone who may reply here (owner, GTM head, admin): the server refuses anyone else. */}
-        {chat.reply?.allowed && (!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
+        {!aiOff && chat.reply?.allowed && (!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
           <button
             type="button"
             disabled={toggle.isPending}
@@ -269,7 +271,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           <span>{aiLine}</span>
         </p>
       )}
-      {chat.paused && !firstReplyStyle && (
+      {chat.paused && !firstReplyStyle && !aiOff && (
         <p className="flex items-start gap-2 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
@@ -356,7 +358,9 @@ export default function WhatsAppChatsPage() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900">WhatsApp chats</h1>
       <p className="mb-4 text-sm text-gray-500">
-        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. {style === 'first_reply'
+        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. {mode === 'off'
+          ? <>The AI is off: the team answers every chat.</>
+          : style === 'first_reply'
           ? <>Reply to a new chat yourself and {name} sends nothing.</>
           : style === 'salesman'
             ? <>When you reply, the AI salesman stays quiet on that chat for {quietMin} minutes.</>
@@ -467,7 +471,7 @@ export default function WhatsAppChatsPage() {
           {/* The open conversation. Small screens: only when a chat is open. */}
           <div className={`${open ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
             {open
-              ? <ChatView key={open} phone={open} assistantName={name} style={style} onBack={() => setOpen(null)} />
+              ? <ChatView key={open} phone={open} assistantName={name} style={style} aiOff={mode === 'off'} onBack={() => setOpen(null)} />
               : <p className="p-6 text-sm text-gray-500">Pick a chat to read it.</p>}
           </div>
         </div>

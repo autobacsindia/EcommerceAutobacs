@@ -591,7 +591,8 @@ describe('a salesperson replying from the Waplify inbox', () => {
   it('an id we did not send, well after the customer wrote: stored as a staff reply, and the AI stays out', async () => {
     const { processProviderSend } = await inbox();
     await say(RAVI, 'Need parts for my Hilux');
-    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'abhijeet Rajan' } });
+    // Waplify's assigned agent is the one in Waplify's inbox; our panel owner may not be.
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'Anu Panel', waplifyOwnerName: 'abhijeet Rajan' } });
     expect(await processProviderSend({ phone: RAVI, waId: 'wamid.inbox1', at: at(2 * MIN).toISOString() })).toEqual({ status: 'recorded' });
     expect(out(await chat(RAVI)).at(-1)).toMatchObject({ by: 'staff', staffName: 'Abhijeet', state: 'sent', waId: 'wamid.inbox1' });
 
@@ -616,7 +617,8 @@ describe('a salesperson replying from the Waplify inbox', () => {
     const { processProviderSend } = await inbox();
     await say(RAVI, 'Need seat covers');
     expect(await processProviderSend({ phone: RAVI, waId: 'wamid.auto1', at: at(3000).toISOString() })).toEqual({ status: 'auto_reply' });
-    expect(out(await chat(RAVI))).toHaveLength(0);
+    // Shown (owner 2026-12-17: quick inbox replies went missing), but not as a person.
+    expect(out(await chat(RAVI))).toEqual([expect.objectContaining({ by: 'system', staffName: 'Waplify', waId: 'wamid.auto1' })]);
     api.script.push(text('Which car is it for?'));
     expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
   });
@@ -633,6 +635,14 @@ describe('a salesperson replying from the Waplify inbox', () => {
     await NotificationLog.collection.insertOne({ providerId: 'wamid.order1', type: 'whatsapp' });
     expect(await processProviderSend({ phone: RAVI, waId: 'wamid.order1', at: at(5 * MIN).toISOString() })).toEqual({ status: 'ours' });
     expect(out(await chat(RAVI)).filter((m) => m.by === 'staff')).toHaveLength(0);
+  });
+
+  it('no Waplify agent on the chat: labelled "Team", never the panel owner\'s name', async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'hello');
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'Anu Panel' } });
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.inbox3', at: at(2 * MIN).toISOString() })).toEqual({ status: 'recorded' });
+    expect(out(await chat(RAVI)).at(-1)).toMatchObject({ by: 'staff', staffName: 'Team' });
   });
 
   it('no chat for that number, or a garbled job: nothing stored', async () => {

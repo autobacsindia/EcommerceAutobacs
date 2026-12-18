@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkoutFingerprint, reusableOrderId, classifyCreatePaymentError } from '../pendingOrder.ts';
+import { checkoutFingerprint, reusableOrderId, classifyCreatePaymentError, nextPayAction, markPaid } from '../pendingOrder.ts';
 
 const ADDR = { fullName: 'Asha K', phone: '9876543210', city: 'Kochi', postalCode: '682001' };
 const ITEMS = [
@@ -58,4 +58,33 @@ test('a coupon or points change → new fingerprint, so a stale-priced order is 
     checkoutFingerprint(ITEMS, ADDR, { redeemKarmaPoints: 50 }),
     checkoutFingerprint(ITEMS, ADDR, { redeemKarmaPoints: 80 }),
   );
+});
+
+// ── Double-charge fix (2026-12-18): verify fails after a real payment ────────
+const RESP = { razorpay_payment_id: 'pay_1', razorpay_order_id: 'order_rp1', razorpay_signature: 'sig' };
+
+test('verify fails, then Pay tapped again → confirm the SAME order, no new order, no second payment', () => {
+  const fp = checkoutFingerprint(ITEMS, ADDR);
+  const pending = markPaid({ orderId: 'o1', fingerprint: fp }, 'o1', RESP);
+  assert.deepEqual(nextPayAction(pending, fp), { kind: 'confirm', orderId: 'o1', response: RESP });
+});
+
+test('a paid-but-unconfirmed order wins even if the cart or address changed since', () => {
+  const fp = checkoutFingerprint(ITEMS, ADDR);
+  const pending = markPaid({ orderId: 'o1', fingerprint: fp }, 'o1', RESP);
+  const changed = checkoutFingerprint([{ productId: 'p3', quantity: 1 }], ADDR);
+  assert.equal(nextPayAction(pending, changed).kind, 'confirm');
+});
+
+test('markPaid keeps the order id even when nothing was pending (payment for another order id)', () => {
+  const pending = markPaid(null, 'o7', RESP);
+  assert.equal(pending.orderId, 'o7');
+  assert.deepEqual(pending.paidResponse, RESP);
+});
+
+test('unpaid pending order: reuse when unchanged, create when changed or none', () => {
+  const fp = checkoutFingerprint(ITEMS, ADDR);
+  assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp), { kind: 'reuse', orderId: 'o1' });
+  assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp + 'x'), { kind: 'create' });
+  assert.deepEqual(nextPayAction(null, fp), { kind: 'create' });
 });

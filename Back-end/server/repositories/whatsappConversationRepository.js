@@ -47,6 +47,13 @@ function searchFilter(search) {
   return { $or: or };
 }
 
+/**
+ * Customer messages that are shown but never answered: a reaction (👍), and a STOP /
+ * START that turned WhatsApp messages off or back on (shown since 2026-12-17, so staff
+ * see why the reply box is blocked). Stored as `skipped`: no reply job, no "waiting".
+ */
+export const NO_ANSWER_TYPES = new Set(['reaction', 'opt_out', 'opt_in']);
+
 const whatsappConversationRepository = {
   model: WhatsAppConversation,
 
@@ -59,7 +66,7 @@ const whatsappConversationRepository = {
     const message = {
       // A reaction (👍 on one of our messages) is shown, never answered: stored as
       // `skipped`, so no reply job and no "waiting for a reply" clock picks it up.
-      dir: 'in', by: 'customer', text: cutText(text, 4096), type, waId, state: type === 'reaction' ? 'skipped' : 'pending', at,
+      dir: 'in', by: 'customer', text: cutText(text, 4096), type, waId, state: NO_ANSWER_TYPES.has(type) ? 'skipped' : 'pending', at,
       ...(media?.url ? { media: { url: String(media.url).slice(0, 2000), ...(media.mime ? { mime: String(media.mime).slice(0, 100) } : {}), ...(media.filename ? { filename: String(media.filename).slice(0, 200) } : {}) } } : {}),
     };
     const filter = { _id: phone, inboundIds: { $ne: waId } };
@@ -72,7 +79,7 @@ const whatsappConversationRepository = {
         // No AI answers this chat: it now waits for someone from the team ("Waiting for
         // a reply" tab + badge) until a staff or Waplify-inbox reply clears it. Not for a
         // reaction (👍), which needs no answer.
-        ...(awaitTeam && type !== 'reaction' ? { needsHuman: true } : {}),
+        ...(awaitTeam && !NO_ANSWER_TYPES.has(type) ? { needsHuman: true } : {}),
         ...(name ? { contactName: String(name).slice(0, 100) } : {}),
       },
     };
@@ -381,18 +388,20 @@ const whatsappConversationRepository = {
    * the message itself tells the AI a person is on the chat.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async recordInboxSend(phone, { waId, staffName, text }, at = new Date()) {
+  async recordInboxSend(phone, { waId, staffName, text, note = 'Sent from the Waplify inbox', personOnChat = true }, at = new Date()) {
     const key = `wa:${String(waId).slice(0, 200)}`;
     const message = {
-      dir: 'out', by: 'staff', text: cutText(text, 4096), type: 'text', state: 'sent', at,
+      // Not a person for sure (Waplify's own automatic reply, maybe): 'system', so the
+      // AI timing and "a person is on the chat" checks do not count it.
+      dir: 'out', by: personOnChat ? 'staff' : 'system', text: cutText(text, 4096), type: 'text', state: 'sent', at,
       waId: String(waId).slice(0, 200), staffName: String(staffName || '').slice(0, 100),
-      note: 'Sent from the Waplify inbox',
+      note: String(note).slice(0, 300),
     };
     const res = await WhatsAppConversation.updateOne(
       { _id: phone, outboundKeys: { $ne: key } },
       {
         $push: { messages: pushMessage(message), outboundKeys: { $each: [key], $slice: -MAX_OUTBOUND_KEYS } },
-        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), needsHuman: false },
+        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), ...(personOnChat ? { needsHuman: false } : {}) },
       },
     );
     return res.matchedCount ? 'new' : 'duplicate';
@@ -419,6 +428,15 @@ const whatsappConversationRepository = {
       { arrayFilters: [{ 'm.dir': match.dir, 'm.waId': match.waId, 'm.state': match.state }] },
     );
     return res.modifiedCount === 1;
+  },
+
+  /** One message of a chat by WhatsApp's message id (lean), or null. */
+  async findMessageByWaId(phone, waId) {
+    const c = await WhatsAppConversation.findOne(
+      { _id: phone },
+      { messages: { $elemMatch: { waId: String(waId).slice(0, 200) } } },
+    ).lean();
+    return c?.messages?.[0] || null;
   },
 
   /** One message of a chat by its id (lean), or null. */

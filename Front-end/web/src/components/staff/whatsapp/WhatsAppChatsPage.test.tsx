@@ -171,3 +171,20 @@ describe('search and the "Waiting for a reply" tab (owner 2026-12-17)', () => {
     expect(await screen.findByText('Needs a person: Refund')).toBeInTheDocument();
   });
 });
+
+describe('AI off (owner 2026-12-17)', () => {
+  it('no pause button and no AI notes while the AI is off', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.endsWith('/summary')) return Promise.resolve({ mode: 'off', style: 'salesman', assistantName: 'Rexa', needsHuman: 0, humanActiveMinutes: 30 });
+      if (path.startsWith('/staff/whatsapp-chats?')) return Promise.resolve({ chats: [row], nextCursor: null });
+      if (path.includes('/staff/whatsapp-chats/%2B919876543210')) return Promise.resolve({ chat: { ...chat, paused: true } });
+      return Promise.resolve({});
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+    await screen.findByRole('region', { name: 'Chat with Ravi' });
+    expect(screen.queryByRole('button', { name: /I'll handle this|Give back/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/is paused on this chat/)).not.toBeInTheDocument();
+    expect(screen.getByText(/The AI is off: the team answers every chat/)).toBeInTheDocument();
+  });
+});

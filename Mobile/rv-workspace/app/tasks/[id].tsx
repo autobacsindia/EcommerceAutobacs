@@ -36,6 +36,7 @@ import { DateField } from '../../src/ui/DateField';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { Avatar, AvatarStack, FilterChip, ProgressBar, SearchBar, SectionTitle } from '../../src/ui/premium';
 import { showToast } from '../../src/ui/toast';
+import { loaded } from '../../src/lib/queryState';
 
 /** HTML notes from the panel's editor → plain lines for the phone. */
 const plain = (html: string) =>
@@ -128,7 +129,7 @@ function Updates({ taskId, canComment }: { taskId: string; canComment: boolean }
         </Card>
       ) : null}
 
-      {q.isPending ? <Card><T kind="small">Loading updates…</T></Card> : q.error ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : rows.length ? (
+      {q.data === undefined && !q.error ? <Card><T kind="small">Loading updates…</T></Card> : q.data === undefined ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : rows.length ? (
         <View style={{ gap: spacing.sm }}>
           {rows.map((c) => (
             <Animated.View key={c.id} entering={FadeIn} style={{ flexDirection: 'row', gap: 10 }}>
@@ -328,9 +329,11 @@ export default function TaskScreen() {
     onError: onFail,
   });
 
-  if (q.isPending) return <DetailSkeleton />;
-  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
-  const t = q.data;
+  // A failed refetch keeps the task and any comment being typed.
+  const v = loaded(q);
+  if (v.kind === 'loading') return <DetailSkeleton />;
+  if (v.kind === 'failed') return <Screen><ErrorState message={errorMessage(v.error)} onRetry={() => void q.refetch()} /></Screen>;
+  const t = v.data;
   const notes = plain(t.description || '');
   const busy = status.isPending || accept.isPending;
   const due = dueWords(t);

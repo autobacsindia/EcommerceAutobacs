@@ -1,4 +1,4 @@
-import { accessFor, NO_ACCESS, orderListLabel, roleLine } from '../src/lib/roles';
+import { accessFor, canOpenOrders, NO_ACCESS, orderListLabel, roleLine } from '../src/lib/roles';
 import type { Me, StaffProfile } from '../src/api/types';
 
 const staff = (p: Partial<StaffProfile> & { team: StaffProfile['team'] }): Pick<Me, 'role' | 'staff'> => ({
@@ -302,5 +302,22 @@ describe('panel parity batch 8 (marketing, supplier partners)', () => {
     expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({ suppliers: true, partners: false });
     expect(accessFor({ role: 'admin', staff: null }).partners).toBe(true);
     expect(accessFor({ role: 'customer', staff: null }).partners).toBe(false);
+  });
+});
+
+describe('canOpenOrders: the order screen exists for everyone the router sends there', () => {
+  test('the marketing head (Customer decisions queue, no order list) can open an order', () => {
+    const a = accessFor(staff({ team: 'marketing', isHead: true }));
+    expect(a.orderLists).toEqual([]);
+    expect(canOpenOrders(a)).toBe(true);
+  });
+  test('a marketing member, developer or nobody cannot', () => {
+    expect(canOpenOrders(accessFor(staff({ team: 'marketing' })))).toBe(false);
+    expect(canOpenOrders(accessFor(staff({ team: 'developer' })))).toBe(false);
+    expect(canOpenOrders(NO_ACCESS)).toBe(false);
+  });
+  test('order-list teams and the admin can', () => {
+    expect(canOpenOrders(accessFor(staff({ team: 'accounts' })))).toBe(true);
+    expect(canOpenOrders(accessFor({ role: 'admin', staff: null }))).toBe(true);
   });
 });

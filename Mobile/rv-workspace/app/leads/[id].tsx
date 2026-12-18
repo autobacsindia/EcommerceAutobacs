@@ -19,6 +19,7 @@ import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { DetailSkeleton } from '../../src/ui/kit';
+import { loaded } from '../../src/lib/queryState';
 
 const LIST = ['leads', 'website'] as const;
 
@@ -36,9 +37,11 @@ export default function WebsiteLeadScreen() {
     return r;
   });
 
-  if (q.isPending) return <DetailSkeleton />;
-  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
-  const l = q.data;
+  // A failed refetch keeps the lead and any follow-up being typed.
+  const v = loaded(q);
+  if (v.kind === 'loading') return <DetailSkeleton />;
+  if (v.kind === 'failed') return <Screen><ErrorState message={errorMessage(v.error)} onRetry={() => void q.refetch()} /></Screen>;
+  const l = v.data;
   const d = l.detail;
   const mine = !!l.followingUp?.mine;
   const closed = l.status === 'won' || l.status === 'lost';

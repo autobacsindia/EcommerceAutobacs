@@ -223,6 +223,17 @@ export const ORDER_LIST_LABELS: Record<OrderList, string> = {
 };
 
 /** "My orders" reads "Team orders" for the GTM head (the server sends the team's). */
+/**
+ * Who may open one order's page (orders/[id]): anyone with an order list, and
+ * anyone with a work queue — the marketing head opens out-of-stock website
+ * orders from "Customer decisions" (server canView: marketing head + workflow
+ * orders). The screen's guard and the push/inbox router share this rule, so a
+ * link the router lets through always has a screen to land on.
+ */
+export function canOpenOrders(access: Pick<Access, 'orderLists'> & { workQueues?: Access['workQueues'] }): boolean {
+  return access.orderLists.length > 0 || (access.workQueues?.length ?? 0) > 0;
+}
+
 export function orderListLabel(list: OrderList, me: Pick<Me, 'staff'> | null | undefined): string {
   if (list === 'mine' && me?.staff?.isHead) return 'Team orders';
   return ORDER_LIST_LABELS[list];

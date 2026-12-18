@@ -74,6 +74,44 @@ async function fetchInbound(url, cfg, fetchImpl) {
   return { buffer, contentType: type };
 }
 
+/** Keep our own copy of a customer's photo / voice note / file and point the message at it. */
+async function storeCopy(phone, messageId, media, buffer, contentType) {
+  const ref = await putPrivateAsset({
+    buffer,
+    folder: PHOTO_FOLDER,
+    basename: `in-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`,
+    contentType: contentType || 'application/octet-stream',
+  });
+  await conversations.setMessageMedia(phone, messageId, {
+    ...media, publicId: ref.publicId, provider: ref.provider, ...(ref.url ? { storedUrl: ref.url } : {}), ...(contentType ? { mime: contentType } : {}),
+  });
+}
+
+/**
+ * Copy a customer's photo / voice note / file into our storage as soon as it arrives
+ * (owner 2026-12-17). Waplify's link expires; before this, a photo nobody opened in
+ * time was lost. Runs in the background job for a new message, never in the webhook.
+ * Never throws: a link that already failed will not work on a retry, and the panel
+ * still tries the link once more when someone opens the message.
+ * @returns {Promise<'copied'|'none'|'already'|'failed'>}
+ */
+export async function keepInboundCopy(rawPhone, waId, { fetchImpl = fetch } = {}) {
+  const phone = toE164India(rawPhone);
+  if (!phone || !waId) return 'none';
+  try {
+    const m = await conversations.findMessageByWaId(phone, waId);
+    const media = m?.dir === 'in' ? m.media : null;
+    if (!media?.url) return 'none';
+    if (media.publicId) return 'already';
+    const got = await fetchInbound(media.url, getWhatsAppConfig(toE164India), fetchImpl);
+    await storeCopy(phone, m._id, media, got.buffer, got.contentType || String(media.mime || '').toLowerCase());
+    return 'copied';
+  } catch (err) {
+    console.warn(`[SalesChat] Could not copy customer media for ${tail(phone)} on arrival: ${err.message}`);
+    return 'failed';
+  }
+}
+
 /**
  * @returns {Promise<null | { buffer: Buffer, contentType: string, inline: boolean, filename: string }>}
  *   null: no such chat / message / media.
@@ -108,16 +146,8 @@ export async function getMessageMedia(rawPhone, messageId, { fetchImpl = fetch }
     });
     buffer = got.buffer;
     contentType = got.contentType || contentType;
-    // Keep our own copy, so the next view does not need Waplify's link. Best effort.
-    putPrivateAsset({
-      buffer,
-      folder: PHOTO_FOLDER,
-      basename: `in-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`,
-      contentType: contentType || 'application/octet-stream',
-    })
-      .then((ref) => conversations.setMessageMedia(phone, messageId, {
-        ...media, publicId: ref.publicId, provider: ref.provider, ...(ref.url ? { storedUrl: ref.url } : {}), ...(contentType ? { mime: contentType } : {}),
-      }))
+    // Normally copied when it arrived (keepInboundCopy); this covers a copy that failed.
+    storeCopy(phone, messageId, media, buffer, contentType)
       .catch((err) => console.warn(`[SalesChat] Could not keep a copy of customer media for ${tail(phone)}: ${err.message}`));
   }
 
@@ -127,4 +157,4 @@ export async function getMessageMedia(rawPhone, messageId, { fetchImpl = fetch }
   return { buffer, contentType: inline ? contentType : 'application/octet-stream', inline, filename };
 }
 
-export default { getMessageMedia, isSafeMediaUrl, MediaUnavailable, MEDIA_MAX_BYTES };
+export default { getMessageMedia, keepInboundCopy, isSafeMediaUrl, MediaUnavailable, MEDIA_MAX_BYTES };

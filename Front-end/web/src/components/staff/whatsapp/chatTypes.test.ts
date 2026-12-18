@@ -2,7 +2,7 @@
  * The chat list must never make a draft look like something the customer received.
  */
 import {
-  MODE_TEXT, previewText, messageBody, isNearBottom, senderLabel, fillTemplate, newSendKey, leadHref, firstReplyLine, aiTimingLine, mmss, type ChatRow,
+  MODE_TEXT, previewText, messageBody, isNearBottom, senderLabel, isAiMessage, isNoAnswerType, fillTemplate, newSendKey, leadHref, firstReplyLine, aiTimingLine, mmss, type ChatRow,
 } from './chatTypes';
 
 const row = (preview: ChatRow['preview']): ChatRow => ({
@@ -26,7 +26,9 @@ describe('previewText', () => {
   });
 
   it('names a photo or voice note that has no text', () => {
-    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'image' }))).toBe('Photo, voice note or file');
+    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'image' }))).toBe('Photo');
+    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'audio' }))).toBe('Voice note');
+    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'something_new' }))).toBe('Photo, voice note or file');
     expect(previewText(row(null))).toBe('');
   });
 });
@@ -139,7 +141,7 @@ describe('reactions and scrolling', () => {
     expect(previewText(row({ dir: 'in', state: 'skipped', text: '👍', type: 'reaction' }))).toBe('Reacted 👍');
     expect(messageBody({ text: '❤️', type: 'reaction', media: undefined })).toBe('Reacted ❤️');
     expect(messageBody({ text: '', type: 'reaction', media: undefined })).toBe('Reacted');
-    expect(messageBody({ text: '', type: 'image', media: undefined })).toMatch(/Photo, voice note or file/);
+    expect(messageBody({ text: '', type: 'image', media: undefined })).toBe('Photo (open the Waplify inbox to see it)');
     expect(messageBody({ text: 'hi 😀', type: 'text', media: undefined })).toBe('hi 😀');
   });
 
@@ -147,5 +149,32 @@ describe('reactions and scrolling', () => {
     expect(isNearBottom({ scrollHeight: 1000, scrollTop: 600, clientHeight: 400 })).toBe(true);
     expect(isNearBottom({ scrollHeight: 1000, scrollTop: 500, clientHeight: 400 })).toBe(true);
     expect(isNearBottom({ scrollHeight: 1000, scrollTop: 300, clientHeight: 400 })).toBe(false);
+  });
+});
+
+describe('locations, contacts, buttons, STOP / START and Waplify (owner 2026-12-17)', () => {
+  it('a location, contact card or button tap is named, never "Photo or file"', () => {
+    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'location' }))).toBe('Shared a location');
+    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'contacts' }))).toBe('Shared a contact');
+    expect(previewText(row({ dir: 'in', state: 'pending', text: '', type: 'interactive' }))).toBe('Tapped a button');
+    expect(messageBody({ text: '📍 Shared a location: Kochi\nhttps://maps.google.com/?q=9.9,76.2', type: 'location', media: undefined })).toMatch(/Kochi/);
+  });
+
+  it('a STOP / START is shown with what it changed, and never asks for a reply', () => {
+    expect(messageBody({ text: 'STOP', type: 'opt_out', media: undefined })).toMatch(/now off/);
+    expect(messageBody({ text: 'START', type: 'opt_in', media: undefined })).toMatch(/on again/);
+    expect(previewText(row({ dir: 'in', state: 'skipped', text: 'STOP', type: 'opt_out' }))).toBe('Replied STOP (messages off)');
+    expect(isNoAnswerType('opt_out')).toBe(true);
+    expect(isNoAnswerType('reaction')).toBe(true);
+    expect(isNoAnswerType('text')).toBe(false);
+  });
+
+  it("Waplify's own reply is labelled Waplify, not AI; a team inbox reply keeps the team name", () => {
+    const base = { id: '1', dir: 'out' as const, text: '[x]', type: 'text', state: 'sent' as const, note: null, tools: [], at: '2026-12-17T06:00:00Z' };
+    const waplify = { ...base, by: 'system' as const, staffName: 'Waplify' };
+    expect(senderLabel(waplify, 'Rexa')).toBe('Waplify');
+    expect(isAiMessage(waplify)).toBe(false);
+    expect(isAiMessage({ ...base, by: 'system' as const })).toBe(true);
+    expect(senderLabel({ ...base, by: 'staff' as const, staffName: 'Anu' }, 'Rexa')).toBe('Anu');
   });
 });
