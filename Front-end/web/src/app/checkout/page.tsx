@@ -427,6 +427,9 @@ function CheckoutPageContent() {
   // opens, never what is charged or how it is verified.
   const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>(PAYMENT_CHOICES.RAZORPAY);
   const paymentMethod = paymentMethodForChoice(paymentChoice);
+  // A coupon took the server's total to exactly ₹0: nothing to pay, so no payment
+  // window opens. The server re-checks all of it and confirms the order itself.
+  const freeWithCoupon = pricing.quote?.totalAmount === 0 && Boolean(pricing.couponCode);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [shouldSaveAddress, setShouldSaveAddress] = useState(false);
   const [showAddressForm, setShowAddressForm] = useState(false);
@@ -793,6 +796,8 @@ function CheckoutPageContent() {
         // The account type the total on screen was priced for. If accounts switched
         // this customer meanwhile, the server answers 409 and nothing is charged.
         ...(!isGuest && pricing.quote?.accountType && { pricedAccountType: pricing.quote.accountType }),
+        // "The customer saw ₹0." Without it the server refuses a ₹0 order (409).
+        ...(freeWithCoupon && { confirmFreeOrder: true }),
       };
 
       const endpoint = isGuest ? '/orders/guest' : '/orders';
@@ -808,7 +813,18 @@ function CheckoutPageContent() {
         });
       }
 
-      if (paymentMethod === PAYMENT_METHODS.RAZORPAY) {
+      if (response.order.freeCheckout) {
+        // ₹0 with a coupon: the server already confirmed the order. No payment window.
+        purchasedRef.current = true;
+        trackPurchase({
+          orderId: newOrderId,
+          value: 0,
+          itemCount: lastItemCountRef.current,
+          ...lastAttributionRef.current,
+        });
+        await clearCart();
+        router.push(`/order/${newOrderId}/success`);
+      } else if (paymentMethod === PAYMENT_METHODS.RAZORPAY) {
         // Pass the post-discount charged total as a hint for the Razorpay modal display.
         // The backend /razorpay/create-order ignores this and uses order.totalAmount
         // from the DB — the browser never controls the charged amount.
@@ -834,7 +850,11 @@ function CheckoutPageContent() {
         setCurrentStep('confirmation');
       }
     } catch (err: any) {
-      if (err?.status === 409) {
+      if (err?.status === 409 && /now ₹0|already being placed/.test(err.message || '')) {
+        // ₹0 order: the total changed to ₹0 since the page priced it, or the first
+        // click is still placing it. Nothing was charged; say so and let them look.
+        toast.error(err.message, { duration: 8000 });
+      } else if (err?.status === 409) {
         // The Black Friday offer ended between the quote and Pay. Drop the intent so
         // the summary re-quotes with the fees, and let the customer review the new
         // total before paying — never charge more than they were shown.
@@ -1789,6 +1809,8 @@ function CheckoutPageContent() {
               >
                 {loading || isRazorpayProcessing ? (
                   <><Loader2 className="h-5 w-5 animate-spin" /><span>Processing...</span></>
+                ) : freeWithCoupon ? (
+                  'Place Order · ₹0 to pay'
                 ) : (
                   'Place Order'
                 )}

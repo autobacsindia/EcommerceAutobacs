@@ -1105,3 +1105,81 @@ describe('CheckoutPage — where order updates go (WhatsApp and/or email)', () =
     expect(screen.getByText(/place order/i).closest('button')).toBeEnabled();
   });
 });
+
+/**
+ * ₹0 orders (owner, pilot order 2026-12-17): a coupon took the server's total to ₹0.
+ * The page says so on the button, tells the server it showed ₹0, and never opens a
+ * payment window — the server confirms the order itself.
+ */
+describe('CheckoutPage — ₹0 order with a coupon', () => {
+  const reachReview = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText(/full name/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
+    fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
+    fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
+    fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9999999999' } });
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    fireEvent.click(screen.getByText('Select Razorpay'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+  const FREE_QUOTE = {
+    subtotal: 100, couponDiscount: 100, karmaDiscount: 0, discount: 100,
+    shippingCost: 0, tax: 0, totalAmount: 0,
+    appliedCoupon: { code: 'FREE100', type: 'percentage', value: 100 }, appliedCampaign: null,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRazorpayCallbacks = {};
+    mockGetByEndpoint();
+  });
+  afterEach(() => { mockQuote = null; });
+
+  it('places the order with no payment window and goes to the order-placed page', async () => {
+    mockQuote = FREE_QUOTE;
+    await reachReview();
+    expect(screen.getByRole('button', { name: 'Place Order · ₹0 to pay' })).toBeInTheDocument();
+
+    (apiClient.post as jest.Mock).mockResolvedValue({
+      success: true,
+      order: { _id: 'order_free', totalAmount: 0, paymentStatus: 'paid', freeCheckout: { coupon: 'FREE100' } },
+    });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Place Order · ₹0 to pay' })); });
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/order/order_free/success'));
+    expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ confirmFreeOrder: true, couponCode: 'FREE100' }));
+    expect(mockProcessPayment).not.toHaveBeenCalled();
+    expect(mockClearCart).toHaveBeenCalled();
+    expect((trackPurchase as jest.Mock).mock.calls[0][0]).toMatchObject({ orderId: 'order_free', value: 0 });
+  });
+
+  it('a paid total never sends confirmFreeOrder and still opens the payment window', async () => {
+    mockQuote = { ...FREE_QUOTE, couponDiscount: 50, discount: 50, totalAmount: 50 };
+    await reachReview();
+    expect(screen.queryByText('Place Order · ₹0 to pay')).not.toBeInTheDocument();
+    (apiClient.post as jest.Mock).mockResolvedValue({ success: true, order: { _id: 'order_paid', totalAmount: 50 } });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+    await waitFor(() => expect(mockProcessPayment).toHaveBeenCalled());
+    expect((apiClient.post as jest.Mock).mock.calls[0][1]).not.toHaveProperty('confirmFreeOrder');
+  });
+
+  it('server says the total became ₹0 (409) → a message, the delivery offer is kept, nothing charged', async () => {
+    mockQuote = { ...FREE_QUOTE, couponDiscount: 50, discount: 50, totalAmount: 50 };
+    await reachReview();
+    (apiClient.post as jest.Mock).mockRejectedValue(Object.assign(new Error('Your total is now ₹0. Please review your order and place it again.'), { status: 409 }));
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Your total is now ₹0. Please review your order and place it again.', expect.anything()));
+    expect(mockProcessPayment).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalledWith(expect.stringMatching(/success/));
+  });
+});

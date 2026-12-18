@@ -115,7 +115,7 @@ const ADMIN_DEFAULT_REASONS = ['admin_update', 'bulk_admin_update'];
  * Define status transition reasons/categories
  */
 const TRANSITION_REASONS = {
-  'processing': ['payment_verified', 'warehouse_assigned', 'items_picked', 'packing_started', 'manual_confirmation', 'pay_later_approved'],
+  'processing': ['payment_verified', 'warehouse_assigned', 'items_picked', 'packing_started', 'manual_confirmation', 'pay_later_approved', 'free_with_coupon'],
   'shipped': ['handed_to_carrier', 'label_created', 'in_transit'],
   'delivered': ['customer_received', 'left_at_door', 'signed_for'],
   // Owned by config/cancellationReasons.js so the cancel screens and this check agree.
@@ -407,7 +407,9 @@ class OrderStatusService {
           */
           if (order.paymentStatus === 'paid'
               && !order.refundDetails?.requestedAt
-              && !(order.cancellations || []).length) {
+              && !(order.cancellations || []).length
+              // A ₹0 order (free with a coupon) took no money, so there is nothing to refund.
+              && !order.freeCheckout) {
             order.refundDetails = {
               requestedAt: new Date(),
               amount: order.totalAmount,
