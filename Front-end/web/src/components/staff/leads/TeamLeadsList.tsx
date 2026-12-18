@@ -72,9 +72,9 @@ type HistoryLine = {
   id: string; type: string; label: string; at: string; who: string | null; notes: string;
   followUpStatus?: FollowUpStatus | null;
 };
-type You = { canFollowUp: boolean; canReassign: boolean; repId: string | null };
+export type You = { canFollowUp: boolean; canReassign: boolean; repId: string | null };
 type Page = { leads: TeamLead[]; nextCursor: string | null; you: You };
-type People = { people: { repId: string; name: string }[]; sellers?: { userId: string; name: string }[] };
+export type People = { people: { repId: string; name: string }[]; sellers?: { userId: string; name: string }[] };
 type WriteResult = FollowUpWrite<TeamLead>;
 
 /** Website leads ask "when to try again" only after No response (the server requires it then). */
@@ -157,7 +157,8 @@ function LeadWhatsAppLink({ chat }: { chat: NonNullable<LeadWhatsApp> }) {
   );
 }
 
-function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: You; sellers: People['sellers']; focus?: boolean }) {
+/** One lead with everything a salesperson does on it. Also used by the sales inbox. */
+export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: You; sellers: People['sellers']; focus?: boolean }) {
   const queryClient = useQueryClient();
   // focus: a link (e.g. from Sprocket) named this lead — open it and bring it into view.
   const [open, setOpen] = useState(focus);
@@ -190,12 +191,14 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
       setError('');
     } else setError(errorMessage(e, fallback));
     queryClient.invalidateQueries({ queryKey: staffKeys.leads() });
+    queryClient.invalidateQueries({ queryKey: staffKeys.salesInbox() });
   };
   const done = (res: WriteResult) => {
     patchRow(queryClient, res.lead);
     setNotice('');
     setError('');
     queryClient.invalidateQueries({ queryKey: staffKeys.leads() });
+    queryClient.invalidateQueries({ queryKey: staffKeys.salesInbox() });
   };
 
   const path = `/staff/leads/${encodeURIComponent(lead.id)}`;
