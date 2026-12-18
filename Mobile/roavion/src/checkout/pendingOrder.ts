@@ -89,3 +89,19 @@ export function classifyCreatePaymentError(err: { status?: number; code?: string
   if (!err || err.status !== 409) return 'other';
   return err.code === 'ORDER_ALREADY_PAID' ? 'already-paid' : 'expired';
 }
+
+/**
+ * The Idempotency-Key for creating the order of this checkout attempt
+ * (2026-12-18). The same cart to the same address keeps the same key until an
+ * order exists, so a "Place order" retry after a timeout gets back the order
+ * the first tap made instead of a second one. A changed cart/address is a new
+ * attempt with a new key. `makeKey` is injected so tests are deterministic.
+ */
+export interface AttemptKey {
+  fingerprint: string;
+  key: string;
+}
+
+export function attemptKeyFor(prev: AttemptKey | null, fingerprint: string, makeKey: () => string): AttemptKey {
+  return prev && prev.fingerprint === fingerprint ? prev : { fingerprint, key: makeKey() };
+}

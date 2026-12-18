@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkoutFingerprint, reusableOrderId, classifyCreatePaymentError, nextPayAction, markPaid } from '../pendingOrder.ts';
+import { checkoutFingerprint, reusableOrderId, classifyCreatePaymentError, nextPayAction, markPaid, attemptKeyFor } from '../pendingOrder.ts';
 
 const ADDR = { fullName: 'Asha K', phone: '9876543210', city: 'Kochi', postalCode: '682001' };
 const ITEMS = [
@@ -87,4 +87,16 @@ test('unpaid pending order: reuse when unchanged, create when changed or none', 
   assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp), { kind: 'reuse', orderId: 'o1' });
   assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp + 'x'), { kind: 'create' });
   assert.deepEqual(nextPayAction(null, fp), { kind: 'create' });
+});
+
+// ── Idempotency-Key per checkout attempt (2026-12-18) ───────────────────────
+test('same cart+address keeps its key across retries; a change gets a new key', () => {
+  let n = 0;
+  const make = () => `key-${++n}-0000000000000000`;
+  const a = attemptKeyFor(null, 'fp1', make);
+  const retry = attemptKeyFor(a, 'fp1', make);
+  assert.equal(retry.key, a.key);
+  const changed = attemptKeyFor(retry, 'fp2', make);
+  assert.notEqual(changed.key, a.key);
+  assert.equal(changed.fingerprint, 'fp2');
 });

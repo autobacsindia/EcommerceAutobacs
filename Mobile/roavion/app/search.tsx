@@ -10,10 +10,11 @@
  * loading, sort/filter as bottom sheets, cards sized to the column.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { joinPages, nextPageParam } from '../src/net/pages';
 import { Ionicons } from '@expo/vector-icons';
 import { SizedImage } from '../src/media/SizedImage';
 import { fetchCategories, fetchFacets, fetchProducts, fetchSuggestions } from '../src/api/catalogue';
@@ -31,6 +32,9 @@ import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
 import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, IconButton, Overline, PressScale } from '../src/ui';
+
+/** Results per search page. */
+const SEARCH_PAGE_SIZE = 40;
 
 export default function SearchScreen() {
   const params = useLocalSearchParams<{ q?: string; brand?: string; vehicleMake?: string; vehicleModel?: string }>();
@@ -88,9 +92,12 @@ export default function SearchScreen() {
     [query, filters, params.brand, params.vehicleMake, params.vehicleModel, garage],
   );
 
-  const results = useQuery({
+  // Paged: scrolling to the end loads the next page (it used to stop at 40).
+  const results = useInfiniteQuery({
     queryKey: ['search', query_],
-    queryFn: () => fetchProducts({ ...query_, limit: 40 }),
+    queryFn: ({ pageParam }) => fetchProducts({ ...query_, limit: SEARCH_PAGE_SIZE, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last, all) => nextPageParam(all.length, all.length < last.pages, last.products.length, SEARCH_PAGE_SIZE),
     enabled: filtered || query.trim().length >= 2,
   });
 
@@ -114,7 +121,12 @@ export default function SearchScreen() {
   }, [params.brand, params.vehicleMake, params.vehicleModel]);
 
   const showSuggestions = typing && !filtered && !!suggestions.data?.length && text.trim().length >= 2;
-  const products = results.data?.products ?? [];
+  // De-duplicated by id: a product can move across a page boundary between
+  // requests (re-priced, restocked) and must not show twice.
+  const products = useMemo(
+    () => joinPages(results.data?.pages.map((p) => p.products) ?? [], (p) => p.id),
+    [results.data],
+  );
   const searching = filtered || query.trim().length >= 2;
 
   return (
@@ -163,7 +175,7 @@ export default function SearchScreen() {
 
         {searching && !results.isLoading && !results.error && !showSuggestions && (
           <ListingToolbar
-            total={results.data?.total ?? products.length}
+            total={results.data?.pages[0]?.total ?? products.length}
             filters={filters}
             onToggleSort={() => setSheet((v) => (v === 'sort' ? 'none' : 'sort'))}
             onToggleFilter={() => setSheet((v) => (v === 'filter' ? 'none' : 'filter'))}
@@ -254,6 +266,11 @@ export default function SearchScreen() {
             windowSize={7}
             removeClippedSubviews
             renderItem={({ item }) => <ProductCard product={item} width={col} />}
+            onEndReachedThreshold={0.6}
+            onEndReached={() => {
+              if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
+            }}
+            ListFooterComponent={results.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} /> : undefined}
           />
         )}
 

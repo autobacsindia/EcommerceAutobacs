@@ -214,6 +214,8 @@ type Options = {
   raw?: boolean;
   /** Overrides the read/write timeout (ms). */
   timeoutMs?: number;
+  /** Extra request headers (e.g. Idempotency-Key). */
+  headers?: Record<string, string>;
 };
 
 async function request<T>(path: string, options: Options = {}, retried = false, replayed = false): Promise<T> {
@@ -225,6 +227,7 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
     Accept: raw ? 'text/event-stream' : 'application/json',
     'x-session-id': sessionId!,
     ...CLIENT_HEADERS,
+    ...options.headers,
   };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const sentToken = accessToken;
@@ -318,6 +321,12 @@ export async function pingApi(): Promise<boolean> {
 export const api = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }),
   post: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>(path, { method: 'POST', body, signal }),
+  /**
+   * POST with an Idempotency-Key: the server answers a repeat of the same key
+   * with the first result instead of doing the work twice (POST /orders).
+   */
+  postOnce: <T>(path: string, body: unknown, key: string) =>
+    request<T>(path, { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
   put: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>(path, { method: 'PUT', body, signal }),
   del: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: 'DELETE', signal }),
   /** POST that resolves to the raw response text (same auth, CSRF and refresh as `post`). */
