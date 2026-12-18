@@ -604,7 +604,7 @@ router.get('/bank-transfers/filter-options', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await transferFilterOptions(req.user)) });
 }));
 
-// @route  PUT /staff/bank-transfers/:id { reference?, paidOn?, note? } — correct a pending one
+// @route  PUT /staff/bank-transfers/:id { payments?: [{ reference, amount, paidOn }], reference?, paidOn?, note? } — correct one
 router.put('/bank-transfers/:id', validateBankTransferId, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, transfer: await editBankTransfer(req.user, req.params.id, req.body, req) });
 }));
