@@ -82,7 +82,13 @@ describe('who is on the Reviews list', () => {
     expect(res.body.nextCursor).toBeNull();
   });
 
-  it('only the sales team (and admin) may open it', async () => {
+  it('every GTM role sees it — head, lead, executive, customer support — and only the sales team (and admin)', async () => {
+    await order(1);
+    for (const staff of [{ team: 'sales', isHead: true }, { team: 'sales', isHead: false, subRole: 'lead' }, GTM_EXEC, { team: 'sales', isHead: false, subRole: 'support' }]) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await request(app).get(BASE).set((await login('staff', staff)).auth).expect(200);
+      expect(res.body.rows[0]).toMatchObject({ phone: '9876500001' });
+    }
     const accounts = await login('staff', { team: 'accounts', isHead: false });
     await request(app).get(BASE).set(accounts.auth).expect(403);
     await request(app).get(BASE).set((await login('customer')).auth).expect(403);
