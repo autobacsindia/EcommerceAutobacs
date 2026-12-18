@@ -32,7 +32,7 @@ const HOOK = `/api/v1/webhooks/exotel/${TOKEN}`;
 const CALLS = '/api/v1/staff/calls';
 const PASSWORD = 'SecurePass123!';
 const AKASH_PHONE = '09895503605';
-const NEVIN_PHONE = '09895257905';
+const NEVIN_PHONE = '09000000003';
 const RAVI = '09876543210';
 const ENV = { ...process.env };
 
