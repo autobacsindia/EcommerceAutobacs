@@ -4,7 +4,7 @@
  * exist and what this person may open, so a stale or odd path never lands on
  * a blank "not found" screen. Pure — tested in tests/push.test.ts.
  */
-import type { Access } from '../lib/roles';
+import { canOpenOrders, type Access } from '../lib/roles';
 
 const ID = '[A-Za-z0-9_-]{1,40}';
 const TASK = new RegExp(`^/tasks/(${ID})$`);
@@ -23,7 +23,7 @@ export function routeFor(path: unknown, access: RouteAccess): string {
   if (ORDER.test(p)) {
     // A work queue opens orders too: the marketing head has no order list, but
     // answers out-of-stock website orders from "Customer decisions".
-    if (access.orderLists.length > 0 || (access.workQueues?.length ?? 0) > 0) return p;
+    if (canOpenOrders(access)) return p;
     return access.delays ? '/delays' : FALLBACK;
   }
   if (p === '/delays') return access.delays ? p : FALLBACK;

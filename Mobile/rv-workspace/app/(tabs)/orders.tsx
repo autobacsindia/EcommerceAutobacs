@@ -22,6 +22,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmented, T } from '../../src/ui';
 import { ListSkeleton } from '../../src/ui/kit';
 import { MarketingOrdersList } from '../marketing/orders';
+import { loaded } from '../../src/lib/queryState';
 
 const ordersKey = (list: OrderList, q: string) => ['orders', list, q] as const;
 
@@ -64,13 +65,15 @@ function OrderListView({ list, q }: { list: OrderList; q: string }) {
     // Payments land from the customer's phone — keep it fresh while open (like the panel).
     refetchInterval: 60_000,
   });
-  if (query.isPending) return <ListSkeleton />;
-  if (query.error) {
-    return (query.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Orders" /> : (
-      <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
+  // A failed background refresh keeps the loaded list (it refreshes every minute).
+  const v = loaded(query);
+  if (v.kind === 'loading') return <ListSkeleton />;
+  if (v.kind === 'failed') {
+    return (v.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Orders" /> : (
+      <ErrorState message={errorMessage(v.error)} onRetry={() => void query.refetch()} />
     );
   }
-  const rows = query.data.pages.flatMap((p) => p.orders);
+  const rows = v.data.pages.flatMap((p) => p.orders);
   if (!rows.length) {
     return <Card><T kind="small">{q ? `No orders match “${q}”.` : 'Nothing here right now.'}</T></Card>;
   }

@@ -173,7 +173,14 @@ export function createHttp(deps: HttpDeps) {
     return csrf;
   }
 
-  /** One refresh at a time; concurrent 401s share it. */
+  /**
+   * One refresh at a time; concurrent 401s share it. Resolves true when there is
+   * a fresh token, false only when the server REFUSED the refresh token (a 4xx
+   * such as 401/403 — the session really is over). A transient failure — no
+   * signal, a timeout, a 5xx during a deploy, a 429 — rejects with that
+   * ApiError instead, so the caller shows "try again" and the person stays
+   * signed in with their refresh token kept.
+   */
   function refresh(): Promise<boolean> {
     if (!refreshing) {
       refreshing = (async () => {
@@ -189,14 +196,18 @@ export function createHttp(deps: HttpDeps) {
             timeoutMs,
             !refreshToken,
           );
-          if (!res.ok) return false;
+          if (!res.ok) {
+            if (res.status >= 500 || res.status === 408 || res.status === 429) throw toError(res, await parse(res));
+            return false;
+          }
           const data = (await parse(res)) as { accessToken?: string; refreshToken?: string } | null;
           if (data?.accessToken) {
             await setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken, signedIn: true });
           }
           return true;
-        } catch {
-          return false;
+        } catch (e) {
+          // raw() already turns no-signal / timeout into an ApiError (status 0).
+          throw e instanceof ApiError ? e : new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
         }
       })().finally(() => {
         refreshing = null;
