@@ -33,6 +33,7 @@ import { canSeeChats, listChats } from './rexa/chatPanelService.js';
 import { canSeeCalls, canSeeAllCalls, listCalls, callsSummary } from './calls/callLogService.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import whatsappConversationRepository from '../repositories/whatsappConversationRepository.js';
+import { countReviewAsks } from './reviewAskService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -342,6 +343,8 @@ export function mergeSamePerson(rows) {
  *   meta                Meta rows nobody has taken, from the last INBOX_NEW_DAYS
  *   whatsapp            chats that need a person (the same count the WhatsApp page shows)
  *   calls               calls waiting for a call back (the Calls page badge)
+ *   reviews             delivered customers still to ask for a Google review: exactly
+ *                       the customers the Reviews list shows (reviewAskService)
  * A tab this person cannot read is left out (not 0).
  */
 export async function inboxCounts(actor, { now = new Date() } = {}) {
@@ -356,6 +359,7 @@ export async function inboxCounts(actor, { now = new Date() } = {}) {
   if (canViewMetaLeads(actor)) jobs.meta = metaLeadRepository.countFreeSince(since, cap);
   if (canSeeChats(actor)) jobs.whatsapp = whatsappConversationRepository.countNeedsHuman();
   if (canSeeCalls(actor)) jobs.calls = callsSummary(actor, { now }).then((s) => s.toCallBack);
+  jobs.reviews = countReviewAsks(cap); // every inbox user sees the Reviews list
   const names = Object.keys(jobs);
   const values = await Promise.all(Object.values(jobs));
   const tabs = {};

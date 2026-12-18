@@ -4,7 +4,9 @@
  *   - a live Google review on the phone OR the order hides the customer; a rejected one does not;
  *   - every GTM member sees every number (owner's choice); others get 403;
  *   - "asked": who last asked, never blocking; a double tap is one ask; MAX_ASKS hides them;
- *   - paging returns each customer once across pages, and a tampered cursor is a 400.
+ *   - paging returns each customer once across pages, and a tampered cursor is a 400;
+ *   - the tab badge (GET /counts → tabs.reviews) is exactly the number of rows the list
+ *     shows over all its pages, moves on an ask or an upload, and is 0 when nobody is left.
  */
 import { jest } from '@jest/globals';
 import bcrypt from 'bcryptjs';
@@ -20,6 +22,7 @@ const { default: ReviewAsk } = await import('../models/ReviewAsk.js');
 const svc = await import('../services/reviewAskService.js');
 
 const BASE = '/api/v1/staff/sales-inbox/reviews';
+const COUNTS = '/api/v1/staff/sales-inbox/counts';
 jest.setTimeout(120000);
 beforeAll(async () => { await dbHandler.connect(); });
 afterEach(async () => { await dbHandler.clearDatabase(); });
@@ -151,5 +154,75 @@ describe('who asked last', () => {
     await request(app).post(`${BASE}/${shipped}/asked`).set(me.auth).send({ via: 'call' }).expect(404);
     await request(app).post(`${BASE}/${new mongoose.Types.ObjectId()}/asked`).set(me.auth).send({ via: 'call' }).expect(404);
     expect(await ReviewAsk.countDocuments()).toBe(0);
+  });
+});
+
+/** Every row the list shows, walking all its pages. */
+async function allRows(auth) {
+  const rows = [];
+  let cursor = '';
+  for (let page = 0; page < 50; page += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const res = await request(app).get(`${BASE}${cursor ? `?cursor=${cursor}` : ''}`).set(auth).expect(200);
+    rows.push(...res.body.rows);
+    if (!res.body.nextCursor) return rows;
+    cursor = res.body.nextCursor;
+  }
+  throw new Error('list never ended');
+}
+const badge = async (auth) => (await request(app).get(COUNTS).set(auth).expect(200)).body.tabs.reviews;
+
+describe('the red number on the Reviews tab', () => {
+  it('equals the rows the list shows over every page, with repeat customers whose orders fall on different pages', async () => {
+    const me = await login('staff', GTM_EXEC);
+    // 70 customers; each of the first 20 also ordered again much later, so their two
+    // orders sit on different pages; every 4th customer has a review; some not delivered.
+    for (let i = 1; i <= 70; i += 1) await order(i, { status: i % 9 === 0 ? 'shipped' : 'delivered' }); // eslint-disable-line no-await-in-loop
+    for (let i = 1; i <= 20; i += 1) await order(100 + i, { phone: `+91 98765${String(i).padStart(5, '0')}` }); // eslint-disable-line no-await-in-loop
+    for (let i = 4; i <= 70; i += 4) await review([`p:98765${String(i).padStart(5, '0')}`, `s:${i}`]); // eslint-disable-line no-await-in-loop
+
+    const rows = await allRows(me.auth);
+    const phones = rows.map((r) => r.phone);
+    expect(new Set(phones).size).toBe(phones.length); // each customer once, across pages too
+    const expected = Array.from({ length: 70 }, (_, k) => k + 1).filter((i) => (i % 9 !== 0 || i <= 20) && i % 4 !== 0).length;
+    expect(rows.length).toBe(expected);
+    expect(await badge(me.auth)).toBe(rows.length);
+    expect(await svc.countReviewAsks(100)).toBe(rows.length);
+  });
+
+  it('a customer drops off after 2 asks, or once a review is uploaded', async () => {
+    const a = await login('staff', GTM_EXEC);
+    const b = await login('staff', GTM_EXEC);
+    const first = await order(1);
+    const second = await order(2);
+    await order(3);
+    expect(await badge(a.auth)).toBe(3);
+
+    await request(app).post(`${BASE}/${first}/asked`).set(a.auth).send({ via: 'call' }).expect(200);
+    expect(await badge(a.auth)).toBe(3); // one ask: still on the list
+    await request(app).post(`${BASE}/${first}/asked`).set(b.auth).send({ via: 'whatsapp' }).expect(200);
+    expect(await badge(a.auth)).toBe(2); // two asks: off
+
+    await review([`o:${second}`, 's:up']);
+    expect(await badge(a.auth)).toBe(1);
+    expect((await allRows(a.auth)).length).toBe(1);
+  });
+
+  it('is 0 when nobody is left to ask, and stops counting at the badge cap', async () => {
+    const me = await login('staff', GTM_EXEC);
+    expect(await badge(me.auth)).toBe(0);
+    await order(1, { status: 'shipped' });
+    await review(['p:9876500002', 's:x']);
+    await order(2);
+    expect(await badge(me.auth)).toBe(0);
+    for (let i = 10; i < 15; i += 1) await order(i); // eslint-disable-line no-await-in-loop
+    expect(await svc.countReviewAsks(3)).toBe(3);
+    expect(await svc.countReviewAsks(100)).toBe(5);
+  });
+
+  it('is not shown to people outside the sales team', async () => {
+    await order(1);
+    const accounts = await login('staff', { team: 'accounts', isHead: false });
+    await request(app).get(COUNTS).set(accounts.auth).expect(403);
   });
 });
