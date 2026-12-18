@@ -6,7 +6,7 @@ import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
 import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limits.js';
 import { checkReply, amountsIn, numbersIn } from '../rexa/guard.js';
 import { REXA_WEB_TOOL_DEFS, runRexaWebTool, newWebToolContext } from './tools.js';
-import { webSystemBlocks } from './persona.js';
+import { webSystemBlocks, resolvePersona } from './persona.js';
 import { resolvePublicFestivalTheme, isFestivalThemeLive } from '../festivalThemeService.js';
 
 /**
@@ -45,14 +45,15 @@ export async function isChristmasLive(now = new Date()) {
 
 export const SAFE_REPLY = 'I could not double-check that answer, so I will not guess. The product cards below show the live price and stock, or tap "Talk to our team" and a person will help.';
 
+/** Plain notices (not the model's voice), named after the character the shopper picked. */
 const MESSAGES = {
-  off: 'Rexa is resting right now. Our team is happy to help on WhatsApp.',
-  limit: 'You have asked a lot today! Our team can help with anything else on WhatsApp.',
-  busy: 'Rexa is very busy right now. Please try again a little later, or talk to our team on WhatsApp.',
-  rate_limited: 'Rexa is very busy right now. Please try again in a minute.',
-  timeout: 'That took too long. Please ask again.',
-  unavailable: 'Rexa could not answer just now. Please try again in a moment.',
-  config: 'Rexa is resting right now. Our team is happy to help on WhatsApp.',
+  off: (name) => `${name} is resting right now. Our team is happy to help on WhatsApp.`,
+  limit: () => 'You have asked a lot today! Our team can help with anything else on WhatsApp.',
+  busy: (name) => `${name} is very busy right now. Please try again a little later, or talk to our team on WhatsApp.`,
+  rate_limited: (name) => `${name} is very busy right now. Please try again in a minute.`,
+  timeout: () => 'That took too long. Please ask again.',
+  unavailable: (name) => `${name} could not answer just now. Please try again in a moment.`,
+  config: (name) => `${name} is resting right now. Our team is happy to help on WhatsApp.`,
 };
 /**
  * Streams text to the browser one whole word at a time and stops the moment a rupee
@@ -89,7 +90,7 @@ export function priceSafeStream(emit, ctx) {
   };
 }
 
-export const friendlyMessage = (code) => MESSAGES[code] || MESSAGES.unavailable;
+export const friendlyMessage = (code, persona) => (MESSAGES[code] || MESSAGES.unavailable)(resolvePersona(persona).name);
 
 const firstNameOf = (user) => String(user?.name || '').trim().split(/\s+/)[0].slice(0, 30) || null;
 
@@ -132,19 +133,21 @@ export const capIdentity = (user, ip) => (user ? `u:${user._id}` : `ip:${ip || '
 /**
  * @param {object|null} user  req.user (optionalAuth) or null for a guest
  * @param {string} ip         getClientIp(req) — cf-connecting-ip / the trusted proxy header
- * @param {{ message: string, history?: Array }} input
+ * @param {{ message: string, history?: Array, persona?: string }} input  persona: 'rexa' | 'brian' (missing → Rexa)
  * @param {(event: string, data: object) => void} emit
  * @param {{ signal?: AbortSignal, now?: Date }} [opts]
  */
-export async function chat(user, ip, { message, history }, emit, { signal, now = new Date() } = {}) {
+export async function chat(user, ip, { message, history, persona: personaId }, emit, { signal, now = new Date() } = {}) {
   const config = rexaWebConfig();
+  // Same engine, tools, guards and budget for every character: only the voice differs.
+  const persona = resolvePersona(personaId).id;
   if (!config.enabled) {
-    emit('error', { code: 'off', message: friendlyMessage('off') });
-    return { outcome: 'off' };
+    emit('error', { code: 'off', message: friendlyMessage('off', persona) });
+    return { outcome: 'off', persona };
   }
   const text = String(message ?? '').trim().slice(0, MAX_MESSAGE_CHARS);
   if (!text) {
-    emit('error', { code: 'empty', message: 'Type a question for Rexa.' });
+    emit('error', { code: 'empty', message: `Type a question for ${resolvePersona(persona).name}.` });
     return { outcome: 'empty' };
   }
 
@@ -157,12 +160,12 @@ export async function chat(user, ip, { message, history }, emit, { signal, now =
     now,
   );
   if (!take.allowed) {
-    emit('error', { code: 'limit', message: friendlyMessage('limit') });
+    emit('error', { code: 'limit', message: friendlyMessage('limit', persona) });
     emit('actions', { team: true, signIn: !user });
     return { outcome: 'limit' };
   }
   if (await budgetExhausted(config, now)) {
-    emit('error', { code: 'busy', message: friendlyMessage('busy') });
+    emit('error', { code: 'busy', message: friendlyMessage('busy', persona) });
     emit('actions', { team: true, signIn: false });
     return { outcome: 'budget' };
   }
@@ -173,7 +176,7 @@ export async function chat(user, ip, { message, history }, emit, { signal, now =
   let result;
   try {
     result = await runLoop({
-      system: webSystemBlocks({ signedIn: Boolean(user), firstName: firstNameOf(user), christmas }),
+      system: webSystemBlocks({ persona, signedIn: Boolean(user), firstName: firstNameOf(user), christmas }),
       messages: [...cleanHistory(history), { role: 'user', content: text }],
       tools: REXA_WEB_TOOL_DEFS,
       runTool: (name, input) => runRexaWebTool(name, input, ctx),
@@ -188,7 +191,7 @@ export async function chat(user, ip, { message, history }, emit, { signal, now =
       console.error(`[Rexa web] chat failed: ${err.message}`);
       Sentry.captureException(err, { tags: { component: 'rexa-web' } });
     }
-    emit('error', { code, message: friendlyMessage(code) });
+    emit('error', { code, message: friendlyMessage(code, persona) });
     emit('actions', { team: true, signIn: false });
     return { outcome: 'error' };
   }
@@ -215,8 +218,8 @@ export async function chat(user, ip, { message, history }, emit, { signal, now =
   if (ctx.orders.length) emit('orders', { orders: ctx.orders.map(({ ref, href }) => ({ ref, href })) });
   const team = Boolean(ctx.handoff) || mood === 'sorry';
   if (team || ctx.signInSuggested) emit('actions', { team, signIn: ctx.signInSuggested && !user });
-  emit('done', { mood, remaining: take.remaining });
-  return { outcome: 'done', rounds: result.rounds, firstTokenMs: result.firstTokenMs, tools: ctx.used.length };
+  emit('done', { mood, remaining: take.remaining, persona });
+  return { outcome: 'done', persona, rounds: result.rounds, firstTokenMs: result.firstTokenMs, tools: ctx.used.length };
 }
 
 export default { status, chat, cleanHistory, friendlyMessage };
