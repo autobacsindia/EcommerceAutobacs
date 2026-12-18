@@ -69,7 +69,7 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
 function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
   const chip = STATUS_CHIP[row.status];
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#F7F8F7]">
+    <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
       <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
         <button type="button" onClick={onBack} aria-label="Back to the list" className="rounded-full p-1 hover:bg-gray-100 lg:hidden"><ArrowLeft className="h-5 w-5" /></button>
         <Avatar row={row} size="h-10 w-10" />
@@ -222,7 +222,7 @@ export default function SalesInboxPage() {
 
       {/* The open lead. Small screens: only when one is open. */}
       <div className={`${open ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
-        {!open && <div className="grid flex-1 place-items-center bg-[#F7F8F7] p-6 text-sm text-gray-500">Pick a lead to see the conversation.</div>}
+        {!open && <div className="grid flex-1 place-items-center bg-gray-50 p-6 text-sm text-gray-500">Pick a lead to see the conversation.</div>}
         {open?.kind === 'whatsapp' && (
           <ChatView key={open.key} phone={open.id} assistantName={summary.data?.assistantName || 'The assistant'}
             style={(summary.data?.style ?? 'every_message') as ReplyStyle} aiOff={summary.data?.mode === 'off'} onBack={() => setOpen(null)} />
