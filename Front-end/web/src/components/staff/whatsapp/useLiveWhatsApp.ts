@@ -21,11 +21,14 @@ export const LIVE_DEBOUNCE_MS = 300;
 /** Backup poll while the live stream is doing the work. */
 export const LIVE_FALLBACK_POLL_MS = 60_000;
 
-export function useLiveWhatsApp() {
+/** `alsoRefresh`: more query keys to refresh on every live WhatsApp change (the sales inbox). */
+export function useLiveWhatsApp(alsoRefresh: ReadonlyArray<readonly unknown[]> = []) {
   const qc = useQueryClient();
   const phones = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connects = useRef(0);
+  const alsoRefreshRef = useRef(alsoRefresh);
+  useEffect(() => { alsoRefreshRef.current = alsoRefresh; });
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
@@ -35,6 +38,7 @@ export function useLiveWhatsApp() {
     phones.current.clear();
     void qc.invalidateQueries({ queryKey: staffKeys.whatsappChatLists() });
     void qc.invalidateQueries({ queryKey: staffKeys.whatsappChatSummary() });
+    for (const key of alsoRefreshRef.current) void qc.invalidateQueries({ queryKey: key });
     for (const phone of changed) void qc.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });
   }, [qc]);
 

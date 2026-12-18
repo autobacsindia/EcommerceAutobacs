@@ -123,7 +123,8 @@ function OwnerLine({ chat, onError }: { chat: ChatDetail; onError: (msg: string)
   );
 }
 
-function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone: string; assistantName: string; style: ReplyStyle; aiOff: boolean; onBack: () => void }) {
+/** One open conversation: messages, owner, the reply box and its 24-hour rule. Also used by the sales inbox. */
+export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone: string; assistantName: string; style: ReplyStyle; aiOff: boolean; onBack: () => void }) {
   const queryClient = useQueryClient();
   const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
