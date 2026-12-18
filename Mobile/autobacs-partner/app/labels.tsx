@@ -51,7 +51,7 @@ export default function LabelsScreen() {
 
   const term = q.trim();
   const search = useQuery({
-    queryKey: ['listings', 'label-search', term],
+    queryKey: ['label-search', term],
     queryFn: () => api.listListings({ q: term, limit: 8 }),
     enabled: term.length >= 2,
   });

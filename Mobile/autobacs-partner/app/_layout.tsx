@@ -11,13 +11,15 @@
  * reach a screen the supplier's status does not allow.
  */
 import { useCallback, useEffect, useRef } from 'react';
-import { Text, View } from 'react-native';
 import { router, Stack, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AppState, Platform, Text, View } from 'react-native';
+import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { wireAppFocus } from '../src/net/appFocus';
+import { isLookSafeRoute } from '../src/settings/settings';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { ME_KEY, SessionProvider, useSession } from '../src/auth/session';
@@ -29,6 +31,8 @@ import { getSettings, SettingsProvider, takeReturnPath, usePushSettingsChange, u
 import { Button, EmptyState, ErrorState, haptic, Logo, OfflineBanner, Screen } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// Phones: refetch on "focus" = the app coming back to the foreground (web already has window focus).
+if (Platform.OS !== 'web') wireAppFocus(focusManager, AppState);
 setForegroundHandler(getSettings);
 
 // The server says "set your own password first" (e.g. procurement reset it while
@@ -83,18 +87,26 @@ const ONBOARDING = new Set(['draft', 'changes_requested', 'in_review', 'rejected
 
 function Gate() {
   const { phase, account, accountError, retryAccount, signOut } = useSession();
-  const { lookKey } = useSettings();
+  const { lookKey, setLookHold } = useSettings();
   const pathname = usePathname();
-  // After a look change re-mounted the screens, open Settings again (on top of
-  // the start screen, so Back still works) if that is where the change was made.
+  // A form is open: hold look changes the phone makes (automatic dark mode).
+  useEffect(() => setLookHold(!isLookSafeRoute(pathname)), [pathname, setLookHold]);
+  // After a look change re-mounted the screens, open the screen the supplier was
+  // on again (Settings, or a list for a phone-made change), on top of the start
+  // screen so Back still works.
   const shownKey = useRef(lookKey);
+  const lastPath = useRef(pathname);
   useEffect(() => {
     if (shownKey.current === lookKey) return;
     shownKey.current = lookKey;
-    const to = takeReturnPath();
-    if (to && pathname !== to) router.push(to as Href);
+    const to = takeReturnPath() ?? lastPath.current;
+    if (to && to !== '/' && pathname !== to) router.push(to as Href);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookKey]);
+  // Declared after the effect above, so there it still holds the pre-re-mount path.
+  useEffect(() => {
+    lastPath.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
     if (phase !== 'loading') SplashScreen.hideAsync().catch(() => {});

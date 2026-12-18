@@ -16,8 +16,10 @@ import { api, errorMessage } from '../src/api';
 import { afterStockMove, storeListing } from '../src/features/listingCache';
 import { itemsParam } from '../src/features/labels';
 import { cleanScan as clean, scannerGun } from '../src/features/barcodes';
+import { godownLabel, MAIN } from '../src/features/godowns';
+import { GodownChips, hasGodowns, useGodowns } from '../src/features/StockPickers';
 import {
-  currentQty, deltaLabel, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, summarize,
+  deltaLabel, sessionQty, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, summarize,
   type Hit, type SessionLine,
 } from '../src/features/stockSession';
 import { colors, radius, spacing, themed } from '../src/theme';
@@ -36,6 +38,10 @@ export default function StockSession() {
   const [qty, setQty] = useState(mode === 'receive' ? '1' : '');
   const [key, setKey] = useState(newKey);
   const [lines, setLines] = useState<SessionLine[]>([]);
+  // Which godown this session books into; stays chosen from scan to scan.
+  const godowns = useGodowns();
+  const multi = hasGodowns(godowns.data);
+  const [godown, setGodown] = useState(MAIN);
   const lock = useRef(false); // the camera reports the same code many times a second
   // Scanner gun (USB / Bluetooth): it types the code + Enter into the focused box.
   const [gun, setGun] = useState(scannerGun.get() || Platform.OS === 'web');
@@ -68,7 +74,7 @@ export default function StockSession() {
     mutationFn: () => {
       const n = parseQty(mode, qty);
       if (!listing || n === null) throw new Error('Enter how many.');
-      return api.moveStock(listing.id, moveFor(mode, n, hit?.variantId ?? null, key));
+      return api.moveStock(listing.id, moveFor(mode, n, hit?.variantId ?? null, key, multi ? godown : MAIN));
     },
     meta: { haptic: true },
     onSuccess: (r) => {
@@ -158,7 +164,10 @@ export default function StockSession() {
           ) : null}
           {!needsVariant ? (
             <>
-              <T kind="small">You have {currentQty(listing, hit?.variantId ?? null)} now.</T>
+              <GodownChips label={mode === 'receive' ? 'Into' : 'At'} value={godown} onChange={setGodown} />
+              <T kind="small">
+                You have {sessionQty(listing, hit?.variantId ?? null, godown, multi)} now{multi ? ` at ${godownLabel(godowns.data, godown)}` : ''}.
+              </T>
               <Field label={m.qtyLabel} value={qty} onChangeText={(v) => setQty(v.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" autoFocus
                 returnKeyType="done" onSubmitEditing={() => n !== null && !save.isPending && save.mutate()} />
             </>
