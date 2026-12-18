@@ -630,6 +630,67 @@ describe('punch', () => {
   });
 });
 
+describe('after midnight and a stale face setup (2026-12-18)', () => {
+  beforeEach(async () => { await enrolFace(alice.agent, ALICE_FACE); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  /** Fake ONLY the clock: Express, Mongo and supertest keep their real timers. */
+  const clockAt = (iso) => {
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval',
+        'clearInterval', 'queueMicrotask', 'hrtime', 'performance'],
+    });
+    jest.setSystemTime(iso);
+  };
+
+  test('in at 23:30, out at 00:30: the status keeps showing the open day, and the out closes YESTERDAY', async () => {
+    const day = pastWorkday(2);
+    clockAt(istInstant(day, '23:30'));
+    expect((await punchReq(alice.agent)).res.status).toBe(201);
+
+    clockAt(istInstant(addDays(day, 1), '00:30'));
+    const before = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(before.status).toBe(200);
+    // It used to read only the new date: "out", no Clock out button.
+    expect(before.body.date).toBe(day);
+    expect(before.body.today.state).toBe('in');
+    expect(before.body.today.allowedTypes).toContain('out');
+
+    const out = await punchReq(alice.agent, { type: 'out' });
+    expect(out.res.status).toBe(201);
+    expect(out.res.body.punch.date).toBe(day);
+    const closed = await AttendanceDay.findOne({ employee: aliceP._id, date: day }).lean();
+    expect(closed.workedMinutes).toBe(60);
+    expect(await AttendanceDay.countDocuments({ employee: aliceP._id, date: addDays(day, 1) })).toBe(0);
+
+    const after = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(after.body.date).toBe(addDays(day, 1)); // closed: the new day is next
+    expect(after.body.today).toMatchObject({ state: 'none', punches: [] });
+  });
+
+  test('a day closed before midnight is not reopened by the status after midnight', async () => {
+    const day = pastWorkday(2);
+    clockAt(istInstant(day, '10:00'));
+    expect((await punchReq(alice.agent)).res.status).toBe(201);
+    clockAt(istInstant(day, '18:00'));
+    expect((await punchReq(alice.agent, { type: 'out' })).res.status).toBe(201);
+    clockAt(istInstant(addDays(day, 1), '00:30'));
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.body.date).toBe(addDays(day, 1));
+    expect(r.body.today).toMatchObject({ state: 'none', punches: [] });
+  });
+
+  test('face set up by an older engine → needsReenrol (asked before clock-in); a current setup → false', async () => {
+    const fresh = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(fresh.body.face).toMatchObject({ status: 'enrolled', needsReenrol: false });
+    await FaceProfile.updateOne({ employee: aliceP._id }, { $set: { modelVersion: 'old-engine' } });
+    const stale = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(stale.body.face.needsReenrol).toBe(true);
+    const none = await bob.agent.get(`${API}/me/attendance/status`);
+    expect(none.body.face).toMatchObject({ status: 'none', needsReenrol: false });
+  });
+});
+
 describe('devices', () => {
   beforeEach(async () => { await enrolFace(alice.agent, ALICE_FACE); });
 

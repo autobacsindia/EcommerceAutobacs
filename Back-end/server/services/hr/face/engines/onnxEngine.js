@@ -23,6 +23,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import { fileURLToPath } from 'url';
 import sharp from 'sharp';
+import { ONNX_ENGINE_VERSION } from './versions.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_MODEL_DIR = path.resolve(here, '../../../../ml-models/face');
@@ -207,7 +208,7 @@ export async function createOnnxEngine({ modelDir = process.env.HR_FACE_MODEL_DI
   const serial = (fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
 
   return {
-    version: 'yunet2023mar+sface2021dec',
+    version: ONNX_ENGINE_VERSION,
     cosineThreshold: 0.363,
     analyze: (buffer) => serial(async () => {
       const img = await decode(buffer);

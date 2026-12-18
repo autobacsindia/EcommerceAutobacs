@@ -8,6 +8,7 @@
  * `emb` is returned (normalised) as the embedding, `yaw` places the nose between
  * the eyes, `size` is the face box width. `fakeFrame()` builds one.
  */
+import { FAKE_ENGINE_VERSION } from './versions.js';
 const MARKER = Buffer.from('FAKEFACE');
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
 
@@ -22,7 +23,7 @@ function parse(buffer) {
 }
 
 const fakeEngine = {
-  version: 'fake-v1',
+  version: FAKE_ENGINE_VERSION,
   cosineThreshold: 0.5,
   async analyze(buffer) {
     const d = parse(buffer);

@@ -19,6 +19,7 @@
  * model files); anything else is the ONNX engine.
  */
 import AppError from '../../../utils/AppError.js';
+import { FAKE_ENGINE_VERSION, ONNX_ENGINE_VERSION } from './engines/versions.js';
 
 let enginePromise = null;
 let override = null;
@@ -37,6 +38,15 @@ export async function getFaceEngine() {
     });
   }
   return enginePromise;
+}
+
+/**
+ * The version of the engine a punch would use, without loading the model
+ * (the status screen calls this on every open).
+ */
+export function faceEngineVersion() {
+  if (override) return override.version;
+  return process.env.HR_FACE_ENGINE === 'fake' ? FAKE_ENGINE_VERSION : ONNX_ENGINE_VERSION;
 }
 
 /** Tests: use this engine instead (null restores the default). */

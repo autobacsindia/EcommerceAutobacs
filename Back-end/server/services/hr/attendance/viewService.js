@@ -19,7 +19,7 @@ import { fail } from './errors.js';
 import { computeDay, stateAfter, NEXT_TYPES } from './dayRules.js';
 import { shapeDay, shiftFor } from './dayService.js';
 import { calendarFacts } from './calendar.js';
-import { shapePunch } from './punchService.js';
+import { shapePunch, workdayFor } from './punchService.js';
 import { listDevices } from './devices.js';
 import { istDate, monthDates, addDays, weekday } from './time.js';
 import { myReasons } from './reasonService.js';
@@ -257,12 +257,21 @@ export function alarmPlan({
 
 /** Everything the app needs to draw the punch screen, in one call. */
 export async function myStatus(employee, now = new Date()) {
-  const date = istDate(now);
-  const [face, shift, sites, punches, day, devices, settings, calendar, reasons] = await Promise.all([
+  // The workday on screen is the one the NEXT punch would land on: yesterday's
+  // while it is still open (clocked in at 23:30, now 00:30), else today. Reading
+  // only today showed "clocked out" after midnight, with no Clock out button.
+  const today = istDate(now);
+  const yesterday = addDays(today, -1);
+  const [todayPunches, yesterdayPunches] = await Promise.all([
+    attendancePunchRepository.listForDay(employee._id, today),
+    attendancePunchRepository.listForDay(employee._id, yesterday),
+  ]);
+  const date = workdayFor('out', now, { [today]: todayPunches, [yesterday]: yesterdayPunches });
+  const punches = date === today ? todayPunches : yesterdayPunches;
+  const [face, shift, sites, day, devices, settings, calendar, reasons] = await Promise.all([
     faceStatus(employee._id),
     shiftFor(employee),
     sitesFor(employee),
-    attendancePunchRepository.listForDay(employee._id, date),
     attendanceDayRepository.find(employee._id, date),
     listDevices(employee._id),
     getHrSettings(),
