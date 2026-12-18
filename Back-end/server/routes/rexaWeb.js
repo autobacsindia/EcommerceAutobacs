@@ -6,6 +6,7 @@ import { validateRequest } from '../middleware/validateRequest.js';
 import { getClientIp } from '../middleware/rate-limit/clientIp.js';
 import { MAX_MESSAGE_CHARS, HISTORY_MESSAGES_IN_PROMPT } from '../config/rexaWeb.js';
 import { status, chat, friendlyMessage } from '../services/rexaWeb/rexaWebService.js';
+import { PERSONA_IDS } from '../services/rexaWeb/persona.js';
 
 /**
  * Rexa, the customer chat on the website (/api/v1/rexa). Guests and signed-in
@@ -41,6 +42,8 @@ router.post('/chat/stream', burstLimit, [
   body('message').isString().trim().isLength({ min: 1, max: MAX_MESSAGE_CHARS })
     .withMessage(`Type a question (up to ${MAX_MESSAGE_CHARS} characters)`),
   body('history').optional().isArray({ max: HISTORY_MESSAGES_IN_PROMPT * 2 }).withMessage('Invalid history'),
+  // Which character answers: an allowlist. Missing → Rexa (older widgets, the phone app).
+  body('persona').optional().isString().isIn(PERSONA_IDS).withMessage('Unknown assistant'),
 ], validateRequest, async (req, res) => {
   const controller = new AbortController();
   const startedAt = Date.now();
@@ -64,18 +67,18 @@ router.post('/chat/stream', burstLimit, [
   try {
     emit('status', { phase: 'thinking' });
     turn = await chat(req.user || null, getClientIp(req), {
-      message: req.body.message, history: req.body.history,
+      message: req.body.message, history: req.body.history, persona: req.body.persona,
     }, emit, { signal: controller.signal });
   } catch (err) {
     console.error(`[Rexa web] chat failed: ${err.message}`);
-    emit('error', { code: 'unavailable', message: friendlyMessage('unavailable') });
+    emit('error', { code: 'unavailable', message: friendlyMessage('unavailable', req.body.persona) });
   } finally {
     clearInterval(beat);
     if (!res.writableEnded) res.end();
     // Counts only — never the question, the answer or a tool result.
     console.log(`[Rexa web] ${turn.outcome} in ${Date.now() - startedAt}ms`
       + `${turn.rounds ? ` rounds=${turn.rounds}` : ''}${Number.isFinite(turn.firstTokenMs) ? ` ttft=${turn.firstTokenMs}ms` : ''}`
-      + ` ${req.user ? 'customer' : 'guest'}`);
+      + ` ${req.user ? 'customer' : 'guest'} persona=${req.body.persona || 'rexa'}`);
   }
 });
 
