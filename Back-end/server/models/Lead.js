@@ -110,6 +110,12 @@ const LeadSchema = new mongoose.Schema(
     contactedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     lastContactedAt: { type: Date, default: null },
     nextFollowUpAt: { type: Date, default: null },
+    // When a GTM follow-up on the leads sheet set `nextFollowUpAt` (owner 2026-12-18:
+    // website leads go overdue like Meta leads). Only a date with this mark counts as
+    // overdue: the stale-lead sweep (leadSweepService) also writes `nextFollowUpAt`
+    // (= now) on every quiet open lead, and those are not a person's promise. Cleared
+    // when the lead is claimed, released or reopened, and by any other date writer.
+    nextFollowUpSetAt: { type: Date, default: null },
     lostReason: { type: String, default: "" },
     // The newest follow-up status recorded on the GTM sheet (FOLLOW_UP_STATUSES) and
     // when. The full list lives in `activities` (type 'follow_up', meta.status);

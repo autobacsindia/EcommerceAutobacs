@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import BaseRepository from './baseRepository.js';
 import Lead from '../models/Lead.js';
+import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
 
 /**
  * Lead data access. Adds CRM-specific atomic operations on top of the generic
@@ -110,7 +111,7 @@ class LeadRepository extends BaseRepository {
     'sources.ref': 1, 'sources.refModel': 1,
     followUpStatus: 1, followUpStatusAt: 1,
     status: 1, leadScore: 1, hasPurchased: 1, reopenCount: 1, assignedRep: 1, assignedAt: 1,
-    lastContactedAt: 1, nextFollowUpAt: 1, createdAt: 1, updatedAt: 1,
+    lastContactedAt: 1, nextFollowUpAt: 1, nextFollowUpSetAt: 1, createdAt: 1, updatedAt: 1,
     // Only the newest history line: enough for "last update" and the quiet tag.
     activities: { $slice: -1 },
   };
@@ -149,7 +150,8 @@ class LeadRepository extends BaseRepository {
     return Lead.findOneAndUpdate(
       { _id: leadId, assignedRep: null, status: { $in: openStatuses } },
       {
-        $set: { assignedRep: repId, assignedTo: actorId, assignedAt: now },
+        // A new owner starts with no deadline of the last owner's.
+        $set: { assignedRep: repId, assignedTo: actorId, assignedAt: now, nextFollowUpSetAt: null },
         $push: { activities: { type: 'claim', by: actorId, rep: repId, at: now, notes: 'Following up', meta: { via: 'team' } } },
       },
       { new: true, projection: { _id: 1 } }
@@ -166,7 +168,11 @@ class LeadRepository extends BaseRepository {
     return Lead.findOneAndUpdate(
       { _id: leadId, assignedRep: fromRepId },
       {
-        $set: { assignedRep: toRepId, assignedTo: toRepId ? actorId : null, assignedAt: toRepId ? now : null },
+        // Reassigned: the new owner inherits the deadline. Released: nobody owes it.
+        $set: {
+          assignedRep: toRepId, assignedTo: toRepId ? actorId : null, assignedAt: toRepId ? now : null,
+          ...(!toRepId && { nextFollowUpSetAt: null }),
+        },
         $push: {
           activities: {
             type: 'assignment', by: actorId, rep: toRepId, at: now, notes,
@@ -191,6 +197,24 @@ class LeadRepository extends BaseRepository {
       { $set: set, $push: { activities: entry } },
       { new: true, projection: { _id: 1 } }
     ).lean();
+  }
+
+  /**
+   * Website leads whose follow-up deadline, set on the GTM sheet, has passed: open,
+   * owned (by `repId`, or by anyone when null) and marked `nextFollowUpSetAt`.
+   * Swept "resurface" dates carry no mark, so they never count (see models/Lead.js).
+   */
+  countOverdue(now, repId = null) {
+    return Lead.countDocuments(LeadRepository.overdueQuery(now, repId));
+  }
+
+  static overdueQuery(now, repId = null) {
+    return {
+      nextFollowUpSetAt: { $type: 'date' },
+      nextFollowUpAt: { $type: 'date', $lt: now },
+      assignedRep: repId ?? { $ne: null },
+      status: { $in: OPEN_LEAD_STATUSES },
+    };
   }
 
   /** Just what a details edit compares and its trail (services/teamLeadService.js). */

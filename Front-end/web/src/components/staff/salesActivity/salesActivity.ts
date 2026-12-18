@@ -14,7 +14,7 @@ export type MyDay = DayCounts & {
   taken: number;
   takenTarget: number;
   takenLeft: number;
-  /** My Meta-lead follow-ups past their "next follow-up by"; null when the count failed. */
+  /** My Meta- and website-lead follow-ups past their "next follow-up by"; null when the count failed. */
   overdue: number | null;
   streak: number;
   streakCapped: boolean;

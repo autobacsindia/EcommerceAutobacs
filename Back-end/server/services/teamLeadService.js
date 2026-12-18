@@ -36,7 +36,7 @@ import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import {
   LEAD_STATUSES, OPEN_LEAD_STATUSES, NURTURE_SOURCE, LEAD_QUIET_DAYS, WEBSITE_LEAD, WHATSAPP_ONLY_LEAD,
-  FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX, SOURCE_TYPES,
+  FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_CLOSING, SOURCE_TYPES,
 } from '../config/leadConstants.js';
 import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, istDayStart, istRange } from '../utils/listQuery.js';
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
@@ -171,6 +171,26 @@ async function lineItemsFor(leads) {
 }
 
 /** The lead as the team sheet shows it to `actor`. `items` = its lines from lineItemsFor, if read. */
+/**
+ * The deadline the team set on an open, owned lead, or null. A date without the
+ * `nextFollowUpSetAt` mark (the stale-lead sweep's) is not a deadline (models/Lead.js).
+ */
+export function nextFollowUpOf(lead, rep, now = new Date()) {
+  if (!rep || !lead.nextFollowUpSetAt || !lead.nextFollowUpAt || !OPEN_LEAD_STATUSES.includes(lead.status)) return null;
+  const at = new Date(lead.nextFollowUpAt);
+  return { at, overdue: at.getTime() < now.getTime() };
+}
+
+/**
+ * Website leads past their deadline: this person's own, or everyone's (`everyone`,
+ * for the GTM head and admin). Same rule as the Meta count (metaLeadRepository.countOverdue).
+ */
+export async function countOverdueLeads(user, { now = new Date(), everyone = false } = {}) {
+  if (everyone) return leadRepository.countOverdue(now, null);
+  const rep = await salesRepRepository.findByUser(user._id);
+  return rep ? leadRepository.countOverdue(now, rep._id) : 0;
+}
+
 export function rowOf(lead, actor, now = new Date(), items = undefined) {
   const rep = lead.assignedRep && typeof lead.assignedRep === 'object' ? lead.assignedRep : null;
   const ownerUserId = rep?.user ? idOf(rep.user) : null;
@@ -197,6 +217,8 @@ export function rowOf(lead, actor, now = new Date(), items = undefined) {
     followingUp: rep
       ? { repId: idOf(rep._id), name: rep.name, at: lead.assignedAt, mine: !!ownerUserId && ownerUserId === idOf(actor._id) }
       : null,
+    // The next follow-up the team set (website leads go overdue like Meta leads).
+    nextFollowUp: nextFollowUpOf(lead, rep, now),
     // Followed up on but nothing logged for a week: the head decides (no auto-release).
     quietDays: rep && quietDays >= LEAD_QUIET_DAYS ? quietDays : 0,
     contact,
@@ -594,11 +616,12 @@ export async function recordFollowUp(actor, leadId, body = {}) {
   const { value: note, tooLong } = cleanRichTextWithin(body.note, FOLLOW_UP_NOTE_MAX);
   if (tooLong) throw fail(`Keep the note under ${FOLLOW_UP_NOTE_MAX} characters.`, 400);
   if (status === 'other' && !note) throw fail('Type what happened when you pick "Others".', 400);
-  // "No response": when to try again (as on Meta leads), moved into office hours. The
-  // website always asks; a caller that sends none (the phone app) gets the next
+  // When to try again (as on Meta leads), moved into office hours: every outcome that
+  // leaves the lead open asks; Converted / Not interested close it and clear it. The
+  // website always sends one; a caller that sends none (the phone app) gets the next
   // working day at 11 am rather than a refusal. A date that IS sent must be valid.
   let nextAt = null;
-  if (status === 'no_response') {
+  if (!FOLLOW_UP_CLOSING.includes(status)) {
     const now = new Date();
     const given = body.nextAt != null && body.nextAt !== '';
     nextAt = readNextAt(given ? body.nextAt : new Date(istMidnight(now.getTime()) + DAY_MS + 11 * 3_600_000).toISOString(), now);
@@ -628,7 +651,9 @@ export async function recordFollowUp(actor, leadId, body = {}) {
   if (REACHED.has(status) || status === 'not_interested') Object.assign(set, { lastContactedAt: now, contactedBy: actor._id });
   // A call nobody answered is still a contact attempt: it restarts the hot-soup clock,
   // and the next try is due when they said (the lead stays "new" until someone answers).
-  if (status === 'no_response') Object.assign(set, { lastContactedAt: now, contactedBy: actor._id, nextFollowUpAt: nextAt });
+  if (status === 'no_response') Object.assign(set, { lastContactedAt: now, contactedBy: actor._id });
+  // The deadline, marked as the team's own so it counts as overdue once it passes.
+  Object.assign(set, nextAt ? { nextFollowUpAt: nextAt, nextFollowUpSetAt: now } : { nextFollowUpAt: null, nextFollowUpSetAt: null });
   const saved = await leadRepository.recordTeamFollowUp(leadId, {
     ownerRepId: rep._id,
     openStatuses: OPEN_LEAD_STATUSES,

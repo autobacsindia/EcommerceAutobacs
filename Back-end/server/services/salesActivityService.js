@@ -28,6 +28,7 @@ import repo, { activityId, SALES_TARGET_MAX } from '../repositories/salesActivit
 import userRepository from '../repositories/userRepository.js';
 import leadRepository from '../repositories/leadRepository.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
+import salesRepRepository from '../repositories/salesRepRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import { DEFAULT_OFFICE } from '../config/followUp.js';
 import { FOLLOW_UP_STATUS_KEYS } from '../config/leadConstants.js';
@@ -188,8 +189,15 @@ export async function myDay(user, now = new Date()) {
   const [rows, target, overdue] = await Promise.all([
     repo.countsByDay(fromDay, today, user._id),
     repo.target(),
-    // Meta leads carry "next follow-up by" deadlines; this person's that have passed.
-    safely('overdue count', () => metaLeadRepository.countOverdue(now, user._id)),
+    // Meta and website leads carry "next follow-up by" deadlines; this person's that have passed.
+    safely('overdue count', async () => {
+      const [meta, website] = await Promise.all([
+        metaLeadRepository.countOverdue(now, user._id),
+        // Website leads are owned by a SalesRep (Lead.assignedRep), not a login.
+        salesRepRepository.findByUser(user._id).then((rep) => (rep ? leadRepository.countOverdue(now, rep._id) : 0)),
+      ]);
+      return meta + website;
+    }),
   ]);
   const days = toDays(rows, daysBetween(fromDay, today));
   const t = days[days.length - 1];
