@@ -224,6 +224,11 @@ class LeadRepository extends BaseRepository {
     return Lead.find({ $or: or, primarySource: { $ne: excludeSource } }, { phone: 1, email: 1 }).limit(200).lean();
   }
 
+  /** How many leads match, counting no further than `cap` (a tab badge shows "99+"). */
+  countCapped(query, cap) {
+    return Lead.countDocuments(query).limit(cap);
+  }
+
   /** Status counts for list tab badges. */
   async statusCounts(baseQuery = {}) {
     const rows = await Lead.aggregate([

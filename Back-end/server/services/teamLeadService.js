@@ -338,6 +338,20 @@ export async function listTeamLeads(actor, params = {}) {
   return { ...page, leads: items.map((l) => rowOf(l, actor, now, lines.get(idOf(l._id)))), you: youOf(actor, myRep) };
 }
 
+/**
+ * The sales inbox badge: leads nobody has taken (status new, no rep) that came in since
+ * `since`, with the same channel and nurture rules as the list. Counted up to `cap`.
+ */
+export async function countFreeNewLeads(actor, { sources = null, since, cap }) {
+  assertView(actor);
+  const query = and(
+    { primarySource: { $ne: NURTURE_SOURCE } },
+    sources ? sourceClause(sources) : channelClause('website'),
+    { assignedRep: null, status: 'new', createdAt: { $gte: since } },
+  );
+  return leadRepository.countCapped(query, cap);
+}
+
 const youOf = (actor, myRep) => ({
   canFollowUp: canFollowUp(actor),
   canReassign: canReassign(actor),
