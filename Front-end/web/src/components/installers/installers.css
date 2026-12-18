@@ -7,6 +7,16 @@
 .sh-theme .if-h2-gap { margin-top: 18px; }
 .sh-theme .if-muted { color: var(--muted); font-size: 14px; margin: 8px 0 0; }
 
+/* ── Enter area (top of the map) ── */
+.sh-theme .if-area { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: end; padding: 14px 16px; margin-bottom: 12px; }
+.sh-theme .if-area-field { display: flex; flex-direction: column; gap: 6px; }
+.sh-theme .if-area-label { font-size: 13px; font-weight: 700; color: var(--ink); letter-spacing: 0.02em; }
+.sh-theme .if-area-field input { height: 48px; padding: 0 14px; border: 1.5px solid var(--g); border-radius: 8px; background: var(--card); font: inherit; font-size: 16px; color: var(--ink); outline: 0; }
+.sh-theme .if-area-field input:focus { box-shadow: 0 0 0 3px rgba(10, 92, 51, 0.18); }
+.sh-theme .if-area-go { height: 48px; min-width: 88px; }
+.sh-theme .if-area-msg { grid-column: 1 / -1; margin: 0; font-size: 14px; color: #b42318; }
+.sh-theme .if-area-msg:empty { display: none; }
+
 /* ── Tools row ── */
 .sh-theme .if-tools { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 14px 16px; }
 .sh-theme .if-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 1px solid #c9cfcd; border-radius: 8px; background: var(--card); color: var(--muted); }

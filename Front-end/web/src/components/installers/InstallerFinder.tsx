@@ -9,11 +9,17 @@
  * delays the first paint and nothing shifts when it arrives.
  *
  * Location is asked for ONLY when the visitor taps "Near me".
+ *
+ * "Enter area" (owner, 2026-12-18): type an area — "Kakkanad", "682030" — and the
+ * map zooms there, with the list nearest-first from it. A city or pincode we have
+ * installers in is answered from the list itself; anything else is looked up by
+ * the server (/installers/area, cached), so typing costs nothing until Enter.
  */
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
+  areaFromInstallers, fetchArea, type AreaMatch,
   citiesOf, filterInstallers, formatKm, formatPhone, installerPath, sortByDistance, statesOf, telHref, whatsappHref,
   type InstallerSummary, type LatLng,
 } from '@/lib/installers';
@@ -24,6 +30,37 @@ const InstallerMap = dynamic(() => import('./InstallerMap'), {
 });
 
 type LocateState = 'idle' | 'locating' | 'denied' | 'error';
+type AreaState = 'idle' | 'finding' | 'notfound' | 'error';
+
+/** The "Enter area" box: one input, Enter to zoom. */
+function AreaBox({ value, onChange, onSubmit, status }: {
+  value: string; onChange: (v: string) => void; onSubmit: () => void; status: AreaState;
+}) {
+  return (
+    <form className="st-card if-area" role="search" aria-label="Zoom the map to an area" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+      <label className="if-area-field">
+        <span className="if-area-label">Enter area</span>
+        <input
+          type="search"
+          inputMode="search"
+          enterKeyHint="search"
+          placeholder="e.g. Kakkanad, Edappally or 682030"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          maxLength={100}
+          aria-describedby="if-area-msg"
+        />
+      </label>
+      <button type="submit" className="sh-btn sh-btn-primary if-area-go" disabled={status === 'finding' || value.trim().length < 2}>
+        {status === 'finding' ? 'Finding…' : 'Go'}
+      </button>
+      <p id="if-area-msg" className="if-area-msg" role="status" aria-live="polite">
+        {status === 'notfound' && `Couldn’t find “${value.trim()}”. Try a nearby town or the pincode.`}
+        {status === 'error' && 'The map search isn’t answering right now. Try again in a moment.'}
+      </p>
+    </form>
+  );
+}
 
 export default function InstallerFinder({ installers, supportWhatsappHref }: {
   installers: InstallerSummary[];
@@ -35,16 +72,42 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
   const [me, setMe] = useState<LatLng | null>(null);
   const [locate, setLocate] = useState<LocateState>('idle');
   const [selected, setSelected] = useState<string | null>(null);
+  const [areaText, setAreaText] = useState('');
+  const [area, setArea] = useState<AreaMatch | null>(null);
+  const [areaState, setAreaState] = useState<AreaState>('idle');
+  const areaRequest = useRef<AbortController | null>(null);
 
   const states = useMemo(() => statesOf(installers), [installers]);
   const cities = useMemo(() => citiesOf(installers, state), [installers, state]);
 
   const visible = useMemo(() => {
     const list = filterInstallers(installers, { state, city, query });
-    return me ? sortByDistance(list, me) : list.map((i) => ({ ...i, distanceKm: NaN }));
-  }, [installers, state, city, query, me]);
+    const from = me ?? area;
+    return from ? sortByDistance(list, from) : list.map((i) => ({ ...i, distanceKm: NaN }));
+  }, [installers, state, city, query, me, area]);
 
-  const fitKey = `${state}|${city}|${query}|${me ? `${me.lat},${me.lng}` : ''}|${visible.length}`;
+  const fitKey = `${state}|${city}|${query}|${me ? `${me.lat},${me.lng}` : ''}|${area ? `${area.lat},${area.lng}` : ''}|${visible.length}`;
+
+  const findArea = async () => {
+    const text = areaText.trim();
+    if (text.length < 2) return;
+    areaRequest.current?.abort();
+    setMe(null); setState(''); setCity(''); setQuery(''); setSelected(null); setLocate('idle');
+    const local = areaFromInstallers(installers, text);
+    if (local) { setArea(local); setAreaState('idle'); return; }
+    const ctrl = new AbortController();
+    areaRequest.current = ctrl;
+    setAreaState('finding');
+    try {
+      const found = await fetchArea(text, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setArea(found);
+      setAreaState(found ? 'idle' : 'notfound');
+    } catch {
+      if (!ctrl.signal.aborted) setAreaState('error');
+    }
+  };
+  const areaBox = <AreaBox value={areaText} onChange={(v) => { setAreaText(v); if (areaState !== 'finding') setAreaState('idle'); }} onSubmit={() => void findArea()} status={areaState} />;
 
   const nearMe = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) { setLocate('error'); return; }
@@ -52,7 +115,7 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setMe({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setState(''); setCity(''); setQuery('');
+        setState(''); setCity(''); setQuery(''); setArea(null); setAreaText('');
         setLocate('idle');
       },
       (err) => setLocate(err.code === err.PERMISSION_DENIED ? 'denied' : 'error'),
@@ -60,8 +123,12 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
     );
   };
 
-  const clear = () => { setState(''); setCity(''); setQuery(''); setMe(null); setSelected(null); setLocate('idle'); };
-  const filtered = Boolean(state || city || query || me);
+  const clear = () => {
+    areaRequest.current?.abort();
+    setState(''); setCity(''); setQuery(''); setMe(null); setSelected(null); setLocate('idle');
+    setArea(null); setAreaText(''); setAreaState('idle');
+  };
+  const filtered = Boolean(state || city || query || me || area);
 
   // Before the first installer is added, still show the map of India (no pins)
   // so the page looks like what it is, with a note and a WhatsApp fallback.
@@ -73,8 +140,9 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
           <p>We&apos;re bringing fitting partners onto the map across India. Tell us your city and we&apos;ll find you one.</p>
           <a className="sh-btn sh-btn-wa" href={supportWhatsappHref} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>
         </section>
+        {areaBox}
         <div className="if-map-solo">
-          <InstallerMap installers={[]} selectedSlug={null} onSelect={setSelected} userLocation={null} fitKey="empty" height="100%" />
+          <InstallerMap installers={[]} selectedSlug={null} onSelect={setSelected} userLocation={null} fitKey="empty" area={area} height="100%" />
         </div>
       </div>
     );
@@ -82,6 +150,7 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
 
   return (
     <div className="if-finder">
+      {areaBox}
       <form className="st-card if-tools" role="search" aria-label="Find an installer" onSubmit={(e) => e.preventDefault()}>
         <label className="if-search">
           <span className="sh-sr-only">Search by name, city or pincode</span>
@@ -91,20 +160,20 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
             inputMode="search"
             placeholder="City, pincode or installer name"
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setMe(null); }}
+            onChange={(e) => { setQuery(e.target.value); setMe(null); setArea(null); }}
             maxLength={60}
           />
         </label>
         <label className="sh-field if-select">
           <span>State</span>
-          <select value={state} onChange={(e) => { setState(e.target.value); setCity(''); setMe(null); }}>
+          <select value={state} onChange={(e) => { setState(e.target.value); setCity(''); setMe(null); setArea(null); }}>
             <option value="">All states</option>
             {states.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
         <label className="sh-field if-select">
           <span>City</span>
-          <select value={city} onChange={(e) => { setCity(e.target.value); setMe(null); }} disabled={cities.length === 0}>
+          <select value={city} onChange={(e) => { setCity(e.target.value); setMe(null); setArea(null); }} disabled={cities.length === 0}>
             <option value="">All cities</option>
             {cities.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -118,7 +187,7 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
       <p className="if-status" role="status" aria-live="polite">
         {locate === 'denied' && 'Location is blocked for this site — pick your state or type your pincode instead. '}
         {locate === 'error' && 'Couldn’t get your location — pick your state or type your pincode instead. '}
-        {me ? `Nearest first · ${visible.length} installer${visible.length === 1 ? '' : 's'}` : `${visible.length} of ${installers.length} installer${installers.length === 1 ? '' : 's'}`}
+        {area && !me ? `Nearest to ${area.label} first · ${visible.length} installer${visible.length === 1 ? '' : 's'}` : me ? `Nearest first · ${visible.length} installer${visible.length === 1 ? '' : 's'}` : `${visible.length} of ${installers.length} installer${installers.length === 1 ? '' : 's'}`}
         {filtered && <button type="button" className="if-clear" onClick={clear}>Clear</button>}
       </p>
 
@@ -130,6 +199,7 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
             onSelect={setSelected}
             userLocation={me}
             fitKey={fitKey}
+            area={me ? null : area}
             height="100%"
           />
         </div>
@@ -150,7 +220,7 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
                   <span className="if-card-pin" aria-hidden="true" />
                   <span className="if-card-text">
                     <span className="if-card-name">{it.name}</span>
-                    <span className="if-card-addr">{it.city}, {it.state} {it.pincode}</span>
+                    <span className="if-card-addr">{[it.city, it.state].filter(Boolean).join(', ')} {it.pincode}</span>
                     {(it.services?.length ?? 0) > 0 && (
                       <span className="if-card-tags">{it.services!.slice(0, 3).join(' · ')}</span>
                     )}

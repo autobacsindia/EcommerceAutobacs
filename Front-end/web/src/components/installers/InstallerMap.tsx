@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import type * as Leaflet from 'leaflet';
 import {
-  INDIA_CENTER, INDIA_ZOOM, PIN_GREEN, clusterPoints, formatPhone, installerPath, telHref,
+  INDIA_CENTER, INDIA_ZOOM, PIN_GREEN, clusterPoints, formatPhone, fullAddress, installerPath, telHref,
   type InstallerSummary, type LatLng,
 } from '@/lib/installers';
 
@@ -26,6 +26,13 @@ const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyrigh
 const INDIA_FRAME: [[number, number], [number, number]] = [[8.0, 68.2], [35.5, 97.4]];
 const NO_CLUSTER_ZOOM = 14;
 
+export interface MapArea {
+  lat: number;
+  lng: number;
+  /** [south, west, north, east] */
+  bbox?: [number, number, number, number] | null;
+}
+
 export interface InstallerMapProps {
   installers: InstallerSummary[];
   /** The installer to open (a list card was tapped). */
@@ -35,6 +42,8 @@ export interface InstallerMapProps {
   userLocation?: LatLng | null;
   /** Changes whenever the visible set should be re-framed (filters, near me). */
   fitKey?: string;
+  /** The "Enter area" box found a place: frame it (its box, or a town-sized view around it). */
+  area?: MapArea | null;
   height?: number | string;
   /** Detail page: a single pin, no "View details" link. */
   single?: boolean;
@@ -77,7 +86,7 @@ function link(href: string, className: string, text: string, external: boolean) 
 function popupFor(it: InstallerSummary, single: boolean): HTMLElement {
   const box = el('div', 'if-pop');
   box.append(el('strong', 'if-pop-name', it.name));
-  box.append(el('span', 'if-pop-addr', `${it.address}, ${it.city}, ${it.state} ${it.pincode}`));
+  box.append(el('span', 'if-pop-addr', fullAddress(it)));
   const tel = telHref(it.phone);
   if (tel) box.append(link(tel, 'if-pop-phone', formatPhone(it.phone), false));
   const actions = el('div', 'if-pop-actions');
@@ -89,7 +98,7 @@ function popupFor(it: InstallerSummary, single: boolean): HTMLElement {
 }
 
 export default function InstallerMap({
-  installers, selectedSlug = null, onSelect, userLocation = null, fitKey = '', height = 520, single = false,
+  installers, selectedSlug = null, onSelect, userLocation = null, fitKey = '', area = null, height = 520, single = false,
   ariaLabel = 'Map of Autobacs installers across India', onPick,
 }: InstallerMapProps) {
   const L = useLeaflet();
@@ -184,7 +193,15 @@ export default function InstallerMap({
     // measure again first, or the fit is computed for the wrong size.
     m.invalidateSize({ animate: false });
     const pts: Array<[number, number]> = installers.map((i) => [i.lat, i.lng]);
-    if (userLocation) {
+    if (area) {
+      // The visitor typed an area: zoom to it, town-level at least, street-level at most.
+      const b = area.bbox;
+      if (b && b.every(Number.isFinite) && (b[2] - b[0] > 0.0005 || b[3] - b[1] > 0.0005)) {
+        m.fitBounds([[b[0], b[1]], [b[2], b[3]]], { maxZoom: 15, animate: true });
+      } else {
+        m.setView([area.lat, area.lng], 14, { animate: true });
+      }
+    } else if (userLocation) {
       // Near me: the visitor plus their three nearest installers (the list is already sorted).
       const near: Array<[number, number]> = [[userLocation.lat, userLocation.lng], ...pts.slice(0, 3)];
       m.fitBounds(L.latLngBounds(near).pad(0.2), { maxZoom: 13, animate: true });
@@ -197,7 +214,7 @@ export default function InstallerMap({
       m.fitBounds(INDIA_FRAME);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fitKey is the deliberate trigger
-  }, [L, fitKey, userLocation, single]);
+  }, [L, fitKey, userLocation, single, area]);
 
   // The visitor's own dot.
   useEffect(() => {
