@@ -205,6 +205,53 @@ describe('Roav Points on money already received', () => {
     expect(asha.ledgerPoints).toBeGreaterThan(0);
   });
 
+  describe('money that came in before Roav Points started (upgrade moved onto a new order)', () => {
+    const DEC = new Date('2026-12-16T10:00:00Z');
+    const DEC_NOW = new Date('2026-12-17T10:00:00Z');
+    afterEach(() => { process.env.INCENTIVES_START_MONTH = '2020-01'; });
+    const decOrder = async () => {
+      const order = await makeOrder({ paidAt: DEC, listDate: DEC, createdAt: DEC });
+      await db().collection('payments').updateOne({ order }, { $set: { createdAt: DEC } });
+      return order;
+    };
+
+    test('an October advance moved onto a December order earns nothing; the order itself still earns', async () => {
+      process.env.INCENTIVES_START_MONTH = '2026-11';
+      const order = await decOrder();
+      await addReceived(order, 185000, { paidAt: OCT });
+      await run(order, DEC_NOW);
+      expect(await extraRows(order)).toHaveLength(0);
+      const core = await IncentiveLedgerEntry.find({ order, component: { $in: ['core', 'order'] } }).lean();
+      expect(core).toHaveLength(2);
+      expect(core.every((r) => r.month === '2026-12')).toBe(true);
+    });
+
+    test('an award already written for it is taken back once, with its own reason', async () => {
+      const order = await decOrder();
+      await addReceived(order, 185000, { paidAt: OCT });
+      await run(order, DEC_NOW); // written while the start month did not cover it
+      expect(sum(await extraRows(order))).toBeGreaterThan(0);
+      process.env.INCENTIVES_START_MONTH = '2026-11';
+      await run(order, DEC_NOW);
+      await run(order, DEC_NOW);
+      const rows = await extraRows(order);
+      const reversals = rows.filter((r) => r.type === 'reverse');
+      expect(reversals).toHaveLength(1);
+      expect(reversals[0].reason).toBe('extra_before_start');
+      expect(sum(rows)).toBe(0);
+    });
+
+    test('money that came in from November on still earns', async () => {
+      process.env.INCENTIVES_START_MONTH = '2026-11';
+      const order = await decOrder();
+      await addReceived(order, 11800, { paidAt: new Date('2026-11-05T06:00:00Z') });
+      await run(order, DEC_NOW);
+      const rows = await extraRows(order);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].centi).toBeGreaterThan(0);
+    });
+  });
+
   test('the sweep picks it up too', async () => {
     const order = await makeOrder();
     await addReceived(order, 11800);

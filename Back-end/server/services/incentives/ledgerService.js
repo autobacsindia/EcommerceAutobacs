@@ -152,6 +152,8 @@ export async function desiredEarnRows(order, ctx) {
  * The entry still earns: product money (delivery / packing / other charges never earn),
  * paid, and never flagged for refund (a refund that later fails stays taken back).
  */
+const paidBeforeStart = (x, ctx) => !ctx.ignoreStartMonth && !!x.paidAt
+  && monthOf(new Date(x.paidAt)) < programStartMonth();
 const extraEarns = (x) => x.status === 'paid' && !x.refund && (x.received?.purpose || 'product') === 'product';
 
 /**
@@ -170,6 +172,9 @@ export async function extraEarnRows(order, orderRows, extras, ctx) {
   const out = [];
   for (const x of extras) {
     if (!extraEarns(x)) continue;
+    // Money that came in before Roav Points started earns nothing, the same rule as
+    // an order paid then — even when it is later moved onto a new order (an upgrade).
+    if (paidBeforeStart(x, ctx)) continue;
     const value = (Number(x.amount) || 0) / (1 + rules.gstRate);
     const before = bracketPoints(orderValue, rules);
     const after = bracketPoints(orderValue + value, rules);
@@ -305,6 +310,8 @@ export async function processOrder(order, ctx) {
     if (e.component === 'extra' && extra && !extraEarns(extra)) {
       fraction = 1; reason = extra.status === 'voided' ? 'extra_void' : extra.refund ? 'extra_refund' : 'recompute';
       at = extra.voidedAt || extra.refund?.completedAt || ctx.now;
+    } else if (e.component === 'extra' && extra && paidBeforeStart(extra, ctx)) {
+      fraction = 1; reason = 'extra_before_start';
     } else if (e.component === 'extra' && extra && proof.verified && !desiredKeys.has(e.key)) {
       fraction = 1; reason = 'extra_edit'; at = extra.editedAt || ctx.now;
     } else if (proof.verified && rows.length && !desiredKeys.has(e.key)) {
