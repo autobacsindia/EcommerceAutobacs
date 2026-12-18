@@ -14,6 +14,11 @@
  * Phones: no launcher of its own — ContactFab's Chat button (WhatsApp / Call /
  * Chat, owner rule) shows Rexa's face and opens this as a full-screen sheet.
  * Desktop: Rexa's face at bottom-right, panel above the contact column.
+ *
+ * Two characters, one widget: before the first message the shopper picks Rexa
+ * (cheeky) or Brian (polite). The pick is kept with the chat (sessionStorage) and
+ * sent on every question; the server validates it and picks the voice. Facts,
+ * prices and cards are the same for both. "New chat" goes back to the picker.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
@@ -26,8 +31,10 @@ import { formatRupees } from '@/lib/formatRupees';
 import { capture } from '@/lib/analytics';
 import { trackContact } from '@/lib/contactTracking';
 import RexaText from './RexaText';
-import { MOOD_LABEL, REXA_FULL_IMAGE, moodImage, type RexaLook, type RexaMood } from './rexaMoods';
-import { REXA, moodForDraft, wordsFor } from './rexaCharacter';
+import { type RexaLook, type RexaMood } from './rexaMoods';
+import {
+  CHARACTERS, PERSONA_IDS, REXA, characterFor, isPersonaId, moodForDraft, wordsFor, type ChatCharacter, type PersonaId,
+} from './rexaCharacter';
 import RexaVideo from './RexaVideo';
 import { useRexaLook } from './useRexaLook';
 import { isSoundOn, playRexaHello, setSoundOn, stopRexaVoice } from './rexaSound';
@@ -61,6 +68,8 @@ export function moodAfterReply({ sorry, cards, id }: { sorry: boolean; cards: nu
 export const RIDES = REXA.rides;
 
 export const CHAT_STORAGE_KEY = 'rexa:chat';
+/** Which character this tab's chat is with. Absent = not picked yet (an older saved chat = Rexa). */
+export const PERSONA_STORAGE_KEY = 'rexa:persona';
 const MAX_KEPT_TURNS = 30;
 const MAX_CHARS = 500;
 /** Earlier messages sent back with a question (the server keeps at most 12). */
@@ -83,6 +92,15 @@ function loadTurns(): Turn[] {
   }
 }
 
+function loadPersona(hasChat: boolean): PersonaId | null {
+  try {
+    const saved = window.sessionStorage.getItem(PERSONA_STORAGE_KEY);
+    if (isPersonaId(saved)) return saved;
+  } catch { /* private mode */ }
+  // A chat saved before the picker existed was with Rexa.
+  return hasChat ? 'rexa' : null;
+}
+
 /** The browser's copy of the chat, as plain text for the next question. */
 export function historyFrom(turns: Turn[]): HistoryTurn[] {
   return turns
@@ -91,13 +109,13 @@ export function historyFrom(turns: Turn[]): HistoryTurn[] {
     .map((t) => ({ role: t.from === 'you' ? 'user' : 'assistant', text: t.text.slice(0, 800) }));
 }
 
-/** Her face. `pop`: a quick 3D head-turn each time the mood changes. */
-function Face({ mood, size, look, pop = false, className = '' }: { mood: RexaMood; size: number; look: RexaLook; pop?: boolean; className?: string }) {
+/** The character's face. `pop`: a quick 3D head-turn each time the mood changes. */
+function Face({ who = REXA, mood, size, look, pop = false, className = '' }: { who?: ChatCharacter; mood: RexaMood; size: number; look: RexaLook; pop?: boolean; className?: string }) {
   return (
     <Image
-      key={pop ? mood : undefined}
-      src={moodImage(mood, look)}
-      alt={MOOD_LABEL[mood]}
+      key={pop ? `${who.id}-${mood}` : undefined}
+      src={who.faces[look][mood]}
+      alt={who.moodLabel(mood)}
       width={size}
       height={size}
       sizes={`${size}px`}
@@ -142,9 +160,9 @@ function ProductCard({ card, onOpen }: { card: RexaCard; onOpen: () => void }) {
   );
 }
 
-function TypingDots() {
+function TypingDots({ name }: { name: string }) {
   return (
-    <span className="inline-flex items-center gap-1 py-1" aria-label="Rexa is typing">
+    <span className="inline-flex items-center gap-1 py-1" aria-label={`${name} is typing`}>
       {[0, 1, 2].map((i) => (
         <span
           key={i}
@@ -156,10 +174,48 @@ function TypingDots() {
   );
 }
 
+/** Before the first message: Rexa or Brian. Two big cards, side by side even on a phone. */
+function PersonaPicker({ onPick }: { onPick: (id: PersonaId) => void }) {
+  return (
+    <div className="flex flex-col items-center pt-1 text-center" data-testid="persona-picker">
+      <h2 className="text-xl font-bold tracking-tight text-ink">Who would you like to chat with?</h2>
+      <p className="mt-1 max-w-[19rem] text-sm leading-relaxed text-neutral-600">
+        Two assistants, same live prices and stock. Pick a vibe, and start a new chat any time to switch.
+      </p>
+      <div className="mt-5 grid w-full grid-cols-2 gap-3">
+        {PERSONA_IDS.map((id) => {
+          const c = CHARACTERS[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onPick(id)}
+              data-testid={`persona-card-${id}`}
+              aria-label={`Chat with ${c.name}: ${c.pickLine}`}
+              className="group flex flex-col items-center gap-2 rounded-3xl bg-white/90 p-3 text-center ring-1 ring-black/5 shadow-sm transition hover:shadow-lg hover:ring-[#d8232a]/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d8232a] motion-safe:hover:-translate-y-0.5"
+            >
+              <span className="relative block h-[150px] w-[88px] overflow-hidden rounded-[20px] bg-[#c9c9ce] shadow-[0_12px_28px_-12px_rgba(15,17,17,0.55)] ring-4 ring-white">
+                <Image src={c.fullImage} alt="" fill sizes="88px" className="object-cover" />
+              </span>
+              <span className="text-base font-bold tracking-tight text-ink">{c.name}</span>
+              <span className="text-xs leading-snug text-neutral-600">{c.pickLine}</span>
+              <span className="mt-auto rounded-full bg-[#0f1111] px-3 py-1.5 text-xs font-semibold text-[#fff] transition group-hover:bg-[#d8232a]">
+                Chat with {c.name}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus | null }) {
   const pathname = usePathname();
   const look = useRexaLook();
-  const words = wordsFor(look);
+  const [persona, setPersona] = useState<PersonaId | null>(null);
+  const character = characterFor(persona);
+  const words = wordsFor(look, character);
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
@@ -178,11 +234,20 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   // Restore this tab's chat (sessionStorage) once, after mount: no hydration mismatch.
   useEffect(() => {
     const saved = loadTurns();
+    setPersona(loadPersona(saved.length > 0));
     if (saved.length) {
       setTurns(saved);
       nextId.current = Math.max(...saved.map((t) => t.id)) + 1;
       setMood('idle');
     }
+  }, []);
+
+  const choose = useCallback((id: PersonaId) => {
+    setPersona(id);
+    setMood('greeting');
+    try { window.sessionStorage.setItem(PERSONA_STORAGE_KEY, id); } catch { /* private mode */ }
+    capture('rexa_persona', { persona: id });
+    setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 50);
   }, []);
 
   useEffect(() => {
@@ -193,12 +258,14 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
 
   useEffect(() => { setSoundOnState(isSoundOn()); }, []);
 
-  // Her entrance: she says hi in her own voice when the chat opens (from a tap, so
-  // browsers allow it), and stops talking when it closes.
+  // Rexa's entrance: she says hi in her own voice when her chat opens or she is
+  // picked (from a tap, so browsers allow it), and stops talking when it closes.
+  // Brian has no voice.
+  const speaks = character.speaks && persona !== null;
   useEffect(() => {
-    if (open) playRexaHello();
+    if (open && speaks) playRexaHello();
     else stopRexaVoice();
-  }, [open]);
+  }, [open, speaks]);
 
 
   // Who is asking (signed in?) — refreshed on open, so signing in shows "Hi Anu".
@@ -255,7 +322,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
 
   const ask = useCallback(async (question: string) => {
     const q = question.trim().slice(0, MAX_CHARS);
-    if (!q || busy) return;
+    if (!q || busy || !persona) return;
     const history = historyFrom(turns);
     const youId = nextId.current++;
     const botId = nextId.current++;
@@ -303,11 +370,11 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
       }
     };
     try {
-      await streamRexa({ message: q, history }, onEvent, ctrl.signal);
+      await streamRexa({ message: q, history, persona }, onEvent, ctrl.signal);
     } catch {
       if (!ctrl.signal.aborted) {
         finalMood = 'oh';
-        update(botId, (t) => ({ ...t, text: t.text || 'Rexa could not answer just now. Please try again.', error: !t.text }));
+        update(botId, (t) => ({ ...t, text: t.text || `${character.name} could not answer just now. Please try again.`, error: !t.text }));
       }
     } finally {
       update(botId, (t) => ({ ...t, pending: false, mood: finalMood, text: t.text.trim() }));
@@ -316,14 +383,14 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
       settleMood(finalMood);
       abortRef.current = null;
     }
-  }, [busy, turns, update, settleMood]);
+  }, [busy, turns, update, settleMood, persona, character.name]);
 
   // Her face reacts to what the shopper is typing (not while she is answering).
   const onDraft = (value: string) => {
     setDraft(value);
     if (busy) return;
     if (moodTimer.current) clearTimeout(moodTimer.current);
-    setMood(moodForDraft(value) ?? (turns.length ? 'idle' : 'greeting'));
+    setMood(moodForDraft(value, character) ?? (turns.length ? 'idle' : 'greeting'));
   };
 
   const toggleSound = () => {
@@ -334,9 +401,13 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
     capture('rexa_sound', { on: next });
   };
 
+  /** New chat: back to the picker, so the shopper can switch character. */
   const restart = () => {
     abortRef.current?.abort();
     setTurns([]);
+    setDraft('');
+    setPersona(null);
+    try { window.sessionStorage.removeItem(PERSONA_STORAGE_KEY); } catch { /* private mode */ }
     setMood('greeting');
   };
 
@@ -345,13 +416,19 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const signedIn = status?.signedIn === true;
   const firstName = status?.firstName;
   const typing = !busy && draft.trim().length > 0;
-  const phaseText = phase === 'looking' ? 'Raiding the warehouse…' : phase === 'thinking' ? 'Cooking something spicy…' : typing ? 'Ooh, typing… I’m watching 👀' : words.tagline;
+  const picking = persona === null;
+  const name = character.name;
+  const phaseText = picking ? 'Rexa or Brian: your pick'
+    : phase === 'looking' ? character.phases.looking
+      : phase === 'thinking' ? character.phases.thinking
+        : typing ? character.phases.typing : words.tagline;
+  const other = CHARACTERS[PERSONA_IDS.find((id) => id !== persona) ?? 'rexa'];
   const loginHref = `/login?redirect=${encodeURIComponent(pathname || '/')}`;
-  const teamLink = whatsappLink('Hi Autobacs India! I was chatting with Rexa on the website and need help.');
+  const teamLink = whatsappLink(`Hi Autobacs India! I was chatting with ${picking ? 'the assistant' : name} on the website and need help.`);
 
   return (
     <>
-      {/* Desktop launcher: Rexa's face. Phones use ContactFab's Chat button. */}
+      {/* Desktop launcher: the picked character's face (Rexa until one is picked). Phones use ContactFab's Chat button. */}
       <button
         type="button"
         onClick={() => { setOpen((o) => !o); capture('rexa_launcher', { open: !open }); }}
@@ -359,7 +436,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
         onMouseLeave={() => setHovered(false)}
         aria-expanded={open}
         aria-controls="rexa-panel"
-        aria-label={open ? 'Close Rexa chat' : 'Chat with Rexa, our shopping assistant'}
+        aria-label={open ? `Close ${picking ? 'assistant' : name} chat` : picking ? 'Chat with Rexa or Brian, our shopping assistants' : `Chat with ${name}, our shopping assistant`}
         data-testid="rexa-launcher"
         className="group fixed bottom-6 right-4 z-[60] hidden md:flex items-center gap-3 focus:outline-none"
       >
@@ -368,7 +445,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
             hovered && !open ? 'translate-x-0 opacity-100' : 'translate-x-2 opacity-0'
           }`}
         >
-          Ask Rexa <span aria-hidden="true">✨</span>
+          {picking ? 'Ask Rexa or Brian' : `Ask ${name}`} <span aria-hidden="true">✨</span>
         </span>
         <span className="relative flex h-16 w-16 items-center justify-center">
           <span aria-hidden="true" className="absolute inset-0 rounded-full bg-[conic-gradient(from_180deg,#d8232a,#ff7a59,#0f1111,#d8232a)] motion-safe:animate-[spin_6s_linear_infinite] opacity-90" />
@@ -377,7 +454,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
               ? <span className="flex h-full w-full items-center justify-center bg-[#0f1111] text-[#fff]"><X className="h-6 w-6" aria-hidden="true" /></span>
               : (
                 <span className="block h-full w-full origin-bottom motion-safe:animate-[rexa-bob_2.4s_ease-in-out_infinite]">
-                  <Face mood={hovered ? 'greeting' : 'cool'} size={58} look={look} pop />
+                  <Face who={character} mood={hovered ? 'greeting' : 'cool'} size={58} look={look} pop />
                 </span>
               )}
           </span>
@@ -390,19 +467,26 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           id="rexa-panel"
           role="dialog"
           aria-modal="false"
-          aria-label="Chat with Rexa"
+          aria-label={picking ? 'Choose your shopping assistant' : `Chat with ${name}`}
           data-testid="rexa-panel"
           className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-white/80 backdrop-blur-2xl backdrop-saturate-150 sm:inset-auto sm:bottom-28 sm:right-4 sm:h-[min(42rem,calc(100dvh-9rem))] sm:w-[25rem] sm:rounded-[28px] sm:border sm:border-white/70 sm:shadow-[0_30px_80px_-20px_rgba(15,17,17,0.45)] motion-safe:animate-[rexa-in_280ms_cubic-bezier(0.2,0.8,0.2,1)]"
         >
           {/* Header */}
           <div className="relative flex items-center gap-3 bg-gradient-to-br from-[#0f1111] via-[#1b1c20] to-[#2a0d0f] px-4 pb-3.5 pt-[calc(14px_+_env(safe-area-inset-top))] text-[#fff] sm:pt-3.5">
             <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-[#d8232a]/30 blur-3xl" />
-            <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full ring-2 ring-white/80 shadow-lg" data-testid="rexa-mood" data-mood={mood}>
-              <Face mood={mood} size={48} look={look} pop />
-            </span>
+            {picking ? (
+              <span className="relative flex h-12 w-[4.5rem] shrink-0 items-center" aria-hidden="true">
+                <span className="absolute left-0 h-10 w-10 overflow-hidden rounded-full ring-2 ring-white/80 shadow-lg"><Face who={CHARACTERS.rexa} mood="greeting" size={40} look={look} /></span>
+                <span className="absolute left-7 h-10 w-10 overflow-hidden rounded-full ring-2 ring-white/80 shadow-lg"><Face who={CHARACTERS.brian} mood="greeting" size={40} look={look} /></span>
+              </span>
+            ) : (
+              <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full ring-2 ring-white/80 shadow-lg" data-testid="rexa-mood" data-mood={mood} data-persona={persona}>
+                <Face who={character} mood={mood} size={48} look={look} pop />
+              </span>
+            )}
             <div className="relative min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight">
-                Rexa <Sparkles className="h-3.5 w-3.5 text-[#ff7a59]" aria-hidden="true" />
+                {picking ? 'Shopping assistants' : name} <Sparkles className="h-3.5 w-3.5 text-[#ff7a59]" aria-hidden="true" />
                 <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-widest text-[#fff]/70">AI</span>
               </p>
               <p className="flex items-center gap-1.5 truncate text-xs text-[#fff]/70" aria-live="polite">
@@ -410,34 +494,36 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                 {phaseText}
               </p>
             </div>
-            <button
+            {speaks && (<button
               type="button"
               onClick={toggleSound}
               aria-pressed={soundOn}
-              aria-label={soundOn ? 'Mute Rexa' : 'Unmute Rexa'}
+              aria-label={soundOn ? `Mute ${name}` : `Unmute ${name}`}
               title={soundOn ? 'Sound on' : 'Sound off'}
               data-testid="rexa-sound"
               className="relative rounded-full p-2 text-[#fff]/70 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
               {soundOn ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
-            </button>
-            {turns.length > 0 && (
-              <button type="button" onClick={restart} aria-label="Start a new chat" title="New chat" className="relative rounded-full p-2 text-[#fff]/70 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+            </button>)}
+            {!picking && (
+              <button type="button" onClick={restart} aria-label="Start a new chat" title="New chat (switch assistant)" data-testid="rexa-new-chat" className="relative rounded-full p-2 text-[#fff]/70 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close Rexa chat" className="relative rounded-full p-2 text-[#fff]/80 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+            <button type="button" onClick={() => setOpen(false)} aria-label={`Close ${picking ? 'assistant' : name} chat`} className="relative rounded-full p-2 text-[#fff]/80 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
           {/* Conversation */}
           <div ref={logRef} role="log" aria-live="polite" className="flex-1 overflow-y-auto overscroll-contain bg-[radial-gradient(120%_60%_at_100%_0%,rgba(216,35,42,0.07),transparent_60%),radial-gradient(100%_50%_at_0%_100%,rgba(15,17,17,0.05),transparent_60%)] px-4 py-4">
-            {turns.length === 0 ? (
+            {picking ? (
+              <PersonaPicker onPick={choose} />
+            ) : turns.length === 0 ? (
               <div className="flex flex-col items-center pt-1 text-center">
                 <div className="relative">
                   <span aria-hidden="true" className="absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(216,35,42,0.28),transparent)] blur-md" />
-                  {look === 'christmas' ? (
+                  {look === 'christmas' && character.id === 'rexa' ? (
                     <>
                       {/* Santa Rexa waving (3D video, clear background, on a loop), with a little snow. */}
                       <span aria-hidden="true" className="pointer-events-none absolute -inset-x-8 -top-2 bottom-0 overflow-hidden">
@@ -449,7 +535,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                     </>
                   ) : (
                     <div className="relative h-[150px] w-[88px] origin-bottom overflow-hidden rounded-[22px] bg-[#c9c9ce] shadow-[0_18px_40px_-14px_rgba(15,17,17,0.55)] ring-4 ring-white motion-safe:animate-[rexa-groove_2.4s_ease-in-out_infinite] [@media(min-height:860px)]:h-[190px] [@media(min-height:860px)]:w-[111px]">
-                      <Image src={REXA_FULL_IMAGE} alt="Rexa, the Autobacs shopping assistant" fill sizes="111px" className="object-cover" />
+                      <Image src={character.fullImage} alt={character.fullAlt} fill sizes="111px" className="object-cover" />
                     </div>
                   )}
                 </div>
@@ -459,9 +545,18 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                 <p className="mt-1 max-w-[19rem] text-sm leading-relaxed text-neutral-600">
                   {words.intro(signedIn)}
                 </p>
-                <p className="mt-4 text-[10.5px] font-bold uppercase tracking-[0.18em] text-neutral-400">Pick your ride</p>
+                <button
+                  type="button"
+                  onClick={() => choose(other.id)}
+                  data-testid="rexa-switch"
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-neutral-500 ring-1 ring-black/10 transition hover:text-ink hover:ring-[#d8232a]/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d8232a]"
+                >
+                  <span className="h-5 w-5 overflow-hidden rounded-full"><Face who={other} mood="greeting" size={20} look={look} /></span>
+                  Chat with {other.name} instead
+                </button>
+                <p className="mt-4 text-[10.5px] font-bold uppercase tracking-[0.18em] text-neutral-400">{character.id === 'rexa' ? 'Pick your ride' : 'Select your car'}</p>
                 <div className="mt-2 flex flex-wrap justify-center gap-1.5" data-testid="rexa-rides">
-                  {RIDES.map((r) => (
+                  {character.rides.map((r) => (
                     <button
                       key={r.label}
                       type="button"
@@ -496,18 +591,18 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                       <>
                         <div className="flex items-end gap-2">
                           <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow">
-                            <Face mood={t.pending ? mood : (t.mood || 'idle')} size={32} look={look} />
+                            <Face who={character} mood={t.pending ? mood : (t.mood || 'idle')} size={32} look={look} />
                           </span>
                           <div
                             className={`max-w-[85%] rounded-[20px] rounded-bl-md px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 ${
                               t.error ? 'bg-amber-50/90 text-amber-900 ring-amber-200' : 'bg-white/95 text-neutral-700 ring-black/5'
                             }`}
                           >
-                            {t.text ? <RexaText text={t.text} /> : <TypingDots />}
+                            {t.text ? <RexaText text={t.text} /> : <TypingDots name={name} />}
                           </div>
                         </div>
                         {t.cards?.length ? (
-                          <div className="-mx-4 flex snap-x scroll-pl-14 gap-3 overflow-x-auto px-4 pb-2 pl-14 [scrollbar-width:none]" aria-label="Products Rexa found">
+                          <div className="-mx-4 flex snap-x scroll-pl-14 gap-3 overflow-x-auto px-4 pb-2 pl-14 [scrollbar-width:none]" aria-label={`Products ${name} found`}>
                             {t.cards.map((c) => (
                               <ProductCard key={c.id} card={c} onOpen={() => capture('rexa_product_click', { productId: c.id })} />
                             ))}
@@ -572,8 +667,8 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
             )}
           </div>
 
-          {/* Composer */}
-          <form
+          {/* Composer (after a character is picked) */}
+          {!picking && <form
             onSubmit={(e) => { e.preventDefault(); ask(draft); }}
             className="border-t border-black/5 bg-white/70 px-3 pb-[calc(10px_+_env(safe-area-inset-bottom))] pt-2.5 backdrop-blur sm:pb-2.5"
           >
@@ -588,7 +683,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(draft); }
                 }}
                 placeholder={words.placeholder}
-                aria-label="Ask Rexa a question"
+                aria-label={`Ask ${name} a question`}
                 className="max-h-28 min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[16px] text-ink placeholder:text-neutral-400 focus:outline-none sm:text-sm"
               />
               <button
@@ -601,12 +696,12 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
               </button>
             </div>
             <p className="mt-1.5 flex items-center justify-between gap-2 px-1 text-[10.5px] text-neutral-400">
-              <span>Rexa is an AI and can make mistakes. Prices on cards are live.</span>
+              <span>{name} is an AI and can make mistakes. Prices on cards are live.</span>
               <a href={teamLink} target="_blank" rel="noopener noreferrer" onClick={() => trackContact('whatsapp', pathname)} className="shrink-0 font-semibold text-[#128c4a] hover:underline">
                 Talk to our team
               </a>
             </p>
-          </form>
+          </form>}
         </div>
       )}
     </>
