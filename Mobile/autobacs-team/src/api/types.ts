@@ -201,6 +201,8 @@ export type FaceStatus = {
   consentCurrent: boolean;
   currentConsentVersion: string;
   enrolledAt: string | null;
+  /** The setup was made by an older face engine: every punch would be refused until it is redone (older servers omit it). */
+  needsReenrol?: boolean;
 };
 
 export type WorkSite = { id: string; name: string; lat: number; lng: number; radiusM: number };
