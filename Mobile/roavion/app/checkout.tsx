@@ -20,7 +20,8 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError } from '../src/api/client';
 import { fetchOrder } from '../src/api/account';
-import { checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, type PendingOrder } from '../src/checkout/pendingOrder';
+import { attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, type AttemptKey, type PendingOrder } from '../src/checkout/pendingOrder';
+import * as Crypto from 'expo-crypto';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
@@ -142,6 +143,8 @@ export default function CheckoutScreen() {
    * instead of creating a duplicate order (src/checkout/pendingOrder.ts).
    */
   const pendingRef = useRef<PendingOrder | null>(null);
+  /** Idempotency-Key for POST /orders, kept for the same cart + address until an order exists. */
+  const attemptKeyRef = useRef<AttemptKey | null>(null);
   // Razorpay took the money but the server has not confirmed it yet: the button
   // then only re-checks that payment, it never opens a new one.
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -242,7 +245,10 @@ export default function CheckoutScreen() {
       const action = nextPayAction(pendingRef.current, fingerprint);
       let orderId = action.kind === 'reuse' ? action.orderId : null;
       if (!orderId) {
-        const created = await api.post<{ order?: { _id: string; totalAmount: number } }>('/orders', {
+        // One key per checkout attempt: a retry after a lost response gets back
+        // the order the first tap made, never a second order.
+        attemptKeyRef.current = attemptKeyFor(attemptKeyRef.current, fingerprint, () => Crypto.randomUUID());
+        const created = await api.postOnce<{ order?: { _id: string; totalAmount: number } }>('/orders', {
           items: cart.items.map((i) => ({ product: i.productId, quantity: i.quantity, ...(i.variantId ? { variantId: i.variantId } : {}) })),
           shippingAddress: {
             fullName: address.fullName.trim(),
@@ -258,7 +264,7 @@ export default function CheckoutScreen() {
           ...(couponCode ? { couponCode } : {}),
           ...(redeemKarmaPoints > 0 ? { redeemKarmaPoints } : {}),
           acceptTerms: true,
-        });
+        }, attemptKeyRef.current.key);
 
         orderId = created.order?._id ?? null;
         if (!orderId) throw new Error('We could not create your order. Please try again.');

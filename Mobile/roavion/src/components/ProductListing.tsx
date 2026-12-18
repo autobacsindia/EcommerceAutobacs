@@ -49,6 +49,7 @@ import { useHeaderScroll, useScrollToTop } from './useHeaderScroll';
 import { useApp } from '../store';
 import { colors, font, spacing, type, fs } from '../theme';
 import { EmptyState, ErrorState, Overline, PressScale, ProductCardSkeleton, Shimmer, StripeLoader } from '../ui';
+import { joinPages } from '../net/pages';
 
 const PAGE_SIZE = 20;
 
@@ -181,8 +182,10 @@ export default function ProductListing({
     }
   };
 
+  // De-duplicated by id: on page-number paging a product that changes between
+  // two page loads (re-priced, restocked) can appear on both pages. One copy.
   const products = useMemo(
-    () => (listing.data?.pages ?? []).flatMap((p) => p.products),
+    () => joinPages((listing.data?.pages ?? []).map((p) => p.products), (p) => p.id),
     [listing.data],
   );
   const total = listing.data?.pages?.[0]?.total ?? products.length;
