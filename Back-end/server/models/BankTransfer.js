@@ -40,6 +40,22 @@ const HistorySchema = new mongoose.Schema(
   { _id: false },
 );
 
+/**
+ * One bank credit. A customer may pay one order in pieces (₹1,00,000 by NEFT one
+ * day, ₹85,000 by UPI the next): each piece has its own UTR, amount and date, and
+ * the rows add up to `amount`. Transfers recorded before 2026-12-18 have no rows —
+ * their one UTR is `reference` (utils read both through paymentRows()).
+ */
+const PaymentRowSchema = new mongoose.Schema(
+  {
+    reference: { type: String, required: true },
+    referenceKey: { type: String, required: true },
+    amount: { type: Number, required: true, min: 0.01 },
+    paidOn: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const BankTransferSchema = new mongoose.Schema(
   {
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
@@ -52,11 +68,14 @@ const BankTransferSchema = new mongoose.Schema(
     customer: { name: String, city: String },
     /** Rupees — always the order's full total at the time it was recorded. */
     amount: { type: Number, required: true, min: 0 },
-    /** The bank's UTR / reference, as typed. */
+    /** The bank's UTR / reference, as typed. With several payments: every UTR, comma-separated (for display and search). */
     reference: { type: String, required: true },
-    /** Upper-cased, spaces and dashes removed — what uniqueness is checked on. */
+    /** Upper-cased, spaces and dashes removed — what uniqueness is checked on. With several payments: the first one's. */
     referenceKey: { type: String, required: true },
+    /** With several payments: the LAST one's date — the day the full amount was in the bank. */
     paidOn: { type: Date, required: true },
+    /** Each bank credit (1–5), adding up to `amount`. Absent on transfers recorded before rows existed. */
+    payments: { type: [PaymentRowSchema], default: undefined },
     note: { type: String },
     files: { type: [FileSchema], default: [] },
     /** Which of reference / date were read from the slip vs typed (models/shared/slipReadSchema.js). */
@@ -85,6 +104,14 @@ const BankTransferSchema = new mongoose.Schema(
 BankTransferSchema.index(
   { referenceKey: 1 },
   { unique: true, partialFilterExpression: { active: true }, name: 'bank_transfer_utr_active' },
+);
+// The same, for every UTR of a transfer paid in several pieces: one UTR can never
+// be a second piece of another transfer either. Partial on `$type: 'string'` so the
+// older transfers without rows are left out (they would all index as null and
+// collide). Also built at startup by config/db.js ensureCriticalIndexes.
+BankTransferSchema.index(
+  { 'payments.referenceKey': 1 },
+  { unique: true, partialFilterExpression: { active: true, 'payments.referenceKey': { $type: 'string' } }, name: 'bank_transfer_payment_utr_active' },
 );
 // The lists: newest first, by status (keyset on createdAt/_id).
 BankTransferSchema.index({ status: 1, createdAt: -1, _id: -1 }, { name: 'bank_transfer_status_recent' });
