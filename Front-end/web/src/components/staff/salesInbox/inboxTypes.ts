@@ -1,6 +1,6 @@
 /** The GTM sales inbox: types and small helpers (the API is GET /staff/sales-inbox). */
 
-export type InboxTab = 'all' | 'whatsapp' | 'meta' | 'calls' | 'website' | 'partners';
+export type InboxTab = 'all' | 'whatsapp' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
 export type InboxView = 'all' | 'mine';
 export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'call';
 export type InboxStatus = 'new' | 'follow_up' | 'won' | 'lost' | 'needs_reply' | 'chat' | 'call_back' | 'missed' | 'call';
@@ -44,6 +44,7 @@ export const INBOX_TABS: ReadonlyArray<{ key: InboxTab; label: string; hint: str
   { key: 'calls', label: 'Calls', hint: 'Exotel calls. The red number is calls waiting for a call back.' },
   { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken.' },
   { key: 'partners', label: 'Partners', hint: 'Garages and dealers who applied to partner with us.' },
+  { key: 'reviews', label: 'Reviews', hint: 'Delivered customers with no Google review on file. Ask them, then upload the screenshot.' },
 ];
 
 export const isInboxTab = (v: string | null | undefined): v is InboxTab => INBOX_TABS.some((t) => t.key === v);
