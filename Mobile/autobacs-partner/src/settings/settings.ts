@@ -103,6 +103,24 @@ export function resolveScheme(appearance: Appearance, phone: string | null | und
   return appearance;
 }
 
+/**
+ * Screens where re-mounting for a new look loses nothing: lists, read-only
+ * pages, Settings. Anywhere else (a form, a scan session, a product page with
+ * its stock form) a look change the PHONE makes (automatic dark mode at
+ * sunset) waits until the supplier leaves, so half-typed work is never lost.
+ */
+const LOOK_SAFE = new Set(['/', '/home', '/products', '/enquiries', '/payments', '/updates', '/profile', '/settings', '/help', '/welcome', '/stock-report', '/reorder', '/expenses']);
+export function isLookSafeRoute(path: string | null | undefined): boolean {
+  if (!path) return true;
+  const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
+  return LOOK_SAFE.has(p);
+}
+
+/** The phone scheme to render with: the phone's latest, unless held on a form. */
+export function nextPhoneScheme<T>(applied: T, phone: T, hold: boolean): T {
+  return hold ? applied : phone;
+}
+
 /** Kinds this phone turned off, for PUT /partner/me/push-token. */
 export function mutedKinds(s: Settings): AlertKind[] {
   return ALERT_KINDS.filter((k) => !s.alerts[k]);
