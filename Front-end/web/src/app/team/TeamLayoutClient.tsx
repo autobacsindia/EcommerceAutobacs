@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox } from 'lucide-react';
+import { AlarmClock, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -58,6 +58,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   */
   const paid: NavItem = { href: '/team/orders', label: 'Order processing', icon: BadgeCheck };
   const delivered: NavItem = { href: '/team/orders/delivered', label: 'Delivered', icon: PackageCheck };
+  // GTM: every lead source in one WhatsApp-style inbox (owner 2026-12-18).
+  if (team === 'sales') nav.push({ href: '/team/sales-inbox', label: 'Sales inbox', icon: MessageSquareText });
   // GTM: every lead source in one place, a tab each (owner 2026-12-16). The lists below stay as they were.
   if (team === 'sales') nav.push({ href: '/team/follow-ups', label: 'Follow-ups', icon: Inbox });
   // GTM: everyone sees the leads sheet; only the head and leads take one (the API decides).
