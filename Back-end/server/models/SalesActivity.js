@@ -9,6 +9,10 @@ import mongoose from 'mongoose';
  *              (services/salesActivityService.js says what counts)
  *   message    a WhatsApp message sent from the panel (every one)
  *   call       a tap on a Call button in the panel (one per customer per 10 minutes)
+ *   take       a lead taken (website/WhatsApp lead or Meta lead): once per LEAD per
+ *              person per day, so take → release → take again counts once (owner
+ *              2026-12-18: "each salesperson takes 50 new leads a day"). `customer`
+ *              is `lead:<id>` / `meta_lead:<id>` here: it counts leads, not people.
  *
  * _id is the whole key and the only index, like models/GtmReplyDay.js:
  *   `${YYYY-MM-DD}|${userId}|${f|m|c}|${customer}[|…]`
@@ -20,7 +24,7 @@ import mongoose from 'mongoose';
  * `customer` is the last 10 digits of the phone (the same person as a lead, a Meta
  * lead and a WhatsApp chat), or `lead:<id>` when there is no phone.
  */
-export const ACTIVITY_KINDS = Object.freeze({ follow_up: 'f', message: 'm', call: 'c' });
+export const ACTIVITY_KINDS = Object.freeze({ follow_up: 'f', message: 'm', call: 'c', take: 't' });
 export const ACTIVITY_SOURCES = Object.freeze(['lead', 'meta_lead', 'whatsapp']);
 
 const SalesActivitySchema = new mongoose.Schema(

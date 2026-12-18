@@ -6,7 +6,8 @@
  *   - the same customer twice the same day (two outcomes, lead + chat, a retry) = 1;
  *   - everyone's numbers: admin + GTM head only (403 for anyone else);
  *   - only the admin changes the target;
- *   - streaks skip Sundays / office holidays and never count an unfinished today.
+ *   - streaks skip Sundays / office holidays and never count an unfinished today;
+ *   - a lead taken counts once per lead per day toward "new leads taken" (2026-12-18).
  */
 import { jest } from '@jest/globals';
 import bcrypt from 'bcryptjs';
@@ -178,5 +179,46 @@ describe('the API', () => {
     const res = await request(app).post(`${BASE}/calls`).set(me.auth).send({ source: 'whatsapp', id: '+919876500077' }).expect(200);
     expect(res.body.counted).toBe(true);
     await request(app).post(`${BASE}/calls`).set((await login('customer')).auth).send({ source: 'whatsapp', id: '+919876500077' }).expect(403);
+  });
+});
+
+describe('new leads taken today (owner 2026-12-18: 50 a day)', () => {
+  it('counts once per lead per day; a second lead counts; bad input never counts', async () => {
+    const user = { _id: '65a0000000000000000000b1', name: 'Anu' };
+    expect(await svc.recordLeadTaken({ user, source: 'lead', subjectId: 'L1', at: NOW })).toBe(true);
+    // take → release → take again, or a retried request: still one
+    expect(await svc.recordLeadTaken({ user, source: 'lead', subjectId: 'L1', at: ist(17, 15) })).toBe(false);
+    expect(await svc.recordLeadTaken({ user, source: 'meta_lead', subjectId: 'L1', at: NOW })).toBe(true);
+    // the next day the same lead counts again
+    expect(await svc.recordLeadTaken({ user, source: 'lead', subjectId: 'L1', at: ist(18, 11) })).toBe(true);
+    expect(await svc.recordLeadTaken({ user, source: 'whatsapp', subjectId: 'x', at: NOW })).toBe(false);
+    expect(await svc.recordLeadTaken({ user, source: 'lead', subjectId: '', at: NOW })).toBe(false);
+    expect(await svc.recordLeadTaken({ user: null, source: 'lead', subjectId: 'L2', at: NOW })).toBe(false);
+    // a take is not a follow-up
+    expect(await SalesActivity.countDocuments({ kind: 'follow_up' })).toBe(0);
+    expect(await SalesActivity.countDocuments({ kind: 'take', day: '2026-12-17' })).toBe(2);
+  });
+
+  it('taking a website lead through the API counts; losing the race does not', async () => {
+    const a = await login('staff', GTM_EXEC);
+    const b = await login('staff', GTM_EXEC);
+    const lead = await Lead.create({
+      name: 'Ravi', phone: '9876500011', identityKey: 'phone:9876500011', primarySource: 'payment_failed', status: 'new',
+      sources: [{ type: 'payment_failed', snapshot: { total: 1000, itemCount: 1 } }],
+    });
+    await request(app).post(`/api/v1/staff/leads/${lead._id}/follow-up`).set(a.auth).expect(200);
+    await request(app).post(`/api/v1/staff/leads/${lead._id}/follow-up`).set(b.auth).expect(409);
+    const mine = await request(app).get(`${BASE}/me`).set(a.auth).expect(200);
+    expect(mine.body).toMatchObject({ taken: 1, takenTarget: 50, takenLeft: 49, followUps: 0, overdue: 0 });
+    const theirs = await request(app).get(`${BASE}/me`).set(b.auth).expect(200);
+    expect(theirs.body).toMatchObject({ taken: 0 });
+  });
+
+  it('the admin sets the new-leads target on its own; the follow-up target stays', async () => {
+    const admin = await login('admin');
+    await request(app).put(`${BASE}/target`).set(admin.auth).send({}).expect(400);
+    await request(app).put(`${BASE}/target`).set(admin.auth).send({ dailyNewLeads: 0 }).expect(400);
+    const res = await request(app).put(`${BASE}/target`).set(admin.auth).send({ dailyNewLeads: 30 }).expect(200);
+    expect(res.body.target).toMatchObject({ dailyNewLeads: 30, dailyFollowUps: 50 });
   });
 });

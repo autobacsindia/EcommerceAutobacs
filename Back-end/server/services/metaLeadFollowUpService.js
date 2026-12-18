@@ -20,7 +20,7 @@
  * the admin, Marketing head and GTM head can ask for an explanation.
  */
 import AppError from '../utils/AppError.js';
-import { recordFollowUpOutcome } from './salesActivityService.js';
+import { recordFollowUpOutcome, recordLeadTaken } from './salesActivityService.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
@@ -88,7 +88,10 @@ export async function takeMetaLead(actor, id) {
   const won = await metaLeadRepository.claim(id, {
     userId: actor._id, name, at, nextAt, entry: entryBy(actor, at, { type: 'claim', nextAt }),
   });
-  if (won) return saved('claimed', won, actor);
+  if (won) {
+    await recordLeadTaken({ user: actor, source: 'meta_lead', subjectId: id });
+    return saved('claimed', won, actor);
+  }
   const doc = await load(id);
   const lead = await presentRow(doc, actor);
   return { outcome: lead.followingUp?.mine ? 'already_yours' : 'taken', lead };

@@ -41,6 +41,7 @@ export default function SalesTeamReport() {
       </div>
 
       {isAdmin && <TargetEditor />}
+      {isAdmin && <TargetEditor field="dailyNewLeads" />}
 
       <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Period">
@@ -245,8 +246,14 @@ function ReplyAndClosing() {
   );
 }
 
-/** The admin sets the daily follow-up target (1–500) for everyone in GTM. */
-function TargetEditor() {
+type TargetField = 'dailyFollowUps' | 'dailyNewLeads';
+const TARGET_LABEL: Record<TargetField, string> = {
+  dailyFollowUps: 'Daily follow-up target (each person)',
+  dailyNewLeads: 'New leads to take a day (each person)',
+};
+
+/** The admin sets a daily target (1–500) for everyone in GTM: follow-ups, or new leads taken. */
+function TargetEditor({ field = 'dailyFollowUps' }: { field?: TargetField }) {
   const queryClient = useQueryClient();
   const current = useQuery({
     queryKey: staffKeys.salesTarget(),
@@ -255,19 +262,19 @@ function TargetEditor() {
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');
   const save = useMutation({
-    mutationFn: (dailyFollowUps: number) => apiClient.put<{ target: TargetSetting }>('/staff/sales-activity/target', { dailyFollowUps }),
+    mutationFn: (value: number) => apiClient.put<{ target: TargetSetting }>('/staff/sales-activity/target', { [field]: value }),
     onSuccess: (res) => {
       queryClient.setQueryData(staffKeys.salesTarget(), res.target);
       queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() });
       setDraft('');
-      setMessage(`Saved. The daily target is now ${res.target.dailyFollowUps}.`);
+      setMessage(`Saved. It is now ${res.target[field]}.`);
     },
     onError: (err: Error) => setMessage(err.message || 'Could not save the target.'),
   });
-  const value = draft === '' ? String(current.data?.dailyFollowUps ?? '') : draft;
+  const value = draft === '' ? String(current.data?.[field] ?? '') : draft;
   const n = Number(value);
   const valid = Number.isInteger(n) && n >= 1 && n <= 500;
-  const changed = current.data && n !== current.data.dailyFollowUps;
+  const changed = current.data && n !== current.data[field];
 
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
@@ -276,7 +283,7 @@ function TargetEditor() {
         onSubmit={(e) => { e.preventDefault(); if (valid && changed) { setMessage(''); save.mutate(n); } }}
       >
         <label className="flex flex-col gap-1 text-sm">
-          <span className="inline-flex items-center gap-1 font-semibold text-gray-900"><Target className="h-4 w-4 text-red-600" /> Daily follow-up target (each person)</span>
+          <span className="inline-flex items-center gap-1 font-semibold text-gray-900"><Target className="h-4 w-4 text-red-600" /> {TARGET_LABEL[field]}</span>
           <input
             type="number" min={1} max={500} step={1} inputMode="numeric"
             value={value}

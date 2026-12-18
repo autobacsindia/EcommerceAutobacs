@@ -134,8 +134,8 @@ function daysBetween(fromDay, toDay) {
   return out;
 }
 
-const emptyDay = (day) => ({ day, followUps: 0, messages: 0, calls: 0 });
-const FIELD = { follow_up: 'followUps', message: 'messages', call: 'calls' };
+const emptyDay = (day) => ({ day, followUps: 0, messages: 0, calls: 0, taken: 0 });
+const FIELD = { follow_up: 'followUps', message: 'messages', call: 'calls', take: 'taken' };
 const workday = (day) => isWorkday(Date.parse(`${day}T00:00:00+05:30`), DEFAULT_OFFICE);
 
 /**
@@ -185,7 +185,12 @@ export async function myDay(user, now = new Date()) {
   if (!isGtm(user) && user?.role !== 'admin') throw fail('The daily target is for the GTM team.', 403);
   const today = dayOf(now);
   const fromDay = istDayKey(istMidnight(now.getTime()) - STREAK_LOOKBACK_DAYS * DAY_MS);
-  const [rows, target] = await Promise.all([repo.countsByDay(fromDay, today, user._id), repo.target()]);
+  const [rows, target, overdue] = await Promise.all([
+    repo.countsByDay(fromDay, today, user._id),
+    repo.target(),
+    // Meta leads carry "next follow-up by" deadlines; this person's that have passed.
+    safely('overdue count', () => metaLeadRepository.countOverdue(now, user._id)),
+  ]);
   const days = toDays(rows, daysBetween(fromDay, today));
   const t = days[days.length - 1];
   const streak = streakOf(days, target.dailyFollowUps, today);
@@ -196,6 +201,12 @@ export async function myDay(user, now = new Date()) {
     messages: t.messages,
     calls: t.calls,
     left: Math.max(0, target.dailyFollowUps - t.followUps),
+    // New leads taken today, against their own target (owner 2026-12-18).
+    taken: t.taken,
+    takenTarget: target.dailyNewLeads,
+    takenLeft: Math.max(0, target.dailyNewLeads - t.taken),
+    // null when the count failed: the screen then shows nothing rather than a wrong 0.
+    overdue: typeof overdue === 'number' ? overdue : null,
     streak,
     streakCapped: streak >= days.filter((d) => workday(d.day)).length,
     badges: badgesOf({ days, target: target.dailyFollowUps, streak, today }),
@@ -235,8 +246,8 @@ export async function teamActivity(user, params = {}, now = new Date()) {
   const people = team.map((m) => {
     const days = toDays(byUser.get(idOf(m._id)) || [], dayList);
     const totals = days.reduce((a, d) => ({
-      followUps: a.followUps + d.followUps, messages: a.messages + d.messages, calls: a.calls + d.calls,
-    }), { followUps: 0, messages: 0, calls: 0 });
+      followUps: a.followUps + d.followUps, messages: a.messages + d.messages, calls: a.calls + d.calls, taken: a.taken + d.taken,
+    }), { followUps: 0, messages: 0, calls: 0, taken: 0 });
     const work = days.filter((d) => workday(d.day) && d.day <= today);
     return {
       id: idOf(m._id),
@@ -258,13 +269,37 @@ export async function getTarget(user) {
   return repo.target();
 }
 
-/** PUT /staff/sales-activity/target { dailyFollowUps } — the admin only. */
+/** PUT /staff/sales-activity/target { dailyFollowUps?, dailyNewLeads? } — the admin only. */
 export async function setTarget(user, body = {}) {
   if (user?.role !== 'admin') throw fail('Only the admin can change the daily target.', 403);
-  const n = Number(body.dailyFollowUps);
-  if (!Number.isInteger(n) || n < 1 || n > SALES_TARGET_MAX) throw fail(`The target must be a whole number from 1 to ${SALES_TARGET_MAX}.`, 400);
-  await repo.setTarget(n, user);
+  const values = {};
+  for (const field of ['dailyFollowUps', 'dailyNewLeads']) {
+    if (body[field] === undefined) continue;
+    const n = Number(body[field]);
+    if (!Number.isInteger(n) || n < 1 || n > SALES_TARGET_MAX) throw fail(`The target must be a whole number from 1 to ${SALES_TARGET_MAX}.`, 400);
+    values[field] = n;
+  }
+  if (!Object.keys(values).length) throw fail('Which target should change?', 400);
+  await repo.setTarget(values, user);
   return repo.target();
 }
 
-export default { recordFollowUpOutcome, recordMessageSent, recordCallTap, myDay, teamActivity, getTarget, setTarget };
+/**
+ * A lead was taken (POST /staff/leads/:id/follow-up won, or a Meta lead claimed).
+ * Counts once per lead per person per India day. Never throws: a failed count must
+ * not undo the take.
+ * @returns {Promise<boolean>} true when it counted toward today's "new leads taken"
+ */
+export function recordLeadTaken({ user, source, subjectId, at = new Date() }) {
+  return safely('take', async () => {
+    if (!user?._id || !['lead', 'meta_lead'].includes(source) || !subjectId) return false;
+    const day = dayOf(at);
+    const customer = `${source}:${String(subjectId)}`;
+    return repo.add({
+      _id: activityId(day, idOf(user._id), 'take', customer),
+      day, user: user._id, userName: user.name || '', kind: 'take', source, subjectId: String(subjectId), customer, at,
+    });
+  });
+}
+
+export default { recordLeadTaken, recordFollowUpOutcome, recordMessageSent, recordCallTap, myDay, teamActivity, getTarget, setTarget };

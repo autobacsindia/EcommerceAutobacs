@@ -5,11 +5,17 @@
  */
 import apiClient from '@/lib/api-client';
 
-export type DayCounts = { day: string; followUps: number; messages: number; calls: number };
+export type DayCounts = { day: string; followUps: number; messages: number; calls: number; taken?: number };
 export type Badge = { key: string; label: string; hint: string };
 export type MyDay = DayCounts & {
   target: number;
   left: number;
+  /** New leads taken today, its target and what is left (owner 2026-12-18). */
+  taken: number;
+  takenTarget: number;
+  takenLeft: number;
+  /** My Meta-lead follow-ups past their "next follow-up by"; null when the count failed. */
+  overdue: number | null;
   streak: number;
   streakCapped: boolean;
   badges: Badge[];
@@ -63,7 +69,7 @@ export type GtmMetricsPerson = {
   closing: { responded: number; chats: number; leads: number; metaLeads: number; closed: number; ratePercent: number | null };
 };
 export type GtmMetrics = { days: number; definitions: { replyTime: string; closing: string }; people: GtmMetricsPerson[] };
-export type TargetSetting = { dailyFollowUps: number; updatedAt: string | null; updatedByName: string };
+export type TargetSetting = { dailyFollowUps: number; dailyNewLeads: number; updatedAt: string | null; updatedByName: string };
 
 /** The longest range the server accepts (services/salesActivityService.js). */
 export const MAX_REPORT_DAYS = 92;

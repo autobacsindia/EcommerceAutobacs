@@ -53,13 +53,17 @@ const salesActivityRepository = {
 
   async target() {
     const doc = await SalesTargetConfig.findById('default').lean();
-    return { dailyFollowUps: doc?.dailyFollowUps ?? SALES_TARGET_DEFAULTS.dailyFollowUps, updatedAt: doc?.updatedAt ?? null, updatedByName: doc?.updatedByName ?? '' };
+    return {
+      dailyFollowUps: doc?.dailyFollowUps ?? SALES_TARGET_DEFAULTS.dailyFollowUps,
+      dailyNewLeads: doc?.dailyNewLeads ?? SALES_TARGET_DEFAULTS.dailyNewLeads,
+      updatedAt: doc?.updatedAt ?? null, updatedByName: doc?.updatedByName ?? '' };
   },
 
-  setTarget(dailyFollowUps, user) {
+  /** `values`: { dailyFollowUps?, dailyNewLeads? } — only the ones given change. */
+  setTarget(values, user) {
     return SalesTargetConfig.findByIdAndUpdate(
       'default',
-      { $set: { dailyFollowUps, updatedBy: user?._id ?? null, updatedByName: String(user?.name || '').slice(0, 100) } },
+      { $set: { ...values, updatedBy: user?._id ?? null, updatedByName: String(user?.name || '').slice(0, 100) } },
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean();
   },
