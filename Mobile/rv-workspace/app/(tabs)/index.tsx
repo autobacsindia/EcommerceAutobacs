@@ -11,10 +11,11 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { notifyApi, soupApi, tasksApi, workApi } from '../../src/api';
+import { errorMessage, notifyApi, soupApi, tasksApi, workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
 import { openTeamChat } from '../../src/lib/chatLink';
 import { formatDay, formatWhen, greeting, istDate } from '../../src/lib/dates';
+import { allLoaded } from '../../src/lib/queryState';
 import { roleLine } from '../../src/lib/roles';
 import { NOTICES_KEY } from '../../src/push/keys';
 import { useUnread } from '../../src/push/useUnread';
@@ -24,7 +25,7 @@ import { TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
 import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, gradients, radius, shadow, spacing } from '../../src/theme';
-import { Card, Screen, T, type IconName } from '../../src/ui';
+import { Card, ErrorState, Screen, T, type IconName } from '../../src/ui';
 import { Bone } from '../../src/ui/kit';
 import { SectionMenu } from '../../src/ui/SectionMenu';
 import { Hero, HERO_OVERLAP } from '../../src/ui/Hero';
@@ -115,7 +116,10 @@ export default function Home() {
   const late = overdue.data?.tasks ?? [];
   const done = doneToday.data?.tasks.length ?? 0;
   const total = done + todayOpen.length + late.filter((t) => t.dueOn === today).length;
-  const ringReady = dueToday.data && doneToday.data && overdue.data;
+  // Never "Loading your day…" forever: a first load that failed (offline at launch) says so, with a retry.
+  const day = allLoaded([dueToday, doneToday, overdue]);
+  const ringReady = day === 'ready';
+  const retryDay = () => { void dueToday.refetch(); void doneToday.refetch(); void overdue.refetch(); };
   const pct = total ? done / total : 1;
   const accept = [...late, ...todayOpen].filter((t) => t.needsAccept);
   const soupOpen = soup.data ? soup.data.counts.burning + soup.data.counts.hot : 0;
@@ -153,7 +157,12 @@ export default function Home() {
             )}
             <View style={{ flex: 1, gap: 10 }}>
               <View>
-                <T kind="h2">{!ringReady ? 'Loading your day…' : total ? `${done} of ${total} done today` : 'Nothing due today'}</T>
+                <T kind="h2">{day === 'failed' ? 'Could not load your day' : !ringReady ? 'Loading your day…' : total ? `${done} of ${total} done today` : 'Nothing due today'}</T>
+                {day === 'failed' ? (
+                  <Pressable onPress={retryDay} accessibilityRole="button" hitSlop={8}>
+                    <T kind="small" style={{ color: colors.green, fontWeight: '700' }}>Tap to try again</T>
+                  </Pressable>
+                ) : null}
                 <T kind="small">{!ringReady ? ' ' : late.length ? `${late.length} late — start there` : todayOpen.length ? 'Keep going' : 'You are all caught up 🎉'}</T>
               </View>
               <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -192,7 +201,9 @@ export default function Home() {
         {access.tasks ? (
           <View style={{ gap: spacing.sm }}>
             <SectionTitle title="Due today" count={dueToday.data ? todayOpen.length : undefined} tone={todayOpen.length ? 'warn' : 'ok'} right={<SeeAll onPress={go('/tasks')} />} />
-            {!dueToday.data ? (
+            {!dueToday.data && dueToday.error ? (
+              <ErrorState message={errorMessage(dueToday.error)} onRetry={() => void dueToday.refetch()} />
+            ) : !dueToday.data ? (
               <Card style={{ gap: 10 }}><Bone width="70%" height={14} /><Bone width="40%" /></Card>
             ) : todayOpen.length ? (
               todayOpen.slice(0, SHOW + 2).map((t) => <TaskCard key={t.id} t={t} />)

@@ -27,6 +27,7 @@ import { colors, font, spacing, statusBarStyle } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
+import { canOpenOrders } from '../src/lib/roles';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -252,7 +253,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.teamSummary}>
         <Stack.Screen name="team" options={{ title: 'Team summary' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.orderLists.length > 0}>
+      <Stack.Protected guard={signedIn && canOpenOrders(access)}>
         <Stack.Screen name="orders/[id]" options={{ title: 'Order' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.websiteLeads}>

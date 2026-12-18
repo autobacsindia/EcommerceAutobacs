@@ -24,6 +24,7 @@ import { Button, Card, Chip, ComingSoon, ErrorState, Li, Screen, T } from '../..
 import { ListSkeleton } from '../../src/ui/kit';
 import { ChipRow, Fab, FilterChip, Illustrated, ProgressBar, SearchBar, SectionTitle } from '../../src/ui/premium';
 import { haptic } from '../../src/ui/haptics';
+import { loaded } from '../../src/lib/queryState';
 
 type View_ = 'list' | 'board' | 'week' | 'jobs';
 type Quick = 'all' | 'overdue' | 'today' | 'week' | 'urgent' | 'high' | 'done';
@@ -74,9 +75,10 @@ function Failed({ error, retry, what }: { error: unknown; retry: () => void; wha
 
 function ListView({ filter, searching }: { filter: TaskFilter; searching: boolean }) {
   const q = useTaskPages(filter);
-  if (q.isPending) return <ListSkeleton />;
-  if (q.error) return <Failed error={q.error} retry={() => void q.refetch()} what="Tasks" />;
-  const rows = q.data.pages.flatMap((p) => p.tasks);
+  const v = loaded(q);
+  if (v.kind === 'loading') return <ListSkeleton />;
+  if (v.kind === 'failed') return <Failed error={v.error} retry={() => void q.refetch()} what="Tasks" />;
+  const rows = v.data.pages.flatMap((p) => p.tasks);
   if (!rows.length) {
     return (
       <Card style={{ padding: 0 }}>
@@ -111,9 +113,10 @@ function BoardView({ filter }: { filter: TaskFilter }) {
   const { width } = useWindowDimensions();
   const open = useTaskPages({ ...filter, state: 'open' });
   const done = useTaskPages({ ...filter, state: 'done' });
-  if (open.isPending || done.isPending) return <ListSkeleton />;
-  if (open.error) return <Failed error={open.error} retry={() => void open.refetch()} what="Tasks" />;
-  const cols = boardColumns(open.data.pages.flatMap((p) => p.tasks), done.data?.pages[0]?.tasks ?? []);
+  const v = loaded(open);
+  if (v.kind === 'failed') return <Failed error={v.error} retry={() => void open.refetch()} what="Tasks" />;
+  if (v.kind === 'loading' || (done.data === undefined && !done.error)) return <ListSkeleton />;
+  const cols = boardColumns(v.data.pages.flatMap((p) => p.tasks), done.data?.pages[0]?.tasks ?? []);
   const colW = Math.min(300, Math.max(250, width * 0.78));
   const tone: Record<string, string> = { todo: colors.muted, in_progress: colors.info, waiting: colors.warn, done: colors.green };
   return (
@@ -188,7 +191,7 @@ function WeekView({ filter }: { filter: TaskFilter }) {
           })}
         </View>
       </Card>
-      {q.isPending ? <ListSkeleton rows={3} /> : q.error ? <Failed error={q.error} retry={() => void q.refetch()} what="Tasks" /> : (
+      {q.data === undefined && !q.error ? <ListSkeleton rows={3} /> : q.data === undefined ? <Failed error={q.error} retry={() => void q.refetch()} what="Tasks" /> : (
         <Animated.View key={day} entering={FadeIn.duration(180)} style={{ gap: spacing.sm }}>
           <SectionTitle title={day === today ? 'Today' : formatDay(day)} count={grouped[day]?.length ?? 0} />
           {grouped[day]?.length ? grouped[day].map((t: TaskRow) => <TaskCard key={t.id} t={t} />) : (
@@ -236,9 +239,10 @@ function Jobs() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  if (q.isPending) return <ListSkeleton />;
-  if (q.error) return <Failed error={q.error} retry={() => void q.refetch()} what="Jobs" />;
-  const rows = q.data.pages.flatMap((p) => p.projects);
+  const v = loaded(q);
+  if (v.kind === 'loading') return <ListSkeleton />;
+  if (v.kind === 'failed') return <Failed error={v.error} retry={() => void q.refetch()} what="Jobs" />;
+  const rows = v.data.pages.flatMap((p) => p.projects);
   if (!rows.length) return <Card style={{ padding: 0 }}><Illustrated icon="construct-outline" title="No jobs yet" hint="Fitting and service jobs you are on show up here." /></Card>;
   return (
     <>
