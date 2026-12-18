@@ -8,10 +8,11 @@
  * emailHandler.sendOrderProgress sends what this builds.
  *
  * Same frame as the other order emails (utils/emailTemplates.js orderStatusEmail):
- * black header, white card, one dark button.
+ * brand-green header, white card, one green button (colours: utils/emailBrand.js).
  */
 import { storefrontOrigin, trackOrderUrl } from './storefrontUrl.js';
 import { STEPS, STEP } from './customerJourney.js';
+import { EMAIL_BRAND, supportLinkHtml } from './emailBrand.js';
 
 export const STEP_LABELS = Object.freeze({
   [STEP.PLACED]: 'Placed',
@@ -123,10 +124,10 @@ ${companyName}
   const strip = `<table role="presentation" style="width:100%;border-collapse:collapse;margin:20px 0 4px;"><tr>${STEPS.map((s, i) => {
     const done = i < nowIndex;
     const current = i === nowIndex;
-    const dot = done ? '#111' : current ? '#b8892e' : '#ddd';
-    const color = done || current ? '#111' : '#aaa';
+    const dot = done || current ? EMAIL_BRAND.green : '#ddd';
+    const color = current ? EMAIL_BRAND.green : done ? '#111' : '#aaa';
     return `<td style="text-align:center;padding:0 2px;width:20%;">
-      <div style="width:12px;height:12px;border-radius:50%;background:${dot};margin:0 auto 6px;${current ? 'box-shadow:0 0 0 4px #f3e6c9;' : ''}"></div>
+      <div style="width:12px;height:12px;border-radius:50%;background:${dot};margin:0 auto 6px;${current ? `box-shadow:0 0 0 4px ${EMAIL_BRAND.greenSoft};` : ''}"></div>
       <div style="font-size:12px;color:${color};${current ? 'font-weight:600;' : ''}">${STEP_LABELS[s]}</div>
     </td>`;
   }).join('')}</tr></table>`;
@@ -136,7 +137,7 @@ ${companyName}
         <p style="margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#888;">Tracking details</p>
         <p style="margin:4px 0;font-size:14px;">Courier: <strong>${esc(carrierName || 'our courier partner')}</strong></p>
         <p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(trackingNumber)}</strong></p>
-        ${courierUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(courierUrl)}" style="color:#555;">Track with the courier</a></p>` : ''}
+        ${courierUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(courierUrl)}" style="color:${EMAIL_BRAND.link};">Track with the courier</a></p>` : ''}
       </div>`
     : '';
 
@@ -150,17 +151,17 @@ ${companyName}
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
-    <div style="background:#111;padding:24px 30px;">
+    <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${esc(copy.heading)}</h1>
-      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
+      <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
       ${strip}
       ${trackingBlock}
-      ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">See your order</a></p>` : ''}
-      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${esc(supportEmail)}.</p>
+      ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">See your order</a></p>` : ''}
+      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
       <p style="margin:4px 0;">© ${new Date().getFullYear()} ${esc(companyName)}. All rights reserved.</p>
