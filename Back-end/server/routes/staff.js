@@ -100,6 +100,7 @@ import staffLeadRoutes from './staffLeads.js';
 import staffGtmMetricsRoutes from './staffGtmMetrics.js';
 import staffSalesActivityRoutes from './staffSalesActivity.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
+import staffSalesInboxRoutes from './staffSalesInbox.js';
 import staffWorkspaceRoutes from './staffWorkspace.js';
 import {
   uploadProofPhotos, uploadOverdueReasonFile, handleAttachmentError, attachmentSizeGuard, concurrentUploadGuard, uploadPaymentProof, uploadPayDetailsQr, uploadCreditProof,
@@ -238,6 +239,8 @@ router.use('/leads', staffLeadRoutes);
 router.use('/gtm-metrics', staffGtmMetricsRoutes);
 // Daily follow-up target, my day, everyone's numbers (routes/staffSalesActivity.js).
 router.use('/sales-activity', staffSalesActivityRoutes);
+// One WhatsApp-style list of every lead source (routes/staffSalesInbox.js).
+router.use('/sales-inbox', staffSalesInboxRoutes);
 // The Meta leads tab: rows from the sales lead sheet (routes/staffMetaLeads.js).
 router.use('/meta-leads', staffMetaLeadRoutes);
 

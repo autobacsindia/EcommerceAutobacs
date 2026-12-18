@@ -153,6 +153,9 @@ const metaLeadRepository = {
     return res.modifiedCount === 1;
   },
 
+  // Sales inbox badge: rows nobody has taken yet that arrived since `since`, counted
+  // no further than `cap`. Served by { followingUpBy, sortAt, _id }.
+  countFreeSince: (since, cap) => MetaLead.countDocuments({ followingUpBy: null, sortAt: { $gte: since } }).limit(cap),
   countOverdue: (now, ownerId) => MetaLead.countDocuments({ nextFollowUpAt: { $type: 'date', $lt: now }, ...(ownerId ? { followingUpBy: ownerId } : { followingUpBy: { $ne: null } }) }),
   countDueBy: (until, ownerId) => MetaLead.countDocuments({ nextFollowUpAt: { $type: 'date', $lt: until }, followingUpBy: ownerId }),
   countOpenExplanations: (ownerId) => MetaLead.countDocuments({ followingUpBy: ownerId, 'explanation.askedAt': { $type: 'date' }, 'explanation.answeredAt': null }),
