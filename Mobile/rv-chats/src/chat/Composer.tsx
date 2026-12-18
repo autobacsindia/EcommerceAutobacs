@@ -10,6 +10,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import type { LocalFile, Message, Person } from '../api/types';
 import { quoteOf } from '../lib/quote';
+import { MAX_TEXT, sendButton } from '../lib/sending';
 import { fileIcon, fileProblem, MAX_FILES, fitInMessage } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { toggleList, wrapSelection } from '../lib/richText';
@@ -21,7 +22,6 @@ import { showMenu } from './MessageList';
 import { voice } from './voiceGate';
 
 /** The server's limit (Back-end config/chatLimits.js MESSAGE_MAX_LENGTH). */
-const MAX_TEXT = 20000;
 const TYPING_EVERY_MS = 3000;
 
 export type Outgoing = { text: string; mentions: string[]; files: LocalFile[]; quote?: Message | null };
@@ -48,6 +48,8 @@ type ComposerProps = {
   onClearQuote?: () => void;
   /** Open the "Create poll" sheet. Absent = no polls here (a thread). */
   onCreatePoll?: () => void;
+  /** False while the chat is still loading (or failed to): typing is kept, sending waits. */
+  ready?: boolean;
 };
 
 function ComposerBox({
@@ -60,6 +62,7 @@ function ComposerBox({
   quote = null,
   onClearQuote,
   onCreatePoll,
+  ready = true,
 }: ComposerProps) {
   const { textSize, enterToSend } = useSettings();
   const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
@@ -161,11 +164,12 @@ function ComposerBox({
   };
 
   const body = text.trim();
-  const canSend = (!!body || files.length > 0) && text.length <= MAX_TEXT;
   // Nothing typed and no files: the round button is a microphone (WhatsApp). Tap to record.
   const Voice = voice();
+  const button = sendButton(ready, text, files.length, !!Voice);
+  const canSend = button === 'send';
   const [recording, setRecording] = useState(false);
-  const micMode = !!Voice && !canSend && !text.length;
+  const micMode = button === 'mic';
   const send = () => {
     if (!canSend) return;
     onSend({ text: body, mentions: mentionIds(body, chosen), files, quote });

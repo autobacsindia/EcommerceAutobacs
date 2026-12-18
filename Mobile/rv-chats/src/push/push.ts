@@ -24,7 +24,8 @@ import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
-import { getOpenChannel } from '../state/keys';
+import { getOpenView } from '../state/keys';
+import { isPushOnScreen } from '../lib/openView';
 import { newMessageCue } from '../settings/sounds';
 import { isCallPush, pushChannel, pushTarget, shouldDropOld } from './routes';
 import { createTokenGate } from './tokenGate';
@@ -72,8 +73,8 @@ export function setForegroundHandler(): void {
       const data = n.request.content.data;
       // A call while the app is open: the call screen is already ringing.
       if (isCallPush(data)) return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
-      const to = pushTarget(data);
-      const reading = !!to && to.pathname === '/chat/[id]' && to.params.id === getOpenChannel();
+      // Quiet only for exactly what is on screen: a chat with a thread open still alerts.
+      const reading = isPushOnScreen(getOpenView(), data);
       // The app plays its own ding at the Settings volume (the phone's notification
       // sound would ignore it), and stays quiet if sounds are off in Settings.
       if (!reading) newMessageCue();
