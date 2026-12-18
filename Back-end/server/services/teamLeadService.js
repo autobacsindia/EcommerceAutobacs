@@ -23,7 +23,7 @@
  * one winner and the history never records a move that did not happen.
  */
 
-import { recordFollowUpOutcome } from './salesActivityService.js';
+import { recordFollowUpOutcome, recordLeadTaken } from './salesActivityService.js';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import leadRepository from '../repositories/leadRepository.js';
@@ -442,7 +442,10 @@ export async function followUp(actor, leadId) {
   const rep = await salesRepRepository.findOrCreateForUser(actor);
   const won = await leadRepository.claimForTeam(leadId, { repId: rep._id, actorId: actor._id, openStatuses: OPEN_LEAD_STATUSES });
   const lead = await loadRow(leadId, actor);
-  if (won) return { outcome: 'claimed', lead };
+  if (won) {
+    await recordLeadTaken({ user: actor, source: 'lead', subjectId: leadId });
+    return { outcome: 'claimed', lead };
+  }
   if (lead.followingUp?.repId === idOf(rep._id)) return { outcome: 'already_yours', lead };
   if (lead.followingUp) return { outcome: 'taken', lead };
   return { outcome: 'closed', lead };
