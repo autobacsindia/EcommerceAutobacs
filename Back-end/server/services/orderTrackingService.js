@@ -452,38 +452,23 @@ class OrderTrackingService {
 
       order.trackingEvents.push(event);
 
-      // Update order status based on tracking status
-      if (status === TRACKING_STATUS.DELIVERED && order.status === 'shipped') {
-        // Automatically update order status to delivered
-        order.status = 'delivered';
-        order.deliveredAt = event.timestamp;
-        
-        // Update fulfillment metrics
-        if (order.fulfillmentMetrics) {
-          order.fulfillmentMetrics.deliveredAt = event.timestamp;
-          
-          // Calculate time to deliver
-          if (order.fulfillmentMetrics.shippedAt) {
-            const shippedTime = new Date(order.fulfillmentMetrics.shippedAt);
-            const deliveredTime = new Date(event.timestamp);
-            const timeToDeliverMs = deliveredTime - shippedTime;
-            order.fulfillmentMetrics.timeToDeliver = Math.round(timeToDeliverMs / (1000 * 60 * 60)); // hours
-          }
-        }
-
-        // Add to status history
-        if (!order.statusHistory) {
-          order.statusHistory = [];
-        }
-        order.statusHistory.push({
-          status: 'delivered',
-          timestamp: event.timestamp,
-          reason: 'customer_received',
-          notes: 'Automatically updated from tracking event'
-        });
-      }
-
       await order.save();
+
+      // A "delivered" scan on a shipped order delivers the ORDER — through
+      // orderStatusService, like every other path to delivered. This used to set
+      // status/deliveredAt/statusHistory by hand, which skipped everything a
+      // delivery triggers: the delivered email and WhatsApp, the loyalty award, the
+      // CRM update and the next-day review request.
+      if (status === TRACKING_STATUS.DELIVERED && order.status === 'shipped') {
+        const { default: orderStatusService } = await import('./orderStatusService.js');
+        const moved = await orderStatusService.updateOrderStatus(orderId.toString(), 'delivered', {
+          isAdmin: true,
+          reason: 'customer_received',
+          notes: 'Automatically updated from tracking event',
+        });
+        if (!moved?.success) throw new Error(moved?.message || 'Could not mark the order delivered');
+        return { success: true, order: moved.order || order, event };
+      }
 
       return {
         success: true,

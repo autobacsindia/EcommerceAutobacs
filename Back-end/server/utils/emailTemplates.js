@@ -1574,7 +1574,9 @@ export const reviewRequestEmail = ({ order, user = null, products = [], company 
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
-  const reviewUrl = (slug) => `${frontendUrl}/products/${slug}?review=1`;
+  // A signed no-login link when the sender minted one (p.reviewUrl); otherwise the
+  // product page, which opens the review form for a signed-in customer.
+  const reviewUrl = (p) => p.reviewUrl || `${frontendUrl}/products/${p.slug}?review=1`;
   // Optional "rate our team" block (services/orderRatingService.js). Absent
   // ratingUrl = the email is byte-for-byte what it was before this existed.
   const starUrl = (n) => `${ratingUrl}?stars=${n}`;
@@ -1597,7 +1599,7 @@ Hi ${name},
 
 Thanks for shopping with ${companyName} (order ${ref}). We'd love to hear what you think — your review helps other drivers choose with confidence.
 
-${products.map((p) => `  • ${p.name}: ${reviewUrl(p.slug)}`).join('\n')}${ratingText}
+${products.map((p) => `  • ${p.name}: ${reviewUrl(p)}`).join('\n')}${ratingText}
 
 It only takes a minute. Thank you!
 
@@ -1616,7 +1618,7 @@ ${companyName}
         </td>
         <td style="padding:12px 0;border-bottom:1px solid #eee;font-size:14px;">${p.name}</td>
         <td style="padding:12px 0;border-bottom:1px solid #eee;text-align:right;">
-          <a href="${reviewUrl(p.slug)}" style="display:inline-block;background:#111;color:#fff;padding:8px 16px;text-decoration:none;border-radius:6px;font-size:13px;font-weight:bold;white-space:nowrap;">Write a review</a>
+          <a href="${reviewUrl(p)}" style="display:inline-block;background:#111;color:#fff;padding:8px 16px;text-decoration:none;border-radius:6px;font-size:13px;font-weight:bold;white-space:nowrap;">Write a review</a>
         </td>
       </tr>`
     )

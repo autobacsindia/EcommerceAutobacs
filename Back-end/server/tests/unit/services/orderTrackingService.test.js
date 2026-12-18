@@ -22,6 +22,12 @@ jest.unstable_mockModule('../../../models/Order.js', () => ({
   default: mockOrder
 }));
 
+// A delivered scan must go through orderStatusService (emails, loyalty, review request).
+const mockUpdateOrderStatus = jest.fn();
+jest.unstable_mockModule('../../../services/orderStatusService.js', () => ({
+  default: { updateOrderStatus: mockUpdateOrderStatus }
+}));
+
 // Import the service under test (dynamically after mocks)
 const {
   default: orderTrackingService,
@@ -224,10 +230,14 @@ describe('OrderTrackingService', () => {
       expect(mockOrderInstance.save).toHaveBeenCalled();
     });
 
-    test('should auto-update order status to delivered', async () => {
+    test('a delivered scan on a shipped order delivers it THROUGH orderStatusService', async () => {
+      // Regression (2026-12-18): this path set status/deliveredAt by hand, so the order
+      // never got its delivered email, loyalty award or next-day review request.
       mockOrderInstance.trackingNumber = '123456789012';
       mockOrderInstance.status = 'shipped';
       mockOrder.findById.mockResolvedValue(mockOrderInstance);
+      const delivered = { ...mockOrderInstance, status: 'delivered' };
+      mockUpdateOrderStatus.mockResolvedValue({ success: true, order: delivered });
 
       const result = await orderTrackingService.addTrackingEvent('order123', {
         status: TRACKING_STATUS.DELIVERED,
@@ -235,8 +245,34 @@ describe('OrderTrackingService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockOrderInstance.status).toBe('delivered');
-      expect(mockOrderInstance.deliveredAt).toBeDefined();
+      expect(mockOrderInstance.save).toHaveBeenCalled(); // the scan itself is kept
+      expect(mockUpdateOrderStatus).toHaveBeenCalledWith('order123', 'delivered',
+        expect.objectContaining({ isAdmin: true, reason: 'customer_received' }));
+      expect(result.order.status).toBe('delivered');
+      // Nothing set by hand any more: the status service owns the transition.
+      expect(mockOrderInstance.status).toBe('shipped');
+    });
+
+    test('a delivered scan on an order that is not shipped records the scan only', async () => {
+      mockOrderInstance.trackingNumber = '123456789012';
+      mockOrderInstance.status = 'processing';
+      mockOrder.findById.mockResolvedValue(mockOrderInstance);
+
+      const result = await orderTrackingService.addTrackingEvent('order123', { status: TRACKING_STATUS.DELIVERED });
+
+      expect(result.success).toBe(true);
+      expect(mockUpdateOrderStatus).not.toHaveBeenCalled();
+    });
+
+    test('reports failure when the status service refuses the transition', async () => {
+      mockOrderInstance.trackingNumber = '123456789012';
+      mockOrderInstance.status = 'shipped';
+      mockOrder.findById.mockResolvedValue(mockOrderInstance);
+      mockUpdateOrderStatus.mockResolvedValue({ success: false, message: 'Invalid status transition' });
+
+      const result = await orderTrackingService.addTrackingEvent('order123', { status: TRACKING_STATUS.DELIVERED });
+
+      expect(result).toEqual({ success: false, message: 'Invalid status transition' });
     });
   });
 
