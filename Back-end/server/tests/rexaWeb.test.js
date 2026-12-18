@@ -218,7 +218,7 @@ describe('Rexa website chat', () => {
 
   it('persona: an unknown or non-string value is a 400 before any model call', async () => {
     const g = await guest('203.0.113.41');
-    for (const persona of ['evil', 'Rexa', 'brian ', 42, { id: 'brian' }, ['brian']]) {
+    for (const persona of ['evil', 'Rexa', 'bri an', 'sprocket', 42, { id: 'brian' }, ['brian']]) {
       const res = await g.ask({ message: 'hi', persona });
       expect(res.status).toBe(400);
     }

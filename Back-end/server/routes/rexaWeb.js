@@ -6,7 +6,7 @@ import { validateRequest } from '../middleware/validateRequest.js';
 import { getClientIp } from '../middleware/rate-limit/clientIp.js';
 import { MAX_MESSAGE_CHARS, HISTORY_MESSAGES_IN_PROMPT } from '../config/rexaWeb.js';
 import { status, chat, friendlyMessage } from '../services/rexaWeb/rexaWebService.js';
-import { PERSONA_IDS } from '../services/rexaWeb/persona.js';
+import { isPersonaId } from '../services/rexaWeb/persona.js';
 
 /**
  * Rexa, the customer chat on the website (/api/v1/rexa). Guests and signed-in
@@ -43,7 +43,8 @@ router.post('/chat/stream', burstLimit, [
     .withMessage(`Type a question (up to ${MAX_MESSAGE_CHARS} characters)`),
   body('history').optional().isArray({ max: HISTORY_MESSAGES_IN_PROMPT * 2 }).withMessage('Invalid history'),
   // Which character answers: an allowlist. Missing → Rexa (older widgets, the phone app).
-  body('persona').optional().isString().isIn(PERSONA_IDS).withMessage('Unknown assistant'),
+  // Checked on the whole body: field validators would test each element of an array.
+  body().custom((b) => b?.persona === undefined || isPersonaId(b.persona)).withMessage('Unknown assistant'),
 ], validateRequest, async (req, res) => {
   const controller = new AbortController();
   const startedAt = Date.now();
