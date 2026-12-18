@@ -22,14 +22,15 @@ import { invalidateCache } from '../middleware/cacheMiddleware.js';
 import { revalidateFrontendTags } from './frontendRevalidator.js';
 import { installerTags } from '../utils/nextTags.js';
 import { slugify } from '../utils/installerSlug.js';
+import { INDIA_BOUNDS } from '../utils/indiaBounds.js';
+import { lookupPlace, PlaceLookupError } from './placeLookupService.js';
 
 export const INSTALLER_CACHE_TAG = 'installers';
 export const DEFAULT_PAGE = 200;
 /** The most rows one request may ask for. The map follows nextCursor past it. */
 export const MAX_PAGE = 500;
 
-/** India's bounding box, generous at the edges (Andaman & Nicobar, Ladakh, Arunachal). */
-export const INDIA_BOUNDS = Object.freeze({ minLat: 6, maxLat: 37.6, minLng: 68, maxLng: 97.6 });
+export { INDIA_BOUNDS };
 
 const MAX_TAGS = 30;
 const MAX_TAG_LEN = 60;
@@ -133,21 +134,20 @@ export function normalizeInstallerInput(body = {}, { partial = false } = {}) {
   const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
   const want = (k) => !partial || has(k);
 
-  for (const [key, max, label] of [
-    ['name', 120, 'Name'],
-    ['address', 300, 'Address'],
-    ['city', 80, 'City'],
-    ['state', 80, 'State'],
-  ]) {
-    if (!want(key)) continue;
-    const v = plain(body[key], max);
-    if (!v) errors[key] = `${label} is required`;
-    else out[key] = v;
+  if (want('name')) {
+    const v = plain(body.name, 120);
+    if (!v) errors.name = 'Name is required';
+    else out.name = v;
+  }
+  // Only the pin and a name are required (owner, 2026-12-18): the address parts
+  // come from the pasted Google link/address and may be blank when it had none.
+  for (const [key, max] of [['address', 300], ['city', 80], ['state', 80]]) {
+    if (has(key)) out[key] = plain(body[key], max);
   }
 
-  if (want('pincode')) {
+  if (has('pincode')) {
     const pin = String(body.pincode ?? '').replace(/\s/g, '');
-    if (!/^[1-9]\d{5}$/.test(pin)) errors.pincode = 'Pincode must be 6 digits';
+    if (pin && !/^[1-9]\d{5}$/.test(pin)) errors.pincode = 'Pincode must be 6 digits';
     else out.pincode = pin;
   }
 
@@ -336,9 +336,38 @@ async function assertSlugFree(slug, exceptId = null) {
 
 const isDuplicateKey = (err) => err?.code === 11000;
 
-export async function createInstaller(body) {
+/**
+ * `place` is what staff pasted (a Google Maps link or a full address). When the
+ * body carries no pin of its own, the pin — and any address part, name or maps
+ * link the body left blank — comes from looking the place up. A typed value
+ * always wins over a looked-up one.
+ */
+async function withPlace(body, { partial }) {
+  const place = String(body?.place ?? '').trim();
+  const hasPin = body?.lat !== undefined && body?.lat !== '' && body?.lat !== null;
+  if (!place || hasPin) return body;
+  let found;
+  try {
+    found = await lookupPlace(place);
+  } catch (err) {
+    if (err instanceof PlaceLookupError) throw new InstallerInputError({ place: err.message });
+    throw err;
+  }
+  const out = { ...body, lat: found.lat, lng: found.lng };
+  for (const key of ['name', 'address', 'city', 'state', 'pincode', 'googleMapsUrl']) {
+    const typed = String(body[key] ?? '').trim();
+    if (!typed && found[key] && (!partial || key !== 'name')) out[key] = found[key];
+  }
+  return out;
+}
+
+export async function createInstaller(rawBody) {
+  const body = await withPlace(rawBody || {}, { partial: false });
+  if (!String(body.name ?? '').trim() && String(rawBody?.place ?? '').trim()) {
+    throw new InstallerInputError({ name: 'Type the installer\'s name — the link did not include it' });
+  }
   const data = normalizeInstallerInput(body, { partial: false });
-  data.slug = data.slug || slugify(`${data.name} ${data.city}`);
+  data.slug = data.slug || slugify(`${data.name} ${data.city || ''}`);
   if (!data.slug) throw new InstallerInputError({ slug: 'Could not make a link from the name' });
   await assertSlugFree(data.slug);
   try {
@@ -354,7 +383,7 @@ export async function createInstaller(body) {
 
 export async function updateInstaller(id, body) {
   if (!isObjectId(String(id))) return null;
-  const data = normalizeInstallerInput(body, { partial: true });
+  const data = normalizeInstallerInput(await withPlace(body || {}, { partial: true }), { partial: true });
   const doc = await installerRepository.findDocById(id);
   if (!doc) return null;
   const oldSlug = doc.slug;

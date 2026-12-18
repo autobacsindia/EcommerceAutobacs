@@ -2,7 +2,8 @@ import {
   citiesOf, clusterPoints, distanceKm, filterInstallers, formatKm, formatPhone, formatTime, installerLocalBusiness,
   sortByDistance, statesOf, telHref, weekHours, whatsappHref, type Installer, type InstallerSummary,
 } from './installers';
-import { emptyInstallerForm, formFromInstaller, latLngFromMapsLink, payloadFromForm } from './installerForm';
+import { areaFromInstallers, fullAddress, placeLine } from './installers';
+import { applyFoundPlace, emptyInstallerForm, formFromInstaller, latLngFromMapsLink, payloadFromForm } from './installerForm';
 
 const mk = (over: Partial<InstallerSummary>): InstallerSummary => ({
   _id: over.slug || 'x', name: 'X', slug: 'x', address: '1 Road', city: 'Kochi', state: 'Kerala', pincode: '682016',
@@ -142,5 +143,52 @@ describe('staff form mapping', () => {
     const payload = payloadFromForm(emptyInstallerForm());
     expect(payload.openingHours.map((h) => h.day)).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
     expect(payload).not.toHaveProperty('slug');
+  });
+});
+
+describe('areaFromInstallers', () => {
+  const at = (slug: string, city: string, pincode: string, lat: number, lng: number) =>
+    ({ _id: slug, slug, name: slug, address: '', city, state: 'Kerala', pincode, lat, lng, directionsUrl: '', mapsUrl: '' });
+  const items = [at('a', 'Kochi', '682016', 9.98, 76.3), at('b', 'Kochi', '682030', 10.01, 76.34), at('c', 'Thrissur', '680001', 10.52, 76.21)];
+
+  it('frames every installer in a city we have (any case, extra spaces)', () => {
+    const a = areaFromInstallers(items, '  kochi ');
+    expect(a?.label).toBe('Kochi');
+    expect(a?.bbox?.map((n) => Math.round(n * 100) / 100)).toEqual([9.96, 76.28, 10.03, 76.36]);
+  });
+
+  it('matches a pincode exactly, and nothing else', () => {
+    expect(areaFromInstallers(items, '680001')).toMatchObject({ lat: 10.52, lng: 76.21 });
+    expect(areaFromInstallers(items, 'Kakkanad')).toBeNull();
+    expect(areaFromInstallers(items, 'k')).toBeNull();
+  });
+});
+
+describe('applyFoundPlace', () => {
+  const found = { lat: 10.0161, lng: 76.3421, name: 'Kakkanad Car Care', address: 'Seaport Rd, Kakkanad', city: 'Kochi', state: 'Kerala', pincode: '682030', googleMapsUrl: 'https://maps.app.goo.gl/x', source: 'link' as const };
+
+  it('fills a new installer from one paste', () => {
+    expect(applyFoundPlace(emptyInstallerForm(), found)).toMatchObject({
+      name: 'Kakkanad Car Care', address: 'Seaport Rd, Kakkanad', city: 'Kochi', state: 'Kerala', pincode: '682030',
+      lat: '10.0161', lng: '76.3421', googleMapsUrl: 'https://maps.app.goo.gl/x',
+    });
+  });
+
+  it('keeps a name staff typed, and keeps old parts the lookup did not find', () => {
+    const before = { ...emptyInstallerForm(), name: 'Our Name', pincode: '682016', googleMapsUrl: 'https://maps.app.goo.gl/old' };
+    const after = applyFoundPlace(before, { ...found, pincode: '', googleMapsUrl: '', source: 'address' });
+    expect(after).toMatchObject({ name: 'Our Name', pincode: '682016', googleMapsUrl: 'https://maps.app.goo.gl/old', lat: '10.0161' });
+  });
+});
+
+describe('fullAddress / placeLine', () => {
+  it('does not repeat what a pasted Google address already says', () => {
+    expect(fullAddress({ address: 'Lulu Mall, NH 66, Edappally, Kochi, Kerala 682024', city: 'Kochi', state: 'Kerala', pincode: '682024' }))
+      .toBe('Lulu Mall, NH 66, Edappally, Kochi, Kerala 682024');
+  });
+  it('adds the parts the street line lacks, and skips blanks', () => {
+    expect(fullAddress({ address: '12 Test Road', city: 'Kochi', state: 'Kerala', pincode: '682016' })).toBe('12 Test Road, Kochi, Kerala 682016');
+    expect(fullAddress({ address: '', city: 'Kochi', state: '', pincode: '' })).toBe('Kochi');
+    expect(placeLine({ city: '', state: 'Kerala' })).toBe('Kerala');
   });
 });

@@ -201,10 +201,11 @@ export function installerLocalBusiness(it: Installer, pageUrl: string) {
     ...(it.email ? { email: it.email } : {}),
     address: {
       '@type': 'PostalAddress',
-      streetAddress: it.address,
-      addressLocality: it.city,
-      addressRegion: it.state,
-      postalCode: it.pincode,
+      // Any part may be blank since 2026-12-18; Google flags empty strings, so leave them out.
+      ...(it.address ? { streetAddress: it.address } : {}),
+      ...(it.city ? { addressLocality: it.city } : {}),
+      ...(it.state ? { addressRegion: it.state } : {}),
+      ...(it.pincode ? { postalCode: it.pincode } : {}),
       addressCountry: 'IN',
     },
     geo: { '@type': 'GeoCoordinates', latitude: it.lat, longitude: it.lng },
@@ -223,3 +224,56 @@ export function installerLocalBusiness(it: Installer, pageUrl: string) {
     // No parentOrganization: installers are independent partners, not our branches.
   };
 }
+
+/** A place the "Enter area" box zooms the map to. bbox is [south, west, north, east]. */
+export interface AreaMatch extends LatLng {
+  bbox: [number, number, number, number] | null;
+  label: string;
+}
+
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * The area typed in the box, answered from our own installers when it names a
+ * city or pincode we have (no network, exact): the box around those pins.
+ */
+export function areaFromInstallers(items: InstallerSummary[], text: string): AreaMatch | null {
+  const t = norm(text);
+  if (t.length < 2) return null;
+  const hits = items.filter((i) => norm(i.city || '') === t || (i.pincode || '') === t);
+  if (!hits.length) return null;
+  const lats = hits.map((i) => i.lat);
+  const lngs = hits.map((i) => i.lng);
+  const pad = 0.02;
+  return {
+    lat: lats.reduce((a, b) => a + b, 0) / lats.length,
+    lng: lngs.reduce((a, b) => a + b, 0) / lngs.length,
+    bbox: [Math.min(...lats) - pad, Math.min(...lngs) - pad, Math.max(...lats) + pad, Math.max(...lngs) + pad],
+    label: hits[0].city && norm(hits[0].city) === t ? hits[0].city : text.trim(),
+  };
+}
+
+/** Any other area ("Kakkanad", "Edappally"), looked up by the server (cached there). Null when not found. */
+export async function fetchArea(text: string, signal?: AbortSignal): Promise<AreaMatch | null> {
+  const res = await fetch(`/api/v1/installers/area?q=${encodeURIComponent(text.trim())}`, { signal, headers: { Accept: 'application/json' } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('area lookup failed');
+  const body = (await res.json()) as { area?: AreaMatch };
+  return body.area ?? null;
+}
+
+/**
+ * One address line: the street address plus whichever of city / state /
+ * pincode it does not already say. A pasted Google address usually carries all
+ * three, and since 2026-12-18 any of them may be blank.
+ */
+export function fullAddress(it: { address?: string; city?: string; state?: string; pincode?: string }): string {
+  const street = (it.address || '').trim();
+  const has = (part?: string) => !!part && street.toLowerCase().includes(part.trim().toLowerCase());
+  const tail = [has(it.city) ? '' : it.city, [has(it.state) ? '' : it.state, has(it.pincode) ? '' : it.pincode].filter(Boolean).join(' ')]
+    .map((p) => (p || '').trim()).filter(Boolean);
+  return [street, ...tail].filter(Boolean).join(', ');
+}
+
+/** "Kochi, Kerala", or whichever part exists. */
+export const placeLine = (it: { city?: string; state?: string }) => [it.city, it.state].filter(Boolean).join(', ');

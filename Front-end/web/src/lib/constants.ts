@@ -241,6 +241,8 @@ export const API_ENDPOINTS = {
   FESTIVAL_OFFER_ADMIN: '/festival-offer/admin',          // admin read/update
   INSTALLERS_ADMIN: '/installers/admin',                  // staff list/create (Installer Finder)
   INSTALLER_ADMIN_BY_ID: (id: string) => `/installers/admin/${id}`,
+  INSTALLER_LOOKUP: '/installers/admin/lookup',            // pasted Google link/address → pin + address
+  INSTALLER_AREA: '/installers/area',                      // public map "Enter area" box
   PROMO_BANNER_ACTIVE: '/promo-banners/active',           // public: the live banner
   PROMO_BANNERS_ADMIN: '/promo-banners/admin',            // admin list/create
   PROMO_BANNER_ADMIN_BY_ID: (id: string) => `/promo-banners/admin/${id}`,
