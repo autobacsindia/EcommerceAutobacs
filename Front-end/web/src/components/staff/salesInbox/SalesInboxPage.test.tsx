@@ -28,6 +28,12 @@ jest.mock('@/components/staff/whatsapp/WhatsAppChatsPage', () => ({
   ),
 }));
 
+jest.mock('@/components/staff/leads/TeamLeadsList', () => ({
+  LeadCard: ({ lead, you }: { lead: { name: string }; you: { canFollowUp: boolean } }) => <li>Lead card: {lead.name}{you.canFollowUp ? ' (can follow up)' : ''}</li>,
+}));
+jest.mock('@/components/staff/leads/MetaLeadCard', () => ({ __esModule: true, default: ({ lead }: { lead: { name: string } }) => <li>Meta card: {lead.name}</li> }));
+jest.mock('@/components/staff/leads/MetaLeadPanel', () => ({ __esModule: true, default: () => null }));
+
 const get = apiClient.get as jest.Mock;
 const row = (over: Partial<InboxRow>): InboxRow => ({
   key: 'wa:+919800000001', kind: 'whatsapp', id: '+919800000001', name: 'Herald Winston', phone: '+919800000001',
@@ -40,6 +46,9 @@ beforeEach(() => {
   get.mockReset();
   get.mockImplementation((path: string) => {
     if (path === '/staff/sales-inbox/counts') return Promise.resolve({ tabs: { all: 6, whatsapp: 2, meta: 0, calls: 1, website: 3, partners: 0 }, cap: 100, newDays: 7 });
+    if (path === '/staff/leads?id=L1') return Promise.resolve({ leads: [{ id: 'L1', name: 'Anjali Nair' }], nextCursor: null, you: { canFollowUp: true, canReassign: false, repId: null } });
+    if (path === '/staff/leads/people') return Promise.resolve({ people: [] });
+    if (path === '/staff/calls/summary') return Promise.resolve({});
     if (path === '/staff/whatsapp-chats/summary') return Promise.resolve({ mode: 'off', style: 'every_message', assistantName: 'Rexa' });
     return Promise.resolve({
       rows: [
@@ -76,13 +85,15 @@ it('a tab and a search change what the server is asked for', async () => {
   await waitFor(() => expect(get).toHaveBeenCalledWith('/staff/sales-inbox?tab=website&q=AB-6C78'));
 });
 
-it('a WhatsApp row opens the chat; another lead opens its card with the full-lead link', async () => {
+it('a WhatsApp row opens the chat; a website lead opens the Website leads card for it', async () => {
   renderPage();
   fireEvent.click(await screen.findByText('Herald Winston'));
   expect(screen.getByText('Chat with +919800000001')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Back'));
   fireEvent.click(screen.getByText('Anjali Nair'));
-  expect(screen.getByRole('link', { name: /Open the full lead/ })).toHaveAttribute('href', '/team/leads?id=L1');
+  // The same card as Website leads, fetched by id, with the server's "you".
+  expect(await screen.findByText('Lead card: Anjali Nair (can follow up)')).toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith('/staff/leads?id=L1');
   expect(screen.getByText('Nobody has it yet', { exact: false })).toBeInTheDocument();
 });
 

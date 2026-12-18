@@ -72,7 +72,10 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
     enabled: open,
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: staffKeys.metaLeads() });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: staffKeys.salesInbox() });
+    return queryClient.invalidateQueries({ queryKey: staffKeys.metaLeads() });
+  };
   const done = (res: Write) => { patchRow(queryClient, res.lead); setNotice(''); setError(''); refresh(); };
   // Never optimistic. Losing a race is a 409 that still carries the lead: the card shows who has it.
   const settle = (fallback: string) => (e: unknown) => {

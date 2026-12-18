@@ -11,6 +11,7 @@ import { errorMessage } from '@/components/staff/sales/types';
 import { ChatView } from '@/components/staff/whatsapp/WhatsAppChatsPage';
 import { useLiveWhatsApp } from '@/components/staff/whatsapp/useLiveWhatsApp';
 import type { ChatSummary, ReplyStyle } from '@/components/staff/whatsapp/chatTypes';
+import { MetaLeadPane, WebsiteLeadPane } from './LeadPanes';
 import {
   INBOX_TABS, KIND_BADGE, STATUS_CHIP, avatarClass, badgeText, initialsOf, isInboxTab, recordHref, rowTime,
   type InboxCounts, type InboxPage, type InboxRow, type InboxTab, type InboxView,
@@ -65,7 +66,7 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
   );
 }
 
-/** The right side for a lead that is not a WhatsApp chat (the full timeline comes next). */
+/** The right side for a call: who, when, and the Calls page for the recording and Called back. */
 function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
   const chip = STATUS_CHIP[row.status];
   return (
@@ -90,7 +91,7 @@ function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
         </div>
         <p className="text-center">
           <Link href={recordHref(row)} className={`inline-flex items-center gap-1.5 rounded-lg ${GREEN} px-4 py-2 text-sm font-semibold text-white hover:opacity-90`}>
-            Open the full lead <ExternalLink className="h-4 w-4" />
+            Open in Calls (recording, Called back) <ExternalLink className="h-4 w-4" />
           </Link>
         </p>
       </div>
@@ -227,7 +228,9 @@ export default function SalesInboxPage() {
           <ChatView key={open.key} phone={open.id} assistantName={summary.data?.assistantName || 'The assistant'}
             style={(summary.data?.style ?? 'every_message') as ReplyStyle} aiOff={summary.data?.mode === 'off'} onBack={() => setOpen(null)} />
         )}
-        {open && open.kind !== 'whatsapp' && <LeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
+        {open && (open.kind === 'website' || open.kind === 'partner') && <WebsiteLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
+        {open?.kind === 'meta' && <MetaLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
+        {open?.kind === 'call' && <LeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
       </div>
     </div>
   );
