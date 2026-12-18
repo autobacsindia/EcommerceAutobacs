@@ -67,7 +67,7 @@ const body = {
   shippingAddress: { fullName: 'A', phone: '9876543210', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
   acceptTerms: true,
 };
-const KEY = '3f6c2a1e-9b7d-4c1a-8e2f-0a1b2c3d4e5f';
+const ATTEMPT = 'attempt-0000-0000-0000-000000000001';
 const post = (key) => {
   const r = request(app).post('/orders').send(body);
   return key ? r.set('Idempotency-Key', key) : r;
@@ -78,8 +78,8 @@ beforeEach(() => {
 });
 
 test('same key twice → one order, the retry gets the same order back', async () => {
-  const first = await post(KEY);
-  const second = await post(KEY);
+  const first = await post(ATTEMPT);
+  const second = await post(ATTEMPT);
   expect(first.status).toBe(201);
   expect(second.status).toBe(200);
   expect(second.body.replayed).toBe(true);
@@ -88,8 +88,8 @@ test('same key twice → one order, the retry gets the same order back', async (
 });
 
 test('a different key (a new checkout attempt) creates a new order', async () => {
-  await post(KEY);
-  await post('9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d');
+  await post(ATTEMPT);
+  await post('attempt-0000-0000-0000-000000000002');
   expect(created).toBe(2);
 });
 
@@ -100,8 +100,8 @@ test('no key or a malformed key behaves as before (no guard)', async () => {
 });
 
 test('a key still being processed answers 409 ORDER_IN_PROGRESS and creates nothing', async () => {
-  store.set(`idem:order:u1:${KEY}`, 'pending');
-  const res = await post(KEY);
+  store.set(`idem:order:u1:${ATTEMPT}`, 'pending');
+  const res = await post(ATTEMPT);
   expect(res.status).toBe(409);
   expect(res.body.code).toBe('ORDER_IN_PROGRESS');
   expect(created).toBe(0);
@@ -109,19 +109,19 @@ test('a key still being processed answers 409 ORDER_IN_PROGRESS and creates noth
 
 test('a failed create releases the key so a corrected retry can succeed', async () => {
   createImpl = async () => { const e = new Error('Coupon expired'); e.statusCode = 400; throw e; };
-  const bad = await post(KEY);
+  const bad = await post(ATTEMPT);
   expect(bad.status).toBe(400);
-  expect(store.has(`idem:order:u1:${KEY}`)).toBe(false);
+  expect(store.has(`idem:order:u1:${ATTEMPT}`)).toBe(false);
   createImpl = null;
-  const ok = await post(KEY);
+  const ok = await post(ATTEMPT);
   expect(ok.status).toBe(201);
   expect(created).toBe(1);
 });
 
 test('keys are per customer: another user with the same key gets their own order', async () => {
-  const a = await post(KEY);
+  const a = await post(ATTEMPT);
   currentUser = 'u2';
-  const b = await post(KEY);
+  const b = await post(ATTEMPT);
   expect(b.status).toBe(201);
   expect(b.body.order._id).not.toBe(a.body.order._id);
   expect(created).toBe(2);
@@ -129,7 +129,7 @@ test('keys are per customer: another user with the same key gets their own order
 
 test('Redis down never blocks checkout (falls back to no guard)', async () => {
   redisMode = 'down';
-  const res = await post(KEY);
+  const res = await post(ATTEMPT);
   expect(res.status).toBe(201);
   expect(created).toBe(1);
 });
