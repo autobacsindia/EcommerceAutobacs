@@ -2,8 +2,10 @@
  * The progress emails between "order confirmed" and "shipped" — preparing, packed,
  * courier booked — and the one "still on it" note when a step runs long.
  *
- * Tone ("Nothing Extra", 2026-11-23): warm, short, honest. Nothing here promises a
- * date, mentions money or charges, or asks the customer to call: each email says
+ * Tone ("Nothing Extra", 2026-11-23; pilot rewrite 2026-12-19): warm, short, honest,
+ * written the way a person at Autobacs would say it. First name only, the product by
+ * name, no em dashes. Nothing here promises a date, mentions money, or asks the
+ * customer to call: each email says
  * what has REALLY happened, what comes next, and where to see it. Provider-free —
  * emailHandler.sendOrderProgress sends what this builds.
  *
@@ -12,7 +14,9 @@
  */
 import { storefrontOrigin, trackOrderUrl } from './storefrontUrl.js';
 import { STEPS, STEP } from './customerJourney.js';
-import { EMAIL_BRAND, supportLinkHtml } from './emailBrand.js';
+import { EMAIL_BRAND, supportLinkHtml, greetingName, orderItemPhrase } from './emailBrand.js';
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const STEP_LABELS = Object.freeze({
   [STEP.PLACED]: 'Placed',
@@ -36,26 +40,51 @@ const STRIP_STEP = Object.freeze({
   courier_booked: STEP.PACKED,
 });
 
+/**
+ * still_on_it, in the email: what is happening now, naming the product where the
+ * order is one product. Pilot feedback (2026-12-19): the old "Your order is still
+ * our priority" / "A quick update on where things stand" read as artificial, so this
+ * says it the way a person at Autobacs would. STILL_ON_IT_LINES above stays the
+ * short form WhatsApp and app pushes use.
+ */
+const STILL_ON_IT_EMAIL = Object.freeze({
+  [STEP.PLACED]: {
+    heading: "We're confirming your order",
+    line: (item) => `we're confirming ${item} and getting your order ready`,
+  },
+  [STEP.PREPARING]: {
+    heading: 'Your order is being prepared',
+    line: (item) => `we're getting ${item} ready to ship`,
+  },
+  [STEP.PACKED]: {
+    heading: 'Your order is packed',
+    line: (item) => `${item} is packed and waiting for the courier to collect it`,
+  },
+});
+
 const COPY = {
   preparing: {
-    subject: (ref) => `We're preparing your order — ${ref}`,
-    heading: "We're preparing your order",
-    blurb: () => "Your item is confirmed and our team has started preparing your order. We'll write again as soon as it's packed and on its way.",
+    subject: (ref) => `We're preparing your order ${ref}`,
+    heading: () => "We're preparing your order",
+    blurb: ({ ref, item }) => `Thanks for your order. ${cap(item)} is confirmed and we've started getting order ${ref} ready to ship. We'll email you again once it's packed.`,
   },
   packed: {
-    subject: (ref) => `Packed and ready — ${ref}`,
-    heading: 'Your order is packed',
-    blurb: () => "Your order is packed and ready for the courier. We'll send your tracking details as soon as the courier has it.",
+    subject: (ref) => `Your order ${ref} is packed`,
+    heading: () => 'Your order is packed',
+    blurb: ({ ref }) => `Order ${ref} is packed and waiting for the courier. We'll send you the tracking number as soon as the courier is booked.`,
   },
   courier_booked: {
-    subject: (ref) => `Courier booked — ${ref}`,
-    heading: "We've booked your courier",
-    blurb: ({ carrierName }) => `Your parcel is packed and we've booked ${carrierName || 'our courier partner'} to collect it. Your tracking number is below — it starts showing updates once the courier picks the parcel up.`,
+    subject: (ref) => `Courier booked for your order ${ref}`,
+    heading: () => 'Your courier is booked',
+    blurb: ({ ref, carrierName }) => `${carrierName || 'Our courier partner'} will collect your parcel for order ${ref} shortly. Your tracking number is below. It starts showing updates once the courier has picked the parcel up.`,
   },
   still_on_it: {
-    subject: (ref) => `An update on your order — ${ref}`,
-    heading: 'Your order is still our priority',
-    blurb: ({ stage }) => `A quick update on where things stand: ${STILL_ON_IT_LINES[stage] || 'our team is working on it'}. Nothing is needed from you — we'll write again at the next step.`,
+    subject: (ref) => `Update on your order ${ref}`,
+    heading: ({ stage }) => (STILL_ON_IT_EMAIL[stage] || STILL_ON_IT_EMAIL[STEP.PREPARING]).heading,
+    blurb: ({ ref, stage, item }) => {
+      const line = STILL_ON_IT_EMAIL[stage]?.line(item) || "we're working on it";
+      return `Quick update on order ${ref}: ${line}. We'll email you the tracking details as soon as it's on its way.`;
+    },
   },
 };
 
@@ -80,7 +109,9 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
   if (!copy) throw new Error(`Unknown progress email kind: ${kind}`);
 
   const ref = `AB-${String(order._id).slice(-8).toUpperCase()}`;
-  const name = order.shippingAddress?.fullName || user?.name || 'there';
+  const name = greetingName(order, user);
+  const product = orderItemPhrase(order);
+  const item = product ? `your ${product}` : 'your items';
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
 
@@ -98,7 +129,8 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
   const parcelNote = shipment && live.length > 1 && index > 0
     ? ` This is parcel ${index} of ${live.length}; the rest follows separately.` : '';
 
-  const blurb = copy.blurb({ carrierName, stage }) + parcelNote;
+  const blurb = copy.blurb({ ref, carrierName, stage, item }) + parcelNote;
+  const heading = copy.heading({ stage });
   const now = kind === 'still_on_it' ? stage : STRIP_STEP[kind];
   const nowIndex = Math.max(0, STEPS.indexOf(now));
 
@@ -115,7 +147,7 @@ ${blurb}
 Order: ${ref}
 ${stripText}${trackingText}${orderUrl ? `\n\nSee your order: ${orderUrl}` : ''}
 
-Questions? Contact us at ${supportEmail}.
+Questions? Email us at ${supportEmail}.
 
 Warm regards,
 ${companyName}
@@ -147,12 +179,12 @@ ${companyName}
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${esc(copy.heading)}</title>
+  <title>${esc(heading)}</title>
 </head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.6;color:#333;background:#f5f5f5;margin:0;padding:0;">
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:${EMAIL_BRAND.green};padding:24px 30px;">
-      <h1 style="color:#fff;margin:0;font-size:22px;">${esc(copy.heading)}</h1>
+      <h1 style="color:#fff;margin:0;font-size:22px;">${esc(heading)}</h1>
       <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
@@ -161,7 +193,7 @@ ${companyName}
       ${strip}
       ${trackingBlock}
       ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">See your order</a></p>` : ''}
-      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportLinkHtml(supportEmail)}.</p>
+      <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Email us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
       <p style="margin:4px 0;">© ${new Date().getFullYear()} ${esc(companyName)}. All rights reserved.</p>
