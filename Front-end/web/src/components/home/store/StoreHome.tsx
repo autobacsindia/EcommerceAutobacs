@@ -12,7 +12,6 @@ import { DealsShelf, FestiveHero, FestiveOffers, FestiveScope, FestiveSwitch, Fe
 import { buildGiftTiers, type GiftTier } from './giftTiers';
 import { claimShelves } from './uniqueShelves';
 import { buildPremiumPicks } from './shelfOrder';
-import { GOOGLE_REVIEW_URL } from '@/lib/constants';
 import './store.css';
 
 /**
@@ -295,7 +294,7 @@ export default function StoreHome({
             reviews={data.reviews}
             summary={data.reviewSummary ?? null}
             now={renderedAt}
-            googleReviewUrl={GOOGLE_REVIEW_URL}
+            googleReviewUrl={data.googleReviewUrl ?? null}
           />
           <InstallerHomeSection />
           {shelves.categoryRows.map((row) => (

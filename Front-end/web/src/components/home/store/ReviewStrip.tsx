@@ -11,7 +11,7 @@
  * own review system). They are NOT pulled from Google, so the section never
  * says "Google reviews" and never shows Google's logo. The only Google link is
  * the optional "Review us on Google" button, which appears only once the real
- * Business Profile link is set in GOOGLE_REVIEW_URL.
+ * Business Profile link is set (GOOGLE_REVIEW_URL on the backend, Railway).
  *
  * ── Why it slides ───────────────────────────────────────────────────────────
  * The track is a plain scroll-snap container, not a transform carousel: that is

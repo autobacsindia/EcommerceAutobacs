@@ -83,6 +83,7 @@ export default function SalesTeamReport() {
       </section>
 
       <ReplyAndClosing />
+      <ReviewAsks />
     </div>
   );
 }
@@ -179,6 +180,38 @@ function PersonDays({ person, target }: { person: PersonActivity; target: number
         </ul>
       </td>
     </tr>
+  );
+}
+
+type ReviewAskStats = { days: number; delivered: number; asked: number; capped: boolean; googleLinkSet: boolean };
+
+/** Review asked / delivered, last 30 days (GET /staff/sales-inbox/reviews/stats). */
+function ReviewAsks() {
+  const stats = useQuery({
+    queryKey: staffKeys.reviewAskStats(),
+    queryFn: () => apiClient.get<ReviewAskStats>('/staff/sales-inbox/reviews/stats'),
+  });
+  const d = stats.data;
+  const pct = d && d.delivered > 0 ? Math.round((d.asked / d.delivered) * 100) : null;
+  return (
+    <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5" aria-label="Review asks">
+      <h2 className="text-base font-semibold text-gray-900">Review asked / delivered (last 30 days)</h2>
+      {stats.isError && <p role="alert" className="mt-3 text-sm text-red-700">Could not load the review numbers.</p>}
+      {stats.isPending && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
+      {d && (
+        <>
+          <p className="mt-2 text-3xl font-bold tabular-nums text-gray-900">
+            {d.asked} <span className="text-lg font-medium text-gray-500">/ {d.delivered}{d.capped ? '+' : ''}</span>
+            {pct !== null && <span className="ml-2 text-base font-medium text-gray-600">({pct}%)</span>}
+          </p>
+          <p className="mt-1 text-xs text-gray-600">
+            Of the orders delivered in the last {d.days} days, how many customers were asked for a review: the
+            &quot;Send review request&quot; WhatsApp, or a Call / WhatsApp from the Reviews tab after delivery.
+          </p>
+          {!d.googleLinkSet && <p className="mt-1 text-xs text-amber-800">The Google review link is not set yet, so messages only link to our own review page.</p>}
+        </>
+      )}
+    </section>
   );
 }
 
