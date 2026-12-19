@@ -98,6 +98,19 @@ export type Access = {
   roavPointsAll: boolean;
   /** Sales playbook (RV web /team/sales-playbook, #957): how GTM talks to customers. Static reference; GTM (+ admin to read). */
   salesPlaybook: boolean;
+  // ── ops parity (RV web navFor: couriers, installers, training paths, approvals tab) ──
+  /** Courier partners (RV web /team/couriers): procurement, operations, accounts; the admin. Server maySeeCouriers. */
+  couriers: boolean;
+  /** "Add courier partner": procurement, operations, the admin (server mayManageCouriers). Per-row Edit / Record payment follow the server's `can`. */
+  courierAdd: boolean;
+  /** Installers on the website's installer map (RV web /team/installers): operations and the admin (server adminOrTeams('operations')). */
+  installers: boolean;
+  /** Deleting an installer: the admin only (DELETE /installers/admin/:id is admin-only). */
+  installerDelete: boolean;
+  /** Set up training (RV web /team/training/paths): team heads (server canManageTeam). The admin's own library is on RV web. */
+  trainingPaths: boolean;
+  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, the marketing head, the admin. The server picks the kinds. */
+  approvalsTab: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -109,6 +122,7 @@ export const NO_ACCESS: Access = {
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
+  couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -128,6 +142,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // The admin has no team of their own: My team, Past members, Lessons and Training are /admin pages on RV web.
       profile: true, myTeam: false, learning: false, priceTools: true, help: true,
       sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
+      // Training set-up is /admin on RV web (like Lessons and Training above).
+      couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
     };
   }
   const s = me.staff;
@@ -212,6 +228,13 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     partners: team === 'procurement',
     roavPointsAll: team === 'accounts',
     salesPlaybook: sales,
+    // ── ops parity ──
+    couriers: team === 'procurement' || team === 'operations' || team === 'accounts',
+    courierAdd: team === 'procurement' || team === 'operations',
+    installers: team === 'operations',
+    installerDelete: false,
+    trainingPaths: s.isHead === true,
+    approvalsTab: team === 'accounts' || (team === 'marketing' && s.isHead === true),
   };
 }
 

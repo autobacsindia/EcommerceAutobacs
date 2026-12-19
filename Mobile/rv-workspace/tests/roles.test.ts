@@ -25,6 +25,7 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
+      couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: false,
     });
   });
 
@@ -78,6 +79,7 @@ describe('accessFor mirrors the RV web menu', () => {
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
         profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false, roavPointsAll: false, salesPlaybook: false,
+        couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
       });
     }
   });
@@ -93,7 +95,54 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
+      couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
     });
+  });
+});
+
+// ── ops parity: couriers, installers, set up training, the Approvals tab ──
+describe('ops parity (RV web navFor + server guards)', () => {
+  const ALL = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const;
+
+  test('courier partners: procurement, operations, accounts (navFor); only the first two add', () => {
+    for (const team of ALL) {
+      const a = accessFor(staff({ team }));
+      expect(a.couriers).toBe(team === 'procurement' || team === 'operations' || team === 'accounts');
+      expect(a.courierAdd).toBe(team === 'procurement' || team === 'operations');
+    }
+  });
+
+  test('installers: operations only (adminOrTeams(operations)); delete is admin-only', () => {
+    for (const team of ALL) {
+      for (const isHead of [false, true]) {
+        const a = accessFor(staff({ team, isHead }));
+        expect(a.installers).toBe(team === 'operations');
+        expect(a.installerDelete).toBe(false);
+      }
+    }
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ installers: true, installerDelete: true });
+  });
+
+  test('set up training: any team head (canManageTeam), never a member', () => {
+    for (const team of ALL) {
+      expect(accessFor(staff({ team, isHead: true })).trainingPaths).toBe(true);
+      expect(accessFor(staff({ team })).trainingPaths).toBe(false);
+    }
+  });
+
+  test('Approvals tab: accounts (head or member) and the marketing head only — as navFor', () => {
+    for (const team of ALL) {
+      for (const isHead of [false, true]) {
+        const a = accessFor(staff({ team, isHead }));
+        expect(a.approvalsTab).toBe(team === 'accounts' || (team === 'marketing' && isHead));
+      }
+    }
+    // The marketing head gets the tab, not accounts' money queues.
+    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ approvalsTab: true, approvals: false });
+  });
+
+  test('NO_ACCESS has every flag off', () => {
+    expect(NO_ACCESS).toMatchObject({ couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false });
   });
 });
 

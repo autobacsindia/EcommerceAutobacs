@@ -61,3 +61,6 @@ export const bannerKey = (id: string) => ['marketing', 'banners', 'one', id] as 
 export const MARKETING_LEADS_KEY = ['marketing', 'leads'] as const;
 export const MARKETING_ORDERS_KEY = ['marketing', 'orders'] as const;
 export const ROAV_ALL_KEY = ['roav-points-all'] as const;
+// ── ops parity: couriers, installers ──
+export const COURIERS_KEY = ['courier-partners'] as const;
+export const INSTALLERS_KEY = ['installers'] as const;

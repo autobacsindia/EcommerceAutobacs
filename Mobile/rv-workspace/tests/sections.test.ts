@@ -144,3 +144,41 @@ describe('shortcuts', () => {
     expect(shortcutsFor(list, { pinned: [], opens })).toHaveLength(SHORTCUT_MAX);
   });
 });
+
+// ── ops parity: couriers, installers, set up training, the Approvals tab ──
+describe('ops parity sections', () => {
+  const ids = (me: ReturnType<typeof staff>) => menu(me).map((s) => s.id);
+
+  it('lists Courier partners for procurement, operations and accounts only', () => {
+    for (const t of TEAMS) {
+      expect(ids(staff(t)).includes('couriers')).toBe(['procurement', 'operations', 'accounts'].includes(t));
+    }
+    expect(ids(admin)).toContain('couriers');
+  });
+
+  it('lists Installers for operations (and the admin) only', () => {
+    for (const t of TEAMS) for (const head of [false, true]) expect(ids(staff(t, head)).includes('installers')).toBe(t === 'operations');
+    expect(ids(admin)).toContain('installers');
+  });
+
+  it('lists Set up training for team heads, not members, not the admin (RV web /admin)', () => {
+    for (const t of TEAMS) {
+      expect(ids(staff(t, true))).toContain('training-paths');
+      expect(ids(staff(t))).not.toContain('training-paths');
+    }
+    expect(ids(admin)).not.toContain('training-paths');
+  });
+
+  it('gives the marketing head the Approvals tab (not the member), with a hint about their own kinds', () => {
+    const head = menu(staff('marketing', true)).find((s) => s.id === 'approvals');
+    expect(head).toBeTruthy();
+    expect(head?.hint).not.toMatch(/Supplier payments/);
+    expect(ids(staff('marketing'))).not.toContain('approvals');
+    expect(mainSections(menu(staff('marketing', true)), staff('marketing', true)).map((s) => s.id)).toContain('approvals');
+  });
+
+  it('puts couriers and installers in the operations main folders', () => {
+    const main = mainSections(menu(staff('operations')), staff('operations')).map((s) => s.id);
+    expect(main).toEqual(expect.arrayContaining(['couriers', 'installers']));
+  });
+});

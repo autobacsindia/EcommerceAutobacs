@@ -44,6 +44,8 @@ import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
 import { createPayDeskApi, type PayDeskApi } from './payDesk';
 import { createMockPayDeskApi } from './payDeskMock';
+import { createOpsApi, type OpsApi } from './ops';
+import { createMockOpsApi } from './opsMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
@@ -121,6 +123,9 @@ export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : crea
 /** Everyone's Roav Points, read only (accounts + admin). */
 export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
 
+/** Courier partners, installers (the website's installer map) and the Approvals tab summary. */
+export const opsApi: OpsApi = IS_MOCK ? createMockOpsApi() : createOpsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -141,6 +146,7 @@ export type * from './sprocket';
 export type * from './marketing';
 export type * from './partners';
 export type * from './incentives';
+export type * from './ops';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {
