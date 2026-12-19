@@ -1,12 +1,28 @@
 import mongoose from 'mongoose';
 import BaseRepository from './baseRepository.js';
 import Lead from '../models/Lead.js';
+import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
 
 /**
  * Lead data access. Adds CRM-specific atomic operations on top of the generic
  * BaseRepository — notably a race-safe self-claim so two reps hitting "Claim"
  * on the same pool lead can't both win.
  */
+/*
+  The automatic hand-out's "nobody touched it" test (services/leadAutoAssign):
+  still with `repId` on the hand-out seen at `seenAt`, still pending and open, no
+  activity by a person since (automatic lines carry no `by`), no CRM contact since.
+*/
+const untouchedLead = (leadId, repId, seenAt) => ({
+  _id: leadId,
+  assignedRep: repId,
+  'autoAssign.at': seenAt,
+  'autoAssign.dueAt': { $type: 'date' },
+  status: { $in: OPEN_LEAD_STATUSES },
+  activities: { $not: { $elemMatch: { at: { $gte: seenAt }, by: { $ne: null } } } },
+  $or: [{ lastContactedAt: null }, { lastContactedAt: { $lt: seenAt } }],
+});
+
 class LeadRepository extends BaseRepository {
   constructor() {
     super(Lead);
@@ -110,7 +126,7 @@ class LeadRepository extends BaseRepository {
     'sources.ref': 1, 'sources.refModel': 1,
     followUpStatus: 1, followUpStatusAt: 1,
     status: 1, leadScore: 1, hasPurchased: 1, reopenCount: 1, assignedRep: 1, assignedAt: 1,
-    lastContactedAt: 1, nextFollowUpAt: 1, createdAt: 1, updatedAt: 1,
+    lastContactedAt: 1, nextFollowUpAt: 1, nextFollowUpSetAt: 1, createdAt: 1, updatedAt: 1,
     // Only the newest history line: enough for "last update" and the quiet tag.
     activities: { $slice: -1 },
   };
@@ -149,11 +165,94 @@ class LeadRepository extends BaseRepository {
     return Lead.findOneAndUpdate(
       { _id: leadId, assignedRep: null, status: { $in: openStatuses } },
       {
-        $set: { assignedRep: repId, assignedTo: actorId, assignedAt: now },
+        // A new owner starts with no deadline of the last owner's.
+        $set: { assignedRep: repId, assignedTo: actorId, assignedAt: now, nextFollowUpSetAt: null },
         $push: { activities: { type: 'claim', by: actorId, rep: repId, at: now, notes: 'Following up', meta: { via: 'team' } } },
       },
       { new: true, projection: { _id: 1 } }
     ).lean();
+  }
+
+  /**
+   * Automatic hand-out (services/leadAutoAssign): free, never handed out, still
+   * 'new', its cycle opened after `from`, and with at least one signal that is not
+   * in `skipSources` (dormant sign-ups, WhatsApp-only). Oldest first.
+   */
+  async findAutoAssignCandidates(from, limit, skipSources) {
+    return Lead.find(
+      {
+        // `updatedAt` ≥ `cycleStartedAt` always (opening a cycle is a write), and it bounds
+        // the scan on { status, updatedAt } (measured: 6,666 docs → 166).
+        assignedRep: null, status: 'new', updatedAt: { $gte: from }, autoAssign: { $exists: false }, cycleStartedAt: { $gte: from },
+        sources: { $elemMatch: { type: { $nin: skipSources } } },
+      },
+      { _id: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, 'sources.type': 1 }
+    ).sort({ cycleStartedAt: 1, _id: 1 }).limit(limit).lean();
+  }
+
+  /**
+   * Give a free, never-handed-out, still-new lead its first owner. Compare-and-set,
+   * like claimForTeam: of two sweeps (or a sweep and a click) exactly one wins.
+   * The history line has no `by`: no person did it.
+   * @returns the updated lead (_id + autoAssign), or null when it was not free.
+   */
+  async autoClaim(leadId, { repId, userId, at, autoAssign, notes }) {
+    return Lead.findOneAndUpdate(
+      { _id: leadId, assignedRep: null, status: 'new', autoAssign: { $exists: false } },
+      {
+        $set: { assignedRep: repId, assignedTo: userId, assignedAt: at, nextFollowUpSetAt: null, autoAssign },
+        $push: { activities: { type: 'assignment', rep: repId, at, notes, meta: { via: 'auto', action: 'auto_assign', toRepId: repId } } },
+      },
+      { returnDocument: 'after', projection: { _id: 1, autoAssign: 1 } }
+    ).lean();
+  }
+
+  /** Handed-out leads whose time to be touched has run out, oldest deadline first. */
+  // Open and recently written: rides { status, updatedAt } instead of a full scan (10,000 → 1,075
+  // docs on 10k leads). A pending hand-out was written recently (see dueLookbackDays); a closed
+  // lead is never moved, so leaving it out loses nothing.
+  async findAutoAssignDue(now, limit, recentFrom) {
+    return Lead.find(
+      { status: { $in: OPEN_LEAD_STATUSES }, updatedAt: { $gte: recentFrom }, 'autoAssign.dueAt': { $lte: now } },
+      { _id: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, assignedRep: 1, autoAssign: 1 }
+    ).sort({ 'autoAssign.dueAt': 1, _id: 1 }).limit(limit).lean();
+  }
+
+  /**
+   * Move a handed-out lead nobody touched to `toRepId`. Compare-and-set on: the same
+   * owner and hand-out, still pending, still open, no activity by a person since it
+   * was given, and no contact logged by the admin CRM since. Null = it stays.
+   */
+  async autoMove(leadId, { fromRepId, seenAt, toRepId, toUserId, dueAt, at, notes }) {
+    return Lead.findOneAndUpdate(
+      untouchedLead(leadId, fromRepId, seenAt),
+      {
+        $set: { assignedRep: toRepId, assignedTo: toUserId, assignedAt: at, 'autoAssign.at': at, 'autoAssign.dueAt': dueAt },
+        $inc: { 'autoAssign.round': 1 },
+        $push: {
+          'autoAssign.tried': toUserId,
+          activities: { type: 'assignment', rep: toRepId, at, notes, meta: { via: 'auto', action: 'auto_reassign', fromRepId, toRepId } },
+        },
+      },
+      { returnDocument: 'after', projection: { _id: 1, autoAssign: 1 } }
+    ).lean();
+  }
+
+  /** Last round missed too: stop the clock, mark the head told. Null = touched meanwhile. */
+  async autoMissed(leadId, { fromRepId, seenAt, at }) {
+    return Lead.findOneAndUpdate(
+      untouchedLead(leadId, fromRepId, seenAt),
+      { $set: { 'autoAssign.dueAt': null, 'autoAssign.headAlertedAt': at } },
+      { returnDocument: 'after', projection: { _id: 1 } }
+    ).lean();
+  }
+
+  /** Someone worked on it, moved it or closed it: the hand-out is over for this lead. */
+  async autoSettle(leadId, { seenAt, at }) {
+    return Lead.updateOne(
+      { _id: leadId, 'autoAssign.at': seenAt, 'autoAssign.dueAt': { $type: 'date' } },
+      { $set: { 'autoAssign.dueAt': null, 'autoAssign.settledAt': at } }
+    );
   }
 
   /**
@@ -166,7 +265,11 @@ class LeadRepository extends BaseRepository {
     return Lead.findOneAndUpdate(
       { _id: leadId, assignedRep: fromRepId },
       {
-        $set: { assignedRep: toRepId, assignedTo: toRepId ? actorId : null, assignedAt: toRepId ? now : null },
+        // Reassigned: the new owner inherits the deadline. Released: nobody owes it.
+        $set: {
+          assignedRep: toRepId, assignedTo: toRepId ? actorId : null, assignedAt: toRepId ? now : null,
+          ...(!toRepId && { nextFollowUpSetAt: null }),
+        },
         $push: {
           activities: {
             type: 'assignment', by: actorId, rep: toRepId, at: now, notes,
@@ -191,6 +294,24 @@ class LeadRepository extends BaseRepository {
       { $set: set, $push: { activities: entry } },
       { new: true, projection: { _id: 1 } }
     ).lean();
+  }
+
+  /**
+   * Website leads whose follow-up deadline, set on the GTM sheet, has passed: open,
+   * owned (by `repId`, or by anyone when null) and marked `nextFollowUpSetAt`.
+   * Swept "resurface" dates carry no mark, so they never count (see models/Lead.js).
+   */
+  countOverdue(now, repId = null) {
+    return Lead.countDocuments(LeadRepository.overdueQuery(now, repId));
+  }
+
+  static overdueQuery(now, repId = null) {
+    return {
+      nextFollowUpSetAt: { $type: 'date' },
+      nextFollowUpAt: { $type: 'date', $lt: now },
+      assignedRep: repId ?? { $ne: null },
+      status: { $in: OPEN_LEAD_STATUSES },
+    };
   }
 
   /** Just what a details edit compares and its trail (services/teamLeadService.js). */

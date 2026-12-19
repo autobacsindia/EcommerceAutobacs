@@ -74,6 +74,8 @@ const PhoneCallSchema = new mongoose.Schema(
       owner: personSnapshot,
       ownerName: { type: String, default: '', maxlength: 100 },
       doneAt: { type: Date, default: null },
+      // When the person who should call back was told (services/leadAutoAssign/waitingAlerts.js).
+      alertedAt: { type: Date, default: null },
       doneBy: personSnapshot,
       doneByName: { type: String, default: '', maxlength: 100 },
       how: { type: String, enum: ['button', 'answered_later', null], default: null },

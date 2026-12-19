@@ -43,6 +43,9 @@ const MessageSchema = new mongoose.Schema(
     type: { type: String, default: 'text', maxlength: 20 },
     // Inbound: Waplify's message id. Outbound: the wamid Waplify returned.
     waId: { type: String, default: undefined, maxlength: 200 },
+    // by: 'staff', state: 'failed' — Waplify did not answer in time, so it MAY have gone
+    // out. Settled by Waplify's message.sent echo (services/rexa/unconfirmedSend.js).
+    unconfirmed: { type: Boolean, default: undefined },
     /*
       Inbound:  pending (not answered yet) → answered | skipped | failed
       Outbound: sent | shadow (drafted for staff, NOT sent) | blocked (a draft that
@@ -104,6 +107,9 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     paused: { type: Boolean, default: false },
     // Shown in the panel's "Needs a person" list until staff resume the assistant.
     needsHuman: { type: Boolean, default: false },
+    // When the chat's owner was last told a customer is waiting (services/leadAutoAssign/
+    // waitingAlerts.js): once per new customer message, at most every 30 minutes.
+    needsHumanAlertedAt: { type: Date, default: null },
     handoff: {
       reason: { type: String, enum: HANDOFF_REASONS },
       summary: { type: String, maxlength: 400 },

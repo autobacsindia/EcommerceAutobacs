@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { SOURCE_TYPES, LEAD_STATUSES, FOLLOW_UP_STATUS_KEYS } from "../config/leadConstants.js";
+import AutoAssignSchema from "./shared/autoAssignSchema.js";
 
 /**
  * Lead — the Sales CRM's single source of truth for a prospect.
@@ -21,7 +22,7 @@ const LeadSourceSchema = new mongoose.Schema(
   {
     type: { type: String, enum: SOURCE_TYPES, required: true },
     ref: { type: mongoose.Schema.Types.ObjectId, refPath: "sources.refModel" },
-    refModel: { type: String, enum: ["Consultation", "Order", "Cart", "User", "StockNotificationRequest"] },
+    refModel: { type: String, enum: ["Consultation", "Order", "Cart", "User", "StockNotificationRequest", "InstagramAutoDmRule"] },
     capturedAt: { type: Date, default: Date.now },
     // Small denormalized detail for list display without a join (cart total,
     // vehicle/makeModel, item count). Kept intentionally tiny.
@@ -109,7 +110,15 @@ const LeadSchema = new mongoose.Schema(
     assignedAt: { type: Date, default: null },
     contactedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     lastContactedAt: { type: Date, default: null },
+    // Given out automatically (services/leadAutoAssign): who, until when, which round.
+    autoAssign: { type: AutoAssignSchema, default: undefined },
     nextFollowUpAt: { type: Date, default: null },
+    // When a GTM follow-up on the leads sheet set `nextFollowUpAt` (owner 2026-12-18:
+    // website leads go overdue like Meta leads). Only a date with this mark counts as
+    // overdue: the stale-lead sweep (leadSweepService) also writes `nextFollowUpAt`
+    // (= now) on every quiet open lead, and those are not a person's promise. Cleared
+    // when the lead is claimed, released or reopened, and by any other date writer.
+    nextFollowUpSetAt: { type: Date, default: null },
     lostReason: { type: String, default: "" },
     // The newest follow-up status recorded on the GTM sheet (FOLLOW_UP_STATUSES) and
     // when. The full list lives in `activities` (type 'follow_up', meta.status);

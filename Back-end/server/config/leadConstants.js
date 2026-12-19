@@ -15,6 +15,7 @@ export const SOURCE_TYPES = [
   'dormant_user',       // Registered account, never placed a paid order
   'whatsapp_chat',      // Wrote to the business WhatsApp and the assistant handed the chat to a person
   'partner_application', // A garage / workshop / dealer applied on /partnership (B2B, config/partnership.js)
+  'instagram_comment',  // Commented a keyword on our Instagram reel/post and got the auto-DM (services/instagram)
 ];
 
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'];
@@ -99,6 +100,7 @@ export const SOURCE_PRIORITY = {
   partner_application: 4, // a business asking to partner — as warm as a consultation
   whatsapp_chat: 4,      // wrote to us and is waiting for a person — as warm as a consultation
   backorder_waitlist: 3, // named a specific product they want — warm, on par with a consultation
+  instagram_comment: 3,  // asked for details under a reel — interested, not yet talking to us
   cart_abandoned: 2,
   dormant_user: 1,
 };
@@ -116,6 +118,7 @@ export const SOURCE_INTENT_SCORE = {
   partner_application: 30, // a business asked to partner — repeat B2B buyer, call back fast
   whatsapp_chat: 26,       // asked on WhatsApp and is waiting for a person
   backorder_waitlist: 24,  // wants a specific out-of-stock product — warm buy intent
+  instagram_comment: 20,   // commented a keyword for the link — interest, no contact number yet
   cart_abandoned: 16,      // items in cart, never checked out
   dormant_user: 4,       // passive: registered, never bought
 };
@@ -163,3 +166,27 @@ export const META_LEAD_REASON_MIN = 5; // characters: "ok" is not a reason
 export const META_LEAD_REASON_MAX = 500;
 // These close the lead: no next follow-up is asked for.
 export const FOLLOW_UP_CLOSING = Object.freeze(['converted', 'not_interested']);
+
+/*
+  Automatic lead hand-out (services/leadAutoAssign/, owner 2026-12-19). Every new
+  Website lead and Meta lead goes to the next salesperson in turn; untouched after
+  the time below (office minutes), it moves on once; missed again, the GTM head hears.
+  A lead that arrived outside office hours waits for 10 am and gets the longer window:
+  ~20 overnight leads land at once and nobody can call six in 15 minutes.
+*/
+export const LEAD_AUTO_ASSIGN = Object.freeze({
+  touchMin: 15, // office minutes to touch a lead given during office hours
+  overnightTouchMin: 60, // … one that arrived at night / on Sunday
+  maxRounds: 2, // first owner + one move; then it stays and the GTM head is told
+  lookbackHours: 72, // never reach further back than this (a long weekend + slack)
+  // A lead still waiting on its deadline was handed out within the look-back and can wait
+  // at most two rounds (≈ two days each over a weekend). The due sweep reads only leads
+  // written this recently, which lets it ride existing indexes instead of a full scan.
+  dueLookbackDays: 10,
+  batch: 100, // leads per source per sweep: a backlog drains over a few minutes
+  counter: 'lead-auto-assign', // its own turn order, apart from WhatsApp chats'
+  waitingAlertEveryMin: 30, // a WhatsApp customer still waiting: at most one alert per chat this often
+});
+// The website lead signals that are not auto-assigned: dormant sign-ups (a nurture
+// list, not someone asking) and WhatsApp-only leads (their chat already has an owner).
+export const NOT_AUTO_ASSIGNED_SOURCES = Object.freeze(['dormant_user', 'whatsapp_chat']);

@@ -17,6 +17,15 @@ const reviewAskRepository = {
       .select({ createdAt: 1, deliveredAt: 1, 'shippingAddress.fullName': 1, 'shippingAddress.phone': 1 })
       .lean();
   },
+  /**
+   * Delivery phones of every delivered order at or before `upTo` in list order
+   * (createdAt, _id descending), i.e. on the pages already shown. Same
+   * { status, createdAt } index as deliveredOrders; one field per order.
+   */
+  deliveredPhonesUpTo: async (upTo) => (await Order.find({
+    status: 'delivered',
+    $or: [{ createdAt: { $gt: upTo.createdAt } }, { createdAt: upTo.createdAt, _id: { $gte: upTo._id } }],
+  }).select({ _id: 0, 'shippingAddress.phone': 1 }).lean()).map((o) => o.shippingAddress?.phone || ''),
   orderForAsk: (id) => Order.findById(id).select({ status: 1, 'shippingAddress.phone': 1 }).lean(),
   /** dupKeys of the LIVE review submissions sharing any of `keys` (index google_review_dup_active). */
   liveReviewKeys: async (keys) => (await GoogleReviewSubmission.find({ active: true, dupKeys: { $in: keys } }).select({ dupKeys: 1 }).lean())

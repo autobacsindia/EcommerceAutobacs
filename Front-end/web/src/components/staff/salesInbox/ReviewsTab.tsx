@@ -88,7 +88,11 @@ export function ReviewPane({ row, onBack }: { row: ReviewRow; onBack: () => void
   // Never optimistic: "Asked by" shows what the server saved.
   const asked = useMutation({
     mutationFn: (via: 'call' | 'whatsapp') => apiClient.post<{ lastAsk: LastAsk | null; counted: boolean }>(`/staff/sales-inbox/reviews/${encodeURIComponent(row.id)}/asked`, { via }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: reviewKeys.list() }),
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: reviewKeys.list() }),
+      // A second ask drops the customer off the list, so the tab's red number moves too.
+      queryClient.invalidateQueries({ queryKey: staffKeys.salesInboxCounts() }),
+    ]),
   });
   const last = asked.data?.lastAsk ?? row.lastAsk;
   return (

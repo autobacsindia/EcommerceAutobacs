@@ -40,12 +40,15 @@ const row = (over: Partial<InboxRow>): InboxRow => ({
   preview: 'Can I pay by UPI?', at: new Date().toISOString(), status: 'needs_reply', owner: null, waiting: true, followUp: null, ...over,
 });
 
+const counts = { reviews: 4 };
+
 beforeEach(() => {
+  counts.reviews = 4;
   search = new URLSearchParams();
   replace.mockClear();
   get.mockReset();
   get.mockImplementation((path: string) => {
-    if (path === '/staff/sales-inbox/counts') return Promise.resolve({ tabs: { all: 6, whatsapp: 2, meta: 0, calls: 1, website: 3, partners: 0 }, cap: 100, newDays: 7 });
+    if (path === '/staff/sales-inbox/counts') return Promise.resolve({ tabs: { all: 6, whatsapp: 2, meta: 0, calls: 1, website: 3, partners: 0, reviews: counts.reviews }, cap: 100, newDays: 7 });
     if (path === '/staff/leads?id=L1') return Promise.resolve({ leads: [{ id: 'L1', name: 'Anjali Nair' }], nextCursor: null, you: { canFollowUp: true, canReassign: false, repId: null } });
     if (path === '/staff/leads/people') return Promise.resolve({ people: [] });
     if (path === '/staff/calls/summary') return Promise.resolve({});
@@ -123,14 +126,39 @@ it('the Reviews tab lists delivered customers; Call records the ask and shows wh
   post.mockResolvedValue({ counted: true, lastAsk: { byName: 'Anu', at: '2026-12-18T06:00:00Z', via: 'call', count: 1 } });
   search = new URLSearchParams('tab=reviews');
   renderPage();
+  // the red number: customers still to ask
+  expect(await screen.findByLabelText('4 new')).toBeInTheDocument();
   fireEvent.click(await screen.findByText('Meera Pillai'));
   // no lead search, no Everyone/My leads on this tab; the lead list was never asked for
   expect(screen.queryByLabelText('Search leads')).not.toBeInTheDocument();
   expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/staff\/sales-inbox\?/));
   const call = screen.getByRole('link', { name: /Call/ });
   expect(call).toHaveAttribute('href', 'tel:+919876500001');
+  counts.reviews = 0; // that was the last customer to ask
   fireEvent.click(call);
   await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/sales-inbox/reviews/O1/asked', { via: 'call' }));
   expect(await screen.findByText(/Called by Anu/)).toBeInTheDocument();
+  // the ask refreshes the badge from the server; 0 left means no red number at all
+  await waitFor(() => expect(screen.queryByLabelText('4 new')).not.toBeInTheDocument());
+  expect(screen.queryByLabelText(/^0/)).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Upload the review screenshot/ })).toHaveAttribute('href', '/team/google-reviews');
+});
+
+it('marks late follow-ups: an amber count on the Website and Meta tabs, "Late" on the row', async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => {
+    if (path === '/staff/sales-inbox/counts') return Promise.resolve({ tabs: { website: 3 }, cap: 100, newDays: 7, overdue: { website: 2, meta: 0 } });
+    if (path.startsWith('/staff/sales-inbox?')) {
+      return Promise.resolve({
+        rows: [row({ key: 'lead:L1', kind: 'website', id: 'L1', name: 'Anjali Nair', status: 'follow_up', waiting: false, overdue: true })],
+        nextCursor: null, tab: 'all', view: 'all', sources: [], searchSkipsCalls: false,
+      });
+    }
+    return base(path);
+  });
+  renderPage();
+  expect(await within(screen.getByRole('tab', { name: /Website/ })).findByLabelText('2 follow-ups late')).toHaveTextContent('2 late');
+  // Nothing late on Meta: no amber count.
+  expect(within(screen.getByRole('tab', { name: /Meta/ })).queryByText(/late/)).toBeNull();
+  expect(await screen.findByText('Late')).toBeInTheDocument();
 });
