@@ -4,9 +4,10 @@
  *   - a lead missed by two people → the GTM head, never the admin
  *   - a WhatsApp customer waiting → the chat's owner, once per new message, at most every
  *     30 minutes; a missed call → whoever should call back; unowned → the GTM head
- *   - nothing at night; nothing twice; never a customer's name or number
+ *   - nothing at night; nothing twice; the customer's first name only, never the full name or number
  */
 import { jest } from '@jest/globals';
+import mongoose from 'mongoose';
 
 const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
@@ -96,15 +97,15 @@ describe('leads given to you', () => {
     expect(r.pops).toHaveLength(2); // nothing twice
   });
 
-  it("one lead: what it is and where it opens — never the customer's name or number", async () => {
+  it("one lead: who, what and where it opens — the first name only, never the full name or number", async () => {
     const lead = await metaLead(at('11:50'));
     const r = recorder();
     await runLeadAutoAssignSweep(at('12:00'), r.deps);
     expect(r.pops).toEqual([expect.objectContaining({ to: [String(akash._id)], title: 'New Meta lead for you', url: '/team/meta-leads?view=mine' })]);
-    expect(r.pops[0].body).toBe('Meta · Thar grill (thar). Call or message by 12:15 pm, or it moves to the next person.');
+    expect(r.pops[0].body).toBe('Asha · Meta · Thar grill (thar). Call or message by 12:15 pm, or it moves to the next person.');
     expect(r.lines[0].path).toBe(`/meta-leads/${lead._id}`);
     const all = JSON.stringify([r.pops, r.lines]);
-    expect(all).not.toMatch(/Asha|98711/);
+    expect(all).not.toMatch(/Customer|98711/);
   });
 
   it('a moved lead tells the new owner who did not touch it; missed twice tells the GTM head only', async () => {
@@ -122,11 +123,12 @@ describe('leads given to you', () => {
     expect(r.lines.filter((l) => l.kind === 'lead_missed').map((l) => l.user)).toEqual([String(headUser._id)]);
   });
 
-  it('the phone line is written once per person per minute (real notification centre)', async () => {
-    const leads = [{ source: 'meta', leadId: 'x', owner: akash, product: 'Grill', tab: 'thar', dueAt: at('12:15') }];
+  it('the phone line is written once per person per lead, even a minute later (real notification centre)', async () => {
+    const leads = [{ source: 'meta', leadId: String(new mongoose.Types.ObjectId()), owner: akash, product: 'Grill', tab: 'thar', dueAt: at('12:15') }];
     const send = async () => 1;
     await sendLeadAlerts({ assigned: leads }, at('12:00'), { send });
     await sendLeadAlerts({ assigned: leads }, at('12:00'), { send });
+    await sendLeadAlerts({ assigned: leads }, at('12:01'), { send });
     expect(await WorkspaceNotification.countDocuments({ user: akash._id, kind: 'lead_assigned' })).toBe(1);
   });
 

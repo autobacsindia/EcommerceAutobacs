@@ -103,7 +103,7 @@ const metaLeadRepository = {
   // it every unclaimed lead ever was read each minute (measured: 10,000 docs → 250).
   findAutoAssignCandidates: (from, limit) => MetaLead.find(
     { followingUpBy: null, sortAt: { $gte: from }, autoAssign: { $exists: false }, removedFromSheetAt: null, createdAt: { $gte: from } },
-    { _id: 1, tab: 1, product: 1, phone: 1, createdAt: 1 },
+    { _id: 1, name: 1, tab: 1, product: 1, phone: 1, createdAt: 1 },
   ).sort({ createdAt: 1, _id: 1 }).limit(limit).lean(),
 
   /** Give a free, never-handed-out lead its first owner. Null = taken or handed out meanwhile. */
@@ -125,7 +125,7 @@ const metaLeadRepository = {
   // on 20k leads). A pending hand-out is always on a recent, owned lead (see dueLookbackDays).
   findAutoAssignDue: (now, limit, recentFrom) => MetaLead.find(
     { followingUpBy: { $type: 'objectId' }, sortAt: { $gte: recentFrom }, 'autoAssign.dueAt': { $lte: now } },
-    { _id: 1, tab: 1, product: 1, phone: 1, createdAt: 1, followingUpBy: 1, followingUpName: 1, autoAssign: 1 },
+    { _id: 1, name: 1, tab: 1, product: 1, phone: 1, createdAt: 1, followingUpBy: 1, followingUpName: 1, autoAssign: 1 },
   ).sort({ 'autoAssign.dueAt': 1, _id: 1 }).limit(limit).lean(),
 
   /**

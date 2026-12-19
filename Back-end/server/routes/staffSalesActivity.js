@@ -7,12 +7,15 @@
  *   GET  /target   the daily target (GTM, admin)
  *   PUT  /target   change it (admin only)
  *   POST /calls    a Call button tap (GTM, admin)
+ *   GET  /on-call  who hears about new leads after office hours (admin + GTM head)
+ *   PUT  /on-call  change it { userId } (admin only; empty → the GTM head)
  */
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import {
   myDay, teamActivity, getTarget, setTarget, recordCallTap,
 } from '../services/salesActivityService.js';
+import { getOnCall, setOnCall } from '../services/leadAutoAssign/leadAlerts.js';
 
 const router = express.Router();
 router.use((req, res, next) => {
@@ -35,6 +38,14 @@ router.get('/target', asyncHandler(async (req, res) => {
 
 router.put('/target', asyncHandler(async (req, res) => {
   res.json({ success: true, target: await setTarget(req.user, req.body || {}) });
+}));
+
+router.get('/on-call', asyncHandler(async (req, res) => {
+  res.json({ success: true, onCall: await getOnCall(req.user) });
+}));
+
+router.put('/on-call', asyncHandler(async (req, res) => {
+  res.json({ success: true, onCall: await setOnCall(req.user, req.body || {}) });
 }));
 
 router.post('/calls', asyncHandler(async (req, res) => {

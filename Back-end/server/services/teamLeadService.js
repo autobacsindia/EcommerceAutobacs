@@ -46,6 +46,7 @@ import { callsForPhone } from './calls/callLogService.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 import { readNextAt } from './metaLeadDeadlineService.js';
 import { istMidnight } from './followUp/officeClock.js';
+import { alertLeadGiven, markLeadOpened } from './leadAutoAssign/leadAlerts.js';
 
 const DAY_MS = 24 * 3_600_000;
 
@@ -432,6 +433,7 @@ export async function getTeamLead(actor, leadId) {
   assertView(actor);
   const lead = await leadRepository.teamDetail(leadId, 50);
   if (!lead) throw fail('Lead not found.', 404);
+  void markLeadOpened('website', idOf(lead._id), actor?._id); // their 15-minute reminder is not needed
   const history = (lead.activities || []).slice().reverse().map((a) => ({
     id: idOf(a._id),
     type: a.type,
@@ -520,6 +522,8 @@ export async function reassignLead(actor, leadId, userId) {
     fromRepId: from ? from._id : null, toRepId: toRep._id, actorId: actor._id, action: 'reassign',
     notes: from ? `Moved from ${from.name} to ${toRep.name}` : `Given to ${toRep.name}`,
   });
+  // Their phone, at once (best effort, never slows the answer).
+  if (moved) void alertLeadGiven({ source: 'website', leadId: idOf(current._id), name: current.name, primarySource: current.primarySource }, target._id, actor);
   const lead = await loadRow(leadId, actor);
   return { outcome: moved ? 'reassigned' : 'changed', lead };
 }

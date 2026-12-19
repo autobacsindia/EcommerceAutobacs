@@ -239,7 +239,7 @@ class LeadRepository extends BaseRepository {
         assignedRep: null, status: 'new', updatedAt: { $gte: from }, autoAssign: { $exists: false }, cycleStartedAt: { $gte: from },
         sources: { $elemMatch: { type: { $nin: skipSources } } },
       },
-      { _id: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, 'sources.type': 1 }
+      { _id: 1, name: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, 'sources.type': 1 }
     ).sort({ cycleStartedAt: 1, _id: 1 }).limit(limit).lean();
   }
 
@@ -267,7 +267,7 @@ class LeadRepository extends BaseRepository {
   async findAutoAssignDue(now, limit, recentFrom) {
     return Lead.find(
       { status: { $in: OPEN_LEAD_STATUSES }, updatedAt: { $gte: recentFrom }, 'autoAssign.dueAt': { $lte: now } },
-      { _id: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, assignedRep: 1, autoAssign: 1 }
+      { _id: 1, name: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, assignedRep: 1, autoAssign: 1 }
     ).sort({ 'autoAssign.dueAt': 1, _id: 1 }).limit(limit).lean();
   }
 

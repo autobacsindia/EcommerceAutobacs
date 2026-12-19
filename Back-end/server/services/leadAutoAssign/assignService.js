@@ -68,7 +68,7 @@ async function giveMetaLead(lead, owner, now) {
     userId: owner._id, name: owner.name ?? '', at: now, nextAt: firstDeadline(now), autoAssign,
     entry: { type: 'claim', at: now, byName: 'Automatic', notes: `Given to ${owner.name || 'a salesperson'} automatically`, nextAt: firstDeadline(now) },
   });
-  return won ? { source: 'meta', leadId: idOf(lead._id), owner, tab: lead.tab || '', product: lead.product || '', dueAt: autoAssign.dueAt, arrivedAt: lead.createdAt } : null;
+  return won ? { source: 'meta', leadId: idOf(lead._id), owner, name: lead.name || '', tab: lead.tab || '', product: lead.product || '', dueAt: autoAssign.dueAt, arrivedAt: lead.createdAt } : null;
 }
 
 async function giveWebsiteLead(lead, owner, now) {
@@ -77,7 +77,7 @@ async function giveWebsiteLead(lead, owner, now) {
   const won = await leadRepository.autoClaim(lead._id, {
     repId: rep._id, userId: owner._id, at: now, autoAssign, notes: `Given to ${rep.name || owner.name || 'a salesperson'} automatically`,
   });
-  return won ? { source: 'website', leadId: idOf(lead._id), owner, primarySource: lead.primarySource || '', dueAt: autoAssign.dueAt, arrivedAt: lead.cycleStartedAt } : null;
+  return won ? { source: 'website', leadId: idOf(lead._id), owner, name: lead.name || '', primarySource: lead.primarySource || '', dueAt: autoAssign.dueAt, arrivedAt: lead.cycleStartedAt } : null;
 }
 
 /** A website lead whose customer also wrote on WhatsApp goes to that chat's owner, if they are in GTM. */

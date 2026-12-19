@@ -31,6 +31,7 @@ import {
   assertViewMetaLeads, canFollowUpMetaLeads, canManageMetaLeads, canEditMetaLeads, presentRow,
 } from './metaLeadService.js';
 import { requestMetaLeadSheetWrite } from './metaLeadSheetWriter.js';
+import { alertLeadGiven } from './leadAutoAssign/leadAlerts.js';
 import {
   firstDeadline, readNextAt, readReason, lateFor, notifyExplanationAsked, notifyExplanationAnswered,
 } from './metaLeadDeadlineService.js';
@@ -124,6 +125,8 @@ export async function reassignMetaLead(actor, id, userId) {
   const at = new Date();
   const notes = doc.followingUpBy ? `From ${doc.followingUpName || 'someone'} to ${target.name}` : `Given to ${target.name}`;
   const done = await metaLeadRepository.moveOwner(id, doc.followingUpBy ?? null, { userId: target._id, name: target.name, at }, entryBy(actor, at, { type: 'reassign', notes }));
+  // Their phone, at once (best effort, never slows the answer).
+  if (done) void alertLeadGiven({ source: 'meta', leadId: idOf(doc._id), name: doc.name, product: doc.product, tab: doc.tab }, target._id, actor, at);
   return done
     ? saved('reassigned', done, actor)
     : { outcome: 'changed', lead: await presentRow(await load(id), actor) };
