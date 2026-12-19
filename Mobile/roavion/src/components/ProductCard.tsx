@@ -30,6 +30,7 @@ function ProductCard({
   variant = 'tile',
   width = CARD_WIDTH,
   rank,
+  zeroDelivery = false,
 }: {
   product: Product;
   variant?: 'tile' | 'row';
@@ -37,6 +38,11 @@ function ProductCard({
   width?: number;
   /** 1-based position, shown as a "#1 Best seller" ribbon. */
   rank?: number;
+  /**
+   * The server sent a ₹0-delivery waiver for this product (the website's red
+   * "₹0 Delivery" ribbon). Lists fetch the waivers once and pass this down.
+   */
+  zeroDelivery?: boolean;
 }) {
   const router = useRouter();
   const { addItem } = useApp();
@@ -44,6 +50,8 @@ function ProductCard({
   const press = usePressScale();
   const open = () => router.push(`/product/${product.slug}`);
   const soldOut = product.stock === 'out';
+  // Backorder is enquiry-only: the cart refuses it, so no quick-add.
+  const backorder = product.stock === 'backorder';
   const onSale = product.discountPercent > 0 && !!product.mrp;
 
   /*
@@ -107,6 +115,7 @@ function ProductCard({
         <View style={s.well}>
           <Photo uri={product.image} style={[s.tileImage, { height: width - 12 }]} />
           {rank ? <Badge text={`#${rank} Best seller`} tone="solidGreen" style={s.badge} /> : null}
+          {zeroDelivery && !soldOut ? <Badge text="₹0 Delivery" tone="solidRed" icon="car-outline" style={s.zeroBadge} /> : null}
           {soldOut && (
             <View style={s.soldOverlay}>
               <Text style={s.soldOverlayText}>Out of stock</Text>
@@ -136,7 +145,7 @@ function ProductCard({
 
       <View style={s.tileFoot}>
         <Price price={product.price} mrp={onSale ? product.mrp : null} hideOff size="sm" style={s.tilePrices} />
-        {!soldOut && (
+        {!soldOut && !backorder && (
           <PressScale
             onPress={quickAdd}
             disabled={adding}
@@ -180,6 +189,7 @@ const s = StyleSheet.create({
   tilePrices: { flex: 1, minWidth: 0 },
 
   badge: { position: 'absolute', top: spacing.sm, left: spacing.sm },
+  zeroBadge: { position: 'absolute', top: spacing.sm, right: spacing.sm },
 
   dealLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 },
   offChip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: colors.red },

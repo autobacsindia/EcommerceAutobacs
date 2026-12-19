@@ -61,7 +61,7 @@ export function ProductReviews({ productId, productName, slug }: { productId: st
             {summary.isLoading ? 'Loading reviews…' : 'No reviews yet. Be the first to share how it fits your car.'}
           </Text>
         )}
-        {reviews.map((r) => <ReviewCard key={r.id} review={r} />)}
+        {reviews.map((r) => <ReviewCard key={r.id} review={r} productId={productId} productName={productName} />)}
         {total > REVIEWS_PREVIEW ? (
           <PremiumButton label={`See all ${total.toLocaleString('en-IN')} reviews`} variant="outline" onPress={() => router.push(all)} full />
         ) : null}

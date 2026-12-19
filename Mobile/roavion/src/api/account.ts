@@ -21,10 +21,15 @@ export interface Customer {
   isVerified?: boolean;
   /** Signed in with Apple at least once: "Delete my account" asks Apple again to revoke its grant. */
   appleLinked?: boolean;
+  /**
+   * Business (B2B) account: the server charges these customers no website offers,
+   * so the app shows them no offer prices either.
+   */
+  business?: boolean;
 }
 
 interface AuthResponse {
-  user?: { _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean };
+  user?: { _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean; accountType?: string };
   accessToken?: string;
   token?: string;
 }
@@ -37,6 +42,7 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
   role: (u?.role as Customer['role']) ?? 'customer',
   isVerified: u?.isVerified,
   appleLinked: u?.appleLinked === true,
+  business: u?.accountType === 'enterprise',
 });
 
 async function keepToken(res: AuthResponse) {

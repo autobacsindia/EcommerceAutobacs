@@ -26,6 +26,10 @@ export interface Review {
   images: string[];
   verified: boolean;
   createdAt: string;
+  /** The author's account id, or null for imported/manual reviews (nobody can edit those). */
+  userId: string | null;
+  /** "Helpful" votes, as counted by the server. */
+  helpful: number;
 }
 
 export interface ReviewSummary {
@@ -69,7 +73,36 @@ export function toReview(raw: Raw | null | undefined): Review | null {
       .filter((u: unknown): u is string => typeof u === 'string' && /^https:\/\//.test(u)),
     verified: raw?.isVerifiedPurchase === true,
     createdAt: typeof raw?.createdAt === 'string' ? raw.createdAt : '',
+    userId: raw?.user?.id ? String(raw.user.id) : null,
+    helpful: Math.max(0, Math.floor(num(raw?.helpfulCount))),
   };
+}
+
+/** Only the author may edit or delete, and only a review tied to an account. */
+export function isOwnReview(review: Pick<Review, 'userId'>, customerId: string | null | undefined): boolean {
+  return !!customerId && !!review.userId && review.userId === customerId;
+}
+
+/** The website's "Sort by" choices, done by the SERVER so every page is in order. */
+export const REVIEW_SORTS = [
+  { key: 'newest', label: 'Newest', sortBy: 'createdAt', order: 'desc' },
+  { key: 'oldest', label: 'Oldest', sortBy: 'createdAt', order: 'asc' },
+  { key: 'highest', label: 'Highest rated', sortBy: 'rating', order: 'desc' },
+  { key: 'lowest', label: 'Lowest rated', sortBy: 'rating', order: 'asc' },
+  { key: 'helpful', label: 'Most helpful', sortBy: 'helpfulCount', order: 'desc' },
+] as const;
+
+export type ReviewSort = (typeof REVIEW_SORTS)[number]['key'];
+
+/** Query params for a sort; anything unknown is newest first. */
+export function reviewSortParams(key: string | null | undefined): { sortBy: string; order: string } {
+  const s = REVIEW_SORTS.find((x) => x.key === key) ?? REVIEW_SORTS[0];
+  return { sortBy: s.sortBy, order: s.order };
+}
+
+/** The edit form, filled from the review being edited. */
+export function formFromReview(review: Pick<Review, 'rating' | 'title' | 'comment'>): ReviewForm {
+  return { rating: review.rating, title: review.title, comment: review.comment };
 }
 
 export function toSummary(raw: Raw | null | undefined): ReviewSummary {

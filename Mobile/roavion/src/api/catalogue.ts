@@ -6,6 +6,8 @@
  * one place to fix when a field moves.
  */
 import { api } from './client';
+import { effectivePrice } from '../product/productRules';
+import type { FestivalOfferSetting, FestivalVariantSetting } from '../product/festivalOffer';
 
 export interface ApiImage {
   url?: string;
@@ -15,6 +17,12 @@ export interface ApiImage {
 
 export interface RawSpec { key?: string; value?: string }
 
+/**
+ * Admin-set availability. `backorder` is NOT buyable: the server refuses it at the
+ * cart (utils/stockStatus.js isPurchasable) and the website offers the waiting list.
+ */
+export type Stock = 'in' | 'low' | 'out' | 'backorder';
+
 export interface RawVariant {
   _id?: string;
   label?: string;
@@ -22,7 +30,7 @@ export interface RawVariant {
   price?: number;
   originalPrice?: number | null;
   saleEndsAt?: string | null;
-  stock?: 'in' | 'low' | 'out';
+  stock?: Stock;
 }
 
 export interface RawProduct {
@@ -38,8 +46,10 @@ export interface RawProduct {
   averageRating?: number;
   totalReviews?: number;
   images?: ApiImage[];
-  stock?: 'in' | 'low' | 'out';
+  stock?: Stock;
   productType?: 'simple' | 'variable';
+  festivalOfferSetting?: FestivalOfferSetting | null;
+  festivalOfferVariantSettings?: FestivalVariantSetting[] | null;
   variants?: RawVariant[];
   priceMin?: number;
   priceMax?: number;
@@ -72,7 +82,7 @@ export interface Variant {
   price: number;
   mrp: number | null;
   discountPercent: number;
-  stock: 'in' | 'low' | 'out';
+  stock: Stock;
 }
 
 export interface Product {
@@ -88,7 +98,14 @@ export interface Product {
   reviews: number;
   image: string;
   images: string[];
-  stock: 'in' | 'low' | 'out';
+  stock: Stock;
+  /**
+   * End of a time-boxed sale (simple products), for the "Sale ends in" clock.
+   * Null when there is none or it has already ended.
+   */
+  saleEndsAt: string | null;
+  /** The festival-offer choices admin set (display mirror input; see product/festivalOffer.ts). */
+  festival: { festivalOfferSetting: FestivalOfferSetting | null; festivalOfferVariantSettings: FestivalVariantSetting[] | null };
   /**
    * `variable` means the customer MUST choose a variant before this can be
    * added to a cart — the API rejects an add without one ("Please select a
@@ -176,12 +193,16 @@ export function toProduct(p: RawProduct): Product {
   // A sale whose window has closed is not a sale, even if the fields linger.
   const live = ends ? new Date(ends).getTime() > Date.now() : true;
   const onSale = typeof p.originalPrice === 'number' && p.originalPrice > p.price && live;
+  // Once a sale has ended the server charges the M.R.P. (utils/productPrice.js),
+  // even before the nightly sweep rewrites the stored price — so show that.
+  const price = effectivePrice(p);
+  const saleLive = !!p.saleEndsAt && Date.parse(p.saleEndsAt) > Date.now();
   return {
     id: p._id,
     slug: p.slug ?? p._id,
     name: p.name,
     brand: p.brand ?? '',
-    price: p.price,
+    price,
     mrp: onSale ? (p.originalPrice as number) : null,
     discountPercent: onSale ? Math.round((1 - p.price / (p.originalPrice as number)) * 100) : 0,
     rating: p.averageRating ?? 0,
@@ -189,10 +210,15 @@ export function toProduct(p: RawProduct): Product {
     image: pics[0] ?? '',
     images: pics,
     stock: p.stock ?? 'in',
+    saleEndsAt: onSale && saleLive ? (p.saleEndsAt as string) : null,
+    festival: {
+      festivalOfferSetting: p.festivalOfferSetting ?? null,
+      festivalOfferVariantSettings: Array.isArray(p.festivalOfferVariantSettings) ? p.festivalOfferVariantSettings : null,
+    },
     productType: p.productType === 'variable' ? 'variable' : 'simple',
     variants: (p.variants ?? []).map(toVariant).filter((v) => !!v.id),
-    priceFrom: p.priceMin ?? p.price,
-    priceTo: p.priceMax ?? p.price,
+    priceFrom: p.priceMin ?? price,
+    priceTo: p.priceMax ?? price,
     description: p.description ?? '',
     summary: p.shortDescription ?? '',
     features: p.features ?? [],
@@ -568,21 +594,6 @@ export async function fetchReviews(productId: string, limit = 5, signal?: AbortS
       verified: !!r.isVerifiedPurchase,
       createdAt: r.createdAt ?? '',
     }));
-}
-
-/**
- * "Frequently bought together" — the admin-curated complementary products.
- *
- * They ride along on the product document, so this re-reads the detail payload
- * rather than adding an endpoint the backend does not have.
- */
-export async function fetchComplementary(slug: string, signal?: AbortSignal): Promise<Product[]> {
-  const res = await api.get<{ product?: RawProduct } & RawProduct>(
-    `/products/slug/${encodeURIComponent(slug)}`,
-    signal,
-  );
-  const raw = (res.product ?? res) as RawProduct;
-  return (raw.complementaryProducts ?? []).map(toProduct).filter(listable);
 }
 
 /** GET /products/batch takes at most this many ids per call. */
