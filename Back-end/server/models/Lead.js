@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { SOURCE_TYPES, LEAD_STATUSES, FOLLOW_UP_STATUS_KEYS } from "../config/leadConstants.js";
+import AutoAssignSchema from "./shared/autoAssignSchema.js";
 
 /**
  * Lead — the Sales CRM's single source of truth for a prospect.
@@ -109,6 +110,8 @@ const LeadSchema = new mongoose.Schema(
     assignedAt: { type: Date, default: null },
     contactedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     lastContactedAt: { type: Date, default: null },
+    // Given out automatically (services/leadAutoAssign): who, until when, which round.
+    autoAssign: { type: AutoAssignSchema, default: undefined },
     nextFollowUpAt: { type: Date, default: null },
     // When a GTM follow-up on the leads sheet set `nextFollowUpAt` (owner 2026-12-18:
     // website leads go overdue like Meta leads). Only a date with this mark counts as

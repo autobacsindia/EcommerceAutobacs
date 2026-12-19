@@ -83,6 +83,30 @@ const metaLeadRepository = {
     after,
   ).lean(),
 
+  /*
+    Automatic hand-out (services/leadAutoAssign). A candidate is free, was never
+    handed out, is still on the sheet and arrived after `from`; oldest first, so a
+    backlog drains in arrival order.
+  */
+  findAutoAssignCandidates: (from, limit) => MetaLead.find(
+    { followingUpBy: null, autoAssign: { $exists: false }, removedFromSheetAt: null, createdAt: { $gte: from } },
+    { _id: 1, tab: 1, product: 1, phone: 1, createdAt: 1 },
+  ).sort({ createdAt: 1, _id: 1 }).limit(limit).lean(),
+
+  /** Give a free, never-handed-out lead its first owner. Null = taken or handed out meanwhile. */
+  autoClaim: (id, { userId, name, at, nextAt, autoAssign, entry }) => MetaLead.findOneAndUpdate(
+    { _id: id, followingUpBy: null, autoAssign: { $exists: false } },
+    {
+      $set: {
+        followingUpBy: userId, followingUpName: name, followingUpAt: at, nextFollowUpAt: nextAt, autoAssign,
+        ...NO_MESSAGES, ...toSheet(at),
+      },
+      $inc: bumpSheet,
+      $push: logEntry(entry),
+    },
+    { returnDocument: 'after', projection: { _id: 1, tab: 1, product: 1, followingUpBy: 1, autoAssign: 1 } },
+  ).lean(),
+
   /** Free or move a lead, only if it is still with `fromUserId`. Null = it moved meanwhile. */
   /*
     Freed: nobody owes a follow-up, so the deadline goes. Moved: the deadline

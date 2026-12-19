@@ -166,3 +166,22 @@ export const META_LEAD_REASON_MIN = 5; // characters: "ok" is not a reason
 export const META_LEAD_REASON_MAX = 500;
 // These close the lead: no next follow-up is asked for.
 export const FOLLOW_UP_CLOSING = Object.freeze(['converted', 'not_interested']);
+
+/*
+  Automatic lead hand-out (services/leadAutoAssign/, owner 2026-12-19). Every new
+  Website lead and Meta lead goes to the next salesperson in turn; untouched after
+  the time below (office minutes), it moves on once; missed again, the GTM head hears.
+  A lead that arrived outside office hours waits for 10 am and gets the longer window:
+  ~20 overnight leads land at once and nobody can call six in 15 minutes.
+*/
+export const LEAD_AUTO_ASSIGN = Object.freeze({
+  touchMin: 15, // office minutes to touch a lead given during office hours
+  overnightTouchMin: 60, // … one that arrived at night / on Sunday
+  maxRounds: 2, // first owner + one move; then it stays and the GTM head is told
+  lookbackHours: 72, // never reach further back than this (a long weekend + slack)
+  batch: 100, // leads per source per sweep: a backlog drains over a few minutes
+  counter: 'lead-auto-assign', // its own turn order, apart from WhatsApp chats'
+});
+// The website lead signals that are not auto-assigned: dormant sign-ups (a nurture
+// list, not someone asking) and WhatsApp-only leads (their chat already has an owner).
+export const NOT_AUTO_ASSIGNED_SOURCES = Object.freeze(['dormant_user', 'whatsapp_chat']);

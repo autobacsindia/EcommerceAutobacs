@@ -7,6 +7,7 @@ import { runFrequentSweeps, runDailySweeps } from './leadSweepService.js';
 import { runScheduledMetaLeadSync } from './metaLeadSync.js';
 import { runScheduledSheetWrite } from './metaLeadSheetWriter.js';
 import { runDeadlineSweep } from './metaLeadDeadlineService.js';
+import { runLeadAutoAssignSweep } from './leadAutoAssign/index.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
 import { sweepOpenRefunds } from './refundSweepService.js';
@@ -342,6 +343,14 @@ class CronService {
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'metaLeadDeadlines', task: deadlines, schedule: '* * * * *', description: 'Meta lead follow-up reminders and overdue alerts' });
+
+    // New Website + Meta leads to the next salesperson in turn (services/leadAutoAssign).
+    // Every minute, lock-guarded; every hand-out is a compare-and-set, so a double run is harmless.
+    const autoAssign = cron.schedule('* * * * *', () =>
+      this.withDistributedLock('cron:lock:leadAutoAssign', 55, () => runLeadAutoAssignSweep()),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'leadAutoAssign', task: autoAssign, schedule: '* * * * *', description: 'Hand new Website and Meta leads to the next salesperson' });
   }
 
   /**

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { FOLLOW_UP_STATUS_KEYS } from '../config/leadConstants.js';
+import AutoAssignSchema from './shared/autoAssignSchema.js';
 
 /**
  * MetaLead — one row of the "sales lead sheet" Google Sheet, shown on the Meta
@@ -111,6 +112,8 @@ const MetaLeadSchema = new mongoose.Schema(
     followUpStatus: { type: String, enum: FOLLOW_UP_STATUS_KEYS, default: null },
     followUpStatusAt: { type: Date, default: null },
     followUpLog: { type: [FollowUpEntrySchema], default: [] },
+    // Given out automatically (services/leadAutoAssign): who, until when, which round.
+    autoAssign: { type: AutoAssignSchema, default: undefined },
 
     // When the next follow-up is due (null = none asked: free, or closed). Set by
     // taking a lead and by every follow-up; services/metaLeadDeadlineService.js
