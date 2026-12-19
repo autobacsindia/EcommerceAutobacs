@@ -22,7 +22,7 @@ describe('orderStatusEmail', () => {
     (status) => {
       const { subject, text, html } = orderStatusEmail({ order, status, company });
       expect(subject).toBeTruthy();
-      expect(text).toContain('Asha K');
+      expect(text).toContain('Hi Asha,'); // first name only (pilot feedback 2026-12-19)
       expect(html).toContain('<!DOCTYPE html>');
     }
   );

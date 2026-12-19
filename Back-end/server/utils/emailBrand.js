@@ -30,3 +30,23 @@ export const supportLinkHtml = (email) =>
   `<a href="mailto:${esc(email)}" style="color:${EMAIL_BRAND.link};font-weight:600;text-decoration:none;">${esc(email)}</a>`;
 
 export default EMAIL_BRAND;
+
+/**
+ * The name an order email greets: the FIRST name only ("Hi Rahul,", not
+ * "Hi Rahul Thomas Menon,"), from the delivery address, then the account,
+ * then "there". Pilot feedback 2026-12-19: the full name read as a mail-merge.
+ */
+export const greetingName = (order, user = null) => {
+  const full = String(order?.shippingAddress?.fullName || user?.name || '').trim();
+  return full.split(/\s+/)[0] || 'there';
+};
+
+/**
+ * What the order is, in a few words: the product name when the order is one
+ * product, otherwise "your items". Used in sentences like "we're getting your
+ * ___ ready to ship", so it never includes "your" for a single product.
+ */
+export const orderItemPhrase = (order) => {
+  const names = [...new Set((order?.items || []).map((i) => String(i?.name || '').trim()).filter(Boolean))];
+  return names.length === 1 ? names[0] : '';
+};

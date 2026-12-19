@@ -153,11 +153,14 @@ describe('a date moved later', () => {
     expect(await run(id, sid)).toEqual({ status: 'sent', key: `date-${later}` });
     expect(sent).toHaveLength(1);
     const [mail] = sent;
-    expect(mail.subject).toBe(`Your delivery is running late — ${refOf(id)}`);
+    expect(mail.subject).toBe(`Your order ${refOf(id)} is running late`);
     expect(mail.text).toContain(`Order: ${refOf(id)}`);
     expect(mail.text).toContain(`New expected delivery date: ${delayDayLabel(later)}`);
     expect(mail.text).toMatch(/sorry/i);
-    expect(mail.text).toMatch(/apologise/);
+    expect(mail.text).toMatch(/following it up with the courier/);
+    expect(mail.text).toMatch(/^Hi Asha,/);
+    expect(mail.html).toContain('#0A5C33');
+    expect(mail.html).not.toContain('background:#111');
     expect(mail.text).toContain('support@autobacsindia.com');
     expect(mail.text).toContain('https://shop.example.test/contact');
     expect(mail.html).toContain(delayDayLabel(later));
