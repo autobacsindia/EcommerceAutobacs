@@ -20,12 +20,15 @@ import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import repo from '../repositories/reviewAskRepository.js';
 import { normalizePhone } from '../utils/identity.js';
-import { canUseInbox } from './salesInboxService.js';
+// The inbox's own gate (salesInboxService.canUseInbox), imported from its source so
+// salesInboxService can import this file for the tab badge without a cycle.
+import { canViewLeads as canUseInbox } from './teamLeadService.js';
 
 export const REVIEW_PAGE_SIZE = 30;
 export const MAX_ASKS = 2;
 const SCAN_BATCH = 60;
 const SCAN_BATCHES = 5;
+const COUNT_BATCH = 200;
 // A second tap by the same person within this window (a double click, a retry) is one ask.
 const REPEAT_WINDOW_MS = 10 * 60_000;
 const VIAS = Object.freeze(['call', 'whatsapp']);
@@ -56,6 +59,36 @@ export function decodeReviewCursor(raw) {
 const shapeAsk = (a) => (a ? { byName: a.lastByName || '', at: a.lastAt, via: a.lastVia, count: a.count || 0 } : null);
 
 /**
+ * Who in one batch of delivered orders (newest first) is still to be asked: the
+ * Reviews list and its tab badge both decide it here, so the two cannot disagree.
+ * Returns, aligned with `orders`, `{ phone, ask }` for a customer to list or null.
+ * `seen` holds the phones already decided (newer orders); it is updated in place,
+ * so only a customer's newest delivered order counts.
+ */
+async function stillToAsk(orders, seen) {
+  const phones = orders.map((o) => normalizePhone(o.shippingAddress?.phone || ''));
+  const keys = orders.flatMap((o, i) => [`o:${idOf(o)}`, ...(phones[i] ? [`p:${phones[i]}`] : [])]);
+  const [reviewed, asks] = await Promise.all([repo.liveReviewKeys(keys), repo.asksFor(phones.filter(Boolean))]);
+  const done = new Set(reviewed);
+  const askBy = new Map(asks.map((a) => [a._id, a]));
+  return orders.map((o, i) => {
+    const phone = phones[i];
+    if (!phone || seen.has(phone)) return null; // no number to ask on; or this customer's newer order already decided
+    seen.add(phone);
+    if (done.has(`o:${idOf(o)}`) || done.has(`p:${phone}`)) return null;
+    const ask = askBy.get(phone);
+    if ((ask?.count || 0) >= MAX_ASKS) return null;
+    return { phone, ask };
+  });
+}
+
+/** Phones on the pages before `after`, so a repeat customer is listed once across pages too. */
+async function phonesBefore(after) {
+  if (!after) return new Set();
+  return new Set((await repo.deliveredPhonesUpTo(after)).map((p) => normalizePhone(p)).filter(Boolean));
+}
+
+/**
  * GET /staff/sales-inbox/reviews?cursor= → { rows, nextCursor }.
  * Row: { key, kind: 'review', id (order), orderRef, name, phone, deliveredAt, lastAsk }.
  */
@@ -63,7 +96,7 @@ export async function listReviewAsks(actor, { cursor } = {}) {
   assertInbox(actor);
   let after = decodeReviewCursor(cursor);
   const rows = [];
-  const seen = new Set();
+  const seen = await phonesBefore(after);
   let more = true;
   let lastScanned = null;
 
@@ -71,38 +104,51 @@ export async function listReviewAsks(actor, { cursor } = {}) {
     const orders = await repo.deliveredOrders(after, SCAN_BATCH); // bounded: SCAN_BATCHES pages at most
     more = orders.length === SCAN_BATCH;
     if (!orders.length) break;
-
-    const phones = orders.map((o) => normalizePhone(o.shippingAddress?.phone || ''));
-    const keys = orders.flatMap((o, i) => [`o:${idOf(o)}`, ...(phones[i] ? [`p:${phones[i]}`] : [])]);
-    const [reviewed, asks] = await Promise.all([repo.liveReviewKeys(keys), repo.asksFor(phones.filter(Boolean))]);
-    const done = new Set(reviewed);
-    const askBy = new Map(asks.map((a) => [a._id, a]));
+    const verdicts = await stillToAsk(orders, seen);
 
     for (let i = 0; i < orders.length; i += 1) {
       const o = orders[i];
       lastScanned = o;
-      const phone = phones[i];
-      if (!phone || seen.has(phone)) continue; // no number to ask on; or this customer's newer order is already listed
-      seen.add(phone);
-      if (done.has(`o:${idOf(o)}`) || done.has(`p:${phone}`)) continue;
-      const ask = askBy.get(phone);
-      if ((ask?.count || 0) >= MAX_ASKS) continue;
+      const v = verdicts[i];
+      if (!v) continue;
       rows.push({
         key: `review:${idOf(o)}`,
         kind: 'review',
         id: idOf(o),
         orderRef: orderRef(o),
         name: o.shippingAddress?.fullName || '',
-        phone,
+        phone: v.phone,
         deliveredAt: o.deliveredAt || null,
         at: o.deliveredAt || o.createdAt,
-        lastAsk: shapeAsk(ask),
+        lastAsk: shapeAsk(v.ask),
       });
       if (rows.length >= REVIEW_PAGE_SIZE) { more = more || i < orders.length - 1; break; }
     }
     after = lastScanned ? { createdAt: new Date(lastScanned.createdAt), _id: lastScanned._id } : after;
   }
   return { rows, nextCursor: more && lastScanned ? encodeReviewCursor(lastScanned) : null, maxAsks: MAX_ASKS };
+}
+
+/**
+ * The Reviews tab badge: how many customers the list shows, across all its pages,
+ * counted up to `cap` (the badge reads "99+" there, so counting on is wasted work).
+ * Same rules as listReviewAsks (stillToAsk). Measured 2026-12-18 on the test cluster:
+ * 376 delivered orders, the whole walk 4 ms on the { status, createdAt } index, so
+ * no cache and no new index; it stops early once `cap` customers are found.
+ */
+export async function countReviewAsks(cap) {
+  const seen = new Set();
+  let after = null;
+  let total = 0;
+  for (;;) {
+    const orders = await repo.deliveredOrders(after, COUNT_BATCH);
+    if (!orders.length) return total;
+    total += (await stillToAsk(orders, seen)).filter(Boolean).length;
+    if (total >= cap) return cap;
+    if (orders.length < COUNT_BATCH) return total;
+    const last = orders[orders.length - 1];
+    after = { createdAt: new Date(last.createdAt), _id: last._id };
+  }
 }
 
 /**
@@ -133,4 +179,4 @@ export async function recordReviewAsk(actor, orderId, body = {}, now = new Date(
   }
 }
 
-export default { listReviewAsks, recordReviewAsk, MAX_ASKS };
+export default { listReviewAsks, countReviewAsks, recordReviewAsk, MAX_ASKS };

@@ -215,7 +215,8 @@ describe('tab badges', () => {
     const res = await request(app).get(`${BASE}/counts`).set(auth);
     expect(res.status).toBe(200);
     // website: Lead 2, Lead 3 + the partner (a website lead too) = 3
-    expect(res.body.tabs).toEqual({ website: 3, partners: 1, meta: 1, whatsapp: 1, calls: 1, all: 6 });
+    // reviews: no delivered orders here; never part of "all" (they are past customers, not leads)
+    expect(res.body.tabs).toEqual({ website: 3, partners: 1, meta: 1, whatsapp: 1, calls: 1, reviews: 0, all: 6 });
     expect(res.headers['cache-control']).toBe('private, no-store');
   });
 });
