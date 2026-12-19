@@ -39,7 +39,7 @@ import auditLogger from './auditLogger.js';
 import { canViewLeads } from './teamLeadService.js';
 import { priceSalesLines, createSalesOrder } from './salesOrderService.js';
 import { sendOrderWhatsApp, enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
-import { isOptedOut } from './whatsapp/optOutService.js';
+import { isOptedOut, optedOutAmong } from './whatsapp/optOutService.js';
 import { recordLeadTaken, recordMessageSent } from './salesActivityService.js';
 import { getWhatsAppConfig } from '../config/whatsapp.js';
 import { canSell, gtmRoleOf } from '../config/staff.js';
@@ -157,7 +157,7 @@ const MESSAGE_WORDS = {
 };
 
 /** Why `actor` cannot send to this customer right now, in plain words, or null. */
-async function whyBlocked(k, actor, { cfg, owner, now, checkOptOut = true }) {
+async function whyBlocked(k, actor, { cfg, owner, now, optedOut = null }) {
   if (!canSell(actor)) return 'Only GTM sellers can send a payment link.';
   if (!cfg) return 'WhatsApp sending is switched off.';
   // Practice mode would still make a real order and Razorpay link: not from this list.
@@ -172,7 +172,8 @@ async function whyBlocked(k, actor, { cfg, owner, now, checkOptOut = true }) {
   if (r?.state === 'ready' && now - new Date(r.at) < RESCUE_GAP_DAYS * DAY_MS) {
     return `${r.byName || 'Someone'} sent a link on ${istDate(r.at)}. The next one is allowed on ${istDate(new Date(r.at).getTime() + RESCUE_GAP_DAYS * DAY_MS)}.`;
   }
-  if (checkOptOut && await isOptedOut(to)) return 'This customer replied STOP on WhatsApp. Call them instead.';
+  // A list page passes the page's STOP set (one read); a send checks its one number afresh.
+  if (optedOut ? optedOut.has(to) : await isOptedOut(to)) return 'This customer replied STOP on WhatsApp. Call them instead.';
   return null;
 }
 
@@ -195,7 +196,7 @@ async function shapeRow(k, actor, ctx) {
   const seesPhone = isAdmin(actor) || isGtmHead(actor) || !!owner?.mine;
   const latest = k.attempts.reduce((m, a) => (new Date(a.at) > new Date(m.at) ? a : m), k.attempts[0]);
   const r = k.rescue;
-  const blocked = await whyBlocked(k, actor, { cfg: ctx.cfg, owner, now: ctx.now });
+  const blocked = await whyBlocked(k, actor, { cfg: ctx.cfg, owner, now: ctx.now, optedOut: ctx.optedOut });
   return {
     leadId: idOf(k.best.lead),
     name: k.best.name || k.best.order.shippingAddress?.fullName || 'Customer',
@@ -237,7 +238,11 @@ export async function listRescueQueue(actor, { cursor } = {}, { now = new Date()
   const pageRows = raw.slice(0, RESCUE_PAGE_SIZE);
   const judged = await judgeRows(pageRows, now);
   const cfg = getWhatsAppConfig(toE164India);
-  const ctx = { cfg, now, reps: await ownersOf(judged) };
+  const [reps, optedOut] = await Promise.all([
+    ownersOf(judged),
+    optedOutAmong(judged.map((k) => toE164India(k.phone))),
+  ]);
+  const ctx = { cfg, now, reps, optedOut };
   const rows = [];
   for (const k of judged) rows.push(await shapeRow(k, actor, ctx));
   return {

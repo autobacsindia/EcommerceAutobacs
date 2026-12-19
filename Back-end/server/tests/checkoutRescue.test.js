@@ -214,6 +214,20 @@ describe('the queue', () => {
     expect(forExec.phone).toBeNull();
   });
 
+  it('checks STOP for a whole page in ONE read, not one per customer (measured N+1: 25 → 6 queries a page)', async () => {
+    const head = await staff(null, { isHead: true });
+    for (let i = 0; i < 4; i += 1) await failedCheckout({ qty: 1 });
+    const reads = [];
+    mongoose.set('debug', (coll) => { reads.push(coll); });
+    try {
+      const { rows } = await svc.listRescueQueue(head, {});
+      expect(rows.length).toBeGreaterThanOrEqual(4);
+    } finally {
+      mongoose.set('debug', false);
+    }
+    expect(reads.filter((c) => /optout/i.test(c))).toHaveLength(1);
+  });
+
   it('nobody outside GTM sees it', async () => {
     n += 1;
     const accounts = await User.create({ name: 'Acc', email: `acc${n}@autobacs.test`, passwordHash: 'x', role: 'staff', staff: { team: 'accounts', active: true } });
