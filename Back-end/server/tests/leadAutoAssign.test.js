@@ -134,8 +134,8 @@ describe('HR attendance, read live', () => {
 const formatToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
 describe('handing out new leads', () => {
-  it('is off unless switched on', async () => {
-    delete process.env.LEAD_AUTO_ASSIGN;
+  it('LEAD_AUTO_ASSIGN=off switches it off (on by default)', async () => {
+    process.env.LEAD_AUTO_ASSIGN = 'off';
     await person('Akash');
     const lead = await metaLead(ist('2026-11-17T11:50:00'));
     expect((await runAutoAssign(TUE_NOON)).skipped).toBe('off');

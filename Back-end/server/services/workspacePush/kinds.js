@@ -27,6 +27,8 @@ export const GROUPS = Object.freeze([
   { key: 'approvals', label: 'Date approvals', hint: 'Due dates asked for and decided', channel: 'approvals' },
   { key: 'followups', label: 'Order follow-ups', hint: 'A step on an order you own is due or late', channel: 'reminders' },
   { key: 'soup', label: 'Hot soup summary', hint: 'The 5:30 pm list of what you still hold', channel: 'reminders' },
+  // Sales (services/leadAutoAssign/alerts.js): bundled, at most one per person per minute.
+  { key: 'leads', label: 'Leads and customers waiting', hint: 'A lead given to you, a WhatsApp customer waiting, a missed call', channel: 'reminders' },
   // Developer team only (services/releaseSlots/alertWatcher.js): a website release needs a person.
   { key: 'releases', label: 'Website releases', hint: 'A release slot needs a person (developer team)', channel: 'reminders' },
 ]);
@@ -59,12 +61,22 @@ const KINDS = Object.freeze({
   followup_due: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is due', body: (r) => clip(r.text, 200) },
   followup_escalated: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is late', body: (r) => clip(r.text, 200) },
   release_alert: { group: 'releases', title: (r) => clip(r.title, 100) || 'Website release needs you', body: (r) => clip(r.text, 300) },
+  // Sales: the title and text are written by services/leadAutoAssign/alerts.js (no customer name or number).
+  lead_assigned: { group: 'leads', title: (r) => clip(r.title, 100) || 'New lead for you', body: (r) => clip(r.text, 300) },
+  lead_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'A lead was not touched', body: (r) => clip(r.text, 300) },
+  chat_waiting: { group: 'leads', title: (r) => clip(r.title, 100) || 'A WhatsApp customer is waiting', body: (r) => clip(r.text, 300) },
+  call_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'Missed call', body: (r) => clip(r.text, 300) },
   soup_summary: { group: 'soup', title: (r) => clip(r.title, 100) || 'Your hot soup today', body: (r) => clip(r.text, 200) || 'Open your list.' },
 });
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
+const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'call_missed']);
+const SALES_PATH_RE = /^\/(leads|meta-leads)(\/[a-f\d]{24})?$/i;
+
 /** The app screen a line opens. Unknown or unsafe → home. */
 export function pathFor(r) {
+  // Sales alerts carry their own app path: a lead's screen, or the leads tab.
+  if (SALES_KINDS.has(r.kind)) return SALES_PATH_RE.test(String(r.path || '')) ? r.path : '/leads';
   if (r.kind === 'soup_summary') return '/hot-soup';
   if (r.kind === 'followup_due' || r.kind === 'followup_escalated') {
     const order = idOf(r.order);

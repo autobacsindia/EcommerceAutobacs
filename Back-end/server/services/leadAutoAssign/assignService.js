@@ -36,10 +36,10 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const WHATSAPP = 'whatsapp_chat';
 
 /**
- * Switch. Off until the alerts ship with it; `LEAD_AUTO_ASSIGN=off` stays the kill
- * switch afterwards (no deploy needed to stop it, only a restart).
+ * Switch: on unless `LEAD_AUTO_ASSIGN=off` (the kill switch: a variable and a
+ * restart stop hand-outs, moves and these alerts, with no deploy). Read per sweep.
  */
-export const autoAssignOn = () => String(process.env.LEAD_AUTO_ASSIGN || 'off').trim().toLowerCase() === 'on';
+export const autoAssignOn = () => String(process.env.LEAD_AUTO_ASSIGN || 'on').trim().toLowerCase() !== 'off';
 
 /** Pure: office minutes a lead gets to be touched — longer when it arrived outside office hours. */
 export const touchWindowMin = (arrivedAt) => (isOfficeTime(new Date(arrivedAt))
