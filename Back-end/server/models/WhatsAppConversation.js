@@ -43,6 +43,9 @@ const MessageSchema = new mongoose.Schema(
     type: { type: String, default: 'text', maxlength: 20 },
     // Inbound: Waplify's message id. Outbound: the wamid Waplify returned.
     waId: { type: String, default: undefined, maxlength: 200 },
+    // by: 'staff', state: 'failed' — Waplify did not answer in time, so it MAY have gone
+    // out. Settled by Waplify's message.sent echo (services/rexa/unconfirmedSend.js).
+    unconfirmed: { type: Boolean, default: undefined },
     /*
       Inbound:  pending (not answered yet) → answered | skipped | failed
       Outbound: sent | shadow (drafted for staff, NOT sent) | blocked (a draft that

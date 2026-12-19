@@ -9,6 +9,7 @@ import { customerLanguage } from './translateService.js';
 import { languageName } from '../../config/whatsappTranslate.js';
 import { aiReplyDue, pauseEndsAt } from './handoverTiming.js';
 import { cutText } from '../../utils/cutText.js';
+import { shownState } from './unconfirmedSend.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -121,14 +122,14 @@ const handoffOf = (c) => (c.handoff?.reason
   }
   : null);
 
-const messageOf = (m) => ({
+const messageOf = (m, now = new Date()) => ({
   id: String(m._id),
   dir: m.dir,
   by: m.by,
   text: m.text,
   type: m.type,
-  state: m.state,
-  note: m.note || null,
+  // A timed-out panel reply reads "Sending…, checking", then "Not sent" (unconfirmedSend.js).
+  ...shownState(m, now),
   tools: m.tools || [],
   staffName: m.staffName || null,
   template: m.template || null,
@@ -150,7 +151,7 @@ const rowOf = (c) => {
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt,
     owner: ownerOf(c),
-    preview: last ? { dir: last.dir, state: last.state, text: cutText(last.text, 140), type: last.type } : null,
+    preview: last ? { dir: last.dir, state: shownState(last).state, text: cutText(last.text, 140), type: last.type } : null,
   };
 };
 
@@ -242,7 +243,7 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     },
     // Which language they write in — the reply box offers "Translate to <it>".
     customerLanguage: customerLanguage(c.messages || []),
-    messages: (c.messages || []).slice(-SHOWN_MESSAGES).map(messageOf),
+    messages: (c.messages || []).slice(-SHOWN_MESSAGES).map((m) => messageOf(m, now)),
   };
 }
 

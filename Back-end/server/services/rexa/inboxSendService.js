@@ -4,6 +4,7 @@ import * as queues from '../../queue/queues.js';
 import conversations from '../../repositories/whatsappConversationRepository.js';
 import notificationLogRepository from '../../repositories/notificationLogRepository.js';
 import { toE164India } from '../../utils/identity.js';
+import { MATCH_WINDOW_MS } from './unconfirmedSend.js';
 
 /**
  * A salesperson replying from the Waplify inbox or app (owner 2026-12-15).
@@ -70,7 +71,7 @@ const mayTriggerAutoReply = (inbound, lastIn) => inbound.length <= 1 || !isWithi
 
 /**
  * Worker side: decide whose message it was, and record a person's.
- * @returns {Promise<{status: 'ours'|'auto_reply'|'recorded'|'duplicate'|'no_chat'|'invalid'}>}
+ * @returns {Promise<{status: 'ours'|'confirmed'|'auto_reply'|'recorded'|'duplicate'|'no_chat'|'invalid'}>}
  */
 export async function processProviderSend({ phone, waId, at }) {
   const e164 = toE164India(phone);
@@ -83,6 +84,11 @@ export async function processProviderSend({ phone, waId, at }) {
   if (!conv) return { status: 'no_chat' };
   const messages = conv.messages || [];
   if (messages.some((m) => m.waId === id)) return { status: 'ours' };
+  // A panel reply that timed out a moment ago went out after all: this is its echo.
+  if (await conversations.confirmUnconfirmedStaffSend(e164, id, sentAt, MATCH_WINDOW_MS)) {
+    console.log(`[InboxSend] A timed-out panel reply to ${tail(e164)} was sent after all: confirmed by Waplify`);
+    return { status: 'confirmed' };
+  }
 
   const before = messages.filter((m) => m.dir === 'in' && new Date(m.at) <= sentAt);
   const lastIn = before.reduce((max, m) => Math.max(max, new Date(m.at).getTime()), 0);

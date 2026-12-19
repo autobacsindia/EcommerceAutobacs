@@ -9,6 +9,7 @@ import { putPrivateAsset } from '../storage/privateUploads.js';
 import { r2PrivateUrl } from '../storage/privateAssetUrl.js';
 import { listWaplifyTemplates, syncWaplifyTemplates } from '../whatsapp/waplifyClient.js';
 import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
+import { CHECKING_NOTE } from './unconfirmedSend.js';
 import {
   canReplyToChat, getChat, windowOpen, windowClosesAt, WINDOW_MS,
 } from './chatPanelService.js';
@@ -327,17 +328,25 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     }
   } catch (err) {
     let note;
+    // Waplify timed out, the network dropped, or it answered 5xx: it may still have
+    // sent it. Its message.sent echo settles which (services/rexa/unconfirmedSend.js).
+    let unconfirmed = false;
     if (err instanceof WhatsAppSendError && err.windowClosed) {
       note = 'Not sent: the 24-hour window has closed. Send an approved template instead.';
+    } else if (err instanceof WhatsAppSendError && err.httpStatus === 429) {
+      // Waplify refused it outright (100 requests a minute per key): nothing went out.
+      note = 'Not sent: WhatsApp is busy right now. Wait a minute, then send it again.';
     } else if (err instanceof WhatsAppSendError && err.transient) {
-      note = 'WhatsApp did not answer in time. It may or may not have reached the customer: check before sending again.';
+      unconfirmed = true;
+      note = CHECKING_NOTE;
     } else {
       note = `Not sent: ${String(err.message || 'unknown error').slice(0, 250)}`;
     }
-    await conversations.settleStaffSend(phone, want.key, { state: 'failed', note, media }).catch(() => {});
+    await conversations.settleStaffSend(phone, want.key, { state: 'failed', note, media, unconfirmed }).catch(() => {});
     console.warn(`[SalesChat] Staff reply to ${tail(phone)} failed: ${err.message}`);
     if (!(err instanceof WhatsAppSendError)) throw err;
-    return { outcome: 'failed', reason: note, chat: await getChat(phone, { user, now }) };
+    // checking: the panel clears the box, so one more click cannot send it twice.
+    return { outcome: 'failed', reason: note, checking: unconfirmed, chat: await getChat(phone, { user, now }) };
   }
 
   console.log(`[SalesChat] Staff reply sent to ${tail(phone)} by ${user._id}${template ? ' (template)' : ''}${stored ? ' (photo)' : ''}`);
