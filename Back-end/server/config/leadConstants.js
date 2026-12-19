@@ -181,6 +181,7 @@ export const LEAD_AUTO_ASSIGN = Object.freeze({
   lookbackHours: 72, // never reach further back than this (a long weekend + slack)
   batch: 100, // leads per source per sweep: a backlog drains over a few minutes
   counter: 'lead-auto-assign', // its own turn order, apart from WhatsApp chats'
+  waitingAlertEveryMin: 30, // a WhatsApp customer still waiting: at most one alert per chat this often
 });
 // The website lead signals that are not auto-assigned: dormant sign-ups (a nurture
 // list, not someone asking) and WhatsApp-only leads (their chat already has an owner).

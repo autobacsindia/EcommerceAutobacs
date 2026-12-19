@@ -53,7 +53,7 @@ async function decide(lead, { ops, pool, now }) {
     : null;
   if (to) {
     const moved = await ops.move(to, addOfficeMinutes(now, touchWindowMin(lead.arrivedAt)));
-    if (moved) return { kind: 'moved', to };
+    if (moved) return { kind: 'moved', to, dueAt: moved.autoAssign?.dueAt ?? null };
   } else if (await ops.missed()) {
     return { kind: 'missed' };
   }
@@ -118,7 +118,7 @@ export async function runReassign(now, { team, pool }) {
         const from = currentOwner(lead.autoAssign);
         const result = await decide({ ...lead, arrivedAt: kind.arrivedAt(lead) }, { ops: kind.ops(lead, team, now), pool, now });
         const row = { source: kind.source, leadId: idOf(lead._id), from, fromName: nameOf(team, from), tab: lead.tab || '', product: lead.product || '', primarySource: lead.primarySource || '' };
-        if (result.kind === 'moved') out.moved.push({ ...row, owner: result.to });
+        if (result.kind === 'moved') out.moved.push({ ...row, owner: result.to, dueAt: result.dueAt });
         else if (result.kind === 'missed') out.missed.push(row);
         else out.settled += 1;
       } catch (err) {

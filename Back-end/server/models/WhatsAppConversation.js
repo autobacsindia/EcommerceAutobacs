@@ -107,6 +107,9 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     paused: { type: Boolean, default: false },
     // Shown in the panel's "Needs a person" list until staff resume the assistant.
     needsHuman: { type: Boolean, default: false },
+    // When the chat's owner was last told a customer is waiting (services/leadAutoAssign/
+    // waitingAlerts.js): once per new customer message, at most every 30 minutes.
+    needsHumanAlertedAt: { type: Date, default: null },
     handoff: {
       reason: { type: String, enum: HANDOFF_REASONS },
       summary: { type: String, maxlength: 400 },

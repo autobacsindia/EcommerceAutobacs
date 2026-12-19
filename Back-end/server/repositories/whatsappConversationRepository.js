@@ -54,6 +54,18 @@ function searchFilter(search) {
  */
 export const NO_ANSWER_TYPES = new Set(['reaction', 'opt_out', 'opt_in']);
 
+/*
+  "Customer is waiting" not yet told for the newest customer message: never told, or
+  told before that message and longer than `throttleMs` ago (a chatty customer is
+  one alert per half hour, not one per message).
+*/
+const waitingUnalerted = (now, throttleMs) => ({
+  $or: [
+    { needsHumanAlertedAt: null },
+    { needsHumanAlertedAt: { $lt: new Date(now.getTime() - throttleMs) }, $expr: { $lt: ['$needsHumanAlertedAt', '$lastInboundAt'] } },
+  ],
+});
+
 const whatsappConversationRepository = {
   model: WhatsAppConversation,
 
@@ -493,6 +505,26 @@ const whatsappConversationRepository = {
   ),
 
   /** Flag a chat for staff without pausing the assistant. */
+  /**
+   * Chats waiting for a person where a customer wrote after the last "customer is
+   * waiting" alert, and that alert (if any) is older than `throttleMs`. Rides the
+   * { needsHuman, lastMessageAt } index; the rest is checked on the few it returns.
+   */
+  findWaitingToAlert: (since, now, throttleMs, limit) => WhatsAppConversation.find({
+    needsHuman: true, lastMessageAt: { $gte: since }, hiddenAt: null,
+    lastInboundAt: { $gte: since },
+    ...waitingUnalerted(now, throttleMs),
+  }).select({ _id: 1, owner: 1, ownerName: 1, lastInboundAt: 1, contactName: 1 }).sort({ lastMessageAt: -1, _id: -1 }).limit(limit).lean(),
+
+  /** Claim the alert for this chat. true once per new customer message (and throttle window). */
+  claimWaitingAlert: async (phone, now, throttleMs) => {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, needsHuman: true, ...waitingUnalerted(now, throttleMs) },
+      { $set: { needsHumanAlertedAt: now } },
+    );
+    return res.modifiedCount === 1;
+  },
+
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
 
   /** Tell staff about a request (needs-human + hand-over details) WITHOUT pausing the assistant. */

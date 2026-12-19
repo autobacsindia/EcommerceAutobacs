@@ -124,6 +124,24 @@ class PhoneCallRepository {
       .lean();
   }
 
+  /** Missed calls still to call back that nobody was told about, since `since`. Rides phone_call_status. */
+  async findMissedToAlert(since, limit) {
+    return PhoneCall.find({
+      status: CALL_STATUSES.MISSED, startedAt: { $gte: since },
+      'callback.needed': true, 'callback.doneAt': null, 'callback.alertedAt': null,
+    })
+      .sort({ startedAt: -1 })
+      .limit(limit)
+      .select({ _id: 1, startedAt: 1, lead: 1, 'callback.owner': 1, 'callback.ownerName': 1 })
+      .lean();
+  }
+
+  /** Mark a missed call as told. true once: a second sweep or replica gets false. */
+  async claimMissedAlert(id, at) {
+    const res = await PhoneCall.updateOne({ _id: id, 'callback.alertedAt': null }, { $set: { 'callback.alertedAt': at } });
+    return res.modifiedCount === 1;
+  }
+
   async findById(id) {
     return PhoneCall.findById(String(id)).lean();
   }

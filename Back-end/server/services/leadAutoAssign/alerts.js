@@ -1,0 +1,155 @@
+/**
+ * Alerts for the sales team (owner, 2026-12-19): a lead given to you, a lead nobody
+ * touched twice (to the GTM head), a WhatsApp customer waiting, a missed call.
+ *
+ *   no storms    one alert per person per sweep, however many leads it carries: the
+ *                ~20 leads that arrive overnight reach each person at 10 am as ONE
+ *                "6 new leads for you", not six pop-ups
+ *   once         every alert follows a compare-and-set that only one sweep wins (the
+ *                hand-out, the move, the claim on the chat / call), and the phone line
+ *                is keyed per person per minute (notifyWorkspace writes a key once)
+ *   private      product, tab and lead kind only — never a customer's name or number,
+ *                like every other lead pop-up (services/metaLeadDeadlineService.js)
+ *   two places   the panel's browser pop-up (pushService) and the RV Workspace phone
+ *                app (workspacePush), group "Leads and customers waiting", mutable
+ *   admin        never: the admin oversees; a lead missed twice goes to the GTM head
+ *
+ * Best effort: the hand-out is already saved, so a failed alert is logged, not thrown.
+ */
+import * as Sentry from '@sentry/node';
+import userRepository from '../../repositories/userRepository.js';
+import { STAFF_TEAMS } from '../../config/staff.js';
+import { LEAD_AUTO_ASSIGN } from '../../config/leadConstants.js';
+import { formatTimeIST } from '../../utils/datetime.js';
+import { sendToUsers } from '../pushService.js';
+import { notifyWorkspace } from '../workspacePush/index.js';
+
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const PANEL = { meta: '/team/meta-leads?view=mine', website: '/team/leads?view=mine' };
+const APP = { meta: '/meta-leads', website: '/leads' };
+const SOURCE_LABEL = {
+  consultation: 'consultation', payment_pending: 'left at payment', payment_failed: 'payment failed',
+  payment_cancelled: 'payment cancelled', order_cancelled: 'cancelled order', cart_abandoned: 'cart left',
+  backorder_waitlist: 'waiting list', partner_application: 'partner application', instagram_comment: 'Instagram comment',
+};
+
+/** Pure: what one lead is, in a few words. "Meta · Thar grill (thar)" / "Website · consultation". */
+export function leadLabel(l) {
+  if (l.source === 'meta') return `Meta · ${l.product || 'enquiry'}${l.tab ? ` (${l.tab})` : ''}`;
+  return `Website · ${SOURCE_LABEL[l.primarySource] || 'lead'}`;
+}
+
+/** Pure: the bundle for one person — title, text, where a tap goes. */
+export function bundleFor(leads, now) {
+  const due = leads.map((l) => new Date(l.dueAt).getTime()).filter(Number.isFinite);
+  const by = due.length ? formatTimeIST(new Date(Math.min(...due))) : '';
+  const moved = leads.filter((l) => l.fromName).length;
+  const one = leads.length === 1 ? leads[0] : null;
+  const title = one
+    ? (one.fromName ? `Lead moved to you: ${one.fromName} did not touch it` : `New ${one.source === 'meta' ? 'Meta' : 'website'} lead for you`)
+    : `${plural(leads.length, 'new lead', 'new leads')} for you${moved ? ` (${moved} moved from others)` : ''}`;
+  const what = one ? leadLabel(one) : summarize(leads);
+  const text = `${what}.${by ? ` Call or message by ${by}, or it moves to the next person.` : ''}`;
+  const kinds = new Set(leads.map((l) => l.source));
+  const only = kinds.size === 1 ? [...kinds][0] : null;
+  return {
+    title,
+    text,
+    url: only ? PANEL[only] : '/team/sales-inbox',
+    path: one ? `${APP[one.source]}/${one.leadId}` : (only ? APP[only] : '/leads'),
+    tag: `leads-new-${now.getTime()}`,
+  };
+}
+
+function summarize(leads) {
+  const meta = leads.filter((l) => l.source === 'meta').length;
+  const web = leads.length - meta;
+  return [meta && plural(meta, 'Meta lead', 'Meta leads'), web && plural(web, 'website lead', 'website leads')].filter(Boolean).join(', ');
+}
+
+/** Send one person's bundle to their browser and their phone. */
+async function deliver(userId, b, { kind, key }, deps) {
+  await Promise.all([
+    deps.send([{ userId, url: b.url }], { title: b.title, body: b.text, tag: b.tag }),
+    deps.notify([{ user: userId, key, kind, title: b.title, text: b.text, path: b.path }]),
+  ]);
+}
+
+const groupBy = (rows, keyOf) => rows.reduce((m, r) => {
+  const k = keyOf(r);
+  if (k) m.set(k, [...(m.get(k) || []), r]);
+  return m;
+}, new Map());
+
+/**
+ * The sweep's hand-outs and moves → one alert per person; missed-twice → one alert
+ * per GTM head. Never throws. → { people, heads }
+ */
+export async function sendLeadAlerts({ assigned = [], moved = [], missed = [] }, now, deps = {}) {
+  const d = { send: sendToUsers, notify: notifyWorkspace, heads: () => userRepository.findTeamHeads([STAFF_TEAMS.SALES]), ...deps };
+  const out = { people: 0, heads: 0 };
+  const minute = Math.floor(now.getTime() / 60_000);
+  try {
+    const byOwner = groupBy([...assigned, ...moved], (l) => idOf(l.owner));
+    for (const [userId, leads] of byOwner) {
+      await deliver(userId, bundleFor(leads, now), { kind: 'lead_assigned', key: `lead-new:${minute}` }, d);
+      out.people += 1;
+    }
+    if (missed.length) {
+      const heads = await d.heads();
+      const title = `${plural(missed.length, 'lead was', 'leads were')} not touched by two people`;
+      const text = `${missed.slice(0, 5).map((l) => `${leadLabel(l)} — with ${l.fromName}`).join('; ')}${missed.length > 5 ? `; and ${missed.length - 5} more` : ''}. Please follow up with them.`;
+      const kinds = new Set(missed.map((l) => l.source));
+      const only = kinds.size === 1 ? [...kinds][0] : null;
+      const b = { title, text, url: only ? PANEL[only].replace('?view=mine', '') : '/team/sales-inbox', path: only ? APP[only] : '/leads', tag: `leads-missed-${now.getTime()}` };
+      for (const h of heads) {
+        await deliver(idOf(h), b, { kind: 'lead_missed', key: `lead-missed:${minute}` }, d);
+        out.heads += 1;
+      }
+    }
+  } catch (err) {
+    console.error('[LeadAutoAssign] alerts failed (ignored):', err.message);
+    Sentry.captureException(err, { tags: { component: 'lead-auto-assign', step: 'alerts' } });
+  }
+  return out;
+}
+
+/** "Customer is waiting" / "Missed call" bundles, one per person. Never throws. */
+export async function sendWaitingAlerts({ chats = [], calls = [] }, now, deps = {}) {
+  const d = { send: sendToUsers, notify: notifyWorkspace, heads: () => userRepository.findTeamHeads([STAFF_TEAMS.SALES]), ...deps };
+  const out = { chats: 0, calls: 0 };
+  const minute = Math.floor(now.getTime() / 60_000);
+  try {
+    const heads = (chats.some((c) => !c.owner) || calls.some((c) => !c.callback?.owner)) ? await d.heads() : [];
+    const route = (ownerId) => (ownerId ? [idOf(ownerId)] : heads.map(idOf));
+
+    const chatsFor = new Map();
+    for (const c of chats) for (const u of route(c.owner)) chatsFor.set(u, (chatsFor.get(u) || 0) + 1);
+    for (const [userId, count] of chatsFor) {
+      const b = {
+        title: count === 1 ? 'A WhatsApp customer is waiting for you' : `${count} WhatsApp customers are waiting for you`,
+        text: `They wrote and no one has replied yet. Reply from the panel within ${LEAD_AUTO_ASSIGN.touchMin} minutes.`,
+        url: '/team/whatsapp-chats', path: '/leads', tag: `chat-waiting-${now.getTime()}`,
+      };
+      await deliver(userId, b, { kind: 'chat_waiting', key: `chat-waiting:${minute}` }, d);
+      out.chats += 1;
+    }
+
+    const callsFor = new Map();
+    for (const c of calls) for (const u of route(c.callback?.owner)) callsFor.set(u, (callsFor.get(u) || 0) + 1);
+    for (const [userId, count] of callsFor) {
+      const b = {
+        title: count === 1 ? 'Missed call: please call back' : `${count} missed calls: please call back`,
+        text: 'Open "To call back" on the Calls page.',
+        url: '/team/calls?view=callback', path: '/leads', tag: `call-missed-${now.getTime()}`,
+      };
+      await deliver(userId, b, { kind: 'call_missed', key: `call-missed:${minute}` }, d);
+      out.calls += 1;
+    }
+  } catch (err) {
+    console.error('[LeadAutoAssign] waiting alerts failed (ignored):', err.message);
+    Sentry.captureException(err, { tags: { component: 'lead-auto-assign', step: 'waiting-alerts' } });
+  }
+  return out;
+}
