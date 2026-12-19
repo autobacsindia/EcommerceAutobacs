@@ -187,7 +187,7 @@ export function tabsFor({ team, isHead, canSell, isAdmin }: { team: string; isHe
   const proc = isAdmin || team === 'procurement';
   const acc = isAdmin || team === 'accounts';
   if (ops) t.push({ key: 'review', label: 'To check' }, { key: 'pickup', label: 'Pickups' }, { key: 'inspect', label: 'To inspect' });
-  if (proc) t.push({ key: 'supplier_pickup', label: 'Going to suppliers' }, { key: 'supplier', label: 'Supplier claims' });
+  if (proc) t.push({ key: 'supplier_pickup', label: 'Going to suppliers' }, { key: 'supplier', label: 'Supplier returns' });
   if (proc || acc) t.push({ key: 'owed', label: 'Suppliers owe us' });
   // Accounts has its own Return refunds page; an admin has no /team, so it gets a tab.
   if (isAdmin) t.push({ key: 'refund', label: 'Refunds to send' }, { key: 'payout', label: 'Refunds to pay' });
