@@ -207,11 +207,11 @@ describe('sending the review request', () => {
     ];
     for (const [over, setUp, words] of cases) {
       setUp();
-      const orderId = await deliveredOrder({ phone: `98765${String(n += 1).padStart(5, '0')}`, ...over }); // eslint-disable-line no-await-in-loop
-      const res = await svc.sendReviewWhatsApp(seller, orderId, new Date(), deps); // eslint-disable-line no-await-in-loop
+      const orderId = await deliveredOrder({ phone: `98765${String(n += 1).padStart(5, '0')}`, ...over });
+      const res = await svc.sendReviewWhatsApp(seller, orderId, new Date(), deps);
       expect(res.outcome).toBe('not_sent');
       expect(res.message).toMatch(words);
-      expect(await ReviewWhatsApp.findById(orderId).lean()).toBeNull(); // eslint-disable-line no-await-in-loop
+      expect(await ReviewWhatsApp.findById(orderId).lean()).toBeNull();
       process.env.WHATSAPP_MODE = 'live';
       process.env.WHATSAPP_TEMPLATE_REVIEW_REQUEST = 'review_request_v1';
     }
@@ -238,7 +238,7 @@ describe('sending the review request', () => {
     const seller = await staffUser();
     const orderId = await deliveredOrder({ status: 'shipped' });
     await expect(svc.sendReviewWhatsApp(seller, orderId, new Date(), deps)).rejects.toMatchObject({ statusCode: 409 });
-    expect((await svc.reviewWhatsAppStatus(seller, orderId)).blocked).toMatch(/delivered/);
+    expect(await svc.reviewWhatsAppStatus(seller, orderId)).toMatchObject({ delivered: false, blocked: expect.stringMatching(/delivered/) });
   });
 
   it('a WhatsApp blip goes to the queue and still counts as one send', async () => {
@@ -260,7 +260,7 @@ describe('who may send (HTTP)', () => {
     const orderId = await deliveredOrder();
     const exec = await login('staff', { team: 'sales', isHead: false, subRole: 'executive' });
     const res = await request(app).get(`${BASE}/${orderId}/whatsapp`).set(exec.auth).expect(200);
-    expect(res.body).toMatchObject({ sent: null, blocked: expect.stringMatching(/Meta approval/) });
+    expect(res.body).toMatchObject({ delivered: true, sent: null, blocked: expect.stringMatching(/Meta approval/) });
     const post = await request(app).post(`${BASE}/${orderId}/whatsapp`).set(exec.auth).send({}).expect(200);
     expect(post.body).toMatchObject({ outcome: 'not_sent' });
     await request(app).get(`${BASE}/${orderId}/whatsapp`).set((await login('admin')).auth).expect(200);

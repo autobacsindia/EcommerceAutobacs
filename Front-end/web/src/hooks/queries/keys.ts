@@ -278,6 +278,10 @@ export const staffKeys = {
   salesInbox: () => [...staffKeys.all, 'sales-inbox'] as const,
   salesInboxList: (tab: string, view: string, q: string) => [...staffKeys.salesInbox(), 'list', tab, view, q] as const,
   salesInboxCounts: () => [...staffKeys.salesInbox(), 'counts'] as const,
+  /** One delivered order's WhatsApp review request (sent by whom, or why it can't go). */
+  reviewWhatsApp: (orderId: string) => [...staffKeys.salesInbox(), 'review-whatsapp', orderId] as const,
+  /** Review asked / delivered, last 30 days (Sales team report). */
+  reviewAskStats: () => [...staffKeys.salesInbox(), 'review-stats'] as const,
   /** Customer phone calls (Exotel) — invalidate after "Called back". */
   calls: () => [...staffKeys.all, 'calls'] as const,
   callList: (params: Record<string, string> = {}) => [...staffKeys.calls(), 'list', params] as const,

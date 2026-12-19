@@ -111,6 +111,11 @@ export interface StoreHomeData {
   reviews: StoreReview[];
   /** Site-wide rating for the reviews header; null when the API has none. */
   reviewSummary?: StoreReviewSummary | null;
+  /**
+   * Our Google "write a review" link, from the backend's GOOGLE_REVIEW_URL (the one
+   * place it is set; config/googleReview.js). Null/absent hides the Google button.
+   */
+  googleReviewUrl?: string | null;
   /** When this data was fetched (ms). The page is cached, so this is the clock
    *  "2 weeks ago" is measured against, identically on server and browser. */
   renderedAt?: number;
@@ -284,7 +289,7 @@ export async function getStoreHomeData(): Promise<StoreHomeData> {
   }, [] as StoreBrand[]);
 
   const reviewsP = safe(async () => {
-    const res = await serverFetch<{ summary?: { average?: number; count?: number } | null; testimonials?: Array<{ name?: string; title?: string; comment?: string; rating?: number; isVerifiedPurchase?: boolean; createdAt?: string; product?: { name?: string; slug?: string; image?: string | null } | null }> }>(
+    const res = await serverFetch<{ googleReviewUrl?: string | null; summary?: { average?: number; count?: number } | null; testimonials?: Array<{ name?: string; title?: string; comment?: string; rating?: number; isVerifiedPurchase?: boolean; createdAt?: string; product?: { name?: string; slug?: string; image?: string | null } | null }> }>(
       // No `?limit`: Cloudflare keys its cache on the FULL url and purges by exact match, so a query string makes this endpoint unpurgeable (see config/cdnPurgeUrls.js). The endpoint defaults to 12, more than any caller shows.
       `/reviews/testimonials`, { next: { revalidate: REVALIDATE, tags: ['home:testimonials'] } });
     const list: StoreReview[] = (res.testimonials ?? []).filter((t) => t.comment || t.title).map((t) => ({
@@ -297,8 +302,8 @@ export async function getStoreHomeData(): Promise<StoreHomeData> {
         product: { name: t.product.name, href: `/products/${t.product.slug}`, image: t.product.image || undefined },
       }),
     }));
-    return { list, summary: toReviewSummary(res.summary) };
-  }, { list: [] as StoreReview[], summary: null as StoreReviewSummary | null });
+    return { list, summary: toReviewSummary(res.summary), googleReviewUrl: safeGoogleReviewUrl(res.googleReviewUrl) };
+  }, { list: [] as StoreReview[], summary: null as StoreReviewSummary | null, googleReviewUrl: null as string | null });
 
   const categories = await categoriesP;
   const bySlug = new Map(categories.map((c) => [c.slug, c]));
@@ -333,8 +338,23 @@ export async function getStoreHomeData(): Promise<StoreHomeData> {
     brands,
     reviews: reviews.list,
     reviewSummary: reviews.summary,
+    googleReviewUrl: reviews.googleReviewUrl,
     renderedAt: Date.now(),
   };
+}
+
+/**
+ * The backend only ever sends an https Google link (config/googleReview.js); this
+ * re-checks the scheme so the page can never render a javascript: or http link.
+ * Exported for its test.
+ */
+export function safeGoogleReviewUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    return new URL(raw).protocol === 'https:' ? raw : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

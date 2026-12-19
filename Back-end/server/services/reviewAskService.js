@@ -230,7 +230,7 @@ async function loadOrderForWhatsApp(orderId) {
 }
 
 /**
- * GET /staff/sales-inbox/reviews/:orderId/whatsapp → { sent, blocked, googleIncluded }.
+ * GET /staff/sales-inbox/reviews/:orderId/whatsapp → { delivered, sent, blocked, googleIncluded }.
  * `sent` = who sent it and when (null if never); `blocked` = why the button would not
  * send right now (null when it would).
  */
@@ -238,9 +238,11 @@ export async function reviewWhatsAppStatus(actor, orderId) {
   assertInbox(actor);
   const order = await loadOrderForWhatsApp(orderId);
   const sent = await repo.reviewWhatsAppOf(order._id);
-  if (sent && sent.status !== 'sending') return { sent: shapeSent(sent), blocked: null, googleIncluded: false };
+  const delivered = order.status === 'delivered';
+  if (sent && sent.status !== 'sending') return { delivered, sent: shapeSent(sent), blocked: null, googleIncluded: false };
   const cfg = getWhatsAppConfig(toE164India);
   return {
+    delivered,
     sent: null,
     blocked: sent ? 'Someone is sending it right now.' : await whyNotSendable(order),
     googleIncluded: !!(cfg && templateFor(cfg, REVIEW_EVENT).google),
