@@ -13,6 +13,20 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.autobacsindia.com/api/v1"
       }
+    },
+    "production": {
+      "distribution": "store",
+      "autoIncrement": true,
+      "channel": "production",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.autobacsindia.com/api/v1"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "ios": {
+        "image": "latest"
+      }
     }
   }
 }

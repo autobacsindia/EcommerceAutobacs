@@ -14,6 +14,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.roavion.shop",
       "buildNumber": "1",
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -42,6 +43,7 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
+      "expo-apple-authentication",
       "expo-video",
       [
         "expo-image-picker",
