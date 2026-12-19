@@ -99,7 +99,7 @@ describe('who is in the turn (pure)', () => {
   it('turns go round, and never back to someone excluded', () => {
     const pool = [u('a'), u('b'), u('c')];
     expect([1, 2, 3, 4].map((s) => pickInTurn(pool, s)._id)).toEqual(['a', 'b', 'c', 'a']);
-    expect([1, 2, 3].map((s) => pickInTurn(pool, s, ['b'])._id)).toEqual(['a', 'c', 'a']);
+    expect([1, 2, 3].map((s) => pickInTurn(pool, s, ['b'])._id)).toEqual(['a', 'c', 'c']);
     expect(pickInTurn([u('a')], 1, ['a'])).toBeNull();
   });
 });

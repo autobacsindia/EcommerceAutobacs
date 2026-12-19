@@ -88,16 +88,17 @@ async function chatOwnerFor(lead, team) {
 }
 
 /**
- * One sweep: hand out every waiting new lead. Never throws.
+ * One sweep: hand out every waiting new lead. Never throws. `ctx` = { team, pool }
+ * when the caller already read who is available this minute.
  * @returns {{ assigned: object[], skipped: string|null }} the leads handed out (for alerts).
  */
-export async function runAutoAssign(now = new Date()) {
+export async function runAutoAssign(now = new Date(), ctx = null) {
   const out = { assigned: [], skipped: null };
   if (!autoAssignOn()) return { ...out, skipped: 'off' };
   if (!isOfficeTime(now)) return { ...out, skipped: 'closed' };
   try {
     const from = await startOfWindow(now);
-    const { team, pool } = await currentPool(now);
+    const { team, pool } = ctx || await currentPool(now);
     if (!pool.length) {
       console.warn('[LeadAutoAssign] nobody in GTM is available; new leads wait');
       return { ...out, skipped: 'nobody' };

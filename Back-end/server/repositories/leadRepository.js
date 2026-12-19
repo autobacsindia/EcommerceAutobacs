@@ -8,6 +8,21 @@ import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
  * BaseRepository — notably a race-safe self-claim so two reps hitting "Claim"
  * on the same pool lead can't both win.
  */
+/*
+  The automatic hand-out's "nobody touched it" test (services/leadAutoAssign):
+  still with `repId` on the hand-out seen at `seenAt`, still pending and open, no
+  activity by a person since (automatic lines carry no `by`), no CRM contact since.
+*/
+const untouchedLead = (leadId, repId, seenAt) => ({
+  _id: leadId,
+  assignedRep: repId,
+  'autoAssign.at': seenAt,
+  'autoAssign.dueAt': { $type: 'date' },
+  status: { $in: OPEN_LEAD_STATUSES },
+  activities: { $not: { $elemMatch: { at: { $gte: seenAt }, by: { $ne: null } } } },
+  $or: [{ lastContactedAt: null }, { lastContactedAt: { $lt: seenAt } }],
+});
+
 class LeadRepository extends BaseRepository {
   constructor() {
     super(Lead);
@@ -188,6 +203,51 @@ class LeadRepository extends BaseRepository {
       },
       { returnDocument: 'after', projection: { _id: 1, autoAssign: 1 } }
     ).lean();
+  }
+
+  /** Handed-out leads whose time to be touched has run out, oldest deadline first. */
+  async findAutoAssignDue(now, limit) {
+    return Lead.find(
+      { 'autoAssign.dueAt': { $lte: now } },
+      { _id: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, assignedRep: 1, autoAssign: 1 }
+    ).sort({ 'autoAssign.dueAt': 1, _id: 1 }).limit(limit).lean();
+  }
+
+  /**
+   * Move a handed-out lead nobody touched to `toRepId`. Compare-and-set on: the same
+   * owner and hand-out, still pending, still open, no activity by a person since it
+   * was given, and no contact logged by the admin CRM since. Null = it stays.
+   */
+  async autoMove(leadId, { fromRepId, seenAt, toRepId, toUserId, dueAt, at, notes }) {
+    return Lead.findOneAndUpdate(
+      untouchedLead(leadId, fromRepId, seenAt),
+      {
+        $set: { assignedRep: toRepId, assignedTo: toUserId, assignedAt: at, 'autoAssign.at': at, 'autoAssign.dueAt': dueAt },
+        $inc: { 'autoAssign.round': 1 },
+        $push: {
+          'autoAssign.tried': toUserId,
+          activities: { type: 'assignment', rep: toRepId, at, notes, meta: { via: 'auto', action: 'auto_reassign', fromRepId, toRepId } },
+        },
+      },
+      { returnDocument: 'after', projection: { _id: 1, autoAssign: 1 } }
+    ).lean();
+  }
+
+  /** Last round missed too: stop the clock, mark the head told. Null = touched meanwhile. */
+  async autoMissed(leadId, { fromRepId, seenAt, at }) {
+    return Lead.findOneAndUpdate(
+      untouchedLead(leadId, fromRepId, seenAt),
+      { $set: { 'autoAssign.dueAt': null, 'autoAssign.headAlertedAt': at } },
+      { returnDocument: 'after', projection: { _id: 1 } }
+    ).lean();
+  }
+
+  /** Someone worked on it, moved it or closed it: the hand-out is over for this lead. */
+  async autoSettle(leadId, { seenAt, at }) {
+    return Lead.updateOne(
+      { _id: leadId, 'autoAssign.at': seenAt, 'autoAssign.dueAt': { $type: 'date' } },
+      { $set: { 'autoAssign.dueAt': null, 'autoAssign.settledAt': at } }
+    );
   }
 
   /**

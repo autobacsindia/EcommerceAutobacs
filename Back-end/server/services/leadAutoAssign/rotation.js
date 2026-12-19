@@ -70,12 +70,18 @@ export function availablePool(team, { onLeave, clockedIn }) {
   return members.length ? members : pick(team.filter((u) => u.staff?.isHead));
 }
 
-/** Pure: the `seq`-th person in turn, skipping `exclude` (ids) — null when nobody is left. */
+/**
+ * Pure: the `seq`-th person in turn; when that person is in `exclude` (ids), the next
+ * one after them who is not. Null when nobody is left.
+ */
 export function pickInTurn(pool, seq, exclude = []) {
   const skip = new Set(exclude.map(idOf));
-  const open = pool.filter((u) => !skip.has(idOf(u)));
-  if (!open.length) return null;
-  return open[(Math.max(1, seq) - 1) % open.length];
+  const start = (Math.max(1, seq) - 1) % (pool.length || 1);
+  for (let i = 0; i < pool.length; i += 1) {
+    const u = pool[(start + i) % pool.length];
+    if (!skip.has(idOf(u))) return u;
+  }
+  return null;
 }
 
 /**
