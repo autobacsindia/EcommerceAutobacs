@@ -38,6 +38,19 @@ const salesActivityRepository = {
   },
 
   /**
+   * Did this person tap Call or send a WhatsApp message to this customer at or after
+   * `since`, on any of `days`? (The automatic hand-out's "touched" test: a call made
+   * from the panel counts even before its outcome is written down.)
+   */
+  async contactedSince(days, userId, customer, since) {
+    const ranges = days.flatMap((day) => ['call', 'message'].map((kind) => {
+      const prefix = activityId(day, userId, kind, customer);
+      return { _id: { $gte: `${prefix}|`, $lt: `${prefix}|${END}` }, at: { $gte: since } };
+    }));
+    return !!(await SalesActivity.exists({ $or: ranges }));
+  },
+
+  /**
    * Counts per person per day per kind for India days [fromDay, toDay], optionally for
    * one person. → [{ day, user, kind, count }]
    */

@@ -40,6 +40,17 @@ const WRITE_FIELDS = {
 const SHEET_WRITE_BATCH = 300;
 const after = { new: true, projection: DETAIL_FIELDS };
 
+/*
+  Still with `ownerId`, on the hand-out seen at `seenAt`, still pending, and no
+  history line written by a person since (automatic lines carry no `by`).
+*/
+const untouchedMeta = (ownerId, seenAt) => ({
+  followingUpBy: ownerId,
+  'autoAssign.at': seenAt,
+  'autoAssign.dueAt': { $type: 'date' },
+  followUpLog: { $not: { $elemMatch: { at: { $gte: seenAt }, by: { $ne: null } } } },
+});
+
 /** Data access for the Meta leads tab and its sheet sync. */
 const metaLeadRepository = {
   page: (query, { sort, limit }) => MetaLead.find(query, LIST_FIELDS).sort(sort).limit(limit).lean(),
@@ -106,6 +117,44 @@ const metaLeadRepository = {
     },
     { returnDocument: 'after', projection: { _id: 1, tab: 1, product: 1, followingUpBy: 1, autoAssign: 1 } },
   ).lean(),
+
+  /** Handed-out leads whose time to be touched has run out, oldest deadline first. */
+  findAutoAssignDue: (now, limit) => MetaLead.find(
+    { 'autoAssign.dueAt': { $lte: now } },
+    { _id: 1, tab: 1, product: 1, phone: 1, createdAt: 1, followingUpBy: 1, followingUpName: 1, autoAssign: 1 },
+  ).sort({ 'autoAssign.dueAt': 1, _id: 1 }).limit(limit).lean(),
+
+  /**
+   * Move a handed-out lead nobody touched to `to`. Compare-and-set on: the same
+   * owner, the same hand-out, still pending, and no history line by a person since
+   * it was given (a follow-up, a new date, a release, a head's move — anything).
+   * Null = touched or changed meanwhile: it stays where it is.
+   */
+  autoMove: (id, { fromUserId, seenAt, to, dueAt, at, entry }) => MetaLead.findOneAndUpdate(
+    { ...untouchedMeta(fromUserId, seenAt), _id: id },
+    {
+      $set: {
+        followingUpBy: to._id, followingUpName: to.name ?? '', followingUpAt: at,
+        'autoAssign.at': at, 'autoAssign.dueAt': dueAt, ...NO_MESSAGES, ...toSheet(at),
+      },
+      $inc: { ...bumpSheet, 'autoAssign.round': 1 },
+      $push: { ...logEntry(entry), 'autoAssign.tried': to._id },
+    },
+    { returnDocument: 'after', projection: { _id: 1, tab: 1, product: 1, followingUpBy: 1, autoAssign: 1 } },
+  ).lean(),
+
+  /** Last round missed too: stop the clock and mark the head told. Null = touched meanwhile. */
+  autoMissed: (id, { ownerId, seenAt, at }) => MetaLead.findOneAndUpdate(
+    { ...untouchedMeta(ownerId, seenAt), _id: id },
+    { $set: { 'autoAssign.dueAt': null, 'autoAssign.headAlertedAt': at } },
+    { returnDocument: 'after', projection: { _id: 1 } },
+  ).lean(),
+
+  /** Someone worked on it (or moved it): the hand-out is over for this lead. */
+  autoSettle: (id, { seenAt, at }) => MetaLead.updateOne(
+    { _id: id, 'autoAssign.at': seenAt, 'autoAssign.dueAt': { $type: 'date' } },
+    { $set: { 'autoAssign.dueAt': null, 'autoAssign.settledAt': at } },
+  ),
 
   /** Free or move a lead, only if it is still with `fromUserId`. Null = it moved meanwhile. */
   /*
