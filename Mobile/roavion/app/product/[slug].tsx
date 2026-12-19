@@ -10,11 +10,17 @@
  * entirely by the backend.
  *
  * Trust chips only state what the data proves: "Fits your car" comes from the
- * product's own compatibility list, and there is NO delivery-date chip because
- * the product API does not return one (never invent a promise).
+ * product's own compatibility list. The delivery date is the SERVER's window for
+ * this product (GET /delivery-fees/estimates, from its size class) — the app only
+ * formats it; when the read fails the line is simply left out.
+ *
+ * Around the buy box, as on the website: festival offer price (display mirror of
+ * the server's maths, product/festivalOffer.ts), sale countdown, EMI explainer,
+ * delivery-fee wording, a waiting list for backorder items, share, and the
+ * similar / bought-together / recently-viewed rails.
  */
-import { useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -51,6 +57,14 @@ import { ZoomViewer } from '../../src/product/ZoomViewer';
 import { useSaved } from '../../src/product/useSaved';
 import { htmlToText } from '../../src/product/htmlText';
 import AboutText from '../../src/product/AboutText';
+import { DeliveryEstimateLine, EmiInfo, FestivalTag, SaleCountdown } from '../../src/product/BuyBoxExtras';
+import { JoinWaitlistButton } from '../../src/product/JoinWaitlistButton';
+import { ComplementaryRail, RecentlyViewedRail, SimilarRail } from '../../src/product/ProductRails';
+import { useDeliveryEstimates, useDeliveryFees, useFestivalOffer } from '../../src/product/useProductExtras';
+import { recordView } from '../../src/product/useRecentlyViewed';
+import { applyFestivalOffer, festivalPriceRange, resolveFestivalSetting, saleEventName } from '../../src/product/festivalOffer';
+import { shippingStatement } from '../../src/product/delivery';
+import { productShareUrl, shareTitle } from '../../src/product/productRules';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {
@@ -126,6 +140,16 @@ export default function ProductScreen() {
     }
   };
   const heart = useSaved(p?.id);
+  // Display-only reads around the buy box; each hides itself if it fails.
+  const festival = useFestivalOffer();
+  const deliveryFees = useDeliveryFees();
+  const productId = p?.id;
+  const estimateIds = useMemo(() => (productId ? [productId] : []), [productId]);
+  const estimates = useDeliveryEstimates(estimateIds);
+  // Remember the visit on this phone (ids only) for "Recently viewed".
+  useEffect(() => {
+    if (productId) void recordView(productId);
+  }, [productId]);
   // "More like this" uses the brand, which is the closest signal the list API gives.
   const related = useQuery({
     queryKey: ['related', p?.brand, p?.id],
@@ -169,6 +193,8 @@ export default function ProductScreen() {
   const allOptionsOut = needsOption && p.variants.every((v) => v.stock === 'out');
   const stock = variant ? variant.stock : needsOption ? (allOptionsOut ? 'out' : 'in') : p.stock;
   const soldOut = stock === 'out';
+  // Enquiry-only: the cart refuses it, so the shopper joins the waiting list instead.
+  const backorder = stock === 'backorder';
   const fits = fitsCar(p, garage);
   const carName = garage ? `${garage.make}${garage.model ? ` ${garage.model}` : ''}` : '';
   // A listed compatibility that does NOT include the saved car — say so, never guess "fits".
@@ -228,6 +254,41 @@ export default function ProductScreen() {
   const onHeart = async () => {
     const now = await heart.toggle();
     toast.show({ message: now ? 'Saved on this phone' : 'Removed from saved', icon: now ? 'heart' : 'heart-outline', duration: 1600 });
+  };
+
+  /*
+    Festival offer: an EXTRA % on the selling price of the exact unit (each model can
+    have its own choice). Display mirror of the server's maths — cart and checkout
+    show the server's quote. Before a model is picked the range is shown in offer
+    prices, every model priced with its own choice.
+  */
+  const unitPrice = variant ? variant.price : needsOption ? null : p.price;
+  const festivalOffer =
+    festival.offer && unitPrice != null
+      ? applyFestivalOffer({ unitPrice, setting: resolveFestivalSetting(p.festival, variant?.id ?? null) }, festival.offer.tiers, festival.offer.code)
+      : null;
+  const festivalRange =
+    festival.offer && needsOption && !variant
+      ? festivalPriceRange(
+          { ...p.festival, price: p.price, priceMin: p.priceFrom, priceMax: p.priceTo, variants: p.variants.map((v) => ({ _id: v.id, price: v.price })) },
+          festival.offer.tiers,
+          festival.offer.code,
+        )
+      : null;
+  const shownMrp = variant ? variant.mrp : needsOption ? null : p.mrp;
+  // What one unit is shown at (the EMI line works from this; checkout prices the order).
+  const shownPrice = festivalOffer ? festivalOffer.finalPrice : unitPrice;
+  const deliveryLine = `${shippingStatement(deliveryFees.chargeAtCheckout).toLowerCase()}`;
+
+  const onShare = async () => {
+    haptic.selection();
+    const url = productShareUrl(p.slug);
+    try {
+      // iOS shares `url` as a link card; Android only reads `message`.
+      await Share.share({ title: shareTitle(p.name), message: `${shareTitle(p.name)}\n${url}`, url });
+    } catch {
+      // Closed the share sheet or no share target: nothing to report.
+    }
   };
 
   const photos = p.images.length ? p.images : [''];
@@ -305,26 +366,40 @@ export default function ProductScreen() {
             <View style={s.metaRow}>
               <Rating rating={p.rating} count={p.reviews} />
               {stock === 'low' && <Badge text="Only a few left" tone="red" icon="flame-outline" />}
+              {backorder && <Badge text="On backorder" tone="gold" icon="time-outline" />}
               {soldOut && <Badge text={variant ? 'This option is out of stock' : 'Out of stock'} tone="grey" />}
             </View>
 
             {needsOption && !variant ? (
               <View style={s.fromRow}>
                 <Text style={s.fromText}>From</Text>
-                <Price price={p.priceFrom} size="lg" />
+                <Price price={festivalRange ? festivalRange.min : p.priceFrom} size="lg" />
               </View>
             ) : (
               <Price
-                price={variant ? variant.price : p.price}
-                mrp={variant ? variant.mrp : p.mrp}
+                price={unitPrice ?? p.price}
+                mrp={shownMrp}
                 offPercent={variant ? variant.discountPercent : p.discountPercent}
+                festivalPrice={festivalOffer?.finalPrice ?? null}
                 size="lg"
                 style={{ marginTop: spacing.lg }}
               />
             )}
+            <FestivalTag offer={festivalOffer} label={festival.label} mrp={shownMrp} />
+            {festivalRange?.anyOffer && (
+              <Text style={s.festivalHint}>
+                {festival.label.icon} {festival.label.name.replace(/ offer$/, '')} prices — pick a {optionName} to see its saving
+              </Text>
+            )}
             <Text style={s.taxNote}>
-              {needsOption && !variant ? `Price depends on the ${optionName} you choose · ` : ''}Inclusive of all taxes · Delivery calculated at checkout
+              {needsOption && !variant ? `Price depends on the ${optionName} you choose · ` : ''}Inclusive of all taxes · {deliveryLine}
+              {deliveryFees.offerLive && !soldOut ? (
+                <Text style={s.deliveryOffer}>{` · ${saleEventName(deliveryFees.offerCode)}: apply the offer at checkout for ₹0 delivery fees`}</Text>
+              ) : null}
             </Text>
+            {!soldOut && <DeliveryEstimateLine window={estimates?.[p.id] ?? null} />}
+            {/* The time-boxed sale is a simple-product thing; a festival price replaces the clock, as on the website. */}
+            {!needsOption && !festivalOffer && <SaleCountdown saleEndsAt={p.saleEndsAt} />}
             {!!p.summary && <Text style={[type.body, s.summary]}>{htmlToText(p.summary)}</Text>}
 
             {needsOption && (
@@ -369,10 +444,17 @@ export default function ProductScreen() {
                 <TrustChip icon="help-circle-outline" label={`Not listed for your ${carName}`} onPress={() => router.push('/garage')} />
               )}
               {stock === 'in' && (!needsOption || !!variant) && <TrustChip icon="cube-outline" label="In stock" />}
+              {!deliveryFees.chargeAtCheckout && deliveryFees.known && <TrustChip icon="car-outline" label="No delivery fee" tone="green" />}
               {p.returnable && <TrustChip icon="repeat-outline" label="Easy returns" />}
               <TrustChip icon="shield-checkmark-outline" label="Genuine part" />
             </View>
+
+            {/* Hidden until a model is chosen (never on a range) and for items nobody can buy now. */}
+            {!soldOut && !backorder && (!needsOption || !!variant) && <EmiInfo price={shownPrice} />}
           </View>
+
+          {/* Alternatives first, while the shopper is still choosing (website order). */}
+          <SimilarRail productId={p.id} />
 
           {seenIn.length > 0 && (
             <View style={s.section}>
@@ -475,14 +557,24 @@ export default function ProductScreen() {
 
           <ProductReviews productId={p.id} productName={p.name} slug={p.slug} />
 
+          <ComplementaryRail productId={p.id} />
+
           {related_.length > 0 && (
             <View style={s.section}>
-              <SectionHeader overline={p.brand || 'More'} title="More from this brand" stripes />
+              <SectionHeader
+                overline={p.brand || 'More'}
+                title="More from this brand"
+                stripes
+                actionLabel={p.brand ? 'See all' : undefined}
+                onAction={p.brand ? () => router.push({ pathname: '/brand/[name]', params: { name: p.brand } }) : undefined}
+              />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
                 {related_.map((r) => <ProductCard key={r.id} product={r} />)}
               </ScrollView>
             </View>
           )}
+
+          <RecentlyViewedRail excludeId={p.id} />
         </ScrollView>
 
         {/* Past the photos the round buttons would float over the description and
@@ -492,6 +584,7 @@ export default function ProductScreen() {
         {/* Floating chrome over the gallery */}
         <IconButton icon="chevron-back" label="Go back" onPress={back} style={[s.floatLeft, { top: insets.top + spacing.sm }]} />
         <View style={[s.floatRight, { top: insets.top + spacing.sm }]}>
+          <IconButton icon="share-outline" label="Share this product" onPress={onShare} />
           <IconButton
             icon={heart.saved ? 'heart' : 'heart-outline'}
             color={heart.saved ? colors.red : undefined}
@@ -522,6 +615,14 @@ export default function ProductScreen() {
               ) : (
                 <PremiumButton label="Shop similar" variant="outline" size="sm" onPress={() => router.push('/(tabs)/shop')} haptic={false} />
               )}
+            </View>
+          ) : backorder ? (
+            <View style={s.soldOut} accessibilityLiveRegion="polite">
+              <View style={{ flex: 1 }}>
+                <Text style={s.soldOutTitle}>On backorder</Text>
+                <Text style={s.soldOutText}>Join the waiting list — our team will call you.</Text>
+              </View>
+              <JoinWaitlistButton productId={p.id} variantId={variant?.id ?? null} slug={p.slug} />
             </View>
           ) : (
             <>
@@ -580,6 +681,8 @@ const s = StyleSheet.create({
   title: { ...type.h1, marginTop: spacing.xs },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, flexWrap: 'wrap' },
   taxNote: { ...type.caption, color: colors.muted, marginTop: spacing.xs },
+  deliveryOffer: { fontFamily: font.semibold, color: colors.red },
+  festivalHint: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.red, marginTop: spacing.xs },
   fromRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: spacing.lg },
   fromText: { fontFamily: font.medium, fontSize: fs(14), color: colors.muted, marginBottom: 4 },
   summary: { marginTop: spacing.md, color: colors.ink2 },

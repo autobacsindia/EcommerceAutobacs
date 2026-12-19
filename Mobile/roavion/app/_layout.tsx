@@ -90,6 +90,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="product/[slug]" options={{ title: '' }} />
             <Stack.Screen name="category/[slug]" options={{ title: 'Shop' }} />
+            <Stack.Screen name="brand/[name]" options={{ title: '' }} />
             <Stack.Screen name="search" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ title: 'Sign in' }} />
             <Stack.Screen name="register" options={{ title: 'Create account' }} />

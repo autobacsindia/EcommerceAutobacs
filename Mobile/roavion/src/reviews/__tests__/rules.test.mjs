@@ -3,18 +3,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toReview, toSummary, distributionBars, reviewDate, reviewFormProblem, reviewBody, mergeReviewPages, plainText,
-  REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX,
+  REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX, isOwnReview, reviewSortParams, REVIEW_SORTS, formFromReview,
 } from '../rules.ts';
 
 test('a review maps with safe fallbacks', () => {
   const r = toReview({
-    id: 'r1', user: { name: 'Asha' }, rating: 4, title: 'Fits <b>well</b>', comment: 'Good &amp; solid',
+    id: 'r1', user: { id: 'u1', name: 'Asha' }, rating: 4, helpfulCount: 3, title: 'Fits <b>well</b>', comment: 'Good &amp; solid',
     images: [{ url: 'https://cdn.example/a.jpg' }, { url: 'http://insecure/b.jpg' }, null, 'https://cdn.example/c.jpg'],
     isVerifiedPurchase: true, createdAt: '2026-03-12T10:00:00.000Z',
   });
   assert.deepEqual(r, {
     id: 'r1', author: 'Asha', rating: 4, title: 'Fits well', comment: 'Good & solid',
     images: ['https://cdn.example/a.jpg', 'https://cdn.example/c.jpg'], verified: true, createdAt: '2026-03-12T10:00:00.000Z',
+    userId: 'u1', helpful: 3,
   });
 });
 
@@ -83,4 +84,26 @@ test('pages join without repeating a review', () => {
 test('plain text strips tags and decodes entities', () => {
   assert.equal(plainText('<p>It&#39;s &lt;great&gt;</p>'), "It's <great>");
   assert.equal(plainText(null), '');
+});
+
+test('only the author of an account-linked review may edit it', () => {
+  const mine = toReview({ id: 'r', user: { id: 'u1', name: 'A' } });
+  const imported = toReview({ id: 'r2', user: { id: null, name: 'Guest' } });
+  assert.equal(isOwnReview(mine, 'u1'), true);
+  assert.equal(isOwnReview(mine, 'u2'), false);
+  assert.equal(isOwnReview(mine, null), false);
+  assert.equal(isOwnReview(imported, 'u1'), false);
+  assert.equal(toReview({ id: 'x', helpfulCount: -2 }).helpful, 0);
+});
+
+test('review sorts map to the server params it accepts', () => {
+  const allowed = new Set(['createdAt', 'rating', 'helpfulCount']);
+  for (const s of REVIEW_SORTS) assert.ok(allowed.has(reviewSortParams(s.key).sortBy));
+  assert.deepEqual(reviewSortParams('helpful'), { sortBy: 'helpfulCount', order: 'desc' });
+  assert.deepEqual(reviewSortParams('lowest'), { sortBy: 'rating', order: 'asc' });
+  assert.deepEqual(reviewSortParams('nonsense'), { sortBy: 'createdAt', order: 'desc' });
+});
+
+test('the edit form starts from the review', () => {
+  assert.deepEqual(formFromReview({ rating: 4, title: 'Good', comment: 'Fits my Hilux well' }), { rating: 4, title: 'Good', comment: 'Fits my Hilux well' });
 });
