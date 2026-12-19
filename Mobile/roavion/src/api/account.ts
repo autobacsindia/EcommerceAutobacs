@@ -19,10 +19,12 @@ export interface Customer {
   phone?: string;
   role: 'customer' | 'staff' | 'admin';
   isVerified?: boolean;
+  /** Signed in with Apple at least once: "Delete my account" asks Apple again to revoke its grant. */
+  appleLinked?: boolean;
 }
 
 interface AuthResponse {
-  user?: { _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean };
+  user?: { _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean };
   accessToken?: string;
   token?: string;
 }
@@ -34,6 +36,7 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
   phone: u?.phone,
   role: (u?.role as Customer['role']) ?? 'customer',
   isVerified: u?.isVerified,
+  appleLinked: u?.appleLinked === true,
 });
 
 async function keepToken(res: AuthResponse) {
@@ -48,6 +51,20 @@ export async function loginWithGoogle(code: string, verifier: string): Promise<C
   const customer = toCustomer(res.user);
   // No token pair means no session: never show someone as signed in on a half answer.
   if (!pair || !customer.id) throw new Error('Google sign-in did not finish. Please try again.');
+  await setSession(pair);
+  return customer;
+}
+
+/** Finish "Sign in with Apple": the server checks Apple's token and opens a session. */
+export async function loginWithApple(input: {
+  identityToken: string;
+  nonce: string;
+  fullName?: { givenName?: string; familyName?: string };
+}): Promise<Customer> {
+  const res = await api.post<AuthResponse>('/auth/apple/app', input);
+  const pair = readTokenPair(res);
+  const customer = toCustomer(res.user);
+  if (!pair || !customer.id) throw new Error('Apple sign-in did not finish. Please try again.');
   await setSession(pair);
   return customer;
 }
@@ -94,6 +111,36 @@ export async function logout(): Promise<void> {
   }
   await setSession(null);
   // A fresh guest id, so the next person on this phone starts with an empty cart.
+  await resetGuestSession();
+}
+
+/** Can this account be deleted now? (GET /auth/me/deletion) */
+export interface DeletionPreview {
+  canDelete: boolean;
+  blocker: { code: string; message: string } | null;
+  loyaltyPointsLost: number;
+}
+
+export async function fetchDeletionPreview(): Promise<DeletionPreview> {
+  const res = await api.get<Partial<DeletionPreview>>('/auth/me/deletion');
+  return {
+    canDelete: res.canDelete === true,
+    blocker: res.blocker ?? null,
+    loyaltyPointsLost: typeof res.loyaltyPointsLost === 'number' ? res.loyaltyPointsLost : 0,
+  };
+}
+
+/**
+ * Delete the signed-in account for good. Orders stay on record (the law needs
+ * them) but no longer carry the customer's details. Then the phone forgets the
+ * session, like signing out.
+ */
+export async function deleteMyAccount(appleAuthorizationCode?: string | null): Promise<void> {
+  await api.post('/auth/me/delete', {
+    confirm: 'DELETE',
+    ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}),
+  });
+  await setSession(null);
   await resetGuestSession();
 }
 
