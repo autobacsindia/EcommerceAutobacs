@@ -18,6 +18,8 @@ export interface InboxRow {
   /** Someone owes this customer something: a reply, a call back. */
   waiting: boolean;
   followUp: string | null;
+  /** The next follow-up the team set has passed (website and Meta leads). Absent from an older server. */
+  overdue?: boolean;
   /** On "All": the other sources the same person came from on this page. */
   also?: InboxKind[];
 }
@@ -35,14 +37,16 @@ export interface InboxCounts {
   tabs: Partial<Record<InboxTab, number>>;
   cap: number;
   newDays: number;
+  /** Follow-ups past their "next follow-up by": mine, or everyone's for the head and admin. */
+  overdue?: Partial<Record<'website' | 'meta', number>>;
 }
 
 export const INBOX_TABS: ReadonlyArray<{ key: InboxTab; label: string; hint: string }> = [
   { key: 'all', label: 'All', hint: 'Every lead, newest first.' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Customer chats. The red number is chats that need a person.' },
-  { key: 'meta', label: 'Meta ads', hint: 'Meta lead forms. The red number is new forms nobody has taken.' },
+  { key: 'meta', label: 'Meta ads', hint: 'Meta lead forms. The red number is new forms nobody has taken; amber is follow-ups past their time.' },
   { key: 'calls', label: 'Calls', hint: 'Exotel calls. The red number is calls waiting for a call back.' },
-  { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken.' },
+  { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken; amber is follow-ups past their time.' },
   { key: 'partners', label: 'Partners', hint: 'Garages and dealers who applied to partner with us.' },
   { key: 'reviews', label: 'Reviews', hint: 'Delivered customers with no Google review on file. The red number is customers still to ask. Ask them, then upload the screenshot.' },
 ];

@@ -27,8 +27,8 @@ import AppError from '../utils/AppError.js';
 import { plainQuery } from '../utils/listQuery.js';
 import { normalizePhone } from '../utils/identity.js';
 import { gtmRoleOf } from '../config/staff.js';
-import { canViewLeads, listTeamLeads, countFreeNewLeads } from './teamLeadService.js';
-import { canViewMetaLeads, listMetaLeads } from './metaLeadService.js';
+import { canViewLeads, canReassign, listTeamLeads, countFreeNewLeads, countOverdueLeads } from './teamLeadService.js';
+import { canViewMetaLeads, canManageMetaLeads, listMetaLeads } from './metaLeadService.js';
 import { canSeeChats, listChats } from './rexa/chatPanelService.js';
 import { canSeeCalls, canSeeAllCalls, listCalls, callsSummary } from './calls/callLogService.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
@@ -112,6 +112,8 @@ export function fromLead(r, kind) {
     owner: r.followingUp ? { name: r.followingUp.name, mine: !!r.followingUp.mine } : null,
     waiting: false,
     followUp: r.followUpStatus?.label || null,
+    // The next follow-up the team set has passed (as on Meta leads).
+    overdue: !!r.nextFollowUp?.overdue,
   };
 }
 
@@ -134,6 +136,7 @@ export function fromMeta(r) {
     owner: r.followingUp ? { name: r.followingUp.name, mine: !!r.followingUp.mine } : null,
     waiting: false,
     followUp: null,
+    overdue: !!r.nextFollowUp?.overdue,
   };
 }
 
@@ -153,6 +156,7 @@ export function fromChat(r) {
     // The customer wrote last: someone owes them a reply.
     waiting: p.dir === 'in',
     followUp: null,
+    overdue: false,
   };
 }
 
@@ -171,6 +175,7 @@ export function fromCall(r) {
     owner: r.agent ? { name: r.agent.name, mine: false } : null,
     waiting: callBack,
     followUp: null,
+    overdue: false,
   };
 }
 
@@ -331,6 +336,7 @@ export function mergeSamePerson(rows) {
     if (first) {
       if (!first.also.includes(row.kind) && row.kind !== first.kind) first.also.push(row.kind);
       if (row.waiting) first.waiting = true;
+      if (row.overdue) first.overdue = true;
       continue;
     }
     const kept = { ...row, also: [] };
@@ -352,6 +358,10 @@ export function mergeSamePerson(rows) {
  *   reviews             delivered customers still to ask for a Google review: exactly
  *                       the customers the Reviews list shows (reviewAskService)
  * A tab this person cannot read is left out (not 0).
+ *
+ * `overdue` { website, meta }: follow-ups past the "next follow-up by" the team set —
+ * this person's own, or everyone's for the GTM head and admin (who hold few leads
+ * themselves). The same rule as the daily target card. Not capped: it is a to-do count.
  */
 export async function inboxCounts(actor, { now = new Date() } = {}) {
   assertInbox(actor);
@@ -367,10 +377,23 @@ export async function inboxCounts(actor, { now = new Date() } = {}) {
   if (canSeeCalls(actor)) jobs.calls = callsSummary(actor, { now }).then((s) => s.toCallBack);
   jobs.reviews = countReviewAsks(cap); // every inbox user sees the Reviews list
   const names = Object.keys(jobs);
-  const values = await Promise.all(Object.values(jobs));
+  const [values, overdue] = await Promise.all([Promise.all(Object.values(jobs)), overdueCounts(actor, now)]);
   const tabs = {};
   names.forEach((n, i) => { tabs[n] = Math.min(Number(values[i]) || 0, cap); });
   // Partners are website leads too, so "all" leaves them out to avoid counting them twice.
   tabs.all = Math.min(['website', 'meta', 'whatsapp', 'calls'].reduce((s, n) => s + (tabs[n] ?? 0), 0), cap);
-  return { tabs, cap, newDays: INBOX_NEW_DAYS, role: gtmRoleOf(actor) };
+  return { tabs, cap, newDays: INBOX_NEW_DAYS, role: gtmRoleOf(actor), overdue };
+}
+
+async function overdueCounts(actor, now) {
+  const out = {};
+  const jobs = [];
+  if (canViewLeads(actor)) {
+    jobs.push(countOverdueLeads(actor, { now, everyone: canReassign(actor) }).then((n) => { out.website = n; }));
+  }
+  if (canViewMetaLeads(actor)) {
+    jobs.push(metaLeadRepository.countOverdue(now, canManageMetaLeads(actor) ? null : actor._id).then((n) => { out.meta = n; }));
+  }
+  await Promise.all(jobs);
+  return out;
 }

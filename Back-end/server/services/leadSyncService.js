@@ -103,6 +103,7 @@ class LeadSyncService {
     lead.contactedBy = null;
     lead.lastContactedAt = null;
     lead.nextFollowUpAt = null;
+    lead.nextFollowUpSetAt = null;
     // The last cycle's follow-up badge belongs to that cycle (its history stays).
     lead.followUpStatus = undefined;
     lead.followUpStatusAt = undefined;
@@ -648,7 +649,11 @@ class LeadSyncService {
       lead.lastContactedAt = new Date();
       lead.contactedBy = actorId;
     }
-    if (nextFollowUpAt !== undefined) lead.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
+    if (nextFollowUpAt !== undefined) {
+      lead.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
+      // Not a GTM-sheet deadline: never counted as overdue (models/Lead.js).
+      lead.nextFollowUpSetAt = null;
+    }
     await leadRepository.save(lead);
 
     // A first contact bumps a brand-new lead into "contacted" (mirrors out too).

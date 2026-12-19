@@ -53,6 +53,7 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
           <span className="mt-0.5 flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm text-gray-600">{row.preview || ' '}</span>
             {chip && <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${chip.className}`}>{chip.text}</span>}
+            {row.overdue && <span className="shrink-0 rounded-md bg-red-50 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-red-700">Late</span>}
             {row.waiting && <span aria-label="Waiting for us" className={`h-2.5 w-2.5 shrink-0 rounded-full ${GREEN}`} />}
           </span>
           {(row.owner || row.also?.length) ? (
@@ -162,6 +163,7 @@ export default function SalesInboxPage() {
   const first = list.data?.pages[0];
   const cap = counts.data?.cap ?? 100;
   const tabs = counts.data?.tabs ?? {};
+  const overdue = counts.data?.overdue ?? {};
   const hint = INBOX_TABS.find((t) => t.key === tab)?.hint;
 
   return (
@@ -201,6 +203,10 @@ export default function SalesInboxPage() {
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${on ? `${GREEN} border-transparent text-white` : badge ? 'border-red-200 bg-red-50 text-gray-800' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
                 {t.label}
                 {badge && <span aria-label={`${badge} new`} className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-[#0A5C33]' : 'bg-red-600 text-white'}`}>{badge}</span>}
+                {(t.key === 'website' || t.key === 'meta') && !!overdue[t.key] && (
+                  <span aria-label={`${overdue[t.key]} follow-ups late`} title="Follow-ups past their next follow-up time"
+                    className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-amber-800' : 'bg-amber-100 text-amber-900'}`}>{overdue[t.key]} late</span>
+                )}
               </button>
             );
           })}

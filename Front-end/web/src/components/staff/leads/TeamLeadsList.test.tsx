@@ -202,22 +202,48 @@ describe('follow-up status', () => {
     fireEvent.change(screen.getByLabelText(/What happened\? \(required\)/), { target: { value: '   ' } });
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/What happened\? \(required\)/), { target: { value: ' Call after Diwali ' } });
+    // The lead stays open, so it also needs when to try again.
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'In 15 days' }));
     fireEvent.click(save);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'other', note: 'Call after Diwali' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'other', note: 'Call after Diwali', nextAt: expect.any(String) }));
     expect(await screen.findByText('Others', { selector: 'span' })).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
   });
 
-  it('a note is optional for the other statuses', async () => {
+  it('a note is optional; Responded asks when to try again, as Meta leads do', async () => {
     serve([{ leads: [LEAD({ followingUp: MINE })], nextCursor: null }]);
     const saved = LEAD({ followingUp: MINE, followUpStatus: { status: 'responded', label: 'Responded', at: null } });
     post.mockResolvedValue({ success: true, outcome: 'saved', lead: saved });
     renderList();
     fireEvent.click(await screen.findByRole('button', { name: /Update follow-up/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'Responded' }));
-    expect(screen.queryByRole('radiogroup', { name: 'Next follow-up by' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save follow-up/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'In 3 days' }));
     fireEvent.click(screen.getByRole('button', { name: /Save follow-up/ }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'responded', note: '' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'responded', note: '', nextAt: expect.any(String) }));
+  });
+
+  it('Converted closes the follow-ups: no next time asked', async () => {
+    serve([{ leads: [LEAD({ followingUp: MINE })], nextCursor: null }]);
+    const saved = LEAD({ followingUp: MINE, followUpStatus: { status: 'converted', label: 'Converted', at: null } });
+    post.mockResolvedValue({ success: true, outcome: 'saved', lead: saved });
+    renderList();
+    fireEvent.click(await screen.findByRole('button', { name: /Update follow-up/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Converted' }));
+    expect(screen.queryByRole('radio', { name: 'In 3 days' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save follow-up/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'converted', note: '' }));
+  });
+
+  it('shows the next follow-up, in red once it is overdue', async () => {
+    serve([{ leads: [
+      LEAD({ id: 'a', name: 'Early Bird', followingUp: MINE, nextFollowUp: { at: '2026-12-20T05:30:00.000Z', overdue: false } }),
+      LEAD({ id: 'b', name: 'Late One', followingUp: MINE, nextFollowUp: { at: '2026-12-10T05:30:00.000Z', overdue: true } }),
+    ], nextCursor: null }]);
+    renderList();
+    expect(await screen.findByText(/^Next follow-up by/)).toBeInTheDocument();
+    expect(screen.getByText(/^Follow-up overdue since/)).toHaveClass('text-red-700');
   });
 
   it('No response asks when to try again, and sends it', async () => {
@@ -239,9 +265,10 @@ describe('follow-up status', () => {
     renderList();
     fireEvent.click(await screen.findByRole('button', { name: /Update follow-up/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'Responded' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Tomorrow 11 am' }));
     fireEvent.click(screen.getByRole('button', { name: /Save follow-up/ }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Follow-up status' })).toBeInTheDocument();
   });
 
   it('no "Update follow-up" for someone else\'s lead, or for viewers', async () => {

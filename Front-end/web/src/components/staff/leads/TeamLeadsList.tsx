@@ -59,6 +59,8 @@ export type TeamLead = {
   followingUp: { repId: string; name: string; at: string | null; mine: boolean } | null;
   /** Followed up on, nothing logged for this many days (0 = fine). */
   quietDays: number;
+  /** When the next follow-up is due (set on every follow-up that leaves it open). Absent from an older server. */
+  nextFollowUp?: { at: string; overdue: boolean } | null;
   /** Only for the person following up, the GTM head and admin. */
   /** Only for people who may see (and edit) it. `name` is the stored name, '' when unknown. */
   contact: { phone: string | null; email: string | null; name?: string } | null;
@@ -79,9 +81,9 @@ type Page = { leads: TeamLead[]; nextCursor: string | null; you: You };
 export type People = { people: { repId: string; name: string }[]; sellers?: { userId: string; name: string }[] };
 type WriteResult = FollowUpWrite<TeamLead>;
 
-/** Website leads ask "when to try again" only after No response (the server requires it then). */
-const NO_RESPONSE_ASKS_NEXT: FollowUpDeadline = {
-  closing: ['responded', 'whatsapp', 'converted', 'not_interested', 'other'],
+/** Website leads ask "when to try again" after every outcome that leaves them open, as Meta leads do. */
+const ASKS_NEXT: FollowUpDeadline = {
+  closing: ['converted', 'not_interested'],
   lateReasonNeeded: false,
   dueAt: null,
 };
@@ -276,6 +278,11 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
                 Following up: {f.mine ? 'You' : f.name}
               </p>
               {f.at && <p className="mt-0.5 text-xs text-gray-500">since {formatDateTimeIST(f.at)}</p>}
+              {lead.nextFollowUp && (
+                <p className={`mt-0.5 text-xs ${lead.nextFollowUp.overdue ? 'font-semibold text-red-700' : 'text-gray-500'}`}>
+                  {lead.nextFollowUp.overdue ? 'Follow-up overdue since' : 'Next follow-up by'} {formatDateTimeIST(lead.nextFollowUp.at)}
+                </p>
+              )}
               {lead.quietDays > 0 && (
                 <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
                   <Clock className="h-3 w-3" aria-hidden /> No update for {lead.quietDays} days
@@ -360,7 +367,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
       </div>
 
       {recording && mayRecord && (
-        <FollowUpRecorder<TeamLead> path={path} deadline={NO_RESPONSE_ASKS_NEXT} onSaved={onRecorded} onClose={() => setRecording(false)} />
+        <FollowUpRecorder<TeamLead> path={path} deadline={ASKS_NEXT} onSaved={onRecorded} onClose={() => setRecording(false)} />
       )}
 
       {open && (
