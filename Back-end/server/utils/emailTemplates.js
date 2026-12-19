@@ -12,7 +12,7 @@ import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from './deliveryAddress.js';
 import { deliveryEstimateText } from './deliveryEstimateText.js';
 import { deliveredQuantityByItem } from './orderFulfilment.js';
-import { EMAIL_BRAND, supportLinkHtml } from './emailBrand.js';
+import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -563,7 +563,7 @@ Autobacs Security Team
 export const extraChargeReceiptEmail = ({ extra, order, user = null, company = {} }) => {
   const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const name = order.shippingAddress?.fullName || user?.name || 'there';
+  const name = greetingName(order, user);
   const companyName = company.name || 'Autobacs India';
   const ref = customerOrderRef(order) || extra.orderNumber || formatInvoiceNumber(order);
   const subject = `Payment received — extra charge on order ${ref}`;
@@ -601,7 +601,7 @@ export const orderConfirmationEmail = ({ order, user = null, company = {}, payme
     ...streetLines(addr),
     [addr.city, addr.state, addr.postalCode].filter(Boolean).join(', '),
   ].filter(Boolean);
-  const name = order.shippingAddress?.fullName || user?.name || 'there';
+  const name = greetingName(order, user);
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
 
@@ -728,7 +728,7 @@ ${companyName}
       <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
-      <p>Hi ${name},</p>
+      <p>Hi ${escapeHtml(name)},</p>
       <p>Thank you for your order with <strong>${companyName}</strong>. Your payment has been received and your order is confirmed.</p>
       ${paymentLabel ? `<p style="color:#555;margin:4px 0;">Paid by: <strong>${escapeHtml(paymentLabel)}</strong></p>` : ''}
       <p style="color:#555;margin:4px 0;">Delivering to: ${deliverTo.map(escapeHtml).join(', ')}</p>
@@ -1136,7 +1136,7 @@ export const orderStatusEmail = ({ order, user = null, status, company = {}, pay
     blurb: `Your order status is now: ${status}.`,
   };
   const ref = `AB-${order._id.toString().slice(-8).toUpperCase()}`;
-  const name = order.shippingAddress?.fullName || user?.name || 'there';
+  const name = greetingName(order, user);
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
   // Paid items + any won goodie. FREE line, ₹0 — no total in this email is affected.
@@ -1444,7 +1444,7 @@ ${companyName}
       <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
-      <p>Hi ${name},</p>
+      <p>Hi ${escapeHtml(name)},</p>
       <p>${blurb}</p>
       ${stepNote ? `<p style="margin:12px 0;padding:12px 16px;background:#f7f7f7;border-radius:8px;font-size:14px;color:#555;">Courier note: ${esc(stepNote)}</p>` : ''}
       ${payUrl ? `<p style="margin:20px 0;"><a href="${esc(payUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${payLabel}</a></p>` : ''}
@@ -1492,7 +1492,7 @@ export const deliveryUpdateEmail = ({ order, user = null, shipment = null, detai
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#x27;');
   const ref = `AB-${order._id.toString().slice(-8).toUpperCase()}`;
-  const name = order.shippingAddress?.fullName || user?.name || 'there';
+  const name = greetingName(order, user);
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
   const { trackingNumber, courier, courierUrl } = details;
@@ -1571,7 +1571,7 @@ ${companyName}
  */
 export const reviewRequestEmail = ({ order, user = null, products = [], company = {}, ratingUrl = null }) => {
   const ref = `AB-${order._id.toString().slice(-8).toUpperCase()}`;
-  const name = order.shippingAddress?.fullName || user?.name || 'there';
+  const name = greetingName(order, user);
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -1640,7 +1640,7 @@ ${companyName}
       <p style="color:${EMAIL_BRAND.onGreenMuted};margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
-      <p>Hi ${name},</p>
+      <p>Hi ${escapeHtml(name)},</p>
       <p>Thanks for shopping with <strong>${companyName}</strong> (order ${ref}). We'd love to hear what you think — your review helps other drivers choose with confidence.</p>
       <table style="width:100%;border-collapse:collapse;margin-top:16px;">
         <tbody>${productRows}</tbody>
