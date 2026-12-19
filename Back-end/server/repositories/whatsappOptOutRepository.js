@@ -8,6 +8,14 @@ class WhatsAppOptOutRepository {
     return !!(await WhatsAppOptOut.exists({ _id: phone }));
   }
 
+  /** Which of these E.164 numbers replied STOP — one read for a whole list page. */
+  async optedOutAmong(phones) {
+    const list = [...new Set((phones || []).filter(Boolean))];
+    if (!list.length) return new Set();
+    const rows = await WhatsAppOptOut.find({ _id: { $in: list } }).select('_id').lean();
+    return new Set(rows.map((r) => r._id));
+  }
+
   /** Idempotent: a second STOP keeps the first date. */
   optOut(phone, { source, provider, keyword = '' }, at = new Date()) {
     return WhatsAppOptOut.updateOne(

@@ -63,6 +63,11 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
   if (status === 'payment_failed') {
     return order.status === 'awaiting_payment' && order.paymentStatus !== 'paid';
   }
+  if (status === 'checkout_rescue') {
+    // Only while the link can still be paid: a paid, cancelled or expired order gets nothing.
+    const expires = order.paymentLinkExpiresAt ? new Date(order.paymentLinkExpiresAt).getTime() : 0;
+    return order.status === 'awaiting_payment' && order.paymentStatus === 'pending' && expires > Date.now();
+  }
   if (status === 'out_for_delivery' || status === 'delivery_failed' || status === 'delayed') {
     return shipment?.status === 'shipped';
   }

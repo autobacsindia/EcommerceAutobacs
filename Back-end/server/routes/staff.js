@@ -97,6 +97,7 @@ import staffPastMemberRoutes from './staffPastMembers.js';
 import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
 import staffLeadRoutes from './staffLeads.js';
+import staffCheckoutRescueRoutes from './staffCheckoutRescue.js';
 import staffGtmMetricsRoutes from './staffGtmMetrics.js';
 import staffSalesActivityRoutes from './staffSalesActivity.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
@@ -235,6 +236,8 @@ router.use('/returns', staffReturnRoutes);
 
 // The GTM leads sheet (routes/staffLeads.js) — see, follow up, release, reassign.
 router.use('/leads', staffLeadRoutes);
+// Checkout rescue (routes/staffCheckoutRescue.js): unpaid website checkouts → a fresh link on WhatsApp.
+router.use('/checkout-rescue', staffCheckoutRescueRoutes);
 // GTM reply time and closing rate: admin + GTM head (routes/staffGtmMetrics.js).
 router.use('/gtm-metrics', staffGtmMetricsRoutes);
 // Daily follow-up target, my day, everyone's numbers (routes/staffSalesActivity.js).

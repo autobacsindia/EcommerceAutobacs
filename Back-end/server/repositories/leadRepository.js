@@ -28,6 +28,59 @@ class LeadRepository extends BaseRepository {
     super(Lead);
   }
 
+  /**
+   * The checkout-rescue queue (services/checkoutRescueService.js): open leads with a
+   * website payment attempt (failed / pending / cancelled) since `since`, ONE row per
+   * phone — every attempt of every lead carrying that number folded together — biggest
+   * attempt first. Keyset-paged on (amount desc, phone asc); `after` = { amount, phone }.
+   * `phone` narrows it to one customer (the send re-reads the row it acts on).
+   *
+   * @returns {Promise<Array<{ _id: string, amount: number, lastAt: Date, attempts: object[] }>>}
+   */
+  async rescueRows({ types, since, openStatuses, after = null, phone = null, limit }) {
+    const attempt = { type: { $in: types }, refModel: 'Order', capturedAt: { $gte: since } };
+    const page = after
+      ? [{ $match: { $or: [{ amount: { $lt: after.amount } }, { amount: after.amount, _id: { $gt: after.phone } }] } }]
+      : [];
+    return Lead.aggregate([
+      { $match: { status: { $in: openStatuses }, ...(phone ? { phone } : { phone: { $type: 'string', $gt: '' } }), sources: { $elemMatch: attempt } } },
+      {
+        $project: {
+          phone: 1, name: 1, assignedRep: 1,
+          attempts: {
+            $filter: {
+              input: '$sources',
+              as: 's',
+              cond: { $and: [
+                { $in: ['$$s.type', types] },
+                { $eq: ['$$s.refModel', 'Order'] },
+                { $gte: ['$$s.capturedAt', since] },
+              ] },
+            },
+          },
+        },
+      },
+      { $unwind: '$attempts' },
+      {
+        $group: {
+          _id: '$phone',
+          amount: { $max: { $ifNull: ['$attempts.snapshot.total', 0] } },
+          lastAt: { $max: '$attempts.capturedAt' },
+          attempts: {
+            $push: {
+              lead: '$_id', name: '$name', rep: '$assignedRep',
+              type: '$attempts.type', ref: '$attempts.ref', at: '$attempts.capturedAt',
+              total: '$attempts.snapshot.total', items: '$attempts.snapshot.items',
+            },
+          },
+        },
+      },
+      ...page,
+      { $sort: { amount: -1, _id: 1 } },
+      { $limit: limit },
+    ]);
+  }
+
   /** Find by canonical dedup key (email:… / phone:…). */
   async findByIdentityKey(identityKey, session = null) {
     let q = Lead.findOne({ identityKey });

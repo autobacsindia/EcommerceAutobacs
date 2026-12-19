@@ -69,6 +69,10 @@ export const OPTIONAL_TEMPLATE_ENV = {
   courier_booked: 'WHATSAPP_TEMPLATE_COURIER_BOOKED',
   still_on_it: 'WHATSAPP_TEMPLATE_STILL_ON_IT',
   delayed: 'WHATSAPP_TEMPLATE_ORDER_DELAYED',
+  // Checkout rescue (services/checkoutRescueService.js): a salesperson sends a fresh
+  // payment link to a customer whose website payment failed / expired / was cancelled.
+  //   {{1}} name, {{2}} amount (the template prints the ₹), {{3}} payment link
+  checkout_rescue: 'WHATSAPP_TEMPLATE_CHECKOUT_RESCUE',
 };
 
 const DEFAULT_GRAPH_VERSION = 'v23.0';
