@@ -200,6 +200,32 @@ describe('someone touched it: it stays', () => {
     const res = await sweep(at('12:15'));
     expect(res.moved).toHaveLength(0);
     expect(await Promise.all([a, b, c].map(async (l) => ownerOf(await web(l._id))))).toEqual(owners);
-    for (const l of [a, b, c]) expect((await web(l._id)).autoAssign.settledAt).toEqual(at('12:15'));
+    for (const l of [a, b]) expect((await web(l._id)).autoAssign.settledAt).toEqual(at('12:15'));
+    // A closed lead is not even read by the due sweep (it reads open leads only): it never moves.
+    expect((await sweep(at('12:30'))).moved).toHaveLength(0);
+    expect(await ownerOf(await web(c._id))).toBe(owners[2]);
+  });
+});
+
+describe('cost: every read the sweep makes rides an index (no full collection scan)', () => {
+  it('candidates and due leads, Meta and website', async () => {
+    const { default: mongoose } = await import('mongoose');
+    await metaLead(at('11:50'));
+    await websiteLead(at('11:51'));
+    await sweep(at('12:00'));
+    const seen = [];
+    mongoose.set('debug', (collection, method, filter) => {
+      if (method === 'find' && ['metaleads', 'leads'].includes(collection)) seen.push({ collection, filter });
+    });
+    try {
+      await sweep(at('12:15'));
+    } finally {
+      mongoose.set('debug', false);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(4); // 2 kinds × (due + candidates)
+    for (const { collection, filter } of seen) {
+      const plan = JSON.stringify((await mongoose.connection.collection(collection).find(filter).explain()).queryPlanner.winningPlan);
+      expect({ collection, filter, scan: plan.includes('COLLSCAN') }).toEqual({ collection, filter, scan: false });
+    }
   });
 });

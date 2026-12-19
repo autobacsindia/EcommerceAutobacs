@@ -100,9 +100,10 @@ function websiteOps(lead, team, now) {
  */
 export async function runReassign(now, { team, pool }) {
   const out = { moved: [], missed: [], settled: 0 };
+  const recentFrom = new Date(now.getTime() - LEAD_AUTO_ASSIGN.dueLookbackDays * 86_400_000);
   const kinds = [
-    { source: 'meta', find: () => metaLeadRepository.findAutoAssignDue(now, LEAD_AUTO_ASSIGN.batch), ops: metaOps, arrivedAt: (l) => l.createdAt },
-    { source: 'website', find: () => leadRepository.findAutoAssignDue(now, LEAD_AUTO_ASSIGN.batch), ops: websiteOps, arrivedAt: (l) => l.cycleStartedAt },
+    { source: 'meta', find: () => metaLeadRepository.findAutoAssignDue(now, LEAD_AUTO_ASSIGN.batch, recentFrom), ops: metaOps, arrivedAt: (l) => l.createdAt },
+    { source: 'website', find: () => leadRepository.findAutoAssignDue(now, LEAD_AUTO_ASSIGN.batch, recentFrom), ops: websiteOps, arrivedAt: (l) => l.cycleStartedAt },
   ];
   for (const kind of kinds) {
     let due = [];
