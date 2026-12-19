@@ -24,6 +24,10 @@ export const lightPalette = {
   greenDeep: '#084a29',
   greenOnDark: '#3fbf7f',
   greenSoft: '#e7f3ec',
+  /** Green TEXT (labels, links): brand green in light, lifted green in dark so small text stays readable. */
+  greenText: '#0a5c33',
+  /** Background of a muted unread badge / someone else's voice play button (white on top). */
+  mutedBadge: '#5a6360',
   ink: '#0f1111',
   ink2: '#333838',
   muted: '#5a6360',
@@ -32,6 +36,9 @@ export const lightPalette = {
   white: '#ffffff',
   surface: '#ffffff',
   tint: 'rgba(15,17,17,0.05)',
+  /** A quoted message inside a bubble, and the tint on a message you jumped to. */
+  quoteBg: 'rgba(10,92,51,0.06)',
+  jumpTint: 'rgba(10,92,51,0.14)',
   track: 'rgba(15,17,17,0.1)',
   chip: 'rgba(255,255,255,0.92)',
   /** Inline `code` text. */
@@ -64,6 +71,8 @@ export const darkPalette: Palette = {
   greenDeep: '#18744a',
   greenOnDark: '#3fbf7f',
   greenSoft: '#173a28',
+  greenText: '#3fbf7f',
+  mutedBadge: '#4b5953',
   ink: '#e9edef',
   ink2: '#c9d1ce',
   muted: '#93a19b',
@@ -72,6 +81,8 @@ export const darkPalette: Palette = {
   white: '#ffffff',
   surface: '#17211d',
   tint: 'rgba(255,255,255,0.07)',
+  quoteBg: 'rgba(31,138,85,0.18)',
+  jumpTint: 'rgba(31,138,85,0.32)',
   track: 'rgba(255,255,255,0.16)',
   chip: 'rgba(30,42,37,0.92)',
   code: '#ff8fb3',

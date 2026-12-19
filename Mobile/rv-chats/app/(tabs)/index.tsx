@@ -19,7 +19,7 @@ import { showMenu } from '../../src/chat/MessageList';
 import { useOnline } from '../../src/chat/presence';
 import { useMe } from '../../src/auth/session';
 import { draftKey, useDrafts } from '../../src/lib/drafts';
-import { MAX_PINNED, togglePin, usePinned } from '../../src/lib/chatPrefs';
+import { isArchived, MAX_PINNED, setArchived, togglePin, useArchived, usePinned } from '../../src/lib/chatPrefs';
 import { dmPartnerId, filterChannels, filterCounts, sortChannels, sortUpdates, type Filter } from '../../src/lib/channels';
 import { chatUnread, updatesUnread } from '../../src/lib/format';
 import { typingLine, typingNames, useTypingAnywhere } from '../../src/live/typing';
@@ -36,6 +36,8 @@ export default function Chats() {
   const me = useMe();
   const drafts = useDrafts();
   const pinned = usePinned(me.userId);
+  const archived = useArchived(me.userId);
+  const [showArchived, setShowArchived] = useState(false);
   const online = useOnline();
   const layout = useLayout();
   const qc = useQueryClient();
@@ -46,10 +48,15 @@ export default function Chats() {
   const all = useMemo(() => q.data ?? [], [q.data]);
   const counts = useMemo(() => filterCounts(all), [all]);
   const updatesTab = filter === 'updates';
+  // Archived chats sit behind one "Archived" row (a search still finds them).
+  const archivedList = useMemo(() => all.filter((c) => isArchived(c, archived)), [all, archived]);
   const shown = useMemo(() => {
     const list = filterChannels(all, filter, term);
-    return filter === 'updates' ? sortUpdates(list) : sortChannels(list, pinned);
-  }, [all, filter, term, pinned]);
+    if (filter === 'updates') return sortUpdates(list);
+    const searching = !!term.trim();
+    const visible = searching ? list : list.filter((c) => showArchived === isArchived(c, archived));
+    return sortChannels(visible, pinned);
+  }, [all, filter, term, pinned, archived, showArchived]);
 
   const open = useCallback(
     (c: Channel) => router.push({ pathname: '/chat/[id]', params: updatesTab ? { id: c.id, view: 'updates' } : { id: c.id } }),
@@ -76,6 +83,10 @@ export default function Chats() {
           },
         },
         { label: muted ? 'Unmute notifications' : 'Mute notifications', run: () => setNotify(muted ? 'all' : 'off') },
+        ...(updatesTab ? [] : [{
+          label: isArchived(c, archived) ? 'Unarchive chat' : 'Archive chat',
+          run: () => setArchived(me.userId, c, !isArchived(c, archived)),
+        }]),
         ...((updatesTab ? updatesUnread(c) : chatUnread(c)) > 0
           ? [{
               label: 'Mark as read',
@@ -89,7 +100,7 @@ export default function Chats() {
         { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id: c.id } }) },
       ]);
     },
-    [pinned, me.userId, qc, updatesTab],
+    [pinned, archived, me.userId, qc, updatesTab],
   );
 
   if (q.isPending) return <ChatListSkeleton />;
@@ -131,7 +142,7 @@ export default function Chats() {
             />
           );
         }}
-        extraData={[drafts, pinned, online, updatesTab]}
+        extraData={[drafts, pinned, online, updatesTab, archived]}
         ItemSeparatorComponent={Separator}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -180,6 +191,18 @@ export default function Chats() {
                 );
               })}
             </ScrollView>
+            {!updatesTab && !term.trim() && (archivedList.length || showArchived) ? (
+              <Pressable
+                onPress={() => setShowArchived((v) => !v)}
+                style={styles.archivedRow}
+                accessibilityRole="button"
+                accessibilityLabel={showArchived ? 'Back to chats' : `Archived chats, ${archivedList.length}`}
+              >
+                <Ionicons name={showArchived ? 'arrow-back' : 'archive-outline'} size={20} color={colors.greenText} />
+                <Text style={styles.archivedText}>{showArchived ? 'Back to chats' : 'Archived'}</Text>
+                {!showArchived ? <Text style={styles.archivedCount}>{archivedList.length}</Text> : null}
+              </Pressable>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -209,6 +232,9 @@ function Separator() {
 }
 
 const styles = StyleSheet.create({
+  archivedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 8 },
+  archivedText: { flex: 1, fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  archivedCount: { fontFamily: font.bold, fontSize: 13, color: colors.greenText },
   page: { flex: 1, backgroundColor: colors.surface },
   list: { backgroundColor: colors.surface },
   head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, gap: spacing.sm, backgroundColor: colors.surface },
@@ -221,7 +247,7 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.page },
   chipOn: { backgroundColor: colors.greenSoft },
   chipText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
-  chipTextOn: { color: colors.green, fontFamily: font.bold },
+  chipTextOn: { color: colors.greenText, fontFamily: font.bold },
   chipCount: { color: colors.muted },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 84 },
 });

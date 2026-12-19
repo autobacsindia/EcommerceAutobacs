@@ -12,6 +12,9 @@
  */
 
 export const TEXT_COLOURS = { red: '#d93025', orange: '#c2410c', green: '#188038', blue: '#1a56db', purple: '#7e22ce', gray: '#5f6368' } as const;
+/** The same colours lifted for dark bubbles (the light ones are near-unreadable there). */
+export const TEXT_COLOURS_DARK: Record<keyof typeof TEXT_COLOURS, string> = { red: '#ff8a80', orange: '#fdba74', green: '#6ee7a0', blue: '#93b4ff', purple: '#d8b4fe', gray: '#b8bec2' };
+export const textColour = (c: keyof typeof TEXT_COLOURS, scheme: 'light' | 'dark'): string => (scheme === 'dark' ? TEXT_COLOURS_DARK[c] : TEXT_COLOURS[c]);
 export const HIGHLIGHTS = { yellow: '#fef08a', green: '#bbf7d0', blue: '#bae6fd', pink: '#fbcfe8' } as const;
 export type TextColour = keyof typeof TEXT_COLOURS;
 export type Highlight = keyof typeof HIGHLIGHTS;

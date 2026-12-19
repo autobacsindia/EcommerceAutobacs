@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   track: { height: 5, borderRadius: 3, backgroundColor: colors.track, marginTop: 5, marginLeft: 28, overflow: 'hidden' },
   bar: { height: 5, borderRadius: 3, backgroundColor: colors.muted },
   viewVotes: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, marginTop: 6, paddingTop: 8, paddingBottom: 2 },
-  viewVotesText: { fontFamily: font.bold, fontSize: 14, color: colors.green },
+  viewVotesText: { fontFamily: font.bold, fontSize: 14, color: colors.greenText },
   backdrop: { flex: 1, backgroundColor: colors.backdrop },
   sheet: { flexShrink: 1, backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   sendText: { fontFamily: font.bold, fontSize: 15, color: colors.white },
   addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
-  addText: { fontFamily: font.bold, fontSize: 14, color: colors.green },
+  addText: { fontFamily: font.bold, fontSize: 14, color: colors.greenText },
   voter: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   voterName: { fontFamily: font.regular, fontSize: 14, color: colors.ink },
 });

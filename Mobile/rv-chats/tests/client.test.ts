@@ -260,3 +260,40 @@ describe('the header for photos, voice notes and the live feed', () => {
     expect(h.calls.filter((c) => c.path === '/auth/refresh')).toHaveLength(2);
   });
 });
+
+// Bug: switching account while a token refresh was on its way let the OLD
+// account's new tokens land on top of the new account (screens said B, calls
+// went as A), and a 401 from the old account signed the new one out.
+describe('switching account mid-refresh', () => {
+  test("the old account's refresh does not overwrite the new account, and its 401 does not sign the new one out", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let saved: TokenPair = { accessToken: 'a1', refreshToken: 'r1', signedIn: true };
+    const tokens: TokenStore = { load: async () => saved, save: async (p) => void (saved = p) };
+    const seen: string[] = [];
+    const fetchFn = (async (url: string, init: RequestInit = {}) => {
+      const path = url.replace('https://api.test/api/v1', '');
+      const auth = ((init.headers ?? {}) as Record<string, string>).Authorization ?? '';
+      seen.push(`${path} ${auth}`);
+      const reply = (status: number, body: unknown) =>
+        ({ ok: status < 300, status, text: async () => JSON.stringify(body), json: async () => body }) as Response;
+      if (path === '/auth/refresh') {
+        await gate; // A's refresh is slow
+        return reply(200, { accessToken: 'a2', refreshToken: 'r2' });
+      }
+      if (auth === 'Bearer a1') return reply(401, {});
+      return reply(200, { who: auth });
+    }) as unknown as typeof fetch;
+    const signedOut = jest.fn();
+    const http = createHttp({ baseUrl: 'https://api.test/api/v1', fetch: fetchFn, tokens, onSignedOut: signedOut });
+
+    const asA = http.get<{ who: string }>('/hr/me'); // 401 → refresh starts (slow)
+    await new Promise((r) => setTimeout(r, 0));
+    await http.setTokens({ accessToken: 'b1', refreshToken: 'rb1', signedIn: true }); // switch to B
+    release();
+
+    await expect(asA).resolves.toEqual({ who: 'Bearer b1' }); // retried as B
+    expect(saved).toMatchObject({ accessToken: 'b1', refreshToken: 'rb1' }); // A's tokens never landed
+    expect(signedOut).not.toHaveBeenCalled();
+  });
+});

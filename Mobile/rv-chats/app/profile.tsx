@@ -145,7 +145,7 @@ export default function EditProfile() {
     >
       <View style={styles.photoBox}>
         <Pressable onPress={photoMenu} disabled={busy === 'photo'} accessibilityRole="button" accessibilityLabel="Change your profile photo">
-          <Avatar name={shownName || '?'} url={person?.avatarUrl} size={120} />
+          <Avatar name={shownName || '?'} url={photoUri ?? person?.avatarUrl} size={120} />
           <View style={styles.camBadge}>
             <Ionicons name={busy === 'photo' ? 'hourglass-outline' : 'camera'} size={18} color={colors.white} />
           </View>
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
   },
   hint: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
-  label: { fontFamily: font.bold, fontSize: 13, color: colors.green },
+  label: { fontFamily: font.bold, fontSize: 13, color: colors.greenText },
   input: {
     fontFamily: font.regular, fontSize: 16, color: colors.ink, borderBottomWidth: 2, borderBottomColor: colors.green,
     paddingVertical: 8,
@@ -237,5 +237,5 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.page },
   chipOn: { backgroundColor: colors.greenSoft },
   chipText: { fontFamily: font.medium, fontSize: 13, color: colors.ink2 },
-  chipTextOn: { color: colors.green, fontFamily: font.bold },
+  chipTextOn: { color: colors.greenText, fontFamily: font.bold },
 });
