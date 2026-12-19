@@ -82,6 +82,9 @@ const LOG_EVENT = {
   return_rejected: 'return_rejected',
   return_pickup_failed: 'return_cancelled',
   return_refunded: 'return_refunded',
+  // A salesperson's fresh payment link from the checkout-rescue queue
+  // (services/checkoutRescueService.js). Only once WHATSAPP_TEMPLATE_CHECKOUT_RESCUE is set.
+  checkout_rescue: 'checkout_rescue',
 };
 
 /** Events about one return; they need the ReturnRequest (opts.returnId) to send. */
@@ -156,6 +159,9 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
     case 'payment_failed':
       // Same target as the email: a signed-in customer retries from the order page.
       return [name, ref, user && !user.isGuest ? `${origin}/orders/${order._id}` : origin];
+    case 'checkout_rescue':
+      // The order's own Razorpay link: no link, no message (never a hole in it).
+      return order.paymentLinkUrl ? [name, formatAmount(order.totalAmount), order.paymentLinkUrl] : null;
     case 'refund_initiated':
     case 'refunded':
       return [name, formatAmount(refundAmount), ref];

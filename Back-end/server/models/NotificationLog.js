@@ -81,6 +81,8 @@ const notificationLogSchema = new mongoose.Schema({
       'order_delayed',
       'payment_failed',
       'refund_started',
+      // A fresh payment link from the checkout-rescue queue (services/checkoutRescueService.js)
+      'checkout_rescue',
       // Progress milestones (services/orderProgressService.js)
       'order_preparing',
       'order_packed',

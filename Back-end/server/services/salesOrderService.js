@@ -360,10 +360,12 @@ export async function priceSalesLines(inputItems) {
  *          or a CUSTOM line { custom: true, name, quantity, price } — an item that
  *          is not in the catalogue, named and priced by the seller.
  */
-export async function createSalesOrder(actor, input, req) {
+export async function createSalesOrder(actor, input, req, { leadId = null, lineItems: priced = null, notePrefix = null, landmarkOptional = false } = {}) {
   if (!canSell(actor)) throw fail('Only GTM sellers can create orders here.', 403);
 
-  const lineItems = await priceSalesLines(input.items);
+  // `priced` = lines this server priced a moment ago through priceSalesLines (the
+  // checkout-rescue send). Never anything a client sent.
+  const lineItems = priced || await priceSalesLines(input.items);
 
   const rep = await salesRepRepository.findOrCreateForUser(actor);
   const customer = input.customer || {};
@@ -381,8 +383,13 @@ export async function createSalesOrder(actor, input, req) {
     salesRepId: rep._id,
     salesUserId: actor._id,
     actorId: actor._id,
+    // A lead this order is for (checkout rescue): paying the link marks that lead won.
+    leadId,
+    // Checkout rescue copies the customer's own website address, which may predate the
+    // landmark rule (the same exception as a staff quotation).
+    landmarkOptional,
     notes: input.notes ? String(input.notes).slice(0, 1000) : undefined,
-    defaultNote: `Sales order created in the team panel by ${actor.name}`,
+    defaultNote: `${notePrefix || 'Sales order created in the team panel'} by ${actor.name}`,
     whatsappOptIn: customer.whatsappOptIn,
   });
 
