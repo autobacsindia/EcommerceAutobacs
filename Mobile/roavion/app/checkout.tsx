@@ -12,7 +12,7 @@
  * to the backend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +33,11 @@ import { KarmaBox, PromoBox, QuoteRows } from '../src/checkout/CheckoutExtras';
 import { rupeesExact } from '../src/checkout/summary';
 import { useCheckoutQuote } from '../src/checkout/useCheckoutQuote';
 import { KeyboardPage, type KeyboardPageRef } from '../src/ui/KeyboardPage';
+import {
+  addressFromSaved, paymentLinkAction, pickStartAddress, sameAddress, updatesOrderFields, updatesProblem,
+} from '../src/checkout/checkoutChoices';
+import { fetchAddresses, MAX_ADDRESSES, saveAddresses, toSavedAddress, type SavedAddress } from '../src/api/profile';
+import { PRIVACY_URL, TERMS_URL } from '../src/support';
 
 interface Address {
   fullName: string;
@@ -85,6 +90,8 @@ function razorpayPage(opts: { key: string; orderId: string; amount: number; name
       description: 'Order payment',
       prefill: { name: o.name, email: o.email, contact: o.phone },
       theme: { color: '#0a5c33' },
+      // Lets Razorpay show the phone's UPI apps (GPay, PhonePe…) inside this WebView.
+      webview_intent: true,
       modal: { ondismiss: function () { post({ type: 'cancelled' }); } },
       handler: function (r) { post({ type: 'paid', response: r }); }
     });
@@ -108,6 +115,42 @@ export default function CheckoutScreen() {
     fullName: customer?.name ?? '',
     phone: customer?.phone ?? '',
   });
+  /*
+    Order updates, as on the website: WhatsApp and email both ticked by default,
+    at least one must stay on. The server sends WhatsApp updates only for an
+    order saved with whatsappOptIn: true.
+  */
+  const [whatsappUpdates, setWhatsappUpdates] = useState(true);
+  const [emailUpdates, setEmailUpdates] = useState(true);
+  const [updatesEmail, setUpdatesEmail] = useState(customer?.email ?? '');
+  const updates = { whatsapp: whatsappUpdates, email: emailUpdates, emailAddress: updatesEmail };
+  const updatesError = updatesProblem(updates);
+  // Unticked and never remembered: consent is given for THIS order (as on the website).
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  /*
+    Saved addresses: the default one fills the form on arrival (only if nothing
+    was typed yet), any other is one tap away, and a new address is saved to
+    the address book once the order is placed.
+  */
+  const saved = useQuery({
+    queryKey: ['addresses'],
+    queryFn: ({ signal }) => fetchAddresses(signal),
+    enabled: !!customer,
+    staleTime: 60_000,
+  });
+  const [saveThisAddress, setSaveThisAddress] = useState(true);
+  // Once, when the list first arrives (React's "adjust state while rendering").
+  const [prefillDone, setPrefillDone] = useState(false);
+  if (!prefillDone && saved.data) {
+    setPrefillDone(true);
+    const start = pickStartAddress(saved.data);
+    if (start && !address.addressLine1.trim() && !address.postalCode.trim()) setAddress(addressFromSaved(start));
+  }
+  const savedList = saved.data ?? [];
+  const isSavedAddress = savedList.some((a) => sameAddress(addressFromSaved(a), address));
+  const canSaveAddress = !!customer && !isSavedAddress && savedList.length < MAX_ADDRESSES;
+
   /** "Use my Karma Points": intent only. The server decides how many, and their worth. */
   const [useKarma, setUseKarma] = useState(false);
   const karma = useQuery({
@@ -226,6 +269,8 @@ export default function CheckoutScreen() {
     const streetProblem = firstAddressProblem(address);
     if (streetProblem) return setError(streetProblem);
     if (missing.length) return setError('Please fill in every delivery field.');
+    if (updatesError) return setError(updatesError);
+    if (!acceptedTerms) return setError('Please tick the box to accept the Terms and Privacy Policy.');
     if (!/^\d{10}$/.test(address.phone.replace(/\D/g, '').slice(-10))) {
       return setError('Enter a valid 10-digit mobile number.');
     }
@@ -263,12 +308,21 @@ export default function CheckoutScreen() {
           },
           ...(couponCode ? { couponCode } : {}),
           ...(redeemKarmaPoints > 0 ? { redeemKarmaPoints } : {}),
-          acceptTerms: true,
+          // Only ever true here: the button stays off until the box is ticked.
+          acceptTerms: acceptedTerms,
+          ...updatesOrderFields(updates),
         }, attemptKeyRef.current.key);
 
         orderId = created.order?._id ?? null;
         if (!orderId) throw new Error('We could not create your order. Please try again.');
         pendingRef.current = { orderId, fingerprint };
+        // Best-effort: keep this address for next time. Never blocks or fails the order.
+        if (saveThisAddress && canSaveAddress) {
+          const next: SavedAddress[] = [...savedList, toSavedAddress({ ...address, isDefault: savedList.length === 0 })];
+          saveAddresses(next)
+            .then((list) => queryClient.setQueryData(['addresses'], list))
+            .catch(() => {});
+        }
       }
 
       let rp: { data?: { orderId: string; amount: number; keyId: string } };
@@ -390,6 +444,11 @@ export default function CheckoutScreen() {
               </View>
               <Text style={[s.barTotal, pricing.loading && { opacity: 0.5 }]}>{quote ? rupeesExact(quote.totalAmount) : inr(cart.totalPrice)}</Text>
             </View>
+            {missing.length === 0 && (!!updatesError || !acceptedTerms) && (
+              <Text style={s.barMissing} accessibilityLiveRegion="polite">
+                {updatesError ?? 'Tick the box to accept the Terms and Privacy Policy'}
+              </Text>
+            )}
             {missing.length > 0 && (
               <Text style={s.barMissing} accessibilityLiveRegion="polite">
                 {missing.length === 1 ? 'Fill in 1 more delivery field to continue' : `Fill in ${missing.length} more delivery fields to continue`}
@@ -399,7 +458,7 @@ export default function CheckoutScreen() {
               label={busy ? 'Please wait…' : unconfirmed ? 'Confirm my payment' : 'Place order and pay'}
               onPress={placeOrder}
               loading={busy}
-              disabled={!unconfirmed && (missing.length > 0 || couponBlocked)}
+              disabled={!unconfirmed && (missing.length > 0 || couponBlocked || !!updatesError || !acceptedTerms)}
               icon="lock-closed"
               variant="green"
               full
@@ -438,6 +497,26 @@ export default function CheckoutScreen() {
               <Text style={type.h3}>Delivery address</Text>
             </View>
           </View>
+          {savedList.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.savedRow} style={{ marginTop: spacing.md }}>
+              {savedList.map((a, i) => {
+                const on = sameAddress(addressFromSaved(a), address);
+                return (
+                  <Pressable
+                    key={`${a.postalCode}-${i}`}
+                    onPress={() => { haptic.selection(); setAddress(addressFromSaved(a)); }}
+                    style={[s.savedChip, on && s.savedChipOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`Deliver to ${a.fullName}, ${a.addressLine1}, ${a.city}`}
+                  >
+                    <Text style={[s.savedName, on && { color: colors.green }]} numberOfLines={1}>{a.fullName}{a.isDefault ? ' · Default' : ''}</Text>
+                    <Text style={s.savedLine} numberOfLines={2}>{[a.houseNumber, a.addressLine1, a.city, a.postalCode].filter(Boolean).join(', ')}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
           <View style={{ marginTop: spacing.lg }}>
             {([
               ['fullName', 'Full name', 'e.g. Rahul Sharma'],
@@ -469,6 +548,13 @@ export default function CheckoutScreen() {
               </View>
             ))}
           </View>
+          {canSaveAddress && (
+            <Tick
+              on={saveThisAddress}
+              onChange={setSaveThisAddress}
+              label="Save this address for next time"
+            />
+          )}
         </Card>
 
         <Card style={{ marginTop: spacing.lg }}>
@@ -528,6 +614,63 @@ export default function CheckoutScreen() {
           </View>
         </Card>
 
+        <Card style={{ marginTop: spacing.lg }}>
+          <View style={s.cardHead}>
+            <View style={s.cardIcon}>
+              <Ionicons name="notifications-outline" size={18} color={colors.green} />
+            </View>
+            <View>
+              <Overline>Stay informed</Overline>
+              <Text style={type.h3}>Order updates</Text>
+            </View>
+          </View>
+          <Tick
+            on={whatsappUpdates}
+            onChange={setWhatsappUpdates}
+            label={`Send my order updates on WhatsApp${address.phone.trim() ? ` to ${address.phone.trim()}` : ''}`}
+          />
+          <Tick on={emailUpdates} onChange={setEmailUpdates} label="Send my order updates on email" />
+          {emailUpdates && (
+            <TextInput
+              value={updatesEmail}
+              onChangeText={setUpdatesEmail}
+              style={[s.input, { marginTop: spacing.sm, marginBottom: 0 }]}
+              placeholder="Email for order updates"
+              placeholderTextColor={colors.steel}
+              selectionColor={colors.green}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              maxLength={120}
+              accessibilityLabel="Email for order updates"
+            />
+          )}
+          <Text style={s.tickNote}>Order confirmation, shipping, delivery and refund updates only, no offers. Keep at least one ticked.</Text>
+          {!!updatesError && <Text style={s.tickError} accessibilityLiveRegion="polite">{updatesError}</Text>}
+        </Card>
+
+        <Card style={{ marginTop: spacing.lg }}>
+          <Tick
+            on={acceptedTerms}
+            onChange={setAcceptedTerms}
+            label={
+              <Text style={s.tickLabel}>
+                I have read and accept the{' '}
+                <Text style={s.link} onPress={() => { Linking.openURL(TERMS_URL).catch(() => {}); }} accessibilityRole="link">Terms and Conditions</Text>
+                {' '}and the{' '}
+                <Text style={s.link} onPress={() => { Linking.openURL(PRIVACY_URL).catch(() => {}); }} accessibilityRole="link">Privacy Policy</Text>.
+              </Text>
+            }
+            a11yLabel="I have read and accept the Terms and Conditions and the Privacy Policy"
+          />
+          <Text style={s.tickNote}>
+            {offersAllowed
+              ? 'As an individual buyer, section 17A applies: your right to approach the Consumer Disputes Redressal Commission is unaffected, and you are not required to arbitrate.'
+              : 'As a Business / Enterprise buyer, section 17B applies: disputes go to arbitration under the Arbitration and Conciliation Act, 1996, seated in Ernakulam, Kerala, and the courts there have exclusive jurisdiction.'}
+          </Text>
+        </Card>
+
         {!!error && (
           <View style={s.errorBox} accessibilityLiveRegion="polite">
             <Ionicons name="alert-circle" size={18} color={colors.red} />
@@ -550,6 +693,15 @@ export default function CheckoutScreen() {
               originWhitelist={['*']}
               source={{ html: pay.html, baseUrl: 'https://www.autobacsindia.com' }}
               onMessage={(e) => onPaymentMessage(e.nativeEvent.data)}
+              // A UPI app button (GPay, PhonePe…) opens that app; web pages stay here.
+              onShouldStartLoadWithRequest={(req) => {
+                const next = paymentLinkAction(req.url);
+                if (next.kind === 'stay') return true;
+                Linking.openURL(next.url).catch(() => {
+                  setError('That payment app is not installed on this phone. Please choose another way to pay.');
+                });
+                return false;
+              }}
               javaScriptEnabled
               domStorageEnabled
               startInLoadingState
@@ -561,7 +713,41 @@ export default function CheckoutScreen() {
   );
 }
 
+/** A tick box row (website checkboxes). The whole row toggles. */
+function Tick({ on, onChange, label, a11yLabel }: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  label: React.ReactNode;
+  a11yLabel?: string;
+}) {
+  return (
+    <Pressable
+      onPress={() => { haptic.selection(); onChange(!on); }}
+      style={s.tickRow}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={a11yLabel ?? (typeof label === 'string' ? label : undefined)}
+      hitSlop={6}
+    >
+      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.green : colors.steel} />
+      {typeof label === 'string' ? <Text style={s.tickLabel}>{label}</Text> : <View style={{ flex: 1 }}>{label}</View>}
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
+  tickRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginTop: spacing.md },
+  tickLabel: { flex: 1, fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(19), color: colors.ink },
+  tickNote: { ...type.caption, color: colors.muted, marginTop: spacing.sm },
+  tickError: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.red, marginTop: spacing.sm },
+  link: { color: colors.green, textDecorationLine: 'underline', fontFamily: font.semibold },
+  savedRow: { gap: spacing.sm },
+  savedChip: {
+    width: 200, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
+  },
+  savedChipOn: { borderColor: colors.green, backgroundColor: colors.greenFaint },
+  savedName: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink },
+  savedLine: { ...type.caption, color: colors.muted, marginTop: 2 },
   screen: { flex: 1, backgroundColor: colors.bg },
 
   steps: { flexDirection: 'row', marginBottom: spacing.lg, paddingHorizontal: spacing.xs },
