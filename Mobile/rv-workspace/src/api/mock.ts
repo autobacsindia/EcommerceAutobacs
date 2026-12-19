@@ -233,7 +233,7 @@ export function createMockLeadsApi(): LeadsApi {
 
     async metaList({ view }) {
       await wait();
-      return { leads: filter(meta, view) as MetaLead[], nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true } };
+      return { leads: filter(meta, view) as MetaLead[], nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }] };
     },
     async meta(id) {
       await wait();

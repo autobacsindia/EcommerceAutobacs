@@ -199,6 +199,18 @@ function Gate() {
         <Stack.Screen name="enquiry/[id]" options={{ title: 'Supplier enquiry' }} />
         <Stack.Screen name="enquiry/edit/[id]" options={{ title: 'Enquiry' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.followUps}>
+        <Stack.Screen name="follow-ups" options={{ title: 'Follow-ups' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.calls}>
+        <Stack.Screen name="calls" options={{ title: 'Calls' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesReport}>
+        <Stack.Screen name="sales-report" options={{ title: 'Sales team report' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesCoupons}>
+        <Stack.Screen name="sales-coupons" options={{ title: 'Sales coupons' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesPlaybook}>
         <Stack.Screen name="sales-playbook" options={{ title: 'Sales playbook' }} />
       </Stack.Protected>
