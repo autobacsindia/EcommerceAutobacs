@@ -20,9 +20,13 @@ import {
   updateQuantity as apiUpdate,
   type Cart,
 } from './api/cart';
-import { fetchMe, login as apiLogin, loginWithGoogle as apiLoginWithGoogle, logout as apiLogout, register as apiRegister, type Customer } from './api/account';
+import {
+  deleteMyAccount, fetchMe, login as apiLogin, loginWithApple as apiLoginWithApple, loginWithGoogle as apiLoginWithGoogle,
+  logout as apiLogout, register as apiRegister, type Customer,
+} from './api/account';
 import { getRefreshToken, setSessionEndedListener } from './api/client';
 import { askGoogle } from './auth/googleSignIn';
+import { askApple } from './auth/appleSignIn';
 import { disablePushForThisPhone, ensurePushRegistered } from './notifications/push';
 
 import {
@@ -47,7 +51,14 @@ interface AppState {
   signUp: (name: string, email: string, password: string, phone?: string) => Promise<void>;
   /** Opens Google in the phone's browser. Rejects with GoogleSignInCancelled when the customer backs out. */
   signInWithGoogle: () => Promise<void>;
+  /** iOS only. Rejects with the native error when the customer closes Apple's sheet (see isAppleCancel). */
+  signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * Delete the account on the server, then forget it on this phone. Pass the
+   * one-time Apple code when the account uses Sign in with Apple.
+   */
+  deleteAccount: (appleAuthorizationCode?: string | null) => Promise<void>;
   /** After the server saved a profile edit: show the new name/phone everywhere. */
   patchCustomer: (patch: Partial<Pick<Customer, 'name' | 'phone'>>) => void;
 
@@ -189,6 +200,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await refreshCart();
   }, [refreshCart]);
 
+  const signInWithApple = useCallback(async () => {
+    const { identityToken, nonce, fullName } = await askApple();
+    const me = await apiLoginWithApple({ identityToken, nonce, fullName });
+    setCustomer(me);
+    setMeUnknown(false);
+    await mergeGuestCart().catch(() => {});
+    await refreshCart();
+  }, [refreshCart]);
+
   // The server ended the session (signed out everywhere, password changed…):
   // show the customer as signed out instead of a screen full of errors.
   useEffect(() => {
@@ -204,6 +224,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // While still signed in: this phone stops getting this customer's updates.
     await disablePushForThisPhone();
     await apiLogout();
+    setMeUnknown(false);
+    setCustomer(null);
+    setCart(EMPTY_CART);
+  }, []);
+
+  const deleteAccount = useCallback(async (appleAuthorizationCode?: string | null) => {
+    // The server removes this customer's push devices itself; locally we only forget the session.
+    await deleteMyAccount(appleAuthorizationCode);
     setMeUnknown(false);
     setCustomer(null);
     setCart(EMPTY_CART);
@@ -287,11 +315,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      customer, signIn, signUp, signInWithGoogle, signOut, patchCustomer,
+      customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer,
       cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon,
       garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signInWithGoogle, signOut, patchCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
+    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

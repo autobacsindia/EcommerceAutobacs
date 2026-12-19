@@ -5,7 +5,8 @@
  * Signed out, it is a short invitation to sign in rather than a wall of
  * disabled rows.
  */
-import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,10 @@ import { PremiumButton, PressScale, Shimmer } from '../../src/ui';
 import { useApp } from '../../src/store';
 import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
 import { PRIVACY_URL, SITE, SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
+import { fetchDeletionPreview } from '../../src/api/account';
+import { blockerAlert, deletionConfirmMessage, deletionErrorMessage } from '../../src/account/deletionRules';
+import { askApple, appleSignInAvailable } from '../../src/auth/appleSignIn';
+import { isAppleCancel } from '../../src/auth/appleRules';
 
 const BADGE = require('../../assets/icon.png');
 
@@ -54,7 +59,8 @@ function RowList({ title, rows }: { title: string; rows: Row[] }) {
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { customer, signOut, garage } = useApp();
+  const { customer, signOut, deleteAccount, garage } = useApp();
+  const [deleting, setDeleting] = useState(false);
 
   const open = (url: string) => Linking.openURL(url).catch(() => {});
 
@@ -64,27 +70,58 @@ export default function AccountScreen() {
       { text: 'Sign out', style: 'destructive', onPress: () => signOut() },
     ]);
 
-  // Apple and Google both require an in-app route to delete an account. We send
-  // the request to support rather than deleting silently, because orders are
-  // financial records that cannot simply vanish.
-  const requestDeletion = () =>
-    Alert.alert(
-      'Delete my account',
-      'We will remove your account and personal details. Your past invoices are kept only as long as the law requires. Continue?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Request deletion',
-          style: 'destructive',
-          onPress: () =>
-            open(
-              `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Delete my Autobacs account')}&body=${encodeURIComponent(
-                `Please delete the account for ${customer?.email ?? ''}.`,
-              )}`,
-            ),
-        },
-      ],
-    );
+  // Apple (rule 5.1.1(v)) and Google Play both require deleting the account
+  // INSIDE the app. Orders are financial records, so the server keeps them and
+  // removes the customer's details instead (POST /auth/me/delete).
+  const finishDeletion = async () => {
+    setDeleting(true);
+    try {
+      // Signed in with Apple: ask Apple once more, so the server can revoke
+      // Apple's grant (Apple asks apps to). Closing the sheet stops the deletion.
+      let appleCode: string | null = null;
+      if (customer?.appleLinked && Platform.OS === 'ios' && (await appleSignInAvailable())) {
+        try {
+          appleCode = (await askApple()).authorizationCode;
+        } catch (err) {
+          if (isAppleCancel(err)) return;
+          // Apple not answering must not block the deletion; the server skips revoking.
+        }
+      }
+      await deleteAccount(appleCode);
+      Alert.alert('Account deleted', 'Your account has been deleted. Thank you for shopping with Autobacs.');
+      router.replace('/');
+    } catch (err) {
+      Alert.alert('Delete my account', deletionErrorMessage(err as { code?: string; status?: number; message?: string }));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const requestDeletion = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    let preview;
+    try {
+      preview = await fetchDeletionPreview();
+    } catch (err) {
+      Alert.alert('Delete my account', deletionErrorMessage(err as { status?: number }));
+      return;
+    } finally {
+      setDeleting(false);
+    }
+    if (!preview.canDelete && preview.blocker) {
+      const b = blockerAlert(preview.blocker);
+      Alert.alert(b.title, b.message, [
+        ...(b.contact ? [{ text: 'WhatsApp us', onPress: () => open(WHATSAPP_URL) }] : []),
+        { text: 'OK', style: 'cancel' as const },
+      ]);
+      return;
+    }
+    Alert.alert('Delete my account?', deletionConfirmMessage(preview.loyaltyPointsLost), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete account', style: 'destructive', onPress: () => void finishDeletion() },
+    ]);
+  };
 
   const initial = customer?.name?.trim().slice(0, 1).toUpperCase() || 'A';
 
@@ -187,7 +224,12 @@ export default function AccountScreen() {
             rows={[
               { icon: 'person-circle-outline', label: 'Edit profile', onPress: () => router.push('/profile') },
               { icon: 'log-out-outline', label: 'Sign out', onPress: confirmSignOut },
-              { icon: 'trash-outline', label: 'Delete my account', onPress: requestDeletion, danger: true },
+              {
+                icon: 'trash-outline',
+                label: deleting ? 'Deleting…' : 'Delete my account',
+                onPress: () => void requestDeletion(),
+                danger: true,
+              },
             ]}
           />
         )}

@@ -47,5 +47,7 @@ export async function handleReply(phone, text, provider) {
 }
 
 export const isOptedOut = (phone) => whatsappOptOutRepository.isOptedOut(phone);
+/** Set of the E.164 numbers among `phones` that replied STOP (one read). */
+export const optedOutAmong = (phones) => whatsappOptOutRepository.optedOutAmong(phones);
 
-export default { handleReply, isOptedOut, keywordOf };
+export default { handleReply, isOptedOut, optedOutAmong, keywordOf };

@@ -212,6 +212,14 @@ const UserSchema = new mongoose.Schema({
   // Session versioning for instant "logout from all devices"
   // Increment this to invalidate ALL sessions immediately
   sessionVersion: { type: Number, default: 0, index: true },
+
+  // Sign in with Apple (services/auth/appleSignIn.js): Apple's stable account id
+  // ("sub"). Unique among accounts that have one (partial index below).
+  appleSub: { type: String, default: undefined },
+  // Set when the customer deleted their account from the app
+  // (services/account/accountDeletionService.js). The row stays, anonymised, so
+  // orders keep pointing at something; it can never sign in again.
+  deletedAt: { type: Date, default: undefined },
   
   // Fine-grained token invalidation (for incident response)
   // All tokens issued before this timestamp are invalid
@@ -355,5 +363,13 @@ UserSchema.index(
 );
 
 UserSchema.index({ 'refreshTokens.token': 1 });
+
+// Sign in with Apple lookup. Partial on a string, so the many accounts without an
+// Apple id add no entries and do not collide. `$type`, never `$ne` (rejected in a
+// partial filter). Also built by config/db.js ensureCriticalIndexes.
+UserSchema.index(
+  { appleSub: 1 },
+  { name: 'apple_sub_unique', unique: true, partialFilterExpression: { appleSub: { $type: 'string' } } }
+);
 
 export default mongoose.model("User", UserSchema);

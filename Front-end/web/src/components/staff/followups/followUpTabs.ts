@@ -26,6 +26,13 @@ export const FOLLOW_UP_TABS: readonly FollowUpTab[] = [
     label: 'Website',
     hint: 'People who almost bought on the website.',
     subs: [
+      // Sales panel review #2 (owner 2026-12-19): one row per customer who tried to pay and
+      // did not, biggest first, with a one-click fresh payment link on WhatsApp.
+      {
+        key: 'rescue',
+        label: 'Rescue: didn\'t pay',
+        note: 'Customers whose website payment failed, expired or was cancelled in the last 30 days and who have not paid since. Biggest first. Send gives them a fresh payment link at today\'s price on WhatsApp.',
+      },
       { key: 'checkout', label: 'Failed at checkout', source: 'payment_failed,payment_cancelled' },
       { key: 'payment', label: 'Stuck at payment', source: 'payment_pending' },
       { key: 'cart', label: 'Abandoned cart', source: 'cart_abandoned' },

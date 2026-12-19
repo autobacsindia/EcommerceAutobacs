@@ -280,6 +280,12 @@ export async function ensureCriticalIndexes() {
   try {
     const db = mongoose.connection.db;
 
+    // Sign in with Apple lookup (models/User.js). Partial on a string: only Apple-linked accounts.
+    await db.collection('users').createIndex(
+      { appleSub: 1 },
+      { name: 'apple_sub_unique', unique: true, partialFilterExpression: { appleSub: { $type: 'string' } }, background: true }
+    );
+
     // Product slug — prevents duplicate-content SEO disasters
     await db.collection('products').createIndex(
       { slug: 1 },

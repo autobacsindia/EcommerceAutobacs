@@ -5,6 +5,7 @@ import TeamLeadsList from '@/components/staff/leads/TeamLeadsList';
 import MetaLeadsList from '@/components/staff/leads/MetaLeadsList';
 import WhatsAppChatsPage from '@/components/staff/whatsapp/WhatsAppChatsPage';
 import DailyTargetCard from '@/components/staff/salesActivity/DailyTargetCard';
+import CheckoutRescueList from './CheckoutRescueList';
 import { FOLLOW_UP_TABS, PROJECT_TAB, subOf, tabOf } from './followUpTabs';
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
@@ -54,6 +55,7 @@ export default function FollowUpsPage() {
         {tab.key === 'meta' && <MetaLeadsList />}
         {tab.key === 'rexa' && <TeamLeadsList source="whatsapp_chat" />}
         {tab.key === 'projects' && (sub?.source ? <TeamLeadsList source={sub.source} /> : <MetaLeadsList tabMatch={PROJECT_TAB} />)}
+        {tab.key === 'website' && sub?.key === 'rescue' && <CheckoutRescueList />}
         {tab.key === 'website' && sub?.source && <TeamLeadsList source={sub.source} />}
       </div>
     </div>

@@ -193,6 +193,10 @@ export const csrfProtection = async (req, res, next) => {
     '/api/v1/auth/reset-password',
     '/api/v1/auth/verify-email',
     '/api/v1/auth/google',
+    // Customer app's Sign in with Apple (routes/auth.js POST /auth/apple/app):
+    // pre-login like the Google app exchange, sets no cookie (tokens in the body),
+    // needs an Apple-signed token bound to the app's nonce, and X-Client: roavion.
+    '/api/v1/auth/apple',
     '/api/v1/auth/facebook',
     '/api/v1/auth/exchange-code',
     '/api/v1/delivery-zones/check-serviceability',

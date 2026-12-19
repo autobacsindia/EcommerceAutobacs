@@ -1028,6 +1028,56 @@ class OrderRepository extends BaseRepository {
    * did they leave at checkout?"). One query by _id; lean; only what the card
    * shows. Map of order id → items.
    */
+  /**
+   * The orders behind checkout-rescue attempts: what the queue needs to judge them
+   * (website or sales, consent, still unpaid) and what a fresh order copies (lines,
+   * address, contact). Bounded by the caller (one page of the queue).
+   */
+  async findRescueSources(ids) {
+    if (!ids?.length) return new Map();
+    const rows = await Order.find({ _id: { $in: ids } })
+      .select('source salesUser user guestEmail status paymentStatus whatsappOptIn totalAmount createdAt shippingAddress '
+        + 'items.product items.variantId items.quantity items.name items.variantLabel items.custom')
+      .populate('user', 'name email phone')
+      .lean();
+    return new Map(rows.map((o) => [String(o._id), o]));
+  }
+
+  /**
+   * Which of these customers have paid for ANY order since their attempt? `phones` =
+   * { tenDigits → { since, spellings[] } }; `userIds` = { tenDigits → [userId] }.
+   * Matched on the delivery phone (every stored spelling) or the customer's account.
+   * Returns the set of 10-digit numbers that have paid. Two bounded, indexed reads
+   * (order_shipping_phone; user + createdAt).
+   */
+  async paidSinceByPhone({ phones, userIds }) {
+    const paid = new Set();
+    const entries = Object.entries(phones);
+    if (!entries.length) return paid;
+    const oldest = new Date(Math.min(...entries.map(([, v]) => new Date(v.since).getTime())));
+    const spellingToPhone = new Map();
+    for (const [ten, v] of entries) for (const sp of v.spellings) spellingToPhone.set(sp, ten);
+    const userToPhone = new Map();
+    for (const [ten, ids] of Object.entries(userIds || {})) for (const id of ids) userToPhone.set(String(id), ten);
+    const PAID = { paymentStatus: { $in: ['paid', 'refunded'] }, createdAt: { $gte: oldest } };
+    const [byPhone, byUser] = await Promise.all([
+      Order.find({ ...PAID, 'shippingAddress.phone': { $in: [...spellingToPhone.keys()] } })
+        .select('shippingAddress.phone createdAt').limit(500).lean(),
+      userToPhone.size
+        ? Order.find({ ...PAID, user: { $in: [...userToPhone.keys()] } }).select('user createdAt').limit(500).lean()
+        : [],
+    ]);
+    for (const o of byPhone) {
+      const ten = spellingToPhone.get(o.shippingAddress?.phone);
+      if (ten && new Date(o.createdAt) >= new Date(phones[ten].since)) paid.add(ten);
+    }
+    for (const o of byUser) {
+      const ten = userToPhone.get(String(o.user));
+      if (ten && new Date(o.createdAt) >= new Date(phones[ten].since)) paid.add(ten);
+    }
+    return paid;
+  }
+
   async findLeadItemsByIds(ids) {
     if (!ids?.length) return new Map();
     const rows = await Order.find({ _id: { $in: ids } })
