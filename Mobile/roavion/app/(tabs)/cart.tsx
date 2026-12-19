@@ -15,12 +15,15 @@ import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { ApiError } from '../../src/api/client';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { useApp } from '../../src/store';
+import { CartDelivery } from '../../src/checkout/CartDelivery';
+import { useDeliveryFees } from '../../src/product/useProductExtras';
 
 export default function CartScreen() {
   const router = useRouter();
   const { cart, cartBusy, cartError, refreshCart, setQuantity, removeItem, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const deliveryFees = useDeliveryFees();
 
   const retry = async () => {
     setRetrying(true);
@@ -169,9 +172,12 @@ export default function CartScreen() {
         <View style={s.note}>
           <Ionicons name="information-circle-outline" size={16} color={colors.green} />
           <Text style={s.noteText}>
-            Prices and the subtotal come from our server, and are checked again at checkout. Delivery is added there.
+            Prices and the subtotal come from our server, and are checked again at checkout.
           </Text>
         </View>
+
+        {/* The server's delivery fee and total for a PIN code, as on the website's cart. */}
+        <CartDelivery cart={cart} />
 
         <View style={s.trustRow}>
           {[
@@ -195,7 +201,9 @@ export default function CartScreen() {
             <Text style={s.barLabel}>Subtotal</Text>
             <View style={s.barHintRow}>
               <Ionicons name="shield-checkmark-outline" size={12} color={colors.green} />
-              <Text style={[s.barHint, { flexShrink: 1 }]}>Calculated by Autobacs · delivery at checkout</Text>
+              <Text style={[s.barHint, { flexShrink: 1 }]}>
+                Calculated by Autobacs · {deliveryFees.chargeAtCheckout ? 'delivery by PIN code' : 'no delivery fee'}
+              </Text>
             </View>
           </View>
           <Text style={[s.barTotal, { flexShrink: 0 }]}>{inr(cart.totalPrice)}</Text>

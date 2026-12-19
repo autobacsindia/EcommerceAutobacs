@@ -36,7 +36,8 @@ export default function BrandStrip() {
   const reduce = useReduceMotion();
   const brands = useQuery({ queryKey: ['brands'], queryFn: ({ signal }) => fetchBrands(signal), staleTime: 10 * 60_000 });
   const list = (brands.data ?? []).slice(0, MAX);
-  const open = useCallback((name: string) => router.push({ pathname: '/search', params: { brand: name } }), [router]);
+  // The brand's own page (logo, description, its products), as on the website.
+  const open = useCallback((name: string) => router.push({ pathname: '/brand/[name]', params: { name } }), [router]);
 
   const span = list.length * (ITEM_W + GAP);
   const x = useSharedValue(0);
