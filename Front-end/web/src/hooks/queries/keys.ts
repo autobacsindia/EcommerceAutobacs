@@ -255,6 +255,8 @@ export const staffKeys = {
   /** A customer's saved bank account, as seen from one quotation / order (masked). */
   /** The GTM leads sheet — invalidate `leads()` after a follow-up, release or reassign. */
   leads: () => [...staffKeys.all, 'leads'] as const,
+  /** Follow-ups → Website → Rescue (unpaid website checkouts). Invalidate after a send. */
+  checkoutRescue: () => [...staffKeys.all, 'checkout-rescue'] as const,
   leadList: (params: Record<string, string> = {}) => [...staffKeys.leads(), 'list', params] as const,
   leadOne: (id: string) => [...staffKeys.leads(), 'one', id] as const,
   leadPeople: () => [...staffKeys.leads(), 'people'] as const,

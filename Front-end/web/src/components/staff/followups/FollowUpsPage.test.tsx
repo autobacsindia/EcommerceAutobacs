@@ -24,6 +24,7 @@ beforeEach(() => {
   metaTabs = [{ name: 'Fortuner leads', rows: 3 }, { name: 'Project Enquiry', rows: 2 }];
   get.mockImplementation((url: string) => {
     if (url.startsWith('/staff/leads/people') || url.startsWith('/staff/meta-leads/people')) return Promise.resolve({ people: [] });
+    if (url.startsWith('/staff/checkout-rescue')) return Promise.resolve({ rows: [], nextCursor: null, templateReady: true, canSend: true, lookbackDays: 30, gapDays: 3 });
     if (url.startsWith('/staff/meta-leads')) return Promise.resolve({ leads: [], nextCursor: null, tabs: metaTabs, sync: null, you: META_YOU });
     return Promise.resolve({ leads: [], nextCursor: null, you: YOU });
   });
@@ -54,6 +55,9 @@ it('Rexa lists the AI hand-overs (whatsapp_chat leads)', async () => {
 it('Website: each sub-tab asks for its own sources; Cancelled orders says it is not the refunds list', async () => {
   renderPage();
   tab(/^Website$/);
+  // Opens on the rescue list (unpaid checkouts, biggest first).
+  await waitFor(() => expect(get.mock.calls.some((c) => String(c[0]).startsWith('/staff/checkout-rescue'))).toBe(true));
+  tab(/Failed at checkout/);
   await waitFor(() => expect(lastCall('/staff/leads?').get('source')).toBe('payment_failed,payment_cancelled'));
   tab(/Stuck at payment/);
   await waitFor(() => expect(lastCall('/staff/leads?').get('source')).toBe('payment_pending'));
