@@ -38,7 +38,7 @@ const instagramAutoDmRepository = {
   },
 
   updateRule(id, set) {
-    return InstagramAutoDmRule.findByIdAndUpdate(id, { $set: set }, { new: true, runValidators: true }).select(RULE_FIELDS).lean();
+    return InstagramAutoDmRule.findByIdAndUpdate(id, { $set: set }, { returnDocument: 'after', runValidators: true }).select(RULE_FIELDS).lean();
   },
 
   // ── Reply log / idempotency ────────────────────────────────────────────────
@@ -60,7 +60,7 @@ const instagramAutoDmRepository = {
     const resumed = await InstagramCommentReply.findOneAndUpdate(
       { commentId: row.commentId, status: 'retrying' },
       { $set: { status: 'sending', updatedAt: now }, $inc: { attempts: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('_id').lean();
     return resumed ? 'claimed' : 'duplicate';
   },
