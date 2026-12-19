@@ -4,8 +4,10 @@
  * phone's PDF viewer (src/lib/openPdf.ts). Each line may carry a note saying
  * how it was counted (the payroll `calc` text, e.g. "Late/early marks: 4 → ½ day
  * LOP"). Employer-only lines are not shown: they are not part of take-home.
+ * "Share" sends the same downloaded PDF through the share sheet (WhatsApp, mail)
+ * — staff need it for loans and rent. One download serves both buttons.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -13,27 +15,34 @@ import { api, errorMessage, type PayslipAttendance, type PayslipLine } from '../
 import { formatMonth } from '../../src/lib/dates';
 import { formatPaise } from '../../src/lib/format';
 import { openPdf as showPdf } from '../../src/lib/openPdf';
+import { sharePdf } from '../../src/lib/sharePdf';
 import { colors, font, spacing } from '../../src/theme';
-import { Button, Card, ErrorState, Li, Loading, Screen, T } from '../../src/ui';
+import { Button, Card, ErrorState, Li, Loading, Row, Screen, T } from '../../src/ui';
 
 export default function PayslipDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery({ queryKey: ['payslip', id], queryFn: () => api.payslip(id), enabled: !!id });
   const slip = q.data;
-  const [pdfBusy, setPdfBusy] = useState(false);
+  const [busy, setBusy] = useState<'view' | 'share' | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  // The file downloaded for this payslip, reused by View and Share (a released
+  // payslip never changes, so one download per visit is enough).
+  const fileUri = useRef<string | null>(null);
 
-  const openPdf = async () => {
-    setPdfBusy(true);
+  const withPdf = async (what: 'view' | 'share') => {
+    if (!slip || busy) return;
+    setBusy(what);
     setPdfError(null);
     try {
-      if (!slip) return;
-      const uri = await api.payslipPdf(slip.id);
-      await showPdf(uri, `Payslip ${formatMonth(slip.month)}`);
+      fileUri.current ??= await api.payslipPdf(slip.id);
+      const title = `Payslip ${formatMonth(slip.month)}`;
+      if (what === 'view') await showPdf(fileUri.current, title);
+      else await sharePdf(fileUri.current, title);
     } catch (err) {
+      fileUri.current = null; // a half-written or deleted file: download again next time
       setPdfError(errorMessage(err));
     } finally {
-      setPdfBusy(false);
+      setBusy(null);
     }
   };
 
@@ -61,7 +70,10 @@ export default function PayslipDetail() {
           <Lines title="Deductions" lines={slip.deductions} negative />
           <T kind="small">{daysLine(slip.attendance)}Payslip {slip.number}</T>
           {pdfError ? <T style={{ color: colors.bad }}>{pdfError}</T> : null}
-          <Button label="View PDF" icon="document-attach-outline" loading={pdfBusy} onPress={() => void openPdf()} />
+          <Row style={{ gap: spacing.sm }}>
+            <Button label="View PDF" icon="document-attach-outline" loading={busy === 'view'} disabled={busy === 'share'} onPress={() => void withPdf('view')} style={{ flex: 1 }} />
+            <Button label="Share" icon="share-social-outline" loading={busy === 'share'} disabled={busy === 'view'} onPress={() => void withPdf('share')} style={{ flex: 1 }} />
+          </Row>
         </>
       )}
     </Screen>
