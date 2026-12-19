@@ -179,6 +179,10 @@ export const LEAD_AUTO_ASSIGN = Object.freeze({
   overnightTouchMin: 60, // … one that arrived at night / on Sunday
   maxRounds: 2, // first owner + one move; then it stays and the GTM head is told
   lookbackHours: 72, // never reach further back than this (a long weekend + slack)
+  // A lead still waiting on its deadline was handed out within the look-back and can wait
+  // at most two rounds (≈ two days each over a weekend). The due sweep reads only leads
+  // written this recently, which lets it ride existing indexes instead of a full scan.
+  dueLookbackDays: 10,
   batch: 100, // leads per source per sweep: a backlog drains over a few minutes
   counter: 'lead-auto-assign', // its own turn order, apart from WhatsApp chats'
   waitingAlertEveryMin: 30, // a WhatsApp customer still waiting: at most one alert per chat this often
