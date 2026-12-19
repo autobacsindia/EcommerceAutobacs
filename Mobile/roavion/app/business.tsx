@@ -60,7 +60,7 @@ function BusinessBody({ customer }: { customer: Customer }) {
     );
   }
   // Keyed on what the server holds, so a saved change starts the form afresh.
-  return <BusinessEditor key={`${customer.accountType}:${customer.business?.gstin ?? ''}`} customer={customer} />;
+  return <BusinessEditor key={`${customer.accountType}:${customer.company?.gstin ?? ''}`} customer={customer} />;
 }
 
 function BusinessEditor({ customer }: { customer: Customer }) {
@@ -70,7 +70,7 @@ function BusinessEditor({ customer }: { customer: Customer }) {
   const { patchCustomer } = useApp();
   const business = isBusiness(customer.accountType);
   const [editing, setEditing] = useState(!business);
-  const [form, setForm] = useState<BusinessForm>(businessFormFrom(customer.business));
+  const [form, setForm] = useState<BusinessForm>(businessFormFrom(customer.company));
   const [errors, setErrors] = useState<Partial<Record<keyof BusinessForm, string>>>({});
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -106,14 +106,14 @@ function BusinessEditor({ customer }: { customer: Customer }) {
 
   return (
     <KeyboardPage style={s.page} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}>
-      {business && customer.business && !editing ? (
+      {business && customer.company && !editing ? (
         <Panel>
           <Text style={s.overline}>ACCOUNT TYPE</Text>
           <Text style={s.h2}>Business account</Text>
           <Text style={s.body}>
-            {customer.business.legalName}{customer.business.tradeName ? ` (${customer.business.tradeName})` : ''}
+            {customer.company.legalName}{customer.company.tradeName ? ` (${customer.company.tradeName})` : ''}
           </Text>
-          <Text style={s.body}>GSTIN {customer.business.gstin}</Text>
+          <Text style={s.body}>GSTIN {customer.company.gstin}</Text>
           <Text style={s.note}>
             Business accounts pay the regular website price and get a GST invoice. To change to a personal account, please contact us.
           </Text>
@@ -138,7 +138,7 @@ function BusinessEditor({ customer }: { customer: Customer }) {
           {serverError ? <Text style={s.error} accessibilityLiveRegion="polite">{serverError}</Text> : null}
           <PremiumButton label={busy ? 'Saving…' : 'Save'} variant="green" onPress={save} loading={busy} disabled={busy} style={{ marginTop: spacing.lg }} full />
           {business ? (
-            <PremiumButton label="Cancel" variant="outline" onPress={() => { setEditing(false); setForm(businessFormFrom(customer.business)); setErrors({}); setServerError(''); }} style={{ marginTop: spacing.sm }} full />
+            <PremiumButton label="Cancel" variant="outline" onPress={() => { setEditing(false); setForm(businessFormFrom(customer.company)); setErrors({}); setServerError(''); }} style={{ marginTop: spacing.sm }} full />
           ) : null}
         </>
       )}

@@ -13,7 +13,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fetchMyReviews, updateMyReview, type MyReview } from '../src/api/reviews';
+import { fetchMyReviews, updateReview, type MyReview } from '../src/api/reviews';
 import { REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX, RATING_WORDS, reviewFormProblem, type ReviewForm } from '../src/reviews/rules';
 import { Stars } from '../src/reviews/ReviewParts';
 import { shortDate } from '../src/account/format';
@@ -123,7 +123,7 @@ function EditReviewSheet({ review, onClose }: { review: MyReview; onClose: () =>
     setBusy(true);
     setError('');
     try {
-      await updateMyReview(review.id, form);
+      await updateReview(review.id, form);
       haptic.success();
       onClose();
       toast.show({ message: 'Review updated. It will show again once our team has checked it.', tone: 'success' });

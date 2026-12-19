@@ -22,13 +22,19 @@ export interface Customer {
   isVerified?: boolean;
   /** Signed in with Apple at least once: "Delete my account" asks Apple again to revoke its grant. */
   appleLinked?: boolean;
+  /**
+   * Business (B2B) account: the server charges these customers no website offers,
+   * so the app shows them no offer prices either.
+   */
+  business?: boolean;
   /** Profile photo URL; '' when none. */
   avatar?: string;
-  /** Business (B2B) or personal account, plus the company details a business carries. */
+  /** Business (B2B) or personal account. Absent = not known yet (a sign-in answer does not carry it). */
   accountType?: AccountType;
   /** A new account the server wants asked "business or personal?" once. */
   accountTypePending?: boolean;
-  business?: BusinessDetails | null;
+  /** The company details a business account carries. */
+  company?: BusinessDetails | null;
 }
 
 interface AuthResponse {
@@ -48,6 +54,7 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
   role: (u?.role as Customer['role']) ?? 'customer',
   isVerified: u?.isVerified,
   appleLinked: u?.appleLinked === true,
+  business: u?.accountType === 'enterprise',
   avatar: typeof u?.avatar === 'string' ? u.avatar : u?.avatar?.url ?? '',
   ...readAccountType(u),
 });

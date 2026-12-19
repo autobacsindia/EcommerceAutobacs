@@ -111,13 +111,13 @@ type Raw = { accountType?: unknown; accountTypePending?: unknown; business?: unk
  * Missing fields stay missing (a login answer does not carry them): the app then
  * shows nothing about the type rather than guessing "personal".
  */
-export function readAccountType(raw: Raw): { accountType?: AccountType; accountTypePending?: boolean; business?: BusinessDetails | null } {
+export function readAccountType(raw: Raw): { accountType?: AccountType; accountTypePending?: boolean; company?: BusinessDetails | null } {
   if (!raw || (raw.accountType === undefined && raw.accountTypePending === undefined)) return {};
   const b = raw.business && typeof raw.business === 'object' ? (raw.business as Record<string, unknown>) : null;
   return {
     accountType: raw.accountType === 'enterprise' ? 'enterprise' : 'individual',
     accountTypePending: raw.accountTypePending === true,
-    business: b && typeof b.gstin === 'string' && b.gstin
+    company: b && typeof b.gstin === 'string' && b.gstin
       ? {
           legalName: typeof b.legalName === 'string' ? b.legalName : '',
           tradeName: typeof b.tradeName === 'string' && b.tradeName ? b.tradeName : null,

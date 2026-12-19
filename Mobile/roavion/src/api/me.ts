@@ -30,9 +30,14 @@ export async function resendVerification(email: string): Promise<string> {
 }
 
 /** PUT /profile/account-type — personal → business, or update the business's GST details. */
-export async function saveAccountType(choice: AccountChoice, form?: BusinessForm): Promise<Pick<Customer, 'accountType' | 'accountTypePending' | 'business'>> {
+export async function saveAccountType(
+  choice: AccountChoice,
+  form?: BusinessForm,
+): Promise<Pick<Customer, 'accountType' | 'accountTypePending' | 'company' | 'business'>> {
   const res = await api.put<Record<string, unknown>>('/profile/account-type', toAccountTypePayload(choice, form));
-  return readAccountType(res);
+  const saved = readAccountType(res);
+  // `business` drives "no offer prices" elsewhere in the app; set it from the server's answer only.
+  return { ...saved, ...(saved.accountType ? { business: saved.accountType === 'enterprise' } : {}) };
 }
 
 /** Upload or replace the profile photo. Returns the new photo's URL. */

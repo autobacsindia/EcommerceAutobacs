@@ -46,9 +46,9 @@ test('readAccountType: missing fields stay missing (never guessed as personal)',
   assert.deepEqual(readAccountType(null), {});
   const r = readAccountType({ accountType: 'enterprise', accountTypePending: false, business: { legalName: 'Acme', gstin: GOOD, tradeName: null, stateCode: '32' } });
   assert.equal(isBusiness(r.accountType), true);
-  assert.deepEqual(r.business, { legalName: 'Acme', tradeName: null, gstin: GOOD, stateCode: '32' });
+  assert.deepEqual(r.company, { legalName: 'Acme', tradeName: null, gstin: GOOD, stateCode: '32' });
   assert.deepEqual(readAccountType({ accountType: 'individual', accountTypePending: true, business: null }), {
-    accountType: 'individual', accountTypePending: true, business: null,
+    accountType: 'individual', accountTypePending: true, company: null,
   });
   assert.deepEqual(businessFormFrom(null), { legalName: '', tradeName: '', gstin: '' });
 });
