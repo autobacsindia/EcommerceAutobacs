@@ -47,6 +47,8 @@ export default function Leave() {
   return (
     <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch()])}>
       <T kind="h1">Leave & on-duty</T>
+      {/* From Today's "Working away?" card: the on-duty form first, not under the leave form. */}
+      {onDuty === '1' ? <OnDutyPanel key="from-today" startOpen /> : null}
       {balances.isPending ? (
         <SkeletonList rows={3} />
       ) : notAvailable ? (
@@ -66,7 +68,7 @@ export default function Leave() {
           )}
         </>
       )}
-      <OnDutyPanel key={onDuty ?? 'closed'} startOpen={onDuty === '1'} />
+      {onDuty === '1' ? null : <OnDutyPanel />}
       {mine.data ? (
         <Past items={mine.data.items} />
       ) : mine.error && !notAvailable ? (
