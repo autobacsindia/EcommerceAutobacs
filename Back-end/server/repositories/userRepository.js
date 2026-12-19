@@ -515,6 +515,44 @@ class UserRepository extends BaseRepository {
   findForMessageHistory(userIds) {
     return User.find({ _id: { $in: userIds } }).select('name email phone').lean();
   }
+
+  // ── Sign in with Apple (services/auth/appleSignIn.js) ──
+
+  /** The account linked to this Apple id (`sub`), or null. */
+  async findByAppleSub(sub) {
+    return User.findOne({ appleSub: sub });
+  }
+
+  /**
+   * Link an Apple id to an account. Conditional: never re-points an account
+   * already linked to ANOTHER Apple id. Returns the updated user or null.
+   */
+  async linkAppleSub(userId, sub) {
+    return User.findOneAndUpdate(
+      { _id: userId, $or: [{ appleSub: { $exists: false } }, { appleSub: null }, { appleSub: sub }] },
+      { $set: { appleSub: sub } },
+      { new: true },
+    );
+  }
+
+  // ── Delete my account (services/account/accountDeletionService.js) ──
+
+  /** Only what the deletion checks read. */
+  async findDeletionState(userId) {
+    return User.findById(userId).select('role companyAccount staff wallet karmaPoints deletedAt').lean();
+  }
+
+  /**
+   * Anonymise a customer row in one guarded write: only a customer not already
+   * deleted, so a double tap deletes once. Returns the updated row or null.
+   */
+  async anonymiseCustomer(userId, { set, unset }) {
+    return User.findOneAndUpdate(
+      { _id: userId, deletedAt: { $exists: false }, role: 'customer' },
+      { $set: set, $unset: unset, $inc: { sessionVersion: 1 } },
+      { new: true, runValidators: false },
+    );
+  }
 }
 
 export default new UserRepository();
