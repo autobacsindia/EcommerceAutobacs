@@ -39,6 +39,7 @@ async function signIn(role, staff) {
 
 const buyer = new mongoose.Types.ObjectId();
 const seed = (o = {}) => Order.create({
+  ...(o._id ? { _id: o._id } : {}),
   user: o.user || buyer,
   items: [{ product: new mongoose.Types.ObjectId(), quantity: 1, price: 500, name: o.item || 'Seat cover' }],
   shippingAddress: {
@@ -117,7 +118,11 @@ describe('Orders Management search', () => {
   it('finds an order by its invoice number, plain or as printed (INV-000059), and by the AB- reference', async () => {
     const target = await seed({ total: 777 });
     await Order.collection.updateOne({ _id: target._id }, { $set: { invoiceNo: 59 } });
-    const other = await seed({ total: 888 });
+    // A bare "59" is also valid hex, so it rightly matches any order whose
+    // number ENDS in 59 — give the decoy an id that can't, or this fails ~1 run in 256.
+    const hex = new mongoose.Types.ObjectId().toHexString();
+    const otherId = new mongoose.Types.ObjectId(hex.endsWith('59') ? `${hex.slice(0, -2)}00` : hex);
+    const other = await seed({ _id: otherId, total: 888 });
     await Order.collection.updateOne({ _id: other._id }, { $set: { invoiceNo: 590 } });
     expect(totals(await search(admin, '59').expect(200))).toEqual([777]);
     expect(totals(await search(admin, 'INV-000059').expect(200))).toEqual([777]);
