@@ -20,6 +20,10 @@ const { default: SalesActivity } = await import('../models/SalesActivity.js');
 const { default: conversations } = await import('../repositories/whatsappConversationRepository.js');
 const { default: optOuts } = await import('../repositories/whatsappOptOutRepository.js');
 const { _resetTemplateCache, fillTemplate, listReplyTemplates } = await import('../services/rexa/staffReplyService.js');
+const { processProviderSend, CHECK_DELAY_MS } = await import('../services/rexa/inboxSendService.js');
+const {
+  CHECKING_NOTE, NOT_SENT_NOTE, CHECKING_WINDOW_MS, MATCH_WINDOW_MS,
+} = await import('../services/rexa/unconfirmedSend.js');
 
 jest.setTimeout(120000);
 
@@ -201,13 +205,137 @@ describe('inside the 24-hour window', () => {
     expect(await SalesActivity.countDocuments()).toBe(0);
   });
 
-  it('a timeout is reported as "may or may not have reached the customer", not re-sent', async () => {
+  it('a 5xx is "checking whether it went out", not re-sent', async () => {
     await say();
     next.push(respond(503, { detail: 'busy' }));
     const res = await send(sales, { text: 'Hello', clientKey: key() });
     expect(res.status).toBe(502);
-    expect(res.body.message).toMatch(/may or may not/);
+    expect(res.body.message).toBe(CHECKING_NOTE);
     expect(sends()).toHaveLength(1);
+  });
+});
+
+/*
+ * Live 2026-12-19 10:51 IST: Waplify did not answer for ~40 s. "sure" to …8589 timed out
+ * after 10 s and sat as "Not delivered — may or may not have reached the customer"
+ * for good. Waplify echoes every message it really sends (message.sent), so the echo
+ * — or its absence — now settles it.
+ */
+describe('Waplify did not answer in time (2026-12-19)', () => {
+  const timeout = () => { const e = new Error('The operation was aborted due to timeout'); e.name = 'TimeoutError'; return e; };
+  const failNextWith = (err) => {
+    const real = global.fetch.getMockImplementation();
+    global.fetch.mockImplementationOnce(async (url, init = {}) => {
+      await real(url, init); // counted as a send attempt
+      throw err;
+    });
+  };
+  const staffOut = async () => (await WhatsAppConversation.findById(RAVI).lean()).messages.filter((m) => m.dir === 'out');
+  const panelChat = (token = sales) => request(app).get(`${CHATS}/${encodeURIComponent(RAVI)}`).set('Authorization', `Bearer ${token}`);
+
+  it('a timeout: 502, ONE call, stored unconfirmed; the panel says "checking", then "Not sent" after 3 minutes', async () => {
+    await say();
+    failNextWith(timeout());
+    const clientKey = key();
+    const res = await send(sales, { text: 'sure', clientKey });
+    expect(res.status).toBe(502);
+    expect(res.body.message).toBe(CHECKING_NOTE);
+    expect(res.body.checking).toBe(true);
+    expect(sends()).toHaveLength(1);
+    const [out] = await staffOut();
+    expect(out).toMatchObject({ by: 'staff', state: 'failed', unconfirmed: true, text: 'sure' });
+    expect(out.waId).toBeUndefined();
+
+    // Right after: not a red "Not delivered" — staff are asked to wait, not to resend.
+    const shown = (await panelChat()).body.chat.messages.find((m) => m.by === 'staff');
+    expect(shown).toMatchObject({ state: 'sending', note: CHECKING_NOTE });
+
+    // The same request retried (double-click / network replay): nothing sent again.
+    const again = await send(sales, { text: 'sure', clientKey });
+    expect(again.body.outcome).toBe('duplicate');
+    expect(sends()).toHaveLength(1);
+
+    // No echo in 3 minutes: it did not go out. Now it says so, and staff send it again.
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { 'messages.$[m].at': new Date(Date.now() - CHECKING_WINDOW_MS - 1000) } }, { arrayFilters: [{ 'm.by': 'staff' }] });
+    const later = (await panelChat()).body.chat.messages.find((m) => m.by === 'staff');
+    expect(later).toMatchObject({ state: 'failed', note: NOT_SENT_NOTE });
+  });
+
+  it('Waplify sent it after all: its echo marks THAT reply sent — no second "Waplify inbox" bubble', async () => {
+    await say();
+    failNextWith(timeout());
+    const res = await send(sales, { text: 'sure', clientKey: key() });
+    expect(res.status).toBe(502);
+
+    const echo = { phone: RAVI, waId: 'wamid.late1', at: new Date().toISOString() };
+    expect(await processProviderSend(echo)).toEqual({ status: 'confirmed' });
+    const out = await staffOut();
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ by: 'staff', state: 'sent', waId: 'wamid.late1', text: 'sure' });
+    expect(out[0].unconfirmed).toBeUndefined();
+    expect(out[0].note).toBeUndefined();
+    expect((await WhatsAppConversation.findById(RAVI).lean()).needsHuman).toBe(false);
+    const shown = (await panelChat()).body.chat.messages.find((m) => m.by === 'staff');
+    expect(shown).toMatchObject({ state: 'sent', note: null });
+
+    // The echo job retried: still one message.
+    expect(await processProviderSend(echo)).toEqual({ status: 'ours' });
+    expect(await staffOut()).toHaveLength(1);
+  });
+
+  it('an echo long after the timeout is a Waplify inbox message, not this reply', async () => {
+    await say();
+    failNextWith(timeout());
+    await send(sales, { text: 'sure', clientKey: key() });
+    const late = new Date(Date.now() + MATCH_WINDOW_MS + 60 * 1000);
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.inbox9', at: late.toISOString() })).toEqual({ status: 'recorded' });
+    const out = await staffOut();
+    expect(out).toHaveLength(2);
+    expect(out.find((m) => m.text === 'sure')).toMatchObject({ state: 'failed', unconfirmed: true });
+  });
+
+  it('two timed-out replies and two echoes: each echo takes ONE reply, oldest first', async () => {
+    await say();
+    failNextWith(timeout());
+    await send(sales, { text: 'first', clientKey: key() });
+    failNextWith(new Error('socket hang up'));
+    await send(sales, { text: 'second', clientKey: key() });
+    const at = new Date().toISOString();
+    const results = await Promise.all([
+      processProviderSend({ phone: RAVI, waId: 'wamid.a', at }),
+      processProviderSend({ phone: RAVI, waId: 'wamid.b', at }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(['confirmed', 'confirmed']);
+    const out = await staffOut();
+    expect(out).toHaveLength(2);
+    expect(out.every((m) => m.state === 'sent' && m.waId)).toBe(true);
+    expect(new Set(out.map((m) => m.waId)).size).toBe(2);
+  });
+
+  it('HTTP 429 (Waplify refused it): plainly "Not sent", nothing to check', async () => {
+    await say();
+    next.push(respond(429, { detail: 'Rate limit exceeded' }));
+    const res = await send(sales, { text: 'Hello', clientKey: key() });
+    expect(res.status).toBe(502);
+    expect(res.body.message).toMatch(/^Not sent: WhatsApp is busy/);
+    expect(res.body.checking).toBe(false);
+    const [out] = await staffOut();
+    expect(out.state).toBe('failed');
+    expect(out.unconfirmed).toBeUndefined();
+  });
+
+  it('a send that worked is never touched by an echo of something else', async () => {
+    await say();
+    const res = await send(sales, { text: 'Yes, in stock.', clientKey: key() });
+    expect(res.body.outcome).toBe('sent');
+    // A minute later: clearly a person in the Waplify inbox, not Waplify's welcome.
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.other', at: new Date(Date.now() + 60 * 1000).toISOString() })).toEqual({ status: 'recorded' });
+    const out = await staffOut();
+    expect(out.find((m) => m.text === 'Yes, in stock.')).toMatchObject({ state: 'sent', waId: 'wamid.out1' });
+  });
+
+  it('the panel keeps "checking" until the echo job (20 s after the webhook) has had its chance', () => {
+    expect(CHECKING_WINDOW_MS).toBeGreaterThan(MATCH_WINDOW_MS + CHECK_DELAY_MS);
   });
 });
 

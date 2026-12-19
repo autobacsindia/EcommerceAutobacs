@@ -284,11 +284,13 @@ const whatsappConversationRepository = {
   },
 
   /** Record how a claimed staff send ended: sent (with the wamid), shadow or failed. */
-  settleStaffSend: (phone, key, { state, waId, note, media }) => WhatsAppConversation.updateOne(
+  settleStaffSend: (phone, key, { state, waId, note, media, unconfirmed = false }) => WhatsAppConversation.updateOne(
     { _id: phone },
     {
       $set: {
         'messages.$[m].state': state,
+        // Waplify timed out: it may still have gone out (confirmUnconfirmedStaffSend).
+        ...(unconfirmed ? { 'messages.$[m].unconfirmed': true } : {}),
         ...(media ? { 'messages.$[m].media': media } : {}),
         ...(waId ? { 'messages.$[m].waId': String(waId).slice(0, 200) } : {}),
         ...(note ? { 'messages.$[m].note': String(note).slice(0, 300) } : {}),
@@ -298,6 +300,40 @@ const whatsappConversationRepository = {
     },
     { arrayFilters: [{ 'm.by': 'staff', 'm.key': key }] },
   ),
+
+  /**
+   * Waplify echoed a message (`message.sent`) whose id is not on the chat, and a panel
+   * reply on this chat timed out shortly before it: that echo IS the reply, which went
+   * out after all. Mark the OLDEST such reply sent with the id, so it is neither shown
+   * as "Not delivered" nor doubled by a "[Sent from the Waplify inbox]" bubble.
+   *
+   * Only a reply claimed within `windowMs` before the echo (and not after it, give or
+   * take a minute of clock skew) counts. Compare-and-set on `unconfirmed`: two echoes
+   * racing can never both take the same reply.
+   * @returns {Promise<boolean>} true when a reply was confirmed.
+   */
+  async confirmUnconfirmedStaffSend(phone, waId, sentAt, windowMs) {
+    const id = String(waId).slice(0, 200);
+    const from = new Date(sentAt.getTime() - windowMs);
+    const to = new Date(sentAt.getTime() + 60 * 1000);
+    const c = await WhatsAppConversation.findOne({ _id: phone }, { messages: 1 }).lean();
+    const candidates = (c?.messages || [])
+      .filter((m) => m.by === 'staff' && m.unconfirmed && m.state === 'failed' && !m.waId
+        && new Date(m.at) >= from && new Date(m.at) <= to)
+      .sort((a, b) => new Date(a.at) - new Date(b.at));
+    for (const m of candidates) {
+      const res = await WhatsAppConversation.updateOne(
+        { _id: phone, messages: { $elemMatch: { _id: m._id, unconfirmed: true } }, 'messages.waId': { $ne: id } },
+        {
+          $set: { 'messages.$[m].state': 'sent', 'messages.$[m].waId': id, needsHuman: false },
+          $unset: { 'messages.$[m].unconfirmed': '', 'messages.$[m].note': '' },
+        },
+        { arrayFilters: [{ 'm._id': m._id, 'm.unconfirmed': true }] },
+      );
+      if (res.modifiedCount === 1) return true;
+    }
+    return false;
+  },
 
   /** Replace one message's media ref (our own copy of a customer's photo). */
   setMessageMedia: (phone, messageId, media) => WhatsAppConversation.updateOne(
@@ -554,7 +590,7 @@ const whatsappConversationRepository = {
 export const VISIBLE_WRITES = Object.freeze([
   'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
   'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
-  'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed',
+  'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed', 'confirmUnconfirmedStaffSend',
   'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden',
 ]);
 

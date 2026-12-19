@@ -116,6 +116,18 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
     onError: (e: unknown) => {
       // The server answered (refused or WhatsApp failed): this key is used up.
       if ((e as { status?: number })?.status) key.current = newSendKey();
+      // WhatsApp was slow: the message may still go out, and the chat shows it as
+      // "Sending…" while we check. Clear the box so one more click cannot send it twice.
+      const raw = (e as { rawData?: { checking?: boolean; message?: string } })?.rawData;
+      if (raw?.checking) {
+        setError('');
+        setNote(raw.message || 'WhatsApp was slow to answer. Checking whether it went out.');
+        setText('');
+        setOriginal(null);
+        setPhoto(null);
+        queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });
+        return;
+      }
       setNote('');
       setError(errorMessage(e, 'Could not send. Check your connection and try again.'));
       queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });

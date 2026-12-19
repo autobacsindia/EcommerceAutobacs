@@ -128,7 +128,7 @@ router.post('/:phone/reply', whatsappReplyRateLimit, asyncHandler(async (req, re
     text: body.text, template: body.template, params: body.params, clientKey: body.clientKey,
   });
   if (result.outcome === 'failed') {
-    return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, chat: result.chat });
+    return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, checking: !!result.checking, chat: result.chat });
   }
   return res.json({ success: true, outcome: result.outcome, chat: result.chat });
 }));
@@ -154,7 +154,7 @@ router.post('/:phone/reply-photo', whatsappReplyRateLimit, readPhoto, asyncHandl
     text: req.body?.caption, clientKey: req.body?.clientKey, photo: { buffer: req.file.buffer },
   });
   if (result.outcome === 'failed') {
-    return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, chat: result.chat });
+    return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, checking: !!result.checking, chat: result.chat });
   }
   return res.json({ success: true, outcome: result.outcome, chat: result.chat });
 }));
