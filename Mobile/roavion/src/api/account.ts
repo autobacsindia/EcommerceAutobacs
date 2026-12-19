@@ -11,6 +11,7 @@ import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
 import { toParcelsView, type ParcelsView } from '../orders/parcels';
+import { readAccountType, type AccountType, type BusinessDetails } from '../account/accountTypeRules';
 
 export interface Customer {
   id: string;
@@ -21,10 +22,20 @@ export interface Customer {
   isVerified?: boolean;
   /** Signed in with Apple at least once: "Delete my account" asks Apple again to revoke its grant. */
   appleLinked?: boolean;
+  /** Profile photo URL; '' when none. */
+  avatar?: string;
+  /** Business (B2B) or personal account, plus the company details a business carries. */
+  accountType?: AccountType;
+  /** A new account the server wants asked "business or personal?" once. */
+  accountTypePending?: boolean;
+  business?: BusinessDetails | null;
 }
 
 interface AuthResponse {
-  user?: { _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean };
+  user?: {
+    _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean;
+    avatar?: string | { url?: string }; accountType?: string; accountTypePending?: boolean; business?: unknown;
+  };
   accessToken?: string;
   token?: string;
 }
@@ -37,6 +48,8 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
   role: (u?.role as Customer['role']) ?? 'customer',
   isVerified: u?.isVerified,
   appleLinked: u?.appleLinked === true,
+  avatar: typeof u?.avatar === 'string' ? u.avatar : u?.avatar?.url ?? '',
+  ...readAccountType(u),
 });
 
 async function keepToken(res: AuthResponse) {
