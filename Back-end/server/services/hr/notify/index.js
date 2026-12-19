@@ -20,6 +20,7 @@
  *
  * Triggers (call sites):
  *   leave decided     services/hr/leave/requests.js decideLeave → notifyLeaveDecided
+ *   on-duty decided  services/hr/leave/onDuty.js decideOnDuty → notifyOnDutyDecided
  *   missed clock-out  ./cronJobs.js daily → sendMissedPunchReminders
  *   overtime decided  attendance-policy calls notifyOvertimeDecided
  *   payslip ready     payroll calls notifyPayslipReady
@@ -188,6 +189,21 @@ export function notifyLeaveDecided({ employeeId, requestId, from, to, decision, 
   });
 }
 
+/** On-duty reached its final state (approved by the last step, or rejected). Same shape as leave. */
+export function notifyOnDutyDecided({ employeeId, requestId, from, to, decision }) {
+  const approved = decision === 'approved';
+  return notifyEmployee({
+    employeeId,
+    type: 'on_duty_decided',
+    key: `on_duty:${requestId}:${decision}`,
+    title: approved ? 'On-duty approved' : 'On-duty not approved',
+    body: approved
+      ? `Your on-duty for ${range(from, to)} is approved. It counts as present.`
+      : `Your on-duty for ${range(from, to)} was not approved. Open the app to see why.`,
+    path: '/leave',
+  });
+}
+
 /**
  * Overtime decided on one day. `decisionId` must change if the same day is
  * decided again (e.g. the day's rev), so a real second decision is a second push.
@@ -305,5 +321,5 @@ export async function sendMissedPunchReminders(now = new Date()) {
 
 export default {
   registerPushToken, unregisterPushToken, notifyEmployee, deliverNotification, notifyTaskInbox,
-  notifyLeaveDecided, notifyOvertimeDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
+  notifyLeaveDecided, notifyOnDutyDecided, notifyOvertimeDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
 };

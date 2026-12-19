@@ -38,7 +38,7 @@ export async function loadMonth(employee, month, now = new Date()) {
   const today = istDate(now);
   const dates = monthDates(month).filter((d) => d <= today);
   const shift = await shiftFor(employee);
-  if (!dates.length) return { days: [], shift, facts: { leaveByDate: new Map(), holidays: new Set() } };
+  if (!dates.length) return { days: [], shift, facts: { leaveByDate: new Map(), holidays: new Set(), onDutyByDate: new Map() } };
   const [rows, facts] = await Promise.all([
     attendanceDayRepository.listMonth(employee._id, month),
     calendarFacts(employee._id, dates[0], dates[dates.length - 1], employee.workSites || []),
@@ -48,7 +48,7 @@ export async function loadMonth(employee, month, now = new Date()) {
     const stored = byDate.get(date);
     if (stored) return { ...shapeDay(stored), stored: true };
     const c = computeDay({
-      date, shift, punches: [], leave: facts.leaveByDate.get(date) || null, holiday: facts.holidays.has(date), today,
+      date, shift, punches: [], leave: facts.leaveByDate.get(date) || null, holiday: facts.holidays.has(date), onDuty: facts.onDutyByDate?.get(date) || null, today,
     });
     return {
       ...shapeDay({ ...c, date, overtimeApprovedMinutes: 0 }), stored: false,
@@ -73,6 +73,7 @@ function summarise(employee, month, days) {
     leaveDays: 0,
     holidayDays: 0,
     weeklyOffDays: 0,
+    onDutyDays: 0, // already inside presentDays/halfDays; shown so the employee sees why
     lateMarks: 0,
     earlyMarks: 0,
     overtimeApprovedMinutes: 0,
@@ -90,6 +91,7 @@ function summarise(employee, month, days) {
       case 'weekly_off': s.weeklyOffDays += 1; break;
       default: break;
     }
+    if (d.onDuty) s.onDutyDays += d.onDuty === 'full' ? 1 : 0.5;
     if (d.lateMark) s.lateMarks += 1;
     if (d.earlyMark) s.earlyMarks += 1;
     s.overtimeApprovedMinutes += d.overtimeApprovedMinutes || 0;
@@ -214,7 +216,7 @@ export const ALARM_PLAN_DAYS = 8;
  * Pure (unit-tested): weekly off, holiday, full leave, half-day leave (the
  * second half may be when they come in, so no "not clocked in" alarm either).
  */
-export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate = new Map() } = {}) {
+export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate = new Map(), onDutyByDate = new Map() } = {}) {
   const out = {};
   for (let i = 0; i < days; i += 1) {
     const d = addDays(from, i);
@@ -222,6 +224,9 @@ export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate
     else if ((shift.weeklyOff || []).includes(weekday(d))) out[d] = 'weekly_off';
     else if ((leaveByDate.get(d)?.halves || 0) >= 2) out[d] = 'leave';
     else if ((leaveByDate.get(d)?.halves || 0) > 0) out[d] = 'half_leave';
+    // Approved on-duty: they are working elsewhere, so no "not clocked in" alarm (a
+    // half day may come in for the other half, like half_leave).
+    else if (onDutyByDate.get(d)) out[d] = onDutyByDate.get(d) === 'full' ? 'on_duty' : 'half_on_duty';
   }
   return out;
 }

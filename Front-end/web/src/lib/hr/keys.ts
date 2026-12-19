@@ -27,6 +27,8 @@ export const hrKeys = {
   /** The sidebar badge (useQuery: one page). A separate key: a query and an
    *  infinite query must never share one, their cached shapes differ. */
   leaveBadge: () => [...hrKeys.leave(), 'badge'] as const,
+  /** On-duty requests waiting for HR (paged, useInfiniteQuery). */
+  onDutyInbox: () => [...hrKeys.leave(), 'onDutyInbox'] as const,
   payroll: () => [...hrKeys.all, 'payroll'] as const,
   payrollMonth: (month: string) => [...hrKeys.payroll(), month] as const,
   payslip: (id: string) => [...hrKeys.payroll(), 'payslip', id] as const,

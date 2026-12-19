@@ -8,6 +8,9 @@
  * is off on one of these days; if so the form warns that management (admin)
  * must approve. The server decides again at submit and at every approval.
  *
+ * On-duty (src/ui/OnDutyPanel): working away from the office, which counts
+ * as present once approved — asked for here too, same approvers as leave.
+ *
  * Medical certificate: long sick leave needs one before HR can approve. It can
  * be picked with the form (uploaded right after the request is accepted) or
  * added later to a waiting request. The server decides whether it is needed.
@@ -29,6 +32,8 @@ import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertific
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
+import { OnDutyPanel } from '../../src/ui/OnDutyPanel';
+import { useLocalSearchParams } from 'expo-router';
 
 const year = () => Number(istDate().slice(0, 4));
 
@@ -36,10 +41,12 @@ export default function Leave() {
   const balances = useQuery({ queryKey: ['leave', 'balances', year()], queryFn: () => api.leaveBalances(year()) });
   const mine = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => api.myLeave() });
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
+  // Today's "Working away from the office?" opens this tab with the on-duty form ready.
+  const { onDuty } = useLocalSearchParams<{ onDuty?: string }>();
 
   return (
     <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch()])}>
-      <T kind="h1">Leave</T>
+      <T kind="h1">Leave & on-duty</T>
       {balances.isPending ? (
         <SkeletonList rows={3} />
       ) : notAvailable ? (
@@ -59,6 +66,7 @@ export default function Leave() {
           )}
         </>
       )}
+      <OnDutyPanel key={onDuty ?? 'closed'} startOpen={onDuty === '1'} />
       {mine.data ? (
         <Past items={mine.data.items} />
       ) : mine.error && !notAvailable ? (

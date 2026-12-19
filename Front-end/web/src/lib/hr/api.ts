@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   EmployeeDevice,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -141,6 +141,11 @@ export const hrApi = {
     apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
     apiClient.post<{ request: LeaveRequest; replay?: boolean }>(`/hr/leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
+  // ── On-duty (same approvers as leave) ──
+  onDutyInbox: (cursor?: string | null) =>
+    apiClient.get<Page<OnDutyRequest>>(`/hr/on-duty/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
+  decideOnDuty: (id: string, decision: LeaveDecision, rev: number, note = '') =>
+    apiClient.post<{ request: OnDutyRequest; replay?: boolean }>(`/hr/on-duty/${seg(id)}/decide`, { decision, note, rev }, WRITE),
   employeeBalances: (id: string, year: number) =>
     apiClient.get<Page<LeaveBalance>>(`/hr/employees/${seg(id)}/leave/balances${qs({ year })}`),
 

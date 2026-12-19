@@ -265,6 +265,27 @@ export type LeaveRequest = {
 
 export type LeaveDecision = 'approved' | 'rejected';
 
+/** Work away from the office (routes/hr/leave.js /on-duty). Approved = the days count as present. */
+export type OnDutySession = 'full' | 'first_half' | 'second_half';
+export type OnDutyRequest = {
+  id: string;
+  number?: string;
+  employee: string;
+  employeeName?: string;
+  employeeCode?: string;
+  from: string;
+  to: string;
+  session: OnDutySession;
+  sessionLabel?: string;
+  /** Working days covered (server count, weekly offs/holidays left out); a half day = 0.5. */
+  dayCount: number;
+  place: string;
+  reason: string;
+  status: LeaveStatus;
+  rev: number;
+  createdAt: string;
+};
+
 // ── Leave types (routes/hr/leave.js; quotas are HALF-days on the wire) ──
 export type LeaveAccrual = 'yearly_upfront' | 'monthly';
 export type LeaveType = {

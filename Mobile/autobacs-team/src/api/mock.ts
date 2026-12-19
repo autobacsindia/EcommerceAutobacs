@@ -16,6 +16,7 @@ import type {
   LeaveBalance,
   OvertimeItem,
   LeaveRequest,
+  OnDutyRequest,
   MonthView,
   Payslip,
   Punch,
@@ -95,6 +96,18 @@ export function createMockApi(): HrApi {
   ];
 
   // Approvals demo: sample people only.
+  const onDuty: OnDutyRequest[] = [
+    {
+      id: 'od1', number: 'OD-0003', from: '2026-12-04', to: '2026-12-04', session: 'full', dayCount: 1, place: 'Customer site, Kakkanad',
+      reason: 'Ceramic coating installation', status: 'approved', createdAt: '2026-12-03T10:00:00.000Z',
+    },
+  ];
+  const odInbox: OnDutyRequest[] = [
+    {
+      id: 'oi1', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', from: '2026-12-10', to: '2026-12-10',
+      session: 'second_half', dayCount: 0.5, place: 'Supplier, Aluva', reason: 'Collect the dashcam stock', status: 'pending_hr', createdAt: '2026-12-09T09:00:00.000Z',
+    },
+  ];
   const inbox: LeaveRequest[] = [
     {
       id: 'i1', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', leaveType: 'cl', leaveTypeCode: 'CL',
@@ -390,6 +403,35 @@ export function createMockApi(): HrApi {
       return unread();
     },
 
+    myOnDuty: async () => ({ items: [...onDuty].reverse(), nextCursor: null }),
+    async applyOnDuty(input) {
+      await wait(400);
+      const existing = onDuty.find((o) => o.id === input.clientRequestId);
+      if (existing) return { request: existing, replay: true };
+      const days = Math.round((Date.parse(input.to) - Date.parse(input.from)) / 864e5) + 1;
+      const r: OnDutyRequest = {
+        id: input.clientRequestId, from: input.from, to: input.to, session: input.session, place: input.place ?? '', reason: input.reason,
+        dayCount: input.session === 'full' ? days : 0.5, status: 'pending_head', rev: 0, createdAt: new Date().toISOString(),
+      };
+      onDuty.push(r);
+      return { request: r, replay: false };
+    },
+    async cancelOnDuty(id) {
+      await wait();
+      const r = onDuty.find((o) => o.id === id);
+      if (r) r.status = 'cancelled';
+    },
+    onDutyInbox: async () => {
+      await wait();
+      return { items: odInbox.filter((r) => r.status.startsWith('pending')), nextCursor: null };
+    },
+    async decideOnDuty(id, decision) {
+      await wait();
+      const r = odInbox.find((x) => x.id === id);
+      if (!r) throw new ApiError('Not found', 404);
+      r.status = decision;
+      return r;
+    },
     leaveInbox: async () => {
       await wait();
       return {

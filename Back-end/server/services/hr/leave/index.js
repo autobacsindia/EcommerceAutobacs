@@ -3,5 +3,6 @@
  * payroll and attendance import from HERE, never from the leave repositories.
  */
 export { leaveDaysInRange } from './requests.js';
+export { onDutyDaysInRange } from './onDuty.js';
 export { isHoliday, holidayDatesInRange } from './holidays.js';
 export { yearlyGrant, monthlyGrant, yearEndClose, getBalances } from './balances.js';

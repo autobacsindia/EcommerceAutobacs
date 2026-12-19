@@ -82,3 +82,21 @@ describe('remove my face data', () => {
     expect(calls).toEqual([{ method: 'DELETE', path: '/hr/me/face', body: undefined }]);
   });
 });
+
+describe('on-duty', () => {
+  test('ask, cancel, inbox and decide hit the on-duty routes with the server words', async () => {
+    const { api, calls } = make({ request: { id: 'od1' }, items: [] });
+    await api.applyOnDuty({ clientRequestId: 'c-12345678', from: '2026-12-04', to: '2026-12-04', session: 'first_half', reason: 'Install' });
+    await api.cancelOnDuty('a/b');
+    expect(await api.onDutyInbox()).toEqual({ items: [], nextCursor: null });
+    await api.decideOnDuty('od1', 'approved', '', 3);
+    await api.myOnDuty();
+    expect(calls).toEqual([
+      { method: 'POST', path: '/hr/me/on-duty', body: { clientRequestId: 'c-12345678', from: '2026-12-04', to: '2026-12-04', session: 'first_half', reason: 'Install' } },
+      { method: 'POST', path: '/hr/me/on-duty/a%2Fb/cancel', body: undefined },
+      { method: 'GET', path: '/hr/on-duty/inbox?limit=50', body: undefined },
+      { method: 'POST', path: '/hr/on-duty/od1/decide', body: { decision: 'approved', note: '', rev: 3 } },
+      { method: 'GET', path: '/hr/me/on-duty?limit=20', body: undefined },
+    ]);
+  });
+});

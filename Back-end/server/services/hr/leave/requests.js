@@ -17,6 +17,7 @@
  */
 import { uploadDocument } from '../documents/index.js';
 import leaveRequestRepository, { LIVE_STATUSES, PENDING_STATUSES } from '../../../repositories/hr/leaveRequestRepository.js';
+import onDutyRequestRepository from '../../../repositories/hr/onDutyRequestRepository.js';
 import leaveTypeRepository from '../../../repositories/hr/leaveTypeRepository.js';
 import leaveLedgerRepository from '../../../repositories/hr/leaveLedgerRepository.js';
 import leaveCalendarRepository from '../../../repositories/hr/leaveCalendarRepository.js';
@@ -166,7 +167,7 @@ async function weeklyOffFor(employee) {
  * head of the team, otherwise the first active head). A head — or anyone with
  * no head above them — goes straight to HR.
  */
-async function firstApprover(employee, settings) {
+export async function firstApprover(employee, settings) {
   if (!settings.leaveHeadStep || !employee.team) return null;
   const heads = await userRepository.findTeamHeads([employee.team]);
   // A head has no head above them: their leave goes straight to HR.
@@ -273,6 +274,11 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
       if (clash.length) {
         throw fail(`These dates overlap ${clash[0].number} (${clash[0].from} – ${clash[0].to}). Cancel that one first.`, 409);
       }
+      // A day cannot be both leave and on-duty (the same lock row serialises both).
+      const od = await onDutyRequestRepository.findOverlapping(employee._id, v.from, v.to, {}, session);
+      if (od.length) {
+        throw fail(`These dates overlap on-duty ${od[0].number} (${od[0].from} – ${od[0].to}). Cancel that one first.`, 409);
+      }
       if (!type.allowNegative) {
         const [balance, pending] = await Promise.all([
           leaveLedgerRepository.balance(employee._id, type._id, year, session),
@@ -350,7 +356,7 @@ export async function notifyAttendance(employeeId, from, to) {
 }
 
 /** Which step may `actor` decide on this request? null = they may not (→ 404). */
-async function deciderStep(actor, request, employee) {
+export async function deciderStep(actor, request, employee) {
   if (request.status === 'pending_head') {
     if (isHrOrAdmin(actor) && (!sameId(employee.user, actor._id) || isAdminUser(actor))) return 'hr';
     if (sameId(employee.user, actor._id)) return null;

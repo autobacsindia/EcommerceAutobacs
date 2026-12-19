@@ -57,6 +57,8 @@ export const SITE_RADIUS_MAX_M = 2000;
 
 // ── Leave ────────────────────────────────────────────────────────────────────
 export const LEAVE_STATUSES = Object.freeze(['pending_head', 'pending_hr', 'approved', 'rejected', 'cancelled']);
+/** Which part of a day an on-duty request covers (models/hr/OnDutyRequest.js). */
+export const ON_DUTY_SESSIONS = Object.freeze(['full', 'first_half', 'second_half']);
 export const LEAVE_LEDGER_REASONS = Object.freeze([
   'grant', 'use', 'restore', 'adjust', 'carry_forward', 'lapse', 'encash', 'opening_balance',
 ]);
