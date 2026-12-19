@@ -68,6 +68,10 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
     const expires = order.paymentLinkExpiresAt ? new Date(order.paymentLinkExpiresAt).getTime() : 0;
     return order.status === 'awaiting_payment' && order.paymentStatus === 'pending' && expires > Date.now();
   }
+  if (status === 'review_request') {
+    // Only a delivered order: one refunded or returned since is not asked for a review.
+    return order.status === 'delivered';
+  }
   if (status === 'out_for_delivery' || status === 'delivery_failed' || status === 'delayed') {
     return shipment?.status === 'shipped';
   }
