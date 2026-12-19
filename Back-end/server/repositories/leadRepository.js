@@ -159,6 +159,38 @@ class LeadRepository extends BaseRepository {
   }
 
   /**
+   * Automatic hand-out (services/leadAutoAssign): free, never handed out, still
+   * 'new', its cycle opened after `from`, and with at least one signal that is not
+   * in `skipSources` (dormant sign-ups, WhatsApp-only). Oldest first.
+   */
+  async findAutoAssignCandidates(from, limit, skipSources) {
+    return Lead.find(
+      {
+        assignedRep: null, status: 'new', autoAssign: { $exists: false }, cycleStartedAt: { $gte: from },
+        sources: { $elemMatch: { type: { $nin: skipSources } } },
+      },
+      { _id: 1, phone: 1, primarySource: 1, cycleStartedAt: 1, 'sources.type': 1 }
+    ).sort({ cycleStartedAt: 1, _id: 1 }).limit(limit).lean();
+  }
+
+  /**
+   * Give a free, never-handed-out, still-new lead its first owner. Compare-and-set,
+   * like claimForTeam: of two sweeps (or a sweep and a click) exactly one wins.
+   * The history line has no `by`: no person did it.
+   * @returns the updated lead (_id + autoAssign), or null when it was not free.
+   */
+  async autoClaim(leadId, { repId, userId, at, autoAssign, notes }) {
+    return Lead.findOneAndUpdate(
+      { _id: leadId, assignedRep: null, status: 'new', autoAssign: { $exists: false } },
+      {
+        $set: { assignedRep: repId, assignedTo: userId, assignedAt: at, nextFollowUpSetAt: null, autoAssign },
+        $push: { activities: { type: 'assignment', rep: repId, at, notes, meta: { via: 'auto', action: 'auto_assign', toRepId: repId } } },
+      },
+      { returnDocument: 'after', projection: { _id: 1, autoAssign: 1 } }
+    ).lean();
+  }
+
+  /**
    * Move a lead from `fromRepId` (null = free) to `toRepId` (null = free again),
    * only if it is still with `fromRepId`. Logs one `assignment` line.
    * @returns the updated lead, or null when the owner changed meanwhile.

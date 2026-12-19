@@ -1,13 +1,13 @@
 import * as Sentry from '@sentry/node';
 import AppError from '../../utils/AppError.js';
-import counterRepository from '../../repositories/counterRepository.js';
 import conversations from '../../repositories/whatsappConversationRepository.js';
 import userRepository from '../../repositories/userRepository.js';
 import { toE164India } from '../../utils/identity.js';
-import { STAFF_TEAMS, gtmRoleOf, isCompanyEmail } from '../../config/staff.js';
+import { gtmRoleOf, isCompanyEmail } from '../../config/staff.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { listWaplifyAgents, assignWaplifyConversation, getWaplifyAssignment } from '../whatsapp/waplifyClient.js';
 import { leadForPhone, getChat } from './chatPanelService.js';
+import { salesTeam, nextInTurn as rotationNextInTurn } from '../leadAutoAssign/rotation.js';
 
 /**
  * Who owns a customer's WhatsApp chat — one owner, the same in the panel and in Waplify.
@@ -49,21 +49,12 @@ export async function chatOwner(rawPhone) {
   return conv?.owner ? { userId: idOf(conv.owner), name: conv.ownerName || '' } : null;
 }
 
-/** The GTM people a chat can be given to, in a stable order. */
-async function salesTeam() {
-  const people = (await userRepository.findActiveStaff(STAFF_TEAMS.SALES)).filter(isSales);
-  return people.sort((a, b) => idOf(a).localeCompare(idOf(b)));
-}
-
-/** Next in turn. Heads oversee: they get chats only when there is no one else. */
-export async function nextInTurn() {
-  const team = await salesTeam();
-  const members = team.filter((u) => !u.staff?.isHead);
-  const pool = members.length ? members : team;
-  if (!pool.length) return null;
-  const seq = await counterRepository.next(ROUND_ROBIN_COUNTER);
-  return pool[(seq - 1) % pool.length];
-}
+/**
+ * Next in turn. Heads oversee: they get chats only when there is no one else.
+ * The same rotation as new leads (services/leadAutoAssign/rotation.js): people on
+ * leave are skipped, on its own counter so chats and leads each keep their turn.
+ */
+export const nextInTurn = () => rotationNextInTurn(ROUND_ROBIN_COUNTER);
 
 // ── Waplify link ────────────────────────────────────────────────────────────
 
