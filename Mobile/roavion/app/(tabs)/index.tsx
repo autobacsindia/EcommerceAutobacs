@@ -28,6 +28,7 @@ import ProductRail from '../../src/home/ProductRail';
 import BrandStrip from '../../src/home/BrandStrip';
 import CategoryPhotos from '../../src/home/CategoryPhotos';
 import DealsBar from '../../src/home/DealsBar';
+import { RecentlyViewedRail } from '../../src/product/ProductRails';
 import { useChristmasLook } from '../../src/home/useChristmasLook';
 import { colors, font, forest, radius, spacing, type, fs } from '../../src/theme';
 import { PressScale, Stripes } from '../../src/ui';
@@ -215,6 +216,9 @@ export default function HomeScreen() {
           loading={newest.isLoading}
           onSeeAll={() => router.push('/(tabs)/shop')}
         />
+
+        {/* Products this phone opened lately (hidden until there are some). */}
+        <RecentlyViewedRail />
 
         <View style={s.signoff}>
           <Stripes />
