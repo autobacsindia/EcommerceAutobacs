@@ -40,7 +40,10 @@ import emailHandler from "../services/emailHandler.js";
 import { emailTrack } from '../services/customerMessageLog.js';
 import { describeStaff } from "../services/staffService.js";
 import sessionStore from "../services/sessionStore.js";
-import { isTeamAppClient, tokenBody } from "../utils/teamAppClient.js";
+import { isTeamAppClient, tokenBody, ROAVION_APP_CLIENT } from "../utils/teamAppClient.js";
+import { signInWithApple, AppleSignInError, revokeAppleGrant } from "../services/auth/appleSignIn.js";
+import { deleteCustomerAccount, deletionPreview, AccountDeletionError } from "../services/account/accountDeletionService.js";
+import auditLogger from "../services/auditLogger.js";
 import {
   AppSignInError, exchangeAppCode, finishAppCallback, isAppState, startAppSignIn,
 } from "../services/auth/appGoogleSignIn.js";
@@ -348,6 +351,9 @@ router.get("/me", protect, asyncHandler(async (req, res) => {
       sessionVersion: req.user.sessionVersion ?? 0,
       staff: describeStaff(req.user),
       username: req.user.username || null,
+      // Signed in with Apple at least once: the app asks Apple again on
+      // "Delete my account" so the Apple grant can be revoked.
+      appleLinked: !!req.user.appleSub,
       // Business (B2B) / personal account + company details; `accountTypePending`
       // = a new Google/Facebook sign-up the website should ask once.
       ...shapeAccountType(req.user)
@@ -1086,6 +1092,48 @@ router.get("/google", (req, res) => {
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 });
 
+/**
+ * Sign a phone-app user in: tokens in the BODY (the app keeps them in the
+ * phone's secure store), the same session bookkeeping as the password login.
+ * Shared by the Google and Apple app sign-ins.
+ */
+async function sendAppSession(req, res, user) {
+  const ipAddress = req.headers['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress;
+  const userAgent = req.headers['user-agent'];
+  const tokens = generateSessionTokenPair(user, ipAddress, userAgent);
+  await storeRefreshToken(user, tokens.refreshToken, tokens.refreshTokenExpiry, ipAddress, userAgent);
+
+  // Bind session context for admin accounts (mirrors the password-login flow)
+  if (user.role === 'admin') {
+    await User.updateOne(
+      { _id: user._id },
+      {
+        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
+        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
+      }
+    );
+  }
+  await logLoginAttempt(user, true, ipAddress, userAgent);
+
+  res.json({
+    success: true,
+    message: "Login successful",
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isVerified: user.isVerified,
+      avatar: user.avatar?.url || '',
+      staff: describeStaff(user),
+      username: user.username || null,
+      appleLinked: !!user.appleSub,
+      ...shapeAccountType(user)
+    },
+    ...tokenBody(tokens)
+  });
+}
+
 // ── Google sign-in for the phone apps ──────────────────────────────────────
 // See services/auth/appGoogleSignIn.js. Staff apps: existing staff accounts
 // only, never creates an account. Customer app (roavion): same rule as the
@@ -1126,39 +1174,75 @@ router.post("/google/app/exchange", loginRateLimit, asyncHandler(async (req, res
     return appSignInFailure(res, err);
   }
 
-  const ipAddress = req.headers['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress;
-  const userAgent = req.headers['user-agent'];
-  const tokens = generateSessionTokenPair(user, ipAddress, userAgent);
-  await storeRefreshToken(user, tokens.refreshToken, tokens.refreshTokenExpiry, ipAddress, userAgent);
+  return sendAppSession(req, res, user);
+}));
 
-  // Bind session context for admin accounts (mirrors the password-login flow)
-  if (user.role === 'admin') {
-    await User.updateOne(
-      { _id: user._id },
-      {
-        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
-        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
-      }
-    );
+// ── Sign in with Apple for the customer app ─────────────────────────────────
+// See services/auth/appleSignIn.js. iOS signs the person in natively and hands
+// the app an Apple-signed token; we check it and open a session.
+
+// @route   POST /auth/apple/app  { identityToken, nonce, fullName? }
+// @desc    Customer app (X-Client: roavion) signs in with an Apple identity token
+// @access  Public (rate limited)
+router.post("/apple/app", loginRateLimit, asyncHandler(async (req, res) => {
+  if (!isTeamAppClient(req) || String(req.headers["x-client"] || "").trim().toLowerCase() !== ROAVION_APP_CLIENT) {
+    return res.status(400).json({ success: false, code: "BAD_CLIENT", message: "This app cannot use Apple sign-in." });
   }
-  await logLoginAttempt(user, true, ipAddress, userAgent);
+  let user;
+  try {
+    user = await signInWithApple({
+      identityToken: req.body?.identityToken,
+      nonce: req.body?.nonce,
+      fullName: req.body?.fullName,
+      findOrCreateCustomer: findOrCreateSocialUser,
+    });
+  } catch (err) {
+    if (err instanceof AppleSignInError) {
+      return res.status(err.status).json({ success: false, code: err.code, message: err.message });
+    }
+    throw err;
+  }
+  return sendAppSession(req, res, user);
+}));
 
-  res.json({
-    success: true,
-    message: "Login successful",
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isVerified: user.isVerified,
-      avatar: user.avatar?.url || '',
-      staff: describeStaff(user),
-      username: user.username || null,
-      ...shapeAccountType(user)
-    },
-    ...tokenBody(tokens)
-  });
+// ── Delete my account (customer) ────────────────────────────────────────────
+// See services/account/accountDeletionService.js. Orders are kept (financial
+// records); the person is anonymised and every session ends.
+
+// @route   GET /auth/me/deletion
+// @desc    Can this account be deleted now, and what is lost (loyalty points)
+// @access  Private
+router.get("/me/deletion", protect, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await deletionPreview(req.user._id)) });
+}));
+
+// @route   POST /auth/me/delete  { confirm: "DELETE", appleAuthorizationCode? }
+// @desc    Delete (anonymise) the signed-in customer's account
+// @access  Private (rate limited)
+router.post("/me/delete", authenticationRateLimit, protect, asyncHandler(async (req, res) => {
+  if (req.body?.confirm !== "DELETE") {
+    return res.status(400).json({ success: false, code: "CONFIRM_REQUIRED", message: "Please confirm that you want to delete your account." });
+  }
+  let appleRevoke = "skipped";
+  try {
+    await deleteCustomerAccount(req.user._id, {
+      // Apple asks apps to revoke the Sign in with Apple grant on deletion. Best effort.
+      onBeforeCommit: async () => {
+        appleRevoke = await revokeAppleGrant(req.body?.appleAuthorizationCode);
+      },
+    });
+  } catch (err) {
+    if (err instanceof AccountDeletionError) {
+      return res.status(err.status).json({ success: false, code: err.code, message: err.message, ...err.extra });
+    }
+    throw err;
+  }
+  auditLogger
+    .logAction(req, 'DELETE', 'User', req.user._id, { change: 'customer_deleted_own_account', appleRevoke })
+    .catch((err) => console.error('[Auth] account deletion audit failed:', err?.message));
+  clearAccessTokenCookie(res);
+  clearRefreshTokenCookie(res);
+  res.json({ success: true, message: "Your account has been deleted.", appleRevoke });
 }));
 
 router.get(
