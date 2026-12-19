@@ -45,6 +45,8 @@ export type TeamLead = {
     makeModel: string | null; city: string | null; orderNumber: string | null;
     /** A partner application's "Speed Garage (Garage)". Absent from an older server. */
     business?: string | null;
+    /** An Instagram comment lead: the handle to DM back and the keywords they commented. Absent from an older server. */
+    instagram?: { username: string | null; keywords: string[] } | null;
     /** The products, or null when the signal has none (a consultation). Absent from an older server. */
     items?: LeadItem[] | null;
   };
@@ -118,7 +120,9 @@ export function itemLabel(it: LeadItem): string {
 function whatTheyDid(l: TeamLead): string {
   const d = l.detail;
   const hasItems = !!d.items?.length;
+  const ig = d.instagram;
   const parts = [
+    ig ? `Instagram${ig.username ? ` @${ig.username}` : ''}${ig.keywords.length ? ` · commented "${ig.keywords.join('", "')}"` : ''}` : null,
     d.business,
     hasItems ? null : d.productName,
     d.makeModel,

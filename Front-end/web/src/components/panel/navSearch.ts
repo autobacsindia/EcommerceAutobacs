@@ -89,6 +89,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   installers: 'fitting partners dealers map installer finder',
   consultation: 'consultancy specialist requests',
   'customer-messages': 'email whatsapp sent failed notifications log',
+  'instagram-autodm': 'instagram comment keyword reel dm direct message manychat auto reply',
   // HR panel (its own paths).
   // Both the HR team's "HR panel" link and the HR panel's own "Today's attendance".
   '/hr': 'hr attendance today present absent punch',

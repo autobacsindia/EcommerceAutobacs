@@ -78,6 +78,15 @@ const seesContact = (actor, ownerUserId) =>
 const primarySourceOf = (lead) =>
   (lead.sources || []).find((s) => s.type === lead.primarySource) || lead.sources?.[0] || null;
 
+/** { username, keywords[] } from the lead's Instagram comment sources, or null. Bounded by sources[]. */
+function instagramOf(lead) {
+  const ig = (lead.sources || []).filter((s) => s?.type === 'instagram_comment');
+  if (!ig.length) return null;
+  const username = ig.map((s) => s.snapshot?.instagramUsername).find((u) => typeof u === 'string' && u) || null;
+  const keywords = [...new Set(ig.map((s) => s.snapshot?.keyword).filter((k) => typeof k === 'string' && k))];
+  return { username, keywords };
+}
+
 /** The one short line describing what the customer did, from the strongest signal's snapshot. */
 function detailOf(lead, items = null) {
   const src = primarySourceOf(lead);
@@ -93,6 +102,8 @@ function detailOf(lead, items = null) {
     business: typeof snap.businessName === 'string' && snap.businessName
       ? `${snap.businessName}${PARTNER_BUSINESS_TYPES[snap.businessType] ? ` (${PARTNER_BUSINESS_TYPES[snap.businessType]})` : ''}`
       : null,
+    // Instagram comment leads: the handle to DM back and every keyword they commented.
+    instagram: instagramOf(lead),
     // Which products — [{ name, variantLabel, quantity, removed, productId, variantId }], or null when the
     // signal has none (a consultation, a sign-up). See lineItemsFor.
     items: items ?? itemsFromSnapshot(snap),

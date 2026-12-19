@@ -27,7 +27,7 @@ import { handleReply } from '../services/whatsapp/optOutService.js';
 const STATUSES = new Set(['sent', 'delivered', 'read', 'failed']);
 
 /** Constant-time string compare that is safe for unequal lengths. */
-const safeEqual = (a, b) => {
+export const safeEqual = (a, b) => {
   const ab = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
   if (ab.length !== bb.length) return false;

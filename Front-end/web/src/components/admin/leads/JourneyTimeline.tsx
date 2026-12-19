@@ -26,6 +26,7 @@ const SIGNAL_ICONS: Record<LeadSourceType, LucideIcon> = {
   backorder_waitlist: ClipboardList,
   whatsapp_chat: MessageCircle,
   partner_application: Handshake,
+  instagram_comment: MessageCircle,
   dormant_user: Moon,
 };
 

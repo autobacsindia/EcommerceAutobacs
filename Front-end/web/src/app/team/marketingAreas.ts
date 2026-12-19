@@ -1,4 +1,4 @@
-import { BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck } from 'lucide-react';
+import { BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck, MessageSquareQuote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { MARKETING_BASE } from '@/lib/usePanel';
 
@@ -26,6 +26,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { href: `${MARKETING_BASE}/promo-banners`, label: 'Promo banners', text: 'The offer strip across the top of the website.', icon: ImageIcon },
   { href: `${MARKETING_BASE}/festival-theme`, label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look, cursor and countdown — on/off with start and end dates.', icon: Sparkles },
   { href: `${MARKETING_BASE}/leads`, label: 'Leads', text: 'Every enquiry from ads and the website, and where each one is up to.', icon: Target },
+  { href: `${MARKETING_BASE}/instagram-autodm`, label: 'Instagram auto-DM', text: 'People who comment a keyword on our reels get your message and link by DM, and become GTM leads.', icon: MessageSquareQuote },
   { href: `${MARKETING_BASE}/consultation`, label: 'Consultations', text: 'Specialist consultation requests from the website.', icon: MessageSquareText },
   // Read only: every email / WhatsApp message to a customer, and whether it went.
   { href: `${MARKETING_BASE}/customer-messages`, label: 'Messages sent to customers', text: 'Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day.', icon: MailCheck },

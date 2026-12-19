@@ -64,6 +64,8 @@ import { deliver as deliverGstInvoice, GST_INVOICE_JOB } from '../../services/gs
 import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWhatsAppService.js';
 import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
+import { processComment as processInstagramComment } from '../../services/instagram/autoDmService.js';
+import { COMMENT_JOB as INSTAGRAM_COMMENT_JOB } from '../../config/instagramAutoDm.js';
 import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
 import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
@@ -196,6 +198,18 @@ const handlers = {
       { finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1) },
     );
     console.log(`[Notifications] ${FIRST_REPLY_JOB}: ${res.status}`);
+    return res;
+  },
+
+  // A comment on our Instagram that may carry a keyword: one fixed DM + a sales lead
+  // (services/instagram/autoDmService.js). Idempotent on the comment id (unique row);
+  // throws only to retry when Instagram is busy or rate-limiting, and on the last
+  // attempt records the failure instead.
+  [INSTAGRAM_COMMENT_JOB]: async (job) => {
+    const res = await processInstagramComment(job.data, {
+      finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1),
+    });
+    if (res.status !== 'no_match') console.log(`[Notifications] ${INSTAGRAM_COMMENT_JOB}: ${res.status}`);
     return res;
   },
 

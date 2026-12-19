@@ -71,6 +71,7 @@ const LEAD_SOURCE_LABELS = Object.freeze({
   dormant_user: 'Signed up, no order yet',
   whatsapp_chat: 'WhatsApp hand-over',
   partner_application: 'Partner application',
+  instagram_comment: 'Commented on Instagram',
 });
 
 export const canUseInbox = (u) => canViewLeads(u);
@@ -100,7 +101,12 @@ export function fromLead(r, kind) {
     id: r.id,
     name: r.name,
     phone: r.contact?.phone || null,
-    preview: join(LEAD_SOURCE_LABELS[r.source] || 'Website', d.business, product, d.total != null ? inr(d.total) : null, d.orderNumber),
+    preview: join(
+      LEAD_SOURCE_LABELS[r.source] || 'Website',
+      // An Instagram commenter: the handle to DM back and what they commented.
+      d.instagram ? join(d.instagram.username ? `@${d.instagram.username}` : null, d.instagram.keywords?.length ? `"${d.instagram.keywords.join('", "')}"` : null) : null,
+      d.business, product, d.total != null ? inr(d.total) : null, d.orderNumber,
+    ),
     at: at(r.lastUpdateAt || r.createdAt),
     status: leadStatus(r.status),
     owner: r.followingUp ? { name: r.followingUp.name, mine: !!r.followingUp.mine } : null,

@@ -48,6 +48,7 @@
     "create-whatsapp-indexes": "node --import=dotenv/config scripts/create-whatsapp-indexes.js",
     "create-customer-message-indexes": "node --import=dotenv/config scripts/create-customer-message-indexes.js",
     "create-whatsapp-assistant-indexes": "node --import=dotenv/config scripts/create-whatsapp-assistant-indexes.js",
+    "create-instagram-autodm-indexes": "node --import=dotenv/config scripts/create-instagram-autodm-indexes.js",
     "create-call-indexes": "node --import=dotenv/config scripts/create-call-indexes.js",
     "repair-whatsapp-chat-owners": "node --import=dotenv/config scripts/repair-whatsapp-chat-owners.js",
     "create-app-push-indexes": "node --import=dotenv/config scripts/create-app-push-indexes.js",
