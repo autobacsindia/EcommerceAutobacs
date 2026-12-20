@@ -331,6 +331,12 @@ export const validateQuotationList = [
   ...salesListQueries,
 ];
 
+/** "Quotes to chase": page cursor and (head / admin) one salesman. */
+export const validateQuotationChase = [
+  query('cursor').optional().isString().isLength({ max: 200 }).withMessage('Invalid page cursor'),
+  query('seller').optional().isString().isLength({ max: 40 }).withMessage('Invalid salesman'),
+];
+
 /** "On hold — customer thinking" body: follow-up date (YYYY-MM-DD, optional) and a note. */
 const holdBody = [
   body('until').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Choose a follow-up date'),

@@ -224,6 +224,14 @@ function Gate() {
         <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
+        <Stack.Screen name="marketing/instagram" options={{ title: 'Instagram auto-DM' }} />
+        <Stack.Screen name="marketing/instagram-rule" options={{ title: 'Rule' }} />
+        <Stack.Screen name="marketing/campaigns" options={{ title: 'Campaigns' }} />
+        <Stack.Screen name="marketing/campaign" options={{ title: 'Campaign' }} />
+        <Stack.Screen name="marketing/spin" options={{ title: 'Spin to win' }} />
+        <Stack.Screen name="marketing/spin-new" options={{ title: 'New spin campaign' }} />
+        <Stack.Screen name="marketing/spin-campaign" options={{ title: 'Spin campaign' }} />
+        <Stack.Screen name="marketing/spin-prize" options={{ title: 'Prize' }} />
         <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPointsAll}>

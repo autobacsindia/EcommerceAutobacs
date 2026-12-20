@@ -149,6 +149,11 @@ const SalesQuotationSchema = new mongoose.Schema(
     salesUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     salesRep: { type: mongoose.Schema.Types.ObjectId, ref: 'SalesRep', default: null },
     validUntil: { type: Date, required: true },
+    // Stamped by the nightly expiry job (salesQuotationService.expireStaleQuotations)
+    // once an OPEN quotation passes validUntil; cleared by an edit, which restarts
+    // validity. Never set on accepted / cancelled ones. Status stays 'open' on
+    // purpose so the quotation remains editable.
+    expiredAt: { type: Date, default: undefined },
 
     // Previous versions, oldest first — what the customer was shown before an edit.
     // `order` is set when that version had been accepted: the unpaid order the edit

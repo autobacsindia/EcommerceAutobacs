@@ -57,6 +57,7 @@ import {
   validateOrderHold,
   validateSalesOrderList,
   validateQuotationList,
+  validateQuotationChase,
   validatePaymentParts,
   validatePaymentPartParam,
   validateWorkQueue,
@@ -167,7 +168,7 @@ import deliveryFeeService from '../services/deliveryFeeService.js';
 import { getBankAccount, saveBankAccount, removeBankAccount } from '../services/customerBankService.js';
 import {
   createQuotation, updateQuotation, cancelQuotation, acceptQuotation, holdQuotation, resumeQuotation,
-  getQuotation, listQuotations, getQuotationDocument,
+  getQuotation, listQuotations, getQuotationDocument, listQuotesToChase,
 } from '../services/salesQuotationService.js';
 import { requestApproval, decideApproval, canDecide } from '../services/quotationApprovalService.js';
 import { loadReadable, mayRead as mayReadQuotation } from '../services/salesQuotationService.js';
@@ -374,6 +375,11 @@ router.get('/sales/leads/:kind/:id/quotations', validateLeadQuoteParams, validat
 // @route  GET /staff/sales/quotations?status=&q=&seller=&from=&to=&sort=&cursor= — own (lead) / all (head)
 router.get('/sales/quotations', validateQuotationList, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listQuotations(req.user, req.query)) });
+}));
+
+// @route  GET /staff/sales/quotations-to-chase?seller=&cursor= — open quotes untouched for days; own (seller) / team (head)
+router.get('/sales/quotations-to-chase', validateQuotationChase, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listQuotesToChase(req.user, req.query)) });
 }));
 
 router.get('/sales/quotations/:id', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {

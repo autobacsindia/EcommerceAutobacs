@@ -233,6 +233,8 @@ export function shapeQuotation(q, { now = Date.now() } = {}) {
     salesType: shapeSalesType(q),
     notes: q.notes || '',
     validUntil: q.validUntil,
+    // When the nightly expiry job recorded it (expireStaleQuotations); null while live.
+    expiredAt: q.expiredAt || null,
     salesPerson: q.salesUser?.name || null,
     orderId: q.order ? idOf(q.order) : null,
     // "From lead: …" (leadQuoteService) — null when made without a lead.
@@ -349,6 +351,10 @@ function editChanges(actor, q, priced, input) {
       ...(q.discountApproval && !approvalSurvives(q, {
         items: storeLines(priced.lines), totalAmount: priced.totalAmount, discount: priced.discount,
       }) && { discountApproval: '' }),
+      // Validity restarts, so the quotation is live again. Always unset — not only
+      // when the loaded copy had it — so an expiry stamped between load and save
+      // cannot outlive the new date.
+      expiredAt: '',
     },
     revision: {
       version: q.version,
@@ -703,6 +709,109 @@ export async function listQuotations(actor, params = {}) {
     count: (q) => salesQuotationRepository.summary(q, SUMMARY_CAP),
   });
   return { ...page, quotations: items.map((q) => shapeQuotation(q)), scope: seesTeam(actor) ? 'team' : 'mine' };
+}
+
+/*
+  "Quotes to chase": open quotations the customer has had for a while with nothing
+  done on them — the sales that slip away when nobody calls back.
+
+  On the list: open (shared, not accepted = won/converted, not cancelled = lost),
+  still valid, not expired, no discount request waiting on the head (the head is
+  chased for that, not the seller), not parked "on hold" — and untouched for at
+  least CHASE_AFTER_DAYS: no edit, hold, resume or approval decision (updatedAt),
+  and, if it was on hold, its follow-up date also that long ago.
+
+  Oldest-untouched first, keyset pages of PAGE_SIZE. No new index: the open set is
+  small (21 open quotes on 5 Dec) and { status, _id } / { salesUser, _id } narrow
+  to it; the sort runs over that set in memory.
+*/
+export const CHASE_AFTER_DAYS = 2;
+export const CHASE_SORTS = Object.freeze({
+  idle: { field: 'updatedAt', dir: 1, type: 'date' },
+});
+
+/** The Mongo query for a viewer's chase list (exported for tests). */
+export function chaseQuery(actor, f = {}, now = new Date()) {
+  const cutoff = new Date(now.getTime() - CHASE_AFTER_DAYS * DAY);
+  const visible = seesTeam(actor)
+    ? (isObjectId(f.seller) ? { salesUser: new mongoose.Types.ObjectId(f.seller) } : {})
+    : { salesUser: actor._id };
+  return and(
+    visible,
+    {
+      status: 'open',
+      validUntil: { $gte: now },
+      expiredAt: null,
+      'discountApproval.status': { $ne: 'pending' },
+      updatedAt: { $lte: cutoff },
+    },
+    // Never on hold, or the follow-up date passed at least CHASE_AFTER_DAYS ago.
+    { $or: [{ hold: null }, { 'hold.until': { $lte: cutoff } }] },
+  );
+}
+
+const daysBetween = (from, now) => Math.max(0, Math.floor((now - new Date(from).getTime()) / DAY));
+
+/** One row of the chase list — what the seller needs to pick up the phone. */
+export function shapeChaseRow(q, now = Date.now()) {
+  const holdUntil = q.hold?.until ? new Date(q.hold.until).getTime() : 0;
+  const lastTouchedAt = new Date(Math.max(new Date(q.updatedAt).getTime(), holdUntil));
+  return {
+    id: idOf(q),
+    number: printedNumber(q),
+    customer: { name: q.customer?.name || '', phone: q.customer?.phone || '' },
+    totalAmount: q.totalAmount,
+    sentAt: q.createdAt,
+    daysSinceSent: daysBetween(q.createdAt, now),
+    lastTouchedAt,
+    daysIdle: daysBetween(lastTouchedAt, now),
+    validUntil: q.validUntil,
+    salesPerson: q.salesUser?.name || null,
+  };
+}
+
+/** A seller's own quotes to chase; the GTM head (and an admin) the whole team's. */
+export async function listQuotesToChase(actor, params = {}, now = new Date()) {
+  if (!canSell(actor) && !isAdmin(actor)) throw fail('Not authorized.', 403);
+  const f = plainQuery(params);
+  const { items, ...page } = await keysetPage({
+    query: chaseQuery(actor, f, now),
+    sorts: CHASE_SORTS,
+    sortName: 'idle',
+    cursor: f.cursor,
+    pageSize: PAGE_SIZE,
+    find: (q, o) => salesQuotationRepository.page(q, o),
+    count: (q) => salesQuotationRepository.summary(q, SUMMARY_CAP),
+  });
+  return {
+    ...page,
+    quotes: items.map((q) => shapeChaseRow(q, now.getTime())),
+    chaseAfterDays: CHASE_AFTER_DAYS,
+    scope: seesTeam(actor) ? 'team' : 'mine',
+  };
+}
+
+/**
+ * Nightly: record when each open quotation went past its "valid until" date.
+ *
+ * Stored as `expiredAt` beside status 'open' — deliberately not a new status: an
+ * expired quotation stays editable (an edit re-checks prices, restarts validity
+ * and clears the stamp), and every open-only guard (edit, cancel, hold, accept's
+ * expiry check) keeps working unchanged.
+ *
+ * Idempotent: only quotations without a stamp are touched, so a re-run, or two
+ * instances at once, stamps each quotation once. `status: 'open'` in the filter
+ * is what keeps accepted (won / converted to an order) and cancelled ones out.
+ * Timestamps are off so the stamp is not mistaken for seller activity.
+ * @returns {Promise<{ expired: number }>}
+ */
+export async function expireStaleQuotations(now = new Date()) {
+  const res = await salesQuotationRepository.model.updateMany(
+    { status: 'open', validUntil: { $lt: now }, expiredAt: null },
+    { $set: { expiredAt: now } },
+    { timestamps: false },
+  );
+  return { expired: res.modifiedCount ?? 0 };
 }
 
 /** The quotation PDF — same layout as before; never carries a payment link. */
