@@ -2,19 +2,22 @@
  * The phone(s) an employee punches from (models/hr/EmployeeDevice.js).
  *
  *   - The first punch binds the phone.
- *   - A change to a new phone is allowed once; HR sees it in the audit log.
- *   - A SECOND change while the current phone was itself a change made less than
- *     `deviceChangeCooldownDays` ago is refused (`device_blocked`); the phone is
- *     parked as "waiting for HR" and HR approves it from the panel.
- *   - Exit revokes every phone (`revokeDevices`, called by the exit flow).
- *
- * `deviceId` is the app's install id, not a hardware id.
+ *   - A new phone is accepted and becomes the only active one; every change is
+ *     in the HR audit log (device.changed) and on the HR panel's Phones card.
+ *   - No phone change is ever refused (owner, 2026-12-19). `deviceId` is the
+ *     app's INSTALL id, so every reinstall of a new APK looked like a new phone,
+ *     and the old "second change in 30 days waits for HR" rule blocked staff
+ *     from clocking in. Who is clocking in is proven by the face check, which
+ *     runs on every punch; the phone is a record, not a gate.
+ *   - Exit revokes every phone (`revokeDevices`, called by the exit flow), and a
+ *     revoked employee cannot punch at all (exited staff are refused earlier).
+ *   - Phones parked as "waiting for HR" by the old rule simply bind on their
+ *     next punch; HR's Approve button still works for them.
  */
 import attendanceDeviceRepository from '../../../repositories/hr/attendanceDeviceRepository.js';
 import { recordHrAudit } from '../audit.js';
-import { refuse, fail } from './errors.js';
+import { fail } from './errors.js';
 import { withTx } from './tx.js';
-import { DAY_MS } from './time.js';
 
 const PLATFORMS = ['ios', 'android'];
 
@@ -26,11 +29,11 @@ export function cleanDevice({ deviceId, platform, deviceModel } = {}) {
 }
 
 /**
- * Decide whether this phone may punch. Returns { kind, commit(session) } where
+ * Which phone this punch comes from. Returns { kind, commit(session) } where
  * kind is 'known' | 'first' | 'changed'; `commit` writes the binding inside the
- * punch's transaction. Throws `device_blocked` (after parking the phone for HR).
+ * punch's transaction. Never refuses (see the header).
  */
-export async function checkDevice(employee, device, settings, now = new Date()) {
+export async function checkDevice(employee, device, _settings = {}, now = new Date()) {
   const devices = await attendanceDeviceRepository.listForEmployee(employee._id);
   const known = devices.find((d) => d.deviceId === device.deviceId);
   if (known?.active) return { kind: 'known', commit: async () => {} };
@@ -51,18 +54,7 @@ export async function checkDevice(employee, device, settings, now = new Date()) 
       }
     },
   });
-  if (!active.length) return bind('first');
-
-  const current = active[0];
-  const currentWasAChange = devices.some((d) => d.boundAt < current.boundAt);
-  const cooldownMs = (settings.deviceChangeCooldownDays || 0) * DAY_MS;
-  if (currentWasAChange && !current.approvedBy && now - new Date(current.boundAt) < cooldownMs) {
-    await attendanceDeviceRepository.markPending(employee._id, device.deviceId, {
-      platform: device.platform, model: device.model, boundAt: now,
-    });
-    throw refuse('device_blocked', 'You changed phones recently. HR needs to approve this phone before you can punch from it.');
-  }
-  return bind('changed');
+  return bind(active.length ? 'changed' : 'first');
 }
 
 export const shapeDevice = (d) => ({
