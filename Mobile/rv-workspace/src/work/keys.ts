@@ -60,6 +60,15 @@ export const couponKey = (id: string) => ['marketing', 'coupons', 'one', id] as 
 export const bannerKey = (id: string) => ['marketing', 'banners', 'one', id] as const;
 export const MARKETING_LEADS_KEY = ['marketing', 'leads'] as const;
 export const MARKETING_ORDERS_KEY = ['marketing', 'orders'] as const;
+// Marketing offers: Instagram auto-DM, campaigns, spin to win.
+export const IG_STATUS_KEY = ['marketing', 'instagram', 'status'] as const;
+export const IG_RULES_KEY = ['marketing', 'instagram', 'rules'] as const;
+export const IG_LOG_KEY = ['marketing', 'instagram', 'log'] as const;
+export const IG_MEDIA_KEY = ['marketing', 'instagram', 'media'] as const;
+export const CAMPAIGNS_KEY = ['marketing', 'campaigns'] as const;
+export const campaignKey = (slug: string) => ['marketing', 'campaigns', 'one', slug] as const;
+export const SPIN_KEY = ['marketing', 'spin'] as const;
+export const spinKey = (id: string) => ['marketing', 'spin', 'one', id] as const;
 export const ROAV_ALL_KEY = ['roav-points-all'] as const;
 // ── ops parity: couriers, installers ──
 export const COURIERS_KEY = ['courier-partners'] as const;

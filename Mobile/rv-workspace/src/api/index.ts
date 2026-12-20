@@ -148,6 +148,7 @@ export type * from './learn';
 export type * from './tools';
 export type * from './sprocket';
 export type * from './marketing';
+export type * from './marketingOffers';
 export type * from './partners';
 export type * from './incentives';
 export type * from './ops';

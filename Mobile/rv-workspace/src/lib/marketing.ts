@@ -7,14 +7,14 @@ import type { BannerState, Coupon, FestivalTheme, FestivalThemeBody } from '../a
 
 export type MarketingAreaKey =
   | 'products' | 'brands' | 'categories' | 'vehicles' | 'orders' | 'extra-received' | 'blog' | 'seo' | 'coupons'
-  | 'campaigns' | 'spin' | 'promo-banners' | 'festival-theme' | 'leads' | 'consultation' | 'customer-messages' | 'site-errors';
+  | 'campaigns' | 'spin' | 'promo-banners' | 'festival-theme' | 'leads' | 'instagram-autodm' | 'consultation' | 'customer-messages' | 'site-errors';
 
 export type MarketingArea = {
   key: MarketingAreaKey;
   label: string;
   text: string;
   /** The app screen, or null when the area stays on RV web. */
-  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/extra-received' | '/site-errors' | '/customer-messages' | null;
+  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/marketing/campaigns' | '/marketing/spin' | '/marketing/instagram' | '/extra-received' | '/site-errors' | '/customer-messages' | null;
   /** Why it stays on RV web (shown under the row). */
   webOnly?: string;
 };
@@ -31,11 +31,12 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { key: 'blog', label: 'Blog & media', text: 'Write blog posts and news, manage the gallery and videos, approve comments.', href: null, webOnly: FILES },
   { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: null, webOnly: 'Titles and descriptions are checked against the page preview — open RV web.' },
   { key: 'coupons', label: 'Coupons', text: 'Make and edit discount codes, and switch them on or off.', href: '/marketing/coupons' },
-  { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: offers, product tiers and results.', href: null, webOnly: 'Campaign offers and product tiers are set on RV web.' },
-  { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes and winners.', href: null, webOnly: 'Prizes and winners are managed on RV web.' },
+  { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits and dates. The discount ladders and invite lists are on RV web.', href: '/marketing/campaigns' },
+  { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes, stock and the live odds — publish, switch off, clone.', href: '/marketing/spin' },
   { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — make, edit, switch on or off.', href: '/marketing/banners' },
   { key: 'festival-theme', label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look — choose it, set its dates, switch it on or off.', href: '/marketing/festival' },
   { key: 'leads', label: 'Leads', text: 'Every enquiry from the website and where each one is up to — to look at. Claiming and status changes are on RV web.', href: '/marketing/leads' },
+  { key: 'instagram-autodm', label: 'Instagram auto-DM', text: 'People who comment a keyword on our reels get your message and link by DM, and become GTM leads.', href: '/marketing/instagram' },
   { key: 'consultation', label: 'Consultations', text: 'Specialist consultation requests from the website.', href: '/marketing/consultations' },
   { key: 'customer-messages', label: 'Messages sent to customers', text: 'Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day.', href: '/customer-messages' },
   { key: 'site-errors', label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, and why.', href: '/site-errors' },
