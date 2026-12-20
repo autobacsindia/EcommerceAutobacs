@@ -71,6 +71,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     })),
     { id: 'returns', group: 'orders', icon: 'return-down-back-outline', label: 'Returns', hint: 'Check, pick up, inspect and chase the supplier', href: '/returns', show: access.returnQueues.length > 0 },
     { id: 'delivery-fees', group: 'orders', icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
+    { id: 'feature-switches', group: 'tools', icon: 'toggle-outline', label: 'Feature switches', hint: 'Turn parts of any app on or off', href: '/feature-switches', show: access.featureSwitches },
     { id: 'site-errors', group: 'orders', icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     // ── money ──
     { id: 'approvals', group: 'money', icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: access.approvals ? 'Supplier payments, expenses, bank transfers, supplier credit and changes' : 'Everything waiting for your decision: customer calls, Google reviews, leave…', href: '/approvals', show: access.approvals || access.approvalsTab },
@@ -123,7 +124,7 @@ const MAIN: Record<string, string[]> = {
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
   operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],
   marketing: ['marketing', 'approvals', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
-  developer: ['site-errors', 'problems', 'payments', 'delays', 'sprocket'],
+  developer: ['site-errors', 'feature-switches', 'problems', 'payments', 'delays', 'sprocket'],
 };
 const MAIN_FALLBACK = ['orders', 'payments', 'delays', 'team-summary', 'problems', 'sprocket'];
 export const MAIN_MAX = 6;
