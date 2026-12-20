@@ -61,3 +61,9 @@ export const bannerKey = (id: string) => ['marketing', 'banners', 'one', id] as 
 export const MARKETING_LEADS_KEY = ['marketing', 'leads'] as const;
 export const MARKETING_ORDERS_KEY = ['marketing', 'orders'] as const;
 export const ROAV_ALL_KEY = ['roav-points-all'] as const;
+/** GTM: the daily target (my day, team report, target setting). Recording a call tap or a follow-up refreshes it. */
+export const SALES_ACTIVITY_KEY = ['sales-activity'] as const;
+export const GTM_METRICS_KEY = ['gtm-metrics'] as const;
+export const CALLS_KEY = ['calls'] as const;
+export const RESCUE_KEY = ['checkout-rescue'] as const;
+export const SALES_COUPONS_KEY = ['sales-coupons'] as const;
