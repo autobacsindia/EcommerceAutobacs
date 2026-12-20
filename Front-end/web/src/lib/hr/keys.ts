@@ -29,6 +29,7 @@ export const hrKeys = {
   leaveBadge: () => [...hrKeys.leave(), 'badge'] as const,
   payroll: () => [...hrKeys.all, 'payroll'] as const,
   payrollMonth: (month: string) => [...hrKeys.payroll(), month] as const,
+  adjustments: (month: string) => [...hrKeys.payroll(), month, 'adjustments'] as const,
   payslip: (id: string) => [...hrKeys.payroll(), 'payslip', id] as const,
   salary: (employeeId: string) => [...hrKeys.employees(), 'salary', employeeId] as const,
   overtime: () => [...hrKeys.all, 'overtime'] as const,

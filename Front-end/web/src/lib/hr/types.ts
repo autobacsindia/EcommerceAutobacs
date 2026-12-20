@@ -453,3 +453,14 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+/** config/hr.js PAYROLL_ADJUSTMENT_KINDS. */
+export type PayrollAdjustmentKind = 'bonus' | 'arrears' | 'other_earning' | 'advance_recovery' | 'other_deduction' | 'leave_encashment';
+/** GET /hr/payroll/:month/adjustments (services/hr/payroll/runService.js shapeAdjustment). */
+export type PayrollAdjustment = {
+  id: string; employee: string; month: string; kind: PayrollAdjustmentKind; amountPaise: number;
+  earning: boolean; reason: string; system: boolean; cancelled: boolean;
+};
+export type PayrollAdjustmentInput = {
+  employeeId: string; kind: PayrollAdjustmentKind; amountPaise: number; reason: string; clientRequestId: string;
+};

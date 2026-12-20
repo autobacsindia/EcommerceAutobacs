@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   EmployeeDevice,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollAdjustment, PayrollAdjustmentInput, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -161,6 +161,17 @@ export const hrApi = {
   /** Admin only: back to draft, only while no payment request was raised. */
   reopenPayroll: (month: string, rev: number, reason: string) =>
     apiClient.post<RunWrite>(`/hr/payroll/${seg(month)}/reopen`, { rev, reason }, WRITE),
+  adjustments: (month: string) => apiClient.get<Page<PayrollAdjustment>>(`/hr/payroll/${seg(month)}/adjustments`),
+  /**
+   * A one-off line (bonus, advance recovery…). `amountPaise` is the only money
+   * HR types; the payslip totals are recomputed by the server. Draft months
+   * only (409 otherwise). Same clientRequestId again → the same line.
+   */
+  addAdjustment: (month: string, input: PayrollAdjustmentInput) =>
+    apiClient.post<{ adjustment: PayrollAdjustment; replay: boolean }>(`/hr/payroll/${seg(month)}/adjustments`, input, WRITE),
+  /** Marks the line removed (kept for the audit trail, never deleted). */
+  cancelAdjustment: (id: string, reason: string) =>
+    apiClient.post<{ adjustment: PayrollAdjustment }>(`/hr/adjustments/${seg(id)}/cancel`, { reason }, WRITE),
   payslip: (employeeId: string, id: string) =>
     apiClient.get<{ payslip: Payslip }>(`/hr/employees/${seg(employeeId)}/payslips/${seg(id)}`),
 
