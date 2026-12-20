@@ -13,6 +13,7 @@ import { api, errorMessage, type Dashboard } from '../../src/api';
 import { useSession } from '../../src/auth/session';
 import { MoveRow } from '../../src/features/StockCard';
 import { dashboardKey } from '../../src/features/listingCache';
+import { rolesOf, type PartnerRoles } from '../../src/features/roles';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Button, Card, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
@@ -50,13 +51,37 @@ export default function Home() {
         <T kind="display" style={{ fontSize: 26, marginBottom: spacing.md }} numberOfLines={1}>
           {account?.companyName ?? 'Your business'}
         </T>
-        {q.isPending ? <SkeletonDashboard /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} />}
+        {q.isPending ? <SkeletonDashboard /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} roles={rolesOf(account)} />}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function Body({ d }: { d: Dashboard }) {
+/** Carkart (our wholesale brand): bulk buying for buyer accounts. The shop itself comes next. */
+function CarkartCard() {
+  return (
+    <Card style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <View style={[styles.todoIcon, { backgroundColor: colors.greenSoft }]}>
+          <Ionicons name="cart-outline" size={18} color={colors.green} />
+        </View>
+        <T kind="label" style={{ flex: 1 }}>Buy from Carkart</T>
+      </View>
+      <T>Spare parts in bulk at trade prices, packed and shipped by Autobacs.</T>
+      <T kind="caption">The Carkart shop opens here soon. Until then, call or WhatsApp our sales team to order.</T>
+    </Card>
+  );
+}
+
+function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
+  if (!roles.warehouse) {
+    return (
+      <View style={{ gap: spacing.md }}>
+        <FadeIn index={0}><CarkartCard /></FadeIn>
+        <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} />
+      </View>
+    );
+  }
   const todo: { icon: IconName; text: string; href: Href; tone: string }[] = [];
   if (d.enquiriesWaiting > 0) todo.push({ icon: 'chatbubbles-outline', text: `${d.enquiriesWaiting}${d.enquiriesWaitingMore ? '+' : ''} enquir${d.enquiriesWaiting === 1 ? 'y' : 'ies'} waiting for your price`, href: '/enquiries', tone: colors.green });
   if (d.products.needsFix > 0) todo.push({ icon: 'construct-outline', text: d.products.needsFix === 1 ? '1 product needs a fix' : `${d.products.needsFix} products need a fix`, href: '/products', tone: colors.gold });
@@ -65,6 +90,7 @@ function Body({ d }: { d: Dashboard }) {
 
   return (
     <View style={{ gap: spacing.md }}>
+      {roles.buyer ? <CarkartCard /> : null}
       <FadeIn index={0}>
       {todo.length ? (
         <Card style={{ gap: 2, paddingVertical: spacing.sm }}>

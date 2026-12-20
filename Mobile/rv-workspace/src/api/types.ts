@@ -279,7 +279,8 @@ export type MetaLead = {
 };
 export type MetaLeadDetail = MetaLead & { history: LeadHistoryLine[] };
 export type MetaLeadYou = { userId: string; canEdit: boolean; canFollowUp: boolean; canManage: boolean; canReview: boolean };
-export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou };
+/** `tabs`: the sheet's tab names (the server's tabChoices), for the Tab filter. */
+export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou; tabs?: { name: string; rows: number }[] };
 
 /** What the server answers to a lead write (200, or 409 carrying the lead as it is now). */
 export type LeadWrite<L> = { outcome: string; lead: L; warning?: string };

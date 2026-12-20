@@ -90,6 +90,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="product/[slug]" options={{ title: '' }} />
             <Stack.Screen name="category/[slug]" options={{ title: 'Shop' }} />
+            <Stack.Screen name="brand/[name]" options={{ title: '' }} />
             <Stack.Screen name="search" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ title: 'Sign in' }} />
             <Stack.Screen name="register" options={{ title: 'Create account' }} />
@@ -98,6 +99,15 @@ export default function RootLayout() {
             <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
             <Stack.Screen name="addresses" options={{ title: 'My addresses' }} />
             <Stack.Screen name="saved" options={{ title: 'Saved items' }} />
+            <Stack.Screen name="karma" options={{ title: 'Karma Points' }} />
+            <Stack.Screen name="my-reviews" options={{ title: 'My reviews' }} />
+            <Stack.Screen name="support/index" options={{ title: 'Help and support' }} />
+            <Stack.Screen name="support/new" options={{ title: 'Send us a message' }} />
+            <Stack.Screen name="support/[reference]" options={{ title: 'Support request' }} />
+            <Stack.Screen name="consultation" options={{ title: 'Book a consultation' }} />
+            <Stack.Screen name="affiliate" options={{ title: 'Affiliate programme' }} />
+            <Stack.Screen name="business" options={{ title: 'Business account' }} />
+            <Stack.Screen name="track" options={{ title: 'Track a parcel' }} />
             <Stack.Screen name="installers/index" options={{ title: 'Find an installer' }} />
             <Stack.Screen name="installers/[slug]" options={{ title: 'Installer' }} />
             <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
