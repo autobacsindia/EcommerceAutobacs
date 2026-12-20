@@ -13,6 +13,7 @@ import { recordHrAudit } from '../audit.js';
 import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { photoUrlForPunch } from '../face/reviewPhotos.js';
 import { fail } from './errors.js';
+import { withEmployeeNames } from './employeeNames.js';
 import { withTx } from './tx.js';
 import { recomputeDay, shapeDay } from './dayService.js';
 import { shapePunch } from './punchService.js';
@@ -29,7 +30,7 @@ export async function listReviewPunches({ cursor, limit } = {}) {
   const hasMore = rows.length > lim;
   const items = hasMore ? rows.slice(0, lim) : rows;
   return {
-    items: items.map((p) => ({ ...shapePunch(p, { withLocation: true }), deviceId: p.deviceId || '', reasons: (p.reviewNote || '').split(',').filter(Boolean) })),
+    items: await withEmployeeNames(items.map((p) => ({ ...shapePunch(p, { withLocation: true }), deviceId: p.deviceId || '', reasons: (p.reviewNote || '').split(',').filter(Boolean) }))),
     nextCursor: hasMore ? encodeCursor('received', SORT, items[items.length - 1]) : null,
   };
 }

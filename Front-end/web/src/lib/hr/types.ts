@@ -453,3 +453,39 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+/** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
+export type AttendanceFix = {
+  id: string;
+  employee: string;
+  employeeName: string;
+  employeeCode: string;
+  employeeTeam: string;
+  date: string;
+  punchType: 'in' | 'out' | 'break_start' | 'break_end';
+  at: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  rev: number;
+  createdAt: string;
+};
+export type FixDecision = 'approve' | 'reject';
+
+/** GET /hr/punches/review — a clock-in/out held for HR (services/hr/attendance/reviewService.js). */
+export type HeldPunch = {
+  id: string;
+  employee: string;
+  employeeName: string;
+  employeeCode: string;
+  employeeTeam: string;
+  type: 'in' | 'out' | 'break_start' | 'break_end';
+  at: string;
+  receivedAt: string;
+  date: string;
+  offline: boolean;
+  geo: { verdict: string; distanceM: number | null; accuracyM: number | null; lat?: number | null; lng?: number | null };
+  face: { verdict: string; score: number | null; livenessPassed: boolean };
+  /** Why it was held: 'face' | 'offline_late' | 'impossible_jump' (others possible). */
+  reasons: string[];
+};
+export type HeldPunchDecision = 'accept' | 'reject';
