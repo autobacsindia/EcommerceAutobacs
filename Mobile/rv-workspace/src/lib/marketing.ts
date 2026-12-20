@@ -14,22 +14,21 @@ export type MarketingArea = {
   label: string;
   text: string;
   /** The app screen, or null when the area stays on RV web. */
-  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/marketing/campaigns' | '/marketing/spin' | '/marketing/instagram' | '/extra-received' | '/site-errors' | '/customer-messages' | null;
+  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/marketing/campaigns' | '/marketing/spin' | '/marketing/instagram' | '/extra-received' | '/site-errors' | '/customer-messages'
+    | '/marketing/products' | '/marketing/brands' | '/marketing/categories' | '/marketing/vehicles' | '/marketing/blog' | '/marketing/seo' | null;
   /** Why it stays on RV web (shown under the row). */
   webOnly?: string;
 };
 
-const FILES = 'It needs image and file uploads and long forms — open RV web.';
-
 export const MARKETING_AREAS: MarketingArea[] = [
-  { key: 'products', label: 'Products', text: 'Add and edit products — names, prices, images, stock and SEO.', href: null, webOnly: 'The product form saves every field and the image gallery together — open RV web.' },
-  { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: null, webOnly: FILES },
-  { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: null, webOnly: FILES },
-  { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: null, webOnly: FILES },
+  { key: 'products', label: 'Products', text: 'Edit products — names, prices, images, stock and SEO. New products and models are added on RV web.', href: '/marketing/products' },
+  { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: '/marketing/brands' },
+  { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: '/marketing/categories' },
+  { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: '/marketing/vehicles' },
   { key: 'orders', label: 'Orders', text: 'Every order with its status, payment and source — to look at. Export and order pages are on RV web.', href: '/marketing/orders' },
   { key: 'extra-received', label: 'Extra payments received', text: 'Extra money customers paid outside the website, with screenshot and reason.', href: '/extra-received' },
-  { key: 'blog', label: 'Blog & media', text: 'Write blog posts and news, manage the gallery and videos, approve comments.', href: null, webOnly: FILES },
-  { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: null, webOnly: 'Titles and descriptions are checked against the page preview — open RV web.' },
+  { key: 'blog', label: 'Blog & media', text: 'Edit and publish blog posts, approve comments. New posts, the gallery and videos are on RV web.', href: '/marketing/blog' },
+  { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: '/marketing/seo' },
   { key: 'coupons', label: 'Coupons', text: 'Make and edit discount codes, and switch them on or off.', href: '/marketing/coupons' },
   { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits and dates. The discount ladders and invite lists are on RV web.', href: '/marketing/campaigns' },
   { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes, stock and the live odds — publish, switch off, clone.', href: '/marketing/spin' },

@@ -239,6 +239,18 @@ function Gate() {
         <Stack.Screen name="marketing/spin-new" options={{ title: 'New spin campaign' }} />
         <Stack.Screen name="marketing/spin-campaign" options={{ title: 'Spin campaign' }} />
         <Stack.Screen name="marketing/spin-prize" options={{ title: 'Prize' }} />
+        {/* Catalogue and content (batch 5): products, brands, categories, vehicles, blog, page SEO. */}
+        <Stack.Screen name="marketing/products" options={{ title: 'Products' }} />
+        <Stack.Screen name="marketing/product-edit" options={{ title: 'Product' }} />
+        <Stack.Screen name="marketing/brands" options={{ title: 'Brands' }} />
+        <Stack.Screen name="marketing/brand-edit" options={{ title: 'Brand' }} />
+        <Stack.Screen name="marketing/categories" options={{ title: 'Categories' }} />
+        <Stack.Screen name="marketing/category-edit" options={{ title: 'Category' }} />
+        <Stack.Screen name="marketing/vehicles" options={{ title: 'Vehicles' }} />
+        <Stack.Screen name="marketing/vehicle-edit" options={{ title: 'Vehicle' }} />
+        <Stack.Screen name="marketing/blog" options={{ title: 'Blog & media' }} />
+        <Stack.Screen name="marketing/post-edit" options={{ title: 'Post' }} />
+        <Stack.Screen name="marketing/seo" options={{ title: 'Page SEO' }} />
         <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPointsAll}>

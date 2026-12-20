@@ -60,10 +60,14 @@ describe('marketing: what the screens print', () => {
     expect(MARKETING_AREAS.find((a) => a.key === 'instagram-autodm')?.href).toBe('/marketing/instagram');
     // An area either opens a screen here or says why it stays on RV web.
     for (const a of MARKETING_AREAS) expect(Boolean(a.href) !== Boolean(a.webOnly)).toBe(true);
-    // Nothing that writes page content (products, blog, SEO) is offered on the phone.
-    for (const key of ['products', 'blog', 'seo', 'brands', 'categories', 'vehicles']) {
-      expect(MARKETING_AREAS.find((a) => a.key === key)?.href).toBeNull();
-    }
+    // The catalogue and content areas open their phone screens.
+    const href = (key: string) => MARKETING_AREAS.find((a) => a.key === key)?.href;
+    expect(href('products')).toBe('/marketing/products');
+    expect(href('brands')).toBe('/marketing/brands');
+    expect(href('categories')).toBe('/marketing/categories');
+    expect(href('vehicles')).toBe('/marketing/vehicles');
+    expect(href('blog')).toBe('/marketing/blog');
+    expect(href('seo')).toBe('/marketing/seo');
   });
 
   test('a coupon is described from its saved values, as RV web does', () => {

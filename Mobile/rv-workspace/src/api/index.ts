@@ -37,6 +37,8 @@ import { createMockSprocketApi } from './sprocketMock';
 import { createMarketingApi, type MarketingApi } from './marketing';
 import { createCustomerMessagesApi, createMockCustomerMessagesApi, type CustomerMessagesApi } from './customerMessages';
 import { createMockMarketingApi } from './marketingMock';
+import { createCatalogueApi, type CatalogueApi } from './catalogue';
+import { createMockCatalogueApi } from './catalogueMock';
 import { createPartnersApi, type PartnersApi } from './partners';
 import { createMockPartnersApi } from './partnersMock';
 import { createIncentivesApi, type IncentivesApi } from './incentives';
@@ -120,7 +122,8 @@ export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCust
 /** Supplier partners (Autobacs Partner review): accounts, listings, stock, price reviews, margin rules. */
 export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
 
-/** Products: find one, change its price and stock (marketing + admin). */
+/** Products, brands, categories, vehicles, blog posts and page SEO (marketing + admin). */
+export const catalogueApi: CatalogueApi = IS_MOCK ? createMockCatalogueApi() : createCatalogueApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** Everyone's Roav Points, read only (accounts + admin). */
 export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
@@ -149,6 +152,7 @@ export type * from './tools';
 export type * from './sprocket';
 export type * from './marketing';
 export type * from './marketingOffers';
+export type * from './catalogue';
 export type * from './partners';
 export type * from './incentives';
 export type * from './ops';
