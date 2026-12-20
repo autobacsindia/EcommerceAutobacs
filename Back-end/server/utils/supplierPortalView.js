@@ -11,6 +11,7 @@
  * and code fields, anything from Product, SupplierPriceReview or MarginRule.
  */
 import { byGodown } from '../services/supplierPortal/godownStock.js';
+import { rolesOf } from './partnerRoles.js';
 
 const id = (v) => (v == null ? null : String(v));
 const date = (v) => (v ? new Date(v).toISOString() : null);
@@ -37,6 +38,8 @@ export function toSupplierAccountView(a) {
       upiId: a.bank?.upiId || '',
     },
     status: a.status,
+    // Which parts of the app this account has (utils/partnerRoles.js).
+    roles: rolesOf(a),
     reviewNote: a.reviewNote || '',
     submittedAt: date(a.submittedAt),
     mustChangePassword: a.mustChangePassword === true,
