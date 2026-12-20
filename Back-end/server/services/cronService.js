@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import crypto from 'crypto';
 import { getRedisClient } from './redisClient.js';
 import importJobRepository from '../repositories/importJobRepository.js';
 import { runWordPressSync } from './wordpressSyncService.js';
@@ -38,6 +39,13 @@ import { isOfficeTime } from './followUp/officeClock.js';
 import { runTaskAlertSweep } from './taskAlertService.js';
 import { loadTaskAlertConfig } from '../config/taskAlerts.js';
 
+// Delete the lock only if it still holds our token. Returns 1 when released.
+const RELEASE_IF_OWNER = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+end
+return 0`;
+
 class CronService {
   constructor() {
     this.scheduledTasks = [];
@@ -48,7 +56,11 @@ class CronService {
   /**
    * Run fn inside a Redis distributed lock.
    * - If the lock is already held by another instance, logs and returns immediately.
-   * - Always releases the lock in a finally block so a crash cannot permanently block future runs.
+   * - Releases the lock in a finally block so a crash cannot permanently block future runs.
+   * - Releases ONLY its own lock: the value is a random token and the release is a
+   *   compare-and-delete. A run that outlives its TTL (say the 3-hour WordPress
+   *   sync) used to DEL whatever was there — the other replica's fresh lock — so
+   *   a third run could start beside the second (audit 2026-12-21).
    * - Falls back to running fn directly when Redis is unavailable (single-instance safe).
    */
   async withDistributedLock(lockKey, ttlSeconds, fn) {
@@ -56,7 +68,8 @@ class CronService {
       return fn();
     }
 
-    const acquired = await this.redis.set(lockKey, '1', 'NX', 'EX', ttlSeconds).catch(() => null);
+    const token = crypto.randomUUID();
+    const acquired = await this.redis.set(lockKey, token, 'NX', 'EX', ttlSeconds).catch(() => null);
     if (!acquired) {
       console.log(`[CronService] Lock '${lockKey}' held by another instance — skipping this run`);
       return;
@@ -65,9 +78,14 @@ class CronService {
     try {
       return await fn();
     } finally {
-      await this.redis.del(lockKey).catch(err =>
-        console.warn(`[CronService] Failed to release lock '${lockKey}':`, err.message)
-      );
+      await this.redis
+        .eval(RELEASE_IF_OWNER, 1, lockKey, token)
+        .then((released) => {
+          if (!released) {
+            console.warn(`[CronService] Lock '${lockKey}' expired before the run finished (TTL ${ttlSeconds}s) — left the current holder's lock alone`);
+          }
+        })
+        .catch((err) => console.warn(`[CronService] Failed to release lock '${lockKey}':`, err.message));
     }
   }
 
