@@ -49,7 +49,8 @@ const roleScorecardRepository = {
   },
 
   /** SalesRep profile ids of these users (website leads are owned by rep). */
-  repsOf: (ids) => SalesRep.find({ user: { $in: ids } }).select('_id user').lean(),
+  // `$type` restates the partial filter of the user index, so the planner can use it.
+  repsOf: (ids) => SalesRep.find({ user: { $in: ids, $type: 'objectId' } }).select('_id user').lean(),
 
   /** Website leads that became each rep's in the week and are still theirs. */
   websiteLeadsTaken: (repIds, from, to) => Lead.aggregate([
@@ -139,7 +140,8 @@ const roleScorecardRepository = {
 
   /** Hot-soup items that went past their time limit in the week, charged to who held them then. followup_owner_late. */
   soupLate: (ids, from, to) => FollowUpDelay.aggregate([
-    { $match: { 'ownerAtLate.user': { $in: ids }, lateAt: { $gte: from, $lt: to } } },
+    // `$type` restates the index's partial filter; without it the planner scans the collection.
+    { $match: { 'ownerAtLate.user': { $in: ids }, lateAt: { $gte: from, $lt: to, $type: 'date' } } },
     { $group: { _id: '$ownerAtLate.user', n: { $sum: 1 } } },
   ]),
 
