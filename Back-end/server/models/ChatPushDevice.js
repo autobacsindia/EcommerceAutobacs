@@ -17,6 +17,12 @@ const ChatPushDeviceSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     token: { type: String, required: true, maxlength: 250 },
     platform: { type: String, enum: ['ios', 'android'], required: true },
+    /**
+     * "Pause notifications" on this phone (RV Chats → Settings): no chat
+     * pop-ups until then. Calls still ring. Null = not paused. Read with the
+     * device row (no index of its own: the row is found by token / user).
+     */
+    pausedUntil: { type: Date, default: null },
   },
   { timestamps: true },
 );
