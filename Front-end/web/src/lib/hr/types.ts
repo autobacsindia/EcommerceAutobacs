@@ -537,6 +537,13 @@ export type CompOffAdjustInput = { workDate: string; halfDays: 1 | 2 | -1 | -2; 
 /** GET /hr/holidays?year= (services/hr/leave/holidays.js shapeHoliday). No sites = the whole company. */
 export type Holiday = { id: string; date: string; year: number; name: string; sites: string[]; optional: boolean };
 export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };
+/** GET /hr/employees/:id/documents (services/hr/documents shapeDocument); config/hr.js EMPLOYEE_DOCUMENT_KINDS. */
+export type EmployeeDocumentKind =
+  | 'offer_letter' | 'appointment_letter' | 'pan' | 'aadhaar' | 'bank_proof' | 'photo'
+  | 'resume' | 'education' | 'experience' | 'relieving_letter' | 'medical_certificate' | 'other';
+export type EmployeeDocument = {
+  id: string; employee: string; kind: EmployeeDocumentKind; fileName: string; mimeType: string; sizeBytes: number; note: string; createdAt: string;
+};
 /** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
 export type AttendanceFix = {
   id: string;
