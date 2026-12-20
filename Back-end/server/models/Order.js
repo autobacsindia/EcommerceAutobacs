@@ -907,6 +907,10 @@ const OrderSchema = new mongoose.Schema({
   // misconfigured webhook. Sparse: only gateway-checkout orders carry it (offline
   // payment-link orders are resolved by the payment_link.paid webhook instead).
   razorpayOrderId: { type: String, default: null },
+  // When the reconciliation sweep last asked Razorpay about this order. The sweep
+  // takes the least-recently-checked first, so a backlog of abandoned checkouts
+  // can't keep a genuinely-paid, webhook-missed order waiting (audit 2026-12-21).
+  paymentSweepCheckedAt: { type: Date, default: undefined },
 
   // Guest checkout session binding (prevents order hijacking)
   sessionId: String,  // Client-provided session ID (for initial order lookup)
