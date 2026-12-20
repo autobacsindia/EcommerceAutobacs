@@ -13,6 +13,7 @@ import { spacing } from '../../../src/theme';
 import { Button, Card, Screen, T } from '../../../src/ui';
 import { Empty, PagedList } from '../../../src/ui/kit';
 import { usePullRefresh } from '../../../src/ui/usePullRefresh';
+import { FeatureScreen } from '../../../src/featureFlags';
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -27,7 +28,7 @@ function Row({ p }: { p: PathSummary }) {
   );
 }
 
-export default function TrainingPaths() {
+function TrainingPathsContent() {
   const qc = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: [...TRAINING_KEY, 'paths'],
@@ -48,4 +49,9 @@ export default function TrainingPaths() {
       />
     </Screen>
   );
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function TrainingPaths() {
+  return <FeatureScreen feature="training" name="Training"><TrainingPathsContent /></FeatureScreen>;
 }

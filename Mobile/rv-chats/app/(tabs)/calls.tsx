@@ -23,8 +23,9 @@ import { RowsSkeleton } from '../../src/ui/Skeleton';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { Avatar } from '../../src/ui/chat';
 import { useLayout } from '../../src/ui/layout';
+import { FeatureScreen } from '../../src/featureFlags';
 
-export default function Calls() {
+function CallsContent() {
   const calls = useCalls();
   const layout = useLayout();
   const me = useMe();
@@ -138,3 +139,8 @@ const styles = StyleSheet.create({
   callBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 82 },
 });
+
+/** Feature switch "Calls" (Developer head, staff panel → Feature switches). */
+export default function Calls() {
+  return <FeatureScreen feature="calls" name="Calls"><CallsContent /></FeatureScreen>;
+}

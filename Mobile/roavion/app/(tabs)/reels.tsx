@@ -23,11 +23,12 @@ import { useApp } from '../../src/store';
 import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { ErrorState, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const GAP = spacing.sm + 2;
 
-export default function ReelsTab() {
+function ReelsTabContent() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { customer } = useApp();
@@ -206,3 +207,8 @@ const s = StyleSheet.create({
     backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center', ...elevation.e2,
   },
 });
+
+/** Feature switch "Reels" (Developer head, staff panel → Feature switches). */
+export default function ReelsTab() {
+  return <FeatureScreen feature="reels" name="Reels"><ReelsTabContent /></FeatureScreen>;
+}

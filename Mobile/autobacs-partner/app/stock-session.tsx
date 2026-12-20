@@ -24,10 +24,11 @@ import {
 } from '../src/features/stockSession';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-export default function StockSession() {
+function StockSessionContent() {
   const mode = parseMode(useLocalSearchParams<{ mode?: string }>().mode);
   const m = MODE[mode];
   const qc = useQueryClient();
@@ -208,3 +209,10 @@ const styles = themed(() => ({
   frame: { position: 'absolute', left: '12%', right: '12%', top: '35%', height: '30%', borderWidth: 2, borderColor: colors.white, borderRadius: radius.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },
 }));
+
+/** A stock COUNT follows the "Stock count" switch (Developer head); receiving stock does not. */
+export default function StockSession() {
+  const mode = parseMode(useLocalSearchParams<{ mode?: string }>().mode);
+  if (mode !== 'count') return <StockSessionContent />;
+  return <FeatureScreen feature="stock-count" name="Stock count"><StockSessionContent /></FeatureScreen>;
+}

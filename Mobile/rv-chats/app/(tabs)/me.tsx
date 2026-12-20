@@ -13,8 +13,11 @@ import { errorMessage } from '../../src/api';
 import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
 import { pushPermission, registerForPush, type PushPermission } from '../../src/push/push';
+import { useFeature } from '../../src/featureFlags';
 
 export default function MeScreen() {
+  // Feature switch "Starred" (Developer head).
+  const starredOn = useFeature('starred');
   const me = useMe();
   const { signOut, accounts, switchTo, addAccount, describeMe } = useSession();
   const calls = useCalls();
@@ -128,7 +131,7 @@ export default function MeScreen() {
           <T kind="small">{`Up to ${MAX_ACCOUNTS} accounts per phone. Sign out of one to add another.`}</T>
         )}
       </Card>
-      <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
+      {starredOn ? <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} /> : null}
       <Button label="My threads" variant="outline" icon="chatbubbles-outline" onPress={() => router.push('/threads')} />
       <Button label="Settings — dark mode, sounds, text size" variant="outline" icon="settings-outline" onPress={() => router.push('/settings')} />
       <Card style={{ gap: spacing.sm }}>

@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
 import { FloatingTabBar } from '../../src/ui';
 import { useApp } from '../../src/store';
-import { GARAGE_3D } from '../../src/features';
+import { useFeature, useGarage3d } from '../../src/featureFlags';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 function icon(off: IconName, on: IconName) {
@@ -32,12 +32,15 @@ function icon(off: IconName, on: IconName) {
 // failed to download in Expo Go ("Font file … is empty") and was used only here.
 const GarageIcon = icon('car-sport-outline', 'car-sport');
 
-/** Screens that stay in the tab navigator but have no button in the bar. */
-const HIDDEN = GARAGE_3D ? ['cart'] : ['garage3d'];
 
 export default function TabsLayout() {
   const router = useRouter();
   const { cart } = useApp();
+  // Screens that stay in the tab navigator but have no button in the bar. The garage
+  // and reels follow their feature switches (Developer head, staff panel).
+  const garage3d = useGarage3d();
+  const reelsOn = useFeature('reels');
+  const HIDDEN = [...(garage3d ? ['cart'] : ['garage3d']), ...(reelsOn ? [] : ['reels'])];
 
   return (
     <Tabs

@@ -11,8 +11,9 @@ import { colors, spacing } from '../src/theme';
 import { ErrorState } from '../src/ui';
 import { EmptyState } from '../src/ui/EmptyState';
 import { RowsSkeleton } from '../src/ui/Skeleton';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function Starred() {
+function StarredContent() {
   const names = (usePeople().data ?? []).map((p) => p.name);
   const q = useInfiniteQuery({
     queryKey: keys.starred,
@@ -38,4 +39,9 @@ export default function Starred() {
       style={{ backgroundColor: colors.surface }}
     />
   );
+}
+
+/** Feature switch "Starred messages" (Developer head, staff panel → Feature switches). */
+export default function Starred() {
+  return <FeatureScreen feature="starred" name="Starred messages"><StarredContent /></FeatureScreen>;
 }

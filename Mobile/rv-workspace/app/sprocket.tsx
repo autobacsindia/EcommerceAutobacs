@@ -19,6 +19,7 @@ import { SprocketText } from '../src/sprocket/SprocketText';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, Card, ComingSoon, ErrorState, Loading, Screen, T } from '../src/ui';
 import { FilterChip } from '../src/ui/premium';
+import { FeatureScreen } from '../src/featureFlags';
 
 const KEY = ['sprocket'] as const;
 const STATUS_KEY = [...KEY, 'status'] as const;
@@ -65,7 +66,7 @@ function Briefing() {
   );
 }
 
-export default function SprocketScreen() {
+function SprocketScreenContent() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: STATUS_KEY, queryFn: () => sprocketApi.status() });
   // gcTime 0: the saved conversation is not kept on the phone once this screen closes.
@@ -210,4 +211,9 @@ export default function SprocketScreen() {
       </View>
     </Screen>
   );
+}
+
+/** Feature switch "Sprocket" (Developer head, staff panel → Feature switches). */
+export default function SprocketScreen() {
+  return <FeatureScreen feature="sprocket" name="Sprocket"><SprocketScreenContent /></FeatureScreen>;
 }

@@ -16,6 +16,7 @@ import { StockToggle } from '../../src/features/StockToggle';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Field, Logo, SkeletonList, T } from '../../src/ui';
+import { useFeatureFlags } from '../../src/featureFlags';
 
 type Filter = 'all' | ListingStatus;
 const FILTERS: { value: Filter; label: string }[] = [
@@ -41,6 +42,8 @@ const STOCK_PILL = {
 } as const;
 
 export default function Products() {
+  // Feature switches (Developer head): Scan and Import buttons follow them. Unknown → shown.
+  const flags = useFeatureFlags();
   const [filter, setFilter] = useState<Filter>('all');
   const [stockFilter, setStockFilter] = useState<'any' | StockFilter>('any');
   const [text, setText] = useState('');
@@ -72,12 +75,16 @@ export default function Products() {
       <View style={styles.header}>
         <Logo size={34} />
         <View style={{ flex: 1 }} />
-        <Pressable onPress={() => router.push('/scan')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Scan a barcode">
-          <Ionicons name="barcode-outline" size={24} color={colors.green} />
-        </Pressable>
-        <Pressable onPress={() => router.push('/import')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Add or update many from a CSV file">
-          <Ionicons name="document-text-outline" size={23} color={colors.green} />
-        </Pressable>
+        {flags?.scan !== false ? (
+          <Pressable onPress={() => router.push('/scan')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Scan a barcode">
+            <Ionicons name="barcode-outline" size={24} color={colors.green} />
+          </Pressable>
+        ) : null}
+        {flags?.import !== false ? (
+          <Pressable onPress={() => router.push('/import')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Add or update many from a CSV file">
+            <Ionicons name="document-text-outline" size={23} color={colors.green} />
+          </Pressable>
+        ) : null}
       </View>
       <View style={{ paddingHorizontal: spacing.lg }}>
         <T kind="display" style={{ fontSize: 26 }}>

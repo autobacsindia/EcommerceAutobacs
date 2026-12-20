@@ -20,10 +20,11 @@ import { ContactButtons } from '../../src/ui/Contact';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { loaded } from '../../src/lib/queryState';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const LIST = ['leads', 'website'] as const;
 
-export default function WebsiteLeadScreen() {
+function WebsiteLeadScreenContent() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const key = ['lead', 'website', id] as const;
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.website(id) });
@@ -109,4 +110,9 @@ export default function WebsiteLeadScreen() {
       <LeadHistory lines={l.history ?? []} />
     </Screen>
   );
+}
+
+/** Feature switch "Leads" (Developer head, staff panel → Feature switches). */
+export default function WebsiteLeadScreen() {
+  return <FeatureScreen feature="leads" name="Leads"><WebsiteLeadScreenContent /></FeatureScreen>;
 }

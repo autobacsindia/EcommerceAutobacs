@@ -19,10 +19,11 @@ import { fetchProductsByIds, type Product } from '../src/api/catalogue';
 import { useSavedIds } from '../src/product/useSaved';
 import { colors, font, spacing, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PressScale, StripeLoader } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
 const PAGE = 8;
 
-export default function SavedItemsScreen() {
+function SavedItemsScreenContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { ids, account, error, retry, remove, prune } = useSavedIds();
@@ -110,3 +111,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   remove: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
 });
+
+/** Feature switch "Saved items" (Developer head, staff panel → Feature switches). */
+export default function SavedItemsScreen() {
+  return <FeatureScreen feature="saved" name="Saved items"><SavedItemsScreenContent /></FeatureScreen>;
+}

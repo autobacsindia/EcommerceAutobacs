@@ -30,6 +30,7 @@ import { ErrorState } from '../../src/ui';
 import { MessagesSkeleton } from '../../src/ui/Skeleton';
 import { Avatar } from '../../src/ui/chat';
 import { useCalls } from '../../src/calls/CallProvider';
+import { useFeature } from '../../src/featureFlags';
 
 export default function ChatScreen() {
   // msg: show this message (a notification, a search result); at: its seq, to load back to it.
@@ -103,7 +104,9 @@ export default function ChatScreen() {
   const title = channel ? (updatesView ? `${channel.name} · Order updates` : channel.name) : '';
   const partner = channel ? dmPartnerId(channel) : null;
   // Calls are one-to-one only (same as the website): a phone and a camera in a 1-to-1 chat's header.
-  const canCall = !!partner && !!calls && !updatesView;
+  // Feature switch "Calls" (Developer head): no call buttons while it is off. Incoming calls still ring.
+  const callsOn = useFeature('calls');
+  const canCall = callsOn && (!!partner && !!calls && !updatesView);
   const titleWidth = windowWidth - (canCall ? 190 : 96);
   const sub = typing.length
     ? typingLine(typing)

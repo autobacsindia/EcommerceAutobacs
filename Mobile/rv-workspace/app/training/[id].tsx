@@ -27,6 +27,7 @@ import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { FeatureScreen } from '../../src/featureFlags';
 
 function useApply(id: string) {
   const qc = useQueryClient();
@@ -183,7 +184,7 @@ function Body({ a }: { a: Assignment }) {
   );
 }
 
-export default function TrainingScreen() {
+function TrainingScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: trainingKey(id), queryFn: () => learnApi.assignment(id) });
@@ -195,4 +196,9 @@ export default function TrainingScreen() {
       ) : <Body a={q.data} />}
     </Screen>
   );
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function TrainingScreen() {
+  return <FeatureScreen feature="training" name="Training"><TrainingScreenContent /></FeatureScreen>;
 }

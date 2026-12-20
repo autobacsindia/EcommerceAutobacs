@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEmployee } from '../src/auth/session';
 import { Screen } from '../src/ui';
 import { DocumentList } from '../src/ui/DocumentList';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function Documents() {
+function DocumentsContent() {
   const employee = useEmployee();
   const qc = useQueryClient();
   return (
@@ -12,4 +13,9 @@ export default function Documents() {
       <DocumentList employeeId={employee.id} emptyMessage="HR adds your offer letter and ID papers here." />
     </Screen>
   );
+}
+
+/** Feature switch "Documents" (Developer head, staff panel → Feature switches). */
+export default function Documents() {
+  return <FeatureScreen feature="documents" name="Documents"><DocumentsContent /></FeatureScreen>;
 }

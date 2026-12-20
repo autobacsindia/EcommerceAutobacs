@@ -19,8 +19,9 @@ import { useGodowns } from '../src/features/StockPickers';
 import { formatPaise } from '../src/lib/money';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function Scan() {
+function ScanContent() {
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState('');
@@ -166,3 +167,8 @@ const styles = themed(() => ({
   stock: { backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.md, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 }));
+
+/** Feature switch "Barcode scan" (Developer head, staff panel → Feature switches). */
+export default function Scan() {
+  return <FeatureScreen feature="scan" name="Barcode scan"><ScanContent /></FeatureScreen>;
+}

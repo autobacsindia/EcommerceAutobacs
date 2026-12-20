@@ -19,6 +19,7 @@ import { useReelFeed } from '../../src/reels/useReels';
 import { useApp } from '../../src/store';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, Shimmer, StripeLoader } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const GAP = spacing.md;
 
@@ -67,7 +68,7 @@ function GridSkeleton({ tileWidth }: { tileWidth: number }) {
   );
 }
 
-export default function SavedReelsScreen() {
+function SavedReelsScreenContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -163,3 +164,8 @@ const s = StyleSheet.create({
   product: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.sm },
   price: { fontFamily: font.bold, fontSize: fs(13), color: colors.ink, marginTop: 2 },
 });
+
+/** Feature switch "Reels" (Developer head, staff panel → Feature switches). */
+export default function SavedReelsScreen() {
+  return <FeatureScreen feature="reels" name="Reels"><SavedReelsScreenContent /></FeatureScreen>;
+}

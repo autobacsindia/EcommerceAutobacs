@@ -15,10 +15,11 @@ import { ROAV_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Li, Screen, T } from '../src/ui';
 import { Bone, Empty, PagedList } from '../src/ui/kit';
+import { FeatureScreen } from '../src/featureFlags';
 
 const STATUS: Record<string, string> = { open: 'Month open — can still change', locked: 'Locked — being checked', approved: 'Approved' };
 
-export default function RoavPoints() {
+function RoavPointsContent() {
   const qc = useQueryClient();
   const now = istMonth();
   const [month, setMonth] = useState(now);
@@ -108,4 +109,9 @@ export default function RoavPoints() {
       />
     </Screen>
   );
+}
+
+/** Feature switch "Roav points" (Developer head, staff panel → Feature switches). */
+export default function RoavPoints() {
+  return <FeatureScreen feature="roav-points" name="Roav points"><RoavPointsContent /></FeatureScreen>;
 }

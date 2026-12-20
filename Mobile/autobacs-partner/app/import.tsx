@@ -12,12 +12,13 @@ import { api, errorMessage, type ImportResult, type ImportRow } from '../src/api
 import { refreshLists } from '../src/features/listingCache';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
 const TEMPLATE = 'sku,title,brand,part_number,cost,gst,mrp,hsn,barcode,warranty_months,weight_grams,stock,low_stock_at,description';
 const EXAMPLE = 'BP-CITY-F,Brake pads front,Bosch,0986AB1234,1800,28,3499,8708,8901234567890,12,1200,10,3,Front pads for Honda City';
 const MAX_BYTES = 400 * 1024; // the server's limit
 
-export default function ImportScreen() {
+function ImportScreenContent() {
   const qc = useQueryClient();
   const [file, setFile] = useState<{ name: string; csv: string } | null>(null);
   const [pickError, setPickError] = useState('');
@@ -119,3 +120,8 @@ const styles = themed(() => ({
   row: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 }));
+
+/** Feature switch "Import" (Developer head, staff panel → Feature switches). */
+export default function ImportScreen() {
+  return <FeatureScreen feature="import" name="Import"><ImportScreenContent /></FeatureScreen>;
+}

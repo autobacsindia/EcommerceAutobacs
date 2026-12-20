@@ -22,10 +22,11 @@ import { minutesText } from '../../src/lib/marks';
 import { onDutyWhen } from '../../src/lib/onDutyForm';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const KEY = (s: Section) => ['approvals', s] as const;
 
-export default function Approvals() {
+function ApprovalsContent() {
   const caps = useCapabilities();
   const sections = visibleSections(caps);
   const [picked, setPicked] = useState<Section | null>(null);
@@ -376,4 +377,9 @@ function FacePunchList() {
       }
     </ListState>
   );
+}
+
+/** Feature switch "Approvals" (Developer head, staff panel → Feature switches). */
+export default function Approvals() {
+  return <FeatureScreen feature="approvals" name="Approvals"><ApprovalsContent /></FeatureScreen>;
 }

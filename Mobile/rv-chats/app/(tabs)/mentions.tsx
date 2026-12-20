@@ -12,8 +12,9 @@ import { ErrorState } from '../../src/ui';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { RowsSkeleton } from '../../src/ui/Skeleton';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { FeatureScreen } from '../../src/featureFlags';
 
-export default function Mentions() {
+function MentionsContent() {
   const names = (usePeople().data ?? []).map((p) => p.name);
   const channels = useChannels().data ?? [];
   const q = useInfiniteQuery({
@@ -41,4 +42,9 @@ export default function Mentions() {
       style={{ backgroundColor: colors.surface }}
     />
   );
+}
+
+/** Feature switch "Mentions" (Developer head, staff panel → Feature switches). */
+export default function Mentions() {
+  return <FeatureScreen feature="mentions" name="Mentions"><MentionsContent /></FeatureScreen>;
 }

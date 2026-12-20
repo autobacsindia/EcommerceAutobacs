@@ -15,12 +15,13 @@ import { shortDate } from '../src/features/enquiry';
 import { SERIAL_STATUS_TEXT, warrantyText } from '../src/features/godowns';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
 const REASON: Record<string, string> = {
   opening: 'Opening stock', received: 'Received', returned: 'Returned to you', sold: 'Sold', damaged: 'Damaged', adjust: 'Adjusted', count: 'Counted', transfer: 'Moved',
 };
 
-export default function FindSerial() {
+function FindSerialContent() {
   const start = useLocalSearchParams<{ q?: string }>().q ?? '';
   const [typed, setTyped] = useState(start);
   const [q, setQ] = useState(start.trim());
@@ -94,3 +95,8 @@ const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
   camera: { height: 260, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
 }));
+
+/** Feature switch "Serials" (Developer head, staff panel → Feature switches). */
+export default function FindSerial() {
+  return <FeatureScreen feature="serials" name="Serials"><FindSerialContent /></FeatureScreen>;
+}
