@@ -6,7 +6,8 @@
  *
  *   HR or admin : prepare, recompute, lock, unlock, adjustments, salary rows
  *   admin only  : approve, re-open, payouts
- *   self        : own salary rows and own RELEASED payslips (+ PDF)
+ *   self        : own salary rows, own RELEASED payslips (+ PDF) and the yearly
+ *                 salary statement built from them
  *   anyone else : 404 (same as "doesn't exist")
  *
  * No route reads a money figure from the body except an HR adjustment's amount
@@ -22,6 +23,7 @@ import {
   addAdjustment, cancelAdjustment, listAdjustments, createPayouts,
   addSalaryStructure, listSalaryStructures,
   listPayslips, getPayslip, renderPayslipPdf, shapePayslip,
+  listStatementYears, getSalaryStatement, renderStatementPdf, statementFileName,
 } from '../../services/hr/payroll/index.js';
 import { payslipNumber } from '../../services/hr/payroll/payouts.js';
 
@@ -52,6 +54,25 @@ router.get('/me/payslips/:id', loadSelfEmployee, asyncHandler(async (req, res) =
 }));
 router.get('/me/payslips/:id/pdf', loadSelfEmployee, asyncHandler(async (req, res) => {
   await sendPdf(res, await getPayslip(req.employee._id, req.params.id, { releasedOnly: true }));
+}));
+
+// Yearly salary statement (April–March), own released payslips only. No employee
+// id in the path: the employee is the one signed in, so nobody else's is reachable.
+router.get('/me/salary-statement', loadSelfEmployee, asyncHandler(async (req, res) => {
+  noStore(res);
+  res.json({ success: true, years: await listStatementYears(req.employee._id) });
+}));
+router.get('/me/salary-statement/:fy', loadSelfEmployee, asyncHandler(async (req, res) => {
+  noStore(res);
+  res.json({ success: true, statement: await getSalaryStatement(req.employee._id, req.params.fy) });
+}));
+router.get('/me/salary-statement/:fy/pdf', loadSelfEmployee, asyncHandler(async (req, res) => {
+  const st = await getSalaryStatement(req.employee._id, req.params.fy);
+  const pdf = await renderStatementPdf(st);
+  noStore(res);
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="${statementFileName(st)}"`);
+  res.send(pdf);
 }));
 
 // ── One employee (scope 'salary': self, HR, admin — never a team head) ───────

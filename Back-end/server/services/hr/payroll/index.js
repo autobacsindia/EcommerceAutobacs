@@ -8,4 +8,7 @@ export {
 export { createPayouts } from './payouts.js';
 export { addSalaryStructure, listSalaryStructures } from './salaryService.js';
 export { listPayslips, getPayslip, renderPayslipPdf, shapePayslip } from './payslipService.js';
+export {
+  listStatementYears, getSalaryStatement, renderStatementPdf, statementFileName,
+} from './statementService.js';
 export { computePayslip } from './calculate.js';
