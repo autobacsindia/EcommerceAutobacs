@@ -56,19 +56,25 @@ export function useTimeline(channelId: string) {
       return mergeRefetch(qc.getQueryData<Timeline>(keys.timeline(channelId)), page);
     },
   });
-  const loadingOlder = useRef(false);
-  const loadOlder = useCallback(async () => {
+  // The older page being fetched right now (one at a time); others wait on it.
+  const loadingOlder = useRef<Promise<void> | null>(null);
+  const loadOlder = useCallback((): Promise<void> => {
+    if (loadingOlder.current) return loadingOlder.current;
     const t = qc.getQueryData<Timeline>(keys.timeline(channelId));
-    if (!t?.nextBefore || loadingOlder.current) return;
-    loadingOlder.current = true;
-    try {
-      const page = await api.messages(channelId, t.nextBefore);
-      qc.setQueryData<Timeline>(keys.timeline(channelId), (cur) =>
-        cur ? { messages: page.messages.reduce(upsert, cur.messages), nextBefore: page.nextBefore } : cur,
-      );
-    } finally {
-      loadingOlder.current = false;
-    }
+    if (!t?.nextBefore) return Promise.resolve();
+    const before = t.nextBefore;
+    const run = (async () => {
+      try {
+        const page = await api.messages(channelId, before);
+        qc.setQueryData<Timeline>(keys.timeline(channelId), (cur) =>
+          cur ? { messages: page.messages.reduce(upsert, cur.messages), nextBefore: page.nextBefore } : cur,
+        );
+      } finally {
+        loadingOlder.current = null;
+      }
+    })();
+    loadingOlder.current = run;
+    return run;
   }, [qc, channelId]);
   /**
    * Load older pages until the message with this seq is in the cache (tap a
@@ -82,7 +88,7 @@ export function useTimeline(channelId: string) {
         if (!t?.nextBefore) return;
         const oldest = t.messages.reduce((n, m) => (m.pending ? n : Math.min(n, m.seq)), Number.MAX_SAFE_INTEGER);
         if (oldest <= seq) return;
-        if (loadingOlder.current) return;
+        // A page already on its way counts as a step (it used to give up here and say "too far back").
         await loadOlder();
       }
     },
@@ -102,6 +108,9 @@ export const useThread = (rootId: string) => useQuery({ queryKey: keys.thread(ro
  * leaving the chat and coming back.
  */
 const inputs = new Map<string, SendInput>();
+
+/** Local files of messages still sending or waiting for "Tap to try again" (Clear cache keeps them). */
+export const unsentFileUris = (): string[] => [...inputs.values()].flatMap((i) => (i.files ?? []).map((f) => f.uri));
 
 /** Shown at once, replaced by the server's copy; failures stay with "Tap to try again". */
 export function useSend(channelId: string, me: Person | null, threadRoot: string | null = null) {
@@ -234,12 +243,19 @@ function putPoll(qc: ReturnType<typeof useQueryClient>, m: Message, poll: Poll) 
  */
 export function useVote(meId: string) {
   const qc = useQueryClient();
+  // Quick taps send several votes; only the newest reply may set the tally
+  // (an older reply arriving last used to put back the earlier choice).
+  const latest = useRef(new Map<string, number>());
   return useCallback(
     (m: Message, optionIds: string[]) => {
       if (!m.poll) return;
+      const n = (latest.current.get(m.id) ?? 0) + 1;
+      latest.current.set(m.id, n);
       putPoll(qc, m, withVote(m.poll, meId, optionIds));
       api.vote(m.id, optionIds)
-        .then((res) => putPoll(qc, m, res.poll))
+        .then((res) => {
+          if (latest.current.get(m.id) === n) putPoll(qc, m, res.poll);
+        })
         .catch(() => {
           void qc.invalidateQueries({ queryKey: keys.timeline(m.channelId) });
           if (m.threadRoot) void qc.invalidateQueries({ queryKey: keys.thread(m.threadRoot) });

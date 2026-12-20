@@ -28,6 +28,8 @@ export type Settings = {
   textSize: TextSize;
   /** On: the keyboard's Enter key sends. Off (default): Enter starts a new line, the arrow sends. */
   enterToSend: boolean;
+  /** App lock: fingerprint / face / phone PIN to open RV Chats (WhatsApp's "Fingerprint lock"). */
+  appLock: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vibration: true,
   textSize: 'normal',
   enterToSend: false,
+  appLock: false,
 };
 
 /** Message text in chats (bubbles and the typing box). Large ≈ WhatsApp's "Large". */
@@ -78,6 +81,7 @@ export function parseSettings(json: string | null | undefined): Settings {
     vibration: bool(raw.vibration, d.vibration),
     textSize: pick(raw.textSize, ['normal', 'large'] as const, d.textSize),
     enterToSend: bool(raw.enterToSend, d.enterToSend),
+    appLock: bool(raw.appLock, d.appLock),
   };
 }
 

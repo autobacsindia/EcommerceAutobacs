@@ -103,3 +103,16 @@ export function chatLook(c: Pick<Channel, 'kind' | 'group' | 'key' | 'audience' 
   // with similar names still differ.
   return look(topicIcon(c.name, `${c.name}:${c.id}`), hueOf(`${c.name}:${c.id}`));
 }
+
+/**
+ * The look for the current scheme. On dark, the pale circles glare: the
+ * circle becomes a dim wash of the icon colour, and the icon is lifted.
+ */
+export function lookFor(look: ChatLook, scheme: 'light' | 'dark'): ChatLook {
+  if (scheme !== 'dark') return look;
+  const hex = look.fg.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lift = (v: number) => Math.round(v + (255 - v) * 0.55);
+  const toHex = (v: number) => v.toString(16).padStart(2, '0');
+  return { ...look, bg: `rgba(${r},${g},${b},0.32)`, fg: `#${toHex(lift(r))}${toHex(lift(g))}${toHex(lift(b))}` };
+}

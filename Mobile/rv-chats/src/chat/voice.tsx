@@ -19,7 +19,7 @@ import {
 } from 'expo-audio';
 import type { Attachment, LocalFile } from '../api/types';
 import { fileSource } from '../api';
-import { VOICE_MAX_MS, VOICE_MIN_MS, voiceClock } from '../lib/files';
+import { nextVoiceRate, VOICE_MAX_MS, VOICE_MIN_MS, voiceClock, type VoiceRate } from '../lib/files';
 import { colors, font } from '../theme';
 import { pressHaptic, successHaptic, tapHaptic } from './haptics';
 
@@ -51,18 +51,25 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (f: LocalFile) => 
     let alive = true;
     (async () => {
       const perm = await AudioModule.requestRecordingPermissionsAsync();
+      // Left the chat while the permission prompt was open: do nothing more.
+      if (!alive) return;
       if (!perm.granted) {
         Alert.alert('Microphone is off', 'Allow the microphone for RV Chats in your phone settings to send voice messages.');
         onCancel();
         return;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!alive) {
+        void playbackMode();
+        return;
+      }
       await recorder.prepareToRecordAsync();
       if (!alive) return;
       recorder.record();
       pressHaptic();
       setReady(true);
     })().catch((e) => {
+      if (!alive) return; // the recorder was released on the way out; nothing to tell
       Alert.alert('Could not record', e instanceof Error ? e.message : 'Please try again.');
       onCancel();
     });
@@ -157,6 +164,18 @@ export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
   const duration = status.duration > 0 ? status.duration : 0;
   const progress = duration ? Math.min(1, status.currentTime / duration) : 0;
   const ended = duration > 0 && status.currentTime >= duration - 0.05;
+  // WhatsApp's speed button: 1× → 1.5× → 2×, shown while playing or paused part-way.
+  const [rate, setRate] = useState<VoiceRate>(1);
+  const changeRate = () => {
+    tapHaptic();
+    const next = nextVoiceRate(rate);
+    setRate(next);
+    try {
+      player.setPlaybackRate(next);
+    } catch {
+      /* not supported on this phone: plays at normal speed */
+    }
+  };
 
   const toggle = () => {
     tapHaptic();
@@ -175,10 +194,16 @@ export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
       }
     }
     nowPlaying = player;
+    try {
+      player.setPlaybackRate(rate);
+    } catch {
+      /* normal speed */
+    }
     player.play();
   };
 
-  const tint = mine ? colors.green : colors.ink2;
+  // White play icon on top: ink2 is near-white in dark mode, so others' messages use mutedBadge.
+  const tint = mine ? colors.green : colors.mutedBadge;
   return (
     <View style={styles.player}>
       <Pressable
@@ -203,7 +228,13 @@ export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
           {status.playing || (status.currentTime > 0 && !ended) ? voiceClock(status.currentTime * 1000) : voiceClock(duration * 1000)}
         </Text>
       </View>
-      <Ionicons name="mic" size={18} color={mine ? colors.green : colors.muted} />
+      {status.playing || (status.currentTime > 0 && !ended) ? (
+        <Pressable onPress={changeRate} style={styles.rate} accessibilityRole="button" accessibilityLabel={`Speed ${rate} times. Tap to change`} hitSlop={6}>
+          <Text style={styles.rateText}>{rate}×</Text>
+        </Pressable>
+      ) : (
+        <Ionicons name="mic" size={18} color={mine ? colors.green : colors.muted} />
+      )}
     </View>
   );
 }
@@ -223,5 +254,7 @@ const styles = StyleSheet.create({
   playBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   wave: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 24 },
   bar: { width: 3, borderRadius: 1.5 },
+  rate: { minWidth: 34, height: 22, borderRadius: 11, backgroundColor: colors.mutedBadge, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  rateText: { fontFamily: font.bold, fontSize: 11.5, color: colors.white },
   playTime: { fontFamily: font.regular, fontSize: 11.5, color: colors.muted, fontVariant: ['tabular-nums'] },
 });

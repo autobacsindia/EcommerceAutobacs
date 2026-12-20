@@ -20,7 +20,8 @@ import { Platform } from 'react-native';
 export const MAX_PINNED = 5;
 
 export type PrefsBackend = { read: () => Promise<string | null>; write: (json: string) => Promise<void> };
-type Prefs = { pinned: Record<string, string[]>; callsSeen: Record<string, string> };
+/** archived: per person, chat id → the last message seq when it was archived (a newer message brings it back). */
+type Prefs = { pinned: Record<string, string[]>; callsSeen: Record<string, string>; archived?: Record<string, Record<string, number>> };
 
 const KEY = 'rv-chats.prefs';
 let backend: PrefsBackend | null = null;
@@ -67,6 +68,17 @@ export function cleanPrefs(raw: unknown): Prefs {
       if (typeof at === 'string' && !Number.isNaN(Date.parse(at))) out.callsSeen[user] = at;
     }
   }
+  const archived = (raw as { archived?: unknown } | null)?.archived;
+  if (archived && typeof archived === 'object') {
+    for (const [user, chats] of Object.entries(archived as Record<string, unknown>)) {
+      if (!chats || typeof chats !== 'object') continue;
+      const clean: Record<string, number> = {};
+      for (const [id, seq] of Object.entries(chats as Record<string, unknown>)) {
+        if (id && typeof seq === 'number' && Number.isFinite(seq) && seq >= 0) clean[id] = seq;
+      }
+      if (Object.keys(clean).length) (out.archived ??= {})[user] = clean;
+    }
+  }
   const pinned = (raw as { pinned?: unknown } | null)?.pinned;
   if (!pinned || typeof pinned !== 'object') return out;
   for (const [user, ids] of Object.entries(pinned as Record<string, unknown>)) {
@@ -97,7 +109,7 @@ function save() {
   try {
     backend ??= defaultBackend();
     // callsSeen only when there is one (keeps the file as it was for pin-only users).
-    const out = Object.keys(state.callsSeen).length ? state : { pinned: state.pinned };
+    const out = Object.keys(state.callsSeen).length || state.archived ? state : { pinned: state.pinned };
     void backend.write(JSON.stringify(out)).catch(() => {});
   } catch {
     // Kept in memory for this session.
@@ -126,6 +138,38 @@ export function togglePin(userId: string, channelId: string): PinResult {
   return 'pinned';
 }
 
+/** This person's archived chats (chat id → seq when archived). */
+export function archivedFor(userId: string): Record<string, number> {
+  return state.archived?.[userId] ?? {};
+}
+
+/**
+ * WhatsApp-style archive, this phone only: the chat leaves the list until a
+ * message newer than `seq` arrives — so nothing new can be missed.
+ */
+export function isArchived(c: { id: string; lastMessageSeq: number }, archived: Record<string, number>): boolean {
+  const at = archived[c.id];
+  return at != null && c.lastMessageSeq <= at;
+}
+
+export function setArchived(userId: string, c: { id: string; lastMessageSeq: number }, on: boolean): void {
+  const mine = { ...archivedFor(userId) };
+  if (on) mine[c.id] = c.lastMessageSeq;
+  else delete mine[c.id];
+  state = { ...state, archived: { ...(state.archived ?? {}), [userId]: mine } };
+  emit();
+  save();
+}
+
+/** archivedFor, re-rendering when it changes. */
+export function useArchived(userId: string): Record<string, number> {
+  useEffect(() => {
+    void loadPrefs();
+  }, []);
+  useSyncExternalStore(subscribe, () => version, () => version);
+  return archivedFor(userId);
+}
+
 /** When this person last opened the Calls tab (ISO), or null if never on this phone. */
 export function callsSeenAt(userId: string): string | null {
   return state.callsSeen[userId] ?? null;
@@ -142,10 +186,11 @@ export function markCallsSeen(userId: string, at: string): void {
 
 /** Forget one account's pins and call badge (that account signed out of this phone). */
 export function forgetPrefs(userId: string): void {
-  if (!state.pinned[userId] && !state.callsSeen[userId]) return;
+  if (!state.pinned[userId] && !state.callsSeen[userId] && !state.archived?.[userId]) return;
   const { [userId]: _gone, ...rest } = state.pinned;
   const { [userId]: _seen, ...restSeen } = state.callsSeen;
-  state = { pinned: rest, callsSeen: restSeen };
+  const { [userId]: _arch, ...restArchived } = state.archived ?? {};
+  state = { pinned: rest, callsSeen: restSeen, archived: restArchived };
   emit();
   save();
 }

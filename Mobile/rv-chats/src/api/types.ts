@@ -98,6 +98,9 @@ export type MessagePage = { messages: Message[]; nextBefore: number | null };
 export type ThreadPage = { root: Message; replies: Message[] };
 export type CrossPage<C> = { messages: Message[]; nextBefore: C | null };
 
+/** GET /chat/threads — threads I started or replied in, latest activity first. */
+export type ThreadSummary = { root: Message; channel: string; channelName: string; channelKind: 'space' | 'dm'; lastActivityAt: string; unread: number };
+
 export type Me = { userId: string; canCreateSpace: boolean };
 
 /** A file chosen on the phone, ready to upload (multipart). */

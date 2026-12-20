@@ -73,13 +73,19 @@ export default function MeScreen() {
     return () => sub.remove();
   }, []);
 
-  const confirm = () =>
+  const confirm = () => {
+    // Signing out mid-call would send the hang-up without (or with the wrong) sign-in.
+    if (calls?.busy) {
+      Alert.alert('You are in a call', 'Finish the call first, then sign out.');
+      return;
+    }
     Alert.alert('Sign out?', others.length
       ? 'This account is removed from this phone. You will carry on as your other account.'
       : 'You will stop getting chat notifications on this phone.', [
       { text: 'Stay', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
     ]);
+  };
 
   return (
     <Screen>
@@ -103,7 +109,7 @@ export default function MeScreen() {
           >
             <Avatar name={a.name || '?'} url={a.avatarUrl} size={36} />
             <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink }} numberOfLines={1}>{a.name || 'Saved account'}</Text>
-            <Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.green }}>{switching === a.userId ? 'Switching…' : 'Switch'}</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.greenText }}>{switching === a.userId ? 'Switching…' : 'Switch'}</Text>
           </Pressable>
         ))}
         {accounts.length < MAX_ACCOUNTS ? (
@@ -116,13 +122,14 @@ export default function MeScreen() {
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="add" size={20} color={colors.green} />
             </View>
-            <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.green }}>Add account</Text>
+            <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.greenText }}>Add account</Text>
           </Pressable>
         ) : (
           <T kind="small">{`Up to ${MAX_ACCOUNTS} accounts per phone. Sign out of one to add another.`}</T>
         )}
       </Card>
       <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
+      <Button label="My threads" variant="outline" icon="chatbubbles-outline" onPress={() => router.push('/threads')} />
       <Button label="Settings — dark mode, sounds, text size" variant="outline" icon="settings-outline" onPress={() => router.push('/settings')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
