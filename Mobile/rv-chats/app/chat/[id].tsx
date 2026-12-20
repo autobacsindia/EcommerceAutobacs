@@ -128,7 +128,7 @@ export default function ChatScreen() {
               <View style={{ flexShrink: 1 }}>
                 <Text style={styles.title} numberOfLines={1}>{title}</Text>
                 {sub ? (
-                  <Text style={[styles.sub, typing.length || sub === 'online' ? { color: colors.green } : null]} numberOfLines={1}>
+                  <Text style={[styles.sub, typing.length || sub === 'online' ? { color: colors.greenText } : null]} numberOfLines={1}>
                     {sub}
                   </Text>
                 ) : null}
@@ -170,7 +170,8 @@ export default function ChatScreen() {
             meId={me.userId}
             names={names}
             groupChat={groupChat}
-            onEndReached={() => void timeline.loadOlder()}
+            // Offline: the next scroll to the top tries again.
+            onEndReached={() => void timeline.loadOlder().catch(() => {})}
             onOpenThread={openThread}
             onReact={react}
             onRetry={retry}

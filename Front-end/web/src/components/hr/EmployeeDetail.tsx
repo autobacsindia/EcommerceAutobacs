@@ -13,6 +13,8 @@ import EmployeeForm from './EmployeeForm';
 import SalaryPanel from './SalaryPanel';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
+import CompOffPanel from './CompOffPanel';
+import { EmployeeAttendance, FacePanel } from './EmployeeAttendance';
 import StatusChip from './StatusChip';
 import Initials from './Initials';
 import { STATUS_CHIP, teamLabel } from './EmployeesList';
@@ -164,9 +166,12 @@ export default function EmployeeDetail({ id }: { id: string }) {
           <div className="space-y-4">
             <LoginLink employee={e} />
             <DevicesPanel employeeId={e.id} readOnly={e.status === 'exited'} />
+            <FacePanel employeeId={e.id} readOnly={e.status === 'exited'} />
             <OnboardingChecklist employee={e} />
             <LeaveBalances employeeId={e.id} />
+            <CompOffPanel employeeId={e.id} readOnly={e.status === 'exited'} />
           </div>
+          <div className="lg:col-span-2"><EmployeeAttendance employeeId={e.id} readOnly={e.status === 'exited'} manual={e.manualAttendance} /></div>
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
         </div>
       )}

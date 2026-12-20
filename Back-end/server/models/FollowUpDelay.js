@@ -31,7 +31,7 @@ import mongoose from 'mongoose';
  */
 export const FOLLOWUP_SUBJECTS = Object.freeze([
   'order', 'task', 'meta_lead', 'lead', 'quotation', 'payment_request', 'bank_transfer',
-  'extra_charge', 'return', 'leave', 'enquiry', 'problem', 'gst_invoice',
+  'extra_charge', 'return', 'supplier_return', 'leave', 'enquiry', 'problem', 'gst_invoice',
 ]);
 export const FOLLOWUP_ITEM_KINDS = Object.freeze(['line', 'parcel', 'item']);
 // 'admins' is legacy (before 2026-12-03 a step nobody could hold sat with the

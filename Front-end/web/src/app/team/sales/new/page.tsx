@@ -4,9 +4,17 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import NewSalesOrderForm from '@/components/staff/sales/NewSalesOrderForm';
 
-/** `?from=<orderId>` starts the form with that order's customer and address. */
+/**
+ * `?from=<orderId>` starts the form with that order's customer and address.
+ * `?leadKind=lead|meta&lead=<id>` ("Make a quote" on a lead) starts it from the lead
+ * and links the quotation to it. Only ids in the URL: the details are read from the server.
+ */
 function Form() {
-  return <NewSalesOrderForm fromOrderId={useSearchParams().get('from')} />;
+  const params = useSearchParams();
+  const kind = params.get('leadKind');
+  const leadId = params.get('lead');
+  const fromLead = (kind === 'lead' || kind === 'meta') && leadId ? { kind, id: leadId } as const : null;
+  return <NewSalesOrderForm fromOrderId={params.get('from')} fromLead={fromLead} />;
 }
 
 /**

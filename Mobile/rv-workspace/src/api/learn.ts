@@ -13,6 +13,10 @@
  *             POST …/assignments/:id/test, …/test/submit { attemptId, answers }, …/test/mark { attemptId, marks },
  *             POST …/assignments/:id/allow-retry | sign-off | cancel,
  *             GET /staff/training/paths?cursor, POST /staff/training/paths/:id/assign { userId, buddyId }
+ *   Set up     GET /staff/training/paths/:id, GET /staff/training/lesson-options?team,
+ *   training   POST /staff/training/paths { title, team, items, questions },
+ *              PATCH /staff/training/paths/:id { rev, title, items, questions } (409 when someone else saved first),
+ *              DELETE /staff/training/paths/:id (removed from the list; people on it keep their training)
  *
  * The server decides who may (a lesson's `can`, an assignment's `can`, the
  * teams in training meta). Every write answers with the record as it now is.
@@ -78,6 +82,13 @@ export type PathSummary = {
   id: string; title: string; team: string; teamLabel: string; rev: number; lessonCount: number; questionCount: number; createdByName: string; createdAt: string;
 };
 export type PathPage = { paths: PathSummary[]; nextCursor: string | null };
+export type PathItem = { stage: TrainingStage; lessonId: string; title: string };
+export type PathQuestion = {
+  id?: string; type: 'choice' | 'written'; text: string; options: string[]; correct: number | null; lessonId: string; lessonTitle?: string;
+};
+export type Path = PathSummary & { items: PathItem[]; questions: PathQuestion[] };
+export type PathDraft = { title: string; team?: string; items: PathItem[]; questions: PathQuestion[]; rev?: number };
+export type LessonOption = { id: string; title: string };
 export type TestAnswers = Record<string, number | string>;
 export type AssignmentAction = 'allow-retry' | 'sign-off' | 'cancel';
 
@@ -112,6 +123,11 @@ export interface LearnApi {
   assignmentAction(id: string, action: AssignmentAction): Promise<Assignment>;
   paths(cursor?: string | null): Promise<PathPage>;
   assignPath(pathId: string, userId: string, buddyId: string): Promise<Assignment>;
+  path(id: string): Promise<Path>;
+  lessonOptions(team: string): Promise<LessonOption[]>;
+  /** New when `id` is missing (the draft names its team); an edit names the `rev` it started from. */
+  savePath(draft: PathDraft, id?: string): Promise<Path>;
+  archivePath(id: string): Promise<void>;
 }
 
 export function createLearnApi(http: Http): LearnApi {
@@ -146,5 +162,11 @@ export function createLearnApi(http: Http): LearnApi {
     assignmentAction: async (id, action) => (await http.post<OneA>(`${T}/assignments/${enc(id)}/${action}`, {})).assignment,
     paths: (cursor) => http.get<PathPage>(withQuery(`${T}/paths`, { cursor })),
     assignPath: async (pathId, userId, buddyId) => (await http.post<OneA>(`${T}/paths/${enc(pathId)}/assign`, { userId, buddyId })).assignment,
+    path: async (id) => (await http.get<{ path: Path }>(`${T}/paths/${enc(id)}`)).path,
+    lessonOptions: async (team) => (await http.get<{ lessons: LessonOption[] }>(withQuery(`${T}/lesson-options`, { team }))).lessons ?? [],
+    savePath: async (draft, id) => (id
+      ? await http.patch<{ path: Path }>(`${T}/paths/${enc(id)}`, draft)
+      : await http.post<{ path: Path }>(`${T}/paths`, draft)).path,
+    archivePath: async (id) => { await http.del(`${T}/paths/${enc(id)}`); },
   };
 }

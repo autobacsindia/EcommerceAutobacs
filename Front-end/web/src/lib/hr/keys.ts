@@ -17,6 +17,8 @@ export const hrKeys = {
   logins: (q: string) => [...hrKeys.all, 'logins', q] as const,
   devices: (id: string) => [...hrKeys.employees(), 'devices', id] as const,
   balances: (id: string, year: number) => [...hrKeys.employees(), 'balances', id, year] as const,
+  compOff: (id: string) => [...hrKeys.employees(), 'compOff', id] as const,
+  compOffBalances: () => [...hrKeys.leave(), 'compOffBalances'] as const,
   today: (p: Params) => [...hrKeys.all, 'today', normalizeParams(p)] as const,
   teamToday: (p: Params) => [...hrKeys.all, 'teamToday', normalizeParams(p)] as const,
   teamTodayPeople: (p: Params) => [...hrKeys.all, 'teamTodayPeople', normalizeParams(p)] as const,
@@ -34,9 +36,18 @@ export const hrKeys = {
   payslip: (id: string) => [...hrKeys.payroll(), 'payslip', id] as const,
   salary: (employeeId: string) => [...hrKeys.employees(), 'salary', employeeId] as const,
   overtime: () => [...hrKeys.all, 'overtime'] as const,
+  announcements: () => [...hrKeys.all, 'announcements'] as const,
+  announcementList: (status: string) => [...hrKeys.announcements(), 'list', status] as const,
+  announcementSeen: (id: string) => [...hrKeys.announcements(), 'seen', id] as const,
+  /** "Fix a day" requests waiting for HR (useInfiniteQuery). */
+  fixes: () => [...hrKeys.all, 'fixes'] as const,
+  /** Clock-ins/outs held for HR (face mismatch, late offline sync, location jump). */
+  heldPunches: () => [...hrKeys.all, 'held-punches'] as const,
+  heldPhoto: (id: string) => [...hrKeys.all, 'held-punches', 'photo', id] as const,
   /** Paged list of employees for the report (useInfiniteQuery). */
   reportPeople: (month: string) => [...hrKeys.all, 'report', month, 'people'] as const,
   employeeMonth: (id: string, month: string) => [...hrKeys.employees(), 'month', id, month] as const,
+  face: (id: string) => [...hrKeys.employees(), 'face', id] as const,
   reasons: (date: string, team?: string) => [...hrKeys.all, 'reasons', date, team || ''] as const,
   sites: () => [...hrKeys.all, 'sites'] as const,
   shifts: () => [...hrKeys.all, 'shifts'] as const,

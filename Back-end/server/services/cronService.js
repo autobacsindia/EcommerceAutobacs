@@ -3,6 +3,7 @@ import { getRedisClient } from './redisClient.js';
 import importJobRepository from '../repositories/importJobRepository.js';
 import { runWordPressSync } from './wordpressSyncService.js';
 import { expireEndedSales } from './productSaleService.js';
+import { expireStaleQuotations } from './salesQuotationService.js';
 import { runFrequentSweeps, runDailySweeps } from './leadSweepService.js';
 import { runScheduledMetaLeadSync } from './metaLeadSync.js';
 import { runScheduledSheetWrite } from './metaLeadSheetWriter.js';
@@ -80,6 +81,7 @@ class CronService {
 
     this.scheduleWordPressSync();
     this.scheduleSaleExpiry();
+    this.scheduleQuotationExpiry();
     this.scheduleLeadSweeps();
     this.scheduleMetaLeadSync();
     this.schedulePaymentReconciliation();
@@ -289,6 +291,35 @@ class CronService {
    * consistency. Lock-guarded so overlapping replicas don't double-run; the
    * underlying sweep is idempotent regardless.
    */
+  /**
+   * Stamp `expiredAt` on open sales quotations past their "valid until" date
+   * (salesQuotationService.expireStaleQuotations). Idempotent and open-only, so a
+   * missed or doubled run is harmless; the chase list and hot soup filter on
+   * validUntil themselves, so a late stamp never shows a dead quote as live.
+   */
+  scheduleQuotationExpiry() {
+    const schedule = process.env.QUOTATION_EXPIRY_CRON || '7 * * * *'; // hourly, :07
+    if (!cron.validate(schedule)) {
+      console.error(`[CronService] Invalid QUOTATION_EXPIRY_CRON "${schedule}" — quotation expiry NOT scheduled`);
+      return;
+    }
+    try {
+      const task = cron.schedule(schedule, () =>
+        this.withDistributedLock('cron:lock:quotationExpiry', 300, () =>
+          expireStaleQuotations()
+            .then(({ expired }) => {
+              if (expired) console.log(`[CronService] Quotation expiry: ${expired} quotation(s) marked expired`);
+            })
+            .catch(err => console.error('[CronService] Quotation expiry failed:', err.message))
+        ),
+        { scheduled: true, timezone: 'Asia/Kolkata' }
+      );
+      this.scheduledTasks.push({ name: 'quotationExpiry', task, schedule, description: 'Mark open sales quotations past validUntil as expired' });
+    } catch (error) {
+      console.error('[CronService] Failed to schedule quotation expiry:', error.message);
+    }
+  }
+
   scheduleSaleExpiry() {
     const schedule = process.env.SALE_EXPIRY_CRON || '* * * * *'; // every minute
     if (!cron.validate(schedule)) {

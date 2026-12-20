@@ -9,7 +9,7 @@ import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, ThreadPage,
+  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -148,8 +148,12 @@ export function createChatApi(http: Http, toPart: ToPart) {
     /** Pin / unpin for everyone in the conversation (the server caps pins per chat). */
     pin: (messageId: string, on: boolean) => http.put(`/chat/messages/${enc(messageId)}/pin`, { on }),
     /** Mark the conversation unread from this message on (for me only). */
+    /** Copy a message into another chat ("Forwarded" label; mentions and quote are not carried). Idempotent per clientId. */
+    forward: (messageId: string, channelId: string, clientId: string) =>
+      http.post<{ message: Message }>(`/chat/messages/${enc(messageId)}/forward`, { channelId, clientId }),
     markUnread: (messageId: string) => http.post(`/chat/messages/${enc(messageId)}/unread`, {}),
     /** My starred messages across every chat I can still open, newest star first. */
+    threads: (before?: string | null) => http.get<{ threads: ThreadSummary[]; nextBefore: string | null }>(`/chat/threads${qs({ before, limit: 25 })}`),
     starred: (before?: string | null) => http.get<CrossPage<string>>(`/chat/starred${qs({ before, limit: 25 })}`),
     react: (messageId: string, emoji: string, on: boolean) => http.post(`/chat/messages/${enc(messageId)}/reactions`, { emoji, on }),
     /** Send a poll. The same clientId on a retry = the same poll (the server makes it one). */
@@ -164,6 +168,14 @@ export function createChatApi(http: Http, toPart: ToPart) {
 
     openDm: async (userIds: string[]): Promise<Channel> =>
       (await http.post<{ channel: Channel }>('/chat/dm', userIds.length === 1 ? { userId: userIds[0] } : { userIds })).channel,
+    /** Custom groups (the admin or the group's creator): add people / take one out. Returns the new list. */
+    /** A new space (admins and team heads; Me.canCreateSpace). The server lowercases and hyphenates the name. */
+    createSpace: async (input: { name: string; description?: string; memberIds: string[] }) =>
+      (await http.post<{ channel: { id: string; name: string } }>('/chat/channels', input)).channel,
+    addMembers: async (channelId: string, userIds: string[]) =>
+      (await http.post<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`, { userIds })).members,
+    removeMember: async (channelId: string, userId: string) =>
+      (await http.del<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members/${enc(userId)}`)).members,
     members: async (channelId: string) => (await http.get<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`)).members,
     pins: async (channelId: string) => (await http.get<{ messages: Message[] }>(`/chat/channels/${enc(channelId)}/pins`)).messages,
     files: (channelId: string) =>
@@ -176,6 +188,9 @@ export function createChatApi(http: Http, toPart: ToPart) {
 
     registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),
     unregisterPush: (token: string) => http.del('/chat/push-token', { token }),
+    /** "Pause notifications" on this phone (calls still ring). until = null resumes. */
+    setPushPause: (token: string, until: string | null) => http.put<{ pausedUntil: string | null }>('/chat/push-token/pause', { token, until }),
+    pushPause: (token: string) => http.get<{ pausedUntil: string | null }>(`/chat/push-token/pause${qs({ token })}`),
   };
 }
 

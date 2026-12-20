@@ -8,8 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 import { fileSource } from '../api';
 import { avatarColor, initials, unreadLabel } from '../lib/format';
 import type { Tick } from '../lib/timeline';
-import type { ChatLook } from '../lib/chatLook';
-import { colors, font, radius } from '../theme';
+import { lookFor, type ChatLook } from '../lib/chatLook';
+import { colors, font, radius, scheme } from '../theme';
 
 export function Avatar({
   name,
@@ -24,7 +24,7 @@ export function Avatar({
   icon?: 'people' | 'megaphone' | 'chatbubbles' | ChatLook | null;
 }) {
   const [failed, setFailed] = useState(false);
-  const look: ChatLook | null = !icon ? null : typeof icon === 'string' ? { icon, bg: colors.greenSoft, fg: colors.green } : icon;
+  const look: ChatLook | null = !icon ? null : typeof icon === 'string' ? { icon, bg: colors.greenSoft, fg: colors.greenText } : lookFor(icon, scheme);
   const bg = look ? look.bg : avatarColor(name);
   const box = { width: size, height: size, borderRadius: size / 2 };
   if (url && !failed && /^https:\/\//.test(url)) {
@@ -47,7 +47,7 @@ export function Badge({ count, muted }: { count: number; muted?: boolean }) {
     <View
       style={{
         minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: muted ? colors.muted : colors.green,
+        backgroundColor: muted ? colors.mutedBadge : colors.green,
       }}
       accessibilityLabel={`${count} unread`}
     >
@@ -63,10 +63,21 @@ export function ChatImage({ url, style, onPress }: { url: string; style?: StyleP
   const retried = useRef(false);
   const box: StyleProp<ImageStyle> = [{ width: 220, height: 220, borderRadius: radius.md, backgroundColor: colors.line }, style];
   if (!q.data || failed) {
+    // Offline or refused: a broken-image icon you can tap to try again (not an hourglass forever).
+    const broken = failed || q.isError;
     return (
-      <View style={[box as object, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Ionicons name={failed ? 'image-outline' : 'hourglass-outline'} size={26} color={colors.muted} />
-      </View>
+      <Pressable
+        disabled={!broken}
+        onPress={() => {
+          setFailed(false);
+          void q.refetch();
+        }}
+        accessibilityRole={broken ? 'button' : undefined}
+        accessibilityLabel={broken ? 'Photo did not load. Tap to try again' : 'Loading photo'}
+        style={[box as object, { alignItems: 'center', justifyContent: 'center' }]}
+      >
+        <Ionicons name={broken ? 'refresh' : 'hourglass-outline'} size={26} color={colors.muted} />
+      </Pressable>
     );
   }
   const img = (

@@ -287,6 +287,51 @@ describe('phone pop-ups for new messages', () => {
   });
 });
 
+describe('Pause notifications on a phone', () => {
+  test('a paused phone gets no chat pop-up until the pause ends; resuming brings them back; calls are not paused', async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    const sana = await person('Sana', 'staff', staff('sales'));
+    await sana.put('/chat/push-token', { token: token('sana'), platform: 'android' });
+    const dm = (await priya.post('/chat/dm', { userId: sana.id })).body.channel;
+
+    const until = new Date(Date.now() + 60 * 60_000).toISOString();
+    const paused = await sana.put('/chat/push-token/pause', { token: token('sana'), until });
+    expect(paused.status).toBe(200);
+    expect(paused.body.pausedUntil).toBe(until);
+    expect((await sana.get(`/chat/push-token/pause?token=${encodeURIComponent(token('sana'))}`)).body.pausedUntil).toBe(until);
+
+    pushed.length = 0;
+    await say(priya, dm.id, { text: 'are you there?' });
+    await settle();
+    expect(pushed).toHaveLength(0);
+
+    // A call still rings a paused phone (sendToPhones with category 'call').
+    const { sendToPhones } = await import('../services/chatPhonePush.js');
+    await sendToPhones([{ userId: sana.id, data: { type: 'call' } }], { title: 'Priya is calling', body: '', category: 'call' });
+    expect(pushed.map((m) => m.to)).toEqual([token('sana')]);
+
+    pushed.length = 0;
+    expect((await sana.put('/chat/push-token/pause', { token: token('sana'), until: null })).body.pausedUntil).toBeNull();
+    await say(priya, dm.id, { text: 'now?' });
+    await settle();
+    expect(pushed.map((m) => m.to)).toEqual([token('sana')]);
+  });
+
+  test('refuses a pause in the past, longer than a week, or on someone else\'s phone', async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    const sana = await person('Sana', 'staff', staff('sales'));
+    await sana.put('/chat/push-token', { token: token('sana'), platform: 'android' });
+    const past = new Date(Date.now() - 1000).toISOString();
+    const tooLong = new Date(Date.now() + 8 * 86_400_000).toISOString();
+    expect((await sana.put('/chat/push-token/pause', { token: token('sana'), until: past })).status).toBe(400);
+    expect((await sana.put('/chat/push-token/pause', { token: token('sana'), until: tooLong })).status).toBe(400);
+    expect((await sana.put('/chat/push-token/pause', { token: 'junk', until: null })).status).toBe(400);
+    const theirs = await priya.put('/chat/push-token/pause', { token: token('sana'), until: new Date(Date.now() + 60_000).toISOString() });
+    expect(theirs.status).toBe(404);
+    expect((await ChatPushDevice.findOne({ token: token('sana') }).lean()).pausedUntil).toBeNull();
+  });
+});
+
 describe('chats list: how far the others have read (✓✓)', () => {
   test('a direct message carries the other person\'s read position; a space carries none', async () => {
     const priya = await person('Priya', 'staff', staff('sales'));

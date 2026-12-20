@@ -408,7 +408,7 @@ export async function teamLeadPeople(actor) {
 const HISTORY_LABELS = {
   note: 'Note', call: 'Call', email: 'E-mail', sms: 'SMS', status_change: 'Status changed',
   claim: 'Started following up', assignment: 'Owner changed', conversion: 'Converted to order',
-  follow_up: 'Follow-up',
+  follow_up: 'Follow-up', quotation: 'Quotation made',
 };
 
 /** A history line's label: a follow-up shows its status ("No response"). */

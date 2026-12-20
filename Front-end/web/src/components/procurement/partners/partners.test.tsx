@@ -14,14 +14,15 @@ import { useState } from 'react';
 import PriceBox, { priceSendable, priceState, type PriceBoxValue } from './PriceBox';
 import Listings from './Listings';
 import Stock from './Stock';
-import { AddLogin, ApproveBox, CredentialsCard } from './Accounts';
+import { AddLogin, ApproveBox, CredentialsCard, RolesBox } from './Accounts';
 import { inventorySpecs, mailtoLink, marginOf, ruleFor, shareText, suggestPrice, whatsappLink, type AccountDetail, type ListingDetail, type LoginCredentials } from './api';
 
 const get = jest.fn();
 const post = jest.fn();
+const patch = jest.fn();
 jest.mock('@/lib/api-client', () => ({
   __esModule: true,
-  default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: jest.fn(), delete: jest.fn() },
+  default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), patch: (...a: unknown[]) => patch(...a), put: jest.fn(), delete: jest.fn() },
 }));
 jest.mock('@/hooks/queries/useCategories', () => ({
   useCategories: () => ({ data: [{ _id: 'cat1', name: 'Wipers' }, { _id: 'cat2', name: 'Lights' }] }),
@@ -195,6 +196,28 @@ describe('approve a supplier', () => {
     fireEvent.click(screen.getByRole('radio', { name: /add as a new supplier/i }));
     fireEvent.click(screen.getByRole('button', { name: /approve supplier/i }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/procurement/partners/accounts/a1/approve', { mode: 'new' }));
+  });
+});
+
+describe('partner roles', () => {
+  test('an old account reads as warehouse only; switching on Carkart saves both roles', async () => {
+    patch.mockResolvedValue({ account: { ...ACCOUNT, status: 'approved', roles: { warehouse: true, buyer: true } } });
+    wrap(<RolesBox account={{ ...ACCOUNT, status: 'approved', roles: undefined }} />);
+    const wh = screen.getByRole('checkbox', { name: /warehouse partner/i });
+    const buyer = screen.getByRole('checkbox', { name: /carkart buyer/i });
+    expect(wh).toBeChecked();
+    expect(buyer).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /save/i })).toBeNull(); // nothing changed yet
+    fireEvent.click(buyer);
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/procurement/partners/accounts/a1/roles', { warehouse: true, buyer: true }));
+  });
+
+  test('both off cannot be saved', () => {
+    wrap(<RolesBox account={{ ...ACCOUNT, status: 'approved', roles: { warehouse: true, buyer: false } }} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /warehouse partner/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/at least one/i);
+    expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
   });
 });
 

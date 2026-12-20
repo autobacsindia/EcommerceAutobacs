@@ -100,3 +100,11 @@ describe('on-duty', () => {
     ]);
   });
 });
+
+describe('comp-off', () => {
+  test('reads my comp-off; a sparse answer gets safe defaults', async () => {
+    const { api, calls } = make({ enabled: true });
+    expect(await api.myCompOff()).toEqual({ enabled: true, leaveType: undefined, expiryDays: 60, balance: 0, pending: 0, available: 0, credits: [] });
+    expect(calls).toEqual([{ method: 'GET', path: '/hr/me/comp-off', body: undefined }]);
+  });
+});

@@ -9,6 +9,7 @@ export const keys = {
   thread: (rootId: string) => ['thread', rootId] as const,
   mentions: ['mentions'] as const,
   starred: ['starred'] as const,
+  threads: ['threads'] as const,
   pins: (channelId: string) => ['pins', channelId] as const,
   files: (channelId: string) => ['files', channelId] as const,
   members: (channelId: string) => ['members', channelId] as const,

@@ -15,7 +15,7 @@ import SalesTypeBadge from './SalesTypeBadge';
 import DiscountApprovalPanel from './DiscountApprovalPanel';
 import ProductLink from '@/components/staff/ProductLink';
 import { whatsappNumber } from './PaymentLinkCard';
-import { approvalBlocks, errorMessage, percentText, quotationPdfHref, rupees, type Quotation } from './types';
+import { approvalBlocks, errorMessage, leadHref, percentText, quotationPdfHref, rupees, type Quotation } from './types';
 import { streetLines } from '@/lib/deliveryAddress';
 
 export const QUOTATION_STATUS: Record<Quotation['status'], { text: string; cls: string }> = {
@@ -90,6 +90,14 @@ export default function QuotationDetail({ id }: { id: string }) {
             {quote.version > 1 ? `Version ${quote.version} · ` : ''}Valid until {formatDateTimeIST(quote.validUntil)}
             {quote.salesPerson ? ` · ${quote.salesPerson}` : ''}
           </p>
+          {quote.lead && (
+            <p className="text-sm text-gray-600">
+              From lead:{' '}
+              <Link href={leadHref(quote.lead.kind, quote.lead.id)} className="font-medium text-blue-700 hover:underline">
+                {quote.lead.name}{quote.lead.kind === 'meta' ? ' (Meta lead)' : ''}
+              </Link>
+            </p>
+          )}
           {quote.salesType && <div className="mt-2"><SalesTypeBadge info={quote.salesType} /></div>}
         </div>
         <span className={`rounded-full px-3 py-1 text-sm font-medium ${status.cls}`}>{status.text}</span>

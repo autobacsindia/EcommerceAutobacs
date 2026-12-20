@@ -47,6 +47,8 @@ describe('tabs per team', () => {
     const keys = (who: Parameters<typeof tabsFor>[0]) => tabsFor(who).map((t) => t.key);
     expect(keys({ team: 'operations', isHead: false, canSell: false, isAdmin: false })).toEqual(['review', 'pickup', 'inspect', 'all']);
     expect(keys({ team: 'procurement', isHead: false, canSell: false, isAdmin: false })).toEqual(['supplier_pickup', 'supplier', 'owed', 'all']);
+    // Supplier returns are Procurement's (owner, 2026-12-19) — same words as its reminders.
+    expect(tabsFor({ team: 'procurement', isHead: false, canSell: false, isAdmin: false }).find((t) => t.key === 'supplier')?.label).toBe('Supplier returns');
     expect(keys({ team: 'accounts', isHead: false, canSell: false, isAdmin: false })).toEqual(['owed', 'all']);
     expect(keys({ team: 'sales', isHead: false, canSell: true, isAdmin: false })).toEqual(['mine']);
     expect(keys({ team: 'sales', isHead: true, canSell: true, isAdmin: false })).toEqual(['mine', 'all']);

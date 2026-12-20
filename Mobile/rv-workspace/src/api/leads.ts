@@ -22,7 +22,7 @@ export interface LeadsApi {
   websiteRelease(id: string): Promise<LeadWrite<WebsiteLead>>;
   websiteFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<WebsiteLead>>;
 
-  metaList(opts: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string }): Promise<MetaLeadPage>;
+  metaList(opts: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; tab?: string }): Promise<MetaLeadPage>;
   meta(id: string): Promise<{ lead: MetaLeadDetail; you: MetaLeadYou }>;
   metaTake(id: string): Promise<LeadWrite<MetaLead>>;
   metaRelease(id: string): Promise<LeadWrite<MetaLead>>;
@@ -34,7 +34,7 @@ const enc = encodeURIComponent;
 
 export function leadListPath(
   kind: 'website' | 'meta',
-  { view, due, cursor, q, source }: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; source?: string },
+  { view, due, cursor, q, source, tab }: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; source?: string; tab?: string },
 ): string {
   const qs = new URLSearchParams({ view });
   // Website leads: open ones (new / contacted / qualified), like the panel's default.
@@ -42,6 +42,8 @@ export function leadListPath(
   // One lead signal (Rexa, project enquiries, failed checkout…); the server checks it.
   if (kind === 'website' && source) qs.set('source', source);
   if (kind === 'meta' && due) qs.set('due', due);
+  // One Meta sheet tab (Follow-ups → Project enquiries → From Meta ads).
+  if (kind === 'meta' && tab) qs.set('tab', tab.slice(0, 120));
   const word = q?.trim();
   if (word) qs.set('q', word.slice(0, 60));
   if (cursor) qs.set('cursor', cursor);

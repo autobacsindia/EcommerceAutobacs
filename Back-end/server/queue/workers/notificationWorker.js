@@ -57,6 +57,7 @@ import { META_LEAD_SHEET_JOB, flushMetaLeadSheetWrites } from '../../services/me
 import { hasChatUpdate, postBusinessUpdate, WORKFLOW_CHAT_JOB, RETURN_CHAT_JOB } from '../../services/chatBusinessUpdates.js';
 import { createConnection } from '../connection.js';
 import { HR_PUSH_JOB, deliverNotification as deliverHrPush } from '../../services/hr/notify/index.js';
+import { ANNOUNCEMENT_FANOUT_JOB, fanOutAnnouncement } from '../../services/hr/announcements.js';
 import emailHandler from '../../services/emailHandler.js';
 import { emailOrderSummary, emailExtraChargeReceipt } from '../../services/invoiceService.js';
 import { emailOrderStatusUpdate } from '../../services/orderStatusEmailService.js';
@@ -459,6 +460,9 @@ const handlers = {
   // Autobacs Team phone notification (services/hr/notify). Idempotent on the row
   // (status + sentTo); throws only when Expo is unreachable, so BullMQ retries.
   [HR_PUSH_JOB]: async (job) => deliverHrPush(job.data.id),
+  // HR announcement → one HrNotification per person (key announcement:<id>:<employee>),
+  // so a retry or duplicate job pushes nobody twice.
+  [ANNOUNCEMENT_FANOUT_JOB]: async (job) => fanOutAnnouncement(job.data.id),
   'create-support-ticket': async (job) => {
     const { sourceModel, sourceId } = job.data;
 
