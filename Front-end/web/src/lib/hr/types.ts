@@ -453,3 +453,14 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+/** GET /hr/leave/year-end/preview?year= (services/hr/leave/balances.js yearEndPreview). Half-days. */
+export type YearEndRow = {
+  employee: string; name: string; employeeCode: string; leaveType: string; leaveTypeCode: string; leaveTypeName: string;
+  balanceBefore: number; carry: number; lapse: number; balanceAfter: number; nextYearIn: number;
+};
+export type YearEndPreview = {
+  year: number; nextYear: number; rows: YearEndRow[]; truncated: boolean;
+  totals: { employees: number; carriedHalfDays: number; lapsedHalfDays: number; alreadyClosed: number };
+};
+export type YearEndResult = { year: number; carriedHalfDays: number; lapsedHalfDays: number; rowsClosed: number };

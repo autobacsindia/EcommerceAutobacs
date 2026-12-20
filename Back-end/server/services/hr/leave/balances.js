@@ -17,7 +17,7 @@ import leaveRequestRepository from '../../../repositories/hr/leaveRequestReposit
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import { MONTH_RE } from '../../../config/hr.js';
 import { recordHrAudit } from '../audit.js';
-import { proRatedQuota, monthlyShare, firstAccrualMonth } from './calendar.js';
+import { proRatedQuota, monthlyShare, firstAccrualMonth, istToday, yearOf } from './calendar.js';
 import { shapeLeaveType } from './types.js';
 import {
   fail, isDup, isId, inTransaction,
@@ -124,7 +124,7 @@ async function forEachEmployeeBatch(fn) {
   let after = null;
   for (;;) {
     const query = { status: { $in: CURRENT }, ...(after ? { _id: { $gt: after } } : {}) };
-    const rows = await employeeRepository.list(query, { select: '_id joinDate status', sort: { _id: 1 }, limit: EMPLOYEE_BATCH });
+    const rows = await employeeRepository.list(query, { select: '_id joinDate status name employeeCode', sort: { _id: 1 }, limit: EMPLOYEE_BATCH });
     if (!rows.length) return;
     await fn(rows);
     if (rows.length < EMPLOYEE_BATCH) return;
@@ -187,31 +187,92 @@ export async function monthlyGrant(month) {
 }
 
 /**
- * Year-end close of `year`: for each paid type, carry the positive balance into
- * year+1 up to the type's cap and lapse the rest. A negative balance stays in
- * the old year (it was LOP). Idempotent per employee/type/year by key; the
- * three rows of one employee/type are written in one transaction.
+ * Year-end plan for `year`, computed server-side from the ledger: for each
+ * paid type with a positive balance, carry up to the type's cap into year+1
+ * and lapse the rest. A negative balance stays in the old year (it was LOP).
+ * Rows already closed (their keys exist) are left out of `rows` and counted.
  */
-export async function yearEndClose(year) {
-  const y = checkYear(year);
+const yearEndKeys = (employee, leaveType, y) => {
+  const base = `${employee}:${leaveType}:${y}`;
+  return { out: `cf-out:${base}`, into: `cf-in:${base}`, lapse: `lapse:${base}` };
+};
+
+async function forEachYearEndRow(y, onBatch) {
   const types = (await leaveTypeRepository.list()).filter((t) => t.paid !== false);
   const typeById = new Map(types.map((t) => [String(t._id), t]));
-  let carried = 0;
-  let lapsed = 0;
   await forEachEmployeeBatch(async (emps) => {
     const rows = await leaveLedgerRepository.balancesForEmployees(emps.map((e) => e._id), types.map((t) => t._id), y);
+    const plan = [];
     for (const r of rows) {
       const t = typeById.get(String(r.leaveType));
       if (!t || r.total <= 0) continue;
       const carry = Math.min(r.total, t.carryForwardMaxHalfDays || 0);
-      const lapse = r.total - carry;
-      const base = `${r.employee}:${r.leaveType}:${y}`;
+      plan.push({ r, t, carry, lapse: r.total - carry, keys: yearEndKeys(r.employee, r.leaveType, y) });
+    }
+    if (!plan.length) return;
+    const done = await leaveLedgerRepository.existingKeys(plan.flatMap((p) => [p.keys.out, p.keys.lapse]));
+    await onBatch(plan.map((p) => ({ ...p, closed: done.has(p.keys.out) || done.has(p.keys.lapse) })), emps);
+  });
+}
+
+const PREVIEW_MAX_ROWS = 2000;
+
+/**
+ * Dry run: what closing `year` would do, per employee and type, before anyone
+ * confirms. Writes nothing. Figures in half-days, like the rest of the API.
+ */
+export async function yearEndPreview(year) {
+  const y = checkYear(year);
+  const rows = [];
+  let carriedHalfDays = 0;
+  let lapsedHalfDays = 0;
+  let alreadyClosed = 0;
+  const people = new Set();
+  await forEachYearEndRow(y, async (plan, emps) => {
+    const byId = new Map(emps.map((e) => [String(e._id), e]));
+    for (const p of plan) {
+      if (p.closed) { alreadyClosed += 1; continue; }
+      carriedHalfDays += p.carry;
+      lapsedHalfDays += p.lapse;
+      people.add(String(p.r.employee));
+      if (rows.length < PREVIEW_MAX_ROWS) {
+        const e = byId.get(String(p.r.employee));
+        rows.push({
+          employee: String(p.r.employee), name: e?.name || '', employeeCode: e?.employeeCode || '',
+          leaveType: String(p.t._id), leaveTypeCode: p.t.code, leaveTypeName: p.t.name,
+          balanceBefore: p.r.total, carry: p.carry, lapse: p.lapse, balanceAfter: 0, nextYearIn: p.carry,
+        });
+      }
+    }
+  });
+  return {
+    year: y, nextYear: y + 1, rows, truncated: rows.length >= PREVIEW_MAX_ROWS,
+    totals: { employees: people.size, carriedHalfDays, lapsedHalfDays, alreadyClosed },
+  };
+}
+
+/**
+ * Year-end close of `year`. Only once the year is over in India time (closing
+ * early would lapse leave people can still take). Idempotent per
+ * employee/type/year by key; the rows of one employee/type are written in one
+ * transaction, so pressing it twice adds nothing. One audit row per run.
+ */
+export async function yearEndClose(year, { actor = null, req = null, now = new Date() } = {}) {
+  const y = checkYear(year);
+  if (y >= yearOf(istToday(now))) throw fail(`${y} has not ended yet. Year-end can run from 1 January ${y + 1}.`, 422);
+  let carried = 0;
+  let lapsed = 0;
+  let rowsClosed = 0;
+  await forEachYearEndRow(y, async (plan) => {
+    for (const p of plan) {
+      if (p.closed) continue;
+      const { r, carry, lapse, keys } = p;
       const docs = [];
       if (carry > 0) {
-        docs.push({ employee: r.employee, leaveType: r.leaveType, year: y, deltaHalfDays: -carry, reason: 'carry_forward', key: `cf-out:${base}`, note: `carried to ${y + 1}` });
-        docs.push({ employee: r.employee, leaveType: r.leaveType, year: y + 1, deltaHalfDays: carry, reason: 'carry_forward', key: `cf-in:${base}`, note: `carried from ${y}` });
+        docs.push({ employee: r.employee, leaveType: r.leaveType, year: y, deltaHalfDays: -carry, reason: 'carry_forward', key: keys.out, note: `carried to ${y + 1}`, by: actor?._id ?? null });
+        docs.push({ employee: r.employee, leaveType: r.leaveType, year: y + 1, deltaHalfDays: carry, reason: 'carry_forward', key: keys.into, note: `carried from ${y}`, by: actor?._id ?? null });
       }
-      if (lapse > 0) docs.push({ employee: r.employee, leaveType: r.leaveType, year: y, deltaHalfDays: -lapse, reason: 'lapse', key: `lapse:${base}`, note: `${y} year end` });
+      if (lapse > 0) docs.push({ employee: r.employee, leaveType: r.leaveType, year: y, deltaHalfDays: -lapse, reason: 'lapse', key: keys.lapse, note: `${y} year end`, by: actor?._id ?? null });
       try {
         await inTransaction(async (session) => {
           for (const d of docs) {
@@ -220,12 +281,20 @@ export async function yearEndClose(year) {
         });
         carried += carry;
         lapsed += lapse;
+        rowsClosed += 1;
       } catch (err) {
-        if (!isDup(err)) throw err; // already closed for this employee/type
+        if (!isDup(err)) throw err; // closed meanwhile by a parallel press
       }
     }
   });
-  return { year: y, carriedHalfDays: carried, lapsedHalfDays: lapsed };
+  if (rowsClosed > 0) {
+    await recordHrAudit({
+      action: 'leave.year_end_closed', entity: 'LeaveLedgerEntry', actor, req,
+      reason: `Year-end ${y}`,
+      changes: [{ field: 'carriedHalfDays', from: null, to: carried }, { field: 'lapsedHalfDays', from: null, to: lapsed }, { field: 'rows', from: null, to: rowsClosed }],
+    });
+  }
+  return { year: y, carriedHalfDays: carried, lapsedHalfDays: lapsed, rowsClosed };
 }
 
 /** Recent ledger rows (statement) for one employee/year. */

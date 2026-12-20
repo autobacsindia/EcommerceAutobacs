@@ -21,6 +21,7 @@ export const hrKeys = {
   teamToday: (p: Params) => [...hrKeys.all, 'teamToday', normalizeParams(p)] as const,
   teamTodayPeople: (p: Params) => [...hrKeys.all, 'teamTodayPeople', normalizeParams(p)] as const,
   leaveTypes: () => [...hrKeys.all, 'leaveTypes'] as const,
+  yearEndPreview: (year: number) => [...hrKeys.all, 'year-end', year] as const,
   leave: () => [...hrKeys.all, 'leave'] as const,
   /** The paged inbox (useInfiniteQuery: { pages }). */
   leaveInbox: () => [...hrKeys.leave(), 'inbox'] as const,

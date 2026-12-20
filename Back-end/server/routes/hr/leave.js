@@ -13,7 +13,7 @@ import {
 } from '../../services/hr/leave/types.js';
 import { listHolidays, createHoliday, deleteHoliday } from '../../services/hr/leave/holidays.js';
 import {
-  getBalances, adjustBalance, yearlyGrant, monthlyGrant, yearEndClose, ledgerFor,
+  getBalances, adjustBalance, yearlyGrant, monthlyGrant, yearEndClose, yearEndPreview, ledgerFor,
 } from '../../services/hr/leave/balances.js';
 import {
   applyLeave, cancelLeave, decideLeave, leaveInbox, listEmployeeLeave, getLeaveRequest, previewTeamClash, attachCertificate,
@@ -120,8 +120,13 @@ router.post('/leave/grants', hrOrAdmin, asyncHandler(async (req, res) => {
   const result = month !== undefined ? await monthlyGrant(month) : await yearlyGrant(year);
   res.json({ success: true, ...result });
 }));
+// Dry run first: per employee/type, before → carried / lapsed. Writes nothing.
+router.get('/leave/year-end/preview', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, ...(await yearEndPreview(req.query.year)) });
+}));
 router.post('/leave/year-end', hrOrAdmin, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await yearEndClose(req.body?.year)) });
+  res.json({ success: true, ...(await yearEndClose(req.body?.year, { actor: req.user, req })) });
 }));
 router.get('/leave/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, request: await getLeaveRequest(req.user, req.params.id) });
