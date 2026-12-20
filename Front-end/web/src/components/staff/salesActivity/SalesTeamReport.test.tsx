@@ -59,10 +59,12 @@ it('a range shows average and days at target, and a person opens by day', async 
 it('picked dates the wrong way round are refused before asking the server', async () => {
   renderReport();
   fireEvent.click(screen.getByRole('button', { name: 'Pick dates' }));
-  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-20' } });
-  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-10' } });
+  // Dates in the past that can never be "today": the report's own default
+  // request is from=<today>, so a date near today made this test fail on that day.
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2001-12-20' } });
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '2001-12-10' } });
   expect(screen.getByRole('alert')).toHaveTextContent('The start date is after the end date.');
-  expect(get.mock.calls.some(([u]) => u.includes('from=2026-12-20'))).toBe(false);
+  expect(get.mock.calls.some(([u]) => u.includes('from=2001-12-20'))).toBe(false);
 });
 
 it('reply time and closing rate per person', async () => {
