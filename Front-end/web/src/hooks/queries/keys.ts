@@ -565,3 +565,10 @@ export const sprocketKeys = {
   conversation: () => ['sprocket', 'conversation'] as const,
   facts: () => ['sprocket', 'facts'] as const,
 };
+
+/** Feature switches (`/features/*`): the Developer head's page, and each app reading its own. */
+export const featureKeys = {
+  all: ['features'] as const,
+  manage: () => ['features', 'manage'] as const,
+  app: (app: string) => ['features', 'app', app] as const,
+};

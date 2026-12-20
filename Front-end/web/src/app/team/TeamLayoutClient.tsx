@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText } from 'lucide-react';
+import { AlarmClock, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -103,6 +103,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.
   if (team === 'developer') nav.push({ href: '/team/site-errors', label: 'Website errors', icon: Bug });
+  // Developer head only: turn app features on/off without a deploy (the API enforces it).
+  if (team === 'developer' && isHead) nav.push({ href: '/team/features', label: 'Feature switches', icon: ToggleRight });
   /*
     Returns: operations checks, picks up and inspects; procurement handles suppliers;
     accounts sends the customer refund (the Refunds page, "Returned items" tab) and

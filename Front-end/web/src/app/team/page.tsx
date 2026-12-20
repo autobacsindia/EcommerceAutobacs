@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bug, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin } from 'lucide-react';
+import { Bug, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin, ToggleRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MARKETING_AREAS } from './marketingAreas';
@@ -73,7 +73,10 @@ function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolea
         PAID, DELIVERED,
       ];
     case 'developer':
-      return [{ href: '/team/site-errors', title: 'Website errors', text: 'Problems customers hit on the website — crashed pages, failed payments, failed careers uploads — with what to fix. Mark each resolved once fixed.', icon: Bug }];
+      return [
+        { href: '/team/site-errors', title: 'Website errors', text: 'Problems customers hit on the website — crashed pages, failed payments, failed careers uploads — with what to fix. Mark each resolved once fixed.', icon: Bug },
+        ...(isHead ? [{ href: '/team/features', title: 'Feature switches', text: 'Turn parts of the website, staff panel and phone apps on or off — no deploy needed.', icon: ToggleRight }] : []),
+      ];
     case 'marketing': {
       const areas: Shortcut[] = MARKETING_AREAS.map(({ href, label, text, icon }) => ({ href, title: label, text, icon }));
       // The Marketing head answers out-of-stock website orders (the server's can.decide).
