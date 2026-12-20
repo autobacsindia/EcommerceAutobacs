@@ -3,6 +3,7 @@
  * real one below (talks to /api/v1) and the demo one in mock.ts (sample people
  * only, for previews while the backend branches are unmerged).
  */
+import { statementFileName } from '../lib/payDocs';
 import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
@@ -85,6 +86,10 @@ export interface HrApi {
   payslip(id: string): Promise<Payslip>;
   /** Downloads the released payslip PDF to a local file; returns its uri. */
   payslipPdf(id: string): Promise<string>;
+  /** Financial years ('2025-26') that have a released payslip, newest first. */
+  salaryStatementYears(): Promise<string[]>;
+  /** Downloads the yearly salary statement PDF (April–March) to a local file; returns its uri. */
+  salaryStatementPdf(fy: string): Promise<string>;
   /** My salary rows, newest first (the first is the one in force). */
   mySalary(): Promise<Page<SalaryStructure>>;
 
@@ -387,6 +392,10 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     payslip: async (id) => toPayslip((await http.get<{ payslip: RawPayslip }>(`/hr/me/payslips/${enc(id)}`)).payslip),
     async payslipPdf(id) {
       return downloadPdf(`${baseUrl}/hr/me/payslips/${enc(id)}/pdf`, await http.authHeader(), `payslip-${id}.pdf`);
+    },
+    salaryStatementYears: async () => (await http.get<{ years?: string[] }>('/hr/me/salary-statement')).years ?? [],
+    async salaryStatementPdf(fy) {
+      return downloadPdf(`${baseUrl}/hr/me/salary-statement/${enc(fy)}/pdf`, await http.authHeader(), statementFileName(fy));
     },
     mySalary: async () => {
       const r = await http.get<Page<SalaryStructure>>('/hr/me/salary?limit=5');

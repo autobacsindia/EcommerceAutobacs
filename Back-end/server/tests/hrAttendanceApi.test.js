@@ -697,17 +697,25 @@ describe('after midnight and a stale face setup (2026-12-18)', () => {
 describe('devices', () => {
   beforeEach(async () => { await enrolFace(alice.agent, ALICE_FACE); });
 
-  test('first binds; one change allowed; a second change in the cooldown waits for HR', async () => {
+  test('first binds; every later phone (e.g. an APK reinstall) is accepted, logged for HR, never blocked', async () => {
     expect((await punchReq(alice.agent, { deviceId: 'phone-1' })).res.status).toBe(201);
     expect((await punchReq(alice.agent, { type: 'out', deviceId: 'phone-2' })).res.status).toBe(201);
-    expect(await HrAuditLog.countDocuments({ action: 'device.changed' })).toBe(1);
-    const blocked = await punchReq(alice.agent, { type: 'in', deviceId: 'phone-3' });
-    expect(blocked.res.body.code).toBe('device_blocked');
+    // The old rule refused this one with device_blocked until HR approved it.
+    const third = await punchReq(alice.agent, { type: 'in', deviceId: 'phone-3' });
+    expect(third.res.status).toBe(201);
+    expect(third.res.body.code).toBeUndefined();
+    expect((await punchReq(alice.agent, { type: 'out', deviceId: 'phone-4' })).res.status).toBe(201);
+    expect(await HrAuditLog.countDocuments({ action: 'device.changed' })).toBe(3);
     const devices = await hr.agent.get(`${API}/employees/${aliceP._id}/devices`);
-    expect(devices.body.items.find((d) => d.deviceId === 'phone-3')).toMatchObject({ pendingApproval: true, active: false });
-    expect((await hr.agent.post(`${API}/employees/${aliceP._id}/devices/phone-3/approve`)).status).toBe(200);
-    expect((await punchReq(alice.agent, { type: 'in', deviceId: 'phone-3' })).res.status).toBe(201);
+    expect(devices.body.items.filter((d) => d.active).map((d) => d.deviceId)).toEqual(['phone-4']);
     expect(await EmployeeDevice.countDocuments({ employee: aliceP._id, active: true })).toBe(1);
+  });
+
+  test('a phone parked "waiting for HR" by the old rule clocks in on its next punch', async () => {
+    expect((await punchReq(alice.agent, { deviceId: 'phone-1' })).res.status).toBe(201);
+    await EmployeeDevice.create({ employee: aliceP._id, deviceId: 'phone-parked', platform: 'android', active: false, pendingApproval: true, boundAt: new Date() });
+    expect((await punchReq(alice.agent, { type: 'out', deviceId: 'phone-parked' })).res.status).toBe(201);
+    expect(await EmployeeDevice.findOne({ employee: aliceP._id, deviceId: 'phone-parked' }).lean()).toMatchObject({ active: true });
   });
 
   test('revokeDevices (exit) leaves no active phone', async () => {
