@@ -16,6 +16,8 @@ import { api, ApiError, errorMessage } from '../src/api';
 import { useSession } from '../src/auth/session';
 import { forgetSignInPassword, signInPasswordFor } from '../src/auth/signInPassword';
 import { passwordProblem } from '../src/lib/validate';
+import { registerForPush } from '../src/push/push';
+import { getSettings } from '../src/settings/SettingsProvider';
 import { Banner, Button, Field, LinkButton, Logo, Screen, T } from '../src/ui';
 
 export default function SetPassword() {
@@ -32,9 +34,12 @@ export default function SetPassword() {
   // Success returns a fresh session (every other phone is signed out server-side).
   const save = useMutation({
     mutationFn: () => api.changePassword(current, next),
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
       forgetSignInPassword();
-      return completeSignIn(r);
+      await completeSignIn(r);
+      // The server forgot every phone of this account with the old password
+      // (a lost phone must stop getting pop-ups); put THIS phone back. Fails soft.
+      void registerForPush(getSettings());
     },
     onError: (err) => {
       // The held password no longer works: fall back to asking for it.
