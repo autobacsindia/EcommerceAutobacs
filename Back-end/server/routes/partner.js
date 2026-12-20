@@ -17,7 +17,7 @@ import multer from 'multer';
 import asyncHandler from '../middleware/asyncHandler.js';
 import { rateLimit } from '../middleware/rate-limit/index.js';
 import { getClientIp } from '../middleware/rate-limit/clientIp.js';
-import { protectSupplier, requireSupplierStatus } from '../middleware/supplierAuth.js';
+import { protectSupplier, requireSupplierRole, requireSupplierStatus } from '../middleware/supplierAuth.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
 import { MAX_ATTACHMENT_BYTES, mb } from '../config/attachments.js';
 import { MAX_LISTING_IMAGES } from '../config/supplierPortal.js';
@@ -80,6 +80,11 @@ const me = protectSupplier;
 const approved = requireSupplierStatus(S.APPROVED);
 // Suspended suppliers can still SEE their listings; only approved ones change them.
 const canRead = requireSupplierStatus(S.APPROVED, S.SUSPENDED);
+// Warehouse-partner data (utils/partnerRoles.js): stock, labels, enquiries and
+// payments from us. A buyer-only account gets 403 here, whatever its status.
+const warehouse = requireSupplierRole('warehouse');
+const stockRead = [canRead, warehouse];
+const stockWrite = [approved, warehouse];
 const sid = (req) => req.supplier._id;
 // The full account (godown names) — req.supplier holds only the auth fields.
 const profileAccount = async (req) => (await supplierAccounts.findById(sid(req))) || { godowns: [] };
@@ -102,57 +107,57 @@ router.post('/me/documents/:kind', limits.upload, me, attachmentSizeGuard, uploa
 router.post('/me/submit', me, asyncHandler(async (req, res) => ok(res, { account: await profile.submit(sid(req)) })));
 
 // ── listings (approved suppliers; every query filtered by the owner) ─────────
-router.get('/listings', me, canRead, asyncHandler(async (req, res) => ok(res, await listings.list(sid(req), {
+router.get('/listings', me, stockRead, asyncHandler(async (req, res) => ok(res, await listings.list(sid(req), {
   cursor: req.query.cursor, status: req.query.status, limit: req.query.limit, q: req.query.q, stock: req.query.stock,
 }))));
 // POST /listings/import { csv, apply? }  preview (default) or apply a CSV of products (SKU = identity)
-router.post('/listings/import', limits.upload, me, approved,
+router.post('/listings/import', limits.upload, me, stockWrite,
   asyncHandler(async (req, res) => ok(res, await importCsv(req.supplier, req.body || {}))));
-router.get('/lookup', me, canRead, asyncHandler(async (req, res) => ok(res, await listings.lookupCode(sid(req), req.query.code))));
-router.get('/listings/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
-router.post('/listings', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
-router.patch('/listings/:id', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.update(sid(req), req.params.id, req.body || {}) })));
+router.get('/lookup', me, stockRead, asyncHandler(async (req, res) => ok(res, await listings.lookupCode(sid(req), req.query.code))));
+router.get('/listings/:id', me, stockRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
+router.post('/listings', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
+router.patch('/listings/:id', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.update(sid(req), req.params.id, req.body || {}) })));
 // Their own stock count (supplier-side only — never changes what the website shows).
-router.post('/listings/:id/stock', me, approved, asyncHandler(async (req, res) => ok(res, await stock.move(sid(req), req.params.id, req.body || {}))));
-router.get('/listings/:id/stock-moves', me, canRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), {
+router.post('/listings/:id/stock', me, stockWrite, asyncHandler(async (req, res) => ok(res, await stock.move(sid(req), req.params.id, req.body || {}))));
+router.get('/listings/:id/stock-moves', me, stockRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), {
   listingId: req.params.id, cursor: req.query.cursor, limit: req.query.limit,
 }))));
 // Serial numbers: switch on/off (only with no stock), a product's serials, look one up.
-router.post('/listings/:id/serial-tracking', me, approved, asyncHandler(async (req, res) => {
+router.post('/listings/:id/serial-tracking', me, stockWrite, asyncHandler(async (req, res) => {
   const [listing] = await listings.viewsOf([await serials.setTracking(sid(req), req.params.id, req.body || {})]);
   ok(res, { listing });
 }));
-router.get('/listings/:id/serials', me, canRead, asyncHandler(async (req, res) => {
+router.get('/listings/:id/serials', me, stockRead, asyncHandler(async (req, res) => {
   const acct = await profileAccount(req);
   ok(res, await serials.forListing(sid(req), req.params.id, { status: req.query.status, cursor: req.query.cursor, limit: req.query.limit }, (g) => godowns.godownName(acct, g)));
 }));
-router.get('/serials', me, canRead, asyncHandler(async (req, res) => {
+router.get('/serials', me, stockRead, asyncHandler(async (req, res) => {
   const acct = await profileAccount(req);
   ok(res, await serials.lookup(sid(req), req.query.q, (g) => godowns.godownName(acct, g)));
 }));
 // Godowns (stock locations).
-router.get('/godowns', me, canRead, asyncHandler(async (req, res) => ok(res, await godowns.list(sid(req)))));
-router.post('/godowns', me, approved, asyncHandler(async (req, res) => ok(res, await godowns.add(sid(req), req.body || {}), 201)));
-router.patch('/godowns/:id', me, approved, asyncHandler(async (req, res) => ok(res, await godowns.update(sid(req), req.params.id, req.body || {}))));
-router.get('/stock-moves', me, canRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), { cursor: req.query.cursor, limit: req.query.limit }))));
-router.patch('/listings/:id/availability', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.setAvailability(sid(req), req.params.id, req.body || {}) })));
-router.post('/listings/:id/submit', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.submit(sid(req), req.params.id) })));
-router.post('/listings/:id/withdraw', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.withdraw(sid(req), req.params.id) })));
-router.post('/listings/:id/photos', limits.upload, me, approved, attachmentSizeGuard, upload.array('photo', MAX_LISTING_IMAGES), uploadErrors,
+router.get('/godowns', me, stockRead, asyncHandler(async (req, res) => ok(res, await godowns.list(sid(req)))));
+router.post('/godowns', me, stockWrite, asyncHandler(async (req, res) => ok(res, await godowns.add(sid(req), req.body || {}), 201)));
+router.patch('/godowns/:id', me, stockWrite, asyncHandler(async (req, res) => ok(res, await godowns.update(sid(req), req.params.id, req.body || {}))));
+router.get('/stock-moves', me, stockRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), { cursor: req.query.cursor, limit: req.query.limit }))));
+router.patch('/listings/:id/availability', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.setAvailability(sid(req), req.params.id, req.body || {}) })));
+router.post('/listings/:id/submit', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.submit(sid(req), req.params.id) })));
+router.post('/listings/:id/withdraw', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.withdraw(sid(req), req.params.id) })));
+router.post('/listings/:id/photos', limits.upload, me, stockWrite, attachmentSizeGuard, upload.array('photo', MAX_LISTING_IMAGES), uploadErrors,
   asyncHandler(async (req, res) => ok(res, { listing: await listings.addPhotos(sid(req), req.params.id, req.files) })));
-router.delete('/listings/:id/photos/:photoId', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.removePhoto(sid(req), req.params.id, req.params.photoId) })));
+router.delete('/listings/:id/photos/:photoId', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.removePhoto(sid(req), req.params.id, req.params.photoId) })));
 
 // ── enquiries procurement sent this supplier (linked Supplier record only) ──
-router.get('/enquiries', me, canRead, asyncHandler(async (req, res) => ok(res, await enquiries.list(req.supplier, {
+router.get('/enquiries', me, stockRead, asyncHandler(async (req, res) => ok(res, await enquiries.list(req.supplier, {
   cursor: req.query.cursor, filter: req.query.filter, limit: req.query.limit,
 }))));
-router.get('/enquiries/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.get(req.supplier, req.params.id) })));
+router.get('/enquiries/:id', me, stockRead, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.get(req.supplier, req.params.id) })));
 // Replying is a supplier action: approved only (a suspended supplier can still read).
-router.put('/enquiries/:id/reply', me, approved, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.reply(req.supplier, req.params.id, req.body || {}) })));
+router.put('/enquiries/:id/reply', me, stockWrite, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.reply(req.supplier, req.params.id, req.body || {}) })));
 
 // ── payments: READ ONLY (no write route exists), linked Supplier record only ──
-router.get('/payments/summary', me, canRead, asyncHandler(async (req, res) => ok(res, await payments.summary(req.supplier))));
-router.get('/payments', me, canRead, asyncHandler(async (req, res) => ok(res, await payments.list(req.supplier, {
+router.get('/payments/summary', me, stockRead, asyncHandler(async (req, res) => ok(res, await payments.summary(req.supplier))));
+router.get('/payments', me, stockRead, asyncHandler(async (req, res) => ok(res, await payments.list(req.supplier, {
   cursor: req.query.cursor, limit: req.query.limit,
 }))));
 
@@ -170,10 +175,10 @@ router.patch('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok(
 router.delete('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok(res, await expenses.remove(sid(req), req.params.id))));
 
 // The supplier's own stock report (read-only, their rows only).
-router.get('/reports/stock', me, canRead, asyncHandler(async (req, res) => ok(res, await reports.stock(sid(req), { from: req.query.from, to: req.query.to }))));
+router.get('/reports/stock', me, stockRead, asyncHandler(async (req, res) => ok(res, await reports.stock(sid(req), { from: req.query.from, to: req.query.to }))));
 // Printed barcode labels: a 10-minute link the app opens in the phone's browser.
 // The file route has no Bearer (a browser opens it); its signed token is the key.
-router.post('/labels', limits.labels, me, canRead, asyncHandler(async (req, res) => ok(res, await labels.link(req.supplier, req.body || {}))));
+router.post('/labels', limits.labels, me, stockRead, asyncHandler(async (req, res) => ok(res, await labels.link(req.supplier, req.body || {}))));
 router.get('/labels/file', limits.labels, asyncHandler(async (req, res) => {
   try {
     const { pdf, name } = await labels.file(req.query.t);
