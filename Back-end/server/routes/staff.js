@@ -100,6 +100,7 @@ import staffReturnRoutes from './staffReturns.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffCheckoutRescueRoutes from './staffCheckoutRescue.js';
 import staffGtmMetricsRoutes from './staffGtmMetrics.js';
+import staffScorecardRoutes from './staffScorecard.js';
 import staffSalesActivityRoutes from './staffSalesActivity.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
 import staffSalesInboxRoutes from './staffSalesInbox.js';
@@ -243,6 +244,8 @@ router.use('/leads', staffLeadRoutes);
 router.use('/checkout-rescue', staffCheckoutRescueRoutes);
 // GTM reply time and closing rate: admin + GTM head (routes/staffGtmMetrics.js).
 router.use('/gtm-metrics', staffGtmMetricsRoutes);
+// Weekly role scorecard: own card, a head's team, the admin's every team (routes/staffScorecard.js).
+router.use('/scorecard', staffScorecardRoutes);
 // Daily follow-up target, my day, everyone's numbers (routes/staffSalesActivity.js).
 router.use('/sales-activity', staffSalesActivityRoutes);
 // One WhatsApp-style list of every lead source (routes/staffSalesInbox.js).
