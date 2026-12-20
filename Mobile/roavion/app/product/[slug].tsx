@@ -65,6 +65,7 @@ import { recordView } from '../../src/product/useRecentlyViewed';
 import { applyFestivalOffer, festivalPriceRange, resolveFestivalSetting, saleEventName } from '../../src/product/festivalOffer';
 import { shippingStatement } from '../../src/product/delivery';
 import { productShareUrl, shareTitle } from '../../src/product/productRules';
+import { useFeatureFlags } from '../../src/featureFlags';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {
@@ -140,6 +141,11 @@ export default function ProductScreen() {
     }
   };
   const heart = useSaved(p?.id);
+  // Feature switches (Developer head): reels, reviews and saving follow them. Unknown → on.
+  const flags = useFeatureFlags();
+  const reelsOn = flags?.reels !== false;
+  const reviewsOn = flags?.reviews !== false;
+  const savedOn = flags?.saved !== false;
   // Display-only reads around the buy box; each hides itself if it fails.
   const festival = useFestivalOffer();
   const deliveryFees = useDeliveryFees();
@@ -159,7 +165,7 @@ export default function ProductScreen() {
 
   // Reels already loaded in the feed that tag this product. Hidden when none.
   const feed = useReelFeed();
-  const seenIn = useMemo(() => (p ? feed.reels.filter((r) => r.product?.id === p.id).slice(0, 10) : []), [feed.reels, p]);
+  const seenIn = useMemo(() => (p && reelsOn ? feed.reels.filter((r) => r.product?.id === p.id).slice(0, 10) : []), [feed.reels, p, reelsOn]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -555,7 +561,7 @@ export default function ProductScreen() {
             </View>
           </View>
 
-          <ProductReviews productId={p.id} productName={p.name} slug={p.slug} />
+          {reviewsOn ? <ProductReviews productId={p.id} productName={p.name} slug={p.slug} /> : null}
 
           <ComplementaryRail productId={p.id} />
 
@@ -585,12 +591,14 @@ export default function ProductScreen() {
         <IconButton icon="chevron-back" label="Go back" onPress={back} style={[s.floatLeft, { top: insets.top + spacing.sm }]} />
         <View style={[s.floatRight, { top: insets.top + spacing.sm }]}>
           <IconButton icon="share-outline" label="Share this product" onPress={onShare} />
-          <IconButton
-            icon={heart.saved ? 'heart' : 'heart-outline'}
-            color={heart.saved ? colors.red : undefined}
-            label={heart.saved ? 'Remove from saved' : 'Save this product'}
-            onPress={onHeart}
-          />
+          {savedOn ? (
+            <IconButton
+              icon={heart.saved ? 'heart' : 'heart-outline'}
+              color={heart.saved ? colors.red : undefined}
+              label={heart.saved ? 'Remove from saved' : 'Save this product'}
+              onPress={onHeart}
+            />
+          ) : null}
           <IconButton
             icon="bag-handle-outline"
             label={`Cart, ${cart.totalItems} items`}

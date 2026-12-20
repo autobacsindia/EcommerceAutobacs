@@ -25,6 +25,7 @@ import { ListSkeleton } from '../../src/ui/kit';
 import { ChipRow, Fab, FilterChip, Illustrated, ProgressBar, SearchBar, SectionTitle } from '../../src/ui/premium';
 import { haptic } from '../../src/ui/haptics';
 import { loaded } from '../../src/lib/queryState';
+import { FeatureScreen } from '../../src/featureFlags';
 
 type View_ = 'list' | 'board' | 'week' | 'jobs';
 type Quick = 'all' | 'overdue' | 'today' | 'week' | 'urgent' | 'high' | 'done';
@@ -256,7 +257,7 @@ function Jobs() {
 
 // ── screen ───────────────────────────────────────────────────────────────────
 
-export default function TasksTab() {
+function TasksTabContent() {
   const [view, setView] = useState<View_>('list');
   const [quick, setQuick] = useState<Quick>('all');
   const [search, setSearch] = useState('');
@@ -313,4 +314,9 @@ export default function TasksTab() {
       {view !== 'jobs' ? <Fab onPress={() => router.push('/tasks/new')} /> : null}
     </View>
   );
+}
+
+/** Feature switch "Tasks" (Developer head, staff panel → Feature switches). */
+export default function TasksTab() {
+  return <FeatureScreen feature="tasks" name="Tasks"><TasksTabContent /></FeatureScreen>;
 }

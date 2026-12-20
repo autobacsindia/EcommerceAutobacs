@@ -37,6 +37,7 @@ import { DetailSkeleton } from '../../src/ui/kit';
 import { Avatar, AvatarStack, FilterChip, ProgressBar, SearchBar, SectionTitle } from '../../src/ui/premium';
 import { showToast } from '../../src/ui/toast';
 import { loaded } from '../../src/lib/queryState';
+import { FeatureScreen } from '../../src/featureFlags';
 
 /** HTML notes from the panel's editor → plain lines for the phone. */
 const plain = (html: string) =>
@@ -276,7 +277,7 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
 
 // ── screen ───────────────────────────────────────────────────────────────────
 
-export default function TaskScreen() {
+function TaskScreenContent() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: taskKey(id), queryFn: () => tasksApi.task(id), enabled: !!id });
@@ -539,4 +540,9 @@ export default function TaskScreen() {
       ) : null}
     </Screen>
   );
+}
+
+/** Feature switch "Tasks" (Developer head, staff panel → Feature switches). */
+export default function TaskScreen() {
+  return <FeatureScreen feature="tasks" name="Tasks"><TaskScreenContent /></FeatureScreen>;
 }

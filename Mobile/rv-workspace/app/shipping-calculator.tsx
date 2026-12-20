@@ -16,6 +16,7 @@ import { errorMessage, toolsApi, type ShippingEstimate } from '../src/api';
 import { deliveryDaysText, isPincode, isWeightKg, kg, rupees } from '../src/lib/pricing';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Field, Screen, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
 const rupeesText = (paise: number) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
 
@@ -55,7 +56,7 @@ function Result({ r }: { r: ShippingEstimate }) {
   );
 }
 
-export default function ShippingCalculator() {
+function ShippingCalculatorContent() {
   const [pin, setPin] = useState('');
   const [weight, setWeight] = useState('');
   const [problem, setProblem] = useState('');
@@ -79,4 +80,9 @@ export default function ShippingCalculator() {
       {run.data ? <Result r={run.data} /> : null}
     </Screen>
   );
+}
+
+/** Feature switch "The shipping calculator" (Developer head, staff panel → Feature switches). */
+export default function ShippingCalculator() {
+  return <FeatureScreen feature="shipping-calculator" name="The shipping calculator"><ShippingCalculatorContent /></FeatureScreen>;
 }

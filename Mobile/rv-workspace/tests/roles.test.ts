@@ -20,7 +20,7 @@ describe('accessFor mirrors the RV web menu', () => {
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
       delays: true, payments: true, roavPoints: true, bankTransfers: true, googleReviews: true,
-      workQueues: ['decisions'], returnQueues: ['mine', 'all'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
+      workQueues: ['decisions'], returnQueues: ['mine', 'all'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, featureSwitches: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
@@ -76,7 +76,7 @@ describe('accessFor mirrors the RV web menu', () => {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
         delays: true, payments: true, roavPoints: false, bankTransfers: false, googleReviews: false,
-        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer' || team === 'marketing', hotSoup: true,
+        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer' || team === 'marketing', featureSwitches: false, hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
@@ -94,7 +94,7 @@ describe('accessFor mirrors the RV web menu', () => {
       quotations: true, approvals: true, teamSummary: true,
       delays: true, payments: true, roavPoints: false, bankTransfers: true, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
-      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
+      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, featureSwitches: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
@@ -342,6 +342,13 @@ describe('panel parity batch 8 (marketing, supplier partners)', () => {
     }
     expect(accessFor({ role: 'admin', staff: null }).marketing).toBe(true);
     expect(accessFor({ role: 'customer', staff: null }).marketing).toBe(false);
+  });
+
+  test('Feature switches: only the Developer head (and the admin, read-only)', () => {
+    for (const team of teams) {
+      expect(accessFor(staff({ team })).featureSwitches).toBe(false);
+      expect(accessFor(staff({ team, isHead: true })).featureSwitches).toBe(team === 'developer');
+    }
   });
 
   test('Website errors: developers, and marketing for its read-only list', () => {

@@ -19,10 +19,11 @@ import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { DetailSkeleton } from '../../src/ui/kit';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const LIST = ['leads', 'meta'] as const;
 
-export default function MetaLeadScreen() {
+function MetaLeadScreenContent() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const key = ['lead', 'meta', id] as const;
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.meta(id) });
@@ -116,4 +117,9 @@ export default function MetaLeadScreen() {
       <LeadHistory lines={l.history ?? []} />
     </Screen>
   );
+}
+
+/** Feature switch "Meta leads" (Developer head, staff panel → Feature switches). */
+export default function MetaLeadScreen() {
+  return <FeatureScreen feature="meta-leads" name="Meta leads"><MetaLeadScreenContent /></FeatureScreen>;
 }

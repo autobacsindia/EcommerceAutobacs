@@ -32,6 +32,7 @@ import { Button, Card, ErrorState, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { FeatureScreen } from '../../src/featureFlags';
 
 function FileRow({ lessonId, f, onRemove, removing }: { lessonId: string; f: LessonFile; onRemove?: () => void; removing?: boolean }) {
   const open = useMutation({
@@ -189,7 +190,7 @@ function Body({ l }: { l: Lesson }) {
   );
 }
 
-export default function LessonScreen() {
+function LessonScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery({ queryKey: lessonKey(id), queryFn: () => learnApi.lesson(id) });
   const qc = useQueryClient();
@@ -201,4 +202,9 @@ export default function LessonScreen() {
       ) : <Body l={q.data} />}
     </Screen>
   );
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function LessonScreen() {
+  return <FeatureScreen feature="training" name="Training"><LessonScreenContent /></FeatureScreen>;
 }

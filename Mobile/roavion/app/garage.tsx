@@ -18,9 +18,10 @@ import { EmptyState, ErrorState, IconButton, Overline, PremiumButton, PressScale
 import { DEFAULT_SHOWROOM_CAR, showroomCarFor } from '../src/garage/slots';
 import { vehicleKey, vehicleName } from '../src/garage/vehicles';
 import { useApp } from '../src/store';
-import { GARAGE_3D } from '../src/features';
+import { useGarage3d } from '../src/featureFlags';
 
 export default function GarageScreen() {
+  const GARAGE_3D = useGarage3d();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -60,7 +61,7 @@ export default function GarageScreen() {
       if (model) qs.set('vehicleModel', model);
       router.push(`/search?${qs}`);
     },
-    [saveGarage, router, toShowroom],
+    [saveGarage, router, toShowroom, GARAGE_3D],
   );
 
   const models = useMemo(

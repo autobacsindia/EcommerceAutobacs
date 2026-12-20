@@ -34,7 +34,7 @@ import {
 import { buyBuild, buyHadProblems, buySummary, looksNote, skipNote } from '../src/garage/buyBuild';
 import { useBuild } from '../src/garage/useBuild';
 import { useEngineSound } from '../src/garage/useEngineSound';
-import { GARAGE_3D } from '../src/features';
+import { useGarage3d } from '../src/featureFlags';
 import {
   isStockWheels, pickDesign, setWheelField, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES, wheelSummary,
   type WheelChoice, type WheelField, type WheelSetup,
@@ -73,6 +73,7 @@ const toPart = (p: Product): BuildPart => ({
 
 /** Switched off (src/features.ts): an old link or notification lands on My garage instead. */
 export default function ShowroomRoute() {
+  const GARAGE_3D = useGarage3d();
   if (!GARAGE_3D) return <Redirect href="/garage" />;
   return <ShowroomScreen />;
 }
