@@ -15,6 +15,10 @@
  * stops sales or leaves a paid customer without an order; an emergency there is a
  * deploy, not a switch. tests/featureFlags.test.js fails if one sneaks in.
  *
+ * Not listed because marketing already switches them on/off on their own screens, and
+ * a second off-switch elsewhere would contradict theirs: the festive theme
+ * (/team/marketing/festival-theme) and the spin-the-wheel campaign (/team/marketing/spin).
+ *
  * `risky: true` switches need the feature's label typed back to turn OFF (the
  * second step) — e.g. clock-in, where off means attendance stops being recorded.
  *
@@ -42,8 +46,6 @@ const f = (key, label, description, extra = {}) =>
 export const FEATURE_FLAGS = Object.freeze({
   storefront: [
     f('rexa-chat', 'Rexa chat bot', 'The chat bubble that answers customer questions.'),
-    f('spin-wheel', 'Spin-the-wheel offer', 'The spin-to-win slide on the home page.'),
-    f('festive-theme', 'Festive theme', 'Seasonal decorations and animations.'),
     f('installer-finder', 'Installer finder', 'The "find an installer near you" page and links.'),
     f('reviews', 'Reviews', 'Customer reviews on product pages.'),
     f('wishlist', 'Wishlist', 'Save products to a wishlist.'),
