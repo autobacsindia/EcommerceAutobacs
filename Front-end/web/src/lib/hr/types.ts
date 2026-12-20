@@ -325,6 +325,17 @@ export type MonthSummary = {
 };
 export type EmployeeMonth = { month: string; days: AttendanceDay[]; summary: MonthSummary };
 
+/** POST /hr/employees/:id/punches — HR records a punch (services/hr/attendance/punchService.js hrManualPunch). */
+export type ManualPunchType = 'in' | 'out' | 'break_start' | 'break_end';
+export type ManualPunchInput = { clientPunchId: string; type: ManualPunchType; date: string; at: string; note: string };
+
+/** GET /hr/employees/:id/face (services/hr/face/faceService.js faceStatus). Never the face itself. */
+export type FaceStatus = {
+  status: 'none' | 'enrolled' | 'reenrol_allowed' | 'withdrawn' | 'deleted' | string;
+  enrolledAt: string | null;
+  needsReenrol?: boolean;
+};
+
 // ── Payroll (hr-payroll, branch claude/hr-payroll-47d2ad) ────────────────────
 export type PayrollRunStatus = 'draft' | 'locked' | 'approved';
 
