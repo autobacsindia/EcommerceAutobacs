@@ -3,6 +3,9 @@
  * Read-only. Spending points happens only inside the server's order pricing.
  */
 import { api } from './client';
+import { KARMA_HISTORY_PAGE, toKarmaHistoryPage, type KarmaHistoryPage } from '../account/karmaRules';
+
+export type { KarmaEntry, KarmaHistoryPage } from '../account/karmaRules';
 
 export interface Karma {
   balance: number;
@@ -25,4 +28,13 @@ export async function fetchKarma(signal?: AbortSignal): Promise<Karma> {
     minRedeemPoints: res.config?.minRedeemPoints ?? 0,
     redeemMaxPercent: res.config?.redeemMaxPercent ?? 0,
   };
+}
+
+/** One page of the customer's Karma history, newest first (GET /loyalty/history). */
+export async function fetchKarmaHistory(page: number, signal?: AbortSignal): Promise<KarmaHistoryPage> {
+  const res = await api.get<{ entries?: unknown[]; page?: number; pages?: number }>(
+    `/loyalty/history?page=${page}&limit=${KARMA_HISTORY_PAGE}`,
+    signal,
+  );
+  return toKarmaHistoryPage(res, page);
 }

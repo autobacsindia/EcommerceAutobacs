@@ -1,7 +1,7 @@
 /**
  * Follow-ups (RV web /team/follow-ups) — GTM: today's target, then a tab per lead
  * source and a sub-tab where a source has parts (lib/followUps.ts):
- *   Waplify     every customer WhatsApp chat — the chat inbox is on RV web (see note)
+ *   Waplify     every customer WhatsApp chat (src/chats/ChatInbox, as RV web shows its chats page here)
  *   Meta        the Meta lead sheet (/staff/meta-leads)
  *   Rexa        website leads the WhatsApp AI handed over (?source=whatsapp_chat)
  *   Projects    website consultations, or the Meta sheet's project tab
@@ -19,6 +19,9 @@ import { FOLLOW_UP_TABS, projectTabOf, subOf, tabOf } from '../src/lib/followUps
 import { MetaList, WebsiteList } from '../src/leads/LeadLists';
 import { CheckoutRescueList } from '../src/sales/CheckoutRescueList';
 import { DailyTargetCard } from '../src/sales/DailyTargetCard';
+import { ChatInbox } from '../src/chats/ChatInbox';
+import { WA_KEY } from '../src/chats/keys';
+import { useScreenFocused } from '../src/ui/useScreenFocused';
 import { RESCUE_KEY, SALES_ACTIVITY_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Card, ErrorState, Screen, Segmented, T } from '../src/ui';
@@ -55,7 +58,9 @@ export default function FollowUps() {
   const [view, setView] = useState<LeadView>('mine');
   const tab = tabOf(tabKey);
   const sub = subOf(tab, subKey);
+  const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: WA_KEY }));
   const pull = usePullRefresh(
+    () => qc.invalidateQueries({ queryKey: WA_KEY }),
     () => qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY }),
     () => qc.invalidateQueries({ queryKey: ['leads'] }),
     () => qc.invalidateQueries({ queryKey: RESCUE_KEY }),
@@ -81,12 +86,7 @@ export default function FollowUps() {
 
       {/* key: a new tab is a new list (fresh paging), never the old one's pages. */}
       <View key={`${tab.key}:${sub?.key ?? ''}`} style={{ gap: spacing.sm }}>
-        {tab.key === 'waplify' ? (
-          <Card style={{ gap: spacing.xs }}>
-            <T kind="bodyBold">Open on RV web</T>
-            <T kind="small">The WhatsApp chat inbox (reply, photos, templates) is on RV web: Sales inbox or Follow-ups → Waplify. Your WhatsApp messages sent there still count towards today’s target above.</T>
-          </Card>
-        ) : null}
+        {tab.key === 'waplify' ? <ChatInbox focused={focused} /> : null}
         {tab.key === 'meta' ? <MetaList view={view} q="" /> : null}
         {tab.key === 'rexa' ? <WebsiteList view={view} q="" source="whatsapp_chat" /> : null}
         {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} /> : null}

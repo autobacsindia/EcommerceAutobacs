@@ -16,6 +16,7 @@ import {
 import { recordHrAudit } from '../audit.js';
 import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { fail } from './errors.js';
+import { withEmployeeNames } from './employeeNames.js';
 import { withTx, isDuplicateKey } from './tx.js';
 import { isValidSequence } from './dayRules.js';
 import { recomputeDay, shapeDay } from './dayService.js';
@@ -89,7 +90,7 @@ async function page(filter, { cursor, limit }) {
   const rows = await attendanceCorrectionRepository.list(ac ? { $and: [filter, ac] } : filter, { sort: sortSpec(LIST_SORT), limit: lim + 1 });
   const hasMore = rows.length > lim;
   const items = hasMore ? rows.slice(0, lim) : rows;
-  return { items: items.map(shapeCorrection), nextCursor: hasMore ? encodeCursor('created', LIST_SORT, items[items.length - 1]) : null };
+  return { items: await withEmployeeNames(items.map(shapeCorrection)), nextCursor: hasMore ? encodeCursor('created', LIST_SORT, items[items.length - 1]) : null };
 }
 
 export function listCorrections({ status = 'pending', cursor, limit } = {}) {

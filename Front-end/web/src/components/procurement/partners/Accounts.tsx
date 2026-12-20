@@ -6,8 +6,8 @@ import { ArrowLeft, Building2, Copy, FileText, KeyRound, Mail, MessageCircle, Us
 import { listSuppliers, supplierKeys } from '@/components/payments/suppliers';
 import {
   ACCOUNT_STATUS_LABEL, accountAction, approveAccount, createLogin, documentUrl, errorMessage, getAccount, listAccounts, mailtoLink,
-  partnerKeys, resetLogin, shareText, whatsappLink,
-  type AccountAction, type AccountDetail, type AccountStatus, type CreateLoginInput, type LoginCredentials, type PossibleSupplier,
+  partnerKeys, resetLogin, rolesOf, setAccountRoles, shareText, whatsappLink,
+  type AccountAction, type PartnerRoles, type AccountDetail, type AccountStatus, type CreateLoginInput, type LoginCredentials, type PossibleSupplier,
 } from './api';
 import { Empty, Loading, LoadError, MoreButton, NoteAction, Pills, btn, when } from './ui';
 
@@ -113,6 +113,8 @@ function AccountView({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
       </div>
 
+      {a.status !== 'rejected' && <RolesBox account={a} />}
+
       {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
       {act.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(act.error, 'Could not save.')}</p>}
 
@@ -150,6 +152,49 @@ function AccountView({ id, onBack }: { id: string; onBack: () => void }) {
         )}
       </div>
     </div>
+  );
+}
+
+const ROLE_TEXT: Record<keyof PartnerRoles, { label: string; hint: string }> = {
+  warehouse: { label: 'Warehouse partner', hint: 'Keeps their own spare-parts stock in the app: products, QR / barcode labels, scanning, godowns, our enquiries and payments.' },
+  buyer: { label: 'Carkart buyer', hint: 'Buys in bulk from Carkart at trade prices: shop, cart, orders.' },
+};
+
+/** Which parts of the Partner app this account has. Saved only when changed; at least one stays on. */
+export function RolesBox({ account }: { account: AccountDetail }) {
+  const qc = useQueryClient();
+  const saved = rolesOf(account);
+  const [roles, setRoles] = useState<PartnerRoles>(saved);
+  const save = useMutation({
+    mutationFn: () => setAccountRoles(account.id, roles),
+    onSuccess: (r) => {
+      qc.setQueryData(partnerKeys.account(account.id), (old: AccountDetail | undefined) => (old ? { ...old, ...r.account } : old));
+      qc.invalidateQueries({ queryKey: partnerKeys.all });
+    },
+  });
+  const changed = roles.warehouse !== saved.warehouse || roles.buyer !== saved.buyer;
+  const none = !roles.warehouse && !roles.buyer;
+  return (
+    <fieldset className="rounded-xl border border-gray-200 bg-white p-4">
+      <legend className="px-1 text-sm font-semibold text-gray-900">What they can do in the app</legend>
+      <div className="space-y-2">
+        {(Object.keys(ROLE_TEXT) as (keyof PartnerRoles)[]).map((r) => (
+          <label key={r} className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={roles[r]} disabled={save.isPending}
+              onChange={(e) => { save.reset(); setRoles((x) => ({ ...x, [r]: e.target.checked })); }} />
+            <span><span className="font-medium text-gray-900">{ROLE_TEXT[r].label}</span><span className="block text-gray-600">{ROLE_TEXT[r].hint}</span></span>
+          </label>
+        ))}
+      </div>
+      {none && <p role="alert" className="mt-2 text-sm text-red-700">Keep at least one switched on.</p>}
+      {save.isError && <p role="alert" className="mt-2 text-sm text-red-700">{errorMessage(save.error, 'Could not save.')}</p>}
+      {save.isSuccess && !changed && <p role="status" className="mt-2 text-sm text-green-800">Saved. Their app shows this the next time it refreshes.</p>}
+      {changed && (
+        <button type="button" className={`${btn.primary} mt-3`} disabled={none || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? 'Saving…' : 'Save'}
+        </button>
+      )}
+    </fieldset>
   );
 }
 

@@ -101,7 +101,14 @@ function seed() {
     address: '12 MG Road, Ernakulam, Kochi 682011', gstin: '27AAPFU0939F1ZV', pan: 'AAPFU0939F',
     hasGstCertificate: true, hasCancelledCheque: true,
     bank: { accountName: 'Kerala Auto Parts', accountLast4: '9012', ifsc: 'HDFC0001234', upiId: '' },
-    status: 'approved', reviewNote: '', submittedAt: now(),
+    status: 'approved', reviewNote: '', submittedAt: now(), roles: { warehouse: true, buyer: true },
+  });
+  // A Carkart buyer only (no stock of their own): Home + Updates, no warehouse tabs.
+  accounts.set('buyer@partner.test', {
+    id: 'acct-buyer', email: 'buyer@partner.test', emailVerified: true, password: 'demo1234',
+    companyName: 'Autobacs Kakkanad', contactName: 'Nevin Thomas', phone: '9000000001', city: 'Kochi', address: '', gstin: '', pan: '',
+    hasGstCertificate: false, hasCancelledCheque: false, bank: { accountName: '', accountLast4: '', ifsc: '', upiId: '' },
+    status: 'approved', reviewNote: '', submittedAt: now(), roles: { warehouse: false, buyer: true },
   });
   // A login procurement just made: signs in with the temporary password, then must set their own.
   accounts.set('new@partner.test', {

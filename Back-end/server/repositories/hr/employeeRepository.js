@@ -10,6 +10,8 @@ const employeeRepository = {
   findByUser: (userId) => EmployeeProfile.findOne({ user: userId }).lean(),
   /** Which of these logins already have a profile (the login picker shows it). */
   findByUsers: (userIds) => EmployeeProfile.find({ user: { $in: userIds } }).select('user name employeeCode status').lean(),
+  /** Name + code + team for a page of rows (one query, never per row). */
+  namesByIds: (ids) => EmployeeProfile.find({ _id: { $in: ids } }).select('name employeeCode team').lean(),
   list: (query, { select, sort, limit }) => EmployeeProfile.find(query).select(select).sort(sort).limit(limit).lean(),
   /** Members of `teams` in `statuses` (team-clash check). Rides hr_employee_team_status_name. */
   findTeamMembers: (teams, statuses, limit, session = null) => EmployeeProfile

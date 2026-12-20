@@ -1,0 +1,171 @@
+/**
+ * Demo data for couriers, installers and the Approvals tab (EXPO_PUBLIC_WS_MOCK=1):
+ * made up, in memory, nothing sent anywhere. The approval kinds follow the demo
+ * person's team the way the server's own rules do.
+ */
+import { ApiError } from './http';
+import { mockMe } from './mock';
+import type { CourierPayment, OpsApi } from './ops';
+import type { ApprovalSection } from '../lib/approvals';
+import type { CourierPartner } from '../lib/couriers';
+import type { InstallerRow } from '../lib/installerForm';
+
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+
+function demoSections(): ApprovalSection[] {
+  const me = mockMe();
+  const admin = me.role === 'admin';
+  const team = me.staff?.team;
+  const head = !!me.staff?.isHead;
+  const s = (key: string, label: string, count: number | null, hoursAgo: number | null): ApprovalSection => ({
+    key, group: 'orders', label, hint: `Demo: ${label.toLowerCase()} waiting for a decision.`, href: `/team/approvals#${key}`,
+    count, oldestAt: hoursAgo === null ? null : ago(hoursAgo),
+  });
+  const out: ApprovalSection[] = [];
+  if (admin || team === 'accounts') {
+    out.push(s('bank_transfers', 'Bank transfers to confirm', 1, 3), s('payments', 'Payments & expenses', 2, 26),
+      s('extra_charges', 'Extra charges', 0, null), s('price_corrections', 'Price corrections', 1, 50),
+      s('out_of_stock_refunds', 'Out-of-stock refunds', null, null), s('supplier_credit', 'Supplier refunds & credit', 0, null),
+      s('supplier_changes', 'Supplier changes', 0, null));
+  }
+  if (admin || (team === 'marketing' && head)) out.push(s('customer_decisions', 'Customer decisions', null, null), s('google_reviews', 'Google review screenshots', 2, 5));
+  if (admin || head) out.push(s('task_dates', 'Task dates', 1, 4), s('leave', 'Leave requests', 1, 30), s('overtime', 'Overtime', 0, null));
+  return out;
+}
+
+export function createMockOpsApi(): OpsApi {
+  const me = mockMe();
+  const manages = me.role === 'admin' || me.staff?.team === 'procurement' || me.staff?.team === 'operations';
+  const canEdit = manages || me.staff?.team === 'accounts';
+  const base = { contactPerson: '', email: '', gstin: '', address: '', notes: '', bankChangedBy: '', updatedAt: ago(48) };
+  let partners: CourierPartner[] = [
+    {
+      ...base, id: 'c1', name: 'Delhivery (Kochi hub)', phone: '98470 11111', active: true, bankChangedAt: null,
+      payment: { method: 'bank', upiId: '', accountName: 'Delhivery Ltd', accountNumber: manages ? '50200012345678' : '', accountMasked: 'XXXXXX5678', ifsc: 'HDFC0001234', swift: '', bankName: 'HDFC', hasQr: false, qrUpdatedAt: null },
+      can: { edit: canEdit, recordPayment: manages },
+      totals: { waiting: 1850, approved: 900, onHold: 0, outstanding: 2750, paid: 12400, pendingCount: 2 },
+    },
+    {
+      ...base, id: 'c2', name: 'Local runner — Anil', phone: '98950 22222', active: true, bankChangedAt: ago(30), bankChangedBy: 'Demo Staff',
+      payment: { method: 'qr', upiId: '', accountName: '', accountNumber: '', accountMasked: '', ifsc: '', swift: '', bankName: '', hasQr: true, qrUpdatedAt: ago(30) },
+      can: { edit: canEdit, recordPayment: manages },
+      totals: { waiting: 0, approved: 0, onHold: 300, outstanding: 300, paid: 2100, pendingCount: 1 },
+    },
+  ];
+  let payments: CourierPayment[] = [
+    { id: 'cp1', number: 'PR-0520', createdAt: ago(20), payee: { name: 'Delhivery (Kochi hub)' }, requestedBy: 'Arun', teamLabel: 'Operations', status: 'submitted', statusLabel: 'Waiting for approval', amount: 1850 },
+    { id: 'cp2', number: 'PR-0511', createdAt: ago(70), payee: { name: 'Delhivery (Kochi hub)' }, requestedBy: 'Vikram', teamLabel: 'Procurement', status: 'approved', statusLabel: 'Approved', amount: 900 },
+    { id: 'cp3', number: 'PR-0498', createdAt: ago(200), payee: { name: 'Local runner — Anil' }, requestedBy: 'Arun', teamLabel: 'Operations', status: 'approved', statusLabel: 'On hold', amount: 300, hold: { reason: 'Bill missing', byName: 'Demo Admin' } },
+  ];
+  let installers: (InstallerRow & Record<string, unknown>)[] = [
+    { _id: 'i1', name: 'Kakkanad Car Care', slug: 'kakkanad-car-care-kochi', city: 'Kochi', state: 'Kerala', pincode: '682030', phone: '+919847012345', isActive: true, address: 'Seaport-Airport Rd', lat: 10.0159, lng: 76.3419, services: ['Android screen fitting'], brands: ['Autobacs'], photos: [], openingHours: [{ day: 'Monday', opens: '09:30', closes: '19:00' }], hoursNote: '', description: '', googleMapsUrl: '', whatsapp: '', email: '' },
+    { _id: 'i2', name: 'Calicut Auto Fit', slug: 'calicut-auto-fit-kozhikode', city: 'Kozhikode', state: 'Kerala', pincode: '673001', isActive: false, isDemo: true, lat: 11.2588, lng: 75.7804 },
+  ];
+  const find = (id: string) => {
+    const p = partners.find((x) => x.id === id);
+    if (!p) throw new ApiError('Courier partner not found.', 404);
+    return p;
+  };
+  const installerStaff = () => {
+    if (!(me.role === 'admin' || me.staff?.team === 'operations')) throw new ApiError('Not allowed.', 403);
+  };
+
+  return {
+    async approvalSummary() {
+      await wait();
+      const sections = demoSections();
+      return { sections, total: sections.reduce((n, s) => n + (s.count || 0), 0) };
+    },
+
+    async couriers(status) {
+      await wait();
+      return { partners: partners.filter((p) => (status === 'all' ? true : status === 'active' ? p.active : !p.active)), nextAfter: null };
+    },
+    async courier(id) { await wait(); return find(id); },
+    async saveCourier(body, id) {
+      await wait(400);
+      if (id && !find(id).can.edit) throw new ApiError('Only procurement, accounts, operations or an admin edit courier partners.', 403);
+      if (!id && !manages) throw new ApiError('Only procurement, operations or an admin add courier partners.', 403);
+      const prev = id ? find(id) : null;
+      const next: CourierPartner = {
+        ...base, ...(prev ?? {}), ...body, id: id ?? `c${Date.now()}`, active: prev?.active ?? true, bankChangedAt: prev?.bankChangedAt ?? null,
+        payment: { ...body.payment, accountMasked: body.payment.accountNumber ? `XXXXXX${body.payment.accountNumber.slice(-4)}` : prev?.payment.accountMasked ?? '', hasQr: prev?.payment.hasQr ?? false, qrUpdatedAt: prev?.payment.qrUpdatedAt ?? null },
+        can: { edit: canEdit, recordPayment: manages }, totals: prev?.totals ?? { waiting: 0, approved: 0, onHold: 0, outstanding: 0, paid: 0, pendingCount: 0 },
+      };
+      partners = prev ? partners.map((p) => (p.id === id ? next : p)) : [next, ...partners];
+      return next;
+    },
+    async setCourierActive(id, active) {
+      await wait();
+      const p = { ...find(id), active };
+      partners = partners.map((x) => (x.id === id ? p : x));
+      return p;
+    },
+    async uploadCourierQr(id) {
+      await wait(400);
+      const p = { ...find(id), payment: { ...find(id).payment, method: 'qr' as const, hasQr: true, qrUpdatedAt: new Date().toISOString() } };
+      partners = partners.map((x) => (x.id === id ? p : x));
+      return p;
+    },
+    async courierPayments(tab, partner) {
+      await wait();
+      const by: Record<string, (p: CourierPayment) => boolean> = {
+        pending: (p) => p.status === 'submitted' || p.status === 'approved',
+        waiting: (p) => p.status === 'submitted',
+        approved: (p) => p.status === 'approved' && !p.hold,
+        on_hold: (p) => !!p.hold,
+        paid: (p) => p.status === 'paid',
+        closed: (p) => p.status === 'declined' || p.status === 'cancelled',
+        all: () => true,
+      };
+      const name = partner ? find(partner).name : null;
+      return { requests: payments.filter((p) => by[tab](p) && (!name || p.payee.name === name)), nextCursor: null };
+    },
+    async recordCourierPayment(id, input) {
+      await wait(400);
+      const p = find(id);
+      if (!p.can.recordPayment) throw new ApiError('Only procurement, operations or an admin record courier payments.', 403);
+      const row: CourierPayment = {
+        id: `cp${Date.now()}`, number: `PR-0${600 + payments.length}`, createdAt: new Date().toISOString(), payee: { name: p.name },
+        requestedBy: me.name, teamLabel: me.staff?.teamLabel ?? 'Admin', status: 'submitted', statusLabel: 'Waiting for approval', amount: Number(input.amount),
+      };
+      payments = [row, ...payments];
+      return { id: row.id, number: row.number, amount: row.amount, payee: row.payee };
+    },
+
+    async installers({ status, q }) {
+      await wait();
+      installerStaff();
+      const t = (q ?? '').trim().toLowerCase();
+      const items = installers.filter((i) => (status === 'all' || (status === 'active') === i.isActive)
+        && (!t || `${i.name} ${i.city} ${i.state} ${i.pincode}`.toLowerCase().includes(t)));
+      return { items, nextCursor: null, summary: items.length };
+    },
+    async installer(id) {
+      await wait();
+      installerStaff();
+      const i = installers.find((x) => x._id === id);
+      if (!i) throw new ApiError('Installer not found', 404);
+      return i;
+    },
+    async lookupPlace(place) {
+      await wait(500);
+      if (!place.trim()) throw new ApiError('Paste a Google Maps link or an address.', 400);
+      return { lat: 9.9816, lng: 76.2999, name: 'Demo Fitting Centre', address: 'MG Road', city: 'Kochi', state: 'Kerala', pincode: '682016', googleMapsUrl: '', source: 'address' };
+    },
+    async saveInstaller(body, id) {
+      await wait(400);
+      installerStaff();
+      if (!body.name.trim()) throw new ApiError('Please fix the highlighted fields.', 400, undefined, { errors: { name: 'Enter the business name.' } });
+      const row = { ...body, _id: id ?? `i${Date.now()}`, slug: body.slug ?? body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), lat: Number(body.lat), lng: Number(body.lng) };
+      installers = id ? installers.map((i) => (i._id === id ? { ...i, ...row } : i)) : [row as never, ...installers];
+    },
+    async removeInstaller(id) {
+      await wait();
+      if (me.role !== 'admin') throw new ApiError('Not authorized as an admin', 403);
+      installers = installers.filter((i) => i._id !== id);
+    },
+    async installerPhotoTarget() { await wait(); return { provider: 'mock' }; },
+  };
+}
