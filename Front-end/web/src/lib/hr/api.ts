@@ -13,7 +13,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary,
+  AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -169,6 +169,11 @@ export const hrApi = {
    */
   grantLeave: (period: { year: number } | { month: string }) =>
     apiClient.post<{ year?: number; month?: string; types: string[]; inserted: number }>('/hr/leave/grants', period, WRITE),
+
+  /** Dry run: per person/type what closing `year` would carry and lapse. Writes nothing. */
+  yearEndPreview: (year: number) => apiClient.get<YearEndPreview>(`/hr/leave/year-end/preview${qs({ year })}`),
+  /** Idempotent server-side; refused (422) until the year has ended. */
+  closeLeaveYear: (year: number) => apiClient.post<YearEndResult>('/hr/leave/year-end', { year }, WRITE),
 
   // ── Leave ──
   leaveInbox: (cursor?: string | null) =>

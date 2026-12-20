@@ -30,6 +30,8 @@ const leaveLedgerRepository = {
     }
   },
   findByKey: (key, session = null) => LeaveLedgerEntry.findOne({ key }).session(session).lean(),
+  /** Which of these idempotency keys already exist (year-end preview: already closed?). Rides the unique key index. */
+  existingKeys: async (keys) => new Set((await LeaveLedgerEntry.find({ key: { $in: keys } }).select('key').lean()).map((r) => r.key)),
 
   /** Σ per (leaveType, reason) for one employee and year. Rides hr_leave_ledger_employee_year_type. */
   sumsForEmployeeYear: (employeeId, year, session = null) => LeaveLedgerEntry.aggregate([

@@ -17,6 +17,7 @@ jest.mock('@/lib/hr/api', () => ({
     updateLeaveType: (...a: unknown[]) => updateLeaveType(...a),
     seedDefaultLeaveTypes: (...a: unknown[]) => seedDefaultLeaveTypes(...a),
     grantLeave: (...a: unknown[]) => grantLeave(...a),
+    yearEndPreview: jest.fn(), closeLeaveYear: jest.fn(),
   },
 }));
 

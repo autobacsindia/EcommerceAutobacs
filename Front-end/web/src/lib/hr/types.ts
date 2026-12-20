@@ -554,6 +554,16 @@ export type PayrollAdjustment = {
 export type PayrollAdjustmentInput = {
   employeeId: string; kind: PayrollAdjustmentKind; amountPaise: number; reason: string; clientRequestId: string;
 };
+/** GET /hr/leave/year-end/preview?year= (services/hr/leave/balances.js yearEndPreview). Half-days. */
+export type YearEndRow = {
+  employee: string; name: string; employeeCode: string; leaveType: string; leaveTypeCode: string; leaveTypeName: string;
+  balanceBefore: number; carry: number; lapse: number; balanceAfter: number; nextYearIn: number;
+};
+export type YearEndPreview = {
+  year: number; nextYear: number; rows: YearEndRow[]; truncated: boolean;
+  totals: { employees: number; carriedHalfDays: number; lapsedHalfDays: number; alreadyClosed: number };
+};
+export type YearEndResult = { year: number; carriedHalfDays: number; lapsedHalfDays: number; rowsClosed: number };
 /** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
 export type AttendanceFix = {
   id: string;
