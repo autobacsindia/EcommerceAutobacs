@@ -62,7 +62,10 @@ it('picked dates the wrong way round are refused before asking the server', asyn
   fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-20' } });
   fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-10' } });
   expect(screen.getByRole('alert')).toHaveTextContent('The start date is after the end date.');
-  expect(get.mock.calls.some(([u]) => u.includes('from=2026-12-20'))).toBe(false);
+  // The wrong-way range itself (its end date) never reaches the server. Checking the
+  // start date instead broke on 2026-12-20, when "today" (the screen's first load)
+  // carried the same date.
+  expect(get.mock.calls.some(([u]) => u.includes('to=2026-12-10'))).toBe(false);
 });
 
 it('reply time and closing rate per person', async () => {
