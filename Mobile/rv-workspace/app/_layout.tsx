@@ -202,6 +202,13 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.followUps}>
         <Stack.Screen name="follow-ups" options={{ title: 'Follow-ups' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesInbox}>
+        <Stack.Screen name="sales-inbox" options={{ title: 'Sales inbox' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.whatsappChats}>
+        <Stack.Screen name="whatsapp-chats" options={{ title: 'WhatsApp chats' }} />
+        <Stack.Screen name="whatsapp-chat/[phone]" options={{ title: 'WhatsApp chat' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.calls}>
         <Stack.Screen name="calls" options={{ title: 'Calls' }} />
       </Stack.Protected>
@@ -267,7 +274,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.salesRatings}>
         <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.approvals}>
+      <Stack.Protected guard={signedIn && (access.approvals || access.approvalsTab)}>
         <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.teamSummary}>
@@ -331,6 +338,20 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.deliveryFees}>
         <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />
+      </Stack.Protected>
+      {/* ── ops parity: couriers, installers, set up training ── */}
+      <Stack.Protected guard={signedIn && access.couriers}>
+        <Stack.Screen name="couriers/index" options={{ title: 'Courier partners' }} />
+        <Stack.Screen name="couriers/[id]" options={{ title: 'Courier partner' }} />
+        <Stack.Screen name="couriers/pay" options={{ title: 'Record a payment' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.installers}>
+        <Stack.Screen name="installers/index" options={{ title: 'Installers' }} />
+        <Stack.Screen name="installers/[id]" options={{ title: 'Installer' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.learning && access.trainingPaths}>
+        <Stack.Screen name="training/paths/index" options={{ title: 'Set up training' }} />
+        <Stack.Screen name="training/paths/[id]" options={{ title: 'Training' }} />
       </Stack.Protected>
     </Stack>
     </>

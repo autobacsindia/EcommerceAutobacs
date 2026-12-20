@@ -3,7 +3,7 @@
  * memory, nothing sent anywhere. The demo "marks" a test with fixed answers.
  */
 import { ApiError } from './http';
-import type { Assignment, Attempt, LearnApi, Lesson, PathSummary } from './learn';
+import type { Assignment, Attempt, LearnApi, Lesson, Path, PathSummary } from './learn';
 import { mockMe } from './mock';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -58,10 +58,20 @@ export function createMockLearnApi(): LearnApi {
     }],
     openAttempt: null, can: { startTest: false, mark: head, allowRetry: false, signOff: false, cancel: head },
   };
-  const paths: PathSummary[] = [
+  let paths: PathSummary[] = [
     { id: 'p1', title: 'GTM basics', team, teamLabel, rev: 3, lessonCount: 2, questionCount: 2, createdByName: 'Demo Head', createdAt: ago(24 * 90) },
     { id: 'p2', title: 'Returns for sellers (draft)', team, teamLabel, rev: 1, lessonCount: 1, questionCount: 0, createdByName: 'Demo Head', createdAt: ago(24 * 9) },
   ];
+  // The full trainings behind the list (lessons in order + test questions).
+  const full = new Map<string, Path>([
+    ['p1', { ...paths[0], items: [{ stage: 'day1', lessonId: 'l1', title: 'How to raise a quotation' }, { stage: 'week1', lessonId: 'l2', title: 'Handling an out-of-stock call' }],
+      questions: [
+        { id: 'q1', type: 'choice', text: 'When do you call an out-of-stock customer?', options: ['Same day', 'Next week'], correct: 0, lessonId: 'l2' },
+        { id: 'q2', type: 'written', text: 'What do you check before quoting?', options: [], correct: null, lessonId: '' },
+      ] }],
+    ['p2', { ...paths[1], items: [{ stage: 'day1', lessonId: 'l1', title: 'How to raise a quotation' }], questions: [] }],
+  ]);
+  const summary = (p: Path): PathSummary => ({ id: p.id, title: p.title, team: p.team, teamLabel: p.teamLabel, rev: p.rev, lessonCount: p.items.length, questionCount: p.questions.length, createdByName: p.createdByName, createdAt: p.createdAt });
   const one = (id: string) => {
     const a = id === mine.id ? mine : id === theirs.id ? theirs : null;
     if (!a) throw new ApiError('This training isn’t available.', 404);
@@ -241,6 +251,39 @@ export function createMockLearnApi(): LearnApi {
       if (!p) throw new ApiError('This training isn’t available.', 404);
       theirs = { ...theirs, pathTitle: p.title, status: 'learning', attempts: [], lessonsDone: 0, can: { startTest: false, mark: false, allowRetry: false, signOff: false, cancel: head } };
       return theirs;
+    },
+    async path(id) {
+      await wait();
+      const p = full.get(id);
+      if (!p || !head) throw new ApiError('Training not found.', 404);
+      return p;
+    },
+    async lessonOptions() {
+      await wait();
+      if (!head) throw new ApiError('You can only set up your own team’s training.', 403);
+      return lessons.map((l) => ({ id: l.id, title: l.title }));
+    },
+    async savePath(draft, id) {
+      await wait(400);
+      if (!head) throw new ApiError('You can only set up your own team’s training.', 403);
+      if (!draft.title.trim()) throw new ApiError('Give the training a job title.', 400);
+      const prev = id ? full.get(id) : undefined;
+      if (id && !prev) throw new ApiError('Training not found.', 404);
+      if (prev && draft.rev !== prev.rev) throw new ApiError('Someone else changed this training. Reload and try again.', 409);
+      const next: Path = {
+        id: id ?? `p${Date.now()}`, title: draft.title.trim(), team: prev?.team ?? draft.team ?? team, teamLabel, rev: (prev?.rev ?? -1) + 1,
+        lessonCount: draft.items.length, questionCount: draft.questions.length, createdByName: prev?.createdByName ?? me.name, createdAt: prev?.createdAt ?? new Date().toISOString(),
+        items: draft.items, questions: draft.questions.map((q, i) => ({ ...q, id: q.id ?? `q-${Date.now()}-${i}` })),
+      };
+      full.set(next.id, next);
+      paths = prev ? paths.map((x) => (x.id === next.id ? summary(next) : x)) : [summary(next), ...paths];
+      return next;
+    },
+    async archivePath(id) {
+      await wait();
+      if (!full.has(id)) throw new ApiError('Training not found.', 404);
+      full.delete(id);
+      paths = paths.filter((x) => x.id !== id);
     },
   };
 }

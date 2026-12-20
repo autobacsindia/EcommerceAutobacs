@@ -216,13 +216,15 @@ type Options = {
   timeoutMs?: number;
   /** Extra request headers (e.g. Idempotency-Key). */
   headers?: Record<string, string>;
+  /** A multipart body (a photo upload). Sent as-is; the runtime sets the boundary. */
+  form?: FormData;
   /** Return a successful body as bytes (a PDF). Errors are still read as JSON. */
   binary?: boolean;
 };
 
 async function request<T>(path: string, options: Options = {}, retried = false, replayed = false): Promise<T> {
   await ready();
-  const { method = 'GET', body, signal, raw = false, binary = false, timeoutMs } = options;
+  const { method = 'GET', body, form, signal, raw = false, binary = false, timeoutMs } = options;
   const writes = method !== 'GET';
 
   const headers: Record<string, string> = {
@@ -251,7 +253,7 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
         // for this app, but the reel referral cookie (api/reels.ts) must still
         // travel with cart and checkout calls.
         credentials: 'include',
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(form ? { body: form } : body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal,
       },
       timeoutMs ?? (writes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS),
@@ -333,6 +335,8 @@ export const api = {
     request<T>(path, { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
   put: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>(path, { method: 'PUT', body, signal }),
   del: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: 'DELETE', signal }),
+  /** Multipart POST (a profile photo). Same auth and session renewal as `post`. */
+  upload: <T>(path: string, form: FormData, timeoutMs?: number) => request<T>(path, { method: 'POST', form, timeoutMs }),
   /** GET a file (a PDF receipt) as bytes, with the same auth and token refresh as `get`. */
   getBytes: (path: string, signal?: AbortSignal) => request<Uint8Array>(path, { signal, binary: true }),
   /** POST that resolves to the raw response text (same auth, CSRF and refresh as `post`). */

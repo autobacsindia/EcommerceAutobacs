@@ -1,5 +1,11 @@
 /**
- * Waiting for approval (accounts, admin) — the same queues and buttons as RV web:
+ * Waiting for approval — RV web's Approvals tab (/team/approvals). GET
+ * /approvals/summary lists the kinds THIS person may decide (the server's own
+ * rule per kind: accounts, the marketing head, the admin), each with its count.
+ * Kinds decided on another app screen link there; kinds with no phone screen
+ * yet (leave, overtime, task dates…) say "on RV web" (lib/approvals.ts).
+ *
+ * Accounts and the admin also decide these lists right here:
  *   Payments        supplier payments & expenses (POST /payment-requests/:id/approve|decline)
  *   Bank transfers  a customer's transfer recorded by GTM (POST /staff/bank-transfers/:id/confirm|reject)
  *   Supplier credit a supplier refund / credit entry procurement recorded (POST /suppliers/credit/:id/approve|decline { note, rev })
@@ -14,8 +20,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, moneyApi, workApi, type BankTransfer, type CreditEntry, type PaymentRequest, type SupplierChange } from '../src/api';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, moneyApi, opsApi, workApi, type BankTransfer, type CreditEntry, type PaymentRequest, type SupplierChange } from '../src/api';
+import { useAccess } from '../src/auth/session';
+import { approvalTarget, countLabel, otherSections, waitedFor, type ApprovalSection } from '../src/lib/approvals';
+import { loaded } from '../src/lib/queryState';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { paymentAmount } from '../src/work/format';
@@ -246,33 +255,69 @@ function ChangeCard({ c }: { c: SupplierChange }) {
 
 const TABS: Tab[] = ['payments', 'transfers', 'credit', 'changes'];
 
+/** One kind the server says this person decides, and where it is decided. */
+function KindRow({ s, onTab }: { s: ApprovalSection; onTab: (t: Tab) => void }) {
+  const access = useAccess();
+  const target = approvalTarget(s.key, access);
+  const n = countLabel(s);
+  const waited = s.count ? waitedFor(s.oldestAt) : null;
+  return (
+    <Card style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm }}>
+        <T kind="bodyBold" style={{ flex: 1 }}>{s.label}</T>
+        {n !== null ? <Chip label={n} tone={s.count ? 'warn' : 'grey'} /> : null}
+      </View>
+      {waited ? <T kind="caption">Oldest waiting {waited}</T> : null}
+      {s.failed ? <T kind="caption" style={{ color: colors.bad }}>Could not count — open the list to see.</T> : null}
+      <T kind="small">{s.hint}</T>
+      {target.kind === 'tab' ? (
+        <Button label="Open the list" variant="ghost" onPress={() => onTab(target.tab)} />
+      ) : target.kind === 'screen' ? (
+        <Button label={s.count ? `Open to decide (${n})` : 'Open the list'} variant="ghost" icon="arrow-forward-outline" onPress={() => router.push(target.href)} />
+      ) : (
+        <T kind="caption">Decide this on RV web → Approvals. It is not on the phone yet.</T>
+      )}
+    </Card>
+  );
+}
+
 export default function Approvals() {
   const qc = useQueryClient();
+  const access = useAccess();
+  const lists = access.approvals;
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<Tab>(TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'payments');
   const [refreshing, setRefreshing] = useState(false);
+  // The kinds this person may decide (the server decides which); counts catch up every minute.
+  const summary = useQuery({ queryKey: [...APPROVALS_KEY, 'summary'], queryFn: () => opsApi.approvalSummary(), refetchInterval: 60_000 });
+  const sum = loaded(summary);
+  const others = sum.kind === 'ready' ? otherSections(sum.data.sections, access) : [];
 
   const payments = useInfiniteQuery({
     queryKey: [...APPROVALS_KEY, 'payments'],
     queryFn: ({ pageParam }) => workApi.payments(pageParam),
+    enabled: lists,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
   const transfers = useInfiniteQuery({
     queryKey: [...APPROVALS_KEY, 'transfers'],
     queryFn: ({ pageParam }) => workApi.bankTransfers(pageParam),
+    enabled: lists,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
   const credits = useInfiniteQuery({
     queryKey: [...APPROVALS_KEY, 'credit'],
     queryFn: ({ pageParam }) => moneyApi.creditPending(pageParam),
+    enabled: lists,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
   });
   const changes = useInfiniteQuery({
     queryKey: [...APPROVALS_KEY, 'changes'],
     queryFn: ({ pageParam }) => moneyApi.supplierChanges(pageParam),
+    enabled: lists,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
   });
@@ -288,6 +333,19 @@ export default function Approvals() {
       }}
     >
       <Stack.Screen options={{ title: 'Waiting for approval' }} />
+      {sum.kind === 'ready' ? (
+        <T kind="small">
+          {sum.data.sections.length === 0
+            ? 'There is nothing for you to approve. Approvals you are allowed to decide will show here.'
+            : sum.data.total > 0 ? `${sum.data.total} waiting for a decision.` : 'Nothing counted is waiting right now.'}
+        </T>
+      ) : sum.kind === 'failed' ? (
+        <T kind="small" style={{ color: colors.bad }}>Could not load the approval counts: {errorMessage(sum.error)}</T>
+      ) : null}
+      {summary.error && sum.kind === 'ready' ? <T kind="caption" style={{ color: colors.warn }}>Could not refresh the counts. Showing what was loaded.</T> : null}
+      {/* Without accounts' lists (the marketing head) the kinds ARE the screen; with them, they follow the lists. */}
+      {!lists ? others.map((s) => <KindRow key={s.key} s={s} onTab={setTab} />) : null}
+      {!lists ? null : <>
       <Segmented
         value={tab}
         onChange={setTab}
@@ -334,6 +392,9 @@ export default function Approvals() {
           render={(rows) => rows.map((t) => <TransferCard key={t.id} t={t} />)}
         />
       )}
+      {others.length ? <T kind="label" style={{ marginTop: spacing.md }}>Other approvals</T> : null}
+      {others.map((s) => <KindRow key={s.key} s={s} onTab={setTab} />)}
+      </>}
     </Screen>
   );
 }

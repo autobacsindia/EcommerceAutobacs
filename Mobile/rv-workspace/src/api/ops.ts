@@ -1,0 +1,140 @@
+/**
+ * Procurement / accounts / operations / marketing-head pages of the RV web staff
+ * panel, through the SAME endpoints RV web calls (nothing new on the server):
+ *
+ *   Approvals tab  GET  /approvals/summary                         the kinds this person may decide, with counts
+ *   Couriers       GET  /courier-partners?status&after              partners + what each is owed (`totals`)
+ *                  GET  /courier-partners/:id                       one partner (the edit form reads it fresh)
+ *                  POST /courier-partners · PUT /courier-partners/:id   add / edit (`reason` on an edit)
+ *                  POST /courier-partners/:id/active { active }     hide / bring back (never a delete)
+ *                  POST /courier-partners/:id/qr   multipart qr, reason   their payment QR picture
+ *                  GET  /courier-partners/:id/qr                    the saved QR (with the app's login)
+ *                  GET  /courier-partners/payments?tab&partner&cursor   courier payments, newest first
+ *                  POST /courier-partners/:id/payments  multipart amount, description, clientId, bill[]
+ *   Installers     GET  /installers/admin?limit&status&q&cursor     the installer map's list
+ *                  GET  /installers/admin/:id                       one, for editing
+ *                  POST /installers/admin/lookup { place }          pasted Google link / address → pin + address
+ *                  POST /installers/admin · PUT /installers/admin/:id   add / save (no `seo`: kept as it is)
+ *                  DELETE /installers/admin/:id                     admin only
+ *                  POST /uploads/signature { folder: 'installers' } where a photo goes (operations may)
+ *
+ * Who may do what is the server's: every list and write is checked there again.
+ */
+import type { Http } from './http';
+import type { Frame } from './types';
+import type { ImageUploadCreds } from '../files/imageUpload';
+import { withPhoto } from './tasks';
+import type { ApprovalSummary } from '../lib/approvals';
+import type { CourierInput, CourierPartner, CourierStatusFilter, CourierTab } from '../lib/couriers';
+import { courierPaymentFields } from '../lib/couriers';
+import type { FoundPlace, InstallerPage, InstallerPayload, InstallerStatus } from '../lib/installerForm';
+
+const enc = encodeURIComponent;
+
+function withQuery(base: string, params: Record<string, string | null | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
+  const s = qs.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+/** A courier payment row (an ordinary payment request; GET /courier-partners/payments). */
+export type CourierPayment = {
+  id: string; number: string; createdAt: string;
+  payee: { name: string };
+  requestedBy: string; teamLabel: string;
+  status: string; statusLabel: string;
+  /** Rupees, the server's. */
+  amount: number;
+  payment?: { reference?: string } | null;
+  hold?: { reason?: string; byName?: string } | null;
+};
+export type CourierPage = { partners: CourierPartner[]; nextAfter: string | null };
+export type CourierPaymentPage = { requests: CourierPayment[]; nextCursor: string | null };
+export type RecordedCourierPayment = { id: string; number: string; amount: number; payee: { name: string } };
+
+export const opsPaths = {
+  approvals: '/approvals/summary',
+  couriers: (status: CourierStatusFilter, after?: string | null) => withQuery('/courier-partners', { status, after }),
+  courier: (id: string) => `/courier-partners/${enc(id)}`,
+  courierActive: (id: string) => `/courier-partners/${enc(id)}/active`,
+  courierQr: (id: string) => `/courier-partners/${enc(id)}/qr`,
+  /** The picture, for AuthImage (a path on the API host, fetched with the app's login). */
+  courierQrFile: (id: string, version = '') => `/api/v1/courier-partners/${enc(id)}/qr${version ? `?v=${enc(version)}` : ''}`,
+  courierPayments: (tab: CourierTab, partner?: string | null, cursor?: string | null) =>
+    withQuery('/courier-partners/payments', { tab, partner, cursor }),
+  recordCourierPayment: (id: string) => `/courier-partners/${enc(id)}/payments`,
+  installers: (o: { status: InstallerStatus; q?: string; cursor?: string | null }) =>
+    withQuery('/installers/admin', { limit: '50', status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
+  installer: (id: string) => `/installers/admin/${enc(id)}`,
+  installersRoot: '/installers/admin',
+  installerLookup: '/installers/admin/lookup',
+  uploadSignature: '/uploads/signature',
+};
+
+export interface OpsApi {
+  approvalSummary(): Promise<ApprovalSummary>;
+
+  couriers(status: CourierStatusFilter, after?: string | null): Promise<CourierPage>;
+  courier(id: string): Promise<CourierPartner>;
+  saveCourier(body: CourierInput, id?: string): Promise<CourierPartner>;
+  setCourierActive(id: string, active: boolean): Promise<CourierPartner>;
+  uploadCourierQr(id: string, photo: Frame, reason: string): Promise<CourierPartner>;
+  courierPayments(tab: CourierTab, partner?: string | null, cursor?: string | null): Promise<CourierPaymentPage>;
+  recordCourierPayment(id: string, input: { amount: string; details: string; clientId: string; bills: Frame[] }): Promise<RecordedCourierPayment>;
+
+  installers(o: { status: InstallerStatus; q?: string; cursor?: string | null }): Promise<InstallerPage>;
+  installer(id: string): Promise<Record<string, unknown>>;
+  lookupPlace(place: string): Promise<FoundPlace>;
+  saveInstaller(body: InstallerPayload, id?: string): Promise<void>;
+  removeInstaller(id: string): Promise<void>;
+  installerPhotoTarget(contentType: string): Promise<ImageUploadCreds>;
+}
+
+export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): OpsApi {
+  return {
+    approvalSummary: async () => {
+      const r = await http.get<Partial<ApprovalSummary>>(opsPaths.approvals);
+      return { sections: r.sections ?? [], total: r.total ?? 0 };
+    },
+
+    couriers: async (status, after) => {
+      const r = await http.get<Partial<CourierPage>>(opsPaths.couriers(status, after));
+      return { partners: r.partners ?? [], nextAfter: r.nextAfter ?? null };
+    },
+    courier: async (id) => (await http.get<{ partner: CourierPartner }>(opsPaths.courier(id))).partner,
+    saveCourier: async (body, id) => (id
+      ? await http.put<{ partner: CourierPartner }>(opsPaths.courier(id), body)
+      : await http.post<{ partner: CourierPartner }>('/courier-partners', body)).partner,
+    setCourierActive: async (id, active) => (await http.post<{ partner: CourierPartner }>(opsPaths.courierActive(id), { active })).partner,
+    async uploadCourierQr(id, photo, reason) {
+      const form = new FormData();
+      await withPhoto(form, photo, isWeb, 'qr', 1);
+      if (reason.trim()) form.append('reason', reason.trim());
+      return (await http.upload<{ partner: CourierPartner }>(opsPaths.courierQr(id), form)).partner;
+    },
+    courierPayments: async (tab, partner, cursor) => {
+      const r = await http.get<Partial<CourierPaymentPage>>(opsPaths.courierPayments(tab, partner, cursor));
+      return { requests: r.requests ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    async recordCourierPayment(id, input) {
+      const form = new FormData();
+      for (const [k, v] of courierPaymentFields(input.amount, input.details, input.clientId)) form.append(k, v);
+      for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
+      return (await http.upload<{ request: RecordedCourierPayment }>(opsPaths.recordCourierPayment(id), form)).request;
+    },
+
+    installers: async (o) => {
+      const r = await http.get<Partial<InstallerPage>>(opsPaths.installers(o));
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null, summary: r.summary };
+    },
+    installer: async (id) => (await http.get<{ installer: Record<string, unknown> }>(opsPaths.installer(id))).installer,
+    lookupPlace: async (place) => (await http.post<{ place: FoundPlace }>(opsPaths.installerLookup, { place: place.trim().slice(0, 2000) })).place,
+    async saveInstaller(body, id) {
+      if (id) await http.put(opsPaths.installer(id), body);
+      else await http.post(opsPaths.installersRoot, body);
+    },
+    async removeInstaller(id) { await http.del(opsPaths.installer(id)); },
+    installerPhotoTarget: (contentType) => http.post<ImageUploadCreds>(opsPaths.uploadSignature, { folder: 'installers', files: [{ contentType }] }),
+  };
+}
