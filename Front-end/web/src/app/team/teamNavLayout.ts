@@ -90,7 +90,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
     { title: 'Money', hrefs: [m('extra-received')] },
   ],
   developer: [
-    { title: 'Website', hrefs: ['/team/site-errors'] },
+    { title: 'Website', hrefs: ['/team/site-errors', '/team/features'] },
   ],
 };
 
