@@ -71,7 +71,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'delivery-fees', group: 'orders', icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
     { id: 'site-errors', group: 'orders', icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     // ── money ──
-    { id: 'approvals', group: 'money', icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses, bank transfers, supplier credit and changes', href: '/approvals', show: access.approvals },
+    { id: 'approvals', group: 'money', icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: access.approvals ? 'Supplier payments, expenses, bank transfers, supplier credit and changes' : 'Everything waiting for your decision: customer calls, Google reviews, leave…', href: '/approvals', show: access.approvals || access.approvalsTab },
     { id: 'refunds', group: 'money', icon: 'arrow-undo-circle-outline', label: 'Refunds', hint: 'Cancelled orders and returned items — money going back to customers', href: '/refunds', show: access.refunds },
     ...access.workQueues.filter((q) => q === 'refunds').map((q) => ({
       id: `queue-${q}`, group: 'money' as const, icon: QUEUE_ICON[q], label: WORK_QUEUE_LABELS[q], hint: QUEUE_HINT[q],
@@ -87,6 +87,9 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'suppliers', group: 'suppliers', icon: 'business-outline', label: 'Suppliers', hint: access.supplierEdit ? 'Add, edit and how we pay them' : 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
     { id: 'enquiries', group: 'suppliers', icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Ask suppliers for prices, see replies, close', href: '/enquiries', show: access.enquiries },
     { id: 'partners', group: 'suppliers', icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
+    // ── ops parity: couriers, installers, set up training ──
+    { id: 'couriers', group: 'suppliers', icon: 'bicycle-outline', label: 'Courier partners', hint: access.courierAdd ? 'Couriers we pay: add them, record what we owe' : 'What we owe each courier', href: '/couriers', show: access.couriers },
+    { id: 'installers', group: 'orders', icon: 'location-outline', label: 'Installers', hint: 'Fitting partners on the website’s installer map', href: '/installers', show: access.installers },
     // ── team ──
     { id: 'team-summary', group: 'team', icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
     { id: 'delays', group: 'team', icon: 'alarm-outline', label: 'My delays', hint: 'What you own that is late, due today or coming up', href: '/delays', show: access.delays },
@@ -101,6 +104,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'shipping-calculator', group: 'tools', icon: 'navigate-outline', label: 'Shipping calculator', hint: 'Estimated delivery charge to a pincode', href: '/shipping-calculator', show: access.priceTools },
     { id: 'lessons', group: 'tools', icon: 'school-outline', label: 'Lessons', hint: 'How the work is done here: notes, videos, PDFs', href: '/lessons', show: access.learning },
     { id: 'training', group: 'tools', icon: 'ribbon-outline', label: 'Training', hint: 'Lessons in order, a test, then sign-off', href: '/training', show: access.learning },
+    { id: 'training-paths', group: 'tools', icon: 'construct-outline', label: 'Set up training', hint: 'Write a training for a job: lessons in order and the test', href: '/training/paths', show: access.learning && access.trainingPaths },
     { id: 'problems', group: 'tools', icon: 'bulb-outline', label: 'Problems log', hint: 'Report a problem, record what you tried', href: '/problems', show: true },
   ];
   return all.filter((s) => s.show).map(({ show: _show, ...s }) => s);
@@ -115,8 +119,8 @@ const MAIN: Record<string, string[]> = {
   sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
-  operations: ['queue-deliveries', 'returns', 'orders', 'payments', 'delays', 'problems'],
-  marketing: ['marketing', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
+  operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],
+  marketing: ['marketing', 'approvals', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
   developer: ['site-errors', 'problems', 'payments', 'delays', 'sprocket'],
 };
 const MAIN_FALLBACK = ['orders', 'payments', 'delays', 'team-summary', 'problems', 'sprocket'];
