@@ -1,5 +1,5 @@
 import {
-  DRAFT_TTL_MS, clearDraft, draftKey, flushDrafts, getDraft, loadDrafts, resetDrafts, setDraft, type DraftBackend,
+  DRAFT_TTL_MS, clearDraft, draftKey, flushDrafts, getDraft, loadDrafts, resetDrafts, sameDraft, setDraft, type DraftBackend,
 } from '../src/lib/drafts';
 
 function memoryDisk(initial: string | null = null) {
@@ -87,4 +87,17 @@ test('words typed before the file finished reading are not overwritten by it', a
   setDraft(KEY, { text: 'typed just now', mentions: [], files: [] });
   await loadDrafts();
   expect(getDraft(KEY)?.text).toBe('typed just now');
+});
+
+// Bug: only the NUMBER of files and mentions was compared, so swapping one for
+// another (same words) was never saved and the old one came back after a restart.
+describe('sameDraft', () => {
+  const f = (uri: string) => ({ uri, name: uri, mime: 'image/jpeg' }) as never;
+  test('a swapped file or mention is a change', () => {
+    const a = { text: 'hi', files: [f('a.jpg')], mentions: [{ id: 'u1', name: 'A' }] };
+    expect(sameDraft(a, { ...a })).toBe(true);
+    expect(sameDraft(a, { ...a, files: [f('b.jpg')] })).toBe(false);
+    expect(sameDraft(a, { ...a, mentions: [{ id: 'u2', name: 'B' }] })).toBe(false);
+    expect(sameDraft(a, { ...a, text: 'hi!' })).toBe(false);
+  });
 });

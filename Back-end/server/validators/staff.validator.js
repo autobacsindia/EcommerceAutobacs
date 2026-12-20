@@ -331,6 +331,12 @@ export const validateQuotationList = [
   ...salesListQueries,
 ];
 
+/** "Quotes to chase": page cursor and (head / admin) one salesman. */
+export const validateQuotationChase = [
+  query('cursor').optional().isString().isLength({ max: 200 }).withMessage('Invalid page cursor'),
+  query('seller').optional().isString().isLength({ max: 40 }).withMessage('Invalid salesman'),
+];
+
 /** "On hold — customer thinking" body: follow-up date (YYYY-MM-DD, optional) and a note. */
 const holdBody = [
   body('until').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Choose a follow-up date'),
@@ -608,3 +614,16 @@ export const validateCustomerBankSave = [
 ];
 
 export const validateCustomerBankRemove = validateCustomerBankTarget;
+
+/** A quotation made from a lead (services/leadQuoteService.js): { lead: { kind, id } }, optional. */
+export const validateQuoteLead = [
+  body('lead').optional({ values: 'null' }).isObject().withMessage('Invalid lead'),
+  body('lead.kind').if(body('lead').exists({ values: 'null' })).isIn(['lead', 'meta']).withMessage('Invalid lead'),
+  body('lead.id').if(body('lead').exists({ values: 'null' })).custom(isObjectId).withMessage('Invalid lead'),
+];
+
+/** /staff/sales/leads/:kind/:id/… */
+export const validateLeadQuoteParams = [
+  param('kind').isIn(['lead', 'meta']).withMessage('Invalid lead'),
+  param('id').custom(isObjectId).withMessage('Invalid lead'),
+];

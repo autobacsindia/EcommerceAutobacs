@@ -17,6 +17,7 @@ import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
 import { currentMonthIST, halfDaysLabel, monthLabel } from '@/lib/hr/format';
 import type { LeaveAccrual, LeaveType, LeaveTypeInput } from '@/lib/hr/types';
+import YearEndClose from './YearEndClose';
 import StatusChip from './StatusChip';
 import {
   HrEmpty, HrErrorState, HrLoading, HrPageHeader, hrBtnGhost, hrBtnPrimary, hrCard, hrInput, hrTable, hrTd, hrTh,
@@ -31,6 +32,7 @@ const MAX_DOCUMENT_DAYS = 60;
 const ACCRUAL_LABEL: Record<LeaveAccrual, string> = {
   yearly_upfront: 'All at the start of the year',
   monthly: 'A little each month',
+  comp_off: 'Earned by working a day off',
 };
 
 /** What "Add standard leave types" creates — mirrors DEFAULT_LEAVE_TYPES on the server. */
@@ -39,6 +41,7 @@ export const STANDARD_TYPES: ReadonlyArray<{ name: string; code: string; days: s
   { name: 'Sick leave', code: 'SL', days: '6 days a year', note: 'Paid. Given at the start of the year. Doctor’s note after 2 days.' },
   { name: 'Earned leave', code: 'EL', days: '12 days a year', note: 'Paid. 1 day added each month. Up to 30 days carry over. Apply 7 days ahead.' },
   { name: 'Leave without pay', code: 'LOP', days: 'No limit', note: 'Unpaid. Used when someone has no paid leave left.' },
+  { name: 'Comp-off', code: 'COMP', days: 'Earned', note: 'Paid. 1 day for each weekly off or holiday worked (½ for a short day). Use within 60 days.' },
 ];
 
 // ── Form state (strings while typing; converted on submit) ────────────────────
@@ -198,8 +201,11 @@ function LeaveTypeForm({ existing, onDone }: { existing?: LeaveType; onDone: () 
           <input {...num('days', '0.5')} max={MAX_QUOTA_DAYS} />
         </Field>
         <Field label="How it’s given">
-          <select value={f.accrual} onChange={(e) => set('accrual', e.target.value as LeaveAccrual)} className={hrInput}>
-            {(Object.keys(ACCRUAL_LABEL) as LeaveAccrual[]).map((a) => <option key={a} value={a}>{ACCRUAL_LABEL[a]}</option>)}
+          {/* Comp-off is one fixed type (added with the standard types); a type can't switch to or from it. */}
+          <select value={f.accrual} disabled={f.accrual === 'comp_off'} onChange={(e) => set('accrual', e.target.value as LeaveAccrual)} className={hrInput}>
+            {(Object.keys(ACCRUAL_LABEL) as LeaveAccrual[])
+              .filter((a) => a !== 'comp_off' || f.accrual === 'comp_off')
+              .map((a) => <option key={a} value={a}>{ACCRUAL_LABEL[a]}</option>)}
           </select>
         </Field>
         <Field label="Carry over to next year (days)" hint="0 = unused days lapse at year end.">
@@ -390,6 +396,7 @@ export default function LeaveTypes() {
       )}
 
       {items.some((t) => t.active) && <GiveOutLeave />}
+      {items.length > 0 && <YearEndClose />}
     </div>
   );
 }

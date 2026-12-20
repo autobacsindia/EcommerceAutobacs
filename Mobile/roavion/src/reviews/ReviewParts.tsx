@@ -4,16 +4,18 @@
  * "all reviews" screen.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { submitReview } from '../api/reviews';
+import { deleteReview, markHelpful, submitReview, updateReview } from '../api/reviews';
+import { useApp } from '../store';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, Sheet, haptic, useToast } from '../ui';
 import {
-  EMPTY_REVIEW, RATING_WORDS, REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX, distributionBars, reviewDate, reviewFormProblem,
-  type Review, type ReviewForm, type ReviewSummary,
+  EMPTY_REVIEW, RATING_WORDS, REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX, distributionBars, formFromReview, isOwnReview, reviewDate,
+  reviewFormProblem, type Review, type ReviewForm, type ReviewSummary,
 } from './rules';
 
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
@@ -50,8 +52,76 @@ export function SummaryBlock({ summary }: { summary: ReviewSummary }) {
   );
 }
 
-export function ReviewCard({ review }: { review: Review }) {
+/**
+ * Reviews this phone already voted "helpful" on, this session. The server counts
+ * every vote it is sent, so the button stops after one rather than let a tap-happy
+ * thumb inflate the count.
+ */
+const voted = new Set<string>();
+
+/**
+ * One review. Anyone signed in can mark it helpful (the count shown is the
+ * server's answer); its author can edit or delete it.
+ */
+export function ReviewCard({ review, productId, productName = '' }: { review: Review; productId: string; productName?: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { customer } = useApp();
   const date = reviewDate(review.createdAt);
+  const voteKey = `${customer?.id ?? ''}:${review.id}`;
+  const [helpful, setHelpful] = useState(review.helpful);
+  const [didVote, setDidVote] = useState(voted.has(voteKey));
+  const [voting, setVoting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const own = isOwnReview(review, customer?.id);
+
+  const vote = async () => {
+    if (!customer) {
+      router.push(`/login?next=${encodeURIComponent(`/reviews/${productId}`)}` as Href);
+      return;
+    }
+    if (didVote || voting) return;
+    setVoting(true);
+    try {
+      const count = await markHelpful(review.id);
+      voted.add(voteKey);
+      setDidVote(true);
+      if (count !== null) setHelpful(count);
+      haptic.selection();
+    } catch (err) {
+      toast.show({ message: (err as Error)?.message || 'Could not record that. Please try again.', icon: 'alert-circle-outline' });
+    } finally {
+      setVoting(false);
+    }
+  };
+
+  const remove = () =>
+    Alert.alert('Delete your review?', 'It will be removed from this product for everyone.', [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await deleteReview(review.id);
+            haptic.success();
+            toast.show({ message: 'Your review was deleted.' });
+            qc.invalidateQueries({ queryKey: ['reviews', productId] });
+            // The product's star average changes with it.
+            qc.invalidateQueries({ queryKey: ['product'] });
+          } catch (err) {
+            haptic.error();
+            toast.show({ message: (err as Error)?.message || 'Could not delete it. Please try again.', icon: 'alert-circle-outline' });
+          } finally {
+            setDeleting(false);
+          }
+        },
+      },
+    ]);
+
   return (
     <View style={s.review}>
       <View style={s.reviewHead}>
@@ -73,6 +143,41 @@ export function ReviewCard({ review }: { review: Review }) {
         </View>
       ) : null}
       <Text style={s.muted}>{review.author}{date ? ` · ${date}` : ''}</Text>
+      <View style={s.actions}>
+        <Pressable
+          onPress={vote}
+          disabled={voting || didVote}
+          hitSlop={8}
+          style={s.action}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: didVote, selected: didVote }}
+          accessibilityLabel={`Helpful, ${helpful} ${helpful === 1 ? 'vote' : 'votes'}`}
+        >
+          <Ionicons name={didVote ? 'thumbs-up' : 'thumbs-up-outline'} size={14} color={didVote ? colors.green : colors.muted} />
+          <Text style={[s.actionText, didVote && { color: colors.green }]}>Helpful ({helpful})</Text>
+        </Pressable>
+        {own ? (
+          <>
+            <Pressable onPress={() => setEditing(true)} hitSlop={8} style={s.action} accessibilityRole="button" accessibilityLabel="Edit your review">
+              <Ionicons name="create-outline" size={14} color={colors.muted} />
+              <Text style={s.actionText}>Edit</Text>
+            </Pressable>
+            <Pressable onPress={remove} disabled={deleting} hitSlop={8} style={s.action} accessibilityRole="button" accessibilityLabel="Delete your review">
+              <Ionicons name="trash-outline" size={14} color={colors.red} />
+              <Text style={[s.actionText, { color: colors.red }]}>{deleting ? 'Deleting…' : 'Delete'}</Text>
+            </Pressable>
+          </>
+        ) : null}
+      </View>
+      {own ? (
+        <WriteReviewSheet
+          productId={productId}
+          productName={productName}
+          visible={editing}
+          onClose={() => setEditing(false)}
+          editing={review}
+        />
+      ) : null}
     </View>
   );
 }
@@ -83,16 +188,18 @@ export function ReviewCard({ review }: { review: Review }) {
  * not touched here.
  */
 export function WriteReviewSheet({
-  productId, productName, visible, onClose,
+  productId, productName, visible, onClose, editing,
 }: {
   productId: string;
   productName: string;
   visible: boolean;
   onClose: () => void;
+  /** Edit this review (the customer's own) instead of writing a new one. */
+  editing?: Review;
 }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const [form, setForm] = useState<ReviewForm>(EMPTY_REVIEW);
+  const [form, setForm] = useState<ReviewForm>(editing ? formFromReview(editing) : EMPTY_REVIEW);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -103,11 +210,17 @@ export function WriteReviewSheet({
     setBusy(true);
     setError('');
     try {
-      await submitReview(productId, form);
+      if (editing) await updateReview(editing.id, form);
+      else await submitReview(productId, form);
       haptic.success();
-      setForm(EMPTY_REVIEW);
+      if (!editing) setForm(EMPTY_REVIEW);
       onClose();
-      toast.show({ message: 'Thank you. Your review will show once our team has checked it.', tone: 'success' });
+      toast.show({
+        message: editing
+          ? 'Review updated. It will show again once our team has checked it.'
+          : 'Thank you. Your review will show once our team has checked it.',
+        tone: 'success',
+      });
       qc.invalidateQueries({ queryKey: ['reviews', productId] });
     } catch (err) {
       haptic.error();
@@ -121,8 +234,8 @@ export function WriteReviewSheet({
     <Sheet
       visible={visible}
       onClose={() => { if (!busy) onClose(); }}
-      title="Write a review"
-      footer={<PremiumButton label="Send review" onPress={send} loading={busy} disabled={busy} full />}
+      title={editing ? 'Edit your review' : 'Write a review'}
+      footer={<PremiumButton label={editing ? 'Save changes' : 'Send review'} onPress={send} loading={busy} disabled={busy} full />}
     >
       <Text style={s.sheetLead} numberOfLines={2}>{productName}</Text>
 
@@ -201,6 +314,9 @@ const s = StyleSheet.create({
   reviewBody: { fontFamily: font.regular, fontSize: fs(14), lineHeight: fs(21), color: colors.ink2 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   photo: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.line },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.lg, marginTop: 2 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 },
+  actionText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.muted },
 
   sheetLead: { ...type.small, color: colors.ink2 },
   label: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.lg, marginBottom: spacing.sm },

@@ -57,10 +57,16 @@ export const SITE_RADIUS_MAX_M = 2000;
 
 // ── Leave ────────────────────────────────────────────────────────────────────
 export const LEAVE_STATUSES = Object.freeze(['pending_head', 'pending_hr', 'approved', 'rejected', 'cancelled']);
+/** Which part of a day an on-duty request covers (models/hr/OnDutyRequest.js). */
+export const ON_DUTY_SESSIONS = Object.freeze(['full', 'first_half', 'second_half']);
 export const LEAVE_LEDGER_REASONS = Object.freeze([
   'grant', 'use', 'restore', 'adjust', 'carry_forward', 'lapse', 'encash', 'opening_balance',
 ]);
-export const LEAVE_ACCRUALS = Object.freeze(['yearly_upfront', 'monthly']);
+// comp_off: no quota — credits are earned by working a weekly off / holiday
+// (services/hr/leave/compOff.js) and each credit expires on its own clock.
+export const LEAVE_ACCRUALS = Object.freeze(['yearly_upfront', 'monthly', 'comp_off']);
+// Where a comp-off credit came from: the attendance of the worked day, or HR by hand.
+export const COMP_OFF_SOURCES = Object.freeze(['attendance', 'manual']);
 
 // ── Payroll ──────────────────────────────────────────────────────────────────
 export const PAYROLL_RUN_STATUSES = Object.freeze(['draft', 'locked', 'approved']);
@@ -80,3 +86,8 @@ export const EXIT_TYPES = Object.freeze(['resignation', 'termination', 'contract
 export const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// HR announcements (services/hr/announcements.js): who a notice is aimed at.
+// "Departments" here are the staff teams (config/staff.js).
+export const ANNOUNCEMENT_AUDIENCES = Object.freeze(['all', 'teams', 'people']);
+export const ANNOUNCEMENT_STATUSES = Object.freeze(['published', 'archived']);

@@ -4,7 +4,9 @@
  * Status wording mirrors the website so an email, the site and the app never
  * describe the same parcel three different ways.
  */
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { fetchOrders, ORDERS_PAGE_SIZE, type Order } from '../src/api/account';
@@ -14,6 +16,7 @@ import { colors, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, StaggerIn } from '../src/ui';
 import { useApp } from '../src/store';
 import { orderStatus, paymentLabel } from '../src/orders/orderStatus';
+import { ORDER_STATUS_FILTERS, filterOrders, isFiltering } from '../src/orders/orderSearch';
 
 /**
  * One order as a WhatsApp-style chat row: round photo of the first item, the
@@ -82,6 +85,12 @@ export default function OrdersScreen() {
     ...pages,
     data: pages.data ? joinPages(pages.data.pages.map((p) => p.orders), (o) => o.id) : undefined,
   };
+  // Search box + status filter, like the website: over the pages already loaded.
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
+  const all = orders.data;
+  const shown = useMemo(() => (all ? filterOrders(all, status, query) : []), [all, status, query]);
+  const filtering = isFiltering(status, query);
 
   if (!customer) {
     return (
@@ -125,10 +134,61 @@ export default function OrdersScreen() {
     );
   }
 
+  const header = (
+    <View style={s.filters}>
+      <View style={s.search}>
+        <Ionicons name="search" size={16} color={colors.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          style={s.searchInput}
+          placeholder="Search by order number or item"
+          placeholderTextColor={colors.muted}
+          selectionColor={colors.green}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search your orders"
+        />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} keyboardShouldPersistTaps="handled">
+        {ORDER_STATUS_FILTERS.map((f) => {
+          const on = status === f.value;
+          return (
+            <Pressable
+              key={f.value}
+              onPress={() => setStatus(f.value)}
+              style={[s.chip, on && s.chipOn]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+            >
+              <Text style={[s.chipText, on && s.chipTextOn]}>{f.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+
   return (
     <FlatList
       style={s.list}
-      data={orders.data}
+      data={shown}
+      ListHeaderComponent={header}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      ListEmptyComponent={
+        filtering ? (
+          <View style={s.noMatch}>
+            <Text style={s.noMatchTitle}>No orders match</Text>
+            <Text style={s.paidNote}>{pages.hasNextPage ? 'Scroll or clear the search to load older orders.' : 'Try another search or status.'}</Text>
+            <Pressable onPress={() => { setQuery(''); setStatus('all'); }} accessibilityRole="button" hitSlop={8}>
+              <Text style={s.clear}>Clear filters</Text>
+            </Pressable>
+          </View>
+        ) : undefined
+      }
       keyExtractor={(o) => o.id}
       contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl }}
       showsVerticalScrollIndicator={false}
@@ -144,7 +204,7 @@ export default function OrdersScreen() {
         <StaggerIn index={index}>
           <OrderRow
             order={item}
-            last={index === (orders.data?.length ?? 0) - 1}
+            last={index === shown.length - 1}
             onPress={() => router.push({ pathname: '/order/[id]', params: { id: item.id } })}
           />
         </StaggerIn>
@@ -170,4 +230,21 @@ const s = StyleSheet.create({
   pillDot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontFamily: font.semibold, fontSize: fs(11.5) },
   paidNote: { ...type.caption, color: colors.muted },
+  filters: { paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 44, paddingHorizontal: spacing.md,
+    borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
+  },
+  searchInput: { flex: 1, fontFamily: font.regular, fontSize: fs(14), color: colors.ink, paddingVertical: 0 },
+  chips: { gap: spacing.sm },
+  chip: {
+    paddingHorizontal: spacing.md, minHeight: 34, justifyContent: 'center', borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
+  },
+  chipOn: { borderColor: colors.green, backgroundColor: colors.greenFaint },
+  chipText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2 },
+  chipTextOn: { color: colors.green, fontFamily: font.semibold },
+  noMatch: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl },
+  noMatchTitle: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
+  clear: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.green },
 });

@@ -66,6 +66,12 @@ export default function NewChat() {
           autoCorrect={false}
           accessibilityLabel="Search people"
         />
+        {me.canCreateSpace && !grouping ? (
+          <Pressable onPress={() => router.replace('/new-space')} style={styles.spaceRow} accessibilityRole="button">
+            <Ionicons name="people-circle-outline" size={22} color={colors.greenText} />
+            <Text style={styles.spaceText}>New space</Text>
+          </Pressable>
+        ) : null}
         <T kind="small">{grouping ? `${picked.length} chosen — tap Start group when ready.` : 'Tap a name to chat, or long-press to pick several for a group.'}</T>
       </View>
       <FlatList
@@ -111,4 +117,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: font.medium, fontSize: 15.5, color: colors.ink },
   team: { fontFamily: font.regular, fontSize: 12.5, color: colors.muted },
   foot: { padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.line },
+  spaceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },
+  spaceText: { fontFamily: font.bold, fontSize: 15, color: colors.greenText },
 });

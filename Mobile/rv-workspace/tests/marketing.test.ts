@@ -52,14 +52,22 @@ describe('marketing: what the screens print', () => {
   test('every RV web marketing area is listed once, in the web’s order', () => {
     expect(MARKETING_AREAS.map((a) => a.label)).toEqual([
       'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns',
-      'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors',
+      'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Instagram auto-DM', 'Consultations', 'Messages sent to customers', 'Website errors',
     ]);
+    // The marketing offers open on the phone now.
+    expect(MARKETING_AREAS.find((a) => a.key === 'campaigns')?.href).toBe('/marketing/campaigns');
+    expect(MARKETING_AREAS.find((a) => a.key === 'spin')?.href).toBe('/marketing/spin');
+    expect(MARKETING_AREAS.find((a) => a.key === 'instagram-autodm')?.href).toBe('/marketing/instagram');
     // An area either opens a screen here or says why it stays on RV web.
     for (const a of MARKETING_AREAS) expect(Boolean(a.href) !== Boolean(a.webOnly)).toBe(true);
-    // Nothing that writes page content (products, blog, SEO) is offered on the phone.
-    for (const key of ['products', 'blog', 'seo', 'brands', 'categories', 'vehicles']) {
-      expect(MARKETING_AREAS.find((a) => a.key === key)?.href).toBeNull();
-    }
+    // The catalogue and content areas open their phone screens.
+    const href = (key: string) => MARKETING_AREAS.find((a) => a.key === key)?.href;
+    expect(href('products')).toBe('/marketing/products');
+    expect(href('brands')).toBe('/marketing/brands');
+    expect(href('categories')).toBe('/marketing/categories');
+    expect(href('vehicles')).toBe('/marketing/vehicles');
+    expect(href('blog')).toBe('/marketing/blog');
+    expect(href('seo')).toBe('/marketing/seo');
   });
 
   test('a coupon is described from its saved values, as RV web does', () => {

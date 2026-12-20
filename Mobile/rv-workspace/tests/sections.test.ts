@@ -144,3 +144,82 @@ describe('shortcuts', () => {
     expect(shortcutsFor(list, { pinned: [], opens })).toHaveLength(SHORTCUT_MAX);
   });
 });
+
+// ── ops parity: couriers, installers, set up training, the Approvals tab ──
+describe('ops parity sections', () => {
+  const ids = (me: ReturnType<typeof staff>) => menu(me).map((s) => s.id);
+
+  it('lists Courier partners for procurement, operations and accounts only', () => {
+    for (const t of TEAMS) {
+      expect(ids(staff(t)).includes('couriers')).toBe(['procurement', 'operations', 'accounts'].includes(t));
+    }
+    expect(ids(admin)).toContain('couriers');
+  });
+
+  it('lists Installers for operations (and the admin) only', () => {
+    for (const t of TEAMS) for (const head of [false, true]) expect(ids(staff(t, head)).includes('installers')).toBe(t === 'operations');
+    expect(ids(admin)).toContain('installers');
+  });
+
+  it('lists Set up training for team heads, not members, not the admin (RV web /admin)', () => {
+    for (const t of TEAMS) {
+      expect(ids(staff(t, true))).toContain('training-paths');
+      expect(ids(staff(t))).not.toContain('training-paths');
+    }
+    expect(ids(admin)).not.toContain('training-paths');
+  });
+
+  it('gives the marketing head the Approvals tab (not the member), with a hint about their own kinds', () => {
+    const head = menu(staff('marketing', true)).find((s) => s.id === 'approvals');
+    expect(head).toBeTruthy();
+    expect(head?.hint).not.toMatch(/Supplier payments/);
+    expect(ids(staff('marketing'))).not.toContain('approvals');
+    expect(mainSections(menu(staff('marketing', true)), staff('marketing', true)).map((s) => s.id)).toContain('approvals');
+  });
+
+  it('puts couriers and installers in the operations main folders', () => {
+    const main = mainSections(menu(staff('operations')), staff('operations')).map((s) => s.id);
+    expect(main).toEqual(expect.arrayContaining(['couriers', 'installers']));
+  });
+});
+
+describe('GTM lead pages in the menu', () => {
+  const ids = (me: Parameters<typeof menu>[0]) => menu(me).map((s) => s.id);
+  it('a GTM seller gets Follow-ups, Calls and Sales coupons; only the head gets the report', () => {
+    const seller = staff('sales', false, { canSell: true });
+    expect(ids(seller)).toEqual(expect.arrayContaining(['follow-ups', 'calls', 'sales-coupons']));
+    expect(ids(seller)).not.toContain('sales-report');
+    const head = staff('sales', true, { canSell: true });
+    expect(ids(head)).toContain('sales-report');
+    for (const id of ['follow-ups', 'calls', 'sales-coupons', 'sales-report']) {
+      expect(menu(head).find((s) => s.id === id)?.group).toBe('sales');
+    }
+  });
+  it('support: Follow-ups and Calls, no coupons; other teams none of them', () => {
+    expect(ids(staff('sales'))).toEqual(expect.arrayContaining(['follow-ups', 'calls']));
+    expect(ids(staff('sales'))).not.toContain('sales-coupons');
+    for (const team of ['accounts', 'procurement', 'operations', 'marketing', 'developer']) {
+      const got = ids(staff(team, true));
+      for (const id of ['follow-ups', 'calls', 'sales-coupons', 'sales-report']) expect(got).not.toContain(id);
+    }
+  });
+  it('the admin: Calls and the report, not Follow-ups or coupons', () => {
+    expect(ids(admin)).toEqual(expect.arrayContaining(['calls', 'sales-report']));
+    expect(ids(admin)).not.toContain('follow-ups');
+    expect(ids(admin)).not.toContain('sales-coupons');
+  });
+  it('Sales inbox and WhatsApp chats: GTM gets both; the admin only WhatsApp chats; other teams neither', () => {
+    for (const me of [staff('sales'), staff('sales', true, { canSell: true })]) {
+      expect(ids(me)).toEqual(expect.arrayContaining(['sales-inbox', 'whatsapp-chats']));
+      expect(menu(me).find((s) => s.id === 'sales-inbox')?.group).toBe('sales');
+    }
+    expect(ids(admin)).toContain('whatsapp-chats');
+    expect(ids(admin)).not.toContain('sales-inbox');
+    for (const team of ['accounts', 'procurement', 'operations', 'marketing', 'developer']) {
+      const got = ids(staff(team, true));
+      expect(got).not.toContain('sales-inbox');
+      expect(got).not.toContain('whatsapp-chats');
+    }
+  });
+});
+

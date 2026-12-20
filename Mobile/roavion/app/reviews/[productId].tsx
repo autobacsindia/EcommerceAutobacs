@@ -1,17 +1,19 @@
 /**
- * Every approved review for one product, newest first, loaded a page at a time.
- * Reading is open to everyone; writing needs a signed-in customer.
+ * Every approved review for one product, loaded a page at a time, in the order
+ * the customer picks (the website's "Sort by": newest, oldest, highest, lowest,
+ * most helpful — sorted by the server so every page is in order).
+ * Reading is open to everyone; writing, voting and editing need a signed-in customer.
  */
 import { useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { fetchReviewSummary, fetchReviews } from '../../src/api/reviews';
-import { colors, spacing } from '../../src/theme';
-import { EmptyState, ErrorState, ListSkeleton, PremiumButton, StripeLoader } from '../../src/ui';
+import { colors, font, radius, spacing, fs } from '../../src/theme';
+import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, StripeLoader } from '../../src/ui';
 import { useApp } from '../../src/store';
-import { mergeReviewPages } from '../../src/reviews/rules';
+import { REVIEW_SORTS, mergeReviewPages, type ReviewSort } from '../../src/reviews/rules';
 import { ReviewCard, SummaryBlock, WriteReviewSheet } from '../../src/reviews/ReviewParts';
 
 export default function ReviewsScreen() {
@@ -20,6 +22,7 @@ export default function ReviewsScreen() {
   const insets = useSafeAreaInsets();
   const { customer } = useApp();
   const [writing, setWriting] = useState(false);
+  const [sort, setSort] = useState<ReviewSort>('newest');
   const id = String(productId ?? '');
   const productName = typeof name === 'string' ? name : '';
 
@@ -29,10 +32,12 @@ export default function ReviewsScreen() {
     enabled: !!id,
   });
   const list = useInfiniteQuery({
-    queryKey: ['reviews', id, 'all'],
-    queryFn: ({ pageParam, signal }) => fetchReviews(id, pageParam, signal),
+    queryKey: ['reviews', id, 'all', sort],
+    queryFn: ({ pageParam, signal }) => fetchReviews(id, pageParam, signal, sort),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.hasNext && last.reviews.length > 0 ? last.page + 1 : undefined),
+    // A new sort keeps the current list on screen until the reordered one lands.
+    placeholderData: keepPreviousData,
     enabled: !!id,
   });
 
@@ -53,11 +58,34 @@ export default function ReviewsScreen() {
         <FlatList
           data={reviews}
           keyExtractor={(r) => r.id}
-          renderItem={({ item }) => <ReviewCard review={item} />}
+          renderItem={({ item }) => <ReviewCard review={item} productId={id} productName={productName} />}
           contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 96 }]}
           ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
           ListHeaderComponent={
-            summary.data && summary.data.total > 0 ? <View style={s.header}><SummaryBlock summary={summary.data} /></View> : undefined
+            summary.data && summary.data.total > 0 ? (
+              <View style={s.header}>
+                <SummaryBlock summary={summary.data} />
+                {summary.data.total > 1 ? (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sorts}>
+                    {REVIEW_SORTS.map((o) => {
+                      const on = o.key === sort;
+                      return (
+                        <PressScale
+                          key={o.key}
+                          onPress={() => setSort(o.key)}
+                          haptic="selection"
+                          style={[s.sort, on && s.sortOn]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: on }}
+                        >
+                          <Text style={[s.sortText, on && s.sortTextOn]}>{o.label}</Text>
+                        </PressScale>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+              </View>
+            ) : undefined
           }
           ListEmptyComponent={
             <EmptyState icon="chatbubble-ellipses-outline" title="No reviews yet" body="Be the first to share how it fits your car." />
@@ -85,7 +113,15 @@ export default function ReviewsScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg },
-  header: { marginBottom: spacing.lg },
+  header: { marginBottom: spacing.lg, gap: spacing.lg },
+  sorts: { gap: spacing.sm },
+  sort: {
+    paddingHorizontal: spacing.md, height: 34, justifyContent: 'center', borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
+  },
+  sortOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  sortText: { fontFamily: font.medium, fontSize: fs(13), color: colors.ink2 },
+  sortTextOn: { color: colors.onInk },
   more: { paddingVertical: spacing.lg, alignItems: 'center' },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.lg, paddingTop: spacing.md,

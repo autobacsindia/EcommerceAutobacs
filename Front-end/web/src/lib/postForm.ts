@@ -5,7 +5,7 @@ import { tokenManager } from '@/lib/http/tokenManager';
  * CSRF header the JSON client sends. The browser sets the multipart boundary.
  * Throws an Error carrying the server's message, like the JSON client.
  */
-export async function postForm<T>(endpoint: string, form: FormData, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+export async function postForm<T>(endpoint: string, form: FormData, method: 'POST' | 'PUT' | 'PATCH' = 'POST'): Promise<T> {
   await tokenManager.ensureCsrfToken();
   const headers = tokenManager.getHeaders() as Record<string, string>;
   delete headers['Content-Type'];

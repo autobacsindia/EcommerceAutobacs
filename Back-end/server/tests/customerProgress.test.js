@@ -269,14 +269,16 @@ describe('customerOrderProgress — the order page timeline', () => {
   });
 });
 
+const PROGRESS_KINDS = ['preparing', 'packed', 'courier_booked', 'still_on_it'];
+
 describe('orderProgressEmail — copy', () => {
   const order = baseOrder({ ...prepared(), shipments: [parcel({ trackingNumber: 'AWB<1>', carrier: { name: 'DTDC', trackingUrl: 'https://dtdc.example/t' } })] });
 
   it.each([
     ['preparing', {}, "We're preparing your order"],
     ['packed', { shipment: order.shipments[0] }, 'Your order is packed'],
-    ['courier_booked', { shipment: order.shipments[0] }, "We've booked your courier"],
-    ['still_on_it', { stage: 'preparing' }, 'Your order is still our priority'],
+    ['courier_booked', { shipment: order.shipments[0] }, 'Your courier is booked'],
+    ['still_on_it', { stage: 'preparing' }, 'Your order is being prepared'],
   ])('%s: heading, order ref, never charges or "call us"', (kind, extra, heading) => {
     const { subject, text, html } = orderProgressEmail({ order, kind, company: { name: 'Autobacs India', email: 'support@x.in' }, ...extra });
     expect(subject).toContain('AB-AAAAAAAA');
@@ -296,8 +298,48 @@ describe('orderProgressEmail — copy', () => {
 
   it('still on it names where the order is', () => {
     expect(orderProgressEmail({ order, kind: 'still_on_it', stage: 'packed' }).text)
-      .toContain('your parcel is packed and waiting for the courier to collect it');
+      .toContain('is packed and waiting for the courier to collect it');
     expect(orderProgressEmail({ order, kind: 'still_on_it', stage: 'placed' }).text)
-      .toContain('our team is confirming your item');
+      .toContain("we're confirming your");
+  });
+
+  // Pilot feedback 2026-12-19: "Your order is still our priority" and "A quick update on
+  // where things stand ... Nothing is needed from you" read as artificial, and the
+  // greeting used the full name.
+  describe('reads like a person wrote it', () => {
+    const one = { ...order, shippingAddress: { fullName: 'Rahul Thomas Menon' }, items: [{ name: 'Ironman 4x4 Snorkel', quantity: 1 }] };
+
+    it.each(PROGRESS_KINDS)('%s: greets by first name only', (kind) => {
+      const { text, html } = orderProgressEmail({ order: one, kind, stage: 'preparing', shipment: order.shipments[0] });
+      expect(text).toMatch(/^Hi Rahul,/);
+      expect(html).toContain('Hi Rahul,');
+      expect(text + html).not.toContain('Thomas Menon');
+    });
+
+    it.each(PROGRESS_KINDS)('%s: no em dashes or stock phrases', (kind) => {
+      const { subject, text, html } = orderProgressEmail({ order: one, kind, stage: 'preparing', shipment: order.shipments[0] });
+      for (const body of [subject, text, html]) {
+        expect(body).not.toContain('—');
+        expect(body).not.toMatch(/still our priority|where things stand|Nothing is needed from you/i);
+      }
+    });
+
+    it('still on it names the product and the order', () => {
+      const { subject, text } = orderProgressEmail({ order: one, kind: 'still_on_it', stage: 'preparing' });
+      expect(subject).toBe('Update on your order AB-AAAAAAAA');
+      expect(text).toContain("Quick update on order AB-AAAAAAAA: we're getting your Ironman 4x4 Snorkel ready to ship.");
+    });
+
+    it('an order of several products says "your items"', () => {
+      const many = { ...one, items: [{ name: 'Snorkel' }, { name: 'Bull Bar' }] };
+      expect(orderProgressEmail({ order: many, kind: 'still_on_it', stage: 'preparing' }).text)
+        .toContain("we're getting your items ready to ship");
+    });
+
+    it('an unknown stage still reads sensibly', () => {
+      const { html, text } = orderProgressEmail({ order: one, kind: 'still_on_it', stage: 'mystery' });
+      expect(html).toContain('Your order is being prepared');
+      expect(text).toContain("we're working on it");
+    });
   });
 });

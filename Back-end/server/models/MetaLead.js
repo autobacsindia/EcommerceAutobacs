@@ -36,7 +36,7 @@ const EditSchema = new mongoose.Schema(
 
 const FollowUpEntrySchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['claim', 'release', 'reassign', 'follow_up', 'reschedule', 'late_reason', 'explain_ask', 'explain_answer'], required: true },
+    type: { type: String, enum: ['claim', 'release', 'reassign', 'follow_up', 'reschedule', 'late_reason', 'explain_ask', 'explain_answer', 'quotation'], required: true },
     at: { type: Date, default: Date.now },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     byName: { type: String, default: '' },

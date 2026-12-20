@@ -50,6 +50,7 @@ import { useApp } from '../store';
 import { colors, font, spacing, type, fs } from '../theme';
 import { EmptyState, ErrorState, Overline, PressScale, ProductCardSkeleton, Shimmer, StripeLoader } from '../ui';
 import { joinPages } from '../net/pages';
+import { useZeroDelivery } from '../product/useProductExtras';
 
 const PAGE_SIZE = 20;
 
@@ -91,6 +92,7 @@ export default function ProductListing({
   title,
   blurb,
   categorySlug,
+  brandName,
   chips,
   onPickChip,
 }: {
@@ -108,6 +110,8 @@ export default function ProductListing({
   blurb?: string;
   /** Pins the listing to one department. Undefined means the whole catalogue. */
   categorySlug?: string;
+  /** Pins the listing to one brand (the brand page). */
+  brandName?: string;
   /** Department chips, when the screen offers switching. */
   chips?: Category[];
   onPickChip?: (slug: string | null) => void;
@@ -134,7 +138,7 @@ export default function ProductListing({
     () => ({
       category: categorySlug,
       sort: filters.sort || undefined,
-      brand: filters.brands.length ? filters.brands : undefined,
+      brand: brandName ? [brandName] : filters.brands.length ? filters.brands : undefined,
       rating: filters.ratings.length ? filters.ratings : undefined,
       minPrice: filters.minPrice,
       maxPrice: filters.maxPrice,
@@ -143,7 +147,7 @@ export default function ProductListing({
         ? { vehicleMake: garage.make, vehicleModel: garage.model || undefined }
         : {}),
     }),
-    [categorySlug, filters, garage],
+    [categorySlug, brandName, filters, garage],
   );
 
   // Only fetched while the sheet is open: it is a second request per filter
@@ -189,6 +193,9 @@ export default function ProductListing({
     [listing.data],
   );
   const total = listing.data?.pages?.[0]?.total ?? products.length;
+  // ₹0-delivery ribbons: one request for the loaded grid, none outside the offer.
+  const productIds = useMemo(() => products.map((p) => p.id), [products]);
+  const zeroDelivery = useZeroDelivery(productIds);
   const filtered = activeFilterCount(filters) > 0 || !!filters.sort;
 
   // The whole header scrolls with the grid, so the products get the screen.
@@ -370,7 +377,8 @@ export default function ProductListing({
             <Text style={s.end}>That&apos;s all {total} products</Text>
           ) : undefined
         }
-        renderItem={({ item }: { item: Product }) => <ProductCard product={item} width={col} />}
+        renderItem={({ item }: { item: Product }) => <ProductCard product={item} width={col} zeroDelivery={zeroDelivery.has(item.id)} />}
+        extraData={zeroDelivery}
       />
 
       {sheets}

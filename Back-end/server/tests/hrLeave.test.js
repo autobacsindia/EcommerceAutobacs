@@ -230,14 +230,14 @@ describe('HR leave API', () => {
         admin.agent.post('/api/v1/hr/leave-types/seed-defaults'),
       ]);
       expect([a.status, b.status]).toEqual([200, 200]);
-      // CL/SL/EL/LOP exist already from beforeEach, so nothing new.
-      expect(await LeaveType.countDocuments()).toBe(4);
+      // CL/SL/EL/LOP exist already from beforeEach, so only COMP is new.
+      expect(await LeaveType.countDocuments()).toBe(5);
       await LeaveType.deleteMany({});
       const fresh = await hr.agent.post('/api/v1/hr/leave-types/seed-defaults');
-      expect(fresh.body.created.map((t) => t.code).sort()).toEqual(['CL', 'EL', 'LOP', 'SL']);
+      expect(fresh.body.created.map((t) => t.code).sort()).toEqual(['CL', 'COMP', 'EL', 'LOP', 'SL']);
       expect(fresh.body.types.find((t) => t.code === 'EL')).toMatchObject({ annualQuotaHalfDays: 24, carryForwardMaxHalfDays: 60 });
       expect((await hr.agent.post('/api/v1/hr/leave-types/seed-defaults')).body.created).toEqual([]);
-      expect(await LeaveType.countDocuments()).toBe(4);
+      expect(await LeaveType.countDocuments()).toBe(5);
     });
   });
 
@@ -282,9 +282,34 @@ describe('HR leave API', () => {
     test('year-end: carry the balance up to the cap into next year, lapse the rest; running it twice changes nothing', async () => {
       for (let m = 1; m <= 12; m += 1) await leaveApi.monthlyGrant(`2027-${String(m).padStart(2, '0')}`);
       expect(await balanceOf(alice, 'EL')).toMatchObject({ balance: 24 });
-      const first = await hr.agent.post('/api/v1/hr/leave/year-end').send({ year: 2027 });
-      expect(first.status).toBe(200);
-      await hr.agent.post('/api/v1/hr/leave/year-end').send({ year: 2027 });
+
+      // Dry run first: per person/type before → carried/lapsed, and it writes nothing.
+      const ledgerBefore = await LeaveLedgerEntry.countDocuments({});
+      const preview = await hr.agent.get('/api/v1/hr/leave/year-end/preview?year=2027');
+      expect(preview.status).toBe(200);
+      const elRow = preview.body.rows.find((r) => r.employee === aliceP.id && r.leaveTypeCode === 'EL');
+      expect(elRow).toMatchObject({ balanceBefore: 24, carry: 10, lapse: 14, balanceAfter: 0, nextYearIn: 10, name: aliceP.name });
+      expect(preview.body.rows.find((r) => r.employee === aliceP.id && r.leaveTypeCode === 'CL')).toMatchObject({ balanceBefore: 16, carry: 0, lapse: 16 });
+      expect(preview.body.totals.alreadyClosed).toBe(0);
+      expect(await LeaveLedgerEntry.countDocuments({})).toBe(ledgerBefore);
+      expect((await alice.agent.get('/api/v1/hr/leave/year-end/preview?year=2027')).status).toBe(403);
+
+      // A year that has not ended is refused (closing early would lapse leave people can still take).
+      const early = await hr.agent.post('/api/v1/hr/leave/year-end').send({ year: new Date().getFullYear() });
+      expect(early.status).toBe(422);
+      await expect(leaveApi.yearEndClose(2027, { now: new Date('2027-12-31T12:00:00+05:30') })).rejects.toMatchObject({ statusCode: 422 });
+      expect(await LeaveLedgerEntry.countDocuments({})).toBe(ledgerBefore);
+
+      // Once 2027 is over: close, then press again → nothing extra.
+      const after2027 = new Date('2028-01-01T00:00:00+05:30');
+      const hrUser = { _id: new mongoose.Types.ObjectId(hr.id), role: 'staff', team: 'hr' };
+      const first = await leaveApi.yearEndClose(2027, { actor: hrUser, now: after2027 });
+      expect(first.rowsClosed).toBeGreaterThan(0);
+      const again = await leaveApi.yearEndClose(2027, { actor: hrUser, now: after2027 });
+      expect(again).toMatchObject({ rowsClosed: 0, carriedHalfDays: 0, lapsedHalfDays: 0 });
+      expect(await HrAuditLog.countDocuments({ action: 'leave.year_end_closed' })).toBe(1);
+      const closedPreview = await hr.agent.get('/api/v1/hr/leave/year-end/preview?year=2027');
+      expect(closedPreview.body.rows.filter((r) => r.employee === aliceP.id)).toHaveLength(0);
       expect(await balanceOf(alice, 'EL')).toMatchObject({ balance: 0, carriedOut: 10, lapsed: 14 });
       expect(await balanceOf(alice, 'EL', 2028)).toMatchObject({ balance: 10, carriedIn: 10 });
       // CL has no carry: all 16 lapse.

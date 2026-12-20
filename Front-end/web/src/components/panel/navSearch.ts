@@ -100,6 +100,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   '/hr/employees': 'staff people team members',
   '/hr/payroll': 'salary salaries pay slip wages payslip',
   '/hr/careers': 'jobs hiring applications vacancies',
+  '/hr/announcements': 'notice notices circular news broadcast message all staff',
   '/hr/leave-types': 'holiday time off',
   '/hr/rules': 'attendance policy timings office hours',
   '/hr/settings': 'office locations geofence sites',

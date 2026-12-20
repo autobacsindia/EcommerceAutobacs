@@ -129,12 +129,17 @@ export function overtimeStateAfter(before, overtimeMinutes) {
  * @param {object} a.shift       HrShift (or FALLBACK_SHIFT)
  * @param {Array}  a.punches     that workday's punches (accepted + pending), time order
  * @param {object} [a.leave]     { halves: 1|2, paid } or null
+ * @param {string} [a.onDuty]    approved on-duty: 'full' | 'first_half' | 'second_half' | null.
+ *                               Work away from the office counts as PRESENT: a full day is
+ *                               present without punches; a half day credits half a shift, so
+ *                               the other half must still be worked (no punches → half day).
+ *                               The covered half never carries a late/early mark.
  * @param {boolean}[a.holiday]
  * @param {string} a.today       IST date "now", to tell past days from today
  * @returns the AttendanceDay fields (without employee/locks)
  */
 export function computeDay({
-  date, shift = FALLBACK_SHIFT, punches = [], leave = null, holiday = false, today,
+  date, shift = FALLBACK_SHIFT, punches = [], leave = null, holiday = false, today, onDuty = null,
 }) {
   const w = walkPunches(punches);
   const pending = punches.some((p) => p.status === 'pending_review');
@@ -147,12 +152,18 @@ export function computeDay({
   const workedMinutes = Math.max(0, w.sessionMinutes - excessBreak);
 
   const closed = hasWork && !(w.open && !isPast);
+  // On-duty only applies on a working day without leave (the server never lets a
+  // day be both leave and on-duty; leave wins here if old data ever disagrees).
+  const od = !holiday && !weeklyOff && !(leave?.halves > 0) && onDuty ? onDuty : null;
+  const odCredit = (shift.fullDayMinutes ?? FALLBACK_SHIFT.fullDayMinutes) / 2;
   let status;
   if (holiday || weeklyOff) status = hasWork ? 'holiday_worked' : (holiday ? 'holiday' : 'weekly_off');
   else if (leave?.halves >= 2) status = 'leave';
   else if (leave?.halves === 1) status = 'half_leave';
-  else if (!hasWork) status = 'absent';
+  else if (od === 'full') status = 'present';
+  else if (!hasWork) status = od ? 'half_day' : 'absent';
   else if (!closed) status = 'present'; // still at work today
+  else if (od) status = workedMinutes + odCredit >= shift.halfDayMinMinutes ? 'present' : 'half_day';
   else if (workedMinutes < (shift.absentBelowMinutes ?? FALLBACK_SHIFT.absentBelowMinutes)) status = 'absent';
   else status = workedMinutes >= shift.halfDayMinMinutes ? 'present' : 'half_day';
 
@@ -162,11 +173,12 @@ export function computeDay({
   // and 17:49 is early. That is what the employee and HR read on the clock.
   const workingDay = hasWork && (status === 'present' || status === 'half_day');
   const { start, end } = shiftWindow(date, shift);
-  const lateMinutes = workingDay ? clockLate(w.firstIn, start) : 0;
+  // The on-duty half is spent elsewhere: arriving after it is not late, leaving for it is not early.
+  const lateMinutes = workingDay && od !== 'full' && od !== 'first_half' ? clockLate(w.firstIn, start) : 0;
   const isLate = lateMinutes > (shift.graceMinutes || 0);
   // Early only once the day is closed by a real punch: the auto-close punch is
   // at the shift end by definition, and an open day has not ended yet.
-  const earlyMinutes = workingDay && closed && w.lastOut ? clockEarly(w.lastOut, end) : 0;
+  const earlyMinutes = workingDay && closed && w.lastOut && od !== 'full' && od !== 'second_half' ? clockEarly(w.lastOut, end) : 0;
   const isEarly = earlyMinutes > (shift.earlyGraceMinutes ?? FALLBACK_SHIFT.earlyGraceMinutes);
   // A mark only on a full 'present' day: a short day already costs pay.
   const lateMark = isLate && status === 'present';
@@ -178,6 +190,7 @@ export function computeDay({
   return {
     shift: shift._id || null,
     status,
+    onDuty: od,
     firstIn: w.firstIn || null,
     lastOut: w.lastOut || null,
     workedMinutes,

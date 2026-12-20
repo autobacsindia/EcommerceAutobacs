@@ -91,3 +91,12 @@ describe('saving and loading', () => {
     expect(JSON.parse(disk.get()!)).toMatchObject({ theme: 'light', volume: 1 });
   });
 });
+
+// Bug: "Clear cache" deleted photos still waiting in a draft or an unsent message.
+describe('Clear cache keeps files still in use', () => {
+  test('sameFile matches file:// and plain paths, and URL-encoded names', () => {
+    const { sameFile } = jest.requireActual('../src/settings/device') as typeof import('../src/settings/device');
+    expect(sameFile('file:///data/cache/ImagePicker/a%20b.jpg', '/data/cache/ImagePicker/a b.jpg')).toBe(true);
+    expect(sameFile('file:///data/cache/x.jpg', 'file:///data/cache/y.jpg')).toBe(false);
+  });
+});

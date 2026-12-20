@@ -20,6 +20,7 @@ function ProductRail({
   loading,
   onSeeAll,
   ranked,
+  zeroDelivery,
 }: {
   overline?: string;
   title: string;
@@ -28,12 +29,14 @@ function ProductRail({
   loading: boolean;
   onSeeAll?: () => void;
   ranked?: boolean;
+  /** Product ids the server says get ₹0 delivery right now (see useZeroDelivery). */
+  zeroDelivery?: Set<string>;
 }) {
   const renderItem = useCallback(
     ({ item, index }: ListRenderItemInfo<Product>) => (
-      <ProductCard product={item} width={RAIL_CARD_W} rank={ranked ? index + 1 : undefined} />
+      <ProductCard product={item} width={RAIL_CARD_W} rank={ranked ? index + 1 : undefined} zeroDelivery={!!zeroDelivery?.has(item.id)} />
     ),
-    [ranked],
+    [ranked, zeroDelivery],
   );
 
   if (!loading && !products.length) return null;

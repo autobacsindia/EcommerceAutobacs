@@ -25,6 +25,9 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
+      couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: false,
+      followUps: true, calls: true, salesReport: true, salesCoupons: true,
+      salesInbox: true, whatsappChats: true, whatsappHide: true,
     });
   });
 
@@ -78,6 +81,9 @@ describe('accessFor mirrors the RV web menu', () => {
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
         profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false, roavPointsAll: false, salesPlaybook: false,
+        couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
+        followUps: false, calls: false, salesReport: false, salesCoupons: false,
+        salesInbox: false, whatsappChats: false, whatsappHide: false,
       });
     }
   });
@@ -93,7 +99,56 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
+      couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
+      followUps: false, calls: true, salesReport: true, salesCoupons: false,
+      salesInbox: false, whatsappChats: true, whatsappHide: true,
     });
+  });
+});
+
+// ── ops parity: couriers, installers, set up training, the Approvals tab ──
+describe('ops parity (RV web navFor + server guards)', () => {
+  const ALL = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const;
+
+  test('courier partners: procurement, operations, accounts (navFor); only the first two add', () => {
+    for (const team of ALL) {
+      const a = accessFor(staff({ team }));
+      expect(a.couriers).toBe(team === 'procurement' || team === 'operations' || team === 'accounts');
+      expect(a.courierAdd).toBe(team === 'procurement' || team === 'operations');
+    }
+  });
+
+  test('installers: operations only (adminOrTeams(operations)); delete is admin-only', () => {
+    for (const team of ALL) {
+      for (const isHead of [false, true]) {
+        const a = accessFor(staff({ team, isHead }));
+        expect(a.installers).toBe(team === 'operations');
+        expect(a.installerDelete).toBe(false);
+      }
+    }
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ installers: true, installerDelete: true });
+  });
+
+  test('set up training: any team head (canManageTeam), never a member', () => {
+    for (const team of ALL) {
+      expect(accessFor(staff({ team, isHead: true })).trainingPaths).toBe(true);
+      expect(accessFor(staff({ team })).trainingPaths).toBe(false);
+    }
+  });
+
+  test('Approvals tab: accounts (head or member) and the marketing head only — as navFor', () => {
+    for (const team of ALL) {
+      for (const isHead of [false, true]) {
+        const a = accessFor(staff({ team, isHead }));
+        expect(a.approvalsTab).toBe(team === 'accounts' || (team === 'marketing' && isHead));
+      }
+    }
+    // The marketing head gets the tab, not accounts' money queues.
+    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ approvalsTab: true, approvals: false });
+  });
+
+  test('NO_ACCESS has every flag off', () => {
+    expect(NO_ACCESS).toMatchObject({ couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false });
   });
 });
 
@@ -319,5 +374,58 @@ describe('canOpenOrders: the order screen exists for everyone the router sends t
   test('order-list teams and the admin can', () => {
     expect(canOpenOrders(accessFor(staff({ team: 'accounts' })))).toBe(true);
     expect(canOpenOrders(accessFor({ role: 'admin', staff: null }))).toBe(true);
+  });
+});
+
+describe('GTM lead pages (RV web navFor + the server guards)', () => {
+  const ADMIN = { role: 'admin' as const, staff: null };
+  test('Follow-ups: every GTM member (support included); nobody else, not the admin', () => {
+    for (const gtmRole of ['head', 'lead', 'executive', 'support'] as const) {
+      expect(accessFor(staff({ team: 'sales', gtmRole, isHead: gtmRole === 'head', canSell: gtmRole !== 'support' })).followUps).toBe(true);
+    }
+    for (const team of ['accounts', 'procurement', 'operations', 'marketing', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true })).followUps).toBe(false);
+    }
+    expect(accessFor(ADMIN).followUps).toBe(false);
+  });
+
+  test('Calls: GTM (own calls; the head sees everyone) and the admin (canSeeCalls)', () => {
+    expect(accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'support' })).calls).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).calls).toBe(false);
+    expect(accessFor(staff({ team: 'accounts' })).calls).toBe(false);
+    expect(accessFor(ADMIN).calls).toBe(true);
+  });
+
+  test('Sales team report: the GTM head and the admin only — not GTM members, not other heads', () => {
+    expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true })).salesReport).toBe(true);
+    expect(accessFor(staff({ team: 'sales', canSell: true })).salesReport).toBe(false);
+    expect(accessFor(staff({ team: 'operations', isHead: true })).salesReport).toBe(false);
+    expect(accessFor(ADMIN).salesReport).toBe(true);
+  });
+
+  test('Sales coupons: GTM sellers only (canSell) — not support, not the admin', () => {
+    expect(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'executive' })).salesCoupons).toBe(true);
+    expect(accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'support' })).salesCoupons).toBe(false);
+    expect(accessFor(staff({ team: 'marketing', isHead: true, canSell: true })).salesCoupons).toBe(false);
+    expect(accessFor(ADMIN).salesCoupons).toBe(false);
+  });
+
+  test('Sales inbox: every GTM member (support included); not other teams, not the admin (no admin page)', () => {
+    for (const gtmRole of ['head', 'lead', 'executive', 'support'] as const) {
+      expect(accessFor(staff({ team: 'sales', gtmRole, isHead: gtmRole === 'head', canSell: gtmRole !== 'support' })).salesInbox).toBe(true);
+    }
+    for (const team of ['accounts', 'procurement', 'operations', 'marketing', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true })).salesInbox).toBe(false);
+    }
+    expect(accessFor(ADMIN).salesInbox).toBe(false);
+  });
+
+  test('WhatsApp chats: GTM and the admin (canSeeChats); hiding: the GTM head and the admin (canHideChats)', () => {
+    expect(accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'support' })).whatsappChats).toBe(true);
+    expect(accessFor(staff({ team: 'sales', canSell: true })).whatsappHide).toBe(false);
+    expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true })).whatsappHide).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ whatsappChats: false, whatsappHide: false });
+    expect(accessFor(staff({ team: 'accounts', isHead: true }))).toMatchObject({ whatsappChats: false, whatsappHide: false });
+    expect(accessFor(ADMIN)).toMatchObject({ whatsappChats: true, whatsappHide: true });
   });
 });

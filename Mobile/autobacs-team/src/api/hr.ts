@@ -3,11 +3,14 @@
  * real one below (talks to /api/v1) and the demo one in mock.ts (sample people
  * only, for previews while the backend branches are unmerged).
  */
+import { statementFileName } from '../lib/payDocs';
 import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
   AppCapabilities,
   NotificationPage,
+  Announcement,
+  AnnouncementPage,
   Decision,
   EmployeeDocument,
   Holiday,
@@ -28,9 +31,12 @@ import type {
   FaceStatus,
   Frame,
   LeaveBalance,
+  CompOffSummary,
   LeaveInput,
   TeamClashPreview,
   LeaveRequest,
+  OnDutyInput,
+  OnDutyRequest,
   LoginResult,
   MonthView,
   Page,
@@ -68,6 +74,8 @@ export interface HrApi {
   /** Withdraw my own fix-day request while it is still pending (409 once HR decided). */
   cancelCorrection(id: string): Promise<Correction>;
   leaveBalances(year: number): Promise<LeaveBalance[]>;
+  /** My comp-off: balance and each worked day off with its use-by date. */
+  myCompOff(): Promise<CompOffSummary>;
   myLeave(cursor?: string | null): Promise<Page<LeaveRequest>>;
   applyLeave(input: LeaveInput): Promise<{ request: LeaveRequest; replay: boolean }>;
   /** Before submit: is anyone else in my team off on these days? The server re-decides at submit. */
@@ -75,10 +83,18 @@ export interface HrApi {
   cancelLeave(id: string): Promise<void>;
   /** Attach a medical certificate (photo or PDF) to one of my waiting requests. */
   attachLeaveCertificate(id: string, file: PickedFile): Promise<LeaveRequest>;
+  /** On-duty: working away from the office (counts as present once approved). */
+  myOnDuty(cursor?: string | null): Promise<Page<OnDutyRequest>>;
+  applyOnDuty(input: OnDutyInput): Promise<{ request: OnDutyRequest; replay: boolean }>;
+  cancelOnDuty(id: string): Promise<void>;
   payslips(cursor?: string): Promise<Page<PayslipSummary>>;
   payslip(id: string): Promise<Payslip>;
   /** Downloads the released payslip PDF to a local file; returns its uri. */
   payslipPdf(id: string): Promise<string>;
+  /** Financial years ('2025-26') that have a released payslip, newest first. */
+  salaryStatementYears(): Promise<string[]>;
+  /** Downloads the yearly salary statement PDF (April–March) to a local file; returns its uri. */
+  salaryStatementPdf(fy: string): Promise<string>;
   /** My salary rows, newest first (the first is the one in force). */
   mySalary(): Promise<Page<SalaryStructure>>;
 
@@ -95,10 +111,21 @@ export interface HrApi {
   unreadCount(): Promise<number>;
   /** No ids = mark all read. Returns the new unread count. */
   markNotificationsRead(ids?: string[]): Promise<number>;
+  /** HR notices aimed at me: pinned first, then newest (keyset cursor). */
+  announcements(cursor?: string | null): Promise<AnnouncementPage>;
+  announcementsUnread(): Promise<number>;
+  announcement(id: string): Promise<Announcement>;
+  /** Opening a notice marks it seen. Returns the new unread count. */
+  markAnnouncementSeen(id: string): Promise<number>;
+  /** A short-lived (5 min) link to the notice's PDF or photo. */
+  announcementFileUrl(id: string): Promise<{ url: string; fileName: string; mimeType: string }>;
 
   // approvals — every decision is the server's; the app never assumes it worked
   leaveInbox(): Promise<Page<LeaveRequest>>;
   decideLeave(id: string, decision: Decision, note: string, rev: number | undefined): Promise<LeaveRequest>;
+  /** On-duty waiting for me (same people as the leave inbox). */
+  onDutyInbox(): Promise<Page<OnDutyRequest>>;
+  decideOnDuty(id: string, decision: Decision, note: string, rev: number | undefined): Promise<OnDutyRequest>;
   pendingCorrections(): Promise<Page<Correction>>;
   decideCorrection(id: string, decision: Decision, note: string, rev: number | undefined): Promise<void>;
   /** Name + code for one employee (HR sees all; used to label fix-day requests). */
@@ -345,6 +372,12 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       (await http.post<{ correction: Correction }>(`/hr/me/corrections/${enc(id)}/cancel`)).correction,
     createCorrection: (input) => http.post<{ correction: Correction; replay: boolean }>('/hr/me/corrections', input),
     leaveBalances: async (year) => (await http.get<Page<LeaveBalance>>(`/hr/me/leave/balances?year=${year}`)).items,
+    myCompOff: async () => {
+      const r = await http.get<Partial<CompOffSummary>>('/hr/me/comp-off');
+      return {
+        enabled: !!r.enabled, leaveType: r.leaveType, expiryDays: r.expiryDays ?? 60, balance: r.balance ?? 0, pending: r.pending ?? 0, available: r.available ?? 0, credits: r.credits ?? [],
+      };
+    },
     myLeave: (cursor) => http.get<Page<LeaveRequest>>(`/hr/me/leave${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     applyLeave: (input) => http.post<{ request: LeaveRequest; replay: boolean }>('/hr/me/leave', input),
     leaveTeamClash: (input) => {
@@ -365,11 +398,23 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       }
       return (await http.upload<{ request: LeaveRequest }>(`/hr/me/leave/${encodeURIComponent(id)}/certificate`, form)).request;
     },
+    myOnDuty: async (cursor) => {
+      const r = await http.get<Page<OnDutyRequest>>(`/hr/me/on-duty?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    applyOnDuty: (input) => http.post<{ request: OnDutyRequest; replay: boolean }>('/hr/me/on-duty', input),
+    cancelOnDuty: async (id) => {
+      await http.post(`/hr/me/on-duty/${enc(id)}/cancel`);
+    },
     payslips: async (cursor) =>
       toPayslipPage(await http.get<Page<RawPayslip>>(`/hr/me/payslips?limit=24${cursor ? `&cursor=${enc(cursor)}` : ''}`)),
     payslip: async (id) => toPayslip((await http.get<{ payslip: RawPayslip }>(`/hr/me/payslips/${enc(id)}`)).payslip),
     async payslipPdf(id) {
       return downloadPdf(`${baseUrl}/hr/me/payslips/${enc(id)}/pdf`, await http.authHeader(), `payslip-${id}.pdf`);
+    },
+    salaryStatementYears: async () => (await http.get<{ years?: string[] }>('/hr/me/salary-statement')).years ?? [],
+    async salaryStatementPdf(fy) {
+      return downloadPdf(`${baseUrl}/hr/me/salary-statement/${enc(fy)}/pdf`, await http.authHeader(), statementFileName(fy));
     },
     mySalary: async () => {
       const r = await http.get<Page<SalaryStructure>>('/hr/me/salary?limit=5');
@@ -391,8 +436,21 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     unreadCount: async () => (await http.get<{ unread: number }>('/hr/me/notifications/unread-count')).unread,
     markNotificationsRead: async (ids) =>
       (await http.post<{ unread: number }>('/hr/me/notifications/read', ids ? { ids } : {})).unread,
+    announcements: (cursor) =>
+      http.get<AnnouncementPage>(`/hr/me/announcements?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`),
+    announcementsUnread: async () => (await http.get<{ unread: number }>('/hr/me/announcements/unread-count')).unread,
+    announcement: async (id) => (await http.get<{ announcement: Announcement }>(`/hr/me/announcements/${enc(id)}`)).announcement,
+    markAnnouncementSeen: async (id) => (await http.post<{ unread: number }>(`/hr/me/announcements/${enc(id)}/seen`, {})).unread,
+    announcementFileUrl: (id) =>
+      http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/me/announcements/${enc(id)}/attachment`),
 
     leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
+    onDutyInbox: async () => {
+      const r = await http.get<Page<OnDutyRequest>>('/hr/on-duty/inbox?limit=50');
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    decideOnDuty: async (id, decision, note, rev) =>
+      (await http.post<{ request: OnDutyRequest }>(`/hr/on-duty/${enc(id)}/decide`, { decision, note, rev })).request,
     decideLeave: async (id, decision, note, rev) =>
       (await http.post<{ request: LeaveRequest }>(`/hr/leave/${enc(id)}/decide`, { decision, note, rev })).request,
     pendingCorrections: () => http.get<Page<Correction>>('/hr/corrections?status=pending&limit=50'),

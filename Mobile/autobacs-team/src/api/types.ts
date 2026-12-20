@@ -117,6 +117,20 @@ export type AppNotification = {
 };
 export type NotificationPage = { items: AppNotification[]; nextCursor: string | null; unread: number };
 
+/** One HR notice from GET /hr/me/announcements — the server only returns posts aimed at me. */
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  publishedAt: string;
+  editedAt: string | null;
+  attachment: { fileName: string; mimeType: string; sizeBytes: number } | null;
+  seen: boolean;
+};
+/** Pinned first, then newest (keyset cursor); `unread` is for the dot. */
+export type AnnouncementPage = { items: Announcement[]; nextCursor: string | null; unread: number };
+
 /** POST /auth/login → the staff login (email or company username). */
 export type LoginUser = {
   id: string;
@@ -193,6 +207,8 @@ export type AttendanceDay = {
   overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;
   autoClosed: boolean;
   needsReview: boolean;
+  /** Approved on-duty (work away from the office) on this day: counts as present. */
+  onDuty?: OnDutySession | null;
 };
 
 export type FaceStatus = {
@@ -251,7 +267,7 @@ export type AlarmAnswerInput = {
   overtimeMinutes?: number;
 };
 
-export type QuietReason = 'holiday' | 'weekly_off' | 'leave' | 'half_leave';
+export type QuietReason = 'holiday' | 'weekly_off' | 'leave' | 'half_leave' | 'on_duty' | 'half_on_duty';
 
 /** The status's alarm block: everything the phone needs to ring on time, offline. */
 export type AlarmPlan = {
@@ -396,6 +412,31 @@ export type LeaveType = {
   active: boolean;
   /** More than this many days needs a medical certificate (0 = never). */
   documentAfterDays?: number;
+  /** 'comp_off' = earned by working a weekly off / holiday (older servers may not send it). */
+  accrual?: 'yearly_upfront' | 'monthly' | 'comp_off';
+};
+
+/** One worked weekly off / holiday and what is left of it. Half-days. */
+export type CompOffCredit = {
+  workDate: string;
+  /** Last day it can be used for leave. */
+  expiresOn: string;
+  earned: number;
+  used: number;
+  lapsed: number;
+  left: number;
+  expired: boolean;
+};
+
+/** GET /hr/me/comp-off. `enabled: false` = HR has not switched comp-off on. Half-days. */
+export type CompOffSummary = {
+  enabled: boolean;
+  leaveType?: { id: string; code: string; name: string };
+  expiryDays: number;
+  balance: number;
+  pending: number;
+  available: number;
+  credits: CompOffCredit[];
 };
 
 /** All figures in half-days. `available` = balance − pending. */
@@ -454,6 +495,40 @@ export type LeaveInput = {
   to: string;
   firstHalfOnly?: boolean;
   secondHalfOnly?: boolean;
+  reason: string;
+};
+
+// ── on-duty (work away from the office; counts as present) ───────────────────
+
+export type OnDutySession = 'full' | 'first_half' | 'second_half';
+
+export type OnDutyRequest = {
+  id: string;
+  kind?: 'on_duty';
+  rev?: number;
+  number?: string;
+  employee?: string;
+  employeeName?: string;
+  employeeCode?: string;
+  from: string;
+  to: string;
+  session: OnDutySession;
+  sessionLabel?: string;
+  /** Working days covered (server count: weekly offs and holidays left out); a half day = 0.5. */
+  dayCount: number;
+  place: string;
+  reason: string;
+  status: LeaveStatus;
+  decisions?: { step: 'head' | 'hr'; decision: Decision; byName: string; at: string; note: string }[];
+  createdAt: string;
+};
+
+export type OnDutyInput = {
+  clientRequestId: string;
+  from: string;
+  to: string;
+  session: OnDutySession;
+  place?: string;
   reason: string;
 };
 

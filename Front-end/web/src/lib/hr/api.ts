@@ -8,11 +8,12 @@
  * and choose to retry.
  */
 import apiClient from '@/lib/api-client';
+import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
-  EmployeeDevice,
+  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -48,6 +49,18 @@ type RunWrite = { run: PayrollRun };
 // ── Employees ────────────────────────────────────────────────────────────────
 export type EmployeeListParams = { status?: EmployeeListFilter; team?: string; q?: string; cursor?: string | null };
 
+/** Multipart body for create/edit: audience goes as JSON, the file only if chosen. */
+export function announcementForm(input: Partial<AnnouncementInput>): FormData {
+  const form = new FormData();
+  if (input.title !== undefined) form.set('title', input.title);
+  if (input.body !== undefined) form.set('body', input.body);
+  if (input.pinned !== undefined) form.set('pinned', input.pinned ? 'true' : 'false');
+  if (input.audience) form.set('audience', JSON.stringify(input.audience));
+  if (input.file) form.set('file', input.file);
+  if (input.removeAttachment) form.set('removeAttachment', 'true');
+  return form;
+}
+
 export const hrApi = {
   listEmployees: ({ status = 'current', team, q, cursor }: EmployeeListParams = {}) =>
     apiClient.get<Page<EmployeeListRow>>(`/hr/employees${qs({ status, team, q, cursor, limit: HR_PAGE_SIZE })}`),
@@ -82,6 +95,11 @@ export const hrApi = {
     apiClient.post<{ site: WorkSite }>('/hr/sites', input, WRITE),
   updateSite: (id: string, rev: number, input: Partial<Pick<WorkSite, 'name' | 'address' | 'lat' | 'lng' | 'radiusM' | 'active'>>) =>
     apiClient.patch<{ site: WorkSite }>(`/hr/sites/${seg(id)}`, { ...input, rev }, WRITE),
+  listHolidays: (year: number, cursor?: string | null) =>
+    apiClient.get<Page<Holiday>>(`/hr/holidays${qs({ year, cursor, limit: 50 })}`),
+  /** The same day + name twice is refused (409), never a duplicate. */
+  createHoliday: (input: HolidayInput) => apiClient.post<{ holiday: Holiday }>('/hr/holidays', input, WRITE),
+  deleteHoliday: (id: string) => apiClient.delete<{ holiday: Holiday }>(`/hr/holidays/${seg(id)}`, WRITE),
   listShifts: (cursor?: string | null) => apiClient.get<Page<Shift>>(`/hr/shifts${qs({ active: 'all', cursor, limit: 50 })}`),
   updateShift: (id: string, rev: number, input: Partial<Pick<Shift,
     'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes' | 'overtimeAfterMinutes'>>, reason = '') =>
@@ -89,6 +107,14 @@ export const hrApi = {
   updatePolicy: (rev: number, input: PolicySettingsInput, reason = '') =>
     apiClient.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason }, WRITE),
   /** Phones this employee punches from: the active one and any waiting for HR. */
+  employeeExit: (id: string) => apiClient.get<{ exit: ExitCase | null }>(`/hr/employees/${seg(id)}/exit`),
+  recordExit: (id: string, input: ExitInput) => apiClient.post<{ exit: ExitCase }>(`/hr/employees/${seg(id)}/exit`, input, WRITE),
+  updateExit: (exitId: string, rev: number, input: { lastDay?: string; assets?: ExitAsset[]; reason?: string }) =>
+    apiClient.patch<{ exit: ExitCase }>(`/hr/exits/${seg(exitId)}`, { ...input, rev }, WRITE),
+  withdrawExit: (exitId: string, rev: number, reason: string) =>
+    apiClient.post<{ exit: ExitCase }>(`/hr/exits/${seg(exitId)}/withdraw`, { rev, reason }, WRITE),
+  completeExit: (exitId: string, rev: number) =>
+    apiClient.post<{ exit: ExitCase }>(`/hr/exits/${seg(exitId)}/complete`, { rev }, WRITE),
   employeeDevices: (id: string) => apiClient.get<{ items: EmployeeDevice[] }>(`/hr/employees/${seg(id)}/devices`),
   /** Approve a phone parked as "waiting for HR" (a second phone change inside the cooldown). */
   approveDevice: (id: string, deviceId: string) =>
@@ -96,10 +122,30 @@ export const hrApi = {
   /** One employee's month: days + the counts they are paid on (all server-computed). */
   employeeMonth: (id: string, month: string) =>
     apiClient.get<EmployeeMonth>(`/hr/employees/${seg(id)}/attendance${qs({ month })}`),
+  /** HR records a punch for someone. Same clientPunchId again → the same punch (replay), never two. */
+  addPunch: (id: string, input: ManualPunchInput) =>
+    apiClient.post<{ punch: unknown; day: AttendanceDay | null; replay: boolean }>(`/hr/employees/${seg(id)}/punches`, input, WRITE),
+  employeeFace: (id: string) => apiClient.get<{ face: FaceStatus }>(`/hr/employees/${seg(id)}/face`),
+  /** Lets an enrolled person scan their face again in the app (new phone, changed look). */
+  allowFaceReenrol: (id: string) => apiClient.post<{ face: FaceStatus }>(`/hr/employees/${seg(id)}/face/allow-reenrol`, {}, WRITE),
 
   /** Answers to the phone's attendance alarms for one IST day, newest first (HR: everyone; head: own team). */
   attendanceReasons: ({ date, team, cursor }: { date: string; team?: string; cursor?: string | null }) =>
     apiClient.get<Page<AttendanceReason>>(`/hr/attendance-reasons${qs({ date, team, cursor, limit: HR_PAGE_SIZE })}`),
+
+  // ── Attendance fixes (HR/admin only, server-enforced) ──
+  /** "Fix a day" requests still waiting, newest first. */
+  pendingFixes: (cursor?: string | null) =>
+    apiClient.get<Page<AttendanceFix>>(`/hr/corrections${qs({ status: 'pending', cursor, limit: HR_PAGE_SIZE })}`),
+  /** `rev` is the request HR was shown: a changed one is refused (409), never decided blind. */
+  decideFix: (id: string, decision: FixDecision, rev: number, note = '') =>
+    apiClient.post<{ correction: AttendanceFix }>(`/hr/corrections/${seg(id)}/decide`, { decision, rev, note }, WRITE),
+  heldPunches: (cursor?: string | null) =>
+    apiClient.get<Page<HeldPunch>>(`/hr/punches/review${qs({ cursor, limit: HR_PAGE_SIZE })}`),
+  /** A short-lived private link to the photo taken at a failed face check (404 when there is none). */
+  heldPunchPhoto: (id: string) => apiClient.get<{ url: string }>(`/hr/punches/${seg(id)}/photo`),
+  decideHeldPunch: (id: string, decision: HeldPunchDecision, note = '') =>
+    apiClient.post<{ punch: HeldPunch }>(`/hr/punches/${seg(id)}/decide`, { decision, note }, WRITE),
 
   // ── Overtime ──
   overtimePending: (cursor?: string | null) =>
@@ -132,17 +178,74 @@ export const hrApi = {
   grantLeave: (period: { year: number } | { month: string }) =>
     apiClient.post<{ year?: number; month?: string; types: string[]; inserted: number }>('/hr/leave/grants', period, WRITE),
 
+  /** Dry run: per person/type what closing `year` would carry and lapse. Writes nothing. */
+  yearEndPreview: (year: number) => apiClient.get<YearEndPreview>(`/hr/leave/year-end/preview${qs({ year })}`),
+  /** Idempotent server-side; refused (422) until the year has ended. */
+  closeLeaveYear: (year: number) => apiClient.post<YearEndResult>('/hr/leave/year-end', { year }, WRITE),
+
   // ── Leave ──
   leaveInbox: (cursor?: string | null) =>
     apiClient.get<Page<LeaveRequest>>(`/hr/leave/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   /** A rejection needs a reason (server rule: ≥ 3 characters). `rev` guards against a stale screen. */
   /** A 5-minute private link to an employee document (e.g. a medical certificate). */
+  // ── Announcements ──
+  listAnnouncements: (status: 'published' | 'archived', cursor: string | null) =>
+    apiClient.get<Page<Announcement>>(`/hr/announcements${qs({ status, cursor, limit: HR_PAGE_SIZE })}`),
+  /** Publishing sends the phone notification (once). */
+  createAnnouncement: (input: AnnouncementInput) =>
+    postForm<{ announcement: Announcement }>('/hr/announcements', announcementForm(input)),
+  /** Editing never sends another notification. */
+  updateAnnouncement: (id: string, input: Partial<AnnouncementInput>) =>
+    postForm<{ announcement: Announcement }>(`/hr/announcements/${seg(id)}`, announcementForm(input), 'PATCH'),
+  archiveAnnouncement: (id: string, archived: boolean) =>
+    apiClient.post<{ announcement: Announcement }>(`/hr/announcements/${seg(id)}/${archived ? 'archive' : 'restore'}`, {}, WRITE),
+  announcementSeen: (id: string) => apiClient.get<AnnouncementSeenReport>(`/hr/announcements/${seg(id)}/seen`),
+  announcementFileUrl: (id: string) =>
+    apiClient.get<{ url: string; fileName: string; mimeType: string }>(`/hr/announcements/${seg(id)}/attachment`),
+  employeeDocuments: (id: string, cursor?: string | null) =>
+    apiClient.get<Page<EmployeeDocument>>(`/hr/employees/${seg(id)}/documents${qs({ cursor, limit: 20 })}`),
+  /** Multipart (field "file"); the server checks the real file type and size again. */
+  uploadDocument: (id: string, file: File, kind: EmployeeDocumentKind, note = '') => {
+    const form = new FormData();
+    form.append('kind', kind);
+    if (note) form.append('note', note);
+    form.append('file', file);
+    return postForm<{ document: EmployeeDocument }>(`/hr/employees/${seg(id)}/documents`, form);
+  },
   documentUrl: (id: string) =>
     apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
     apiClient.post<{ request: LeaveRequest; replay?: boolean }>(`/hr/leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
+  employeeLeave: (id: string, cursor?: string | null) =>
+    apiClient.get<Page<LeaveRequest>>(`/hr/employees/${seg(id)}/leave${qs({ cursor, limit: 20 })}`),
+  /** Same clientRequestId again → the same request (replay), never two. */
+  applyLeaveFor: (id: string, input: LeaveApplyInput) =>
+    apiClient.post<{ request: LeaveRequest; replay: boolean }>(`/hr/employees/${seg(id)}/leave`, input, WRITE),
+  /** HR may cancel any live request, approved ones too (the days go back to the balance). */
+  cancelLeaveAsHr: (requestId: string, reason: string) =>
+    apiClient.post<{ request: LeaveRequest }>(`/hr/leave/${seg(requestId)}/cancel`, { reason }, WRITE),
+  adjustLeaveBalance: (id: string, input: LeaveAdjustInput) =>
+    apiClient.post<unknown>(`/hr/employees/${seg(id)}/leave/adjust`, input, WRITE),
+  // ── On-duty (same approvers as leave) ──
+  onDutyInbox: (cursor?: string | null) =>
+    apiClient.get<Page<OnDutyRequest>>(`/hr/on-duty/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
+  decideOnDuty: (id: string, decision: LeaveDecision, rev: number, note = '') =>
+    apiClient.post<{ request: OnDutyRequest; replay?: boolean }>(`/hr/on-duty/${seg(id)}/decide`, { decision, note, rev }, WRITE),
   employeeBalances: (id: string, year: number) =>
     apiClient.get<Page<LeaveBalance>>(`/hr/employees/${seg(id)}/leave/balances${qs({ year })}`),
+
+  // ── Comp-off ──
+  employeeCompOff: (id: string) => apiClient.get<CompOffSummary>(`/hr/employees/${seg(id)}/comp-off`),
+  /** Same clientRequestId again → the first answer (replay), never a second row. */
+  adjustCompOff: (id: string, input: CompOffAdjustInput) =>
+    apiClient.post<{ entry: { id: string; workDate: string; deltaHalfDays: number }; replay: boolean; summary: CompOffSummary }>(
+      `/hr/employees/${seg(id)}/comp-off`, input, WRITE,
+    ),
+  compOffBalances: () =>
+    apiClient.get<{ enabled: boolean; items: CompOffBalanceRow[] }>('/hr/comp-off/balances'),
+  /** Run tonight's comp-off job now (credit worked days off, reverse changed ones, expire old ones). Idempotent. */
+  runCompOff: () =>
+    apiClient.post<{ granted?: number; reversed?: number; lapsed?: number; skipped?: string }>('/hr/comp-off/run', {}, WRITE),
 
   // ── Payroll ──
   /** The month's run with its payslip rows, or null when it isn't prepared yet. */
@@ -161,6 +264,20 @@ export const hrApi = {
   /** Admin only: back to draft, only while no payment request was raised. */
   reopenPayroll: (month: string, rev: number, reason: string) =>
     apiClient.post<RunWrite>(`/hr/payroll/${seg(month)}/reopen`, { rev, reason }, WRITE),
+  /** HR sees unreleased months too (server decides). Newest month first, keyset. */
+  employeePayslips: (employeeId: string, cursor?: string | null) =>
+    apiClient.get<Page<PayslipRow>>(`/hr/employees/${seg(employeeId)}/payslips${qs({ cursor, limit: 12 })}`),
+  adjustments: (month: string) => apiClient.get<Page<PayrollAdjustment>>(`/hr/payroll/${seg(month)}/adjustments`),
+  /**
+   * A one-off line (bonus, advance recovery…). `amountPaise` is the only money
+   * HR types; the payslip totals are recomputed by the server. Draft months
+   * only (409 otherwise). Same clientRequestId again → the same line.
+   */
+  addAdjustment: (month: string, input: PayrollAdjustmentInput) =>
+    apiClient.post<{ adjustment: PayrollAdjustment; replay: boolean }>(`/hr/payroll/${seg(month)}/adjustments`, input, WRITE),
+  /** Marks the line removed (kept for the audit trail, never deleted). */
+  cancelAdjustment: (id: string, reason: string) =>
+    apiClient.post<{ adjustment: PayrollAdjustment }>(`/hr/adjustments/${seg(id)}/cancel`, { reason }, WRITE),
   payslip: (employeeId: string, id: string) =>
     apiClient.get<{ payslip: Payslip }>(`/hr/employees/${seg(employeeId)}/payslips/${seg(id)}`),
 

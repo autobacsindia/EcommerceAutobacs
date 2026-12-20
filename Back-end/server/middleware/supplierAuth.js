@@ -16,6 +16,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import SupplierAccount, { SUPPLIER_ACCOUNT_STATUS } from '../models/SupplierAccount.js';
+import { hasPartnerRole } from '../utils/partnerRoles.js';
 import { getActiveSecrets, getPrimarySecret } from '../utils/jwtSecretManager.js';
 import { SUPPLIER_TOKEN_AUDIENCE, SUPPLIER_TOKEN_TTL, SUPPLIER_KEY_LABEL } from '../config/supplierPortal.js';
 
@@ -44,7 +45,7 @@ export function verifySupplierToken(token) {
 
 const deny = (res, message, code) => res.status(401).json({ success: false, message, ...(code ? { code } : {}) });
 
-/** Sets req.supplier = { _id, status, supplierId, companyName, sessionVersion, mustChangePassword }. Never 200 on failure. */
+/** Sets req.supplier = { _id, status, supplierId, companyName, sessionVersion, mustChangePassword, roles }. Never 200 on failure. */
 export async function protectSupplier(req, res, next) {
   const auth = req.headers.authorization || '';
   if (!auth.startsWith('Bearer ')) return deny(res, 'Please sign in');
@@ -56,7 +57,7 @@ export async function protectSupplier(req, res, next) {
   }
   try {
     const account = await SupplierAccount.findById(decoded.sid)
-      .select('_id status supplierId companyName sessionVersion mustChangePassword')
+      .select('_id status supplierId companyName sessionVersion mustChangePassword roles')
       .lean();
     if (!account) return deny(res, 'Please sign in again');
     if ((account.sessionVersion || 0) !== decoded.sv) return deny(res, 'Session expired. Please sign in again.', 'SESSION_REVOKED');
@@ -82,4 +83,17 @@ export const requireSupplierStatus = (...statuses) => {
     }
     return next();
   };
+};
+
+/**
+ * Gate a route to accounts holding `role` (utils/partnerRoles.js). 403 otherwise,
+ * so a hidden tab in the app is never the only thing keeping a buyer-only account
+ * out of warehouse data (and the other way round). Read live on every request.
+ */
+export const requireSupplierRole = (role) => (req, res, next) => {
+  if (!req.supplier) return deny(res, 'Please sign in');
+  if (!hasPartnerRole(req.supplier, role)) {
+    return res.status(403).json({ success: false, message: 'Your account does not have this part of the app. Ask Autobacs to switch it on.', code: 'SUPPLIER_ROLE', role });
+  }
+  return next();
 };

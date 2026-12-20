@@ -68,6 +68,7 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
 
 const LOOK: Record<string, { icon: IconName; tone: Tone }> = {
   leave_decided: { icon: 'leaf-outline', tone: 'ok' },
+  on_duty_decided: { icon: 'briefcase-outline', tone: 'ok' },
   payslip_ready: { icon: 'document-text-outline', tone: 'ok' },
   overtime_decided: { icon: 'stopwatch-outline', tone: 'info' },
   missed_punch: { icon: 'alert-circle-outline', tone: 'warn' },
@@ -75,6 +76,7 @@ const LOOK: Record<string, { icon: IconName; tone: Tone }> = {
   clock_out_reminder: { icon: 'log-out-outline', tone: 'info' },
   task_assigned: { icon: 'checkbox-outline', tone: 'grey' },
   task_mentioned: { icon: 'at-outline', tone: 'grey' },
+  announcement: { icon: 'megaphone-outline', tone: 'info' },
 };
 
 /** Icon + colour for a notification type; unknown types get a plain bell. */

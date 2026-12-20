@@ -6,6 +6,7 @@
  */
 import { EMAIL_BRAND, supportLinkHtml } from '../../../utils/emailBrand.js';
 import { orderProgressEmail } from '../../../utils/orderProgressEmail.js';
+import { orderDelayEmail } from '../../../utils/orderDelayEmail.js';
 import {
   orderConfirmationEmail,
   orderStatusEmail,
@@ -65,6 +66,8 @@ const rendered = {
   'status: delivered': () => orderStatusEmail({ order, status: 'delivered', company }).html,
   'delivery update': () => deliveryUpdateEmail({ order, details: { trackingNumber: 'T1', courier: 'X' }, company }).html,
   'review request': () => reviewRequestEmail({ order, products: [{ name: 'Ceramic Wax', slug: 'wax' }], company }).html,
+  // Missed by the first green pass; still black until 2026-12-19.
+  'delivery running late': () => orderDelayEmail({ order, shipment: { _id: 'p1' }, key: 'late-2026-12-20', company }).html,
 };
 
 describe.each(Object.entries(rendered))('%s email', (_label, render) => {
@@ -77,6 +80,12 @@ describe.each(Object.entries(rendered))('%s email', (_label, render) => {
 
   test('no dark (#111) buttons are left', () => {
     expect(html).not.toMatch(/display:inline-block;background:#111;/);
+  });
+
+  // Pilot feedback 2026-12-19: "Hi Asha K," read as a mail-merge; first name only.
+  test('greets the customer by first name only', () => {
+    expect(html).toMatch(/Hi Asha,/);
+    expect(html).not.toContain('Hi Asha K'); // the address block still shows the full name
   });
 
   test('support address is a green mailto link', () => {

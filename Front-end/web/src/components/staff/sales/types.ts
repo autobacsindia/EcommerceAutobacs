@@ -239,7 +239,21 @@ export type EditAfterAccept = {
   payDetailsShared: boolean;
 };
 
+/** Which kind of lead a quotation was made from: website / GTM leads, or Meta leads. */
+export type QuoteLeadKind = 'lead' | 'meta';
+/** "From lead: …" on a quotation. */
+export type QuoteLead = { kind: QuoteLeadKind; id: string; name: string };
+
+/** Where a lead lives in the panel. */
+export function leadHref(kind: QuoteLeadKind, id: string): string {
+  return kind === 'meta'
+    ? `/team/meta-leads?open=${encodeURIComponent(id)}`
+    : `/team/leads?status=all&open=${encodeURIComponent(id)}`;
+}
+
 export type Quotation = {
+  /** Made from this lead; null / absent when made without one (or by an older server). */
+  lead?: QuoteLead | null;
   buyer?: QuotationBuyer;
   salesType?: SalesTypeInfo;
   id: string;
@@ -342,6 +356,26 @@ export function previewDiscount(subtotal: number, percent: number): { amount: nu
 /** How many rows a list's search matches and what they add up to (first page only; counting stops at 1,000). */
 export type ListSummary = { count: number; total: number | null; capped: boolean };
 export type QuotationPage = { quotations: Quotation[]; nextCursor: string | null; scope: 'mine' | 'team'; summary?: ListSummary };
+/** "Quotes to chase": an open quotation nobody has touched for `chaseAfterDays`. */
+export type QuoteToChase = {
+  id: string;
+  number: string;
+  customer: { name: string; phone: string };
+  totalAmount: number;
+  sentAt: string;
+  daysSinceSent: number;
+  lastTouchedAt: string;
+  daysIdle: number;
+  validUntil: string;
+  salesPerson: string | null;
+};
+export type QuoteChasePage = {
+  quotes: QuoteToChase[];
+  nextCursor: string | null;
+  chaseAfterDays: number;
+  scope: 'mine' | 'team';
+  summary?: ListSummary;
+};
 /** The sales lists' "Salesman" choices: the head and admin get the team, a seller none. */
 export type SalesFilterOptions = { sellers: { id: string; name: string }[] };
 

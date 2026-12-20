@@ -16,6 +16,8 @@ export const DEFAULT_LEAVE_TYPES = Object.freeze([
     code: 'EL', name: 'Earned leave', paid: true, annualQuotaHalfDays: 24, accrual: 'monthly', carryForwardMaxHalfDays: 60, encashable: true, minNoticeDays: 7, sandwich: true,
   }),
   Object.freeze({ code: 'LOP', name: 'Leave without pay', paid: false, annualQuotaHalfDays: 0, allowNegative: true }),
+  // Earned by working a weekly off / holiday; no quota, each credit expires.
+  Object.freeze({ code: 'COMP', name: 'Comp-off', paid: true, annualQuotaHalfDays: 0, accrual: 'comp_off' }),
 ]);
 
 const FIELDS = {
@@ -72,8 +74,18 @@ export async function listLeaveTypes({ activeOnly = false } = {}) {
   return (await leaveTypeRepository.list({ activeOnly })).map(shapeLeaveType);
 }
 
+/** A comp-off type has no quota, no carry forward and can't go below zero: credits are earned. */
+const compOffShape = (doc) => (doc.accrual === 'comp_off'
+  ? {
+    ...doc, annualQuotaHalfDays: 0, carryForwardMaxHalfDays: 0, allowNegative: false, encashable: false,
+  }
+  : doc);
+
 export async function createLeaveType(actor, input, req = null) {
-  const doc = clean(input || {}, { requireAll: true });
+  const doc = compOffShape(clean(input || {}, { requireAll: true }));
+  if (doc.accrual === 'comp_off' && (await leaveTypeRepository.list({ activeOnly: true })).some((t) => t.accrual === 'comp_off')) {
+    throw fail('There is already a comp-off leave type', 409);
+  }
   try {
     return shapeLeaveType(await inTransaction(async (session) => {
       const row = await leaveTypeRepository.create({ ...doc, createdBy: actor._id }, session);
@@ -99,6 +111,15 @@ export async function updateLeaveType(actor, id, input, { rev, reason = '', req 
   return shapeLeaveType(await inTransaction(async (session) => {
     const before = await leaveTypeRepository.findById(id, session);
     if (!before) throw fail('Leave type not found', 404);
+    // Comp-off credits live in the ledger with their own expiry: a type can't
+    // turn into (or stop being) comp-off once it exists.
+    if (set.accrual !== undefined && set.accrual !== before.accrual && (set.accrual === 'comp_off' || before.accrual === 'comp_off')) {
+      throw fail('A leave type cannot be switched to or from comp-off. Create a new type instead.', 400);
+    }
+    if (before.accrual === 'comp_off') {
+      for (const k of ['annualQuotaHalfDays', 'carryForwardMaxHalfDays', 'allowNegative', 'encashable']) delete set[k];
+      if (!Object.keys(set).length) throw fail('Nothing to change', 400);
+    }
     const row = await leaveTypeRepository.updateIfRev(id, rev, set, session);
     if (!row) throw fail('This leave type was changed by someone else. Reload and try again.', 409);
     await recordHrAudit({

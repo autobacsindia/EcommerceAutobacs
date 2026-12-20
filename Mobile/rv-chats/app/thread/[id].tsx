@@ -89,5 +89,5 @@ export default function ThreadScreen() {
 const styles = StyleSheet.create({
   root: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingTop: spacing.sm, paddingBottom: spacing.sm, marginBottom: spacing.sm, backgroundColor: colors.bg },
   count: { fontFamily: font.bold, fontSize: 12.5, color: colors.muted, paddingHorizontal: spacing.lg, paddingTop: 6 },
-  typing: { fontFamily: font.medium, fontSize: 12.5, color: colors.green, paddingHorizontal: spacing.lg, paddingVertical: 4 },
+  typing: { fontFamily: font.medium, fontSize: 12.5, color: colors.greenText, paddingHorizontal: spacing.lg, paddingVertical: 4 },
 });

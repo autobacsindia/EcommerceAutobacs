@@ -56,6 +56,9 @@ const metaLeadRepository = {
   page: (query, { sort, limit }) => MetaLead.find(query, LIST_FIELDS).sort(sort).limit(limit).lean(),
 
   findDetail: (id) => MetaLead.findById(id, DETAIL_FIELDS).lean(),
+  // A quotation made from this lead (services/leadQuoteService.js): what the form starts with, and its history line.
+  findForQuote: (id) => MetaLead.findById(id, { name: 1, phone: 1, email: 1, product: 1, tab: 1, fields: 1, followingUpBy: 1 }).lean(),
+  pushQuoteLog: (id, entry) => MetaLead.updateOne({ _id: id }, { $push: { followUpLog: entry } }),
   /** The enquiry's phone, or null (a Call tap reads it here, never from the browser). */
   async phoneOf(id) {
     if (!mongoose.isValidObjectId(id)) return null;

@@ -7,7 +7,9 @@
  * "use my points"; the rows are the server's quote, shown as it came.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { fetchAvailableCoupons } from '../api/cart';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { StripeLoader, haptic, useToast } from '../ui';
@@ -24,8 +26,16 @@ export function PromoBox({ serverError }: { serverError: string | null }) {
   const [error, setError] = useState('');
   const applied = cart.couponCode;
 
-  const apply = async () => {
-    const code = normaliseCoupon(input);
+  // The codes the shop advertises (same list as the website cart). Tapping one
+  // hands it to the server exactly like typing it.
+  const offers = useQuery({
+    queryKey: ['availableCoupons'],
+    queryFn: ({ signal }) => fetchAvailableCoupons(signal),
+    staleTime: 5 * 60_000,
+  });
+
+  const apply = async (typed?: string) => {
+    const code = normaliseCoupon(typed ?? input);
     if (!code || busy) return;
     setBusy(true);
     setError('');
@@ -78,7 +88,7 @@ export function PromoBox({ serverError }: { serverError: string | null }) {
           <TextInput
             value={input}
             onChangeText={setInput}
-            onSubmitEditing={apply}
+            onSubmitEditing={() => apply()}
             style={s.promoInput}
             placeholder="Enter code"
             placeholderTextColor={colors.steel}
@@ -90,7 +100,7 @@ export function PromoBox({ serverError }: { serverError: string | null }) {
             accessibilityLabel="Promo code"
           />
           <Pressable
-            onPress={apply}
+            onPress={() => apply()}
             disabled={!input.trim() || busy}
             style={[s.applyBtn, (!input.trim() || busy) && s.applyBtnOff]}
             accessibilityRole="button"
@@ -99,6 +109,23 @@ export function PromoBox({ serverError }: { serverError: string | null }) {
             {busy ? <StripeLoader size="sm" /> : <Text style={s.applyText}>Apply</Text>}
           </Pressable>
         </View>
+      )}
+      {!applied && (offers.data?.length ?? 0) > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.offerRow}>
+          {offers.data!.map((c) => (
+            <Pressable
+              key={c.code}
+              onPress={() => apply(c.code)}
+              disabled={busy}
+              style={s.offerChip}
+              accessibilityRole="button"
+              accessibilityLabel={`Apply ${c.code}${c.description ? `: ${c.description}` : ''}`}
+            >
+              <Text style={s.offerCode}>{c.code}</Text>
+              {!!c.description && <Text style={s.offerDesc} numberOfLines={2}>{c.description}</Text>}
+            </Pressable>
+          ))}
+        </ScrollView>
       )}
       {!!shownError && <Text style={s.blockError} accessibilityLiveRegion="polite">{shownError}</Text>}
     </View>
@@ -175,6 +202,13 @@ const s = StyleSheet.create({
   blockError: { fontFamily: font.medium, fontSize: fs(12.5), lineHeight: fs(18), color: colors.red },
 
   promoRow: { flexDirection: 'row', gap: spacing.sm },
+  offerRow: { gap: spacing.sm, paddingTop: spacing.xs },
+  offerChip: {
+    maxWidth: 220, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: colors.green, backgroundColor: colors.greenFaint,
+  },
+  offerCode: { fontFamily: font.bold, fontSize: fs(13), color: colors.green, letterSpacing: 0.5 },
+  offerDesc: { ...type.caption, color: colors.ink2, marginTop: 2 },
   promoInput: {
     flex: 1, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
     paddingHorizontal: spacing.md, fontFamily: font.semibold, fontSize: fs(15), color: colors.ink,

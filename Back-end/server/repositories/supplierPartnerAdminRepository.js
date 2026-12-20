@@ -16,7 +16,7 @@ import Category from '../models/Category.js';
 
 // What procurement's queue rows need — never the password / code / lock fields
 // (those are `select: false` on the model anyway).
-const ACCOUNT_ROW = 'companyName contactName email phone city status submittedAt reviewedAt reviewedByName supplierId createdAt mustChangePassword createdByStaffName';
+const ACCOUNT_ROW = 'companyName contactName email phone city status submittedAt reviewedAt reviewedByName supplierId createdAt mustChangePassword createdByStaffName roles';
 const LISTING_ROW = 'supplierAccount supplierId status rev title brand partNumber costPaise gstPct availability images submittedAt reviewNote productId liveAt editedSinceLive updatedAt';
 
 // Status constants, re-exported so services never import a model (eslint rule).
@@ -34,6 +34,12 @@ const supplierPartnerAdminRepository = {
   casAccount: (id, fromStatuses, set, { bumpSession = false } = {}) => SupplierAccount.findOneAndUpdate(
     { _id: id, status: { $in: fromStatuses } },
     { $set: set, ...(bumpSession ? { $inc: { sessionVersion: 1 } } : {}) },
+    { new: true },
+  ).lean(),
+  /** Both roles written together (no partial state). Returns the updated row, or null. */
+  setAccountRoles: (id, roles) => SupplierAccount.findOneAndUpdate(
+    { _id: id },
+    { $set: { 'roles.warehouse': roles.warehouse, 'roles.buyer': roles.buyer } },
     { new: true },
   ).lean(),
   findAccountBySupplierId: (supplierId) => SupplierAccount.findOne({ supplierId }).select('_id companyName').lean(),

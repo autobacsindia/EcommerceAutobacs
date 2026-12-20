@@ -9,12 +9,14 @@
  * land on Home with a note and an "Open in RV Workspace" button — never on a
  * missing screen.
  */
-export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents', '/team-calendar', '/today'] as const;
+export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents', '/team-calendar', '/today', '/announcements'] as const;
 /** Home, showing the "this task is in RV Workspace" note. */
 export type MovedTaskPath = `/?moved=tasks` | `/?moved=tasks&task=${string}`;
 /** The attendance alarm screen (src/alarms). Built only from checked parts. */
 export type AlarmPath = `/alarm?kind=${string}` | `/alarm?kind=${string}&cid=${string}`;
-export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath | AlarmPath;
+/** One HR notice (`/announcements/<24-hex>`), from an announcement push. */
+export type AnnouncementPath = `/announcements/${string}`;
+export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath | AlarmPath | AnnouncementPath;
 
 const ALARM_KINDS = ['clock_in', 'clock_out', 'left_area', 'break_over'];
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -31,6 +33,7 @@ export function alarmTarget(data: unknown): AlarmPath | null {
 
 const TASK_ID = /^[a-f\d]{24}$/i;
 const TASK_PATH = /^\/tasks\/([a-f\d]{24})$/i;
+const ANNOUNCEMENT_PATH = /^\/announcements\/([a-f\d]{24})$/i;
 
 export function pushTarget(data: unknown): PushPath | null {
   const alarm = alarmTarget(data);
@@ -38,6 +41,8 @@ export function pushTarget(data: unknown): PushPath | null {
   const path = (data as { path?: unknown } | null | undefined)?.path;
   if (typeof path !== 'string') return null;
   if ((PUSH_PATHS as readonly string[]).includes(path)) return path as PushPath;
+  const notice = ANNOUNCEMENT_PATH.exec(path);
+  if (notice) return `/announcements/${notice[1]}`;
   if (path === '/tasks') return '/?moved=tasks';
   const m = TASK_PATH.exec(path);
   return m ? `/?moved=tasks&task=${m[1]}` : null;

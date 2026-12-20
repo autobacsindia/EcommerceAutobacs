@@ -129,3 +129,11 @@ export async function removeCoupon(): Promise<Cart> {
   const res = await api.del<{ cart?: Parameters<typeof toCart>[0] }>('/cart/coupon');
   return toCart(res.cart ?? {});
 }
+
+/** Public promo codes the shop advertises (same list as the website cart). Hidden codes still work when typed. */
+export async function fetchAvailableCoupons(signal?: AbortSignal): Promise<{ code: string; description: string }[]> {
+  const res = await api.get<{ coupons?: { code?: string; description?: string }[] }>('/coupons/available', signal);
+  return (res.coupons ?? [])
+    .filter((c): c is { code: string; description?: string } => typeof c.code === 'string' && !!c.code)
+    .map((c) => ({ code: c.code, description: c.description ?? '' }));
+}

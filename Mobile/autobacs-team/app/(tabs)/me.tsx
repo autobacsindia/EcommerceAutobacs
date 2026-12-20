@@ -17,6 +17,7 @@ import { formatDay, istDate } from '../../src/lib/dates';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { usePushStatus, type PushResult } from '../../src/push/push';
 import { useAlarms } from '../../src/alarms/AlarmProvider';
+import { useAnnouncementsUnread } from '../../src/announcements/useAnnouncements';
 import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { alarmPermission, testRing } from '../../src/alarms/native';
 import { askAlwaysLocation } from '../../src/alarms/workSite';
@@ -24,6 +25,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
 
 const LINKS: { to: Href; label: string; hint: string; icon: IconName }[] = [
+  { to: '/announcements' as Href, label: 'Announcements', hint: 'Notices from HR', icon: 'megaphone-outline' },
   { to: '/marks', label: 'Marks and overtime', hint: 'Late, early and overtime this month', icon: 'stopwatch-outline' },
   { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline' },
   { to: '/holidays', label: 'Holidays', hint: 'Days the company is closed', icon: 'sunny-outline' },
@@ -190,6 +192,7 @@ function InfoList({ rows }: { rows: InfoRow[] }) {
 
 export default function Me() {
   const e = useEmployee();
+  const newNotices = useAnnouncementsUnread();
   const { signOut } = useSession();
   const ec = e.emergencyContact;
   return (
@@ -212,6 +215,14 @@ export default function Me() {
                   <T kind="small">{l.hint}</T>
                 </View>
               </View>
+              {l.to === '/announcements' && newNotices > 0 ? (
+                <View
+                  accessibilityLabel={`${newNotices} new`}
+                  style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <T kind="caption" style={{ color: '#fff' }}>{newNotices > 99 ? '99+' : String(newNotices)}</T>
+                </View>
+              ) : null}
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Li>
           </Pressable>
