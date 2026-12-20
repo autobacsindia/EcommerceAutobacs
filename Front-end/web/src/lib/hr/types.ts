@@ -453,3 +453,7 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+/** GET /hr/holidays?year= (services/hr/leave/holidays.js shapeHoliday). No sites = the whole company. */
+export type Holiday = { id: string; date: string; year: number; name: string; sites: string[]; optional: boolean };
+export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };

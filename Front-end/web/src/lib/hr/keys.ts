@@ -37,6 +37,7 @@ export const hrKeys = {
   employeeMonth: (id: string, month: string) => [...hrKeys.employees(), 'month', id, month] as const,
   reasons: (date: string, team?: string) => [...hrKeys.all, 'reasons', date, team || ''] as const,
   sites: () => [...hrKeys.all, 'sites'] as const,
+  holidays: (year: number) => [...hrKeys.all, 'holidays', year] as const,
   shifts: () => [...hrKeys.all, 'shifts'] as const,
   settings: () => [...hrKeys.all, 'settings'] as const,
 };

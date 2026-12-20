@@ -45,13 +45,15 @@ it('lists the HR screens by how often they are opened: daily work, people and pa
   expect(HR_NAV_GROUPS.map((g) => [g.title, g.items.map((n) => n.href)])).toEqual([
     ['Every day', ['/hr', '/hr/leave', '/hr/overtime', '/hr/reasons', '/hr/late-early']],
     ['People & pay', ['/hr/employees', '/hr/payroll', '/hr/careers']],
-    ['Setup', ['/hr/leave-types', '/hr/rules', '/hr/settings']],
+    ['Setup', ['/hr/leave-types', '/hr/holidays', '/hr/rules', '/hr/settings']],
   ]);
 });
 
 it('grouping the HR menu loses and adds no screen', () => {
   // The flat menu before the grouping.
-  const before = ['/hr', '/hr/employees', '/hr/leave', '/hr/leave-types', '/hr/overtime', '/hr/late-early', '/hr/reasons', '/hr/payroll', '/hr/rules', '/hr/settings', '/hr/careers'];
+  const before = ['/hr', '/hr/employees', '/hr/leave', '/hr/leave-types', '/hr/overtime', '/hr/late-early', '/hr/reasons', '/hr/payroll', '/hr/rules', '/hr/settings', '/hr/careers',
+    // Added 2026-12-20: holidays, which only the app could manage.
+    '/hr/holidays'];
   const now = HR_NAV.map((n) => n.href);
   expect([...now].sort()).toEqual([...before].sort());
   expect(new Set(now).size).toBe(now.length);
