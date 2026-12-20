@@ -64,6 +64,21 @@ export async function getBalances(employeeId, year) {
     else b[FIELD[s._id.reason]] += s.total;
   }
   for (const r of pendingRows) bucket(r.leaveType).pending += r.halfDays;
+  // Comp-off is not a yearly balance (credits expire on their own clock, a
+  // December credit is used in January): show it over all years.
+  for (const t of types.filter((x) => x.accrual === 'comp_off')) {
+    const [all, live] = await Promise.all([
+      leaveLedgerRepository.sumsForEmployeeTypeAllYears(employeeId, t._id),
+      leaveRequestRepository.liveForType(employeeId, t._id),
+    ]);
+    byType.delete(String(t._id));
+    const b = bucket(t._id);
+    for (const s of all) {
+      b.balance += s.total;
+      if (s._id.reason !== 'carry_forward') b[FIELD[s._id.reason]] += s.total;
+    }
+    b.pending = live.filter((r) => r.status !== 'approved').reduce((n, r) => n + r.halfDays, 0);
+  }
   return types
     .filter((t) => t.active || byType.has(String(t._id)))
     .map((t) => {
@@ -194,7 +209,8 @@ export async function monthlyGrant(month) {
  */
 export async function yearEndClose(year) {
   const y = checkYear(year);
-  const types = (await leaveTypeRepository.list()).filter((t) => t.paid !== false);
+  // Comp-off never carries or lapses at year end: each credit expires on its own date.
+  const types = (await leaveTypeRepository.list()).filter((t) => t.paid !== false && t.accrual !== 'comp_off');
   const typeById = new Map(types.map((t) => [String(t._id), t]));
   let carried = 0;
   let lapsed = 0;

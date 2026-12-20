@@ -30,6 +30,9 @@ const attendanceDayRepository = {
   ).select(DAY_FIELDS).lean(),
   listMonth: (employeeId, month) => AttendanceDay.find({ employee: employeeId, month })
     .select(DAY_FIELDS).sort({ date: 1 }).lean(),
+  /** Weekly offs / holidays with work in [from, to] for a batch of employees (comp-off). Rides hr_day_employee_date. */
+  listOffDayWork: (employeeIds, from, to) => AttendanceDay.find({ employee: { $in: employeeIds }, date: { $gte: from, $lte: to }, status: 'holiday_worked' })
+    .select('employee date status workedMinutes shift needsReview').lean(),
   listForEmployeesOn: (employeeIds, date) => AttendanceDay.find({ employee: { $in: employeeIds }, date })
     .select(DAY_FIELDS).lean(),
   /**

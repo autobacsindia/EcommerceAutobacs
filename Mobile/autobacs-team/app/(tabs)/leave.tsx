@@ -11,17 +11,24 @@
  * Medical certificate: long sick leave needs one before HR can approve. It can
  * be picked with the form (uploaded right after the request is accepted) or
  * added later to a waiting request. The server decides whether it is needed.
+ *
+ * Comp-off: a card lists each worked weekly off / holiday with its use-by date
+ * (server figures). It is applied for like any other type; the server checks
+ * that a credit covers the dates.
  */
 import { useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorMessage, type LeaveBalance, type LeaveRequest } from '../../src/api';
+import { api, errorMessage, type CompOffSummary, type LeaveBalance, type LeaveRequest } from '../../src/api';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
 import { newClientId } from '../../src/lib/device';
 import { halfDaysToDays } from '../../src/lib/format';
 import { estimateHalfDays, validateLeave, type DayPart, type LeaveErrors } from '../../src/lib/leaveForm';
 import { leaveChip } from '../../src/lib/labels';
 import { clashLines, MANAGEMENT_NOTE } from '../../src/lib/teamClash';
+import {
+  COMP_OFF_RULE, compOffHeadline, creditLine, isCompOffType, nextExpiry,
+} from '../../src/lib/compOff';
 import {
   certificateAfterDays, certificateRule, certificateState, checkPickedFile, needsCertificate, type PickedFile,
 } from '../../src/lib/certificate';
@@ -35,10 +42,12 @@ const year = () => Number(istDate().slice(0, 4));
 export default function Leave() {
   const balances = useQuery({ queryKey: ['leave', 'balances', year()], queryFn: () => api.leaveBalances(year()) });
   const mine = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => api.myLeave() });
+  // An older server has no comp-off route: the card just stays hidden.
+  const compOff = useQuery({ queryKey: COMP_OFF_KEY, queryFn: () => api.myCompOff(), retry: false });
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
 
   return (
-    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch()])}>
+    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch()])}>
       <T kind="h1">Leave</T>
       {balances.isPending ? (
         <SkeletonList rows={3} />
@@ -49,6 +58,7 @@ export default function Leave() {
       ) : (
         <>
           <Balances items={balances.data.filter((b) => b.leaveType.paid)} />
+          <CompOffCard summary={compOff.data} />
           {balances.data.some((b) => b.leaveType.active) ? (
             <ApplyForm balances={balances.data} />
           ) : (
@@ -66,6 +76,34 @@ export default function Leave() {
         <ErrorState message={`Could not load your requests. ${errorMessage(mine.error)}`} onRetry={() => void mine.refetch()} />
       ) : null}
     </Screen>
+  );
+}
+
+const COMP_OFF_KEY = ['leave', 'comp-off'] as const;
+
+/** Each worked weekly off / holiday, what is left and the use-by date. Hidden when there is none. */
+function CompOffCard({ summary }: { summary: CompOffSummary | undefined }) {
+  const headline = compOffHeadline(summary);
+  if (!summary || !headline) return null;
+  const today = istDate();
+  return (
+    <Card style={{ gap: 6 }}>
+      <T kind="label">Comp-off</T>
+      <T kind="bodyBold">{headline}</T>
+      {summary.credits.slice(0, 6).map((c) => {
+        const line = creditLine(c, today);
+        return (
+          <Row key={line.key}>
+            <View style={{ flex: 1 }}>
+              <T>{line.title}</T>
+              <T kind="small">{line.sub}</T>
+            </View>
+            <Chip label={line.chip} tone={line.tone} />
+          </Row>
+        );
+      })}
+      <T kind="caption">{COMP_OFF_RULE(summary.expiryDays)}</T>
+    </Card>
   );
 }
 
@@ -260,6 +298,7 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
         ]}
       />
       {errors.part ? <T style={{ color: colors.bad }}>{errors.part}</T> : null}
+      {isCompOffType(leaveType) ? <CompOffHint /> : null}
       <Field label="Reason" value={reason} onChangeText={setReason} error={errors.reason} maxLength={500} placeholder="e.g. Family function" />
       {estimate !== null && balance ? (
         <T kind="small">
@@ -306,6 +345,19 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
         onPress={submit}
       />
     </Card>
+  );
+}
+
+/** Under the form when Comp-off is picked: the rule and the soonest use-by date. */
+function CompOffHint() {
+  const q = useQuery({ queryKey: COMP_OFF_KEY, queryFn: () => api.myCompOff(), retry: false });
+  if (!q.data?.enabled) return null;
+  const soonest = nextExpiry(q.data);
+  return (
+    <T kind="small">
+      {COMP_OFF_RULE(q.data.expiryDays)}
+      {soonest ? ` Your next one must be used by ${formatDay(soonest)}.` : ' You have none to use right now.'}
+    </T>
   );
 }
 

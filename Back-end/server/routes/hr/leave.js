@@ -20,6 +20,9 @@ import {
 } from '../../services/hr/leave/requests.js';
 import { istToday, yearOf } from '../../services/hr/leave/calendar.js';
 import {
+  compOffSummary, manualCompOff, compOffBalances, runCompOff,
+} from '../../services/hr/leave/compOff.js';
+import {
   uploadHrDocument, uploadDocument, listDocuments, documentUrl, deleteDocument,
 } from '../../services/hr/documents/index.js';
 
@@ -80,6 +83,10 @@ router.get('/me/leave/team-clash', loadSelfEmployee, asyncHandler(async (req, re
     })),
   });
 }));
+// My comp-off: balance + each credit with the day worked and its expiry date.
+router.get('/me/comp-off', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await compOffSummary(req.employee._id)) });
+}));
 router.post('/me/leave', loadSelfEmployee, asyncHandler(async (req, res) => {
   const { request, replay } = await applyLeave(req.user, req.employee, req.body || {}, { req });
   res.status(replay ? 200 : 201).json({ success: true, request, replay });
@@ -109,6 +116,24 @@ router.post('/employees/:employeeId/leave', hrOrAdmin, requireEmployeeAccess('le
 }));
 router.post('/employees/:employeeId/leave/adjust', hrOrAdmin, requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await adjustBalance(req.user, req.employee, req.body || {}, req)) });
+}));
+
+// ── Comp-off (HR) ─────────────────────────────────────────────────────────────
+router.get('/employees/:employeeId/comp-off', requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await compOffSummary(req.employee._id)) });
+}));
+// Grant (halfDays 1|2) or revoke (-1|-2) for one worked day, with a reason.
+router.post('/employees/:employeeId/comp-off', hrOrAdmin, requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
+  const { entry, replay } = await manualCompOff(req.user, req.employee, req.body || {}, { req });
+  res.status(replay ? 200 : 201).json({ success: true, entry, replay, summary: await compOffSummary(req.employee._id) });
+}));
+router.get('/comp-off/balances', hrOrAdmin, asyncHandler(async (req, res) => {
+  const out = await compOffBalances();
+  res.json({ success: true, ...out, nextCursor: null });
+}));
+// Run the nightly comp-off reconcile + expiry now (idempotent).
+router.post('/comp-off/run', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await runCompOff()) });
 }));
 
 // ── Decisions ─────────────────────────────────────────────────────────────────
