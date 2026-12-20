@@ -345,7 +345,9 @@ describe('comp-off API', () => {
   test('the year-end close never carries or lapses comp-off', async () => {
     await workedOn(aliceP, addDays(TODAY, -3), 480);
     await compOff.runCompOff();
-    await yearEndClose(Number(addDays(TODAY, -3).slice(0, 4)));
+    const y = Number(addDays(TODAY, -3).slice(0, 4));
+    // Close is refused until the year is over, so run it as on 2 January of the next year.
+    await yearEndClose(y, { now: new Date(`${y + 1}-01-02T06:00:00Z`) });
     expect((await rowsOf(aliceP)).map((r) => r.reason)).toEqual(['grant']);
   });
 
