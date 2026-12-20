@@ -337,6 +337,13 @@ export function createMockApi(): HrApi {
     async payslipPdf() {
       throw new ApiError('PDFs are not in the demo.', 400);
     },
+    async salaryStatementYears() {
+      await wait();
+      return ['2026-27', '2025-26'];
+    },
+    async salaryStatementPdf() {
+      throw new ApiError('PDFs are not in the demo.', 400);
+    },
     async mySalary() {
       await wait();
       return {

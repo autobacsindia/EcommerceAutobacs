@@ -51,6 +51,10 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'pay-first', group: 'sales', icon: 'cash-outline', label: 'Payment first', hint: 'A customer ready to pay now — order first, then how to pay', href: '/quotations/pay-first', show: access.newQuotation },
     { id: 'sales-playbook', group: 'sales', icon: 'book-outline', label: 'Sales playbook', hint: 'How we talk to customers and close a sale: steps, answers, example chats', href: '/sales-playbook', show: access.salesPlaybook },
     { id: 'leads', group: 'sales', icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
+    { id: 'follow-ups', group: 'sales', icon: 'flag-outline', label: 'Follow-ups', hint: 'Today’s target, every lead source in one place, customers who didn’t pay', href: '/follow-ups', show: access.followUps },
+    { id: 'calls', group: 'sales', icon: 'call-outline', label: 'Calls', hint: 'Customers’ calls to the business number: to call back, answered, missed', href: '/calls', show: access.calls },
+    { id: 'sales-coupons', group: 'sales', icon: 'pricetags-outline', label: 'Sales coupons', hint: 'A one-time website code for a customer’s products', href: '/sales-coupons', show: access.salesCoupons },
+    { id: 'sales-report', group: 'sales', icon: 'bar-chart-outline', label: 'Sales team report', hint: 'Each person’s follow-ups, messages, calls, reply time and closing rate', href: '/sales-report', show: access.salesReport },
     { id: 'customers', group: 'sales', icon: 'people-outline', label: 'Customers · B2B / B2C', hint: 'Website customers: business or personal, GST details', href: '/customers', show: access.customers },
     { id: 'past-sales', group: 'sales', icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
     { id: 'sales-ratings', group: 'sales', icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
@@ -112,7 +116,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
  */
 const MAIN: Record<string, string[]> = {
   admin: ['approvals', 'orders', 'refunds', 'payments', 'team-summary', 'quotations', 'roav-points-all', 'returns'],
-  sales: ['quotations', 'quotation-new', 'leads', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
+  sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
   operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],

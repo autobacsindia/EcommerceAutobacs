@@ -1,4 +1,4 @@
-import { badgeCount, initials, isEditable, listTime, previewLine, unreadLabel } from '../src/lib/format';
+import { badgeCount, initials, isEditable, listTime, pauseChoices, pausedLine, previewLine, reminderChoices, threadNote, unreadLabel } from '../src/lib/format';
 import { filterChannels, channelSubtitle, sortChannels } from '../src/lib/channels';
 import { buildRows } from '../src/lib/rows';
 import { chan, msg, person } from './fixtures';
@@ -59,4 +59,46 @@ test('chats sort newest first, empty ones last by name', () => {
     chan({ id: 'new', lastMessageAt: '2026-12-01T00:00:00Z' }),
   ];
   expect(sortChannels(list).map((c) => c.id)).toEqual(['new', 'old', 'e1', 'e2']);
+});
+
+describe('threadNote (My threads)', () => {
+  test('reply count, and the new ones', () => {
+    expect(threadNote(1, 0)).toBe('1 reply');
+    expect(threadNote(3, 2)).toBe('3 replies · 2 new');
+  });
+});
+
+describe('reminderChoices', () => {
+  test('in 1 hour, in 3 hours, tomorrow 9 AM', () => {
+    const now = new Date(2026, 11, 19, 22, 30);
+    const c = reminderChoices(now);
+    expect(c.map((x) => x.label)).toEqual(['In 1 hour', 'In 3 hours', 'Tomorrow 9 AM']);
+    expect(c[0].at.getTime() - now.getTime()).toBe(3_600_000);
+    expect(c[2].at).toEqual(new Date(2026, 11, 20, 9, 0));
+  });
+});
+
+describe('new space name', () => {
+  test('2–60 characters with a letter or number', () => {
+    const { spaceNameProblem } = jest.requireActual('../src/lib/channels') as typeof import('../src/lib/channels');
+    expect(spaceNameProblem(' a ')).toMatch(/at least 2/);
+    expect(spaceNameProblem('x'.repeat(61))).toMatch(/under 60/);
+    expect(spaceNameProblem('--')).toMatch(/letters or numbers/);
+    expect(spaceNameProblem('delhi-installs')).toBeNull();
+  });
+});
+
+describe('pause notifications', () => {
+  test('1 hour, 8 hours, until 8 AM tomorrow', () => {
+    const now = new Date(2026, 11, 19, 22, 0);
+    const c = pauseChoices(now);
+    expect(c.map((x) => x.label)).toEqual(['For 1 hour', 'For 8 hours', 'Until 8 AM tomorrow']);
+    expect(c[1].until.getTime() - now.getTime()).toBe(8 * 3_600_000);
+    expect(c[2].until).toEqual(new Date(2026, 11, 20, 8, 0));
+  });
+  test('the line says today or tomorrow', () => {
+    const now = new Date(2026, 11, 19, 10, 0);
+    expect(pausedLine(new Date(2026, 11, 19, 18, 30).toISOString(), now)).toMatch(/^Paused until \d/);
+    expect(pausedLine(new Date(2026, 11, 20, 8, 0).toISOString(), now)).toMatch(/^Paused until tomorrow, /);
+  });
 });

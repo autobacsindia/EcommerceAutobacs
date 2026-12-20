@@ -104,6 +104,12 @@ export function createHttp(deps: HttpDeps) {
   let refreshing: Promise<RefreshResult> | null = null;
   const now = deps.now ?? Date.now;
   let refreshFailedAt = -Infinity;
+  /**
+   * Goes up whenever the session is swapped from outside (account switch,
+   * sign-in, sign-out). A refresh or a 401 that started under an older
+   * session must not write its tokens over, or sign out, the new one.
+   */
+  let generation = 0;
 
   async function tokens(): Promise<TokenPair> {
     if (!loaded) {
@@ -117,7 +123,14 @@ export function createHttp(deps: HttpDeps) {
     return pair;
   }
 
+  /** A new session from outside: anything still in flight for the old one is dropped. */
   async function setTokens(next: TokenPair): Promise<void> {
+    generation += 1;
+    refreshing = null;
+    await store(next);
+  }
+
+  async function store(next: TokenPair): Promise<void> {
     pair = next;
     loaded = true;
     csrf = null;
@@ -165,7 +178,8 @@ export function createHttp(deps: HttpDeps) {
    */
   function refresh(): Promise<RefreshResult> {
     if (!refreshing) {
-      refreshing = (async () => {
+      const gen = generation;
+      const mine: Promise<RefreshResult> = (async () => {
         const { refreshToken } = await tokens();
         try {
           const res = await raw(
@@ -178,19 +192,24 @@ export function createHttp(deps: HttpDeps) {
             timeoutMs,
             !refreshToken,
           );
+          // Switched account meanwhile: this answer belongs to the old one. The
+          // caller simply tries again with the session now in place.
+          if (gen !== generation) return 'ok';
           if (res.status === 401) return 'dead';
           if (!res.ok) return toError(res, await parse(res));
           const data = (await parse(res)) as { accessToken?: string; refreshToken?: string } | null;
+          if (gen !== generation) return 'ok';
           if (data?.accessToken) {
-            await setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken, signedIn: true });
+            await store({ accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken, signedIn: true });
           }
           return 'ok';
         } catch (err) {
           return err instanceof ApiError ? err : new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
         }
       })().finally(() => {
-        refreshing = null;
+        if (refreshing === mine) refreshing = null;
       });
+      refreshing = mine;
     }
     return refreshing;
   }
@@ -225,6 +244,7 @@ export function createHttp(deps: HttpDeps) {
     const { method = 'GET', body, form } = options;
     const writes = method !== 'GET';
     const { accessToken } = await tokens();
+    const gen = generation;
 
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -248,12 +268,17 @@ export function createHttp(deps: HttpDeps) {
     }
 
     if (res.status === 401 && !options.noAuthRetry && !AUTH_FREE.includes(path)) {
+      // Sent as the person before an account switch: ask again as the person now signed in.
+      if (gen !== generation) return request<T>(path, options, attempt);
       if (!attempt.auth) {
         const refreshed = await refresh();
+        // Switched meanwhile: start over as the new person (their own refresh may be needed).
+        if (gen !== generation) return request<T>(path, options, attempt);
         if (refreshed === 'ok') return request<T>(path, options, { ...attempt, auth: true });
         // Could not ask (offline, busy): the session may still be good. Keep it.
         if (refreshed !== 'dead') throw refreshed;
       }
+      if (gen !== generation) return request<T>(path, options, attempt);
       await setTokens(EMPTY);
       deps.onSignedOut?.();
       throw new ApiError(SIGNED_OUT_MESSAGE, 401, 'SIGNED_OUT');

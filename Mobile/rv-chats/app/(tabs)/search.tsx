@@ -61,7 +61,7 @@ export default function Search() {
         <EmptyState icon="search" title="Search every chat" text="Type at least 2 letters — a word, a name or an order number." />
       ) : q.isPending ? (
         <RowsSkeleton rows={5} label="Searching" />
-      ) : q.isError ? (
+      ) : q.isError && !q.data ? (
         <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>
       ) : (
         <FlatList

@@ -64,3 +64,9 @@ export const ROAV_ALL_KEY = ['roav-points-all'] as const;
 // ── ops parity: couriers, installers ──
 export const COURIERS_KEY = ['courier-partners'] as const;
 export const INSTALLERS_KEY = ['installers'] as const;
+/** GTM: the daily target (my day, team report, target setting). Recording a call tap or a follow-up refreshes it. */
+export const SALES_ACTIVITY_KEY = ['sales-activity'] as const;
+export const GTM_METRICS_KEY = ['gtm-metrics'] as const;
+export const CALLS_KEY = ['calls'] as const;
+export const RESCUE_KEY = ['checkout-rescue'] as const;
+export const SALES_COUPONS_KEY = ['sales-coupons'] as const;

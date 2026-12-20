@@ -1398,8 +1398,10 @@ export const QUEUES = Object.freeze({
     allowed: (u) => isAdmin(u),
     query: () => ({ status: 'received', payoutStatus: 'waiting_admin', 'refund.status': { $nin: ['processing', 'completed'] } }),
   },
-  // Procurement: supplier claims still being chased.
-  supplier: { allowed: can.procurement, query: () => ({ 'supplierClaims.status': { $in: ['open', 'accepted'] } }) },
+  // Procurement: supplier returns still being chased (answer → agreement → money in).
+  // Same claims as the Procurement "Supplier returns" reminders (hotSoup supplierReturnSource),
+  // so a reminder always opens a list that shows the item: promised money is chased too.
+  supplier: { allowed: can.procurement, query: () => ({ 'supplierClaims.status': { $in: ['open', 'accepted', 'promised'] } }) },
   // Whoever raised or sold it.
   mine: { allowed: can.raise, query: (u) => ({ $or: [{ raisedBy: u._id }, { seller: u._id }] }) },
   // The marketing head: returns on website orders (no seller), to call the customer.
@@ -1564,7 +1566,7 @@ export async function countsFor(actor) {
     ['pickup', 'Return pickups', '/team/returns?tab=pickup'],
     ['inspect', 'Returns to inspect', '/team/returns?tab=inspect'],
     ['supplier_pickup', 'Returns going to suppliers', '/team/returns?tab=supplier_pickup'],
-    ['supplier', 'Supplier claims to chase', '/team/returns?tab=supplier'],
+    ['supplier', 'Supplier returns to chase', '/team/returns?tab=supplier'],
     ['refund', 'Return refunds to send', '/team/return-refunds'],
     ['payout', 'Customer refunds to pay', '/team/refunds?tab=returns'],
   ].filter(([key]) => {

@@ -43,6 +43,8 @@ import { createIncentivesApi, type IncentivesApi } from './incentives';
 import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
 import { createPayDeskApi, type PayDeskApi } from './payDesk';
+import { createGtmApi, type GtmApi } from './gtm';
+import { createMockGtmApi } from './gtmMock';
 import { createMockPayDeskApi } from './payDeskMock';
 import { createOpsApi, type OpsApi } from './ops';
 import { createMockOpsApi } from './opsMock';
@@ -125,6 +127,8 @@ export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() 
 
 /** Courier partners, installers (the website's installer map) and the Approvals tab summary. */
 export const opsApi: OpsApi = IS_MOCK ? createMockOpsApi() : createOpsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+/** GTM pages: daily target, team report, calls, checkout rescue, sales coupons. */
+export const gtmApi: GtmApi = IS_MOCK ? createMockGtmApi() : createGtmApi(real().http);
 
 export { ApiError, errorMessage } from './http';
 export type * from './types';
@@ -147,6 +151,7 @@ export type * from './marketing';
 export type * from './partners';
 export type * from './incentives';
 export type * from './ops';
+export type * from './gtm';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

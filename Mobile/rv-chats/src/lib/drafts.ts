@@ -130,7 +130,7 @@ export function setDraft(key: string, d: Omit<Draft, 'savedAt'>, now = Date.now(
     if (!prev) return;
     delete all[key];
   } else {
-    if (prev && prev.text === d.text && prev.files.length === d.files.length && prev.mentions.length === d.mentions.length) return;
+    if (prev && sameDraft(prev, d)) return;
     all = { ...all, [key]: { ...d, savedAt: now } };
   }
   scheduleWrite();
@@ -179,4 +179,15 @@ export function resetDrafts(b: DraftBackend | null = null): void {
   loaded = false;
   loading = null;
   emit();
+}
+
+/** Same words, same files and same @mentions — swapping one file or mention for another is a change. */
+export function sameDraft(a: Omit<Draft, 'savedAt'>, b: Omit<Draft, 'savedAt'>): boolean {
+  const ids = (xs: { uri?: string; id?: string }[]) => xs.map((x) => x.uri ?? x.id ?? '').join('\n');
+  return a.text === b.text && ids(a.files) === ids(b.files) && ids(a.mentions) === ids(b.mentions);
+}
+
+/** Every local file a saved draft still points at (Clear cache must keep these). */
+export function draftFileUris(): string[] {
+  return Object.values(all).flatMap((d) => d.files.map((f) => f.uri));
 }

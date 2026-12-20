@@ -2,7 +2,7 @@
   "expo": {
     "name": "RV Chats",
     "slug": "rv-chats",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "rvchats",
@@ -104,6 +104,24 @@
         {
           "microphonePermission": "RV Chats uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
           "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "RV Chats saves chat photos and videos to your gallery only when you tap Save to phone.",
+          "savePhotosPermission": "RV Chats saves chat photos and videos to your gallery only when you tap Save to phone.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo",
+            "video"
+          ]
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "RV Chats uses Face ID to unlock the app when you turn on App lock."
         }
       ]
     ],

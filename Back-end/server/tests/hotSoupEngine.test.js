@@ -90,6 +90,7 @@ describe('every source answers the adapter contract', () => {
     bank_transfer: [{ _id: oid(), orderNumber: '#9', amount: 100, reference: 'U', createdAt: at }],
     extra_charge: [{ _id: oid(), orderNumber: '#9', sequence: 1, amount: 400, status: 'awaiting_accounts', createdAt: at }],
     return: [{ _id: oid(), status: 'pending', createdAt: at, timeline: [] }],
+    supplier_return: [{ _id: oid(), createdAt: at, supplierClaims: [{ _id: oid(), status: 'open', supplierName: 'Auto Connections', openedAt: at }] }],
     leave: [{ _id: oid(), number: 'LV-0007', status: 'pending_head', approver: u1, createdAt: at }],
     enquiry: [{ _id: oid(), ref: 'ENQ-5', status: 'sent', createdBy: u1, createdAt: at }],
     problem: [{ _id: oid(), title: 'Printer', by: u1, team: 'operations', createdAt: at }],

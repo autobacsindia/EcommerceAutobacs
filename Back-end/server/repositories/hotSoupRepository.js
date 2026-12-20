@@ -86,6 +86,16 @@ const hotSoupRepository = {
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,
     'status order createdAt timeline.status timeline.timestamp inspection.at inspection.supplierCheck.passed destination.kind pickup.mode refund.status'),
 
+  /**
+   * Returns with a supplier claim still waiting on the supplier (answer, agreement or
+   * the promised money/replacement), whatever the customer side's status — the
+   * customer refund never waits for the supplier, so the return may be long closed.
+   * Filter rides `supplier_claim_status`; walked on _id (the matched set is the few
+   * claims still open, so the sort is small and bounded by `limit`).
+   */
+  supplierReturns: (cursor, limit) => page(ReturnRequest, { 'supplierClaims.status': { $in: ['open', 'accepted', 'promised'] } }, '_id', cursor, limit,
+    'order createdAt supplierClaims._id supplierClaims.status supplierClaims.supplierName supplierClaims.openedAt supplierClaims.answer.at supplierClaims.settlement.promisedAt'),
+
   /** Leave waiting on a head, HR or management — `hr_leave_status_created`. */
   leaves: (cursor, limit) => page(LeaveRequest, { status: { $in: ['pending_head', 'pending_hr'] } }, 'createdAt', cursor, limit,
     'number status approver needsManagement decisions.at createdAt'),

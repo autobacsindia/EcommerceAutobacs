@@ -111,6 +111,14 @@ export type Access = {
   trainingPaths: boolean;
   /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, the marketing head, the admin. The server picks the kinds. */
   approvalsTab: boolean;
+  /** Follow-ups (RV web /team/follow-ups): every lead source in one place + today's target + checkout rescue. navFor: GTM only (no admin page). */
+  followUps: boolean;
+  /** Calls (Exotel) to the business number (navFor: GTM; /admin/calls for the admin — the server's canSeeCalls). */
+  calls: boolean;
+  /** Sales team report (navFor: the GTM head; /admin/sales-report — the server's maySeeTeamActivity / maySeeGtmMetrics). */
+  salesReport: boolean;
+  /** Sales coupons — one-time website codes (navFor: GTM sellers; the server's canSell, so not the admin). */
+  salesCoupons: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -123,6 +131,7 @@ export const NO_ACCESS: Access = {
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
+  followUps: false, calls: false, salesReport: false, salesCoupons: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -144,6 +153,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       // Training set-up is /admin on RV web (like Lessons and Training above).
       couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
+      // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
+      followUps: false, calls: true, salesReport: true, salesCoupons: false,
     };
   }
   const s = me.staff;
@@ -235,6 +246,10 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     installerDelete: false,
     trainingPaths: s.isHead === true,
     approvalsTab: team === 'accounts' || (team === 'marketing' && s.isHead === true),
+    followUps: sales,
+    calls: sales,
+    salesReport: salesHead === true,
+    salesCoupons: seller,
   };
 }
 

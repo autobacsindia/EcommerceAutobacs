@@ -71,6 +71,7 @@ export const SOURCES: Record<string, string> = {
   bank_transfer: 'Bank transfers',
   extra_charge: 'Extra charges',
   return: 'Returns & refunds',
+  supplier_return: 'Supplier returns',
   leave: 'Leave',
   enquiry: 'Procurement enquiries',
   problem: 'Problems log',

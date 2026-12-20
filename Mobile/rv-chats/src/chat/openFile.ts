@@ -39,3 +39,33 @@ export async function openChatFile(a: Pick<Attachment, 'url' | 'name' | 'mime'>)
   }
   if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(out.uri, { mimeType: a.mime, dialogTitle: a.name });
 }
+
+/** Photos and videos can go to the phone's gallery; other files open / share instead. */
+export const canSaveToGallery = (mime: string): boolean => /^(image|video)\//.test(mime);
+
+/**
+ * "Save to phone" (WhatsApp's Save): download the chat photo / video and put it
+ * in the gallery. Asks for add-only permission (no reading of the gallery).
+ * Returns why it could not, or null when saved.
+ */
+export async function saveToGallery(a: Pick<Attachment, 'url' | 'name' | 'mime'>): Promise<string | null> {
+  if (Platform.OS === 'web') return 'Saving to the gallery works in the phone app.';
+  if (!hasNativeModule('ExpoMediaLibrary')) return 'Update RV Chats to save photos to your phone.';
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const MediaLibrary = require('expo-media-library') as typeof import('expo-media-library');
+  const perm = await MediaLibrary.requestPermissionsAsync(true);
+  if (!perm.granted) return 'Allow RV Chats to add photos in your phone settings, then try again.';
+  const src = await fileSource(a.url);
+  const dest = new File(Paths.cache, `${Date.now()}-${safeName(a.name)}`);
+  const out = await File.downloadFileAsync(src.uri, dest, { headers: src.headers });
+  try {
+    await MediaLibrary.saveToLibraryAsync(out.uri);
+  } finally {
+    try {
+      out.delete();
+    } catch {
+      /* the cache clears it later */
+    }
+  }
+  return null;
+}

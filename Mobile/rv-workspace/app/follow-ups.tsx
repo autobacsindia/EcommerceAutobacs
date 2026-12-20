@@ -1,0 +1,99 @@
+/**
+ * Follow-ups (RV web /team/follow-ups) — GTM: today's target, then a tab per lead
+ * source and a sub-tab where a source has parts (lib/followUps.ts):
+ *   Waplify     every customer WhatsApp chat — the chat inbox is on RV web (see note)
+ *   Meta        the Meta lead sheet (/staff/meta-leads)
+ *   Rexa        website leads the WhatsApp AI handed over (?source=whatsapp_chat)
+ *   Projects    website consultations, or the Meta sheet's project tab
+ *   Website     Rescue (didn't pay) · failed at checkout · stuck at payment ·
+ *               abandoned cart · cancelled orders
+ * Every list is the SAME list as the Leads tab (src/leads/LeadLists.tsx), so a
+ * follow-up recorded anywhere shows everywhere. The server decides who sees and
+ * does what on each.
+ */
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, leadsApi, type LeadView } from '../src/api';
+import { FOLLOW_UP_TABS, projectTabOf, subOf, tabOf } from '../src/lib/followUps';
+import { MetaList, WebsiteList } from '../src/leads/LeadLists';
+import { CheckoutRescueList } from '../src/sales/CheckoutRescueList';
+import { DailyTargetCard } from '../src/sales/DailyTargetCard';
+import { RESCUE_KEY, SALES_ACTIVITY_KEY } from '../src/work/keys';
+import { colors, spacing } from '../src/theme';
+import { Card, ErrorState, Screen, Segmented, T } from '../src/ui';
+import { ListSkeleton } from '../src/ui/kit';
+import { ChipRow, FilterChip } from '../src/ui/premium';
+import { usePullRefresh } from '../src/ui/usePullRefresh';
+
+const VIEWS: { value: LeadView; label: string }[] = [
+  { value: 'mine', label: 'Mine' },
+  { value: 'free', label: 'Free' },
+  { value: 'all', label: 'All' },
+];
+
+/** Project enquiries from Meta ads: the sheet tab named for them (RV web PROJECT_TAB). */
+function ProjectMetaLeads({ view }: { view: LeadView }) {
+  const tabs = useQuery({ queryKey: ['leads', 'meta', 'tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), staleTime: 5 * 60_000 });
+  if (tabs.isPending) return <ListSkeleton />;
+  if (tabs.error && !tabs.data) return <ErrorState message={errorMessage(tabs.error)} onRetry={() => void tabs.refetch()} />;
+  const tab = projectTabOf(tabs.data?.tabs);
+  return (
+    <>
+      {!tab ? (
+        <Card><T kind="small" style={{ color: colors.warn }}>No sheet tab is named for project enquiries yet, so every Meta lead is shown.</T></Card>
+      ) : null}
+      <MetaList view={view} q="" tab={tab || undefined} />
+    </>
+  );
+}
+
+export default function FollowUps() {
+  const qc = useQueryClient();
+  const [tabKey, setTabKey] = useState<string>(FOLLOW_UP_TABS[1].key);
+  const [subKey, setSubKey] = useState<string | null>(null);
+  const [view, setView] = useState<LeadView>('mine');
+  const tab = tabOf(tabKey);
+  const sub = subOf(tab, subKey);
+  const pull = usePullRefresh(
+    () => qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY }),
+    () => qc.invalidateQueries({ queryKey: ['leads'] }),
+    () => qc.invalidateQueries({ queryKey: RESCUE_KEY }),
+  );
+  const pick = (key: string) => { setTabKey(key); setSubKey(null); };
+  const rescue = tab.key === 'website' && sub?.key === 'rescue';
+  const showsLeadList = tab.key !== 'waplify' && !rescue;
+
+  return (
+    <Screen {...pull}>
+      <DailyTargetCard />
+      <ChipRow>
+        {FOLLOW_UP_TABS.map((t) => <FilterChip key={t.key} label={t.label} on={t.key === tab.key} onPress={() => pick(t.key)} />)}
+      </ChipRow>
+      <T kind="small">{tab.hint}</T>
+      {tab.subs ? (
+        <ChipRow>
+          {tab.subs.map((s) => <FilterChip key={s.key} label={s.label} on={s.key === sub?.key} onPress={() => setSubKey(s.key)} />)}
+        </ChipRow>
+      ) : null}
+      {sub?.note ? <Card><T kind="small" style={{ color: colors.info }}>{sub.note}</T></Card> : null}
+      {showsLeadList ? <Segmented value={view} onChange={setView} options={VIEWS} /> : null}
+
+      {/* key: a new tab is a new list (fresh paging), never the old one's pages. */}
+      <View key={`${tab.key}:${sub?.key ?? ''}`} style={{ gap: spacing.sm }}>
+        {tab.key === 'waplify' ? (
+          <Card style={{ gap: spacing.xs }}>
+            <T kind="bodyBold">Open on RV web</T>
+            <T kind="small">The WhatsApp chat inbox (reply, photos, templates) is on RV web: Sales inbox or Follow-ups → Waplify. Your WhatsApp messages sent there still count towards today’s target above.</T>
+          </Card>
+        ) : null}
+        {tab.key === 'meta' ? <MetaList view={view} q="" /> : null}
+        {tab.key === 'rexa' ? <WebsiteList view={view} q="" source="whatsapp_chat" /> : null}
+        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} /> : null}
+        {tab.key === 'projects' && sub && !sub.source ? <ProjectMetaLeads view={view} /> : null}
+        {rescue ? <CheckoutRescueList /> : null}
+        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} /> : null}
+      </View>
+    </Screen>
+  );
+}

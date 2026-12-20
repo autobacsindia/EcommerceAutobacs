@@ -275,6 +275,36 @@ export const returnSource = source({
   },
 });
 
+// ── Supplier returns: Procurement chases the supplier until the money is in ──
+// A supplier claim (returnService.openSupplierClaims) waits on the SUPPLIER: their
+// answer, then what they agree to give (credit note, refund, free replacement),
+// then that credit/refund/replacement actually arriving. Procurement owns supplier
+// relationships, so every stage is Procurement's: the head, else the members, else
+// Unassigned — never Operations, never an admin (owner, 2026-12-19). Accounts still
+// records the money when it lands; until then the chasing is Procurement's.
+// One step per claim: a return can have a claim with each of two suppliers.
+const CLAIM_STAGE = Object.freeze({ open: 'answer', accepted: 'settle', promised: 'money' });
+export const supplierReturnSource = source({
+  subject: 'supplier_return',
+  read: (after, limit) => hotSoupRepository.supplierReturns(after, limit),
+  field: '_id',
+  steps: (r, cfg) => (r.supplierClaims || []).map((c) => {
+    const stage = CLAIM_STAGE[c.status];
+    if (!stage) return null;
+    const enteredAt = stage === 'answer' ? c.openedAt
+      : stage === 'settle' ? latest([c.answer?.at, c.openedAt])
+        : latest([c.settlement?.promisedAt, c.answer?.at, c.openedAt]);
+    return soupStep(cfg, {
+      subject: 'supplier_return', stage, id: r._id, who: idOf(c._id), enteredAt: enteredAt || r.createdAt,
+      team: 'procurement', acceptTeams: ['procurement'],
+      // The supplier's name is the item: "Return 9F3A21 · Auto Connections · Supplier return — …".
+      title: c.supplierName || 'Supplier',
+      refLabel: `Return ${short(r._id)}`,
+      hrefAdmin: '/admin/returns-workflow?tab=supplier', hrefTeam: '/team/returns?tab=supplier',
+    });
+  }),
+});
+
 // ── Leave: the team head, then HR; a team clash goes to management ───────────
 export const leaveSource = source({
   subject: 'leave',
@@ -336,5 +366,5 @@ export const gstInvoiceSource = source({
 /** Every non-order source, in the order the board lists them. */
 export const SOUP_SOURCE_LIST = Object.freeze([
   taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
-  extraChargeSource, returnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
+  extraChargeSource, returnSource, supplierReturnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
 ]);
