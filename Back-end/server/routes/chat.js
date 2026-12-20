@@ -93,7 +93,7 @@ import { canSeeChats } from '../services/rexa/chatPanelService.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
 import { uploadChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
-import { registerDevice, unregisterDevice } from '../services/chatPhonePush.js';
+import { getDevicePause, registerDevice, setDevicePause, unregisterDevice } from '../services/chatPhonePush.js';
 
 /**
  * Team chat API (/api/v1/chat) — admins and active staff only. Customers get 403
@@ -182,6 +182,15 @@ router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
 // PUT /chat/push-token { token, platform } — this RV Chats phone's Expo token (every launch)
 router.put('/push-token', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await registerDevice(req.user, req.body || {})) });
+}));
+
+// PUT /chat/push-token/pause { token, until|null } — "Pause notifications" on this phone (calls still ring)
+// GET /chat/push-token/pause?token= — is this phone paused, and until when
+router.put('/push-token/pause', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await setDevicePause(req.user, req.body || {})) });
+}));
+router.get('/push-token/pause', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await getDevicePause(req.user, req.query.token)) });
 }));
 
 // DELETE /chat/push-token { token } — on sign-out, so a shared phone stops showing your chats

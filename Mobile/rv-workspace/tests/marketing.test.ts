@@ -52,8 +52,12 @@ describe('marketing: what the screens print', () => {
   test('every RV web marketing area is listed once, in the web’s order', () => {
     expect(MARKETING_AREAS.map((a) => a.label)).toEqual([
       'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns',
-      'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors',
+      'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Instagram auto-DM', 'Consultations', 'Messages sent to customers', 'Website errors',
     ]);
+    // The marketing offers open on the phone now.
+    expect(MARKETING_AREAS.find((a) => a.key === 'campaigns')?.href).toBe('/marketing/campaigns');
+    expect(MARKETING_AREAS.find((a) => a.key === 'spin')?.href).toBe('/marketing/spin');
+    expect(MARKETING_AREAS.find((a) => a.key === 'instagram-autodm')?.href).toBe('/marketing/instagram');
     // An area either opens a screen here or says why it stays on RV web.
     for (const a of MARKETING_AREAS) expect(Boolean(a.href) !== Boolean(a.webOnly)).toBe(true);
     // Nothing that writes page content (products, blog, SEO) is offered on the phone.

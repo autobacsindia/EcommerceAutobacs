@@ -5,9 +5,9 @@
  * Signed out, it is a short invitation to sign in rather than a wall of
  * disabled rows.
  */
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, elevation, font, radius, spacing, type, fs } from '../../src/theme';
@@ -16,6 +16,8 @@ import { PremiumButton, PressScale, Shimmer } from '../../src/ui';
 import { useApp } from '../../src/store';
 import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
 import { PRIVACY_URL, SITE, SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
+import { AccountTypeQuestion, KarmaCard, VerifyEmailBanner } from '../../src/account/AccountCards';
+import { isBusiness } from '../../src/account/accountTypeRules';
 import { fetchDeletionPreview } from '../../src/api/account';
 import { blockerAlert, deletionConfirmMessage, deletionErrorMessage } from '../../src/account/deletionRules';
 import { askApple, appleSignInAvailable } from '../../src/auth/appleSignIn';
@@ -59,8 +61,15 @@ function RowList({ title, rows }: { title: string; rows: Row[] }) {
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { customer, signOut, deleteAccount, garage } = useApp();
+  const { customer, signOut, deleteAccount, garage, refreshCustomer } = useApp();
   const [deleting, setDeleting] = useState(false);
+
+  // Back on this tab: pick up a new photo, a verified email or an account-type
+  // change made on the website. Offline, it quietly keeps what it had.
+  const signedInId = customer?.id;
+  useFocusEffect(useCallback(() => {
+    if (signedInId) void refreshCustomer();
+  }, [signedInId, refreshCustomer]));
 
   const open = (url: string) => Linking.openURL(url).catch(() => {});
 
@@ -144,15 +153,32 @@ export default function AccountScreen() {
               </View>
             </View>
           ) : customer ? (
-            <View style={[s.group, s.profile]}>
-              <View style={s.avatar}>
-                <Text style={s.avatarText}>{initial}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.name} numberOfLines={1}>{customer.name || 'Autobacs customer'}</Text>
-                <Text style={s.email} numberOfLines={1}>{customer.email}</Text>
-              </View>
-            </View>
+            <>
+              <PressScale
+                onPress={() => router.push('/profile')}
+                haptic="selection"
+                scaleTo={0.985}
+                style={[s.group, s.profile]}
+                accessibilityLabel={`${customer.name || 'Your profile'}. Edit profile`}
+              >
+                <View style={s.avatar}>
+                  {customer.avatar ? (
+                    <Image source={{ uri: customer.avatar }} style={s.avatarImg} contentFit="cover" />
+                  ) : (
+                    <Text style={s.avatarText}>{initial}</Text>
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.name} numberOfLines={1}>{customer.name || 'Autobacs customer'}</Text>
+                  <Text style={s.email} numberOfLines={1}>{customer.email}</Text>
+                  {isBusiness(customer.accountType) ? <Text style={s.tag}>Business account</Text> : null}
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.chrome} />
+              </PressScale>
+              <VerifyEmailBanner customer={customer} />
+              <AccountTypeQuestion customer={customer} />
+              <KarmaCard />
+            </>
           ) : (
             <View style={[s.group, s.signedOut]}>
               <View style={s.profileRow}>
@@ -178,6 +204,7 @@ export default function AccountScreen() {
               { icon: 'receipt-outline', label: 'My orders', onPress: () => router.push('/orders') },
               { icon: 'notifications-outline', label: 'Updates', onPress: () => router.push('/notifications') },
               { icon: 'location-outline', label: 'My addresses', onPress: () => router.push('/addresses') },
+              { icon: 'cube-outline', label: 'Track a parcel', onPress: () => router.push('/track') },
               { icon: 'repeat-outline', label: 'Returns', onPress: () => open(`${SITE}/returns`) },
             ]}
           />
@@ -192,6 +219,9 @@ export default function AccountScreen() {
               onPress: () => router.push('/garage'),
             },
             { icon: 'heart-outline', label: 'Saved items', onPress: () => router.push('/saved') },
+            ...(customer
+              ? [{ icon: 'chatbubble-ellipses-outline' as const, label: 'My reviews', onPress: () => router.push('/my-reviews') }]
+              : []),
             { icon: 'film-outline', label: 'My reels', onPress: () => router.push(customer ? '/reels/mine' : '/login?next=/reels/mine') },
             { icon: 'bookmark-outline', label: 'Saved reels', onPress: () => router.push(customer ? '/reels/saved' : '/login?next=/reels/saved') },
           ]}
@@ -203,7 +233,13 @@ export default function AccountScreen() {
             { icon: 'call-outline', label: 'Call us', onPress: () => open(`tel:${SUPPORT_PHONE}`) },
             { icon: 'logo-whatsapp', label: 'WhatsApp a specialist', onPress: () => open(WHATSAPP_URL) },
             { icon: 'mail-outline', label: 'Email support', onPress: () => open(`mailto:${SUPPORT_EMAIL}`) },
-            { icon: 'cube-outline', label: 'Track an order', onPress: () => open(`${SITE}/track`) },
+            {
+              icon: 'help-buoy-outline',
+              label: customer ? 'Messages and support requests' : 'Send us a message',
+              onPress: () => router.push(customer ? '/support' : '/support/new'),
+            },
+            { icon: 'calendar-outline', label: 'Book a consultation', onPress: () => router.push('/consultation') },
+            ...(customer ? [] : [{ icon: 'cube-outline' as const, label: 'Track a parcel', onPress: () => router.push('/track') }]),
             { icon: 'map-outline', label: 'Find an installer', onPress: () => router.push('/installers') },
           ]}
         />
@@ -223,6 +259,10 @@ export default function AccountScreen() {
             title="Account"
             rows={[
               { icon: 'person-circle-outline', label: 'Edit profile', onPress: () => router.push('/profile') },
+              ...(isBusiness(customer.accountType)
+                ? [{ icon: 'business-outline' as const, label: 'Business account · GST details', onPress: () => router.push('/business') }]
+                : []),
+              { icon: 'people-outline', label: 'Affiliate programme', onPress: () => router.push('/affiliate') },
               { icon: 'log-out-outline', label: 'Sign out', onPress: confirmSignOut },
               {
                 icon: 'trash-outline',
@@ -252,6 +292,8 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   avatarText: { fontFamily: font.extrabold, fontSize: fs(22), color: colors.white },
+  avatarImg: { width: 56, height: 56 },
+  tag: { ...type.caption, color: colors.green, marginTop: 2 },
   name: { fontFamily: font.bold, fontSize: fs(17), color: colors.ink },
   email: { ...type.small, color: colors.muted, marginTop: 2 },
 

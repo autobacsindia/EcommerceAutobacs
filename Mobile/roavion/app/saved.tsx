@@ -1,7 +1,9 @@
 /**
  * Account → Saved items: every product the customer hearted on a product page.
  *
- * The hearts live on this phone (src/product/useSaved.ts). The products are
+ * Signed in, this is the account's wishlist — the same list as the website's
+ * /wishlist page; signed out, the hearts live on this phone
+ * (src/product/useSaved.ts). The products are
  * fetched live, a page at a time, so the price and stock shown are always the
  * server's current ones. A product that was removed from the shop drops out of
  * the list on its own.
@@ -23,7 +25,7 @@ const PAGE = 8;
 export default function SavedItemsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { ids, remove, prune } = useSavedIds();
+  const { ids, account, error, retry, remove, prune } = useSavedIds();
   const key = useMemo(() => (ids ?? []).join(','), [ids]);
 
   const q = useInfiniteQuery({
@@ -43,6 +45,9 @@ export default function SavedItemsScreen() {
     if (gone.length) prune(gone);
   }, [gone, prune]);
 
+  if (error) {
+    return <View style={s.screen}><ErrorState error={error} onRetry={() => { void retry(); }} /></View>;
+  }
   if (ids === null || (ids.length > 0 && q.isPending)) {
     return <View style={s.screen}><ListSkeleton /></View>;
   }
@@ -52,7 +57,9 @@ export default function SavedItemsScreen() {
         <EmptyState
           icon="heart-outline"
           title="Nothing saved yet"
-          body="Tap the heart on any product to keep it here for later."
+          body={account
+            ? 'Tap the heart on any product to keep it here. Your saved items also show on the website when you sign in there.'
+            : 'Tap the heart on any product to keep it here for later. Sign in to keep them with your account.'}
           action={{ label: 'Browse the shop', onPress: () => router.push('/shop') }}
         />
       </View>
@@ -71,7 +78,11 @@ export default function SavedItemsScreen() {
       refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => { q.refetch(); }} tintColor={colors.green} />}
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
       onEndReachedThreshold={0.5}
-      ListHeaderComponent={<Text style={s.count}>{ids.length} saved {ids.length === 1 ? 'item' : 'items'}</Text>}
+      ListHeaderComponent={
+        <Text style={s.count}>
+          {ids.length} saved {ids.length === 1 ? 'item' : 'items'}{account ? ' · with your account' : ' · on this phone'}
+        </Text>
+      }
       ListFooterComponent={q.isFetchingNextPage ? <StripeLoader /> : undefined}
       renderItem={({ item }) => (
         <View style={s.row}>

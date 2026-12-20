@@ -342,6 +342,26 @@ export function previewDiscount(subtotal: number, percent: number): { amount: nu
 /** How many rows a list's search matches and what they add up to (first page only; counting stops at 1,000). */
 export type ListSummary = { count: number; total: number | null; capped: boolean };
 export type QuotationPage = { quotations: Quotation[]; nextCursor: string | null; scope: 'mine' | 'team'; summary?: ListSummary };
+/** "Quotes to chase": an open quotation nobody has touched for `chaseAfterDays`. */
+export type QuoteToChase = {
+  id: string;
+  number: string;
+  customer: { name: string; phone: string };
+  totalAmount: number;
+  sentAt: string;
+  daysSinceSent: number;
+  lastTouchedAt: string;
+  daysIdle: number;
+  validUntil: string;
+  salesPerson: string | null;
+};
+export type QuoteChasePage = {
+  quotes: QuoteToChase[];
+  nextCursor: string | null;
+  chaseAfterDays: number;
+  scope: 'mine' | 'team';
+  summary?: ListSummary;
+};
 /** The sales lists' "Salesman" choices: the head and admin get the team, a seller none. */
 export type SalesFilterOptions = { sellers: { id: string; name: string }[] };
 

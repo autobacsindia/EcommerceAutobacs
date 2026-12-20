@@ -4,6 +4,7 @@
  * demo verdicts that follow the switch, the way the server's would.
  */
 import { ApiError } from './http';
+import { createMockOffersApi } from './marketingOffersMock';
 import type { Consultation, Coupon, FestivalTheme, SiteLeadRow, MarketingApi, SiteOrderRow, PromoBanner } from './marketing';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -45,6 +46,7 @@ const orders: SiteOrderRow[] = [
 
 export function createMockMarketingApi(): MarketingApi {
   return {
+    ...createMockOffersApi(),
     async leads({ assignment, bucket, search }) {
       await wait();
       const term = search.trim().toLowerCase();

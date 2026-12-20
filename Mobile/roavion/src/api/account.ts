@@ -11,6 +11,7 @@ import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
 import { toParcelsView, type ParcelsView } from '../orders/parcels';
+import { readAccountType, type AccountType, type BusinessDetails } from '../account/accountTypeRules';
 import { toOrderMoney, toShippingAddress, type OrderMoney, type ShippingAddress } from '../orders/orderMoney';
 import { ratingBody, toRatingState, type ServiceRatingState } from '../orders/serviceRating';
 
@@ -28,10 +29,21 @@ export interface Customer {
    * so the app shows them no offer prices either.
    */
   business?: boolean;
+  /** Profile photo URL; '' when none. */
+  avatar?: string;
+  /** Business (B2B) or personal account. Absent = not known yet (a sign-in answer does not carry it). */
+  accountType?: AccountType;
+  /** A new account the server wants asked "business or personal?" once. */
+  accountTypePending?: boolean;
+  /** The company details a business account carries. */
+  company?: BusinessDetails | null;
 }
 
 interface AuthResponse {
-  user?: { _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean; accountType?: string };
+  user?: {
+    _id?: string; id?: string; name?: string; email?: string; phone?: string; role?: string; isVerified?: boolean; appleLinked?: boolean;
+    avatar?: string | { url?: string }; accountType?: string; accountTypePending?: boolean; business?: unknown;
+  };
   accessToken?: string;
   token?: string;
 }
@@ -45,6 +57,8 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
   isVerified: u?.isVerified,
   appleLinked: u?.appleLinked === true,
   business: u?.accountType === 'enterprise',
+  avatar: typeof u?.avatar === 'string' ? u.avatar : u?.avatar?.url ?? '',
+  ...readAccountType(u),
 });
 
 async function keepToken(res: AuthResponse) {
