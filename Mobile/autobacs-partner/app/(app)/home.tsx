@@ -17,6 +17,7 @@ import { rolesOf, type PartnerRoles } from '../../src/features/roles';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Button, Card, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
+import { useFeatureFlags } from '../../src/featureFlags';
 
 export default function Home() {
   const { account } = useSession();
@@ -74,19 +75,22 @@ function CarkartCard() {
 }
 
 function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
+  // Feature switches (Developer head): a switched-off tool's button is hidden. Unknown → shown.
+  const flags = useFeatureFlags();
+  const on = (key: string) => flags?.[key] !== false;
   if (!roles.warehouse) {
     return (
       <View style={{ gap: spacing.md }}>
         <FadeIn index={0}><CarkartCard /></FadeIn>
-        <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} />
+        {on('expenses') ? <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} /> : null}
       </View>
     );
   }
   const todo: { icon: IconName; text: string; href: Href; tone: string }[] = [];
   if (d.enquiriesWaiting > 0) todo.push({ icon: 'chatbubbles-outline', text: `${d.enquiriesWaiting}${d.enquiriesWaitingMore ? '+' : ''} enquir${d.enquiriesWaiting === 1 ? 'y' : 'ies'} waiting for your price`, href: '/enquiries', tone: colors.green });
   if (d.products.needsFix > 0) todo.push({ icon: 'construct-outline', text: d.products.needsFix === 1 ? '1 product needs a fix' : `${d.products.needsFix} products need a fix`, href: '/products', tone: colors.gold });
-  if (d.stock.out > 0) todo.push({ icon: 'alert-circle-outline', text: `${d.stock.out} out of stock`, href: '/reorder', tone: colors.red });
-  if (d.stock.low > 0) todo.push({ icon: 'trending-down-outline', text: `${d.stock.low} running low`, href: '/reorder', tone: colors.gold });
+  if (d.stock.out > 0 && on('reorder')) todo.push({ icon: 'alert-circle-outline', text: `${d.stock.out} out of stock`, href: '/reorder', tone: colors.red });
+  if (d.stock.low > 0 && on('reorder')) todo.push({ icon: 'trending-down-outline', text: `${d.stock.low} running low`, href: '/reorder', tone: colors.gold });
 
   return (
     <View style={{ gap: spacing.md }}>
@@ -136,9 +140,11 @@ function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
         <Card style={{ gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <T kind="label">Running low</T>
-            <Pressable onPress={() => router.push('/reorder')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Open the reorder list">
-              <T kind="caption" style={{ color: colors.green }}>Reorder list ›</T>
-            </Pressable>
+            {on('reorder') ? (
+              <Pressable onPress={() => router.push('/reorder')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Open the reorder list">
+                <T kind="caption" style={{ color: colors.green }}>Reorder list ›</T>
+              </Pressable>
+            ) : null}
           </View>
           {d.lowStock.map((l) => (
             <Pressable key={l.id} onPress={() => router.push({ pathname: '/listing/[id]', params: { id: l.id } })} style={styles.lowRow} accessibilityRole="button" accessibilityLabel={`${l.title}, ${l.qty} left`}>
@@ -163,29 +169,35 @@ function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
 
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Update your stock</T>
-        <Button label="Scan to check a product" icon="scan-outline" onPress={() => router.push('/scan')} />
+        {on('scan') ? <Button label="Scan to check a product" icon="scan-outline" onPress={() => router.push('/scan')} /> : null}
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button small label="Receive stock" icon="download-outline" variant="outline" style={{ flex: 1 }}
             onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'receive' } })} />
-          <Button small label="Stock count" icon="calculator-outline" variant="outline" style={{ flex: 1 }}
-            onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'count' } })} />
+          {on('stock-count') ? (
+            <Button small label="Stock count" icon="calculator-outline" variant="outline" style={{ flex: 1 }}
+              onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'count' } })} />
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button small label="Stock report" icon="bar-chart-outline" variant="ghost" style={{ flex: 1 }}
             onPress={() => router.push('/stock-report')} />
-          <Button small label="Print labels" icon="barcode-outline" variant="ghost" style={{ flex: 1 }}
-            onPress={() => router.push('/labels')} />
+          {on('labels') ? (
+            <Button small label="Print labels" icon="barcode-outline" variant="ghost" style={{ flex: 1 }}
+              onPress={() => router.push('/labels')} />
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button small label="Find a serial" icon="search" variant="ghost" style={{ flex: 1 }}
-            onPress={() => router.push('/serials')} />
+          {on('serials') ? (
+            <Button small label="Find a serial" icon="search" variant="ghost" style={{ flex: 1 }}
+              onPress={() => router.push('/serials')} />
+          ) : null}
           <Button small label="Godowns" icon="business-outline" variant="ghost" style={{ flex: 1 }}
             onPress={() => router.push('/godowns')} />
         </View>
       </Card>
 
       <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />
-      <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} />
+      {on('expenses') ? <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} /> : null}
     </View>
   );
 }

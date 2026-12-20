@@ -24,6 +24,7 @@ import { Button, Card, Chip, ErrorState, Row, Screen, Segmented, T } from '../sr
 import { DateField } from '../src/ui/DateField';
 import { DetailSkeleton, Empty, PagedList, Section, StatTile } from '../src/ui/kit';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { FeatureScreen } from '../src/featureFlags';
 
 function PersonChip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
@@ -239,7 +240,7 @@ function Month() {
   );
 }
 
-export default function RoavPointsAll() {
+function RoavPointsAllContent() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'entries' | 'month'>('entries');
   const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: ROAV_ALL_KEY }));
@@ -251,4 +252,9 @@ export default function RoavPointsAll() {
       {tab === 'entries' ? <Entries /> : <Month />}
     </Screen>
   );
+}
+
+/** Feature switch "Roav points" (Developer head, staff panel → Feature switches). */
+export default function RoavPointsAll() {
+  return <FeatureScreen feature="roav-points" name="Roav points"><RoavPointsAllContent /></FeatureScreen>;
 }

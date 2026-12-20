@@ -14,12 +14,13 @@ import InstallerMap from '../../src/installers/InstallerMap';
 import { formatPhone, fullAddress, telHref, weekHours, whatsappHref } from '../../src/installers/rules';
 import { colors, font, fs, radius, spacing } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const open = (url: string | null) => {
   if (url) Linking.openURL(url).catch(() => {});
 };
 
-export default function InstallerDetailScreen() {
+function InstallerDetailScreenContent() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -150,3 +151,8 @@ const s = StyleSheet.create({
   },
   photo: { width: 220, height: 150, borderRadius: radius.md, backgroundColor: colors.card },
 });
+
+/** Feature switch "The installer finder" (Developer head, staff panel → Feature switches). */
+export default function InstallerDetailScreen() {
+  return <FeatureScreen feature="installers" name="The installer finder"><InstallerDetailScreenContent /></FeatureScreen>;
+}

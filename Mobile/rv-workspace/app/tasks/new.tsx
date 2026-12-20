@@ -22,6 +22,7 @@ import { colors, font, radius, spacing } from '../../src/theme';
 import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar, FilterChip, SearchBar } from '../../src/ui/premium';
 import { showToast } from '../../src/ui/toast';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const PRIORITIES: { value: Priority; label: string; color: string }[] = [
   { value: 'urgent', label: 'Urgent', color: colors.bad },
@@ -41,7 +42,7 @@ function Pill({ icon, text, onClear }: { icon: keyof typeof Ionicons.glyphMap; t
   );
 }
 
-export default function NewTask() {
+function NewTaskContent() {
   const me = useMe();
   const qc = useQueryClient();
   const today = istDate();
@@ -242,4 +243,9 @@ export default function NewTask() {
       <Button label={people.length ? `Create and send to ${people.length === 1 ? people[0].name.split(' ')[0] : `${people.length} people`}` : 'Create task'} variant="primary" icon="checkmark" onPress={() => create.mutate()} disabled={!ok} loading={create.isPending} />
     </Screen>
   );
+}
+
+/** Feature switch "Tasks" (Developer head, staff panel → Feature switches). */
+export default function NewTask() {
+  return <FeatureScreen feature="tasks" name="Tasks"><NewTaskContent /></FeatureScreen>;
 }

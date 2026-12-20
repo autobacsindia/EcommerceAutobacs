@@ -32,6 +32,7 @@ import { distanceM } from '../../src/lib/format';
 import { ACTION_PROMPT, POSE_STEPS, PUNCH_DONE, refusalHelp } from '../../src/lib/labels';
 import { colors, font, spacing, themed } from '../../src/theme';
 import { Button, haptic, T } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 type Step =
   | { kind: 'preparing' }
@@ -51,7 +52,7 @@ const DEMO_READING: Reading = { lat: 9.9819, lng: 76.2999, accuracyM: 12, mocked
 const ACTION_MS = 2600;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export default function FaceCheck() {
+function FaceCheckContent() {
   const { height: winH } = useWindowDimensions();
   const params = useLocalSearchParams<{ purpose: 'enrol' | 'punch'; type?: PunchType; breakKind?: string }>();
   const breakKind: BreakKind | undefined = params.type === 'break_start' && (params.breakKind === 'lunch' || params.breakKind === 'tea') ? params.breakKind : undefined;
@@ -498,3 +499,13 @@ const styles = themed(() => StyleSheet.create({
   result: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
   tick: { width: 84, height: 84, borderRadius: 42, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 }));
+
+/**
+ * Clocking in follows the "Clock-in (face check)" switch (Developer head). Setting up a
+ * face (purpose=enrol) does not: it records no attendance.
+ */
+export default function FaceCheck() {
+  const { purpose } = useLocalSearchParams<{ purpose?: string }>();
+  if (purpose === 'enrol') return <FaceCheckContent />;
+  return <FeatureScreen feature="clock-in" name="Clock-in"><FaceCheckContent /></FeatureScreen>;
+}

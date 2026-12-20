@@ -196,3 +196,30 @@ export function shortcutsFor(sections: Section[], u: Usage, skip: string[] = [])
     .map(([id]) => by.get(id) as Section);
   return [...pinned, ...used].slice(0, SHORTCUT_MAX);
 }
+
+/**
+ * Feature switches (Developer head, staff panel → Feature switches; app 'rv-workspace').
+ * Which switch owns which screen: a prefix covers the screen and everything under it.
+ * Keys must match Back-end/server/config/featureFlags.js.
+ */
+export const SECTION_FEATURES: readonly (readonly [prefix: string, key: string])[] = [
+  ['/sprocket', 'sprocket'],
+  ['/leads', 'leads'],
+  ['/meta-leads', 'meta-leads'],
+  ['/tasks', 'tasks'],
+  ['/training', 'training'],
+  ['/lessons', 'training'],
+  ['/roav-points', 'roav-points'],
+  ['/roav-points-all', 'roav-points'],
+  ['/shipping-calculator', 'shipping-calculator'],
+];
+
+/** Drop sections whose switch is explicitly off. Unknown (not loaded, server down) keeps them. */
+export function withoutSwitchedOff(sections: Section[], flags: Record<string, boolean> | undefined): Section[] {
+  if (!flags) return sections;
+  return sections.filter((s) => {
+    const href = String(s.href);
+    const owner = SECTION_FEATURES.find(([prefix]) => href === prefix || href.startsWith(`${prefix}/`) || href.startsWith(`${prefix}?`));
+    return !owner || flags[owner[1]] !== false;
+  });
+}

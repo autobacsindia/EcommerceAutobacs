@@ -13,8 +13,9 @@ import { reorderKey } from '../src/features/listingCache';
 import { REORDER_MAX, loadReorder, lowVariants, shareText, type ReorderItem } from '../src/lib/reorder';
 import { colors, elevation, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, EmptyState, ErrorState, Loading, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function Reorder() {
+function ReorderContent() {
   const { account } = useSession();
   const q = useQuery({
     queryKey: reorderKey,
@@ -95,3 +96,8 @@ const styles = themed(() => ({
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   pill: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
 }));
+
+/** Feature switch "Reorder" (Developer head, staff panel → Feature switches). */
+export default function Reorder() {
+  return <FeatureScreen feature="reorder" name="Reorder"><ReorderContent /></FeatureScreen>;
+}

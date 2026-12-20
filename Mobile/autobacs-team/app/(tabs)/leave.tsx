@@ -41,10 +41,11 @@ import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row,
 import { DateField } from '../../src/ui/DateField';
 import { OnDutyPanel } from '../../src/ui/OnDutyPanel';
 import { useLocalSearchParams } from 'expo-router';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const year = () => Number(istDate().slice(0, 4));
 
-export default function Leave() {
+function LeaveContent() {
   const balances = useQuery({ queryKey: ['leave', 'balances', year()], queryFn: () => api.leaveBalances(year()) });
   const mine = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => api.myLeave() });
   // An older server has no comp-off route: the card just stays hidden.
@@ -466,4 +467,9 @@ function Past({ items }: { items: LeaveRequest[] }) {
       })}
     </Card>
   );
+}
+
+/** Feature switch "Leave" (Developer head, staff panel → Feature switches). */
+export default function Leave() {
+  return <FeatureScreen feature="leave" name="Leave"><LeaveContent /></FeatureScreen>;
 }

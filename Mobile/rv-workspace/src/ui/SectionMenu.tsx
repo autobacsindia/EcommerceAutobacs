@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Me } from '../api/types';
 import type { Access } from '../lib/roles';
-import { groupSections, mainSections, searchSections, sectionsFor, shortcutsFor, type GroupId, type Section } from '../lib/sections';
+import { groupSections, mainSections, searchSections, sectionsFor, withoutSwitchedOff, shortcutsFor, type GroupId, type Section } from '../lib/sections';
 import { useUsage } from '../lib/useUsage';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { Card, T, type IconName } from './index';
@@ -21,6 +21,7 @@ import { haptic } from './haptics';
 import { NavRow } from './kit';
 import { Illustrated, PressScale, SearchBar, SectionTitle } from './premium';
 import { showToast } from './toast';
+import { useFeatureFlags } from '../featureFlags';
 
 function Badge({ n }: { n: number }) {
   return (
@@ -64,7 +65,8 @@ export function SectionMenu({ access, me, counts = {} }: { access: Access; me: M
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<GroupId | null>(null);
 
-  const sections = useMemo(() => sectionsFor(access, me), [access, me]);
+  const flags = useFeatureFlags();
+  const sections = useMemo(() => withoutSwitchedOff(sectionsFor(access, me), flags), [access, me, flags]);
   const main = useMemo(() => mainSections(sections, me), [sections, me]);
   const mainIds = useMemo(() => main.map((s) => s.id), [main]);
   const shortcuts = useMemo(() => shortcutsFor(sections, usage, mainIds), [sections, usage, mainIds]);
