@@ -31,6 +31,7 @@ import { SectionMenu } from '../../src/ui/SectionMenu';
 import { Hero, HERO_OVERLAP } from '../../src/ui/Hero';
 import { Fab, Illustrated, PressScale, ProgressRing, SectionTitle } from '../../src/ui/premium';
 import { Ionicons } from '@expo/vector-icons';
+import { useFeature } from '../../src/featureFlags';
 
 function SeeAll({ label = 'View all', onPress }: { label?: string; onPress: () => void }) {
   return (
@@ -93,6 +94,8 @@ function NeedsRow({ icon, text, onPress, tone = 'warn' }: { icon: IconName; text
 }
 
 export default function Home() {
+  // Feature switch "Tasks" (Developer head): no task rows on Home while it is off.
+  const tasksOn = useFeature('tasks');
   const me = useMe();
   const access = useAccess();
   const qc = useQueryClient();
@@ -184,7 +187,7 @@ export default function Home() {
         {accept.length || s?.approvals || payCount || transferCount ? (
           <View style={{ gap: spacing.sm }}>
             <SectionTitle title="Needs you" />
-            {accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
+            {tasksOn && accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
             {s?.approvals ? <NeedsRow icon="calendar-outline" text={`${s.approvals} due date${s.approvals > 1 ? 's' : ''} to decide`} onPress={go('/tasks')} /> : null}
             {payCount ? <NeedsRow icon="wallet-outline" text={`${payCount}${payments.data?.nextCursor && !payments.data.summary ? '+' : ''} payment${payCount === 1 ? '' : 's'} to approve`} onPress={go('/approvals')} /> : null}
             {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfer${transferCount === 1 ? '' : 's'} to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}

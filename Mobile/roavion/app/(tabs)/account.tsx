@@ -22,6 +22,7 @@ import { fetchDeletionPreview } from '../../src/api/account';
 import { blockerAlert, deletionConfirmMessage, deletionErrorMessage } from '../../src/account/deletionRules';
 import { askApple, appleSignInAvailable } from '../../src/auth/appleSignIn';
 import { isAppleCancel } from '../../src/auth/appleRules';
+import { useFeatureFlags } from '../../src/featureFlags';
 
 const BADGE = require('../../assets/icon.png');
 
@@ -60,6 +61,9 @@ function RowList({ title, rows }: { title: string; rows: Row[] }) {
 }
 
 export default function AccountScreen() {
+  // Feature switches (Developer head): a switched-off feature's row is hidden. Unknown → shown.
+  const flags = useFeatureFlags();
+  const on = (key: string) => flags?.[key] !== false;
   const router = useRouter();
   const { customer, signOut, deleteAccount, garage, refreshCustomer } = useApp();
   const [deleting, setDeleting] = useState(false);
@@ -218,12 +222,16 @@ export default function AccountScreen() {
               label: garage ? `My garage · ${garage.make}${garage.model ? ` ${garage.model}` : ''}` : 'Add your car',
               onPress: () => router.push('/garage'),
             },
-            { icon: 'heart-outline', label: 'Saved items', onPress: () => router.push('/saved') },
-            ...(customer
+            ...(on('saved') ? [{ icon: 'heart-outline' as const, label: 'Saved items', onPress: () => router.push('/saved') }] : []),
+            ...(customer && on('reviews')
               ? [{ icon: 'chatbubble-ellipses-outline' as const, label: 'My reviews', onPress: () => router.push('/my-reviews') }]
               : []),
-            { icon: 'film-outline', label: 'My reels', onPress: () => router.push(customer ? '/reels/mine' : '/login?next=/reels/mine') },
-            { icon: 'bookmark-outline', label: 'Saved reels', onPress: () => router.push(customer ? '/reels/saved' : '/login?next=/reels/saved') },
+            ...(on('reels')
+              ? [
+                  { icon: 'film-outline' as const, label: 'My reels', onPress: () => router.push(customer ? '/reels/mine' : '/login?next=/reels/mine') },
+                  { icon: 'bookmark-outline' as const, label: 'Saved reels', onPress: () => router.push(customer ? '/reels/saved' : '/login?next=/reels/saved') },
+                ]
+              : []),
           ]}
         />
 
@@ -240,7 +248,7 @@ export default function AccountScreen() {
             },
             { icon: 'calendar-outline', label: 'Book a consultation', onPress: () => router.push('/consultation') },
             ...(customer ? [] : [{ icon: 'cube-outline' as const, label: 'Track a parcel', onPress: () => router.push('/track') }]),
-            { icon: 'map-outline', label: 'Find an installer', onPress: () => router.push('/installers') },
+            ...(on('installers') ? [{ icon: 'map-outline' as const, label: 'Find an installer', onPress: () => router.push('/installers') }] : []),
           ]}
         />
 

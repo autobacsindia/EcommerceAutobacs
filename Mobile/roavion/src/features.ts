@@ -9,6 +9,10 @@
  * will load from the cloud, which is new code), so this is a build-time switch:
  * set EXPO_PUBLIC_GARAGE_3D=1 for that build.
  *
+ * From 2026-12-21 (owner approved) eas.json builds every APK with it, and the
+ * Developer head's "Garage (3D car)" feature switch decides whether customers
+ * see it (useGarage3d in src/featureFlags.tsx: build flag AND switch).
+ *
  * "My garage" (the saved vehicle behind "fits my car") is NOT this feature and
  * stays on.
  */

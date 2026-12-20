@@ -195,6 +195,7 @@ export default function Me() {
   // Feature switches (Developer head): a switched-off screen leaves this list.
   const flags = useFeatureFlags();
   const links = LINKS.filter((l) => !l.feature || flags?.[l.feature] !== false);
+  const alarmOn = flags?.alarm !== false;
   const e = useEmployee();
   const newNotices = useAnnouncementsUnread();
   const { signOut } = useSession();
@@ -273,7 +274,7 @@ export default function Me() {
       ) : null}
 
       <OnTimeAlarmsBanner />
-      <AlarmsCard />
+      {alarmOn ? <AlarmsCard /> : null}
       <AlertsCard />
 
       <FaceCard />

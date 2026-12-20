@@ -503,4 +503,18 @@ describe('feature switches', () => {
     expect(screen.getByRole('link', { name: /WhatsApp chats/ })).toBeInTheDocument();
     expect(screen.getByText('panel content')).toBeInTheDocument();
   });
+
+  it('marks switched-off features on <html> so links elsewhere in the panel hide (globals.css)', () => {
+    mockFlags = { 'whatsapp-chats': false, 'google-reviews': false, sprocket: true };
+    pathname = '/team';
+    shell(false);
+    expect(document.documentElement.dataset.ffTeamOff).toBe('google-reviews whatsapp-chats');
+  });
+
+  it('nothing off → no marker on <html>', () => {
+    mockFlags = { sprocket: true };
+    pathname = '/team';
+    shell(false);
+    expect(document.documentElement.dataset.ffTeamOff).toBeUndefined();
+  });
 });
