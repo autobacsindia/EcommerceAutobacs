@@ -135,7 +135,7 @@ const CONTACT_EDITS = new Set([META_LEAD_EDITABLE.phone, META_LEAD_EDITABLE.emai
 const HISTORY_LABELS = {
   claim: 'Started following up', release: 'Stopped following up', reassign: 'Moved',
   reschedule: 'Moved the next follow-up', late_reason: 'Reason for being late',
-  explain_ask: 'Asked for an explanation', explain_answer: 'Explained',
+  explain_ask: 'Asked for an explanation', explain_answer: 'Explained', quotation: 'Quotation made',
 };
 const historyOf = (d) => [...(d.followUpLog ?? [])].reverse().map((e) => ({
   type: e.type,

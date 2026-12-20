@@ -614,3 +614,16 @@ export const validateCustomerBankSave = [
 ];
 
 export const validateCustomerBankRemove = validateCustomerBankTarget;
+
+/** A quotation made from a lead (services/leadQuoteService.js): { lead: { kind, id } }, optional. */
+export const validateQuoteLead = [
+  body('lead').optional({ values: 'null' }).isObject().withMessage('Invalid lead'),
+  body('lead.kind').if(body('lead').exists({ values: 'null' })).isIn(['lead', 'meta']).withMessage('Invalid lead'),
+  body('lead.id').if(body('lead').exists({ values: 'null' })).custom(isObjectId).withMessage('Invalid lead'),
+];
+
+/** /staff/sales/leads/:kind/:id/… */
+export const validateLeadQuoteParams = [
+  param('kind').isIn(['lead', 'meta']).withMessage('Invalid lead'),
+  param('id').custom(isObjectId).withMessage('Invalid lead'),
+];

@@ -200,6 +200,18 @@ class LeadRepository extends BaseRepository {
   }
 
   /** One lead for the team panel, with its whole history (newest `historyLimit` lines). */
+  /** A quotation made from this lead (services/leadQuoteService.js): what the form starts with. */
+  async findForQuote(leadId) {
+    return Lead.findById(leadId, { name: 1, phone: 1, email: 1, sources: 1, primarySource: 1, assignedRep: 1, status: 1 })
+      .populate('assignedRep', 'user')
+      .lean();
+  }
+
+  /** …and its "Quotation made" history line. */
+  async pushQuoteActivity(leadId, entry) {
+    return Lead.updateOne({ _id: leadId }, { $push: { activities: entry } });
+  }
+
   async teamDetail(leadId, historyLimit = 50) {
     return Lead.findById(leadId, { ...LeadRepository.TEAM_FIELDS, activities: { $slice: -historyLimit }, edits: { $slice: -20 } })
       .populate('assignedRep', 'name user')

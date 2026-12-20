@@ -70,7 +70,7 @@ const LeadActivitySchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["note", "call", "email", "sms", "status_change", "claim", "assignment", "conversion", "follow_up"],
+      enum: ["note", "call", "email", "sms", "status_change", "claim", "assignment", "conversion", "follow_up", "quotation"],
       required: true,
     },
     // `by` = the User (shared admin console operator) who performed the action —
