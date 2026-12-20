@@ -16,6 +16,9 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { jest } from '@jest/globals';
+import FeatureFlag from '../models/FeatureFlag.js';
+import cacheService from '../services/cacheService.js';
+import { featureCacheKey } from '../config/featureFlags.js';
 
 jest.setTimeout(120000);
 
@@ -172,6 +175,20 @@ describe('Rexa website chat', () => {
     const evs = events((await g.ask({ message: 'mats for thar?' })).body);
     expect(evs.find((e) => e.event === 'error').data.code).toBe('off');
     expect(api.calls).toHaveLength(0);
+  });
+
+  it('the Developer head\'s "Rexa chat bot" switch turns her off — status says so, chat never calls the model', async () => {
+    await FeatureFlag.create({ app: 'storefront', key: 'rexa-chat', enabled: false });
+    await cacheService.delete(featureCacheKey('storefront'));
+    const g = await guest();
+    const st = await g.status();
+    expect(st.body).toMatchObject({ success: true, enabled: false });
+    const evs = events((await g.ask({ message: 'mats for thar?' })).body);
+    expect(evs.find((e) => e.event === 'error').data.code).toBe('off');
+    expect(api.calls).toHaveLength(0);
+    await FeatureFlag.deleteMany({});
+    await cacheService.delete(featureCacheKey('storefront'));
+    expect((await g.status()).body.enabled).toBe(true);
   });
 
   it('streams the answer and sends product cards with the catalogue price (drafts left out)', async () => {

@@ -20,6 +20,10 @@ import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
 import LiveWorkSync from '@/components/notifications/LiveWorkSync';
+import FeatureLiveSync from '@/components/features/FeatureLiveSync';
+import FeatureOff from '@/components/features/FeatureOff';
+import { useFeatureFlags } from '@/lib/features/useFeature';
+import { TEAM_PANEL_ROUTES, isRouteOff, routeFeature } from '@/lib/features/routeFeatures';
 import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -199,7 +203,12 @@ export default function TeamLayoutClient({
     router.push('/login');
   };
 
-  const items = navFor(team, isHead, canSell).map(({ href, label, icon }) => ({
+  // Feature switches (Developer head, /team/features): an off feature leaves the menu
+  // and its page shows "temporarily unavailable". Unknown → on, so an outage hides nothing.
+  const flags = useFeatureFlags('team-panel');
+  const pageOff = isRouteOff(TEAM_PANEL_ROUTES, pathname, flags);
+
+  const items = navFor(team, isHead, canSell).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
     href,
     label,
     icon,
@@ -248,11 +257,13 @@ export default function TeamLayoutClient({
         )}
       >
         <ChampionBanner />
-        {children}
+        {pageOff ? <FeatureOff name={routeFeature(TEAM_PANEL_ROUTES, pathname)?.name} /> : children}
         <ProjectReminderPopup tasksHref="/team/tasks" />
         <NewWorkPopup />
         {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
         <LiveWorkSync />
+        {/* A flipped feature switch shows within seconds, not at the next 60 s poll. */}
+        <FeatureLiveSync />
         <LateTasksPrompt base="/team/tasks" />
       </PanelShell>
     </CallProvider>

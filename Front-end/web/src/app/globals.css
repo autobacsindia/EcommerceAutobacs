@@ -861,3 +861,13 @@ html[data-festival-style='christmas'] .st-h3::before { content: none; }
 @keyframes rexa-bob { 0%, 100% { transform: rotate(-5deg) translateY(0); } 50% { transform: rotate(5deg) translateY(-2px); } }
 @keyframes rexa-pop { 0% { transform: perspective(240px) rotateY(70deg) scale(.85); } 60% { transform: perspective(240px) rotateY(-12deg) scale(1.04); } 100% { transform: none; } }
 @keyframes rexa-snow { 0% { transform: translateY(-10px) rotate(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(190px) rotate(180deg); opacity: 0; } }
+
+/* Feature switches (StorefrontFeatureGate): hide every link to a switched-off page. */
+html[data-ff-off~="installer-finder"] a[href="/installers"],
+html[data-ff-off~="installer-finder"] a[href^="/installers/"],
+html[data-ff-off~="consultation"] a[href="/consultation"],
+html[data-ff-off~="blog"] a[href="/blog"],
+html[data-ff-off~="blog"] a[href^="/blog/"],
+html[data-ff-off~="wishlist"] a[href="/wishlist"] {
+  display: none !important;
+}

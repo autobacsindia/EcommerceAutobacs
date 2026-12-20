@@ -45,7 +45,7 @@ const f = (key, label, description, extra = {}) =>
 
 export const FEATURE_FLAGS = Object.freeze({
   storefront: [
-    f('rexa-chat', 'Rexa chat bot', 'The chat bubble that answers customer questions.'),
+    f('rexa-chat', 'Rexa chat bot', 'The AI chat that answers customers — on the website and in the customer app. Off = the FAQ help bot instead.'),
     f('installer-finder', 'Installer finder', 'The "find an installer near you" page and links.'),
     f('reviews', 'Reviews', 'Customer reviews on product pages.'),
     f('wishlist', 'Wishlist', 'Save products to a wishlist.'),

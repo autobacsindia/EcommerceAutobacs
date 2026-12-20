@@ -7,12 +7,15 @@ import { useAuth } from '@/context/AuthContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
+import { useFeature } from '@/lib/features/useFeature';
 
 export default function ProductCardWishlistButton({ productId }: { productId: string }) {
   const router = useRouter();
   const { isAuthenticated } = useAuth();
   const { isInWishlist, addToWishlist, removeFromWishlist } = useWishlist();
   const [animating, setAnimating] = useState(false);
+  // Feature switch "Wishlist" (Developer head). Hooks above stay unconditional.
+  const wishlistOn = useFeature('storefront', 'wishlist');
 
   const handleToggle = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -50,6 +53,7 @@ export default function ProductCardWishlistButton({ productId }: { productId: st
     }
   };
 
+  if (!wishlistOn) return null;
   return (
     <button
       className={cn(

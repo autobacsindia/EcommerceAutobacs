@@ -29,6 +29,7 @@ import { variantImageIndex } from '@/lib/variantImage';
 import BuyBox, { type ProductVariant } from '@/components/products/redesign/BuyBox';
 import ConsultSpecialistBanner from '@/components/products/ConsultSpecialistBanner';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
+import { useFeature } from '@/lib/features/useFeature';
 
 /**
  * `null` means the product genuinely does not exist (the API said 404). Any other
@@ -106,6 +107,7 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
     time. Each click increments, so every click is a distinct signal.
   */
   const [writeReviewSignal, setWriteReviewSignal] = useState(0);
+  const reviewsOn = useFeature('storefront', 'reviews');
   const searchParams = useSearchParams();
 
   // Deep-link preselect: the back-in-stock email links to ?variant=<id> so the
@@ -374,8 +376,8 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
           </section>
         )}
 
-        {/* Reviews */}
-        <section id="reviews" className={sectionCls}>
+        {/* Reviews — feature switch "Reviews" (Developer head) */}
+        {reviewsOn && <section id="reviews" className={sectionCls}>
           <Eyebrow className="mb-1">Verified buyers</Eyebrow>
           <h2 className={`${headingCls} mb-8`}>Customer Reviews</h2>
           <Reviews
@@ -383,7 +385,7 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
             isAuthenticated={isAuthenticated}
             openFormSignal={writeReviewSignal}
           />
-        </section>
+        </section>}
 
         {/* Similar + complementary */}
         <ComplementaryProductsSection productId={product._id} />
