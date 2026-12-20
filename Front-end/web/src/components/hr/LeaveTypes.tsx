@@ -17,6 +17,7 @@ import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
 import { currentMonthIST, halfDaysLabel, monthLabel } from '@/lib/hr/format';
 import type { LeaveAccrual, LeaveType, LeaveTypeInput } from '@/lib/hr/types';
+import YearEndClose from './YearEndClose';
 import StatusChip from './StatusChip';
 import {
   HrEmpty, HrErrorState, HrLoading, HrPageHeader, hrBtnGhost, hrBtnPrimary, hrCard, hrInput, hrTable, hrTd, hrTh,
@@ -395,6 +396,7 @@ export default function LeaveTypes() {
       )}
 
       {items.some((t) => t.active) && <GiveOutLeave />}
+      {items.length > 0 && <YearEndClose />}
     </div>
   );
 }

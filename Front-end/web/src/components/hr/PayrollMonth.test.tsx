@@ -23,6 +23,7 @@ jest.mock('@/lib/hr/api', () => ({
     createPayouts: (...a: unknown[]) => createPayouts(...a),
     payslip: (...a: unknown[]) => payslip(...a),
     recomputePayroll: jest.fn(), unlockPayroll: jest.fn(), reopenPayroll: jest.fn(),
+    adjustments: () => Promise.resolve({ items: [], nextCursor: null }),
   },
   payslipPdfUrl: (e: string, id: string) => `/api/v1/hr/employees/${e}/payslips/${id}/pdf`,
 }));

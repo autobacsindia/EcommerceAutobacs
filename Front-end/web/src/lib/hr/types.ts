@@ -267,6 +267,12 @@ export type LeaveRequest = {
 
 export type LeaveDecision = 'approved' | 'rejected';
 
+/** POST /hr/employees/:id/leave — HR applies for someone (services/hr/leave/requests.js applyLeave, onBehalf). */
+export type LeaveApplyInput = {
+  clientRequestId: string; leaveType: string; from: string; to: string; firstHalfOnly: boolean; secondHalfOnly: boolean; reason: string;
+};
+/** POST /hr/employees/:id/leave/adjust (services/hr/leave/balances.js adjustBalance). Half-days on the wire. */
+export type LeaveAdjustInput = { leaveType: string; year: number; deltaHalfDays: number; reason: string; clientRequestId: string };
 /** Work away from the office (routes/hr/leave.js /on-duty). Approved = the days count as present. */
 export type OnDutySession = 'full' | 'first_half' | 'second_half';
 export type OnDutyRequest = {
@@ -548,6 +554,57 @@ export type CompOffSummary = {
 export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode: string; team: string; balance: number };
 /** HR grant (halfDays 1|2) or revoke (-1|-2) for one worked day. */
 export type CompOffAdjustInput = { workDate: string; halfDays: 1 | 2 | -1 | -2; reason: string; clientRequestId: string };
+/** GET /hr/holidays?year= (services/hr/leave/holidays.js shapeHoliday). No sites = the whole company. */
+export type Holiday = { id: string; date: string; year: number; name: string; sites: string[]; optional: boolean };
+export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };
+/** GET /hr/employees/:id/documents (services/hr/documents shapeDocument); config/hr.js EMPLOYEE_DOCUMENT_KINDS. */
+export type EmployeeDocumentKind =
+  | 'offer_letter' | 'appointment_letter' | 'pan' | 'aadhaar' | 'bank_proof' | 'photo'
+  | 'resume' | 'education' | 'experience' | 'relieving_letter' | 'medical_certificate' | 'other';
+export type EmployeeDocument = {
+  id: string; employee: string; kind: EmployeeDocumentKind; fileName: string; mimeType: string; sizeBytes: number; note: string; createdAt: string;
+};
+/** config/hr.js PAYROLL_ADJUSTMENT_KINDS. */
+export type PayrollAdjustmentKind = 'bonus' | 'arrears' | 'other_earning' | 'advance_recovery' | 'other_deduction' | 'leave_encashment';
+/** GET /hr/payroll/:month/adjustments (services/hr/payroll/runService.js shapeAdjustment). */
+export type PayrollAdjustment = {
+  id: string; employee: string; month: string; kind: PayrollAdjustmentKind; amountPaise: number;
+  earning: boolean; reason: string; system: boolean; cancelled: boolean;
+};
+export type PayrollAdjustmentInput = {
+  employeeId: string; kind: PayrollAdjustmentKind; amountPaise: number; reason: string; clientRequestId: string;
+};
+/** GET /hr/leave/year-end/preview?year= (services/hr/leave/balances.js yearEndPreview). Half-days. */
+export type YearEndRow = {
+  employee: string; name: string; employeeCode: string; leaveType: string; leaveTypeCode: string; leaveTypeName: string;
+  balanceBefore: number; carry: number; lapse: number; balanceAfter: number; nextYearIn: number;
+};
+export type YearEndPreview = {
+  year: number; nextYear: number; rows: YearEndRow[]; truncated: boolean;
+  totals: { employees: number; carriedHalfDays: number; lapsedHalfDays: number; alreadyClosed: number };
+};
+export type YearEndResult = { year: number; carriedHalfDays: number; lapsedHalfDays: number; rowsClosed: number };
+export type ExitType = 'resignation' | 'termination' | 'contract_end' | 'absconding';
+export type ExitStatus = 'requested' | 'accepted' | 'settled' | 'withdrawn';
+export type ExitAsset = { label: string; returned: boolean };
+/** GET /hr/employees/:id/exit — their open exit, else the latest (or null). */
+export type ExitCase = {
+  id: string;
+  employee: string;
+  employeeName?: string;
+  employeeCode?: string;
+  type: ExitType;
+  status: ExitStatus;
+  open: boolean;
+  resignedOn: string;
+  noticeDays: number;
+  lastDay: string;
+  reason: string;
+  assets: ExitAsset[];
+  rev: number;
+  createdAt: string;
+};
+export type ExitInput = { type: ExitType; resignedOn: string; lastDay: string; reason: string; assets: ExitAsset[] };
 /** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
 export type AttendanceFix = {
   id: string;

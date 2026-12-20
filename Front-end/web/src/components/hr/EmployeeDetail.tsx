@@ -11,9 +11,12 @@ import { dayLabel, halfDaysNumber } from '@/lib/hr/format';
 import type { Employee, EmployeeInput } from '@/lib/hr/types';
 import EmployeeForm from './EmployeeForm';
 import SalaryPanel from './SalaryPanel';
+import EmployeeLeave from './EmployeeLeave';
+import { EmployeeDocuments, EmployeePayslips } from './EmployeeFiles';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
 import CompOffPanel from './CompOffPanel';
+import ExitPanel from './ExitPanel';
 import { EmployeeAttendance, FacePanel } from './EmployeeAttendance';
 import StatusChip from './StatusChip';
 import Initials from './Initials';
@@ -170,9 +173,13 @@ export default function EmployeeDetail({ id }: { id: string }) {
             <OnboardingChecklist employee={e} />
             <LeaveBalances employeeId={e.id} />
             <CompOffPanel employeeId={e.id} readOnly={e.status === 'exited'} />
+            <ExitPanel employee={e} />
           </div>
           <div className="lg:col-span-2"><EmployeeAttendance employeeId={e.id} readOnly={e.status === 'exited'} manual={e.manualAttendance} /></div>
+          <div className="lg:col-span-2"><EmployeeLeave employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
+          <EmployeeDocuments employeeId={e.id} readOnly={e.status === 'exited'} />
+          <EmployeePayslips employeeId={e.id} />
         </div>
       )}
     </div>
