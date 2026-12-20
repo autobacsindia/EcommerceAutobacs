@@ -52,7 +52,7 @@ async function testMongoDBConnection() {
       tlsAllowInvalidHostnames: false
     };
     
-    await mongoose.connect(process.env.MONGO_URI, mongooseOptions);
+    await mongoose.connect(process.env.MONGO_URI, { ...mongooseOptions, autoIndex: false });
     console.log('✓ MongoDB connected successfully');
     await mongoose.connection.close();
     return true;

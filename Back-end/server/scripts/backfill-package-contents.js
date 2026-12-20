@@ -56,7 +56,7 @@ async function wcGetAll(path, params = {}) {
 }
 
 (async () => {
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { autoIndex: false });
   console.log(`=== Backfill packageContents ${DRY ? '(DRY RUN — no writes)' : '(APPLY)'} ===`);
   console.log(`Mongo: ${mongoose.connection.host}  |  Woo origin: ${IP} (Host ${HOST})\n`);
 

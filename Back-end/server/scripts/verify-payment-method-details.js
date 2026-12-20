@@ -22,7 +22,7 @@ const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 async function run() {
   const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
   if (!uri) throw new Error('MONGODB_URI / MONGO_URI not set');
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
 
   const mix = await Payment.aggregate([
     {

@@ -25,7 +25,7 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 const APPLY = process.argv.includes('--apply');
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Category = (await import('../models/Category.js')).default;
   const Product = (await import('../models/Product.js')).default;
   const Brand = (await import('../models/Brand.js')).default;

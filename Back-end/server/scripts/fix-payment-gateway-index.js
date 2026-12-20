@@ -37,7 +37,7 @@ async function run() {
   log(`\n=== Payment gatewayPaymentId dedupe + unique index ===`);
   log(`Mode: ${APPLY ? 'APPLY (writes)' : 'DRY-RUN (no writes)'}\n`);
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   const db = mongoose.connection.db;
   const payments = db.collection('payments');
   const orders = db.collection('orders');

@@ -29,7 +29,7 @@ const REMOVE = new Set([
 const RENAMES = [{ from: 'auxbeam', to: 'Auxbeam', slug: 'auxbeam' }];
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Product = (await import('../models/Product.js')).default;
 
   // Distinct brands present, so we match the exact stored strings that normalize into REMOVE.

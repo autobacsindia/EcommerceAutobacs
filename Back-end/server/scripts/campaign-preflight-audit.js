@@ -71,7 +71,7 @@ const csvCell = (v) => {
 const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
 if (!uri) { console.error('Set MONGO_URI (or MONGODB_URI).'); process.exit(1); }
 
-await mongoose.connect(uri);
+await mongoose.connect(uri, { autoIndex: false });
 const dbName = mongoose.connection.db.databaseName;
 console.log(`Connected READ-ONLY to database: ${dbName}\n`);
 
