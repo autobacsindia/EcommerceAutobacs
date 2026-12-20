@@ -22,7 +22,8 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage } from '../src/api';
 import { ActionMenuHost } from '../src/chat/MessageList';
-import { CallProvider } from '../src/calls/CallProvider';
+import { CallProvider, useCalls } from '../src/calls/CallProvider';
+import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
 import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh } from '../src/push/push';
@@ -129,15 +130,26 @@ function Gate() {
           <Stack.Screen name="chat/[id]" options={{ title: '' }} />
           <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
           <Stack.Screen name="starred" options={{ title: 'Starred messages' }} />
+          <Stack.Screen name="threads" options={{ title: 'Threads' }} />
           <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
+          <Stack.Screen name="forward" options={{ title: 'Forward to…', presentation: 'modal' }} />
+          <Stack.Screen name="new-space" options={{ title: 'New space', presentation: 'modal' }} />
+          <Stack.Screen name="add-members/[id]" options={{ title: 'Add people', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
+      <AppLockHost enabled={signedIn} />
       </CallProvider>
     </LiveContext.Provider>
   );
+}
+
+/** The app lock, told whether a call is on (a call never gets locked behind it). */
+function AppLockHost({ enabled }: { enabled: boolean }) {
+  const calls = useCalls();
+  return <AppLock enabled={enabled} inCall={!!calls?.busy} />;
 }
 
 /** A new version was downloaded over the air: one tap to use it now. */

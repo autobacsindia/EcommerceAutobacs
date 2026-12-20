@@ -19,7 +19,8 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
-import { canEditMessage, editSavable, isEditable } from '../lib/format';
+import { canEditMessage, editSavable, isEditable, reminderChoices, senderName } from '../lib/format';
+import { remindAbout } from '../push/push';
 import { buildRows, rowIndexOf } from '../lib/rows';
 import { canAskSeen, seenSummary } from '../lib/quote';
 import { useLayout } from '../ui/layout';
@@ -27,7 +28,8 @@ import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { MessageBubble } from './MessageBubble';
 import { MessageActions, type MessageAction } from './MessageActions';
-import { pressHaptic } from './haptics';
+import { pressHaptic, successHaptic } from './haptics';
+import { canSaveToGallery, saveToGallery } from './openFile';
 import { copyText } from './clipboard';
 import { SwipeToReply } from './SwipeToReply';
 
@@ -121,7 +123,9 @@ export function MessageList({
   if (focusMessageId && focused !== focusMessageId) {
     setFocused(focusMessageId);
     if (rowIndexOf(rows, focusMessageId) >= 0) setHighlightId(focusMessageId);
-    else setJumpTarget(focusMessageId);
+    // Only wait for it when it can be fetched (by its seq); otherwise the list
+    // would jump to it later, whenever the person happened to scroll that far.
+    else if (focusSeq) setJumpTarget(focusMessageId);
   }
   // Not loaded yet: fetch older pages back to it (bounded in loadOlderUntil).
   useEffect(() => {
@@ -175,16 +179,58 @@ export function MessageList({
       items.push({ key: 'copy', label: 'Copy', icon: 'copy-outline', run: () => void copyText(m.text) });
       items.push({ key: 'share', label: 'Share', icon: 'share-outline', run: () => void Share.share({ message: m.text }).catch(() => {}) });
     }
+    const media = m.deleted || m.pending ? [] : m.attachments.filter((a) => canSaveToGallery(a.mime));
+    if (media.length) {
+      items.push({
+        key: 'save',
+        label: media.length > 1 ? `Save ${media.length} to phone` : 'Save to phone',
+        icon: 'download-outline',
+        run: () => void saveAll(media),
+      });
+    }
+    if (!m.deleted && !m.pending && (m.text || m.attachments.length || m.poll)) {
+      items.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline', run: () => router.push({ pathname: '/forward', params: { msg: m.id } }) });
+    }
     if (canAskSeen(m, meId)) items.push({ key: 'seen', label: 'Seen by', icon: 'eye-outline', run: () => showSeen(m) });
     if (m.kind === 'user' && !m.deleted && !m.pending) {
       items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
+      items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
     if (canEditMessage(m, meId)) items.push({ key: 'edit', label: m.text ? 'Edit' : 'Add a caption', icon: 'create-outline', run: () => setEditing(m) });
     if (mine && isEditable(m)) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => confirmDelete(m) });
     return items;
   };
+
+  const saveAll = async (media: Message['attachments']) => {
+    try {
+      for (const a of media) {
+        const problem = await saveToGallery(a);
+        if (problem) {
+          Alert.alert('Not saved', problem);
+          return;
+        }
+      }
+      successHaptic();
+      Alert.alert('Saved', media.length > 1 ? `${media.length} saved to your phone’s gallery.` : 'Saved to your phone’s gallery.');
+    } catch (e) {
+      Alert.alert('Not saved', errorMessage(e));
+    }
+  };
+
+  const askReminder = (m: Message) =>
+    Alert.alert('Remind me about this message', undefined, [
+      ...reminderChoices(new Date()).map((c) => ({
+        text: c.label,
+        onPress: () => {
+          void remindAbout(m, c.at, senderName(m)).then((ok) =>
+            Alert.alert(ok ? 'Reminder set' : 'Could not set a reminder', ok ? `${c.label}, this phone will remind you.` : 'Allow notifications for RV Chats in your phone settings, then try again.'),
+          );
+        },
+      })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
 
   const qc = useQueryClient();
   const star = (m: Message, on: boolean) => {
@@ -438,7 +484,7 @@ const styles = StyleSheet.create({
   jumpBadgeText: { color: colors.white, fontFamily: font.bold, fontSize: 11 },
   unreadWrap: { alignItems: 'center', marginVertical: 8, backgroundColor: colors.chip, paddingVertical: 4 },
   unread: {
-    fontFamily: font.bold, fontSize: 12.5, color: colors.green, backgroundColor: colors.surface,
+    fontFamily: font.bold, fontSize: 12.5, color: colors.greenText, backgroundColor: colors.surface,
     borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3, overflow: 'hidden',
   },
   editTitle: { fontFamily: font.heading, fontSize: 16, color: colors.ink },

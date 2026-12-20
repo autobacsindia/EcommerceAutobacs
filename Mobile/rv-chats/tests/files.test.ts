@@ -1,4 +1,4 @@
-import { acceptedType, downloadUrl, fileProblem, fileUrl, isVoice, prettySize, voiceClock } from '../src/lib/files';
+import { acceptedType, downloadUrl, fileProblem, fileUrl, isVoice, nextVoiceRate, prettySize, voiceClock } from '../src/lib/files';
 
 test('attachment paths resolve against the API host; full URLs are kept', () => {
   expect(fileUrl('https://api.autobacsindia.com/api/v1', '/api/v1/chat/channels/x/files/a.pdf')).toBe('https://api.autobacsindia.com/api/v1/chat/channels/x/files/a.pdf');
@@ -32,5 +32,13 @@ describe('voice messages', () => {
     expect(voiceClock(7_400)).toBe('0:07');
     expect(voiceClock(92_000)).toBe('1:32');
     expect(voiceClock(-5)).toBe('0:00');
+  });
+});
+
+describe('voice message speed', () => {
+  test('1× → 1.5× → 2× → back to 1×', () => {
+    expect(nextVoiceRate(1)).toBe(1.5);
+    expect(nextVoiceRate(1.5)).toBe(2);
+    expect(nextVoiceRate(2)).toBe(1);
   });
 });
