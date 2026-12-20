@@ -253,8 +253,11 @@ export async function finishAppCallback({ state, code, findOrCreateCustomer }) {
     // creation (and the welcome email), so there is one place that does it.
     if (typeof findOrCreateCustomer !== 'function') return fail('google_failed');
     try {
-      user = await findOrCreateCustomer({ name: profile.name, email: profile.email, isVerified: true });
+      // Google verified the email above, so it may open any matching account;
+      // mayUseCustomerApp below decides who may use this app.
+      user = await findOrCreateCustomer({ name: profile.name, email: profile.email, isVerified: true, trustedForStaff: true });
     } catch (err) {
+      if (err?.name === 'SocialLoginRefused') return fail('not_allowed');
       console.error('[Auth] app Google sign-in: could not open the customer account:', err?.message);
       return fail('google_failed');
     }
