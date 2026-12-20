@@ -82,12 +82,16 @@ export function markPaid(pending: PendingOrder | null, orderId: string, response
   return { orderId, fingerprint: pending?.orderId === orderId ? pending.fingerprint : '', paidResponse: response };
 }
 
-export type CreatePaymentOutcome = 'already-paid' | 'expired' | 'other';
+export type CreatePaymentOutcome = 'already-paid' | 'confirming' | 'expired' | 'other';
 
 /** How to react when the server refuses to open payment for an order. */
 export function classifyCreatePaymentError(err: { status?: number; code?: string } | null | undefined): CreatePaymentOutcome {
   if (!err || err.status !== 409) return 'other';
-  return err.code === 'ORDER_ALREADY_PAID' ? 'already-paid' : 'expired';
+  if (err.code === 'ORDER_ALREADY_PAID') return 'already-paid';
+  // Razorpay already took a payment for this order and the server is confirming it:
+  // keep this order (never start a new one) and show the server's words.
+  if (err.code === 'PAYMENT_CONFIRMING') return 'confirming';
+  return 'expired';
 }
 
 /**
