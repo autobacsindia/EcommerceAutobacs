@@ -202,6 +202,13 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.followUps}>
         <Stack.Screen name="follow-ups" options={{ title: 'Follow-ups' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesInbox}>
+        <Stack.Screen name="sales-inbox" options={{ title: 'Sales inbox' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.whatsappChats}>
+        <Stack.Screen name="whatsapp-chats" options={{ title: 'WhatsApp chats' }} />
+        <Stack.Screen name="whatsapp-chat/[phone]" options={{ title: 'WhatsApp chat' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.calls}>
         <Stack.Screen name="calls" options={{ title: 'Calls' }} />
       </Stack.Protected>

@@ -9,6 +9,8 @@ import type { PersonActivity } from '../lib/salesActivity';
 import type { RescueRow } from '../lib/followUps';
 import type { SalesCoupon } from '../lib/salesCoupons';
 import { addDays, istDate } from '../lib/dates';
+import type { ChatDetail, ChatMessage, ChatRow } from '../lib/whatsapp';
+import type { InboxRow, ReviewRow } from '../lib/salesInbox';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -71,6 +73,56 @@ let coupons: SalesCoupon[] = [
     order: { id: 'o1', number: 'AB-10422', total: 18400, paymentStatus: 'paid' },
     products: [{ id: 'p2', name: 'LED light bar', slug: 'led-light-bar' }, { id: 'p3', name: 'Seat cover set', slug: 'seat-cover-set' }],
   },
+];
+
+// ── WhatsApp chats (demo: a "sent" reply only lands in this list) ──
+const msg = (id: string, dir: 'in' | 'out', text: string, h: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+  id, dir, by: dir === 'in' ? 'customer' : 'staff', text, type: 'text', state: dir === 'in' ? 'answered' : 'sent', note: null, tools: [], at: ago(h), ...extra,
+});
+const chats: ChatDetail[] = [
+  {
+    phone: '+919800000401', name: 'Nikhil R', owner: { id: 'u-me', name: 'You' }, paused: false, needsHuman: true, handoff: null,
+    lastMessageAt: ago(0.2), lastInboundAt: ago(0.2), canMove: true, canHide: true, hidden: null,
+    lead: { id: 'w1', name: 'Nikhil R', status: 'follow_up', channel: 'whatsapp', owner: { repId: 'r1', name: 'You', userId: 'u-me' } },
+    reply: { allowed: true, windowOpen: true, windowClosesAt: ago(-23.8), optedOut: false },
+    firstReply: null, ai: null, customerLanguage: { code: 'ml', name: 'Malayalam' },
+    messages: [
+      msg('m1', 'in', 'Hi, is the Bushranger roof rack available for Thar?', 26),
+      msg('m2', 'out', 'Yes, it fits the Thar 2020+. Shall I send the price?', 25.5, { staffName: 'You' }),
+      msg('m3', 'in', '', 1, { type: 'image', media: { mime: 'image/jpeg' } }),
+      msg('m4', 'in', 'ഇത് എന്റെ കാറാണ്. ഡെലിവറി എപ്പോൾ?', 0.2),
+    ],
+  },
+  {
+    phone: '+919800000402', name: 'Liya Thomas', owner: { id: 'u2', name: 'Divya' }, paused: false, needsHuman: false, handoff: null,
+    lastMessageAt: ago(30), lastInboundAt: ago(30), canMove: true, canHide: true, hidden: null, lead: null,
+    reply: { allowed: true, windowOpen: false, windowClosesAt: null, optedOut: false },
+    firstReply: null, ai: null, customerLanguage: null,
+    messages: [msg('n1', 'in', 'Need seat covers for Creta', 30), msg('n2', 'in', '', 29.9, { type: 'audio', media: { mime: 'audio/ogg' } })],
+  },
+];
+const rowOf = (c: ChatDetail): ChatRow => {
+  const last = c.messages[c.messages.length - 1];
+  return {
+    phone: c.phone, name: c.name, owner: c.owner, paused: c.paused, needsHuman: c.needsHuman, handoff: c.handoff,
+    lastMessageAt: c.lastMessageAt, lastInboundAt: c.lastInboundAt ?? undefined, hidden: !!c.hidden,
+    preview: last ? { dir: last.dir, state: last.state, text: last.text, type: last.type } : null,
+  };
+};
+const findChat = (phone: string) => {
+  const c = chats.find((x) => x.phone === phone);
+  if (!c) throw new ApiError('Chat not found', 404);
+  return c;
+};
+const sentKeys = new Set<string>();
+const inboxRows: InboxRow[] = [
+  { key: 'whatsapp:+919800000401', kind: 'whatsapp', id: '+919800000401', name: 'Nikhil R', phone: '+919800000401', preview: 'ഇത് എന്റെ കാറാണ്…', at: ago(0.2), status: 'needs_reply', owner: { name: 'You', mine: true }, waiting: true, followUp: null, also: ['website'] },
+  { key: 'meta:ml1', kind: 'meta', id: 'ml1', name: 'Arun K', phone: '+919800000403', preview: 'Thar · roof rack', at: ago(2), status: 'new', owner: null, waiting: true, followUp: null },
+  { key: 'call:c1', kind: 'call', id: 'c1', name: 'Nikhil R', phone: '+919800000301', preview: 'Missed call', at: ago(1), status: 'call_back', owner: { name: 'You', mine: true }, waiting: true, followUp: null },
+  { key: 'website:w2', kind: 'website', id: 'w2', name: 'Sreeja P', phone: '+919800000303', preview: 'Abandoned cart · ₹6,400', at: ago(28), status: 'follow_up', owner: { name: 'Divya', mine: false }, waiting: false, followUp: 'Asked to call tomorrow', overdue: true },
+];
+const reviews: ReviewRow[] = [
+  { key: 'review:o1', kind: 'review', id: 'o1', orderRef: 'AB-10422', name: 'Joseph M', phone: '9800000404', deliveredAt: ago(72), at: ago(72), lastAsk: null },
 ];
 
 let target = { dailyFollowUps: 15, dailyNewLeads: 5, updatedAt: ago(200), updatedByName: 'Admin' };
@@ -155,6 +207,88 @@ export function createMockGtmApi(): GtmApi {
       };
       coupons = [c, ...coupons];
       return c;
+    },
+
+    async chatSummary() { await wait(); return { mode: 'off', style: 'first_reply', assistantName: 'Sprocket', needsHuman: chats.filter((c) => c.needsHuman).length }; },
+    async chats(o) {
+      await wait();
+      let rows = chats.filter((c) => (o.filter === 'hidden' ? !!c.hidden : !c.hidden));
+      if (o.filter === 'mine') rows = rows.filter((c) => c.owner?.id === 'u-me');
+      if (o.filter === 'needs_human') rows = rows.filter((c) => c.needsHuman);
+      const q = o.q.trim().toLowerCase();
+      if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q));
+      return { chats: rows.map(rowOf), nextCursor: null };
+    },
+    async chat(phone) { await wait(); return { ...findChat(phone) }; },
+    async chatPeople() { await wait(); return [{ userId: 'u-me', name: 'You', head: true }, { userId: 'u2', name: 'Divya', head: false }]; },
+    async pauseChat(phone, action) { await wait(); const c = findChat(phone); c.paused = action === 'pause'; return { ...c }; },
+    async hideChat(phone, action) {
+      await wait();
+      const c = findChat(phone);
+      c.hidden = action === 'hide' ? { at: new Date().toISOString(), byName: 'You' } : null;
+      return { ...c };
+    },
+    async moveChat(phone, userId) {
+      await wait();
+      const c = findChat(phone);
+      c.owner = userId === 'u2' ? { id: 'u2', name: 'Divya' } : { id: 'u-me', name: 'You' };
+      return { ...c };
+    },
+    async templates() {
+      await wait();
+      return {
+        templates: [{ name: 'follow_up_quote', body: 'Hi {{1}}, here is the price for {{2}} you asked about. Reply here to order.', variables: 2 }],
+        unavailable: [{ name: 'diwali_offer', why: 'It is a marketing template; only utility templates can be sent from here.' }],
+        fetchedAt: ago(0.5), reason: null,
+      };
+    },
+    async sendReply(phone, body, clientKey) {
+      await wait(600);
+      const c = findChat(phone);
+      if (sentKeys.has(clientKey)) return { outcome: 'duplicate', chat: { ...c } };
+      if ('text' in body && !c.reply?.windowOpen) throw new ApiError('It has been more than 24 hours since this customer last wrote, so WhatsApp only allows an approved template now.', 422);
+      sentKeys.add(clientKey);
+      const text = 'text' in body ? body.text : `[template ${body.template}] ${body.params.join(' · ')}`;
+      c.messages = [...c.messages, msg(`s${Date.now()}`, 'out', text, 0, { staffName: 'You', template: 'template' in body ? body.template : null })];
+      c.needsHuman = false;
+      return { outcome: 'sent', chat: { ...c } };
+    },
+    async sendPhoto(phone, _photo, caption, clientKey) {
+      await wait(800);
+      const c = findChat(phone);
+      if (sentKeys.has(clientKey)) return { outcome: 'duplicate', chat: { ...c } };
+      sentKeys.add(clientKey);
+      c.messages = [...c.messages, msg(`p${Date.now()}`, 'out', caption, 0, { staffName: 'You', type: 'image', media: { mime: 'image/jpeg' } })];
+      return { outcome: 'sent', chat: { ...c } };
+    },
+    async translateMessage(phone, messageId) {
+      await wait();
+      const m = findChat(phone).messages.find((x) => x.id === messageId);
+      if (!m) throw new ApiError('Message not found', 404);
+      if (/^[\x00-\x7F]*$/.test(m.text)) return { alreadyEnglish: true };
+      m.translation = { text: 'This is my car. When is the delivery?', lang: 'ml', language: 'Malayalam' };
+      return { translation: m.translation };
+    },
+    async translateReply(_phone, text, language) { await wait(); return { text: `(${language}) ${text}`, language: language === 'ml' ? 'Malayalam' : language }; },
+    async mediaSource() { return { uri: 'https://picsum.photos/seed/rvws-chat/600/400', headers: {} }; },
+
+    async inboxCounts() { await wait(); return { tabs: { all: 3, whatsapp: 1, meta: 1, calls: 1, website: 0, reviews: reviews.length }, cap: 100, newDays: 7, overdue: { website: 1 } }; },
+    async inbox(o) {
+      await wait();
+      const kinds: Record<string, string[]> = { whatsapp: ['whatsapp'], meta: ['meta'], calls: ['call'], website: ['website'], partners: ['partner'] };
+      let rows = o.tab === 'all' ? inboxRows : inboxRows.filter((r) => kinds[o.tab]?.includes(r.kind));
+      if (o.view === 'mine') rows = rows.filter((r) => r.owner?.mine);
+      const q = o.q.trim().toLowerCase();
+      if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || (r.phone ?? '').includes(q));
+      return { rows, nextCursor: null, tab: o.tab, view: o.view, sources: [], searchSkipsCalls: !!q };
+    },
+    async reviews() { await wait(); return { rows: reviews, nextCursor: null, maxAsks: 2 }; },
+    async reviewAsked(orderId, via) {
+      await wait();
+      const r = reviews.find((x) => x.id === orderId);
+      if (!r) throw new ApiError('Not found', 404);
+      r.lastAsk = { byName: 'You', at: new Date().toISOString(), via, count: (r.lastAsk?.count ?? 0) + 1 };
+      return { lastAsk: r.lastAsk, counted: true };
     },
   };
 }
