@@ -85,8 +85,8 @@ test('WhatsApp chats and the sales inbox call RV web’s endpoints; a send carri
   await api.hideChat(P, 'unhide');
   await api.moveChat(P, 'u2');
   await api.templates(true);
-  await api.sendReply(P, { text: 'Hello' }, 'key-12345678');
-  await api.sendReply(P, { template: 'quote', params: ['Anu'] }, 'key-87654321');
+  await api.sendReply(P, { text: 'Hello' }, 'send-1');
+  await api.sendReply(P, { template: 'quote', params: ['Anu'] }, 'send-2');
   await api.sendPhoto(P, { uri: 'file:///p.jpg', mimeType: 'image/jpeg' }, 'caption', 'key-photo-1');
   await api.translateMessage(P, 'm1');
   await api.translateReply(P, 'Hi', 'ml');
@@ -104,8 +104,8 @@ test('WhatsApp chats and the sales inbox call RV web’s endpoints; a send carri
     { method: 'POST', path: `${E}/unhide`, body: {} },
     { method: 'POST', path: `${E}/owner`, body: { userId: 'u2' } },
     { method: 'GET', path: '/staff/whatsapp-chats/templates?fresh=1' },
-    { method: 'POST', path: `${E}/reply`, body: { text: 'Hello', clientKey: 'key-12345678' } },
-    { method: 'POST', path: `${E}/reply`, body: { template: 'quote', params: ['Anu'], clientKey: 'key-87654321' } },
+    { method: 'POST', path: `${E}/reply`, body: { text: 'Hello', clientKey: 'send-1' } },
+    { method: 'POST', path: `${E}/reply`, body: { template: 'quote', params: ['Anu'], clientKey: 'send-2' } },
     { method: 'UPLOAD', path: `${E}/reply-photo` },
     { method: 'POST', path: `${E}/messages/m1/translate`, body: {} },
     { method: 'POST', path: `${E}/translate-reply`, body: { text: 'Hi', language: 'ml' } },
