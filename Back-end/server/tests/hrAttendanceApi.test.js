@@ -488,9 +488,12 @@ describe('punch', () => {
     const hr = ops.filter((o) => !o.startsWith('users.') && o !== 'employeeprofiles.findOne');
     // Measured 15 before the optimisation pass, 12 after; the day's punches are read once.
     // +2 once the leave module landed: the day reads approved leave and holidays (in parallel),
-    // so someone on leave or on a holiday is never marked absent. 14 is the bound now.
-    expect(hr.length).toBeLessThanOrEqual(14);
+    // so someone on leave or on a holiday is never marked absent.
+    // +1 for on-duty (approved work away from the office counts as present): read in
+    // parallel with leave and holidays, on hr_od_employee_to_from. 15 is the bound now.
+    expect(hr.length).toBeLessThanOrEqual(15);
     expect(hr.filter((o) => o === 'leaverequests.find')).toHaveLength(1);
+    expect(hr.filter((o) => o === 'ondutyrequests.find')).toHaveLength(1);
     expect(hr.filter((o) => o === 'hrholidays.find')).toHaveLength(1);
     expect(hr.filter((o) => o === 'attendancepunches.find')).toHaveLength(2); // pre-check + in-transaction re-check
   });

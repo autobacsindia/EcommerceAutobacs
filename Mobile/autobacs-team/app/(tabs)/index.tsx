@@ -105,6 +105,8 @@ export default function Today() {
         )}
       </Card>
 
+      {status.data && !status.data.manualAttendance ? <AwayCard s={status.data} /> : null}
+
       {items.length ? (
         <Card style={{ gap: 6 }}>
           <Row>
@@ -152,6 +154,35 @@ export default function Today() {
         )}
       </Card>
     </Screen>
+  );
+}
+
+/**
+ * Working at a customer or a supplier today? One tap to the on-duty form (Leave
+ * tab). An approved on-duty today says so instead (the server's quiet-day plan).
+ */
+function AwayCard({ s }: { s: AttendanceStatus }) {
+  const quiet = s.alarms?.quietDays?.[s.date];
+  if (quiet === 'on_duty' || quiet === 'half_on_duty') {
+    return (
+      <Card style={{ gap: 4 }}>
+        <Row>
+          <T kind="bodyBold" style={{ flex: 1 }}>
+            On duty today{quiet === 'half_on_duty' ? ' (half day)' : ''}
+          </T>
+          <Chip label="Counts as present" tone="ok" />
+        </Row>
+        {quiet === 'half_on_duty' ? <T kind="small">Clock in for the half you are at the office.</T> : null}
+      </Card>
+    );
+  }
+  return (
+    <Pressable onPress={() => router.push({ pathname: '/leave', params: { onDuty: '1' } })} accessibilityRole="button" accessibilityLabel="Ask for on-duty">
+      <Card style={{ gap: 2 }}>
+        <T kind="bodyBold">Working away from the office?</T>
+        <T kind="small">At a customer site, a supplier or an installation — ask for on-duty so the day counts as present.</T>
+      </Card>
+    </Pressable>
   );
 }
 

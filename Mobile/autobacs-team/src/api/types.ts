@@ -207,6 +207,8 @@ export type AttendanceDay = {
   overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;
   autoClosed: boolean;
   needsReview: boolean;
+  /** Approved on-duty (work away from the office) on this day: counts as present. */
+  onDuty?: OnDutySession | null;
 };
 
 export type FaceStatus = {
@@ -265,7 +267,7 @@ export type AlarmAnswerInput = {
   overtimeMinutes?: number;
 };
 
-export type QuietReason = 'holiday' | 'weekly_off' | 'leave' | 'half_leave';
+export type QuietReason = 'holiday' | 'weekly_off' | 'leave' | 'half_leave' | 'on_duty' | 'half_on_duty';
 
 /** The status's alarm block: everything the phone needs to ring on time, offline. */
 export type AlarmPlan = {
@@ -493,6 +495,40 @@ export type LeaveInput = {
   to: string;
   firstHalfOnly?: boolean;
   secondHalfOnly?: boolean;
+  reason: string;
+};
+
+// ── on-duty (work away from the office; counts as present) ───────────────────
+
+export type OnDutySession = 'full' | 'first_half' | 'second_half';
+
+export type OnDutyRequest = {
+  id: string;
+  kind?: 'on_duty';
+  rev?: number;
+  number?: string;
+  employee?: string;
+  employeeName?: string;
+  employeeCode?: string;
+  from: string;
+  to: string;
+  session: OnDutySession;
+  sessionLabel?: string;
+  /** Working days covered (server count: weekly offs and holidays left out); a half day = 0.5. */
+  dayCount: number;
+  place: string;
+  reason: string;
+  status: LeaveStatus;
+  decisions?: { step: 'head' | 'hr'; decision: Decision; byName: string; at: string; note: string }[];
+  createdAt: string;
+};
+
+export type OnDutyInput = {
+  clientRequestId: string;
+  from: string;
+  to: string;
+  session: OnDutySession;
+  place?: string;
   reason: string;
 };
 

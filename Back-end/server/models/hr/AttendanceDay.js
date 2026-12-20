@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DAY_STATUSES, DATE_RE } from '../../config/hr.js';
+import { DAY_STATUSES, DATE_RE, ON_DUTY_SESSIONS } from '../../config/hr.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -21,6 +21,8 @@ const AttendanceDaySchema = new mongoose.Schema({
   month: { type: String, required: true }, // 'YYYY-MM', for payroll range reads
   shift: { type: ObjectId, ref: 'HrShift', default: null },
   status: { type: String, enum: DAY_STATUSES, required: true },
+  // Approved on-duty covering this day (work away from the office): counts as present.
+  onDuty: { type: String, enum: [...ON_DUTY_SESSIONS, null], default: null },
   firstIn: { type: Date, default: null },
   lastOut: { type: Date, default: null },
   workedMinutes: { type: Number, default: 0, min: 0 },

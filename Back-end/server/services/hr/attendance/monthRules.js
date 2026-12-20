@@ -31,7 +31,8 @@ import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
  * @property {number} absentUnapproved   absent days without approved leave (½ for an un-worked half of a half-leave day)
  * @property {number} unresolvedDays     days needing HR review (open day, pending punch) — resolve before locking
  * @property {object} breakdown          { presentDays, halfDays, absentDays, paidLeaveDays, unpaidLeaveDays,
- *                                         holidayDays, weeklyOffDays } for the payslip's explanation lines
+ *                                         holidayDays, weeklyOffDays, onDutyDays } for the payslip's explanation lines
+ *                                       (onDutyDays is a subset of presentDays/halfDays, not an extra bucket)
  */
 
 /** Minutes from shift start to shift end (overnight shifts wrap). */
@@ -64,6 +65,7 @@ export function summariseAttendanceMonth({
 }) {
   const b = {
     presentDays: 0, halfDays: 0, absentDays: 0, paidLeaveDays: 0, unpaidLeaveDays: 0, holidayDays: 0, weeklyOffDays: 0,
+    onDutyDays: 0, // informational: on-duty days are already counted as present / half day above
   };
   let employedDays = 0; let payableDays = 0; let lopDays = 0; let absentUnapproved = 0;
   let lateCount = 0; let earlyCount = 0; let otApprovedMinutes = 0; let otPendingDays = 0; let otPendingMinutes = 0; let unresolvedDays = 0;
@@ -90,6 +92,7 @@ export function summariseAttendanceMonth({
       case 'weekly_off': pay(1); b.weeklyOffDays += 1; break;
       default: lop(1); b.absentDays += 1; absentUnapproved += 1; break; // unknown status: never pay by accident
     }
+    if (d.onDuty && (d.status === 'present' || d.status === 'half_day')) b.onDutyDays += d.onDuty === 'full' ? 1 : 0.5;
     if (d.lateMark) lateCount += 1;
     if (d.earlyMark) earlyCount += 1;
     otApprovedMinutes += d.overtimeApprovedMinutes || 0;

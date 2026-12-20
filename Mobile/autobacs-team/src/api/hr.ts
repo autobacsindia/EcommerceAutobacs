@@ -35,6 +35,8 @@ import type {
   LeaveInput,
   TeamClashPreview,
   LeaveRequest,
+  OnDutyInput,
+  OnDutyRequest,
   LoginResult,
   MonthView,
   Page,
@@ -81,6 +83,10 @@ export interface HrApi {
   cancelLeave(id: string): Promise<void>;
   /** Attach a medical certificate (photo or PDF) to one of my waiting requests. */
   attachLeaveCertificate(id: string, file: PickedFile): Promise<LeaveRequest>;
+  /** On-duty: working away from the office (counts as present once approved). */
+  myOnDuty(cursor?: string | null): Promise<Page<OnDutyRequest>>;
+  applyOnDuty(input: OnDutyInput): Promise<{ request: OnDutyRequest; replay: boolean }>;
+  cancelOnDuty(id: string): Promise<void>;
   payslips(cursor?: string): Promise<Page<PayslipSummary>>;
   payslip(id: string): Promise<Payslip>;
   /** Downloads the released payslip PDF to a local file; returns its uri. */
@@ -117,6 +123,9 @@ export interface HrApi {
   // approvals — every decision is the server's; the app never assumes it worked
   leaveInbox(): Promise<Page<LeaveRequest>>;
   decideLeave(id: string, decision: Decision, note: string, rev: number | undefined): Promise<LeaveRequest>;
+  /** On-duty waiting for me (same people as the leave inbox). */
+  onDutyInbox(): Promise<Page<OnDutyRequest>>;
+  decideOnDuty(id: string, decision: Decision, note: string, rev: number | undefined): Promise<OnDutyRequest>;
   pendingCorrections(): Promise<Page<Correction>>;
   decideCorrection(id: string, decision: Decision, note: string, rev: number | undefined): Promise<void>;
   /** Name + code for one employee (HR sees all; used to label fix-day requests). */
@@ -389,6 +398,14 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       }
       return (await http.upload<{ request: LeaveRequest }>(`/hr/me/leave/${encodeURIComponent(id)}/certificate`, form)).request;
     },
+    myOnDuty: async (cursor) => {
+      const r = await http.get<Page<OnDutyRequest>>(`/hr/me/on-duty?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    applyOnDuty: (input) => http.post<{ request: OnDutyRequest; replay: boolean }>('/hr/me/on-duty', input),
+    cancelOnDuty: async (id) => {
+      await http.post(`/hr/me/on-duty/${enc(id)}/cancel`);
+    },
     payslips: async (cursor) =>
       toPayslipPage(await http.get<Page<RawPayslip>>(`/hr/me/payslips?limit=24${cursor ? `&cursor=${enc(cursor)}` : ''}`)),
     payslip: async (id) => toPayslip((await http.get<{ payslip: RawPayslip }>(`/hr/me/payslips/${enc(id)}`)).payslip),
@@ -428,6 +445,12 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/me/announcements/${enc(id)}/attachment`),
 
     leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
+    onDutyInbox: async () => {
+      const r = await http.get<Page<OnDutyRequest>>('/hr/on-duty/inbox?limit=50');
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    decideOnDuty: async (id, decision, note, rev) =>
+      (await http.post<{ request: OnDutyRequest }>(`/hr/on-duty/${enc(id)}/decide`, { decision, note, rev })).request,
     decideLeave: async (id, decision, note, rev) =>
       (await http.post<{ request: LeaveRequest }>(`/hr/leave/${enc(id)}/decide`, { decision, note, rev })).request,
     pendingCorrections: () => http.get<Page<Correction>>('/hr/corrections?status=pending&limit=50'),
