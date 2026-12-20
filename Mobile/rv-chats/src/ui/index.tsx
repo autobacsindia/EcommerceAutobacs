@@ -127,7 +127,7 @@ export function Li({ children, last }: { children: ReactNode; last?: boolean }) 
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'grey';
 const TONES: Record<Tone, { bg: string; fg: string }> = {
-  ok: { bg: colors.greenSoft, fg: colors.green },
+  ok: { bg: colors.greenSoft, fg: colors.greenText },
   warn: { bg: colors.warnSoft, fg: colors.warn },
   bad: { bg: colors.badSoft, fg: colors.bad },
   info: { bg: colors.infoSoft, fg: colors.info },
@@ -213,7 +213,7 @@ export function Segmented<V extends string>({
             onPress={() => onChange(o.value)}
             style={[styles.segItem, on && styles.segOn, o.disabled && { opacity: 0.4 }]}
           >
-            <Text style={[styles.segText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+            <Text style={[styles.segText, on && { color: colors.greenText, fontFamily: font.bold }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {o.label}
             </Text>
           </Pressable>
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   wm: { fontFamily: font.extrabold, color: colors.ink, letterSpacing: 0.4 },
-  wmSub: { fontFamily: font.bold, color: colors.green, marginTop: -1 },
+  wmSub: { fontFamily: font.bold, color: colors.greenText, marginTop: -1 },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
   card: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14 },

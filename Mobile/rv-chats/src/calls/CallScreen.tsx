@@ -29,16 +29,21 @@ type IconName = keyof typeof Ionicons.glyphMap;
 /** react-native-webrtc's video view; null in Expo Go / the web preview (no video there). */
 const Video = videoView();
 
-/** Seconds since `from`, ticking once a second while `on`. */
+/**
+ * Seconds since the call connected, ticking once a second while `on`. Counted
+ * from when THIS phone saw it connect: the server's answeredAt compared with a
+ * phone clock that runs fast or slow showed 0:00 for minutes, or extra time.
+ */
 function useElapsed(from: string | null | undefined, on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const key = on && from ? from : null;
+  const [tick, setTick] = useState<{ key: string | null; s: number }>({ key: null, s: 0 });
   useEffect(() => {
-    if (!on) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    if (!key) return undefined;
+    const start = Date.now();
+    const t = setInterval(() => setTick({ key, s: Math.floor((Date.now() - start) / 1000) }), 1000);
     return () => clearInterval(t);
-  }, [on]);
-  if (!from || !on) return 0;
-  return Math.max(0, Math.floor((now - new Date(from).getTime()) / 1000));
+  }, [key]);
+  return key && tick.key === key ? tick.s : 0;
 }
 
 function RoundButton({

@@ -78,3 +78,12 @@ export function channelSubtitle(c: Channel): string {
   if (c.memberCount) return `${c.memberCount} members`;
   return c.description || '';
 }
+
+/** Why a new space name will be refused before we ask the server (null = fine). Same limits as the server: 2–60 characters. */
+export function spaceNameProblem(name: string): string | null {
+  const n = name.trim();
+  if (n.length < 2) return 'Give the space a name (at least 2 characters).';
+  if (n.length > 60) return 'Keep the name under 60 characters.';
+  if (!/[a-z0-9]/i.test(n)) return 'Use letters or numbers in the name.';
+  return null;
+}

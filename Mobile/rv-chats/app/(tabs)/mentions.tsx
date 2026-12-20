@@ -26,7 +26,8 @@ export default function Mentions() {
   const rows = useMemo(() => q.data?.pages.flatMap((p) => p.messages) ?? [], [q.data]);
 
   if (q.isPending) return <RowsSkeleton label="Loading mentions" />;
-  if (q.isError) return <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>;
+  // A failed NEXT page keeps the rows already shown (the footer can try again).
+  if (q.isError && !q.data) return <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>;
   return (
     <FlatList
       data={rows}

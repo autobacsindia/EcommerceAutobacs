@@ -53,6 +53,19 @@ const payrollRepository = {
     ...(releasedOnly ? { releasedAt: { $type: 'date' } } : {}),
     ...(after ? { $or: [{ month: { $lt: after.month } }, { month: after.month, _id: { $lt: after.id } }] } : {}),
   }).select(PAYSLIP_LIST_FIELDS).sort({ month: -1, _id: -1 }).limit(limit).lean(),
+  /**
+   * RELEASED payslips (approved runs only) of one employee for a month range,
+   * oldest first. Drafts/locked runs have releasedAt null and are never read here.
+   * Bounded: one financial year is 12 months × at most 2 kinds.
+   */
+  listReleasedPayslipsBetween: (employeeId, { from, to, limit = 50 }) => Payslip.find({
+    employee: employeeId,
+    releasedAt: { $type: 'date' },
+    month: { $gte: from, $lte: to },
+  }).select('month kind run employee snapshot grossPaise deductionsPaise netPaise releasedAt')
+    .sort({ month: 1, kind: 1 }).limit(limit).lean(),
+  /** Months that have a released payslip — feeds the financial-year picker. */
+  releasedPayslipMonths: (employeeId) => Payslip.distinct('month', { employee: employeeId, releasedAt: { $type: 'date' } }),
   setRunReleased: (runId, releasedAt, session = null) => Payslip.updateMany({ run: runId }, { $set: { releasedAt } }, { session }),
   /** CAS: links the payment request only if the payslip has none yet. */
   claimPayout: (payslipId, requestId, session = null) => Payslip.findOneAndUpdate(

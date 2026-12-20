@@ -9,7 +9,7 @@ import { colors, font, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 
 /** `unread`: an @mention I have not read yet — a green dot and a soft tint, like an unread notification. */
-export function ResultRow({ m, names, unread = false }: { m: Message; names: string[]; unread?: boolean }) {
+export function ResultRow({ m, names, unread = false, onPress, note }: { m: Message; names: string[]; unread?: boolean; onPress?: () => void; note?: string }) {
   const channelId = m.channel ?? m.channelId;
   const open = () =>
     // Lands on the message itself (tinted), or in its thread for a reply.
@@ -18,7 +18,7 @@ export function ResultRow({ m, names, unread = false }: { m: Message; names: str
   const where = m.channelName && m.channelName !== senderName(m) ? m.channelName : '';
   return (
     <Pressable
-      onPress={open}
+      onPress={onPress ?? open}
       style={({ pressed }) => [styles.row, unread && styles.unread, pressed && { backgroundColor: colors.greenSoft }]}
       accessibilityRole="button"
       accessibilityHint={unread ? 'Unread' : undefined}
@@ -42,6 +42,7 @@ export function ResultRow({ m, names, unread = false }: { m: Message; names: str
                 <Text key={i} style={p.mention ? styles.mention : undefined}>{p.text}</Text>
               ))}
         </Text>
+        {note ? <Text style={styles.note}>{note}</Text> : null}
       </View>
     </Pressable>
   );
@@ -53,10 +54,11 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontFamily: font.bold, fontSize: 14.5, color: colors.ink },
   where: { fontFamily: font.regular, color: colors.muted },
   time: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
-  timeUnread: { fontFamily: font.bold, color: colors.green },
+  timeUnread: { fontFamily: font.bold, color: colors.greenText },
   right: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
   unread: { backgroundColor: colors.page },
   text: { fontFamily: font.regular, fontSize: 14.5, lineHeight: 20, color: colors.ink2 },
-  mention: { fontFamily: font.bold, color: colors.green },
+  note: { fontFamily: font.bold, fontSize: 12.5, color: colors.greenText },
+  mention: { fontFamily: font.bold, color: colors.greenText },
 });

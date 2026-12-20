@@ -28,6 +28,7 @@
  * not in the app.
  */
 import type { Http } from './http';
+import { createOffersApi, type OffersApi } from './marketingOffers';
 import type { ImageUploadCreds } from '../files/imageUpload';
 import type { BannerBody, CouponBody } from '../lib/marketingForms';
 import type { LeadAssignment, LeadBucket, SiteLeadRow, SiteOrderRow } from '../lib/marketingTables';
@@ -166,7 +167,8 @@ export const marketingPaths = {
 /** The next page number, or null when the server says this was the last. */
 export const nextPageOf = (p: { page: number; pages: number }): number | null => (p.page < p.pages ? p.page + 1 : null);
 
-export interface MarketingApi {
+/** Instagram auto-DM, Campaigns and Spin to win live in ./marketingOffers. */
+export interface MarketingApi extends OffersApi {
   coupons(input: { page: number; search: string }): Promise<CouponPage>;
   setCouponActive(id: string, isActive: boolean): Promise<void>;
   coupon(id: string): Promise<Coupon>;
@@ -188,6 +190,7 @@ export interface MarketingApi {
 
 export function createMarketingApi(http: Http): MarketingApi {
   return {
+    ...createOffersApi(http),
     async coupons({ page, search }) {
       const r = await http.get<Partial<CouponPage>>(marketingPaths.coupons(page, search));
       return { coupons: r.coupons ?? [], page: r.page ?? page, pages: r.pages ?? 1, total: r.total ?? 0 };

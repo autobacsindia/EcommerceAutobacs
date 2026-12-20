@@ -15,7 +15,11 @@ const chatPushRepository = {
 
   /** The phones of these people, bounded (a few per person). */
   findForUsers: (userIds, limit) => ChatPushDevice.find({ user: { $in: userIds } })
-    .sort({ updatedAt: -1 }).limit(limit).select('user token').lean(),
+    .sort({ updatedAt: -1 }).limit(limit).select('user token pausedUntil').lean(),
+
+  /** Pause (or resume, until = null) chat pop-ups on one of the caller's own phones. */
+  setPause: (userId, token, until) => ChatPushDevice.updateOne({ user: userId, token }, { $set: { pausedUntil: until } }),
+  findOwn: (userId, token) => ChatPushDevice.findOne({ user: userId, token }).select('pausedUntil').lean(),
 
   /** Ids of a user's phones beyond the newest `keep`. */
   findOverflowIds: async (userId, keep) => {

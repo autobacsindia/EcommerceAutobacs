@@ -105,3 +105,7 @@ export function fileIcon(mime: string): 'image-outline' | 'videocam-outline' | '
   if (/sheet|excel|csv/.test(mime)) return 'grid-outline';
   return 'document-outline';
 }
+
+/** Voice message speeds (WhatsApp's). */
+export type VoiceRate = 1 | 1.5 | 2;
+export const nextVoiceRate = (r: VoiceRate): VoiceRate => (r === 1 ? 1.5 : r === 1.5 ? 2 : 1);

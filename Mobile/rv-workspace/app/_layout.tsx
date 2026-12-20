@@ -199,6 +199,18 @@ function Gate() {
         <Stack.Screen name="enquiry/[id]" options={{ title: 'Supplier enquiry' }} />
         <Stack.Screen name="enquiry/edit/[id]" options={{ title: 'Enquiry' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.followUps}>
+        <Stack.Screen name="follow-ups" options={{ title: 'Follow-ups' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.calls}>
+        <Stack.Screen name="calls" options={{ title: 'Calls' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesReport}>
+        <Stack.Screen name="sales-report" options={{ title: 'Sales team report' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesCoupons}>
+        <Stack.Screen name="sales-coupons" options={{ title: 'Sales coupons' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesPlaybook}>
         <Stack.Screen name="sales-playbook" options={{ title: 'Sales playbook' }} />
       </Stack.Protected>
@@ -212,6 +224,14 @@ function Gate() {
         <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
+        <Stack.Screen name="marketing/instagram" options={{ title: 'Instagram auto-DM' }} />
+        <Stack.Screen name="marketing/instagram-rule" options={{ title: 'Rule' }} />
+        <Stack.Screen name="marketing/campaigns" options={{ title: 'Campaigns' }} />
+        <Stack.Screen name="marketing/campaign" options={{ title: 'Campaign' }} />
+        <Stack.Screen name="marketing/spin" options={{ title: 'Spin to win' }} />
+        <Stack.Screen name="marketing/spin-new" options={{ title: 'New spin campaign' }} />
+        <Stack.Screen name="marketing/spin-campaign" options={{ title: 'Spin campaign' }} />
+        <Stack.Screen name="marketing/spin-prize" options={{ title: 'Prize' }} />
         <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPointsAll}>
