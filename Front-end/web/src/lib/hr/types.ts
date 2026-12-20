@@ -564,6 +564,27 @@ export type YearEndPreview = {
   totals: { employees: number; carriedHalfDays: number; lapsedHalfDays: number; alreadyClosed: number };
 };
 export type YearEndResult = { year: number; carriedHalfDays: number; lapsedHalfDays: number; rowsClosed: number };
+export type ExitType = 'resignation' | 'termination' | 'contract_end' | 'absconding';
+export type ExitStatus = 'requested' | 'accepted' | 'settled' | 'withdrawn';
+export type ExitAsset = { label: string; returned: boolean };
+/** GET /hr/employees/:id/exit — their open exit, else the latest (or null). */
+export type ExitCase = {
+  id: string;
+  employee: string;
+  employeeName?: string;
+  employeeCode?: string;
+  type: ExitType;
+  status: ExitStatus;
+  open: boolean;
+  resignedOn: string;
+  noticeDays: number;
+  lastDay: string;
+  reason: string;
+  assets: ExitAsset[];
+  rev: number;
+  createdAt: string;
+};
+export type ExitInput = { type: ExitType; resignedOn: string; lastDay: string; reason: string; assets: ExitAsset[] };
 /** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
 export type AttendanceFix = {
   id: string;

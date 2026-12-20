@@ -11,7 +11,7 @@ import apiClient from '@/lib/api-client';
 import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
-  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
+  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
@@ -107,6 +107,14 @@ export const hrApi = {
   updatePolicy: (rev: number, input: PolicySettingsInput, reason = '') =>
     apiClient.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason }, WRITE),
   /** Phones this employee punches from: the active one and any waiting for HR. */
+  employeeExit: (id: string) => apiClient.get<{ exit: ExitCase | null }>(`/hr/employees/${seg(id)}/exit`),
+  recordExit: (id: string, input: ExitInput) => apiClient.post<{ exit: ExitCase }>(`/hr/employees/${seg(id)}/exit`, input, WRITE),
+  updateExit: (exitId: string, rev: number, input: { lastDay?: string; assets?: ExitAsset[]; reason?: string }) =>
+    apiClient.patch<{ exit: ExitCase }>(`/hr/exits/${seg(exitId)}`, { ...input, rev }, WRITE),
+  withdrawExit: (exitId: string, rev: number, reason: string) =>
+    apiClient.post<{ exit: ExitCase }>(`/hr/exits/${seg(exitId)}/withdraw`, { rev, reason }, WRITE),
+  completeExit: (exitId: string, rev: number) =>
+    apiClient.post<{ exit: ExitCase }>(`/hr/exits/${seg(exitId)}/complete`, { rev }, WRITE),
   employeeDevices: (id: string) => apiClient.get<{ items: EmployeeDevice[] }>(`/hr/employees/${seg(id)}/devices`),
   /** Approve a phone parked as "waiting for HR" (a second phone change inside the cooldown). */
   approveDevice: (id: string, deviceId: string) =>
