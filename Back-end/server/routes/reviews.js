@@ -19,6 +19,7 @@ import { httpCache } from "../middleware/httpCache.js";
 import { invalidateCache } from "../middleware/cacheMiddleware.js";
 import { revalidateFrontendTags } from "../services/frontendRevalidator.js";
 import { mintReviewToken, readReviewToken, reviewLinkUrl, LINK_TTL_DAYS } from "../services/reviewLinkService.js";
+import { getGoogleReviewUrl } from "../config/googleReview.js";
 
 const router = express.Router();
 
@@ -230,7 +231,11 @@ router.get("/testimonials", httpCache('TESTIMONIALS'), asyncHandler(async (req, 
     } : null
   }));
 
-  res.json({ success: true, count: testimonials.length, testimonials, summary: await siteRatingSummary() });
+  res.json({
+    success: true, count: testimonials.length, testimonials, summary: await siteRatingSummary(),
+    // The home page's "Review us on Google" button (config/googleReview.js); null hides it.
+    googleReviewUrl: getGoogleReviewUrl(),
+  });
 }));
 
 // @route   GET /reviews/user

@@ -12,8 +12,9 @@ import { formatDay, istDate } from '../src/lib/dates';
 import { calendarDays, clashDays, stepAnchor, viewRange, type CalView } from '../src/lib/teamCalendar';
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, Segmented, SkeletonList, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function TeamCalendarScreen() {
+function TeamCalendarScreenContent() {
   const today = istDate();
   const [view, setView] = useState<CalView>('week');
   const [anchor, setAnchor] = useState(today);
@@ -91,4 +92,9 @@ export default function TeamCalendarScreen() {
       )}
     </Screen>
   );
+}
+
+/** Feature switch "The team calendar" (Developer head, staff panel → Feature switches). */
+export default function TeamCalendarScreen() {
+  return <FeatureScreen feature="team-calendar" name="The team calendar"><TeamCalendarScreenContent /></FeatureScreen>;
 }

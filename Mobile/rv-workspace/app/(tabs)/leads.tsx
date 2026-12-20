@@ -17,10 +17,11 @@ import { MetaList, WebsiteList, type MetaView } from '../../src/leads/LeadLists'
 import { spacing } from '../../src/theme';
 import { Field, Screen, Segmented, T } from '../../src/ui';
 import { ChipRow, FilterChip } from '../../src/ui/premium';
+import { FeatureScreen } from '../../src/featureFlags';
 
 type Kind = 'website' | 'meta';
 
-export default function LeadsTab() {
+function LeadsTabContent() {
   const access = useAccess();
   const kinds: Kind[] = [...(access.websiteLeads ? ['website' as const] : []), ...(access.metaLeads ? ['meta' as const] : [])];
   const [kind, setKind] = useState<Kind>(kinds[0] ?? 'website');
@@ -78,4 +79,9 @@ export default function LeadsTab() {
       {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} /> : <MetaList view={safeView} q={q} />}
     </Screen>
   );
+}
+
+/** Feature switch "Leads" (Developer head, staff panel → Feature switches). */
+export default function LeadsTab() {
+  return <FeatureScreen feature="leads" name="Leads"><LeadsTabContent /></FeatureScreen>;
 }

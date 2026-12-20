@@ -29,6 +29,11 @@ jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default:
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a> }));
 
+// Feature switches: none off unless a test says so.
+let mockFlags: Record<string, boolean> | undefined;
+jest.mock('@/lib/features/useFeature', () => ({ useFeatureFlags: () => mockFlags, useFeature: () => true }));
+beforeEach(() => { mockFlags = undefined; pathname = '/team'; });
+
 const shell = (canChangePassword: boolean, extra: { canSell?: boolean; roleLabel?: string } = { canSell: true }) => render(
   <TeamLayoutClient userName="Sam" team="sales" teamLabel="GTM" isHead={false} canChangePassword={canChangePassword} {...extra}>
     <p>panel content</p>
@@ -478,4 +483,23 @@ it('the marketing head finds Customer decisions; a marketing member does not', (
   expect(find('decisions')).toEqual([]);
   expect(find('cupon')).toEqual(['/team/marketing/coupons']);
   view.unmount();
+});
+
+describe('feature switches', () => {
+  it('a switched-off feature leaves the menu, and its page says it is unavailable', () => {
+    mockFlags = { 'whatsapp-chats': false, 'sales-playbook': true };
+    pathname = '/team/whatsapp-chats';
+    shell(false);
+    expect(screen.queryByRole('link', { name: /WhatsApp chats/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Sales playbook/ })).toBeInTheDocument();
+    expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText('panel content')).toBeNull();
+  });
+
+  it('switches not loaded (or the server down) hide nothing', () => {
+    pathname = '/team/whatsapp-chats';
+    shell(false);
+    expect(screen.getByRole('link', { name: /WhatsApp chats/ })).toBeInTheDocument();
+    expect(screen.getByText('panel content')).toBeInTheDocument();
+  });
 });

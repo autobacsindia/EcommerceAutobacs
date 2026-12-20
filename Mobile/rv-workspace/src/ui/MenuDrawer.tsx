@@ -17,13 +17,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccess, useMe } from '../auth/session';
 import { roleLine } from '../lib/roles';
-import { groupSections, mainSections, searchSections, sectionsFor, type Section } from '../lib/sections';
+import { groupSections, mainSections, searchSections, sectionsFor, withoutSwitchedOff, type Section } from '../lib/sections';
 import { useUsage } from '../lib/useUsage';
 import { colors, font, radius, spacing } from '../theme';
 import { T, type IconName } from './index';
 import { haptic } from './haptics';
 import { NavRow } from './kit';
 import { initialsOf, SearchBar } from './premium';
+import { useFeatureFlags } from '../featureFlags';
 
 type Tab = { href: Href; label: string; icon: IconName; show: boolean };
 
@@ -38,7 +39,8 @@ function Panel({ onClose }: { onClose: () => void }) {
   const { usage, opened } = useUsage(me.id);
   const [query, setQuery] = useState('');
 
-  const sections = useMemo(() => sectionsFor(access, me), [access, me]);
+  const flags = useFeatureFlags();
+  const sections = useMemo(() => withoutSwitchedOff(sectionsFor(access, me), flags), [access, me, flags]);
   const main = useMemo(() => mainSections(sections, me), [sections, me]);
   const pinned = useMemo(() => {
     const by = new Map(sections.map((s) => [s.id, s]));

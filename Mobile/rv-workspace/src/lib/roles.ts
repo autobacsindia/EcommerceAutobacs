@@ -58,6 +58,8 @@ export type Access = {
   supplierEdit: boolean;
   /** Supplier enquiries: procurement. */
   enquiries: boolean;
+  /** Feature switches (/features/manage): the Developer head changes them; the admin sees them read-only. The server enforces both. */
+  featureSwitches: boolean;
   /** Website errors: the developer team (fix + mark resolved) and the marketing team (read only; the server scopes the list and decides canResolve). */
   siteErrors: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
@@ -130,7 +132,7 @@ export type Access = {
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
   delays: false, payments: false, roavPoints: false, bankTransfers: false, googleReviews: false,
-  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
+  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, featureSwitches: false, hotSoup: false,
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
@@ -149,7 +151,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       quotations: true, approvals: true, teamSummary: true,
       delays: true, payments: true, roavPoints: false, bankTransfers: true, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
-      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
+      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, featureSwitches: true,
       // Owner's rule (2026-12): admin oversees and never holds hot soup.
       hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
@@ -220,6 +222,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     enquiries: team === 'procurement',
     // Developer: every website error, to fix. Marketing: its panel's read-only list (payments / checkout / careers — the server scopes it and sends canResolve: false).
     siteErrors: team === 'developer' || team === 'marketing',
+    featureSwitches: team === 'developer' && s.isHead === true,
     hotSoup: true,
     handover: true,
     // RV web: accounts in the team menu, the marketing team in its own panel (marketingAreas).

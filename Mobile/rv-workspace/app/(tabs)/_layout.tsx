@@ -18,6 +18,7 @@ import { Logo, type IconName } from '../../src/ui';
 import { Bell, MeButton, SettingsButton } from '../../src/ui/Hero';
 import { MenuButton } from '../../src/ui/MenuDrawer';
 import { haptic } from '../../src/ui/haptics';
+import { useFeatureFlags } from '../../src/featureFlags';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 type TabName = 'index' | 'tasks' | 'orders' | 'leads' | 'me';
@@ -91,11 +92,13 @@ function PillTabBar({ state, navigateToTab, shown }: BottomTabBarProps & { shown
 
 export default function TabsLayout() {
   const access = useAccess();
+  // Feature switches (Developer head): Tasks and Leads leave the bar when switched off.
+  const flags = useFeatureFlags();
   const shown: Record<TabName, boolean> = {
     index: true,
-    tasks: access.tasks,
+    tasks: access.tasks && flags?.tasks !== false,
     orders: access.orderLists.length > 0 || access.marketing,
-    leads: access.websiteLeads || access.metaLeads,
+    leads: (access.websiteLeads || access.metaLeads) && flags?.leads !== false,
     me: true,
   };
   return (

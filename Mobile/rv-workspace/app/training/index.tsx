@@ -18,6 +18,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { FeatureScreen } from '../../src/featureFlags';
 
 function Row({ a, showPerson }: { a: AssignmentSummary; showPerson: boolean }) {
   const st = trainingStatus(a.status);
@@ -36,7 +37,7 @@ function Row({ a, showPerson }: { a: AssignmentSummary; showPerson: boolean }) {
   );
 }
 
-export default function Training() {
+function TrainingContent() {
   const qc = useQueryClient();
   const access = useAccess();
   const meta = useQuery({ queryKey: [...TRAINING_KEY, 'meta'], queryFn: () => learnApi.trainingMeta(), staleTime: 60_000 });
@@ -69,4 +70,9 @@ export default function Training() {
       />
     </Screen>
   );
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function Training() {
+  return <FeatureScreen feature="training" name="Training"><TrainingContent /></FeatureScreen>;
 }

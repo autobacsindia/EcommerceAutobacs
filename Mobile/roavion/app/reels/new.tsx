@@ -29,6 +29,7 @@ import { useApp } from '../../src/store';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { GlassChip, Overline, PremiumButton, Price, PressScale, StripeLoader, Stripes, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const MAX_SECONDS = 60;
 /** Client-side guard only; the server's maxBytes (and its size check) is the real limit. */
@@ -56,7 +57,7 @@ function Preview({ uri }: { uri: string }) {
   return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />;
 }
 
-export default function NewReelScreen() {
+function NewReelScreenContent() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -494,3 +495,8 @@ const s = StyleSheet.create({
   tlLine: { position: 'absolute', left: '50%', right: '-50%', height: 2, backgroundColor: colors.line },
   tlLabel: { fontFamily: font.medium, fontSize: fs(12), color: colors.ink2, marginTop: spacing.sm, textAlign: 'center' },
 });
+
+/** Feature switch "Reels" (Developer head, staff panel → Feature switches). */
+export default function NewReelScreen() {
+  return <FeatureScreen feature="reels" name="Reels"><NewReelScreenContent /></FeatureScreen>;
+}

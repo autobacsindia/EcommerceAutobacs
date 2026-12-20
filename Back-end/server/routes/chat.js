@@ -88,6 +88,7 @@ import {
 } from '../services/chatService.js';
 import { onChatEvent } from '../services/chatEvents.js';
 import { workEventFor } from '../services/liveWork.js';
+import { FEATURE_EVENT } from '../config/featureFlags.js';
 import { whatsappEventFor } from '../services/rexa/liveChats.js';
 import { canSeeChats } from '../services/rexa/chatPanelService.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
@@ -140,6 +141,8 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
       }
       return;
     }
+    // "A feature switch changed": to every open tab, which refetches its switches.
+    if (event?.type === FEATURE_EVENT) { send({ type: FEATURE_EVENT, app: event.app, version: event.version, timestamp: Date.now() }); return; }
     // "New work for you": only to the people it names (services/liveWork.js).
     const work = workEventFor(user._id, event);
     if (work) { send({ ...work, timestamp: Date.now() }); return; }

@@ -8,6 +8,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { avatarClass, initialsOf } from './inboxTypes';
+import ReviewWhatsAppButton from './ReviewWhatsAppButton';
 
 /*
   The Reviews tab (owner 2026-12-18): every past customer whose order was delivered and
@@ -131,6 +132,7 @@ export function ReviewPane({ row, onBack }: { row: ReviewRow; onBack: () => void
           {asked.isError && <p role="alert" className="mt-2 text-sm text-red-700">{errorMessage(asked.error, 'Could not save that you asked. The call itself is fine.')}</p>}
           <p className="mt-3 text-xs text-gray-500">Anyone in sales can call. &quot;Last asked&quot; only tells the next person. The customer leaves this list once their review screenshot is uploaded, or after 2 asks.</p>
         </section>
+        <ReviewWhatsAppButton orderId={row.id} />
       </div>
     </div>
   );

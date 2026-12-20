@@ -23,6 +23,7 @@ import { requestMetaLeadSheetWrite } from './metaLeadSheetWriter.js';
 import { deadlineOf } from './metaLeadDeadlineService.js';
 import { istEndOfDay, formatIsoDateIST } from '../utils/datetime.js';
 import { istMidnight } from './followUp/officeClock.js';
+import { markLeadOpened } from './leadAutoAssign/leadAlerts.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -324,6 +325,7 @@ export async function getMetaLead(actor, id) {
   assertViewMetaLeads(actor);
   const doc = await metaLeadRepository.findDetail(id);
   if (!doc) throw fail('Lead not found.', 404);
+  void markLeadOpened('meta', String(doc._id), actor?._id); // their 15-minute reminder is not needed
   return { lead: await presentDetail(doc, actor), you: youOf(actor) };
 }
 

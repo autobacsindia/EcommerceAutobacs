@@ -15,6 +15,7 @@ import { useMyReels } from '../../src/reels/useReels';
 import { useApp } from '../../src/store';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, Overline, PremiumButton, Shimmer, StripeLoader } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const STATUS: Record<ReelStatus, { label: string; bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
   processing: { label: 'Preparing video', bg: colors.gold, fg: colors.onAccent, icon: 'sync' },
@@ -79,7 +80,7 @@ function GridSkeleton({ tileWidth }: { tileWidth: number }) {
   );
 }
 
-export default function MyReelsScreen() {
+function MyReelsScreenContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -202,3 +203,8 @@ const s = StyleSheet.create({
   reason: { flexDirection: 'row', gap: 4, backgroundColor: colors.redSoft, borderRadius: radius.sm, padding: spacing.sm, marginTop: spacing.sm },
   reasonText: { flex: 1, fontFamily: font.regular, fontSize: fs(12), lineHeight: fs(16), color: colors.ink2 },
 });
+
+/** Feature switch "Reels" (Developer head, staff panel → Feature switches). */
+export default function MyReelsScreen() {
+  return <FeatureScreen feature="reels" name="Reels"><MyReelsScreenContent /></FeatureScreen>;
+}

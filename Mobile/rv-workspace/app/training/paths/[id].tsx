@@ -26,6 +26,7 @@ import { Button, Card, ErrorState, Field, Screen, T } from '../../../src/ui';
 import { ConfirmButton } from '../../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../../src/ui/kit';
 import { showToast } from '../../../src/ui/toast';
+import { FeatureScreen } from '../../../src/featureFlags';
 
 function Trash({ label, onPress }: { label: string; onPress: () => void }) {
   return (
@@ -188,7 +189,7 @@ function Editor({ path }: { path?: Path }) {
   );
 }
 
-export default function TrainingPathScreen() {
+function TrainingPathScreenContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const isNew = id === 'new';
   const q = useQuery({ queryKey: [...TRAINING_KEY, 'path', id], queryFn: () => learnApi.path(id), enabled: !isNew, refetchOnWindowFocus: false });
@@ -197,4 +198,9 @@ export default function TrainingPathScreen() {
   if (q.isPending) return <Screen><Stack.Screen options={{ title }} /><DetailSkeleton /></Screen>;
   if (!q.data) return <Screen><Stack.Screen options={{ title }} /><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   return <Screen><Stack.Screen options={{ title }} /><Editor key={q.data.id} path={q.data} /></Screen>;
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function TrainingPathScreen() {
+  return <FeatureScreen feature="training" name="Training"><TrainingPathScreenContent /></FeatureScreen>;
 }

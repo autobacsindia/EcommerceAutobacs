@@ -18,8 +18,9 @@ import { openPdf as showPdf } from '../../src/lib/openPdf';
 import { sharePdf } from '../../src/lib/sharePdf';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Li, Loading, Row, Screen, T } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
-export default function PayslipDetail() {
+function PayslipDetailContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery({ queryKey: ['payslip', id], queryFn: () => api.payslip(id), enabled: !!id });
   const slip = q.data;
@@ -106,4 +107,9 @@ function daysLine(a: PayslipAttendance): string {
   if (a.paidDays != null) parts.push(`Paid days ${a.paidDays}`);
   if (a.marks) parts.push(`Marks ${a.marks}`);
   return parts.length ? `${parts.join(' · ')} · ` : '';
+}
+
+/** Feature switch "Payslips" (Developer head, staff panel → Feature switches). */
+export default function PayslipDetail() {
+  return <FeatureScreen feature="payslips" name="Payslips"><PayslipDetailContent /></FeatureScreen>;
 }

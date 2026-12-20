@@ -71,6 +71,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     })),
     { id: 'returns', group: 'orders', icon: 'return-down-back-outline', label: 'Returns', hint: 'Check, pick up, inspect and chase the supplier', href: '/returns', show: access.returnQueues.length > 0 },
     { id: 'delivery-fees', group: 'orders', icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
+    { id: 'feature-switches', group: 'tools', icon: 'toggle-outline', label: 'Feature switches', hint: 'Turn parts of any app on or off', href: '/feature-switches', show: access.featureSwitches },
     { id: 'site-errors', group: 'orders', icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     // ── money ──
     { id: 'approvals', group: 'money', icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: access.approvals ? 'Supplier payments, expenses, bank transfers, supplier credit and changes' : 'Everything waiting for your decision: customer calls, Google reviews, leave…', href: '/approvals', show: access.approvals || access.approvalsTab },
@@ -123,7 +124,7 @@ const MAIN: Record<string, string[]> = {
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
   operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],
   marketing: ['marketing', 'approvals', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
-  developer: ['site-errors', 'problems', 'payments', 'delays', 'sprocket'],
+  developer: ['site-errors', 'feature-switches', 'problems', 'payments', 'delays', 'sprocket'],
 };
 const MAIN_FALLBACK = ['orders', 'payments', 'delays', 'team-summary', 'problems', 'sprocket'];
 export const MAIN_MAX = 6;
@@ -195,4 +196,31 @@ export function shortcutsFor(sections: Section[], u: Usage, skip: string[] = [])
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([id]) => by.get(id) as Section);
   return [...pinned, ...used].slice(0, SHORTCUT_MAX);
+}
+
+/**
+ * Feature switches (Developer head, staff panel → Feature switches; app 'rv-workspace').
+ * Which switch owns which screen: a prefix covers the screen and everything under it.
+ * Keys must match Back-end/server/config/featureFlags.js.
+ */
+export const SECTION_FEATURES: readonly (readonly [prefix: string, key: string])[] = [
+  ['/sprocket', 'sprocket'],
+  ['/leads', 'leads'],
+  ['/meta-leads', 'meta-leads'],
+  ['/tasks', 'tasks'],
+  ['/training', 'training'],
+  ['/lessons', 'training'],
+  ['/roav-points', 'roav-points'],
+  ['/roav-points-all', 'roav-points'],
+  ['/shipping-calculator', 'shipping-calculator'],
+];
+
+/** Drop sections whose switch is explicitly off. Unknown (not loaded, server down) keeps them. */
+export function withoutSwitchedOff(sections: Section[], flags: Record<string, boolean> | undefined): Section[] {
+  if (!flags) return sections;
+  return sections.filter((s) => {
+    const href = String(s.href);
+    const owner = SECTION_FEATURES.find(([prefix]) => href === prefix || href.startsWith(`${prefix}/`) || href.startsWith(`${prefix}?`));
+    return !owner || flags[owner[1]] !== false;
+  });
 }

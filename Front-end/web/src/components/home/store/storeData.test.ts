@@ -1,4 +1,4 @@
-import { toStoreProduct, discountPct } from './storeData';
+import { toStoreProduct, discountPct, safeGoogleReviewUrl } from './storeData';
 
 const base = { _id: '1', name: 'Kit', slug: 'kit', price: 800, images: [{ url: '/k.jpg' }] };
 
@@ -38,6 +38,7 @@ describe('getStoreHomeData shelf order (mocked API)', () => {
       serverFetch: async (url: string) => {
         calls.push(url);
         if (url.startsWith('/categories')) return { categories: [] };
+        if (url.startsWith('/reviews/testimonials')) return { testimonials: [], googleReviewUrl: 'https://g.page/r/CTest/review' };
         if (url.startsWith('/products/offers')) return {
           total: 3,
           products: [
@@ -78,5 +79,22 @@ describe('getStoreHomeData shelf order (mocked API)', () => {
     expect(d.newArrivals.map((p) => p.id)).toEqual(['n1']);
     expect(calls.slice(before).filter((u) => u.includes('limit=1&') || u.endsWith('limit=1'))).toHaveLength(0);
     expect(calls.slice(before).filter((u) => u.includes('sortBy=createdAt'))).toHaveLength(1);
+  });
+
+  it('passes the Google review link from the testimonials feed to the page', async () => {
+    const { getStoreHomeData } = await import('./storeData');
+    expect((await getStoreHomeData()).googleReviewUrl).toBe('https://g.page/r/CTest/review');
+  });
+});
+
+describe('the Google review link (backend GOOGLE_REVIEW_URL, via the testimonials feed)', () => {
+  it('keeps only an https link; anything else hides the button', () => {
+    expect(safeGoogleReviewUrl('https://g.page/r/CTest/review')).toBe('https://g.page/r/CTest/review');
+    expect(safeGoogleReviewUrl(null)).toBeNull();
+    expect(safeGoogleReviewUrl(undefined)).toBeNull();
+    expect(safeGoogleReviewUrl('')).toBeNull();
+    expect(safeGoogleReviewUrl('javascript:alert(1)')).toBeNull();
+    expect(safeGoogleReviewUrl('http://g.page/r/x')).toBeNull();
+    expect(safeGoogleReviewUrl('not a url')).toBeNull();
   });
 });

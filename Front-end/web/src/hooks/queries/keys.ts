@@ -284,6 +284,10 @@ export const staffKeys = {
   salesInbox: () => [...staffKeys.all, 'sales-inbox'] as const,
   salesInboxList: (tab: string, view: string, q: string) => [...staffKeys.salesInbox(), 'list', tab, view, q] as const,
   salesInboxCounts: () => [...staffKeys.salesInbox(), 'counts'] as const,
+  /** One delivered order's WhatsApp review request (sent by whom, or why it can't go). */
+  reviewWhatsApp: (orderId: string) => [...staffKeys.salesInbox(), 'review-whatsapp', orderId] as const,
+  /** Review asked / delivered, last 30 days (Sales team report). */
+  reviewAskStats: () => [...staffKeys.salesInbox(), 'review-stats'] as const,
   /** Customer phone calls (Exotel) — invalidate after "Called back". */
   calls: () => [...staffKeys.all, 'calls'] as const,
   callList: (params: Record<string, string> = {}) => [...staffKeys.calls(), 'list', params] as const,
@@ -294,6 +298,7 @@ export const staffKeys = {
   salesActivityMe: () => [...staffKeys.salesActivity(), 'me'] as const,
   salesActivityTeam: (from: string, to: string) => [...staffKeys.salesActivity(), 'team', from, to] as const,
   salesTarget: () => [...staffKeys.salesActivity(), 'target'] as const,
+  leadOnCall: () => [...staffKeys.salesActivity(), 'on-call'] as const,
   gtmMetrics: (days: number) => [...staffKeys.salesActivity(), 'gtm-metrics', days] as const,
   customerBanks: () => [...staffKeys.all, 'customer-bank'] as const,
   customerBank: (kind: string, id: string) => [...staffKeys.customerBanks(), kind, id] as const,
@@ -564,4 +569,11 @@ export const sprocketKeys = {
   briefing: () => ['sprocket', 'briefing'] as const,
   conversation: () => ['sprocket', 'conversation'] as const,
   facts: () => ['sprocket', 'facts'] as const,
+};
+
+/** Feature switches (`/features/*`): the Developer head's page, and each app reading its own. */
+export const featureKeys = {
+  all: ['features'] as const,
+  manage: () => ['features', 'manage'] as const,
+  app: (app: string) => ['features', 'app', app] as const,
 };

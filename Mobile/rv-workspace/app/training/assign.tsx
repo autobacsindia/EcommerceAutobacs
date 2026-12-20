@@ -21,6 +21,7 @@ import { Button, Card, Chip, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { FeatureScreen } from '../../src/featureFlags';
 
 function PathCard({ p, open, onToggle }: { p: PathSummary; open: boolean; onToggle: () => void }) {
   const qc = useQueryClient();
@@ -66,7 +67,7 @@ function PathCard({ p, open, onToggle }: { p: PathSummary; open: boolean; onTogg
   );
 }
 
-export default function AssignTraining() {
+function AssignTrainingContent() {
   const qc = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
   const query = useInfiniteQuery({
@@ -88,4 +89,9 @@ export default function AssignTraining() {
       />
     </Screen>
   );
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function AssignTraining() {
+  return <FeatureScreen feature="training" name="Training"><AssignTrainingContent /></FeatureScreen>;
 }

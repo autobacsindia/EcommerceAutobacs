@@ -21,8 +21,9 @@ import {
 import { listingKey } from '../src/features/listingCache';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, Field, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function LabelsScreen() {
+function LabelsScreenContent() {
   const param = useLocalSearchParams<{ items?: string }>().items;
   const [wanted] = useState(() => parseItemsParam(param));
   const [rows, setRows] = useState<LabelRow[]>([]);
@@ -179,3 +180,8 @@ const styles = themed(() => ({
   stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
   iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 }));
+
+/** Feature switch "Labels" (Developer head, staff panel → Feature switches). */
+export default function LabelsScreen() {
+  return <FeatureScreen feature="labels" name="Labels"><LabelsScreenContent /></FeatureScreen>;
+}

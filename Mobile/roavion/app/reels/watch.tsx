@@ -44,6 +44,7 @@ import { ApiError } from '../../src/api/client';
 import { useApp } from '../../src/store';
 import { alpha, colors, font, palette, spacing, fs } from '../../src/theme';
 import { EmptyState, ErrorState, IconButton, StateLayout, StripeLoader, haptic, useToast } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 type Row = { kind: 'reel'; reel: Reel } | { kind: 'end' };
 
@@ -53,7 +54,7 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
 
 const REPORT_REASONS = ['Spam or misleading', 'Wrong product tagged', 'Inappropriate content', 'Something else'];
 
-export default function ReelsViewer() {
+function ReelsViewerContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { customer, addItem } = useApp();
@@ -507,3 +508,8 @@ const s = StyleSheet.create({
   footerRetry: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.carbon },
   moreSpinner: { position: 'absolute', bottom: 24, alignSelf: 'center' },
 });
+
+/** Feature switch "Reels" (Developer head, staff panel → Feature switches). */
+export default function ReelsViewer() {
+  return <FeatureScreen feature="reels" name="Reels"><ReelsViewerContent /></FeatureScreen>;
+}

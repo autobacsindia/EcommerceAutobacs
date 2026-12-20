@@ -12,8 +12,9 @@ import { LessonForm } from '../../src/learn/LessonForm';
 import { EMPTY_LESSON, newLessonBody, type LessonDraft } from '../../src/lib/learn';
 import { LESSONS_KEY, lessonKey } from '../../src/work/keys';
 import { Screen } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
-export default function NewLesson() {
+function NewLessonContent() {
   const qc = useQueryClient();
   const create = useMutation({
     meta: { haptic: true },
@@ -30,4 +31,9 @@ export default function NewLesson() {
         busy={create.isPending} error={create.error} onSubmit={(d) => create.mutate(d)} onCancel={() => router.back()} />
     </Screen>
   );
+}
+
+/** Feature switch "Training" (Developer head, staff panel → Feature switches). */
+export default function NewLesson() {
+  return <FeatureScreen feature="training" name="Training"><NewLessonContent /></FeatureScreen>;
 }

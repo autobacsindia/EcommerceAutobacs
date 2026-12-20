@@ -4,8 +4,9 @@
  * anyone who lands on it directly (a deep link) to the same place.
  */
 import { Redirect } from 'expo-router';
-import { GARAGE_3D } from '../../src/features';
+import { useGarage3d } from '../../src/featureFlags';
 
 export default function GarageTab() {
+  const GARAGE_3D = useGarage3d();
   return <Redirect href={GARAGE_3D ? '/showroom' : '/garage'} />;
 }

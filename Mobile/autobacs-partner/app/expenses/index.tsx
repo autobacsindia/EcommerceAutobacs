@@ -12,6 +12,7 @@ import { CATEGORY_LABEL, EXPENSE_CATEGORIES, METHOD_LABEL, barShares, dayLabel, 
 import { formatPaise } from '../../src/lib/money';
 import { colors, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Card, Chips, EmptyState, Bone, ErrorState, SkeletonList, T } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 export const expenseKeys = {
   all: ['expenses'] as const,
@@ -20,7 +21,7 @@ export const expenseKeys = {
 };
 const SPAN = 6;
 
-export default function Expenses() {
+function ExpensesContent() {
   const now = thisMonth();
   const [month, setMonth] = useState(now);
   const [category, setCategory] = useState<ExpenseCategory | 'all'>('all');
@@ -155,3 +156,8 @@ const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md },
   addBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.xl },
 }));
+
+/** Feature switch "Expenses" (Developer head, staff panel → Feature switches). */
+export default function Expenses() {
+  return <FeatureScreen feature="expenses" name="Expenses"><ExpensesContent /></FeatureScreen>;
+}

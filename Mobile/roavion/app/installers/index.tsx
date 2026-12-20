@@ -16,12 +16,13 @@ import { filterInstallers, fullAddress, telHref, whatsappHref, type Installer } 
 import { colors, font, fs, radius, spacing } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { WHATSAPP_URL } from '../../src/support';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const open = (url: string | null) => {
   if (url) Linking.openURL(url).catch(() => {});
 };
 
-export default function InstallersScreen() {
+function InstallersScreenContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const map = useRef<InstallerMapHandle>(null);
@@ -168,3 +169,8 @@ const s = StyleSheet.create({
   rowName: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
   rowSub: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted, marginTop: 2 },
 });
+
+/** Feature switch "The installer finder" (Developer head, staff panel → Feature switches). */
+export default function InstallersScreen() {
+  return <FeatureScreen feature="installers" name="The installer finder"><InstallersScreenContent /></FeatureScreen>;
+}

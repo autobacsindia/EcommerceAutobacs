@@ -39,6 +39,7 @@
     "backfill-payment-transaction-at": "node scripts/backfill-payment-transaction-at.js",
     "create-order-rating-indexes": "node --import=dotenv/config scripts/create-order-rating-indexes.js",
     "create-client-error-indexes": "node --import=dotenv/config scripts/create-client-error-indexes.js",
+    "create-feature-flag-indexes": "node --import=dotenv/config scripts/create-feature-flag-indexes.js",
     "create-installer-indexes": "node --import=dotenv/config scripts/create-installer-indexes.js",
     "create-payment-proof-claim-indexes": "node --import=dotenv/config scripts/create-payment-proof-claim-indexes.js",
     "seed-demo-installers": "node --import=dotenv/config scripts/seed-demo-installers.js",

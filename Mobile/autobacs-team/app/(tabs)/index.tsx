@@ -15,6 +15,7 @@ import { punchButtons } from '../../src/punch/actions';
 import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
+import { useFeature } from '../../src/featureFlags';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
 import { PUNCH_LABEL } from '../../src/lib/labels';
 import { faceSetup } from '../../src/lib/faceSetup';
@@ -198,11 +199,19 @@ function Stat({ n, label }: { n: number; label: string }) {
 function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   // A quick double tap must open ONE camera, not two stacked on each other.
   const lastTap = useRef(0);
+  // The Developer head's "Clock-in (face check)" switch. Unknown → on.
+  const clockInOn = useFeature('clock-in');
   const [pickBreak, setPickBreak] = useState(false);
   const { today, shift, face } = s;
   const working = today.state === 'in' || today.state === 'break';
   const firstIn = today.day?.firstIn ?? today.punches.find((p) => p.type === 'in')?.at ?? null;
   const shiftLine = `Shift ${formatClock(shift.start)} – ${formatClock(shift.end)}`;
+
+  if (!clockInOn) {
+    return (
+      <T>Clock-in is switched off for now. HR will mark today&apos;s attendance. {shiftLine}.</T>
+    );
+  }
 
   if (s.manualAttendance) {
     return (

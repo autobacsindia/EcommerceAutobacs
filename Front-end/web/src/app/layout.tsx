@@ -12,6 +12,7 @@ import { QueryProvider } from "@/providers/QueryProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalLoadingBar from "@/components/layout/GlobalLoadingBar";
 import ConditionalHeader from "@/components/layout/ConditionalHeader";
+import StorefrontFeatureGate from "@/components/features/StorefrontFeatureGate";
 import CampaignBanner from "@/components/campaign/CampaignBanner";
 import ConditionalPromoBanner from "@/components/layout/ConditionalPromoBanner";
 import { getNavCategories } from "@/lib/navCategories";
@@ -376,7 +377,7 @@ export default async function RootLayout({
                           returns null the rest of the time (and all year when no
                           campaign is running). */}
                       <CampaignBanner />
-                      <main className="flex-1 flex flex-col min-h-screen">{children}</main>
+                      <main className="flex-1 flex flex-col min-h-screen"><StorefrontFeatureGate>{children}</StorefrontFeatureGate></main>
                       <ConditionalFooter />
                       <SessionExpiredPrompt />
                       {/* "Business or personal?" — once, after a Google/Facebook sign-up. */}

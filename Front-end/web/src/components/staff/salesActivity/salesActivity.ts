@@ -71,6 +71,12 @@ export type GtmMetricsPerson = {
 export type GtmMetrics = { days: number; definitions: { replyTime: string; closing: string }; people: GtmMetricsPerson[] };
 export type TargetSetting = { dailyFollowUps: number; dailyNewLeads: number; updatedAt: string | null; updatedByName: string };
 
+/** Who hears about new leads nobody has, outside office hours (null = the GTM head). */
+export type OnCallSetting = {
+  userId: string | null; name: string; updatedAt: string | null; updatedByName: string;
+  choices: { id: string; name: string }[];
+};
+
 /** The longest range the server accepts (services/salesActivityService.js). */
 export const MAX_REPORT_DAYS = 92;
 

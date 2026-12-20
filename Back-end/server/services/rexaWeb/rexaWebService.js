@@ -8,6 +8,7 @@ import { checkReply, amountsIn, numbersIn } from '../rexa/guard.js';
 import { REXA_WEB_TOOL_DEFS, runRexaWebTool, newWebToolContext } from './tools.js';
 import { webSystemBlocks, resolvePersona } from './persona.js';
 import { resolvePublicFestivalTheme, isFestivalThemeLive } from '../festivalThemeService.js';
+import { isFeatureOn } from '../featureFlagService.js';
 
 /**
  * Is the store's Christmas theme live right now? Mood only (Santa jokes), never
@@ -141,7 +142,9 @@ export async function chat(user, ip, { message, history, persona: personaId }, e
   const config = rexaWebConfig();
   // Same engine, tools, guards and budget for every character: only the voice differs.
   const persona = resolvePersona(personaId).id;
-  if (!config.enabled) {
+  // Off by configuration, or by the Developer head's "Rexa chat bot" switch (/team/features):
+  // the same answer either way, and no model call, no spend.
+  if (!config.enabled || !(await isFeatureOn('storefront', 'rexa-chat'))) {
     emit('error', { code: 'off', message: friendlyMessage('off', persona) });
     return { outcome: 'off', persona };
   }

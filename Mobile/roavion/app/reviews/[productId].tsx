@@ -15,8 +15,9 @@ import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, Stripe
 import { useApp } from '../../src/store';
 import { REVIEW_SORTS, mergeReviewPages, type ReviewSort } from '../../src/reviews/rules';
 import { ReviewCard, SummaryBlock, WriteReviewSheet } from '../../src/reviews/ReviewParts';
+import { FeatureScreen } from '../../src/featureFlags';
 
-export default function ReviewsScreen() {
+function ReviewsScreenContent() {
   const { productId, name } = useLocalSearchParams<{ productId: string; name?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -128,3 +129,8 @@ const s = StyleSheet.create({
     backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
   },
 });
+
+/** Feature switch "Reviews" (Developer head, staff panel → Feature switches). */
+export default function ReviewsScreen() {
+  return <FeatureScreen feature="reviews" name="Reviews"><ReviewsScreenContent /></FeatureScreen>;
+}

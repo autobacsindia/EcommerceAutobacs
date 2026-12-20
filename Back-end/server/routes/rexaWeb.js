@@ -7,6 +7,7 @@ import { getClientIp } from '../middleware/rate-limit/clientIp.js';
 import { MAX_MESSAGE_CHARS, HISTORY_MESSAGES_IN_PROMPT } from '../config/rexaWeb.js';
 import { status, chat, friendlyMessage } from '../services/rexaWeb/rexaWebService.js';
 import { isPersonaId } from '../services/rexaWeb/persona.js';
+import { isFeatureOn } from '../services/featureFlagService.js';
 
 /**
  * Rexa, the customer chat on the website (/api/v1/rexa). Guests and signed-in
@@ -29,8 +30,14 @@ const burstLimit = rateLimit({
 });
 
 // @route GET /rexa/status — on/off and whether the visitor is signed in
-router.get('/status', (req, res) => {
-  res.json({ success: true, ...status(req.user || null) });
+// The Developer head's "Rexa chat bot" switch (/team/features) turns her off without a
+// deploy: `enabled: false` makes the website show the FAQ help bot instead.
+router.get('/status', async (req, res, next) => {
+  try {
+    const base = status(req.user || null);
+    const on = base.enabled ? await isFeatureOn('storefront', 'rexa-chat') : false;
+    res.json({ success: true, ...base, enabled: base.enabled && on });
+  } catch (err) { next(err); }
 });
 
 /*

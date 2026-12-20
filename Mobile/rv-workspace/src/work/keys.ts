@@ -79,3 +79,4 @@ export const GTM_METRICS_KEY = ['gtm-metrics'] as const;
 export const CALLS_KEY = ['calls'] as const;
 export const RESCUE_KEY = ['checkout-rescue'] as const;
 export const SALES_COUPONS_KEY = ['sales-coupons'] as const;
+export const FEATURE_SWITCHES_KEY = ['features', 'manage'] as const;
