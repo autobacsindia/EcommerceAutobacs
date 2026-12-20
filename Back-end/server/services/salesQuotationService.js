@@ -43,6 +43,7 @@ import { retireCurrentLink } from './salesOrderService.js';
 import { voidForOrder as voidSpinForOrder } from './spinService.js';
 import { resolveBuyer } from './buyerService.js';
 import { b2bOfferProblem, isB2B, pendingCheckFor, shapeSalesType } from '../utils/salesType.js';
+import { recordQuoteOnLead, resolveQuoteLead, shapeQuoteLead } from './leadQuoteService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const DAY = 24 * 60 * 60 * 1000;
@@ -234,6 +235,8 @@ export function shapeQuotation(q, { now = Date.now() } = {}) {
     validUntil: q.validUntil,
     salesPerson: q.salesUser?.name || null,
     orderId: q.order ? idOf(q.order) : null,
+    // "From lead: …" (leadQuoteService) — null when made without a lead.
+    lead: shapeQuoteLead(q.lead),
     createdAt: q.createdAt,
     updatedAt: q.updatedAt,
     revisions: (q.revisions || []).map((r) => ({
@@ -292,6 +295,8 @@ export function acceptedEditState(order) {
 /** New quotation. Lines are priced exactly as a sales order's would be. */
 export async function createQuotation(actor, input, req) {
   if (!canSell(actor)) throw fail('Only GTM sellers can create quotations.', 403);
+  // From a lead: checked (the seller follows it up, or is the GTM head) before anything is written.
+  const lead = await resolveQuoteLead(actor, input.lead);
   const { lines, subtotal, totalAmount: total, discount, buyer } = await priceQuotation(actor, input);
   const customer = cleanCustomer(input.customer);
   const rep = await salesRepRepository.findOrCreateForUser(actor);
@@ -312,8 +317,11 @@ export async function createQuotation(actor, input, req) {
     salesUser: actor._id,
     salesRep: rep._id,
     validUntil: new Date(Date.now() + QUOTATION_VALID_DAYS * DAY),
+    ...(lead && { lead }),
   });
+  await recordQuoteOnLead(actor, lead, created);
   auditLogger.logAction(req, 'CREATE', 'SalesQuotation', created._id, {
+    ...(lead && { leadKind: lead.kind, leadId: String(lead.id) }),
     totalAmount: total, lines: lines.length, customLines: lines.filter((l) => l.custom).length,
     ...(discount && { discountPercent: discount.percent, discountAmount: discount.amount, discountReason: discount.reason }),
   });

@@ -179,6 +179,18 @@ const SalesQuotationSchema = new mongoose.Schema(
       default: undefined,
     },
 
+    // Made from a lead (services/leadQuoteService.js): which one, set once at create.
+    // `kind` 'lead' = models/Lead.js (website / GTM leads), 'meta' = models/MetaLead.js.
+    // `name` = the lead's name then, for "From lead: …" without a read. Absent = no lead.
+    lead: {
+      type: new mongoose.Schema({
+        kind: { type: String, enum: ['lead', 'meta'], required: true },
+        id: { type: mongoose.Schema.Types.ObjectId, required: true },
+        name: { type: String, default: '' },
+      }, { _id: false }),
+      default: undefined,
+    },
+
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
     acceptedAt: { type: Date, default: null },
     acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
@@ -192,6 +204,12 @@ SalesQuotationSchema.index({ number: 1 }, { unique: true, name: 'quotation_numbe
 // "My quotations" (newest first, keyset on _id) and the head's team view.
 SalesQuotationSchema.index({ salesUser: 1, _id: -1 }, { name: 'quotation_seller_recent' });
 SalesQuotationSchema.index({ status: 1, _id: -1 }, { name: 'quotation_status_recent' });
+// A lead's quotations (leadQuoteService.quotesForLead). Only quotations made from a
+// lead are in it. autoIndex is off in prod: build it after deploy (audit-index-drift).
+SalesQuotationSchema.index(
+  { 'lead.id': 1, _id: -1 },
+  { name: 'quotation_lead', partialFilterExpression: { 'lead.id': { $type: 'objectId' } } }
+);
 // One quotation ↔ one order, found from the order side.
 SalesQuotationSchema.index(
   { order: 1 },

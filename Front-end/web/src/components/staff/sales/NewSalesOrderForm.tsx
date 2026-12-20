@@ -7,7 +7,7 @@ import { ChevronDown, ChevronUp, Loader2, Minus, Plus, Search, Trash2 } from 'lu
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { deepDiscountLines, deepDiscountWarning, isDeepDiscount } from './offerGuard';
-import { discountRuleProblem, errorMessage, percentText, previewDiscount, rupees, type Quotation, type SalesOrder, type SalesProduct } from './types';
+import { discountRuleProblem, errorMessage, leadHref, percentText, previewDiscount, rupees, type Quotation, type QuoteLead, type QuoteLeadKind, type SalesOrder, type SalesProduct } from './types';
 import { altMobileProblem, mobileProblem, normalizeMobile } from './phone';
 import ProductLink from '@/components/staff/ProductLink';
 import StreetFields from '@/components/address/StreetFields';
@@ -36,6 +36,13 @@ const REOPEN_CONFIRM = 'The client already accepted this quotation. Saving cance
 
 const EMPTY_CUSTOMER = { name: '', email: '', phone: '', alternatePhone: '' };
 const EMPTY_ADDRESS = { houseNumber: '', addressLine1: '', landmark: '', addressLine2: '', city: '', state: '', postalCode: '' };
+
+/** GET /staff/sales/leads/:kind/:id/quote-prefill — what a lead already holds. Never a price. */
+type LeadPrefill = {
+  lead: QuoteLead;
+  prefill: { customer: { name: string; phone: string; email: string }; city: string; vehicle: string; notes: string; missing: string[] };
+};
+const MISSING_LABEL: Record<string, string> = { name: 'name', phone: 'mobile number', city: 'city' };
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-medium text-gray-700';
@@ -68,10 +75,13 @@ let customSeq = 0;
  */
 export default function NewSalesOrderForm({
   fromOrderId = null,
+  fromLead = null,
   quotation = null,
   payFirst = false,
 }: {
   fromOrderId?: string | null;
+  /** "Make a quote" on a lead: start from what the lead holds, and link the quotation to it. */
+  fromLead?: { kind: QuoteLeadKind; id: string } | null;
   /** Editing this quotation (saves a new version) instead of creating one. */
   quotation?: Quotation | null;
   /**
@@ -133,6 +143,26 @@ export default function NewSalesOrderForm({
       offer: l.listPrice ? String(l.price) : '',
     })));
   const [notes, setNotes] = useState(quotation?.notes || '');
+  // From a lead: name, phone, e-mail, city and a note (vehicle / what they asked about).
+  // The server checks this seller may quote the lead; no price ever comes from here.
+  const leadSource = useQuery({
+    queryKey: staffKeys.leadQuotePrefill(fromLead?.kind ?? '', fromLead?.id ?? ''),
+    queryFn: () => apiClient.get<LeadPrefill>(`/staff/sales/leads/${fromLead!.kind}/${encodeURIComponent(fromLead!.id)}/quote-prefill`),
+    enabled: !!fromLead && !editing,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const leadPrefilled = useRef(false);
+  useEffect(() => {
+    const d = leadSource.data;
+    if (!d || leadPrefilled.current) return;
+    leadPrefilled.current = true;
+    const p = d.prefill;
+    setCustomer((c) => ({ ...c, name: c.name || p.customer.name, phone: c.phone || p.customer.phone, email: c.email || p.customer.email }));
+    if (p.city) setAddress((a) => ({ ...a, city: a.city || p.city }));
+    if (p.notes) setNotes((n) => n || p.notes);
+  }, [leadSource.data]);
+  const fromLeadInfo = editing ? null : (leadSource.data?.lead ?? null);
   // % off the whole quotation. Only the percent and the reason are sent; the
   // server computes the rupee amount and the total.
   const [discountPercent, setDiscountPercent] = useState(quotation?.discount ? String(quotation.discount.percent) : '');
@@ -295,6 +325,8 @@ export default function NewSalesOrderForm({
         }
         : { type: 'individual' },
       ...(reopening && needsNotPaidCheck ? { confirmNotPaid } : {}),
+      // Only a lead the server just let this seller prefill from; it checks again on save.
+      ...(fromLeadInfo ? { lead: { kind: fromLeadInfo.kind, id: fromLeadInfo.id } } : {}),
       };
       if (editing) return apiClient.put<{ quotation: Quotation }>(`/staff/sales/quotations/${quotation!.id}`, body);
       const created = await apiClient.post<{ quotation: Quotation }>('/staff/sales/quotations', body);
@@ -310,6 +342,8 @@ export default function NewSalesOrderForm({
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: staffKeys.quotations() });
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
+      // The lead's history now has "Quotation made".
+      if (fromLeadInfo) queryClient.invalidateQueries({ queryKey: fromLeadInfo.kind === 'meta' ? staffKeys.metaLeads() : staffKeys.leads() });
       router.push(res.orderId ? `/team/sales/orders/${res.orderId}?pay=details` : `/team/sales/quotations/${res.quotation.id}`);
     },
     onError: (e) => {
@@ -353,6 +387,25 @@ export default function NewSalesOrderForm({
       {repeatOf && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">
           Same customer as order {repeatOf}. Check their details below, then add the items for this quotation.
+        </p>
+      )}
+      {fromLeadInfo && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">
+          <p>
+            From lead:{' '}
+            <a href={leadHref(fromLeadInfo.kind, fromLeadInfo.id)} className="font-semibold underline">{fromLeadInfo.name}</a>
+            . Their details are filled in below — check them, then add the products. Prices come from the catalogue as usual.
+          </p>
+          {leadSource.data!.prefill.missing.length > 0 && (
+            <p className="mt-1 text-amber-800">
+              The lead has no {leadSource.data!.prefill.missing.map((m) => MISSING_LABEL[m] ?? m).join(', ')} — ask the customer.
+            </p>
+          )}
+        </div>
+      )}
+      {fromLead && !editing && leadSource.isError && (
+        <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert">
+          {errorMessage(leadSource.error, 'Could not load that lead.')} You can still make a quotation without it.
         </p>
       )}
       {fromOrderId && source.isError && (

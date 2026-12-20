@@ -6,6 +6,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil, MessageCircle } from 'lucide-react';
 import EditLeadDetails from './EditLeadDetails';
+import { LeadQuotesList, MakeQuoteButton } from './LeadQuotes';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
@@ -345,6 +346,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
             <MessageSquarePlus className="h-4 w-4" /> Update follow-up
           </button>
         )}
+        {f && (f.mine || you.canReassign) && <MakeQuoteButton kind="lead" leadId={lead.id} />}
         {f && (f.mine || you.canReassign) && (
           <button type="button" disabled={busy}
             onClick={() => { if (window.confirm(f.mine ? 'Stop following up? The lead goes back to Free for anyone to take.' : `Take this lead off ${f.name}? It goes back to Free.`)) release.mutate(); }}
@@ -374,6 +376,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
         <div className="mt-3 rounded-lg bg-gray-50 p-3">
           {detail.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
           {detail.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(detail.error, 'Could not load the history.')}</p>}
+          <LeadQuotesList kind="lead" leadId={lead.id} />
           {detail.data?.lead.whatsapp && <LeadWhatsAppLink chat={detail.data.lead.whatsapp} />}
           {detail.data?.lead.phone && <LeadPhoneHistory history={detail.data.lead.phone} />}
           {detail.data && (detail.data.lead.history.length === 0
