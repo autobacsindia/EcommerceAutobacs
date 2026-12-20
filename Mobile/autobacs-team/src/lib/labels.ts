@@ -3,12 +3,13 @@ import type { ChallengeAction, DayStatus, LeaveStatus, PunchType } from '../api/
 import type { Tone } from '../ui';
 import { formatMinutes } from './dates';
 
-export function dayChip(d: { status: DayStatus; isLate: boolean; lateMinutes: number; needsReview: boolean; firstIn: string | null; lastOut: string | null }): {
+export function dayChip(d: { status: DayStatus; onDuty?: string | null; isLate: boolean; lateMinutes: number; needsReview: boolean; firstIn: string | null; lastOut: string | null }): {
   label: string;
   tone: Tone;
 } {
   if (d.needsReview && d.firstIn && !d.lastOut) return { label: 'No clock-out', tone: 'bad' };
   if (d.needsReview) return { label: 'With HR', tone: 'warn' };
+  if (d.onDuty && d.status === 'present') return { label: d.onDuty === 'full' ? 'On duty' : 'On duty ½ + present', tone: 'ok' };
   switch (d.status) {
     case 'present':
       return d.isLate ? { label: `Late ${formatMinutes(d.lateMinutes).replace(/^0h /, '')}`, tone: 'warn' } : { label: 'On time', tone: 'ok' };

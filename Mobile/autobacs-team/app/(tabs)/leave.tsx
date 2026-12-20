@@ -8,6 +8,9 @@
  * is off on one of these days; if so the form warns that management (admin)
  * must approve. The server decides again at submit and at every approval.
  *
+ * On-duty (src/ui/OnDutyPanel): working away from the office, which counts
+ * as present once approved — asked for here too, same approvers as leave.
+ *
  * Medical certificate: long sick leave needs one before HR can approve. It can
  * be picked with the form (uploaded right after the request is accepted) or
  * added later to a waiting request. The server decides whether it is needed.
@@ -36,6 +39,8 @@ import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertific
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
+import { OnDutyPanel } from '../../src/ui/OnDutyPanel';
+import { useLocalSearchParams } from 'expo-router';
 
 const year = () => Number(istDate().slice(0, 4));
 
@@ -45,10 +50,14 @@ export default function Leave() {
   // An older server has no comp-off route: the card just stays hidden.
   const compOff = useQuery({ queryKey: COMP_OFF_KEY, queryFn: () => api.myCompOff(), retry: false });
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
+  // Today's "Working away from the office?" opens this tab with the on-duty form ready.
+  const { onDuty } = useLocalSearchParams<{ onDuty?: string }>();
 
   return (
     <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch()])}>
-      <T kind="h1">Leave</T>
+      <T kind="h1">Leave & on-duty</T>
+      {/* From Today's "Working away?" card: the on-duty form first, not under the leave form. */}
+      {onDuty === '1' ? <OnDutyPanel key="from-today" startOpen /> : null}
       {balances.isPending ? (
         <SkeletonList rows={3} />
       ) : notAvailable ? (
@@ -69,6 +78,7 @@ export default function Leave() {
           )}
         </>
       )}
+      {onDuty === '1' ? null : <OnDutyPanel />}
       {mine.data ? (
         <Past items={mine.data.items} />
       ) : mine.error && !notAvailable ? (

@@ -18,6 +18,9 @@ import {
 import {
   applyLeave, cancelLeave, decideLeave, leaveInbox, listEmployeeLeave, getLeaveRequest, previewTeamClash, attachCertificate,
 } from '../../services/hr/leave/requests.js';
+import {
+  applyOnDuty, decideOnDuty, cancelOnDuty, onDutyInbox, listEmployeeOnDuty, getOnDutyRequest,
+} from '../../services/hr/leave/onDuty.js';
 import { istToday, yearOf } from '../../services/hr/leave/calendar.js';
 import {
   compOffSummary, manualCompOff, compOffBalances, runCompOff,
@@ -160,6 +163,39 @@ router.post('/leave/:id/certificate', hrOrAdmin, uploadHrDocument, asyncHandler(
 }));
 router.post('/leave/:id/cancel', hrOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await cancelLeave(req.user, req.params.id, { asHr: true, reason: req.body?.reason, req })) });
+}));
+
+// ── On-duty (work away from the office; counts as present) ────────────────────
+// Same people and rules as leave: self, the team head for their team, HR/admin.
+router.get('/me/on-duty', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listEmployeeOnDuty(req.employee._id, pageOpts(req))) });
+}));
+router.post('/me/on-duty', loadSelfEmployee, asyncHandler(async (req, res) => {
+  const { request, replay } = await applyOnDuty(req.user, req.employee, req.body || {}, { req });
+  res.status(replay ? 200 : 201).json({ success: true, request, replay });
+}));
+router.post('/me/on-duty/:id/cancel', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await cancelOnDuty(req.user, req.params.id, { reason: req.body?.reason, req })) });
+}));
+router.get('/employees/:employeeId/on-duty', requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listEmployeeOnDuty(req.employee._id, pageOpts(req))) });
+}));
+router.post('/employees/:employeeId/on-duty', hrOrAdmin, requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
+  const { request, replay } = await applyOnDuty(req.user, req.employee, req.body || {}, { onBehalf: true, req });
+  res.status(replay ? 200 : 201).json({ success: true, request, replay });
+}));
+router.get('/on-duty/inbox', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await onDutyInbox(req.user, pageOpts(req))) });
+}));
+router.get('/on-duty/:id', asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await getOnDutyRequest(req.user, req.params.id) });
+}));
+router.post('/on-duty/:id/decide', asyncHandler(async (req, res) => {
+  const { decision, note, rev } = req.body || {};
+  res.json({ success: true, ...(await decideOnDuty(req.user, req.params.id, { decision, note, rev }, { req })) });
+}));
+router.post('/on-duty/:id/cancel', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await cancelOnDuty(req.user, req.params.id, { asHr: true, reason: req.body?.reason, req })) });
 }));
 
 // ── Documents (scope `documents`: self, HR, admin — never a team head) ───────

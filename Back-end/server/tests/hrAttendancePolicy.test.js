@@ -183,7 +183,7 @@ describe('summariseAttendanceMonth (what payroll reads)', () => {
     });
     expect(s.payableDays + s.lopDays).toBe(s.employedDays);
     expect(s.breakdown).toEqual({
-      presentDays: 5.5, halfDays: 1, absentDays: 1.5, paidLeaveDays: 2, unpaidLeaveDays: 1, holidayDays: 1, weeklyOffDays: 1,
+      presentDays: 5.5, halfDays: 1, absentDays: 1.5, paidLeaveDays: 2, unpaidLeaveDays: 1, holidayDays: 1, weeklyOffDays: 1, onDutyDays: 0,
     });
   });
 
