@@ -410,6 +410,31 @@ export type LeaveType = {
   active: boolean;
   /** More than this many days needs a medical certificate (0 = never). */
   documentAfterDays?: number;
+  /** 'comp_off' = earned by working a weekly off / holiday (older servers may not send it). */
+  accrual?: 'yearly_upfront' | 'monthly' | 'comp_off';
+};
+
+/** One worked weekly off / holiday and what is left of it. Half-days. */
+export type CompOffCredit = {
+  workDate: string;
+  /** Last day it can be used for leave. */
+  expiresOn: string;
+  earned: number;
+  used: number;
+  lapsed: number;
+  left: number;
+  expired: boolean;
+};
+
+/** GET /hr/me/comp-off. `enabled: false` = HR has not switched comp-off on. Half-days. */
+export type CompOffSummary = {
+  enabled: boolean;
+  leaveType?: { id: string; code: string; name: string };
+  expiryDays: number;
+  balance: number;
+  pending: number;
+  available: number;
+  credits: CompOffCredit[];
 };
 
 /** All figures in half-days. `available` = balance − pending. */

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { LEAVE_LEDGER_REASONS } from '../../config/hr.js';
+import { LEAVE_LEDGER_REASONS, COMP_OFF_SOURCES, DATE_RE } from '../../config/hr.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -13,6 +13,10 @@ const { ObjectId } = mongoose.Schema.Types;
  * `key` makes automatic rows idempotent: the yearly grant for one person/type/year,
  * the 'use' row for one request, etc. A retried job or a double-clicked Approve
  * hits the unique index instead of double-counting.
+ *
+ * Comp-off rows (services/hr/leave/compOff.js) also carry `workDate` — the weekly
+ * off / holiday that was worked — and `compOffSource`. A credit, its reversal and
+ * its expiry are all rows with the same workDate; nothing is ever edited or deleted.
  */
 const LeaveLedgerEntrySchema = new mongoose.Schema({
   employee: { type: ObjectId, ref: 'EmployeeProfile', required: true },
@@ -24,6 +28,8 @@ const LeaveLedgerEntrySchema = new mongoose.Schema({
   request: { type: ObjectId, ref: 'LeaveRequest', default: null },
   note: { type: String, default: '', maxlength: 500 },
   by: { type: ObjectId, ref: 'User', default: null }, // null = system
+  workDate: { type: String, default: null, match: DATE_RE },
+  compOffSource: { type: String, enum: [...COMP_OFF_SOURCES, null], default: null },
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 LeaveLedgerEntrySchema.index({ key: 1 }, { name: 'hr_leave_ledger_key_unique', unique: true });

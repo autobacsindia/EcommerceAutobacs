@@ -42,6 +42,7 @@ import { sendToUsers } from '../../pushService.js';
 import {
   findTeamClashes, teamClashesFor, clashSnapshot, shapeClashes,
 } from './teamClash.js';
+import { isCompOffType, assertCompOffCovers } from './compOff.js';
 
 /** Longest single request (inclusive days). Longer leave = several requests. */
 export const MAX_SPAN_DAYS = 62;
@@ -273,7 +274,12 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
       if (clash.length) {
         throw fail(`These dates overlap ${clash[0].number} (${clash[0].from} – ${clash[0].to}). Cancel that one first.`, 409);
       }
-      if (!type.allowNegative) {
+      if (isCompOffType(type)) {
+        // Comp-off is not a yearly balance: each credit is valid for a window after the worked day.
+        await assertCompOffCovers(employee._id, type, {
+          id: `new:${v.clientRequestId}`, from: v.from, to: v.to, halfDays,
+        }, session);
+      } else if (!type.allowNegative) {
         const [balance, pending] = await Promise.all([
           leaveLedgerRepository.balance(employee._id, type._id, year, session),
           leaveRequestRepository.pendingHalfDays(employee._id, type._id, year, session),
@@ -445,7 +451,11 @@ export async function decideLeave(actor, requestId, { decision, note = '', rev }
           employee._id, request.from, request.to, { statuses: ['approved'], excludeId: request._id }, session,
         );
         if (clash.length) throw fail(`These dates overlap approved leave ${clash[0].number}`, 409);
-        if (!type?.allowNegative) {
+        if (isCompOffType(type)) {
+          await assertCompOffCovers(employee._id, type, {
+            id: request._id, from: request.from, to: request.to, halfDays: request.halfDays,
+          }, session);
+        } else if (!type?.allowNegative) {
           const balance = await leaveLedgerRepository.balance(employee._id, request.leaveType, request.year, session);
           if (balance < request.halfDays) {
             throw fail(`Not enough ${type?.name || 'leave'}: ${balance / 2} day(s) left, ${request.halfDays / 2} asked. Adjust the balance or reject.`, 422);

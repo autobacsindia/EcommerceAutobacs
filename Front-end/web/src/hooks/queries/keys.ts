@@ -235,6 +235,10 @@ export const staffKeys = {
   quotations: () => [...staffKeys.all, 'quotations'] as const,
   quotationList: (params: Record<string, string>) => [...staffKeys.quotations(), 'list', params] as const,
   quotation: (id: string) => [...staffKeys.quotations(), 'one', id] as const,
+  /** A lead's quotations (under quotations(), so a new quotation refreshes them). */
+  leadQuotations: (kind: string, id: string) => [...staffKeys.quotations(), 'lead', kind, id] as const,
+  /** "Make a quote" on a lead: what the form starts with. */
+  leadQuotePrefill: (kind: string, id: string) => [...staffKeys.all, 'lead-quote-prefill', kind, id] as const,
   /** "Quotes to chase" — under quotations(), so an edit / hold / accept refreshes it too. */
   quotationChase: () => [...staffKeys.quotations(), 'chase'] as const,
   /** Team workflow — invalidate `orders()` after any action, since one action moves an order between lists. */

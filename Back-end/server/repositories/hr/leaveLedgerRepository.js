@@ -58,6 +58,41 @@ const leaveLedgerRepository = {
     .select('leaveType deltaHalfDays reason note request createdAt by').sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
 
   /**
+   * Every row of one employee's comp-off type, all years (services/hr/leave/compOff.js).
+   * Rides hr_leave_ledger_employee_year_type on the employee prefix; a person has
+   * a handful of comp-off rows a year, the cap is a safety net.
+   */
+  listForEmployeeType: (employeeId, leaveTypeId, session = null) => LeaveLedgerEntry.find({ employee: oid(employeeId), leaveType: oid(leaveTypeId) })
+    .select('deltaHalfDays reason workDate compOffSource key year createdAt').sort({ _id: 1 }).limit(5000).session(session).lean(),
+
+  /** Balance of one type over ALL years (comp-off is not a yearly balance). */
+  balanceAllYears: async (employeeId, leaveTypeId, session = null) => {
+    const [row] = await LeaveLedgerEntry.aggregate([
+      { $match: { employee: oid(employeeId), leaveType: oid(leaveTypeId) } },
+      { $group: { _id: null, total: { $sum: '$deltaHalfDays' } } },
+    ]).session(session);
+    return row?.total || 0;
+  },
+
+  /** Σ per reason of one type over all years, for one employee. */
+  sumsForEmployeeTypeAllYears: (employeeId, leaveTypeId) => LeaveLedgerEntry.aggregate([
+    { $match: { employee: oid(employeeId), leaveType: oid(leaveTypeId) } },
+    { $group: { _id: { leaveType: '$leaveType', reason: '$reason' }, total: { $sum: '$deltaHalfDays' } } },
+  ]),
+
+  /** Which of `employeeIds` have any row of `leaveTypeId` (the comp-off job's work list). */
+  employeesWithType: (employeeIds, leaveTypeId) => LeaveLedgerEntry.distinct('employee', {
+    employee: { $in: employeeIds.map(oid) }, leaveType: oid(leaveTypeId),
+  }),
+
+  /** Balance of one type per employee over all years: [{ employee, total }] for `employeeIds`. */
+  totalsByEmployee: (employeeIds, leaveTypeId) => LeaveLedgerEntry.aggregate([
+    { $match: { employee: { $in: employeeIds.map(oid) }, leaveType: oid(leaveTypeId) } },
+    { $group: { _id: '$employee', total: { $sum: '$deltaHalfDays' } } },
+    { $project: { _id: 0, employee: '$_id', total: 1 } },
+  ]),
+
+  /**
    * Touch the employee's lock row inside the transaction so two leave
    * transactions for the same person conflict and one is retried.
    */

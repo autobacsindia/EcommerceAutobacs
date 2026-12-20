@@ -68,6 +68,9 @@ const HrSettingsSchema = new mongoose.Schema({
 
   // Leave approval chain: head then HR (headStep false = HR only).
   leaveHeadStep: { type: Boolean, default: true },
+  // A comp-off credit (worked a weekly off / holiday) can be used for this many
+  // days after the worked day; then the unused part lapses (nightly HR leave job).
+  compOffExpiryDays: { type: Number, default: 60, min: 1, max: 365 },
 
   // Payroll
   monthDayBasis: { type: String, enum: MONTH_DAY_BASES, default: 'calendar' },

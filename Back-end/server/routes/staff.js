@@ -161,6 +161,8 @@ import {
   getSalesOrder,
 } from '../services/salesOrderService.js';
 import { getQuotationPdf } from '../services/quotationService.js';
+import { quotePrefill, quotesForLead } from '../services/leadQuoteService.js';
+import { validateQuoteLead, validateLeadQuoteParams } from '../validators/staff.validator.js';
 import { staffOrderSummary } from '../services/staffOrderSummary.js';
 import deliveryFeeService from '../services/deliveryFeeService.js';
 import { getBankAccount, saveBankAccount, removeBankAccount } from '../services/customerBankService.js';
@@ -169,7 +171,7 @@ import {
   getQuotation, listQuotations, getQuotationDocument, listQuotesToChase,
 } from '../services/salesQuotationService.js';
 import { requestApproval, decideApproval, canDecide } from '../services/quotationApprovalService.js';
-import { loadReadable } from '../services/salesQuotationService.js';
+import { loadReadable, mayRead as mayReadQuotation } from '../services/salesQuotationService.js';
 import { requestPayment, cancelPart, getPaymentRequestPdf } from '../services/salesPaymentService.js';
 import { setPayDetails, readPayDetailsQr } from '../services/salesPayDetailsService.js';
 import { canSell, STAFF_TEAMS } from '../config/staff.js';
@@ -349,13 +351,25 @@ const sendPdf = (res, { buffer, filename }) => {
 };
 
 // @route  POST /staff/sales/quotations — new quotation (same body as a sales order)
-router.post('/sales/quotations', validateSalesOrder, validateRequest, asyncHandler(async (req, res) => {
+router.post('/sales/quotations', validateSalesOrder, validateQuoteLead, validateRequest, asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, quotation: await createQuotation(req.user, req.body, req) });
 }));
 
 // @route  GET /staff/sales/filter-options — the sales lists' "Salesman" choices (head / admin; none for a seller)
 router.get('/sales/filter-options', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await salesListFilterOptions(req.user)) });
+}));
+
+// @route  GET /staff/sales/leads/:kind(lead|meta)/:id/quote-prefill — "Make a quote" on a lead:
+// the form's customer, city and a note from the lead. Never a price. The seller following
+// up on the lead, or the GTM head (leadQuoteService.assertMayQuoteLead).
+router.get('/sales/leads/:kind/:id/quote-prefill', validateLeadQuoteParams, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await quotePrefill(req.user, req.params.kind, req.params.id)) });
+}));
+
+// @route  GET /staff/sales/leads/:kind(lead|meta)/:id/quotations — the lead's quotations the viewer may open
+router.get('/sales/leads/:kind/:id/quotations', validateLeadQuoteParams, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await quotesForLead(req.user, req.params.kind, req.params.id, { mayRead: mayReadQuotation })) });
 }));
 
 // @route  GET /staff/sales/quotations?status=&q=&seller=&from=&to=&sort=&cursor= — own (lead) / all (head)
