@@ -46,6 +46,7 @@ import { useDeliveryFeeOffer, useDeliveryPin } from '@/hooks/useDeliveryFeeOffer
 import { useCheckoutQuote, type CheckoutQuote } from '@/hooks/useCheckoutQuote';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
 import { resolveLinePrice } from '@/lib/checkout/quoteLines';
+import { orderAttemptFingerprint, orderAttemptKeyFor, type AttemptKey } from '@/lib/checkout/orderAttemptKey';
 import PriceChangeNotice from '@/components/checkout/PriceChangeNotice';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
@@ -201,6 +202,10 @@ function CheckoutPageContent() {
     details: { name: string; email: string; phone: string };
     displayOptions: { startMethod?: RazorpayStartMethod };
   } | null>(null);
+  // Idempotency-Key for POST /orders: one per checkout attempt, kept while the cart,
+  // address and pricing stay the same, so a retry after a lost reply gets back the
+  // order the first click made instead of a hidden second one (lib/checkout/orderAttemptKey).
+  const orderAttemptRef = useRef<AttemptKey | null>(null);
   // Set when that order's payment window failed to open (see lib/paymentOpenFailure).
   const [paymentNotOpened, setPaymentNotOpened] = useState<{ message: string; retryable: boolean } | null>(null);
   // Coupon + karma selections and the server-computed breakdown (display + intent;
@@ -801,7 +806,22 @@ function CheckoutPageContent() {
       };
 
       const endpoint = isGuest ? '/orders/guest' : '/orders';
-      const response = await apiClient.post(endpoint, orderData) as any;
+      orderAttemptRef.current = orderAttemptKeyFor(
+        orderAttemptRef.current,
+        orderAttemptFingerprint(
+          validated.items.map((i) => ({ productId: i.productId, variantId: i.variantId, quantity: i.quantity })),
+          {
+            ...orderData.shippingAddress,
+            paymentMethod,
+            buyerType: orderData.buyer.type,
+            gstin: isEnterprise ? normalizeGstin(business.gstin) : '',
+          },
+          { couponCode: pricing.couponCode, redeemKarmaPoints: pricing.redeemKarmaPoints },
+        ),
+      );
+      const response = await apiClient.post(endpoint, orderData, {
+        headers: { 'Idempotency-Key': orderAttemptRef.current.key },
+      }) as any;
       const newOrderId = response.order._id;
       // Authoritative charged amount comes back on the created order (post-discount).
       const chargedTotal = response.order.totalAmount ?? pricing.quote?.totalAmount ?? validated.total;
