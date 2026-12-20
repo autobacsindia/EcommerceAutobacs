@@ -12,6 +12,8 @@ import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
 import { toParcelsView, type ParcelsView } from '../orders/parcels';
 import { readAccountType, type AccountType, type BusinessDetails } from '../account/accountTypeRules';
+import { toOrderMoney, toShippingAddress, type OrderMoney, type ShippingAddress } from '../orders/orderMoney';
+import { ratingBody, toRatingState, type ServiceRatingState } from '../orders/serviceRating';
 
 export interface Customer {
   id: string;
@@ -265,6 +267,16 @@ export interface OrderDetail extends Order {
   paidByLabel: string | null;
   /** The order's own tracking fields (orders from before parcels were recorded one by one). */
   tracking: { trackingNumber: string; courier: string; trackingUrl: string; estimatedDelivery: string };
+  /** The price breakdown, refunds and extra charges — the server's numbers only. */
+  money: OrderMoney;
+  /** The delivery address stored on the order. */
+  shippingAddress: ShippingAddress | null;
+  /** Set once an unpaid checkout can no longer be paid (server refuses create-order). */
+  holdsReleasedAt: string | null;
+  /** The payment record's method + status ("Retry payment" rules), or null. */
+  payment: { method: string; status: string } | null;
+  /** Units cancelled per line (part-cancelled orders). */
+  cancellations: { lines: { itemId: string; quantity: number }[] }[];
 }
 
 type RawOrderDetail = RawOrder & {
@@ -274,7 +286,10 @@ type RawOrderDetail = RawOrder & {
   deliveredAt?: string | null;
   fulfillmentMetrics?: { deliveredAt?: string | null };
   shipments?: { status?: string; deliveredAt?: string | null; lines?: { itemId?: string; quantity?: number }[] }[];
-  payment?: { fullRefundOnly?: boolean; emiPlanLabel?: string } | string | null;
+  payment?: { fullRefundOnly?: boolean; emiPlanLabel?: string; paymentMethod?: string; status?: string } | string | null;
+  holdsReleasedAt?: string | null;
+  shippingAddress?: unknown;
+  cancellations?: { lines?: { itemId?: string; quantity?: number }[] }[];
   trackingNumber?: string | null;
   carrier?: { name?: string; trackingUrl?: string } | null;
   estimatedDelivery?: string | null;
@@ -302,6 +317,15 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
       trackingUrl: raw.carrier?.trackingUrl ?? '',
       estimatedDelivery: raw.estimatedDelivery ?? '',
     },
+    money: toOrderMoney(raw as unknown as Record<string, unknown>),
+    shippingAddress: toShippingAddress(raw.shippingAddress),
+    holdsReleasedAt: raw.holdsReleasedAt ?? null,
+    payment: typeof raw.payment === 'object' && raw.payment
+      ? { method: raw.payment.paymentMethod ?? '', status: raw.payment.status ?? '' }
+      : null,
+    cancellations: (raw.cancellations ?? []).map((c) => ({
+      lines: (c.lines ?? []).map((l) => ({ itemId: String(l.itemId ?? ''), quantity: l.quantity ?? 0 })),
+    })),
   };
 }
 
@@ -339,4 +363,28 @@ export async function cancelOrder(
     refundTimeline: res.refundTimeline ?? null,
     message: res.message ?? '',
   };
+}
+
+/**
+ * Delete the customer's own cancelled order. The server re-checks (only a
+ * cancelled or payment-failed order can go) and answers with its own message.
+ */
+export async function deleteOrder(orderId: string): Promise<void> {
+  await api.del(`/orders/${encodeURIComponent(orderId)}`);
+}
+
+/** Can this order be rated, and the customer's rating so far. */
+export async function fetchServiceRating(orderId: string, signal?: AbortSignal): Promise<ServiceRatingState> {
+  return toRatingState(await api.get(`/order-ratings/mine/${encodeURIComponent(orderId)}`, signal));
+}
+
+export async function submitServiceRating(orderId: string, stars: number, comment: string): Promise<void> {
+  const body = ratingBody(stars, comment);
+  if (!body) throw new Error('Choose 1 to 5 stars.');
+  await api.post(`/order-ratings/mine/${encodeURIComponent(orderId)}`, body);
+}
+
+/** The PDF receipt for one paid extra charge (the customer's own; the server checks). */
+export async function fetchExtraChargeReceipt(orderId: string, extraId: string): Promise<Uint8Array> {
+  return api.getBytes(`/orders/${encodeURIComponent(orderId)}/extra-charges/${encodeURIComponent(extraId)}/receipt`);
 }

@@ -1,15 +1,20 @@
-import { Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError, errorMessage, type SalaryStructure } from '../../src/api';
 import { formatMonth } from '../../src/lib/dates';
 import { formatPaise } from '../../src/lib/format';
-import { colors } from '../../src/theme';
-import { Button, Card, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Screen, SkeletonList, T } from '../../src/ui';
+import { openPdf } from '../../src/lib/openPdf';
+import { fyRange, fyShort } from '../../src/lib/payDocs';
+import { sharePdf } from '../../src/lib/sharePdf';
+import { colors, font, spacing } from '../../src/theme';
+import { Button, Card, CHROME_FONT_SCALE, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
 
 const PAYSLIPS_KEY = ['payslips'] as const;
 const SALARY_KEY = ['my-salary'] as const;
+const STATEMENT_YEARS_KEY = ['salary-statement-years'] as const;
 
 /**
  * My salary as HR set it (GET /hr/me/salary, newest row = the one in force).
@@ -52,6 +57,88 @@ function MySalary() {
   );
 }
 
+/**
+ * Yearly salary statement (April–March) as a PDF, built by the server from my
+ * released payslips only. Pick a year, then open it or share it (loan, rent,
+ * tax). Hidden until there is at least one released payslip, or on an older
+ * server without the route.
+ */
+function SalaryStatement() {
+  const q = useQuery({ queryKey: STATEMENT_YEARS_KEY, queryFn: () => api.salaryStatementYears(), staleTime: 10 * 60_000 });
+  const [picked, setPicked] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'view' | 'share' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // One download per year per visit; View and Share reuse it.
+  const files = useRef(new Map<string, string>());
+
+  if (q.isPending) return null;
+  if (q.error) {
+    if (q.error instanceof ApiError && (q.error.notAvailable || q.error.status === 404)) return null;
+    return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  }
+  const years = q.data;
+  if (!years.length) return null;
+  const fy = picked && years.includes(picked) ? picked : years[0];
+
+  const run = async (what: 'view' | 'share') => {
+    if (busy) return;
+    setBusy(what);
+    setError(null);
+    try {
+      let uri = files.current.get(fy);
+      if (!uri) {
+        uri = await api.salaryStatementPdf(fy);
+        files.current.set(fy, uri);
+      }
+      const title = `Salary statement ${fyShort(fy)}`;
+      if (what === 'view') await openPdf(uri, title);
+      else await sharePdf(uri, title);
+    } catch (err) {
+      files.current.delete(fy);
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Card>
+      <View>
+        <T kind="bodyBold">Yearly salary statement</T>
+        <T kind="small">Month-by-month pay with totals, for loans, rent and tax.</T>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+        {years.map((y) => {
+          const on = y === fy;
+          return (
+            <Pressable
+              key={y}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${fyShort(y)}, ${fyRange(y)}`}
+              onPress={() => { setPicked(y); setError(null); }}
+              style={{
+                paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1,
+                borderColor: on ? colors.green : colors.line, backgroundColor: on ? colors.greenSoft : 'transparent',
+              }}
+            >
+              <Text style={{ fontFamily: on ? font.bold : font.regular, color: on ? colors.green : colors.ink }} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+                {fyShort(y)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <T kind="caption">{fyRange(fy)} · released payslips only</T>
+      {error ? <T style={{ color: colors.bad }}>{error}</T> : null}
+      <Row>
+        <Button label="View PDF" icon="document-text-outline" loading={busy === 'view'} disabled={busy === 'share'} onPress={() => void run('view')} style={{ flex: 1 }} />
+        <Button label="Share" icon="share-social-outline" loading={busy === 'share'} disabled={busy === 'view'} onPress={() => void run('share')} style={{ flex: 1 }} />
+      </Row>
+    </Card>
+  );
+}
+
 export default function Payslips() {
   const qc = useQueryClient();
   // Keyset pages of 24: older payslips used to be unreachable past the first page.
@@ -63,9 +150,10 @@ export default function Payslips() {
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <Screen onRefresh={() => Promise.all([q.refetch(), qc.refetchQueries({ queryKey: SALARY_KEY })])}>
+    <Screen onRefresh={() => Promise.all([q.refetch(), qc.refetchQueries({ queryKey: SALARY_KEY }), qc.refetchQueries({ queryKey: STATEMENT_YEARS_KEY })])}>
       <T kind="h1">Pay</T>
       <MySalary />
+      <SalaryStatement />
       <T kind="h2">Payslips</T>
       {q.isPending ? (
         <SkeletonList rows={4} />

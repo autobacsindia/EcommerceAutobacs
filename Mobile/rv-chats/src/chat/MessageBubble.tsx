@@ -234,7 +234,7 @@ function ImageGrid({ images }: { images: Message['attachments'] }) {
 const styles = StyleSheet.create({
   row: { paddingHorizontal: 10, marginVertical: 1.5, maxWidth: '100%' },
   runStart: { marginTop: 6 },
-  highlight: { backgroundColor: 'rgba(10,92,51,0.14)' },
+  highlight: { backgroundColor: colors.jumpTint },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   // WhatsApp-style: no outline, a hairline shadow, the corner nearest the sender squared off.
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   failed: { borderWidth: 1, borderColor: colors.bad },
   name: { fontFamily: font.bold, fontSize: 13, marginBottom: 2 },
   text: { fontFamily: font.regular, fontSize: 15.5, lineHeight: 21, color: colors.ink },
-  mention: { fontFamily: font.bold, color: colors.green },
+  mention: { fontFamily: font.bold, color: colors.greenText },
   deleted: { fontStyle: 'italic', color: colors.muted },
   small: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
   meta: { fontFamily: font.medium, fontSize: 11.5, color: colors.muted, marginBottom: 2 },
@@ -264,8 +264,8 @@ const styles = StyleSheet.create({
   retry: { fontFamily: font.bold, fontSize: 12.5, color: colors.bad, marginTop: 2, paddingVertical: 4 },
   failRow: { flexDirection: 'row', gap: 18, alignItems: 'center' },
   failReason: { fontFamily: font.regular, fontSize: 12.5, color: colors.bad, marginTop: 2 },
-  quote: { borderLeftWidth: 3, borderLeftColor: colors.green, backgroundColor: 'rgba(10,92,51,0.06)', borderRadius: 6, padding: 6, marginBottom: 4 },
-  quoteBy: { fontFamily: font.bold, fontSize: 12, color: colors.green },
+  quote: { borderLeftWidth: 3, borderLeftColor: colors.green, backgroundColor: colors.quoteBg, borderRadius: 6, padding: 6, marginBottom: 4 },
+  quoteBy: { fontFamily: font.bold, fontSize: 12, color: colors.greenText },
   file: {
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.sm,
     backgroundColor: colors.tint, marginBottom: 4, width: 230, maxWidth: '100%',
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   },
   reactionOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
   threadLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3, paddingVertical: 2 },
-  threadText: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
+  threadText: { fontFamily: font.bold, fontSize: 12.5, color: colors.greenText },
   systemWrap: { alignItems: 'center', paddingHorizontal: spacing.lg, marginVertical: 6 },
   system: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: 10, maxWidth: '92%', gap: 2, elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
   systemTitle: { fontFamily: font.bold, fontSize: 12, color: colors.info },

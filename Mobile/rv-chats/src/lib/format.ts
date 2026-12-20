@@ -133,3 +133,36 @@ export const editSavable = (text: string, m: Pick<Message, 'text' | 'attachments
   if (next === (m.text || '').trim()) return false;
   return !!next || (m.attachments || []).length > 0;
 };
+
+/** Under a thread in My threads: "3 replies · 2 new". */
+export function threadNote(replies: number, unread: number): string {
+  const r = `${replies} ${replies === 1 ? 'reply' : 'replies'}`;
+  return unread > 0 ? `${r} · ${unread} new` : r;
+}
+
+/** "Remind me" choices from `now`: in 1 hour, in 3 hours, tomorrow at 9 AM (phone time). */
+export function reminderChoices(now: Date): { label: string; at: Date }[] {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0, 0);
+  return [
+    { label: 'In 1 hour', at: new Date(now.getTime() + 60 * 60_000) },
+    { label: 'In 3 hours', at: new Date(now.getTime() + 3 * 60 * 60_000) },
+    { label: 'Tomorrow 9 AM', at: tomorrow },
+  ];
+}
+
+/** "Pause notifications" choices from `now`: 1 hour, 8 hours, until 8 AM tomorrow (phone time). */
+export function pauseChoices(now: Date): { label: string; until: Date }[] {
+  return [
+    { label: 'For 1 hour', until: new Date(now.getTime() + 60 * 60_000) },
+    { label: 'For 8 hours', until: new Date(now.getTime() + 8 * 60 * 60_000) },
+    { label: 'Until 8 AM tomorrow', until: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 8, 0, 0, 0) },
+  ];
+}
+
+/** "Paused until 6:30 pm" / "Paused until tomorrow, 8:00 am". */
+export function pausedLine(until: string, now: Date): string {
+  const d = new Date(until);
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const sameDay = d.toDateString() === now.toDateString();
+  return `Paused until ${sameDay ? '' : 'tomorrow, '}${time}`;
+}

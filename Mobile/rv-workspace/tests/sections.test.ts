@@ -144,3 +144,30 @@ describe('shortcuts', () => {
     expect(shortcutsFor(list, { pinned: [], opens })).toHaveLength(SHORTCUT_MAX);
   });
 });
+
+describe('GTM lead pages in the menu', () => {
+  const ids = (me: Parameters<typeof menu>[0]) => menu(me).map((s) => s.id);
+  it('a GTM seller gets Follow-ups, Calls and Sales coupons; only the head gets the report', () => {
+    const seller = staff('sales', false, { canSell: true });
+    expect(ids(seller)).toEqual(expect.arrayContaining(['follow-ups', 'calls', 'sales-coupons']));
+    expect(ids(seller)).not.toContain('sales-report');
+    const head = staff('sales', true, { canSell: true });
+    expect(ids(head)).toContain('sales-report');
+    for (const id of ['follow-ups', 'calls', 'sales-coupons', 'sales-report']) {
+      expect(menu(head).find((s) => s.id === id)?.group).toBe('sales');
+    }
+  });
+  it('support: Follow-ups and Calls, no coupons; other teams none of them', () => {
+    expect(ids(staff('sales'))).toEqual(expect.arrayContaining(['follow-ups', 'calls']));
+    expect(ids(staff('sales'))).not.toContain('sales-coupons');
+    for (const team of ['accounts', 'procurement', 'operations', 'marketing', 'developer']) {
+      const got = ids(staff(team, true));
+      for (const id of ['follow-ups', 'calls', 'sales-coupons', 'sales-report']) expect(got).not.toContain(id);
+    }
+  });
+  it('the admin: Calls and the report, not Follow-ups or coupons', () => {
+    expect(ids(admin)).toEqual(expect.arrayContaining(['calls', 'sales-report']));
+    expect(ids(admin)).not.toContain('follow-ups');
+    expect(ids(admin)).not.toContain('sales-coupons');
+  });
+});

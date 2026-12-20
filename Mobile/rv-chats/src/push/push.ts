@@ -167,6 +167,8 @@ export async function unregisterPush(): Promise<void> {
   if (Notifications) {
     await Notifications.dismissAllNotificationsAsync().catch(() => {});
     await Notifications.setBadgeCountAsync(0).catch(() => {});
+    // The next account's first count must reach the icon even if it equals the old one.
+    lastBadge = 0;
   }
   try {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
@@ -330,4 +332,37 @@ export async function openNotificationSettings(channel?: string): Promise<void> 
     }
   }
   await Linking.openSettings().catch(() => {});
+}
+
+/**
+ * "Remind me" on a message: a notification from this phone at the chosen time.
+ * It carries the same data as a server push, so tapping it opens that exact
+ * message (push/routes pushTarget). Returns false where notifications are
+ * unavailable (web preview, Expo Go) or not allowed.
+ */
+export async function remindAbout(m: { id: string; channelId: string; text: string }, at: Date, from: string): Promise<boolean> {
+  const Notifications = notifications();
+  if (!Notifications) return false;
+  try {
+    const perm = await Notifications.getPermissionsAsync();
+    if (!perm.granted) return false;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `Reminder: ${from}`,
+        body: m.text ? m.text.slice(0, 180) : 'A message you asked to be reminded about',
+        data: { type: 'chat', channelId: m.channelId, messageId: m.id, reminder: true },
+        ...(Platform.OS === 'android' ? {} : { sound: 'default' }),
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, ...(Platform.OS === 'android' ? { channelId: 'mentions' } : {}) },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** This phone's registered push token (null before notifications were allowed / registered). */
+export async function myPushToken(): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  return SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
 }

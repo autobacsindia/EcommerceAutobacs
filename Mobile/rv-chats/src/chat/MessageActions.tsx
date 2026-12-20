@@ -23,6 +23,9 @@ export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀']
 export const MORE_REACTIONS = [
   '🔥', '🎉', '👏', '💯', '😊', '😍', '🤝', '💪', '😮', '😢', '😅', '🤔',
   '🙌', '👌', '✔️', '❌', '⚠️', '⏳', '🚗', '🛞', '📦', '💰', '📞', '⭐',
+  '😀', '😁', '🤣', '😉', '😎', '🥳', '😇', '🤗', '🙂', '😐', '😬', '🙄',
+  '😴', '😤', '😡', '🥺', '😭', '😱', '🤯', '🤦', '🤷', '🫡', '👋', '✌️',
+  '👎', '🤞', '🙋', '💡', '📌', '📅', '🚀', '🏆', '🎯', '❤️‍🔥', '💚',
 ];
 
 export type MessageAction = {
@@ -97,12 +100,14 @@ export function MessageActions({
         ) : null}
 
         {more ? (
-          <Animated.View entering={FadeInDown.duration(160)} style={styles.moreGrid}>
-            {MORE_REACTIONS.map((e) => (
-              <Pressable key={e} onPress={() => react(e)} style={({ pressed }) => [styles.moreBtn, mine(e) && styles.emojiOn, pressed && styles.emojiPressed]} accessibilityLabel={`React ${e}`}>
-                <Text style={styles.emoji}>{e}</Text>
-              </Pressable>
-            ))}
+          <Animated.View entering={FadeInDown.duration(160)} style={styles.moreWrap}>
+            <ScrollView contentContainerStyle={styles.moreGrid} bounces={false}>
+              {MORE_REACTIONS.map((e) => (
+                <Pressable key={e} onPress={() => react(e)} style={({ pressed }) => [styles.moreBtn, mine(e) && styles.emojiOn, pressed && styles.emojiPressed]} accessibilityLabel={`React ${e}`}>
+                  <Text style={styles.emoji}>{e}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           </Animated.View>
         ) : (
           <Animated.View entering={FadeInDown.duration(180)} style={styles.preview}>
@@ -146,15 +151,13 @@ const styles = StyleSheet.create({
   emojiPressed: { transform: [{ scale: 1.25 }] },
   plus: { backgroundColor: colors.page },
   emoji: { fontSize: 26 },
-  moreGrid: {
-    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignSelf: 'center', maxWidth: 340, padding: spacing.sm,
-    borderRadius: radius.xl, backgroundColor: colors.surface, gap: 2,
-  },
+  moreWrap: { alignSelf: 'center', maxWidth: 340, maxHeight: 280, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden' },
+  moreGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: spacing.sm, gap: 2 },
   moreBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   preview: {
     alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.bubbleTheirs, borderRadius: radius.lg, padding: spacing.md, gap: 2,
   },
-  previewBy: { fontFamily: font.bold, fontSize: 13, color: colors.green },
+  previewBy: { fontFamily: font.bold, fontSize: 13, color: colors.greenText },
   previewText: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
   card: { alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: 13 },

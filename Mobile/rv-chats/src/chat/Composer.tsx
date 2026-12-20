@@ -282,7 +282,7 @@ function ComposerBox({
             accessibilityState={{ selected: showFormat }}
             hitSlop={4}
           >
-            <Text style={[styles.aa, showFormat && { color: colors.green }]}>Aa</Text>
+            <Text style={[styles.aa, showFormat && { color: colors.greenText }]}>Aa</Text>
           </Pressable>
           <Pressable onPress={attach} style={styles.icon} accessibilityRole="button" accessibilityLabel={onCreatePoll ? 'Attach a photo or file, or create a poll' : 'Attach a photo or file'} hitSlop={4}>
             <Ionicons name="attach" size={24} color={colors.muted} style={{ transform: [{ rotate: '-45deg' }] }} />
@@ -379,6 +379,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 6, marginTop: 6, padding: 8, borderRadius: radius.md,
     backgroundColor: colors.surface, borderLeftWidth: 4, borderLeftColor: colors.green,
   },
-  quotingBy: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
+  quotingBy: { fontFamily: font.bold, fontSize: 12.5, color: colors.greenText },
   limit: { fontFamily: font.medium, fontSize: 12.5, color: colors.bad, paddingHorizontal: spacing.md, paddingTop: 6 },
 });

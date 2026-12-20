@@ -22,10 +22,15 @@ import {
 } from '../src/settings/settings';
 import { playSound } from '../src/settings/sounds';
 import { clearFileCache, prettyBytes, restartApp } from '../src/settings/device';
+import { draftFileUris } from '../src/lib/drafts';
+import { unsentFileUris } from '../src/chat/hooks';
 import {
-  NOTIFICATION_TYPES, notificationChannelStates, openNotificationSettings, pushPermission, type ChannelState, type PushPermission,
+  myPushToken, NOTIFICATION_TYPES, notificationChannelStates, openNotificationSettings, pushPermission, type ChannelState, type PushPermission,
 } from '../src/push/push';
 import { tapHaptic } from '../src/chat/haptics';
+import { canUseAppLock, confirmIdentity } from '../src/settings/AppLock';
+import { api, errorMessage } from '../src/api';
+import { pauseChoices, pausedLine } from '../src/lib/format';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -114,8 +119,44 @@ export default function SettingsScreen() {
         />
       </Section>
 
+      <PrivacySection />
+
       <StorageSection />
     </Screen>
+  );
+}
+
+function PrivacySection() {
+  const s = useSettings();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    void canUseAppLock().then(setAvailable);
+  }, []);
+  const toggle = (on: boolean) => {
+    if (!on) {
+      updateSettings({ appLock: false });
+      return;
+    }
+    // Prove it works before turning it on, so nobody locks themselves out.
+    void confirmIdentity('Turn on App lock').then((ok) => {
+      if (ok) updateSettings({ appLock: true });
+    });
+  };
+  return (
+    <Section title="Privacy" icon="lock-closed-outline">
+      {available === false ? (
+        <T kind="small">
+          App lock needs a fingerprint, face or screen lock set up on this phone{Platform.OS === 'web' ? ' (phone app only)' : ''}.
+        </T>
+      ) : (
+        <SwitchRow
+          label="App lock"
+          hint="Ask for your fingerprint, face or phone PIN to open RV Chats, and again after a minute away. Calls still come through."
+          value={s.appLock}
+          onChange={toggle}
+        />
+      )}
+    </Section>
   );
 }
 
@@ -133,8 +174,52 @@ function NotificationsSection() {
     return () => sub.remove();
   }, [check]);
 
+  // Pause (do not disturb) — kept on the server per phone, so a closed app stays quiet too.
+  const [pushToken, setPushToken] = useState<string | null>(null);
+  const [pausedUntil, setPausedUntil] = useState<string | null>(null);
+  const [pausing, setPausing] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void myPushToken().then((t) => {
+      if (!alive || !t) return;
+      setPushToken(t);
+      api.pushPause(t).then((r) => alive && setPausedUntil(r.pausedUntil)).catch(() => {});
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const pause = (until: Date | null) => {
+    if (!pushToken || pausing) return;
+    setPausing(true);
+    api.setPushPause(pushToken, until ? until.toISOString() : null)
+      .then((r) => setPausedUntil(r.pausedUntil))
+      .catch((e) => Alert.alert(until ? 'Not paused' : 'Not resumed', errorMessage(e)))
+      .finally(() => setPausing(false));
+  };
+  const choosePause = () =>
+    Alert.alert('Pause notifications', 'No chat notifications on this phone for a while. Calls still ring.', [
+      ...pauseChoices(new Date()).map((c) => ({ text: c.label, onPress: () => pause(c.until) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
+  // The server only reports a pause still running; one set here ends in the future.
+  const [openedAt] = useState(() => new Date());
+  const pausedNow = !!pausedUntil;
+
   return (
     <Section title="Notifications" icon="notifications-outline">
+      {pushToken ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.rowLabel}>{pausedNow ? pausedLine(pausedUntil!, openedAt) : 'Pause notifications'}</Text>
+          <Text style={styles.rowHint}>Quiet chat notifications on this phone for a while. Calls still ring.</Text>
+          <Button
+            label={pausedNow ? 'Resume now' : 'Pause…'}
+            icon={pausedNow ? 'notifications-outline' : 'moon-outline'}
+            loading={pausing}
+            onPress={() => (pausedNow ? pause(null) : choosePause())}
+          />
+        </View>
+      ) : null}
       {permission === 'denied' ? (
         <View style={styles.alert}>
           <Ionicons name="notifications-off-outline" size={18} color={colors.bad} />
@@ -190,7 +275,7 @@ function StorageSection() {
         text: 'Clear',
         onPress: () => {
           setClearing(true);
-          void clearFileCache()
+          void clearFileCache([...draftFileUris(), ...unsentFileUris()])
             .then((freed) => {
               qc.removeQueries({ type: 'inactive' });
               Alert.alert('Cache cleared', freed > 0 ? `Freed ${prettyBytes(freed)}.` : 'There was nothing to clear.');

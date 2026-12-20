@@ -6,13 +6,17 @@
  * the status, the payment state and the amounts (the order's own stored snapshot,
  * never recomputed). The app never moves an order forward on its own.
  */
-import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { cancelOrder, fetchGstInvoiceLink, fetchOrder, type OrderLine } from '../../src/api/account';
+import { cancelOrder, deleteOrder, fetchGstInvoiceLink, fetchOrder, type OrderLine } from '../../src/api/account';
+import { CONFIRM_POLL_MS, CONFIRM_WINDOW_MS, awaitingConfirmation, canDeleteOrder, canPayNow, canRefillCart, canReviewLine, keepConfirming, refillLines, refillResultText } from '../../src/orders/orderActions';
+import { DeliveryAddressCard, PriceBreakdown, ServiceRatingCard } from '../../src/orders/OrderDetailParts';
+import { useOrderPayment } from '../../src/orders/useOrderPayment';
+import { WriteReviewSheet } from '../../src/reviews/ReviewParts';
 import { fetchOrderReturns } from '../../src/api/returns';
 import { RETURN_WINDOW_DAYS_OURS, returnStatusText, returnableLines, statusAllowsReturn } from '../../src/returns/rules';
 import { CANCEL_NOTES_MAX, CANCEL_REASONS, canCancelOrder, cancelFormProblem, cancelResultText } from '../../src/orders/cancel';
@@ -40,12 +44,36 @@ export default function OrderScreen() {
   const [notes, setNotes] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
+  const [refilling, setRefilling] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  /** The line whose review form is open. */
+  const [reviewing, setReviewing] = useState<OrderLine | null>(null);
+  /**
+   * When a payment was confirmed on this screen. The order is then re-read every
+   * few seconds until the server shows it paid (webhook), for at most 2 minutes.
+   */
+  const [confirmingSince, setConfirmingSince] = useState<number | null>(null);
   const order = useQuery({
     queryKey: ['order', id],
     queryFn: ({ signal }) => fetchOrder(id, signal),
     enabled: !!customer && !!id,
     // An order update should show the moment it's opened, not a minute later.
     staleTime: 0,
+    refetchInterval: (q) => (q.state.data && keepConfirming(q.state.data, confirmingSince, Date.now()) ? CONFIRM_POLL_MS : false),
+  });
+  const payment = useOrderPayment({
+    orderId: id,
+    prefill: {
+      name: order.data?.shippingAddress?.fullName || customer?.name || '',
+      email: customer?.email ?? '',
+      phone: order.data?.shippingAddress?.phone || customer?.phone || '',
+    },
+    onSettled: (outcome) => {
+      if (outcome !== 'expired') setConfirmingSince(Date.now());
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['inbox'] });
+      void order.refetch();
+    },
   });
 
   // Returns on this order: their status, and which units are already spoken for.
@@ -58,6 +86,12 @@ export default function OrderScreen() {
     staleTime: 0,
   });
   const [now] = useState(() => Date.now());
+  // Stop watching after the window (webhook + reconciliation sweep should have run by then).
+  useEffect(() => {
+    if (confirmingSince === null) return;
+    const t = setTimeout(() => setConfirmingSince(null), CONFIRM_WINDOW_MS);
+    return () => clearTimeout(t);
+  }, [confirmingSince]);
 
   if (!customer) {
     return (
@@ -146,6 +180,64 @@ export default function OrderScreen() {
     }
   };
 
+  /**
+   * Put the whole unpaid order back in the cart, each line at its own quantity and
+   * exact option. The cart prices every line from the live catalogue; a line the
+   * server refuses (gone, out of stock) is reported and the rest still go in.
+   */
+  const refillCart = async () => {
+    if (refilling) return;
+    setRefilling(true);
+    let added = 0;
+    let failed = 0;
+    try {
+      for (const line of refillLines(o)) {
+        try {
+          await addItem(line.productId, line.quantity, line.variantId);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+    } finally {
+      setRefilling(false);
+    }
+    const result = refillResultText(added, failed);
+    if (result.tone === 'error') haptic.error();
+    else haptic.success();
+    toast.show({ message: result.message, tone: result.tone === 'info' ? 'success' : result.tone });
+    if (added > 0) router.push('/(tabs)/cart');
+  };
+
+  const confirmDelete = () => {
+    if (deleting) return;
+    Alert.alert('Delete this order?', 'It will be removed from My orders. This cannot be undone.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await deleteOrder(o.id);
+            haptic.success();
+            toast.show({ message: 'Order deleted', tone: 'success' });
+            queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.removeQueries({ queryKey: ['order', o.id] });
+            router.back();
+          } catch (err) {
+            haptic.error();
+            toast.show({ message: (err as Error)?.message || 'Could not delete this order. Please try again.', tone: 'error' });
+            setDeleting(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const confirming = confirmingSince !== null && awaitingConfirmation(o);
+  const payable = canPayNow(o);
+
   // Offer a return only once the returns list has loaded, so a line that is already
   // in a return is never offered for a moment and then withdrawn. The server re-checks.
   const canReturn = returnsWanted && !returns.isPending && !returns.error && returnableLines(o, returns.data ?? [], now).length > 0;
@@ -188,6 +280,18 @@ export default function OrderScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={s.itemName} numberOfLines={2}>{item.name}</Text>
               <Text style={s.muted}>Qty {item.quantity} · {inr(item.price)} each</Text>
+              {canReviewLine(o, item) ? (
+                <Pressable
+                  onPress={() => setReviewing(item)}
+                  style={({ pressed }) => [s.buyAgain, pressed && { opacity: 0.6 }]}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Write a review of ${item.name}`}
+                >
+                  <Ionicons name="star-outline" size={14} color={colors.green} />
+                  <Text style={s.buyAgainText}>Write a review</Text>
+                </Pressable>
+              ) : null}
               {item.productId ? (
                 <Pressable
                   onPress={() => buyAgain(item, i)}
@@ -206,15 +310,55 @@ export default function OrderScreen() {
         ))}
 
         <View style={s.totalRow}>
-          <Text style={s.totalLabel}>Total</Text>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={s.total}>{inr(o.total)}</Text>
-            <Text style={s.muted}>{paymentLabel(o.paymentStatus)}</Text>
-          </View>
+          <Text style={s.totalLabel}>Payment</Text>
+          <Text style={s.itemName}>{paymentLabel(o.paymentStatus)}</Text>
         </View>
       </View>
 
+      {confirming ? (
+        <View style={[s.card, s.banner]} accessibilityLiveRegion="polite">
+          <StripeLoader size="sm" />
+          <Text style={[s.muted, { flex: 1 }]}>Payment received — we’re confirming your order. This updates by itself.</Text>
+        </View>
+      ) : null}
+
+      {payable && !confirming ? (
+        <View style={s.card}>
+          <Text style={s.itemName}>Complete your payment</Text>
+          <Text style={s.muted}>
+            This order is waiting for payment of {inr(o.total)}. It is reserved for a short time, then it expires.
+          </Text>
+          {!!payment.error && <Text style={s.sheetError} accessibilityLiveRegion="polite">{payment.error}</Text>}
+          <PremiumButton
+            label={payment.busy ? 'Please wait…' : payment.unconfirmed ? 'Confirm my payment' : 'Pay now'}
+            icon="lock-closed"
+            variant="green"
+            loading={payment.busy}
+            onPress={payment.pay}
+            full
+          />
+        </View>
+      ) : !!payment.error && !confirming ? (
+        <View style={s.card}>
+          <Text style={s.sheetError} accessibilityLiveRegion="polite">{payment.error}</Text>
+        </View>
+      ) : null}
+
+      {canRefillCart(o) ? (
+        <View style={s.card}>
+          <Text style={s.itemName}>This order was never paid</Text>
+          <Text style={s.muted}>Its checkout has closed. Put the items back in your cart to order them again at today’s price.</Text>
+          <PremiumButton label="Put all items back in cart" icon="cart-outline" variant="green" loading={refilling} onPress={refillCart} full />
+        </View>
+      ) : null}
+
+      <PriceBreakdown orderId={o.id} m={o.money} />
+
+      <DeliveryAddressCard address={o.shippingAddress} />
+
       <ParcelTracking order={o} />
+
+      <ServiceRatingCard orderId={o.id} status={o.status} />
 
       {canCancelOrder(o.status) ? (
         <View style={s.card}>
@@ -262,6 +406,20 @@ export default function OrderScreen() {
           <PremiumButton label="Download GST invoice" icon="download-outline" variant="outline" loading={opening} onPress={openInvoice} full />
         </View>
       ) : null}
+      {canDeleteOrder(o.status) ? (
+        <View style={s.card}>
+          <Text style={s.muted}>This order was cancelled. You can remove it from My orders.</Text>
+          <PremiumButton label="Delete order" icon="trash-outline" variant="outline" loading={deleting} onPress={confirmDelete} full />
+        </View>
+      ) : null}
+
+      {payment.sheet}
+      <WriteReviewSheet
+        productId={reviewing?.productId ?? ''}
+        productName={reviewing?.name ?? ''}
+        visible={!!reviewing?.productId}
+        onClose={() => setReviewing(null)}
+      />
       <Sheet
         visible={cancelOpen}
         onClose={() => { if (!cancelling) setCancelOpen(false); }}
@@ -346,6 +504,7 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.md, minHeight: 32, borderRadius: radius.pill,
     borderWidth: 1, borderColor: colors.greenSoft, backgroundColor: colors.greenFaint,
   },
+  banner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.goldSoft },
   returnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   returnText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
   buyAgainText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.green },

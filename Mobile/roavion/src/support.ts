@@ -7,6 +7,7 @@ export const SUPPORT_EMAIL = 'support@autobacsindia.com';
 export const SUPPORT_PHONE = '+919895413505';
 export const WHATSAPP_URL = `https://wa.me/${SUPPORT_PHONE.replace('+', '')}`;
 export const PRIVACY_URL = `${SITE}/privacy`;
+export const TERMS_URL = `${SITE}/terms`;
 
 /** "1.0.0 (build 1)" — the version people read out to support. */
 export function appVersionLabel(platform: string): string {
