@@ -85,6 +85,13 @@ const SupplierAccountSchema = new mongoose.Schema(
       upiId: { type: String, default: '', maxlength: 100 },
     },
 
+    // What this account may do (utils/partnerRoles.js). Missing on accounts made
+    // before roles existed: read it through rolesOf(), never directly.
+    roles: {
+      warehouse: { type: Boolean, default: true },
+      buyer: { type: Boolean, default: false },
+    },
+
     status: {
       type: String,
       enum: SUPPLIER_ACCOUNT_STATUS_VALUES,

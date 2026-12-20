@@ -33,6 +33,8 @@ export type SupplierAccount = {
   submittedAt: string | null;
   /** Procurement made or reset this login: the supplier must choose their own password first. */
   mustChangePassword?: boolean;
+  /** Which parts of the app it has (src/features/roles.ts). Missing from older servers. */
+  roles?: { warehouse: boolean; buyer: boolean };
 };
 
 export type ListingStatus = 'draft' | 'submitted' | 'changes_requested' | 'live' | 'rejected' | 'withdrawn';

@@ -28,6 +28,7 @@ import { getRefreshToken, setSessionEndedListener } from './api/client';
 import { askGoogle } from './auth/googleSignIn';
 import { askApple } from './auth/appleSignIn';
 import { disablePushForThisPhone, ensurePushRegistered } from './notifications/push';
+import { setSavedAccount } from './product/useSaved';
 
 import {
   activeVehicle, addVehicle, NO_VEHICLES, parseVehicles, removeVehicle, selectVehicle, serializeVehicles, vehicleKey,
@@ -59,8 +60,10 @@ interface AppState {
    * one-time Apple code when the account uses Sign in with Apple.
    */
   deleteAccount: (appleAuthorizationCode?: string | null) => Promise<void>;
-  /** After the server saved a profile edit: show the new name/phone everywhere. */
-  patchCustomer: (patch: Partial<Pick<Customer, 'name' | 'phone'>>) => void;
+  /** After the server saved a profile edit: show the new details everywhere. */
+  patchCustomer: (patch: Partial<Omit<Customer, 'id' | 'email' | 'role'>>) => void;
+  /** Re-read "who am I?" quietly (photo, account type, verified email). Keeps what it knew when offline. */
+  refreshCustomer: () => Promise<void>;
 
   cart: Cart;
   cartBusy: boolean;
@@ -237,8 +240,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCart(EMPTY_CART);
   }, []);
 
-  const patchCustomer = useCallback((patch: Partial<Pick<Customer, 'name' | 'phone'>>) => {
+  const patchCustomer = useCallback((patch: Partial<Omit<Customer, 'id' | 'email' | 'role'>>) => {
     setCustomer((c) => (c ? { ...c, ...patch } : c));
+  }, []);
+
+  const refreshCustomer = useCallback(async () => {
+    const me = await fetchMe();
+    // 'unknown' (offline) says nothing about the session; a signed-out answer is
+    // handled by the session-ended listener, never guessed here.
+    if (!me || me === 'unknown') return;
+    const known = Object.fromEntries(Object.entries(me).filter(([, v]) => v !== undefined)) as Partial<Customer>;
+    setCustomer((c) => (c && c.id === me.id ? { ...c, ...known } : c));
   }, []);
 
   // Signed in on a phone that already allowed notifications: (re)register it
@@ -259,6 +271,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (shouldClearCustomerCache(lastCustomer.current, currentId)) queryClient.clear();
     if (currentId !== undefined) lastCustomer.current = currentId;
   }, [currentId, queryClient]);
+
+  // Saved items follow the account: signed in → the account's wishlist (the
+  // phone's hearts are merged up once); signed out → this phone's list.
+  useEffect(() => {
+    if (currentId !== undefined) void setSavedAccount(currentId);
+  }, [currentId]);
 
   /** Every cart write returns the new server cart, so state is never guessed. */
   const run = useCallback(async (action: () => Promise<Cart>) => {
@@ -315,11 +333,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer,
+      customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer,
       cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon,
       garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
+    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
