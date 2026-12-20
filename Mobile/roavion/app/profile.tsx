@@ -1,17 +1,26 @@
 /**
- * Account → Edit profile: name and mobile number.
+ * Account → Edit profile: profile photo, name and mobile number.
+ *
+ * The photo goes to POST /profile/avatar (the website's PhotoEditor): the phone
+ * crops it square and checks type / size first; the account shows the new photo
+ * only after the server stored it.
  *
  * Email is the login and cannot be changed here (the server ignores it). The
  * Save button is disabled while saving, so a double tap sends one request.
  */
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, FormMessage } from '../src/account/AuthShell';
 import { normaliseMobile, updateProfile } from '../src/api/profile';
 import { useApp } from '../src/store';
-import { colors, spacing, type } from '../src/theme';
+import { removeAvatar, uploadAvatar } from '../src/api/me';
+import { avatarProblem } from '../src/account/avatarRules';
+import { alpha, colors, font, fs, palette, spacing, type } from '../src/theme';
 import { EmptyState, PremiumButton, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
 
@@ -24,6 +33,7 @@ export default function EditProfileScreen() {
   const [phone, setPhone] = useState(customer?.phone ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
 
   if (!customer) {
     return (
@@ -53,8 +63,86 @@ export default function EditProfileScreen() {
     }
   };
 
+  const pickPhoto = async (from: 'library' | 'camera') => {
+    if (photoBusy) return;
+    try {
+      const perm = from === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Profile photo', from === 'camera' ? 'Allow camera access in Settings to take a photo.' : 'Allow photo access in Settings to choose a photo.');
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 };
+      const res = from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = res.canceled ? null : res.assets?.[0];
+      if (!asset) return;
+      const problem = avatarProblem(asset);
+      if (problem) {
+        toast.show({ message: problem, tone: 'error' });
+        return;
+      }
+      setPhotoBusy(true);
+      const url = await uploadAvatar(asset);
+      patchCustomer({ avatar: url });
+      toast.show({ message: 'Profile photo updated', tone: 'success' });
+    } catch (e) {
+      toast.show({ message: (e as Error)?.message || 'Could not update your photo. Please try again.', tone: 'error' });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const dropPhoto = () =>
+    Alert.alert('Remove photo?', 'Your initial will show instead.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setPhotoBusy(true);
+          try {
+            await removeAvatar();
+            patchCustomer({ avatar: '' });
+            toast.show({ message: 'Profile photo removed' });
+          } catch (e) {
+            toast.show({ message: (e as Error)?.message || 'Could not remove your photo. Please try again.', tone: 'error' });
+          } finally {
+            setPhotoBusy(false);
+          }
+        },
+      },
+    ]);
+
+  const changePhoto = () =>
+    Alert.alert('Profile photo', undefined, [
+      { text: 'Choose from photos', onPress: () => void pickPhoto('library') },
+      { text: 'Take a photo', onPress: () => void pickPhoto('camera') },
+      ...(customer.avatar ? [{ text: 'Remove photo', style: 'destructive' as const, onPress: dropPhoto }] : []),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
+
+  const initial = customer.name?.trim().slice(0, 1).toUpperCase() || 'A';
+
   return (
     <KeyboardPage style={s.screen} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}>
+      <View style={s.photoWrap}>
+        <View style={s.photo}>
+          {customer.avatar ? (
+            <Image source={{ uri: customer.avatar }} style={s.photoImg} contentFit="cover" accessibilityLabel="Your profile photo" />
+          ) : (
+            <Text style={s.initial}>{initial}</Text>
+          )}
+          {photoBusy ? <View style={s.photoBusy}><Ionicons name="cloud-upload-outline" size={22} color={colors.white} /></View> : null}
+        </View>
+        <PremiumButton
+          label={photoBusy ? 'Saving photo…' : customer.avatar ? 'Change photo' : 'Add a photo'}
+          variant="outline"
+          size="sm"
+          icon="camera-outline"
+          onPress={changePhoto}
+          disabled={photoBusy}
+          loading={photoBusy}
+        />
+      </View>
       <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={80} returnKeyType="next" />
       <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} placeholder="10-digit mobile" />
       <Text style={s.label}>Email</Text>
@@ -68,6 +156,11 @@ export default function EditProfileScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  photoWrap: { alignItems: 'center', gap: spacing.md, marginBottom: spacing.xl },
+  photo: { width: 96, height: 96, borderRadius: 48, backgroundColor: colors.green, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  photoImg: { width: 96, height: 96 },
+  photoBusy: { ...StyleSheet.absoluteFill, backgroundColor: alpha(palette.black, 0.35), alignItems: 'center', justifyContent: 'center' },
+  initial: { fontFamily: font.extrabold, fontSize: fs(36), color: colors.white },
   label: { ...type.small, color: colors.ink2, marginBottom: 6 },
   email: { ...type.body, color: colors.ink },
   hint: { ...type.caption, color: colors.muted, marginTop: spacing.xs, marginBottom: spacing.lg },
