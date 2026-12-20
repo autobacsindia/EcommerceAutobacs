@@ -13,12 +13,31 @@
  *                  GET  /staff/checkout-rescue/:leadId/quote        today's price (the server's)
  *                  POST /staff/checkout-rescue/:leadId/send { expectedTotal }   refused if the price moved
  *   Coupons        GET  /staff/sales-coupons?cursor=  ·  POST /staff/sales-coupons
+ *   WhatsApp chats GET  /staff/whatsapp-chats/summary · /staff/whatsapp-chats?filter=&q=&cursor= · /:phone
+ *                  GET  /staff/whatsapp-chats/people · /templates[?fresh=1]
+ *                  POST /:phone/pause|resume · /:phone/hide|unhide · /:phone/owner { userId }
+ *                  POST /:phone/reply { text } | { template, params }, clientKey   (a real customer message)
+ *                  POST /:phone/reply-photo  multipart photo, caption?, clientKey  (a real customer message)
+ *                  POST /:phone/messages/:id/translate · /:phone/translate-reply { text, language } (sends nothing)
+ *                  GET  /:phone/messages/:id/media   (photos, with the Bearer header)
+ *   Sales inbox    GET  /staff/sales-inbox?tab=&view=&q=&cursor= · /counts · /reviews?cursor=
+ *                  POST /staff/sales-inbox/reviews/:orderId/asked { via }
  *
  * The server decides who may see and do each (salesActivityService, gtmMetricsService,
  * callLogService, checkoutRescueService, salesCouponService). Money shown is the
  * server's; the phone never prices anything.
  */
 import type { Http } from './http';
+import type { Frame } from './types';
+import { fileUrl, withPhoto } from './tasks';
+import {
+  CHATS, chatListPath, chatPath, mediaPath,
+  type ChatDetail, type ChatFilter, type ChatPage, type ChatPerson, type ChatSummary, type SendResult, type TemplateList, type TranslateResult,
+} from '../lib/whatsapp';
+import {
+  inboxListPath, reviewAskedPath, reviewListPath,
+  type InboxCounts, type InboxPage, type InboxTab, type InboxView, type LastAsk, type ReviewPage,
+} from '../lib/salesInbox';
 import type { CallListOpts, CallPage, CallPersonChoice, CallRow, CallSummary } from '../lib/calls';
 import { callListPath } from '../lib/calls';
 import type { GtmMetrics, MyDay, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
@@ -29,6 +48,9 @@ export type { CallPage, CallRow, CallSummary, CallPersonChoice } from '../lib/ca
 export type { GtmMetrics, MyDay, TargetSetting, TeamActivity } from '../lib/salesActivity';
 export type { RescuePage, RescueQuote, RescueRow, RescueSendResult } from '../lib/followUps';
 export type { SalesCoupon, SalesCouponPage } from '../lib/salesCoupons';
+
+export type { ChatDetail, ChatMessage, ChatPage, ChatPerson, ChatRow, ChatSummary, SendResult, TemplateList } from '../lib/whatsapp';
+export type { InboxCounts, InboxRow, ReviewRow as InboxReviewRow } from '../lib/salesInbox';
 
 export type CallTapSource = 'lead' | 'meta_lead' | 'whatsapp';
 
@@ -51,11 +73,36 @@ export interface GtmApi {
 
   coupons(cursor?: string | null): Promise<SalesCouponPage>;
   makeCoupon(body: NewSalesCoupon): Promise<SalesCoupon>;
+
+  chatSummary(): Promise<ChatSummary>;
+  chats(o: { filter: ChatFilter; q: string; cursor?: string | null }): Promise<ChatPage>;
+  chat(phone: string): Promise<ChatDetail>;
+  chatPeople(): Promise<ChatPerson[]>;
+  pauseChat(phone: string, action: 'pause' | 'resume'): Promise<ChatDetail>;
+  hideChat(phone: string, action: 'hide' | 'unhide'): Promise<ChatDetail>;
+  moveChat(phone: string, userId: string): Promise<ChatDetail>;
+  templates(fresh?: boolean): Promise<TemplateList>;
+  /** A REAL WhatsApp message to the customer. `clientKey`: one per message, so a retry sends once. */
+  sendReply(phone: string, body: { text: string } | { template: string; params: string[] }, clientKey: string): Promise<SendResult>;
+  /** A REAL WhatsApp photo to the customer (JPEG/PNG, 5 MB at most). */
+  sendPhoto(phone: string, photo: Frame, caption: string, clientKey: string): Promise<SendResult>;
+  translateMessage(phone: string, messageId: string): Promise<TranslateResult>;
+  /** The reply in the customer's language, for the salesperson to check. Sends NOTHING. */
+  translateReply(phone: string, text: string, language: string): Promise<{ text: string; language: string }>;
+  /** The photo on a message, with this person's sign-in (never a public link). */
+  mediaSource(phone: string, messageId: string): Promise<{ uri: string; headers: Record<string, string> }>;
+
+  inboxCounts(): Promise<InboxCounts>;
+  inbox(o: { tab: InboxTab; view: InboxView; q: string; cursor?: string | null }): Promise<InboxPage>;
+  reviews(cursor?: string | null): Promise<ReviewPage>;
+  reviewAsked(orderId: string, via: 'call' | 'whatsapp'): Promise<{ lastAsk: LastAsk | null; counted: boolean }>;
 }
 
 const enc = encodeURIComponent;
 
-export function createGtmApi(http: Http): GtmApi {
+export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boolean } = {}): GtmApi {
+  const { baseUrl = '', isWeb = false } = opts;
+  const chatDetail = async (p: Promise<{ chat: ChatDetail }>) => (await p).chat;
   const A = '/staff/sales-activity';
   const R = '/staff/checkout-rescue';
   return {
@@ -77,5 +124,30 @@ export function createGtmApi(http: Http): GtmApi {
 
     coupons: (cursor) => http.get<SalesCouponPage>(`/staff/sales-coupons${cursor ? `?cursor=${enc(cursor)}` : ''}`),
     makeCoupon: async (body) => (await http.post<{ coupon: SalesCoupon }>('/staff/sales-coupons', body)).coupon,
+
+    chatSummary: () => http.get<ChatSummary>(`${CHATS}/summary`),
+    chats: (o) => http.get<ChatPage>(chatListPath(o)),
+    chat: (phone) => chatDetail(http.get(chatPath(phone))),
+    chatPeople: async () => (await http.get<{ people: ChatPerson[] }>(`${CHATS}/people`)).people,
+    pauseChat: (phone, action) => chatDetail(http.post(`${chatPath(phone)}/${action}`, {})),
+    hideChat: (phone, action) => chatDetail(http.post(`${chatPath(phone)}/${action}`, {})),
+    moveChat: (phone, userId) => chatDetail(http.post(`${chatPath(phone)}/owner`, { userId })),
+    templates: (fresh) => http.get<TemplateList>(`${CHATS}/templates${fresh ? '?fresh=1' : ''}`),
+    sendReply: (phone, body, clientKey) => http.post<SendResult>(`${chatPath(phone)}/reply`, { ...body, clientKey }),
+    async sendPhoto(phone, photo, caption, clientKey) {
+      const f = new FormData();
+      f.append('clientKey', clientKey);
+      if (caption.trim()) f.append('caption', caption);
+      await withPhoto(f, photo, isWeb, 'photo');
+      return http.upload<SendResult>(`${chatPath(phone)}/reply-photo`, f);
+    },
+    translateMessage: (phone, messageId) => http.post<TranslateResult>(`${chatPath(phone)}/messages/${enc(messageId)}/translate`, {}),
+    translateReply: (phone, text, language) => http.post<{ text: string; language: string }>(`${chatPath(phone)}/translate-reply`, { text, language }),
+    mediaSource: async (phone, messageId) => ({ uri: fileUrl(baseUrl, mediaPath(phone, messageId)), headers: await http.authHeader() }),
+
+    inboxCounts: () => http.get<InboxCounts>('/staff/sales-inbox/counts'),
+    inbox: (o) => http.get<InboxPage>(inboxListPath(o)),
+    reviews: (cursor) => http.get<ReviewPage>(reviewListPath(cursor)),
+    reviewAsked: (orderId, via) => http.post<{ lastAsk: LastAsk | null; counted: boolean }>(reviewAskedPath(orderId), { via }),
   };
 }

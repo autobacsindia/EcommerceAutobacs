@@ -3,14 +3,15 @@
  * the end, then your head signs you off.
  *   GET /staff/training/meta                       teams this person manages (empty = not a head)
  *   GET /staff/training/assignments?view&cursor    My training · I am the buddy · Team (heads)
- * Heads also get "Assign a training". Writing a training (its lessons and
- * questions) stays on RV web.
+ * Heads also get "Assign a training" and "Set up training" (its lessons and
+ * questions: app/training/paths).
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { learnApi, type AssignmentSummary, type TrainingView } from '../../src/api';
+import { useAccess } from '../../src/auth/session';
 import { TRAINING_EMPTY, trainingStatus } from '../../src/lib/learn';
 import { TRAINING_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
@@ -37,6 +38,7 @@ function Row({ a, showPerson }: { a: AssignmentSummary; showPerson: boolean }) {
 
 export default function Training() {
   const qc = useQueryClient();
+  const access = useAccess();
   const meta = useQuery({ queryKey: [...TRAINING_KEY, 'meta'], queryFn: () => learnApi.trainingMeta(), staleTime: 60_000 });
   const isManager = (meta.data?.teams.length ?? 0) > 0;
   const [view, setView] = useState<TrainingView>('mine');
@@ -57,6 +59,7 @@ export default function Training() {
       <T kind="small">Lessons in order, a test at the end, then your head signs you off.</T>
       <Segmented value={view} onChange={setView} options={views} />
       {isManager ? <Button label="Assign a training" icon="person-add-outline" onPress={() => router.push('/training/assign')} /> : null}
+      {isManager && access.trainingPaths ? <Button label="Set up training" icon="construct-outline" onPress={() => router.push('/training/paths')} /> : null}
       <PagedList
         query={query}
         what="Training"

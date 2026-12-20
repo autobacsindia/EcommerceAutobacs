@@ -62,6 +62,10 @@ router.post('/accounts/:id/approve', asyncHandler(async (req, res) => {
   const out = await accounts.approve(req.user, req.params.id, req.body || {}, req);
   res.status(out.created ? 201 : 200).json({ success: true, ...out });
 }));
+// PATCH /accounts/:id/roles { warehouse: bool, buyer: bool }  which parts of the app it has
+router.patch('/accounts/:id/roles', asyncHandler(async (req, res) => {
+  res.json({ success: true, account: await accounts.setRoles(req.user, req.params.id, req.body || {}, req) });
+}));
 // POST /accounts/:id/request-changes|reject|suspend|unsuspend { note }
 for (const [path, fn] of [['request-changes', accounts.requestChanges], ['reject', accounts.reject], ['suspend', accounts.suspend], ['unsuspend', accounts.unsuspend]]) {
   router.post(`/accounts/:id/${path}`, asyncHandler(async (req, res) => {
