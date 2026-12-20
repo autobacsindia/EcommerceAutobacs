@@ -13,7 +13,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, LeaveAdjustInput, LeaveApplyInput, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -193,6 +193,16 @@ export const hrApi = {
     apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
     apiClient.post<{ request: LeaveRequest; replay?: boolean }>(`/hr/leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
+  employeeLeave: (id: string, cursor?: string | null) =>
+    apiClient.get<Page<LeaveRequest>>(`/hr/employees/${seg(id)}/leave${qs({ cursor, limit: 20 })}`),
+  /** Same clientRequestId again → the same request (replay), never two. */
+  applyLeaveFor: (id: string, input: LeaveApplyInput) =>
+    apiClient.post<{ request: LeaveRequest; replay: boolean }>(`/hr/employees/${seg(id)}/leave`, input, WRITE),
+  /** HR may cancel any live request, approved ones too (the days go back to the balance). */
+  cancelLeaveAsHr: (requestId: string, reason: string) =>
+    apiClient.post<{ request: LeaveRequest }>(`/hr/leave/${seg(requestId)}/cancel`, { reason }, WRITE),
+  adjustLeaveBalance: (id: string, input: LeaveAdjustInput) =>
+    apiClient.post<unknown>(`/hr/employees/${seg(id)}/leave/adjust`, input, WRITE),
   employeeBalances: (id: string, year: number) =>
     apiClient.get<Page<LeaveBalance>>(`/hr/employees/${seg(id)}/leave/balances${qs({ year })}`),
 

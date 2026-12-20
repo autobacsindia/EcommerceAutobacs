@@ -11,6 +11,7 @@ import { dayLabel, halfDaysNumber } from '@/lib/hr/format';
 import type { Employee, EmployeeInput } from '@/lib/hr/types';
 import EmployeeForm from './EmployeeForm';
 import SalaryPanel from './SalaryPanel';
+import EmployeeLeave from './EmployeeLeave';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
 import CompOffPanel from './CompOffPanel';
@@ -172,6 +173,7 @@ export default function EmployeeDetail({ id }: { id: string }) {
             <CompOffPanel employeeId={e.id} readOnly={e.status === 'exited'} />
           </div>
           <div className="lg:col-span-2"><EmployeeAttendance employeeId={e.id} readOnly={e.status === 'exited'} manual={e.manualAttendance} /></div>
+          <div className="lg:col-span-2"><EmployeeLeave employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
         </div>
       )}
