@@ -34,7 +34,12 @@ export type AccountRow = {
   createdByStaffName?: string;
   /** Still on the temporary password procurement shared. */
   mustChangePassword?: boolean;
+  /** Which parts of the Partner app it has. Older servers send none: warehouse only. */
+  roles?: PartnerRoles;
 };
+/** warehouse = keeps its own stock in the app; buyer = buys in bulk from Carkart. */
+export type PartnerRoles = { warehouse: boolean; buyer: boolean };
+export const rolesOf = (a: Pick<AccountRow, 'roles'>): PartnerRoles => ({ warehouse: a.roles?.warehouse !== false, buyer: a.roles?.buyer === true });
 export type PossibleSupplier = { id: string; name: string; gstin: string; phone: string; accountMasked: string; ifsc: string; upiId: string };
 export type AccountDetail = AccountRow & {
   address: string; gstin: string; pan: string; reviewNote: string; createdAt: string | null;
@@ -111,6 +116,8 @@ export const approveAccount = (id: string, body: ApproveAccountInput) =>
 export type AccountAction = 'request-changes' | 'reject' | 'suspend' | 'unsuspend';
 export const accountAction = (id: string, action: AccountAction, note = '') =>
   apiClient.post<{ account: AccountDetail }>(`${BASE}/accounts/${enc(id)}/${action}`, { note });
+export const setAccountRoles = (id: string, roles: PartnerRoles) =>
+  apiClient.patch<{ account: AccountDetail }>(`${BASE}/accounts/${enc(id)}/roles`, roles);
 
 /** Procurement makes the login. The temporary password is in this one response only. */
 export type CreateLoginInput = {

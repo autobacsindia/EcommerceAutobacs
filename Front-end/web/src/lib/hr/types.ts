@@ -325,6 +325,17 @@ export type MonthSummary = {
 };
 export type EmployeeMonth = { month: string; days: AttendanceDay[]; summary: MonthSummary };
 
+/** POST /hr/employees/:id/punches — HR records a punch (services/hr/attendance/punchService.js hrManualPunch). */
+export type ManualPunchType = 'in' | 'out' | 'break_start' | 'break_end';
+export type ManualPunchInput = { clientPunchId: string; type: ManualPunchType; date: string; at: string; note: string };
+
+/** GET /hr/employees/:id/face (services/hr/face/faceService.js faceStatus). Never the face itself. */
+export type FaceStatus = {
+  status: 'none' | 'enrolled' | 'reenrol_allowed' | 'withdrawn' | 'deleted' | string;
+  enrolledAt: string | null;
+  needsReenrol?: boolean;
+};
+
 // ── Payroll (hr-payroll, branch claude/hr-payroll-47d2ad) ────────────────────
 export type PayrollRunStatus = 'draft' | 'locked' | 'approved';
 
@@ -464,3 +475,38 @@ export type PayrollAdjustment = {
 export type PayrollAdjustmentInput = {
   employeeId: string; kind: PayrollAdjustmentKind; amountPaise: number; reason: string; clientRequestId: string;
 };
+/** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
+export type AttendanceFix = {
+  id: string;
+  employee: string;
+  employeeName: string;
+  employeeCode: string;
+  employeeTeam: string;
+  date: string;
+  punchType: 'in' | 'out' | 'break_start' | 'break_end';
+  at: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  rev: number;
+  createdAt: string;
+};
+export type FixDecision = 'approve' | 'reject';
+
+/** GET /hr/punches/review — a clock-in/out held for HR (services/hr/attendance/reviewService.js). */
+export type HeldPunch = {
+  id: string;
+  employee: string;
+  employeeName: string;
+  employeeCode: string;
+  employeeTeam: string;
+  type: 'in' | 'out' | 'break_start' | 'break_end';
+  at: string;
+  receivedAt: string;
+  date: string;
+  offline: boolean;
+  geo: { verdict: string; distanceM: number | null; accuracyM: number | null; lat?: number | null; lng?: number | null };
+  face: { verdict: string; score: number | null; livenessPassed: boolean };
+  /** Why it was held: 'face' | 'offline_late' | 'impossible_jump' (others possible). */
+  reasons: string[];
+};
+export type HeldPunchDecision = 'accept' | 'reject';

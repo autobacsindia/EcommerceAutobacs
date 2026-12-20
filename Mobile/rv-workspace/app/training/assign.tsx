@@ -7,7 +7,7 @@
  *   POST /staff/training/paths/:id/assign { userId, buddyId }
  * Person = someone on the training's team; buddy = anyone else. A training
  * with no lesson or no question cannot be assigned yet. Asked first, since the
- * person is told. Writing or changing a training stays on RV web.
+ * person is told. Writing or changing a training: app/training/paths.
  */
 import { useState } from 'react';
 import { router } from 'expo-router';
@@ -43,7 +43,7 @@ function PathCard({ p, open, onToggle }: { p: PathSummary; open: boolean; onTogg
     <Card style={{ gap: spacing.sm }}>
       <T kind="bodyBold">{p.title}</T>
       <T kind="small">{p.teamLabel} · {p.lessonCount} {p.lessonCount === 1 ? 'lesson' : 'lessons'} · {p.questionCount} {p.questionCount === 1 ? 'question' : 'questions'}</T>
-      {!ready ? <Chip label="Needs a lesson and a question first (RV web)" tone="warn" /> : !open ? <Button label="Assign to someone" onPress={onToggle} /> : (
+      {!ready ? <Chip label="Needs a lesson and a question first (Set up training)" tone="warn" /> : !open ? <Button label="Assign to someone" onPress={onToggle} /> : (
         <>
           {meta.isPending ? <T kind="small">Loading people…</T> : null}
           {meta.error ? <T style={{ color: colors.bad }}>{errorMessage(meta.error)}</T> : null}
@@ -78,12 +78,12 @@ export default function AssignTraining() {
   const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: [...TRAINING_KEY, 'paths'] }));
   return (
     <Screen {...pull}>
-      <T kind="small">Pick a training, then the person and their buddy. To write or change a training, use RV web.</T>
+      <T kind="small">Pick a training, then the person and their buddy. To write or change a training, use Set up training.</T>
       <PagedList
         query={query}
         what="Trainings"
         rowsOf={(p) => p.paths}
-        empty={<Empty icon="school-outline" title="No trainings set up yet" hint="Set one up on RV web: Training → Set up training." />}
+        empty={<Empty icon="school-outline" title="No trainings set up yet" hint="Set one up first: Training → Set up training." />}
         render={(rows) => rows.map((p) => <PathCard key={p.id} p={p} open={openId === p.id} onToggle={() => setOpenId(openId === p.id ? null : p.id)} />)}
       />
     </Screen>

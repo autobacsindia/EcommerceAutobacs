@@ -603,6 +603,8 @@ describe('punch', () => {
     const inbox = await hr.agent.get(`${API}/punches/review`);
     expect(inbox.body.items).toHaveLength(1);
     expect(inbox.body.items[0].reasons).toContain('face');
+    // Names come with the page (one lookup), so the web panel needs no per-row call.
+    expect(inbox.body.items[0].employeeName).toBe(aliceP.name);
     const photo = await hr.agent.get(`${API}/punches/${inbox.body.items[0].id}/photo`);
     expect(photo.body.url).toMatch(/^https:\/\/private\.test\//);
     expect((await alice.agent.get(`${API}/punches/${inbox.body.items[0].id}/photo`)).status).toBe(403);
@@ -733,6 +735,10 @@ describe('corrections', () => {
     expect(replay.status).toBe(200);
     expect(replay.body.correction.id).toBe(a.body.correction.id);
     expect((await alice.agent.post(`${API}/corrections/${a.body.correction.id}/decide`).send({ decision: 'approve', rev: 0 })).status).toBe(403);
+    const queue = await hr.agent.get(`${API}/corrections`);
+    const mine = queue.body.items.find((c) => c.id === a.body.correction.id);
+    expect(mine.employeeName).toBe(aliceP.name);
+    expect(mine.rev).toBe(0);
 
     const stale = await hr.agent.post(`${API}/corrections/${a.body.correction.id}/decide`).send({ decision: 'approve', rev: 3 });
     expect(stale.status).toBe(409);
