@@ -213,7 +213,8 @@ function shapeBase(a) {
   };
 }
 
-export function shapeForHr(a) {
+/** `names`: Map employeeId → { name, team } for audience 'people' (see withPeople). */
+export function shapeForHr(a, names = new Map()) {
   return {
     ...shapeBase(a),
     status: a.status,
@@ -222,12 +223,21 @@ export function shapeForHr(a) {
       mode: a.audience.mode,
       teams: a.audience.teams || [],
       employees: (a.audience.employees || []).map(String),
+      people: (a.audience.employees || []).map((id) => ({ id: String(id), name: names.get(String(id))?.name || '(removed)', team: names.get(String(id))?.team || '' })),
     },
     createdBy: a.createdBy ? String(a.createdBy) : null,
   };
 }
 
 // ── HR side ──────────────────────────────────────────────────────────────────
+
+async function namesFor(rows) {
+  const ids = [...new Set(rows.flatMap((r) => (r.audience?.mode === 'people' ? r.audience.employees.map(String) : [])))];
+  if (!ids.length) return new Map();
+  const people = await repo.namesFor(ids.map(oid));
+  return new Map(people.map((p) => [String(p._id), { name: p.name, team: p.team || '' }]));
+}
+const shapeWithPeople = async (a) => shapeForHr(a, await namesFor([a]));
 
 async function loadAny(id) {
   if (!isId(id)) throw notFound();
@@ -257,7 +267,7 @@ export async function createAnnouncement(actor, input = {}, file = null, req = n
     changes: [{ field: 'title', from: null, to: row.title }, { field: 'audience', from: null, to: audience.mode }],
   }).catch((e) => warn(`audit failed: ${e.message}`));
   await enqueueFanOut(row._id);
-  return shapeForHr(row.toObject());
+  return shapeWithPeople(row.toObject());
 }
 
 /** Edit. Never pushes again — the fan-out ran once, at publish. */
@@ -272,7 +282,7 @@ export async function updateAnnouncement(actor, id, input = {}, file = null, req
   const newFile = await storeFile(file, prev._id);
   if (newFile) set.attachment = newFile;
   else if (removeFile) set.attachment = null;
-  if (!Object.keys(set).length) return shapeForHr(prev);
+  if (!Object.keys(set).length) return shapeWithPeople(prev);
 
   const textChanged = (set.title !== undefined && set.title !== prev.title) || (set.body !== undefined && set.body !== prev.body);
   const update = { ...set, updatedBy: actor._id, ...(textChanged ? { editedAt: new Date() } : {}) };
@@ -295,19 +305,19 @@ export async function updateAnnouncement(actor, id, input = {}, file = null, req
   }));
   await recordHrAudit({ action: 'announcement.edited', entity: 'HrAnnouncement', entityId: row._id, actor, req, changes })
     .catch((e) => warn(`audit failed: ${e.message}`));
-  return shapeForHr(row);
+  return shapeWithPeople(row);
 }
 
 export async function setArchived(actor, id, archived, req = null) {
   const prev = await loadAny(id);
   const status = archived ? 'archived' : 'published';
-  if (prev.status === status) return shapeForHr(prev);
+  if (prev.status === status) return shapeWithPeople(prev);
   const row = await repo.update(prev._id, { status, archivedAt: archived ? new Date() : null, updatedBy: actor._id });
   await recordHrAudit({
     action: archived ? 'announcement.archived' : 'announcement.restored', entity: 'HrAnnouncement', entityId: row._id, actor, req,
     changes: [{ field: 'status', from: prev.status, to: status }],
   }).catch((e) => warn(`audit failed: ${e.message}`));
-  return shapeForHr(row);
+  return shapeWithPeople(row);
 }
 
 function encodeHrCursor(a) {
@@ -332,14 +342,15 @@ export async function listForHr({ cursor, limit, status } = {}) {
   const page = rows.slice(0, size);
   const seen = page.length ? await repo.seenCounts(page.map((r) => r._id)) : [];
   const seenBy = new Map(seen.map((s) => [String(s._id), s.n]));
+  const names = await namesFor(page);
   return {
-    items: page.map((r) => ({ ...shapeForHr(r), seenCount: seenBy.get(String(r._id)) || 0 })),
+    items: page.map((r) => ({ ...shapeForHr(r, names), seenCount: seenBy.get(String(r._id)) || 0 })),
     nextCursor: rows.length > size ? encodeHrCursor(page[page.length - 1]) : null,
   };
 }
 
 export async function getForHr(id) {
-  return shapeForHr(await loadAny(id));
+  return shapeWithPeople(await loadAny(id));
 }
 
 /**

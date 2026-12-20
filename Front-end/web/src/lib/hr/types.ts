@@ -453,3 +453,37 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+// ── Announcements (routes/hr/announcements.js) ───────────────────────────────
+export type AnnouncementAudienceMode = 'all' | 'teams' | 'people';
+export type AnnouncementPerson = { id: string; name: string; team: string };
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  status: 'published' | 'archived';
+  publishedAt: string;
+  editedAt: string | null;
+  archivedAt: string | null;
+  attachment: { fileName: string; mimeType: string; sizeBytes: number } | null;
+  audience: { mode: AnnouncementAudienceMode; teams: string[]; employees: string[]; people: AnnouncementPerson[] };
+  seenCount?: number;
+};
+export type AnnouncementInput = {
+  title: string;
+  body: string;
+  pinned: boolean;
+  audience: { mode: AnnouncementAudienceMode; teams?: string[]; employees?: string[] };
+  file?: File | null;
+  removeAttachment?: boolean;
+};
+export type AnnouncementSeenPerson = { id: string; name: string; team: string; employeeCode: string; seenAt?: string };
+export type AnnouncementSeenReport = {
+  id: string;
+  audienceCount: number;
+  seenCount: number;
+  notSeenTotal: number;
+  notSeen: AnnouncementSeenPerson[];
+  seen: AnnouncementSeenPerson[];
+};

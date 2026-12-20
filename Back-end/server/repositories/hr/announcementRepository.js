@@ -39,6 +39,8 @@ export default {
 
   // audience (EmployeeProfile)
   countEmployees: (filter) => EmployeeProfile.countDocuments(filter),
+  /** Names for the HR edit form's chosen people (≤ MAX_PEOPLE ids). */
+  namesFor: (ids) => EmployeeProfile.find({ _id: { $in: ids } }).select('name team').lean(),
   audienceCursor: (filter) => EmployeeProfile.find(filter).select('_id').lean().cursor(),
   /** Bounded by the size of the company (HR seen report). */
   audiencePeople: (filter) => EmployeeProfile.find(filter).select('name team employeeCode').sort({ name: 1, _id: 1 }).lean(),

@@ -185,6 +185,9 @@ describe('HR announcements', () => {
     await hr.agent.patch(`${BASE}/announcements/${sales.id}`).send({ audience: { mode: 'people', employees: [bobP.id] } });
     expect(titles(await alice.agent.get(`${BASE}/me/announcements`))).toEqual([]);
     expect(titles(await bob.agent.get(`${BASE}/me/announcements`))).toEqual(['Sales']);
+    // HR's edit form gets the chosen people by name.
+    const hrView = await hr.agent.get(`${BASE}/announcements/${sales.id}`);
+    expect(hrView.body.announcement.audience.people).toEqual([{ id: bobP.id, name: 'Bob', team: 'sales' }]);
   });
 
   test('pure visibility rule matches the query rule', () => {
