@@ -169,6 +169,22 @@ export const adminOrTeams = (...teams) => (req, res, next) => {
   return res.status(403).json({ success: false, message: 'Not authorized' });
 };
 
+/** The active head of the Developer team — the only person who may change feature switches. */
+export const isDeveloperHead = (user) =>
+  isActiveStaffOf(user, ['developer']) && user.staff.isHead === true;
+
+/** Feature switches, CHANGE: the Developer head only — not other developers, heads or admins. Run after `protect`. */
+export const developerHeadOnly = (req, res, next) => {
+  if (isDeveloperHead(req.user)) return next();
+  return res.status(403).json({ success: false, message: 'Only the Developer head can change feature switches' });
+};
+
+/** Feature switches, VIEW: the Developer head, or an admin (view only). Run after `protect`. */
+export const developerHeadOrAdmin = (req, res, next) => {
+  if (req.user?.role === 'admin') return admin(req, res, next);
+  return developerHeadOnly(req, res, next);
+};
+
 // Staff-panel gate: an ACTIVE staff member, or an admin. Run after `protect`.
 //
 // This is a separate gate on purpose — `admin` above stays admin-only, so none of
