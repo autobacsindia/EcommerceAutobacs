@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import QuotationsList from '@/components/staff/sales/QuotationsList';
+import QuotesToChase from '@/components/staff/sales/QuotesToChase';
 
 /** GTM: quotations shared with customers, before they become orders. */
 export default function QuotationsPage() {
@@ -18,6 +19,7 @@ export default function QuotationsPage() {
           <Plus className="h-4 w-4" /> New quotation
         </Link>
       </div>
+      <QuotesToChase />
       <Suspense fallback={null}>
         <QuotationsList />
       </Suspense>
