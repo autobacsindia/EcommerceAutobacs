@@ -60,7 +60,11 @@ export const LEAVE_STATUSES = Object.freeze(['pending_head', 'pending_hr', 'appr
 export const LEAVE_LEDGER_REASONS = Object.freeze([
   'grant', 'use', 'restore', 'adjust', 'carry_forward', 'lapse', 'encash', 'opening_balance',
 ]);
-export const LEAVE_ACCRUALS = Object.freeze(['yearly_upfront', 'monthly']);
+// comp_off: no quota — credits are earned by working a weekly off / holiday
+// (services/hr/leave/compOff.js) and each credit expires on its own clock.
+export const LEAVE_ACCRUALS = Object.freeze(['yearly_upfront', 'monthly', 'comp_off']);
+// Where a comp-off credit came from: the attendance of the worked day, or HR by hand.
+export const COMP_OFF_SOURCES = Object.freeze(['attendance', 'manual']);
 
 // ── Payroll ──────────────────────────────────────────────────────────────────
 export const PAYROLL_RUN_STATUSES = Object.freeze(['draft', 'locked', 'approved']);

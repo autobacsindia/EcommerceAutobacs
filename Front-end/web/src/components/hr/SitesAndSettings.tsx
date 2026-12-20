@@ -156,11 +156,12 @@ function Shifts() {
   );
 }
 
-const NUMBER_FIELDS: { key: 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'payday'; label: string; min: number; max: number }[] = [
+const NUMBER_FIELDS: { key: 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'payday' | 'compOffExpiryDays'; label: string; min: number; max: number }[] = [
   { key: 'maxFaceAttempts', label: 'Face tries before HR review', min: 1, max: 10 },
   { key: 'offlineMaxHours', label: 'Offline clock-in allowed for (hours)', min: 1, max: 168 },
   { key: 'gpsMaxAccuracyM', label: 'Reject GPS weaker than (metres)', min: 10, max: 1000 },
   { key: 'payday', label: 'Payday (day of month)', min: 1, max: 28 },
+  { key: 'compOffExpiryDays', label: 'Comp-off can be used within (days of the day worked)', min: 1, max: 365 },
 ];
 
 const ALARM_SWITCHES: { key: 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver'; label: string }[] = [
@@ -189,6 +190,7 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
     alarmLeftArea: settings.alarmLeftArea !== false, alarmBreakOver: settings.alarmBreakOver !== false,
     alarmRepeatMinutes: settings.alarmRepeatMinutes ?? 5, alarmRepeatTimes: settings.alarmRepeatTimes ?? 3,
     breaksPerDay: settings.breaksPerDay ?? 2, breakMinutes: settings.breakMinutes ?? 30,
+    compOffExpiryDays: settings.compOffExpiryDays ?? 60,
   }));
   const [f, setF] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);

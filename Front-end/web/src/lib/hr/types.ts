@@ -94,6 +94,8 @@ export type HrSettings = {
   deviceChangeCooldownDays: number;
   autoCloseTime: string;
   leaveHeadStep: boolean;
+  /** A comp-off can be used for this many days after the day worked. Older servers send nothing → 60. */
+  compOffExpiryDays?: number;
   monthDayBasis: 'calendar' | 'fixed_30';
   payday: number;
   includeIncentives: boolean;
@@ -131,7 +133,7 @@ export type PolicySettingsInput = Partial<Pick<HrSettings,
 
 /** The settings HR edits from the panel (the statutory rates stay with the owner/CA). */
 export type HrSettingsInput = Partial<Pick<HrSettings,
-  'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives'
+  'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives' | 'compOffExpiryDays'
   | 'punchMovementCheck' | 'clockInReminder' | 'clockOutReminder'
   | 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver' | 'alarmRepeatMinutes' | 'alarmRepeatTimes'
   | 'breaksPerDay' | 'breakMinutes'>>;
@@ -266,7 +268,8 @@ export type LeaveRequest = {
 export type LeaveDecision = 'approved' | 'rejected';
 
 // ── Leave types (routes/hr/leave.js; quotas are HALF-days on the wire) ──
-export type LeaveAccrual = 'yearly_upfront' | 'monthly';
+/** comp_off: earned by working a weekly off / holiday; each credit expires (HR setting). */
+export type LeaveAccrual = 'yearly_upfront' | 'monthly' | 'comp_off';
 export type LeaveType = {
   id: string;
   code: string;
@@ -453,3 +456,29 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+// ── Comp-off (routes/hr/leave.js; all HALF-days on the wire) ──
+export type CompOffCredit = {
+  /** The weekly off / holiday that was worked. */
+  workDate: string;
+  /** Last day it can be used for leave. */
+  expiresOn: string;
+  earned: number;
+  used: number;
+  lapsed: number;
+  left: number;
+  expired: boolean;
+};
+export type CompOffSummary = {
+  /** false = no active comp-off leave type yet (Leave types → Add standard leave types). */
+  enabled: boolean;
+  leaveType?: { id: string; code: string; name: string };
+  expiryDays: number;
+  balance: number;
+  pending: number;
+  available: number;
+  credits: CompOffCredit[];
+};
+export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode: string; team: string; balance: number };
+/** HR grant (halfDays 1|2) or revoke (-1|-2) for one worked day. */
+export type CompOffAdjustInput = { workDate: string; halfDays: 1 | 2 | -1 | -2; reason: string; clientRequestId: string };

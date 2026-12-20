@@ -27,6 +27,9 @@ const leaveRequestRepository = {
     return rows.reduce((s, r) => s + r.halfDays, 0);
   },
   /** Pending requests of one employee/year (balance page). Rides hr_leave_employee_year_status; no sort needed. */
+  /** Live (pending + approved) requests of one type, any year, oldest leave first. */
+  liveForType: (employeeId, leaveTypeId, session = null) => LeaveRequest.find({ employee: employeeId, leaveType: leaveTypeId, status: { $in: LIVE_STATUSES } })
+    .select('_id from to halfDays status').sort({ from: 1, _id: 1 }).limit(1000).session(session).lean(),
   pendingForYear: (employeeId, year) => LeaveRequest.find({ employee: employeeId, year, status: { $in: PENDING_STATUSES } })
     .select('leaveType halfDays').limit(200).lean(),
   /** Approved requests of employees touching [from, to] (with the day snapshot). */

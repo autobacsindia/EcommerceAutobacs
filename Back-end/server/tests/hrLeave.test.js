@@ -230,14 +230,14 @@ describe('HR leave API', () => {
         admin.agent.post('/api/v1/hr/leave-types/seed-defaults'),
       ]);
       expect([a.status, b.status]).toEqual([200, 200]);
-      // CL/SL/EL/LOP exist already from beforeEach, so nothing new.
-      expect(await LeaveType.countDocuments()).toBe(4);
+      // CL/SL/EL/LOP exist already from beforeEach, so only COMP is new.
+      expect(await LeaveType.countDocuments()).toBe(5);
       await LeaveType.deleteMany({});
       const fresh = await hr.agent.post('/api/v1/hr/leave-types/seed-defaults');
-      expect(fresh.body.created.map((t) => t.code).sort()).toEqual(['CL', 'EL', 'LOP', 'SL']);
+      expect(fresh.body.created.map((t) => t.code).sort()).toEqual(['CL', 'COMP', 'EL', 'LOP', 'SL']);
       expect(fresh.body.types.find((t) => t.code === 'EL')).toMatchObject({ annualQuotaHalfDays: 24, carryForwardMaxHalfDays: 60 });
       expect((await hr.agent.post('/api/v1/hr/leave-types/seed-defaults')).body.created).toEqual([]);
-      expect(await LeaveType.countDocuments()).toBe(4);
+      expect(await LeaveType.countDocuments()).toBe(5);
     });
   });
 

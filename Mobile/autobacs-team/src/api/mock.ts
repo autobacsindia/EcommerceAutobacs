@@ -274,6 +274,17 @@ export function createMockApi(): HrApi {
       await wait();
       return { correction: { id: 'c1', date: input.date, punchType: input.punchType, at: input.at, reason: input.reason, status: 'pending' }, replay: false };
     },
+    async myCompOff() {
+      await wait();
+      return {
+        enabled: true,
+        expiryDays: 60,
+        balance: 2,
+        pending: 0,
+        available: 2,
+        credits: [{ workDate: addDays(istDate(), -6), expiresOn: addDays(istDate(), 54), earned: 2, used: 0, lapsed: 0, left: 2, expired: false }],
+      };
+    },
     async leaveBalances(year): Promise<LeaveBalance[]> {
       await wait();
       const pending = leave.filter((l) => l.status.startsWith('pending'));

@@ -9,12 +9,17 @@
  * anyone who joined after the last press — or every monthly type in a month
  * nobody pressed — had 0 available and "Not enough leave" on apply.
  *
+ *                 Then comp-off (compOff.js): credit weekly offs / holidays
+ *                 worked in the last `compOffExpiryDays`, reverse credits whose
+ *                 attendance changed, lapse expired credits.
+ *
  * Safe to run every day: yearlyGrant / monthlyGrant are idempotent by ledger
  * key (one row per employee/type/period), so a re-run only adds the rows of
  * people or periods that were missing. Runs under the cron service's Redis lock.
  */
 import cron from 'node-cron';
 import { yearlyGrant, monthlyGrant } from './balances.js';
+import { runCompOff } from './compOff.js';
 import { istDate } from '../attendance/time.js';
 
 const TZ = 'Asia/Kolkata';
@@ -33,6 +38,13 @@ export async function runLeaveGrants(now = new Date()) {
   const out = { yearly: [], monthly: null };
   for (const y of years) out.yearly.push(await yearlyGrant(y));
   out.monthly = await monthlyGrant(month);
+  // Its own try: a comp-off problem must not hide that the grants ran (and vice versa).
+  try {
+    out.compOff = await runCompOff({ now });
+  } catch (err) {
+    out.compOff = { error: err.message };
+    console.error('[CronService] hrLeaveGrants comp-off failed:', err.message);
+  }
   return out;
 }
 

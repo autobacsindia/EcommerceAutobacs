@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   EmployeeDevice,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -143,6 +143,19 @@ export const hrApi = {
     apiClient.post<{ request: LeaveRequest; replay?: boolean }>(`/hr/leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
   employeeBalances: (id: string, year: number) =>
     apiClient.get<Page<LeaveBalance>>(`/hr/employees/${seg(id)}/leave/balances${qs({ year })}`),
+
+  // ── Comp-off ──
+  employeeCompOff: (id: string) => apiClient.get<CompOffSummary>(`/hr/employees/${seg(id)}/comp-off`),
+  /** Same clientRequestId again → the first answer (replay), never a second row. */
+  adjustCompOff: (id: string, input: CompOffAdjustInput) =>
+    apiClient.post<{ entry: { id: string; workDate: string; deltaHalfDays: number }; replay: boolean; summary: CompOffSummary }>(
+      `/hr/employees/${seg(id)}/comp-off`, input, WRITE,
+    ),
+  compOffBalances: () =>
+    apiClient.get<{ enabled: boolean; items: CompOffBalanceRow[] }>('/hr/comp-off/balances'),
+  /** Run tonight's comp-off job now (credit worked days off, reverse changed ones, expire old ones). Idempotent. */
+  runCompOff: () =>
+    apiClient.post<{ granted?: number; reversed?: number; lapsed?: number; skipped?: string }>('/hr/comp-off/run', {}, WRITE),
 
   // ── Payroll ──
   /** The month's run with its payslip rows, or null when it isn't prepared yet. */

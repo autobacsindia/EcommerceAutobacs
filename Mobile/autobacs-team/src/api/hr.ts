@@ -29,6 +29,7 @@ import type {
   FaceStatus,
   Frame,
   LeaveBalance,
+  CompOffSummary,
   LeaveInput,
   TeamClashPreview,
   LeaveRequest,
@@ -69,6 +70,8 @@ export interface HrApi {
   /** Withdraw my own fix-day request while it is still pending (409 once HR decided). */
   cancelCorrection(id: string): Promise<Correction>;
   leaveBalances(year: number): Promise<LeaveBalance[]>;
+  /** My comp-off: balance and each worked day off with its use-by date. */
+  myCompOff(): Promise<CompOffSummary>;
   myLeave(cursor?: string | null): Promise<Page<LeaveRequest>>;
   applyLeave(input: LeaveInput): Promise<{ request: LeaveRequest; replay: boolean }>;
   /** Before submit: is anyone else in my team off on these days? The server re-decides at submit. */
@@ -350,6 +353,12 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       (await http.post<{ correction: Correction }>(`/hr/me/corrections/${enc(id)}/cancel`)).correction,
     createCorrection: (input) => http.post<{ correction: Correction; replay: boolean }>('/hr/me/corrections', input),
     leaveBalances: async (year) => (await http.get<Page<LeaveBalance>>(`/hr/me/leave/balances?year=${year}`)).items,
+    myCompOff: async () => {
+      const r = await http.get<Partial<CompOffSummary>>('/hr/me/comp-off');
+      return {
+        enabled: !!r.enabled, leaveType: r.leaveType, expiryDays: r.expiryDays ?? 60, balance: r.balance ?? 0, pending: r.pending ?? 0, available: r.available ?? 0, credits: r.credits ?? [],
+      };
+    },
     myLeave: (cursor) => http.get<Page<LeaveRequest>>(`/hr/me/leave${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     applyLeave: (input) => http.post<{ request: LeaveRequest; replay: boolean }>('/hr/me/leave', input),
     leaveTeamClash: (input) => {
