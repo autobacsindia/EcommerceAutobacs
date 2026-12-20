@@ -10,10 +10,10 @@
 import apiClient from '@/lib/api-client';
 import { ApiError } from '@/lib/api-types';
 import type {
-  EmployeeDevice,
+  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
-  SalaryInput, SalaryStructure, YearEndPreview, YearEndResult, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
+  AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult,
+  SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
 const WRITE = { retries: 0 } as const;
@@ -96,10 +96,30 @@ export const hrApi = {
   /** One employee's month: days + the counts they are paid on (all server-computed). */
   employeeMonth: (id: string, month: string) =>
     apiClient.get<EmployeeMonth>(`/hr/employees/${seg(id)}/attendance${qs({ month })}`),
+  /** HR records a punch for someone. Same clientPunchId again → the same punch (replay), never two. */
+  addPunch: (id: string, input: ManualPunchInput) =>
+    apiClient.post<{ punch: unknown; day: AttendanceDay | null; replay: boolean }>(`/hr/employees/${seg(id)}/punches`, input, WRITE),
+  employeeFace: (id: string) => apiClient.get<{ face: FaceStatus }>(`/hr/employees/${seg(id)}/face`),
+  /** Lets an enrolled person scan their face again in the app (new phone, changed look). */
+  allowFaceReenrol: (id: string) => apiClient.post<{ face: FaceStatus }>(`/hr/employees/${seg(id)}/face/allow-reenrol`, {}, WRITE),
 
   /** Answers to the phone's attendance alarms for one IST day, newest first (HR: everyone; head: own team). */
   attendanceReasons: ({ date, team, cursor }: { date: string; team?: string; cursor?: string | null }) =>
     apiClient.get<Page<AttendanceReason>>(`/hr/attendance-reasons${qs({ date, team, cursor, limit: HR_PAGE_SIZE })}`),
+
+  // ── Attendance fixes (HR/admin only, server-enforced) ──
+  /** "Fix a day" requests still waiting, newest first. */
+  pendingFixes: (cursor?: string | null) =>
+    apiClient.get<Page<AttendanceFix>>(`/hr/corrections${qs({ status: 'pending', cursor, limit: HR_PAGE_SIZE })}`),
+  /** `rev` is the request HR was shown: a changed one is refused (409), never decided blind. */
+  decideFix: (id: string, decision: FixDecision, rev: number, note = '') =>
+    apiClient.post<{ correction: AttendanceFix }>(`/hr/corrections/${seg(id)}/decide`, { decision, rev, note }, WRITE),
+  heldPunches: (cursor?: string | null) =>
+    apiClient.get<Page<HeldPunch>>(`/hr/punches/review${qs({ cursor, limit: HR_PAGE_SIZE })}`),
+  /** A short-lived private link to the photo taken at a failed face check (404 when there is none). */
+  heldPunchPhoto: (id: string) => apiClient.get<{ url: string }>(`/hr/punches/${seg(id)}/photo`),
+  decideHeldPunch: (id: string, decision: HeldPunchDecision, note = '') =>
+    apiClient.post<{ punch: HeldPunch }>(`/hr/punches/${seg(id)}/decide`, { decision, note }, WRITE),
 
   // ── Overtime ──
   overtimePending: (cursor?: string | null) =>

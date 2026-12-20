@@ -25,6 +25,7 @@ import repo, { SUPPLIER_ACCOUNT_STATUS as S } from '../../repositories/supplierP
 import * as supplierService from '../supplierService.js';
 import { keysetPage } from '../../utils/listQuery.js';
 import { decryptField } from '../../utils/fieldEncryption.js';
+import { PARTNER_ROLES, rolesOf } from '../../utils/partnerRoles.js';
 import { PAGE_SIZE, fail, guard, idOf, iso, readSupplierFile, requireId, requireNote, stamp, text } from './shared.js';
 
 export const ACCOUNT_LIST_STATUSES = Object.freeze([S.IN_REVIEW, S.CHANGES_REQUESTED, S.APPROVED, S.SUSPENDED, S.REJECTED]);
@@ -52,6 +53,7 @@ function rowOf(a) {
     // Made by procurement (not a self sign-up), and still on the temporary password.
     createdByStaffName: a.createdByStaffName || '',
     mustChangePassword: a.mustChangePassword === true,
+    roles: rolesOf(a),
   };
 }
 
@@ -255,4 +257,28 @@ export const unsuspend = (actor, id, _input = {}, req) => move(actor, id, {
   from: [S.SUSPENDED], to: S.APPROVED, note: '', bumpSession: true, action: 'UNSUSPEND',
 }, req);
 
-export default { list, get, getDocument, approve, requestChanges, reject, suspend, unsuspend };
+/**
+ * Switch the account's roles (utils/partnerRoles.js). Both keys required, at
+ * least one on: an account with no role could only sign in to an empty app.
+ * Not a session bump: the app reads its roles from /me, and every partner route
+ * checks the live value, so a change takes effect on the next request.
+ * Idempotent: setting the roles it already has answers with the record.
+ */
+export async function setRoles(actor, id, input = {}, req) {
+  guard(actor);
+  const accountId = requireId(id, 'supplier');
+  const keys = Object.keys(input || {});
+  if (keys.some((k) => !PARTNER_ROLES.includes(k)) || PARTNER_ROLES.some((r) => typeof input[r] !== 'boolean')) {
+    throw fail('Send warehouse and buyer, each true or false.', 400);
+  }
+  if (!PARTNER_ROLES.some((r) => input[r])) throw fail('Keep at least one part of the app switched on.', 400);
+  const before = await load(accountId);
+  const was = rolesOf(before);
+  if (PARTNER_ROLES.every((r) => was[r] === input[r])) return detailOf(before);
+  const done = await repo.setAccountRoles(accountId, { warehouse: input.warehouse, buyer: input.buyer });
+  if (!done) throw fail('That supplier was not found.', 404);
+  auditLogger.logAction(req, 'SET_PARTNER_ROLES', 'SupplierAccount', accountId, { from: was, to: rolesOf(done) });
+  return detailOf(done);
+}
+
+export default { list, get, getDocument, approve, requestChanges, reject, suspend, unsuspend, setRoles };

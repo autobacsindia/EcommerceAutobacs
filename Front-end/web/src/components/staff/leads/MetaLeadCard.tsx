@@ -12,6 +12,7 @@ import { errorMessage } from '@/components/staff/sales/types';
 import { listField } from '@/components/panel/ListControls';
 import RichText from '@/components/ui/RichText';
 import FollowUpRecorder, { type FollowUpWrite } from './FollowUpRecorder';
+import { LeadQuotesList, MakeQuoteButton } from './LeadQuotes';
 import { DeadlineChip, ExplanationBox, MoveDeadline, MoveIcon } from './MetaLeadDeadline';
 import { followUpOption } from './followUpStatus';
 import { CLOSING_STATUSES, metaLeadDate, type MetaLead, type MetaLeadDetail, type MetaLeadPage, type MetaLeadPeople, type MetaLeadYou } from './metaLeadTypes';
@@ -222,6 +223,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
         <button type="button" onClick={onDetails} aria-label={`${you.canEdit ? 'Edit' : 'View'} ${lead.name || 'lead'}`} className={secondaryButton}>
           <FileText className="h-4 w-4" aria-hidden /> {you.canEdit ? 'Edit details' : 'Details'}
         </button>
+        {f && (f.mine || you.canManage) && <MakeQuoteButton kind="meta" leadId={lead.id} />}
         {f && (f.mine || you.canManage) && (
           <button type="button" disabled={busy} className={secondaryButton}
             onClick={() => { if (window.confirm(f.mine ? 'Stop following up? The lead goes back to Unclaimed for anyone to take.' : `Take this lead off ${f.name}? It goes back to Unclaimed.`)) release.mutate(); }}>
@@ -250,6 +252,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
 
       {open && (
         <div className="mt-3 rounded-lg bg-gray-50 p-3">
+          <LeadQuotesList kind="meta" leadId={lead.id} />
           {history.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
           {history.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(history.error, 'Could not load the history.')}</p>}
           {history.data && (history.data.lead.history.length === 0

@@ -239,7 +239,21 @@ export type EditAfterAccept = {
   payDetailsShared: boolean;
 };
 
+/** Which kind of lead a quotation was made from: website / GTM leads, or Meta leads. */
+export type QuoteLeadKind = 'lead' | 'meta';
+/** "From lead: …" on a quotation. */
+export type QuoteLead = { kind: QuoteLeadKind; id: string; name: string };
+
+/** Where a lead lives in the panel. */
+export function leadHref(kind: QuoteLeadKind, id: string): string {
+  return kind === 'meta'
+    ? `/team/meta-leads?open=${encodeURIComponent(id)}`
+    : `/team/leads?status=all&open=${encodeURIComponent(id)}`;
+}
+
 export type Quotation = {
+  /** Made from this lead; null / absent when made without one (or by an older server). */
+  lead?: QuoteLead | null;
   buyer?: QuotationBuyer;
   salesType?: SalesTypeInfo;
   id: string;
