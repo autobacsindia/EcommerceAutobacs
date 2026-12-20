@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileDown, Lock, RefreshCw, RotateCcw, Send, ShieldCheck } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi, payslipPdfUrl } from '@/lib/hr/api';
+import PayrollExtraLines from './PayrollExtraLines';
 import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
 import { currentMonthIST, monthLabel, paise, shiftMonth } from '@/lib/hr/format';
@@ -287,6 +288,7 @@ export default function PayrollMonth({ isAdmin = false }: { isAdmin?: boolean })
           ) : (
             <PayslipTable rows={run.payslips} />
           )}
+          {run && <PayrollExtraLines key={month} month={month} run={run} />}
         </>
       )}
       <p className="mt-3 text-xs text-gray-500">The server works out every number. Open &ldquo;Explain&rdquo; to see how each line was worked out.</p>

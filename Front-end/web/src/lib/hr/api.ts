@@ -13,7 +13,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, LeaveAdjustInput, LeaveApplyInput, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary,
+  AttendanceReason, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -249,6 +249,17 @@ export const hrApi = {
   /** HR sees unreleased months too (server decides). Newest month first, keyset. */
   employeePayslips: (employeeId: string, cursor?: string | null) =>
     apiClient.get<Page<PayslipRow>>(`/hr/employees/${seg(employeeId)}/payslips${qs({ cursor, limit: 12 })}`),
+  adjustments: (month: string) => apiClient.get<Page<PayrollAdjustment>>(`/hr/payroll/${seg(month)}/adjustments`),
+  /**
+   * A one-off line (bonus, advance recovery…). `amountPaise` is the only money
+   * HR types; the payslip totals are recomputed by the server. Draft months
+   * only (409 otherwise). Same clientRequestId again → the same line.
+   */
+  addAdjustment: (month: string, input: PayrollAdjustmentInput) =>
+    apiClient.post<{ adjustment: PayrollAdjustment; replay: boolean }>(`/hr/payroll/${seg(month)}/adjustments`, input, WRITE),
+  /** Marks the line removed (kept for the audit trail, never deleted). */
+  cancelAdjustment: (id: string, reason: string) =>
+    apiClient.post<{ adjustment: PayrollAdjustment }>(`/hr/adjustments/${seg(id)}/cancel`, { reason }, WRITE),
   payslip: (employeeId: string, id: string) =>
     apiClient.get<{ payslip: Payslip }>(`/hr/employees/${seg(employeeId)}/payslips/${seg(id)}`),
 
