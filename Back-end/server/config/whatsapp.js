@@ -73,6 +73,14 @@ export const OPTIONAL_TEMPLATE_ENV = {
   // payment link to a customer whose website payment failed / expired / was cancelled.
   //   {{1}} name, {{2}} amount (the template prints the ₹), {{3}} payment link
   checkout_rescue: 'WHATSAPP_TEMPLATE_CHECKOUT_RESCUE',
+  // Review request (services/reviewAskService.js): a salesperson asks a delivered
+  // customer for a review, once per order. Two templates because WhatsApp refuses an
+  // empty variable, so "and on Google" cannot be left blank in one template:
+  //   review_request         {{1}} name, {{2}} order ref, {{3}} review link
+  //   review_request_google  {{1}} name, {{2}} order ref, {{3}} review link, {{4}} Google review link
+  // The Google one is used only while GOOGLE_REVIEW_URL is set (config/googleReview.js).
+  review_request: 'WHATSAPP_TEMPLATE_REVIEW_REQUEST',
+  review_request_google: 'WHATSAPP_TEMPLATE_REVIEW_REQUEST_GOOGLE',
 };
 
 const DEFAULT_GRAPH_VERSION = 'v23.0';

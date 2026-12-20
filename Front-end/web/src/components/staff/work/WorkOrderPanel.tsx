@@ -32,6 +32,7 @@ import { LinePrice, OrderMoneySummary } from './OrderMoney';
 import SaleHistory from './SaleHistory';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import SupplierParts from './SupplierParts';
+import ReviewWhatsAppButton from '@/components/staff/salesInbox/ReviewWhatsAppButton';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import OrderJourney from '@/components/orders/OrderJourney';
 import RaiseReturnButton from '@/components/staff/returns/RaiseReturnDialog';
@@ -559,6 +560,8 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
         expanded card does, once. The server applies the real rules.
       */}
       {o.source === 'sales' && o.status === 'delivered' && <PanelOrderRating orderId={o.id} />}
+      {/* One WhatsApp review request per delivered order; the sales team only (the button checks). */}
+      {o.status === 'delivered' && <ReviewWhatsAppButton orderId={o.id} />}
 
       {/* Refunds */}
       {o.cancellations.length > 0 && (

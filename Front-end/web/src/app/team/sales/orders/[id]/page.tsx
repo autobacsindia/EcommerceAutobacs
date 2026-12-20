@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import SalesOrderPayment from '@/components/staff/sales/SalesOrderPayment';
 import PanelOrderRating from '@/components/orderRating/PanelOrderRating';
+import ReviewWhatsAppButton from '@/components/staff/salesInbox/ReviewWhatsAppButton';
 
 function Payment() {
   const { id } = useParams<{ id: string }>();
@@ -14,6 +15,8 @@ function Payment() {
       <SalesOrderPayment id={id} startWithDetails={startWithDetails} />
       {/* Offline orders: the seller sends the rating link here; heads also see the rating. */}
       <PanelOrderRating orderId={id} />
+      {/* Delivered orders only (the server says): one WhatsApp review request per order. */}
+      <ReviewWhatsAppButton orderId={id} />
     </div>
   );
 }

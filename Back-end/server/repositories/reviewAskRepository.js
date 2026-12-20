@@ -5,6 +5,7 @@
 import Order from '../models/Order.js';
 import GoogleReviewSubmission from '../models/GoogleReviewSubmission.js';
 import ReviewAsk from '../models/ReviewAsk.js';
+import ReviewWhatsApp from '../models/ReviewWhatsApp.js';
 
 const reviewAskRepository = {
   /** Delivered orders older than `after` (createdAt, _id), newest first, only what the list shows. */
@@ -27,6 +28,28 @@ const reviewAskRepository = {
     $or: [{ createdAt: { $gt: upTo.createdAt } }, { createdAt: upTo.createdAt, _id: { $gte: upTo._id } }],
   }).select({ _id: 0, 'shippingAddress.phone': 1 }).lean()).map((o) => o.shippingAddress?.phone || ''),
   orderForAsk: (id) => Order.findById(id).select({ status: 1, 'shippingAddress.phone': 1 }).lean(),
+  /** What the review WhatsApp needs to decide before sending (consent, phone, status). */
+  orderForReviewWhatsApp: (id) => Order.findById(id)
+    .select({ status: 1, whatsappOptIn: 1, whatsappNotified: 1, 'shippingAddress.phone': 1 })
+    .lean(),
+  /**
+   * Orders delivered since `since`, only the fields the review report needs. Same
+   * { status, createdAt } index walk as deliveredOrders; bounded by `limit`.
+   */
+  deliveredSince: (since, limit) => Order.find({ status: 'delivered', deliveredAt: { $gte: since } })
+    .sort({ deliveredAt: -1 })
+    .limit(limit)
+    .select({ deliveredAt: 1, 'shippingAddress.phone': 1 })
+    .lean(),
+  // ── The review WhatsApp, one per order (models/ReviewWhatsApp.js) ──
+  reviewWhatsAppOf: (orderId) => ReviewWhatsApp.findById(orderId).lean(),
+  reviewWhatsAppsFor: (orderIds) => ReviewWhatsApp.find({ _id: { $in: orderIds } }).lean(),
+  /** Claim the order's one send. Throws E11000 when it was already claimed. */
+  claimReviewWhatsApp: (orderId, fields) => ReviewWhatsApp.create({ _id: orderId, ...fields, status: 'sending' }),
+  setReviewWhatsAppStatus: (orderId, status) =>
+    ReviewWhatsApp.findByIdAndUpdate(orderId, { $set: { status } }, { returnDocument: 'after' }).lean(),
+  /** Give the claim back: nothing went out, so a later click may try again. */
+  releaseReviewWhatsApp: (orderId) => ReviewWhatsApp.deleteOne({ _id: orderId, status: 'sending' }),
   /** dupKeys of the LIVE review submissions sharing any of `keys` (index google_review_dup_active). */
   liveReviewKeys: async (keys) => (await GoogleReviewSubmission.find({ active: true, dupKeys: { $in: keys } }).select({ dupKeys: 1 }).lean())
     .flatMap((r) => r.dupKeys || []),

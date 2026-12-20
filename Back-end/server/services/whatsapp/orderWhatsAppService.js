@@ -49,6 +49,8 @@ import { enqueueOrderPush } from '../appPush/orderPush.js';
 import { customerSnapshot } from '../customerMessageLog.js';
 import returnRequestRepository from '../../repositories/returnRequestRepository.js';
 import { OFFLINE_METHOD_WORDS } from '../../utils/returnEmailTemplates.js';
+import { getGoogleReviewUrl } from '../../config/googleReview.js';
+import { mintReviewToken, reviewLinkUrl } from '../reviewLinkService.js';
 
 export const WHATSAPP_JOB = 'send-order-whatsapp';
 
@@ -85,6 +87,9 @@ const LOG_EVENT = {
   // A salesperson's fresh payment link from the checkout-rescue queue
   // (services/checkoutRescueService.js). Only once WHATSAPP_TEMPLATE_CHECKOUT_RESCUE is set.
   checkout_rescue: 'checkout_rescue',
+  // A salesperson asks a delivered customer for a review (services/reviewAskService.js).
+  // Only once WHATSAPP_TEMPLATE_REVIEW_REQUEST (or its _GOOGLE twin) is set.
+  review_request: 'review_request',
 };
 
 /** Events about one return; they need the ReturnRequest (opts.returnId) to send. */
@@ -115,6 +120,38 @@ const cancelReason = (order) => {
 };
 
 /**
+ * The approved template for an event, and (review_request only) the Google review link
+ * it carries. review_request has two templates (config/whatsapp.js): the Google one
+ * while GOOGLE_REVIEW_URL is set and that template is named, else the plain one. Null
+ * template = not approved/named yet, so nothing is sent.
+ */
+export function templateFor(cfg, status) {
+  if (status !== 'review_request') return { template: cfg.templates[status] || null, google: null };
+  const google = getGoogleReviewUrl();
+  if (google && cfg.templates.review_request_google) return { template: cfg.templates.review_request_google, google };
+  return { template: cfg.templates.review_request || null, google: null };
+}
+
+/**
+ * The link a review request points at: the signed "review this product" page for the
+ * first product on the order that still has a page (no login needed, like the review
+ * email), else that product's own page. Null when nothing on the order can be reviewed.
+ * Needs `items.product` populated with `slug`.
+ */
+export function orderReviewLink(order, origin) {
+  const product = (order.items || [])
+    .map((item) => (item.product && typeof item.product === 'object' ? item.product : null))
+    .find((p) => p?.slug);
+  if (!product) return null;
+  try {
+    return reviewLinkUrl(mintReviewToken(order._id, product._id).token);
+  } catch {
+    // No signing secret: the product page, where a signed-in customer can review.
+    return `${origin}/products/${encodeURIComponent(product.slug)}#reviews`;
+  }
+}
+
+/**
  * The body variables {{1}}…{{n}} for an event's template, in order — or null when a
  * link the template needs cannot be built (FRONTEND_URL unset), in which case nothing
  * is sent rather than a message with a hole in it.
@@ -123,7 +160,7 @@ const cancelReason = (order) => {
  * changing the ORDER of variables here without re-approving the template sends
  * customers the wrong values in the wrong places.
  */
-export function buildTemplateParams(order, status, { shipment = null, user = null, amount = null, stage = null, detail = null, ret = null } = {}) {
+export function buildTemplateParams(order, status, { shipment = null, user = null, amount = null, stage = null, detail = null, ret = null, google = null } = {}) {
   const origin = storefrontOrigin();
   if (!origin) return null;
   const name = (order.shippingAddress?.fullName || user?.name || 'there').trim();
@@ -162,6 +199,11 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
     case 'checkout_rescue':
       // The order's own Razorpay link: no link, no message (never a hole in it).
       return order.paymentLinkUrl ? [name, formatAmount(order.totalAmount), order.paymentLinkUrl] : null;
+    case 'review_request': {
+      const link = orderReviewLink(order, origin);
+      if (!link) return null;
+      return google ? [name, ref, link, google] : [name, ref, link];
+    }
     case 'refund_initiated':
     case 'refunded':
       return [name, formatAmount(refundAmount), ref];
@@ -255,7 +297,11 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   if (!cfg) return { status: 'disabled' };
   if (!WHATSAPP_EVENTS.has(status)) return { status: 'unsupported' };
 
-  const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email isGuest' }]);
+  const order = await orderRepository.findById(orderId, [
+    { path: 'user', select: 'name email isGuest' },
+    // The review request links to a product's review page.
+    ...(status === 'review_request' ? [{ path: 'items.product', select: 'slug' }] : []),
+  ]);
   if (!order) return { status: 'not-found' };
 
   const key = notificationKey(status, shipmentId, occurrence);
@@ -276,7 +322,8 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
 
   // A progress event whose template has not been approved yet sends nothing rather
   // than a template name Meta would reject (config/whatsapp.js OPTIONAL_TEMPLATES).
-  if (!cfg.templates[status]) return { status: 'no-template' };
+  const picked = templateFor(cfg, status);
+  if (!picked.template) return { status: 'no-template' };
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   const notificationId = `wa:${order._id}:${key}`;
@@ -291,7 +338,7 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
     event: LOG_EVENT[status],
     recipient: recipient || '(none)',
     provider: providerName,
-    metadata: { template: template || cfg.templates[status] || '', mode: cfg.mode, key },
+    metadata: { template: template || picked.template, mode: cfg.mode, key },
   });
   // A "not sent, and here is why" row for the staff order page. Same id as the send
   // row, so a retried job updates it rather than adding another.
@@ -312,13 +359,13 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   if (await isOptedOut(to)) return skip('opted-out', to);
   if (cfg.testRecipients && !cfg.testRecipients.has(to)) return skip('not-allowlisted', to);
 
-  const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence, detail, ret });
+  const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence, detail, ret, google: picked.google });
   if (!params) {
     console.warn(`[WhatsApp] Cannot build the ${status} message for order ${orderId} (FRONTEND_URL unset or a value missing) — skipped`);
     return { status: 'no-link' };
   }
 
-  const template = cfg.templates[status];
+  const { template } = picked;
   const base = logBase(to, template);
 
   // Shadow: everything above ran for real; record what would have gone out and stop.
@@ -400,7 +447,7 @@ export function enqueueOrderWhatsApp(orderId, status, opts = {}) {
   enqueueOrderPush(orderId, status, opts);
   if (!WHATSAPP_EVENTS.has(status) || !queueConfigured()) return null;
   const cfg = getWhatsAppConfig(toE164India);
-  if (!cfg || !cfg.templates[status]) return null;
+  if (!cfg || !templateFor(cfg, status).template) return null;
   const { shipmentId = null, occurrence = null, amount = null, detail = null, returnId = null } = opts;
   const id = String(orderId);
   // BullMQ refuses ':' in a custom job id.
