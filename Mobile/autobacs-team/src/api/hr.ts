@@ -9,6 +9,8 @@ import type { PickedFile } from '../lib/certificate';
 import type {
   AppCapabilities,
   NotificationPage,
+  Announcement,
+  AnnouncementPage,
   Decision,
   EmployeeDocument,
   Holiday,
@@ -103,6 +105,14 @@ export interface HrApi {
   unreadCount(): Promise<number>;
   /** No ids = mark all read. Returns the new unread count. */
   markNotificationsRead(ids?: string[]): Promise<number>;
+  /** HR notices aimed at me: pinned first, then newest (keyset cursor). */
+  announcements(cursor?: string | null): Promise<AnnouncementPage>;
+  announcementsUnread(): Promise<number>;
+  announcement(id: string): Promise<Announcement>;
+  /** Opening a notice marks it seen. Returns the new unread count. */
+  markAnnouncementSeen(id: string): Promise<number>;
+  /** A short-lived (5 min) link to the notice's PDF or photo. */
+  announcementFileUrl(id: string): Promise<{ url: string; fileName: string; mimeType: string }>;
 
   // approvals — every decision is the server's; the app never assumes it worked
   leaveInbox(): Promise<Page<LeaveRequest>>;
@@ -409,6 +419,13 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     unreadCount: async () => (await http.get<{ unread: number }>('/hr/me/notifications/unread-count')).unread,
     markNotificationsRead: async (ids) =>
       (await http.post<{ unread: number }>('/hr/me/notifications/read', ids ? { ids } : {})).unread,
+    announcements: (cursor) =>
+      http.get<AnnouncementPage>(`/hr/me/announcements?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`),
+    announcementsUnread: async () => (await http.get<{ unread: number }>('/hr/me/announcements/unread-count')).unread,
+    announcement: async (id) => (await http.get<{ announcement: Announcement }>(`/hr/me/announcements/${enc(id)}`)).announcement,
+    markAnnouncementSeen: async (id) => (await http.post<{ unread: number }>(`/hr/me/announcements/${enc(id)}/seen`, {})).unread,
+    announcementFileUrl: (id) =>
+      http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/me/announcements/${enc(id)}/attachment`),
 
     leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
     decideLeave: async (id, decision, note, rev) =>

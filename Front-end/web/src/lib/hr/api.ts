@@ -8,8 +8,10 @@
  * and choose to retry.
  */
 import apiClient from '@/lib/api-client';
+import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
+  Announcement, AnnouncementInput, AnnouncementSeenReport,
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
@@ -47,6 +49,18 @@ type RunWrite = { run: PayrollRun };
 
 // ── Employees ────────────────────────────────────────────────────────────────
 export type EmployeeListParams = { status?: EmployeeListFilter; team?: string; q?: string; cursor?: string | null };
+
+/** Multipart body for create/edit: audience goes as JSON, the file only if chosen. */
+export function announcementForm(input: Partial<AnnouncementInput>): FormData {
+  const form = new FormData();
+  if (input.title !== undefined) form.set('title', input.title);
+  if (input.body !== undefined) form.set('body', input.body);
+  if (input.pinned !== undefined) form.set('pinned', input.pinned ? 'true' : 'false');
+  if (input.audience) form.set('audience', JSON.stringify(input.audience));
+  if (input.file) form.set('file', input.file);
+  if (input.removeAttachment) form.set('removeAttachment', 'true');
+  return form;
+}
 
 export const hrApi = {
   listEmployees: ({ status = 'current', team, q, cursor }: EmployeeListParams = {}) =>
@@ -157,6 +171,20 @@ export const hrApi = {
     apiClient.get<Page<LeaveRequest>>(`/hr/leave/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   /** A rejection needs a reason (server rule: ≥ 3 characters). `rev` guards against a stale screen. */
   /** A 5-minute private link to an employee document (e.g. a medical certificate). */
+  // ── Announcements ──
+  listAnnouncements: (status: 'published' | 'archived', cursor: string | null) =>
+    apiClient.get<Page<Announcement>>(`/hr/announcements${qs({ status, cursor, limit: HR_PAGE_SIZE })}`),
+  /** Publishing sends the phone notification (once). */
+  createAnnouncement: (input: AnnouncementInput) =>
+    postForm<{ announcement: Announcement }>('/hr/announcements', announcementForm(input)),
+  /** Editing never sends another notification. */
+  updateAnnouncement: (id: string, input: Partial<AnnouncementInput>) =>
+    postForm<{ announcement: Announcement }>(`/hr/announcements/${seg(id)}`, announcementForm(input), 'PATCH'),
+  archiveAnnouncement: (id: string, archived: boolean) =>
+    apiClient.post<{ announcement: Announcement }>(`/hr/announcements/${seg(id)}/${archived ? 'archive' : 'restore'}`, {}, WRITE),
+  announcementSeen: (id: string) => apiClient.get<AnnouncementSeenReport>(`/hr/announcements/${seg(id)}/seen`),
+  announcementFileUrl: (id: string) =>
+    apiClient.get<{ url: string; fileName: string; mimeType: string }>(`/hr/announcements/${seg(id)}/attachment`),
   documentUrl: (id: string) =>
     apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AlarmClock, ArrowLeft, ClipboardCheck, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, Hourglass, IndianRupee, MapPin, Scale, Users } from 'lucide-react';
+import { AlarmClock, ArrowLeft, ClipboardCheck, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, Hourglass, IndianRupee, MapPin, Megaphone, Scale, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PanelShell from '@/components/panel/PanelShell';
@@ -36,6 +36,7 @@ export const HR_NAV_GROUPS: readonly { title: string; items: readonly NavItem[] 
     items: [
       { href: '/hr/employees', label: 'Employees', icon: Users },
       { href: '/hr/payroll', label: 'Payroll', icon: IndianRupee },
+      { href: '/hr/announcements', label: 'Announcements', icon: Megaphone },
       { href: '/hr/careers', label: 'Careers', icon: Briefcase },
     ],
   },

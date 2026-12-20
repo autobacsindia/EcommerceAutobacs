@@ -117,6 +117,20 @@ export type AppNotification = {
 };
 export type NotificationPage = { items: AppNotification[]; nextCursor: string | null; unread: number };
 
+/** One HR notice from GET /hr/me/announcements — the server only returns posts aimed at me. */
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  publishedAt: string;
+  editedAt: string | null;
+  attachment: { fileName: string; mimeType: string; sizeBytes: number } | null;
+  seen: boolean;
+};
+/** Pinned first, then newest (keyset cursor); `unread` is for the dot. */
+export type AnnouncementPage = { items: Announcement[]; nextCursor: string | null; unread: number };
+
 /** POST /auth/login → the staff login (email or company username). */
 export type LoginUser = {
   id: string;

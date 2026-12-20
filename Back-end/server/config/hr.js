@@ -84,3 +84,8 @@ export const EXIT_TYPES = Object.freeze(['resignation', 'termination', 'contract
 export const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// HR announcements (services/hr/announcements.js): who a notice is aimed at.
+// "Departments" here are the staff teams (config/staff.js).
+export const ANNOUNCEMENT_AUDIENCES = Object.freeze(['all', 'teams', 'people']);
+export const ANNOUNCEMENT_STATUSES = Object.freeze(['published', 'archived']);

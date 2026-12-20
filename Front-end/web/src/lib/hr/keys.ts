@@ -34,6 +34,9 @@ export const hrKeys = {
   payslip: (id: string) => [...hrKeys.payroll(), 'payslip', id] as const,
   salary: (employeeId: string) => [...hrKeys.employees(), 'salary', employeeId] as const,
   overtime: () => [...hrKeys.all, 'overtime'] as const,
+  announcements: () => [...hrKeys.all, 'announcements'] as const,
+  announcementList: (status: string) => [...hrKeys.announcements(), 'list', status] as const,
+  announcementSeen: (id: string) => [...hrKeys.announcements(), 'seen', id] as const,
   /** "Fix a day" requests waiting for HR (useInfiniteQuery). */
   fixes: () => [...hrKeys.all, 'fixes'] as const,
   /** Clock-ins/outs held for HR (face mismatch, late offline sync, location jump). */
