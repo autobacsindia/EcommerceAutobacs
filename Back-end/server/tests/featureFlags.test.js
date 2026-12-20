@@ -83,12 +83,12 @@ describe('the switch list', () => {
     }
   });
 
-  test('every app is listed, keys are unique and default on', () => {
+  test('every app is listed, keys are unique; all default on except the unfinished 3D garage', () => {
     expect(Object.keys(FEATURE_FLAGS).sort()).toEqual(Object.keys(FEATURE_APPS).sort());
-    for (const defs of Object.values(FEATURE_FLAGS)) {
+    for (const [appKey, defs] of Object.entries(FEATURE_FLAGS)) {
       const keys = defs.map((d) => d.key);
       expect(new Set(keys).size).toBe(keys.length);
-      for (const d of defs) expect(d.defaultEnabled).toBe(true);
+      for (const d of defs) expect({ appKey, key: d.key, on: d.defaultEnabled }).toEqual({ appKey, key: d.key, on: !(appKey === 'customer-app' && d.key === 'garage-3d') });
     }
   });
 
@@ -129,13 +129,13 @@ describe('who may change and view switches', () => {
     const { token, user } = await devHead();
     const view = await bearer(request(app).get(`${BASE}/features/manage`), token);
     expect(view.status).toBe(200);
-    const res = await patch('customer-app', 'garage-3d', { enabled: false }, token);
+    const res = await patch('customer-app', 'garage-3d', { enabled: true }, token);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ app: 'customer-app', key: 'garage-3d', enabled: false, changed: true });
+    expect(res.body).toMatchObject({ app: 'customer-app', key: 'garage-3d', enabled: true, changed: true });
 
     const after = await bearer(request(app).get(`${BASE}/features/manage`), token);
     const garage = after.body.apps.find((a) => a.app === 'customer-app').flags.find((f) => f.key === 'garage-3d');
-    expect(garage).toMatchObject({ enabled: false, updatedBy: user.name });
+    expect(garage).toMatchObject({ enabled: true, defaultEnabled: false, updatedBy: user.name });
   });
 });
 
@@ -143,16 +143,16 @@ describe('changing a switch', () => {
   test('the app sees the change at once — the cache is purged on write', async () => {
     const { token } = await devHead();
     const first = await read('customer-app');
-    expect(first.body.flags['garage-3d']).toBe(true);
+    expect(first.body.flags['garage-3d']).toBe(false);
     expect(await cacheService.get(featureCacheKey('customer-app'))).toBeTruthy(); // now cached
 
-    await patch('customer-app', 'garage-3d', { enabled: false }, token);
+    await patch('customer-app', 'garage-3d', { enabled: true }, token);
     const second = await read('customer-app');
-    expect(second.body.flags['garage-3d']).toBe(false);
+    expect(second.body.flags['garage-3d']).toBe(true);
     expect(second.body.version).toBeGreaterThan(0);
 
-    await patch('customer-app', 'garage-3d', { enabled: true }, token);
-    expect((await read('customer-app')).body.flags['garage-3d']).toBe(true);
+    await patch('customer-app', 'garage-3d', { enabled: false }, token);
+    expect((await read('customer-app')).body.flags['garage-3d']).toBe(false);
   });
 
   test('the write deletes the cached answer before refilling it', async () => {
