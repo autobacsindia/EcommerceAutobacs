@@ -235,6 +235,8 @@ export const staffKeys = {
   quotations: () => [...staffKeys.all, 'quotations'] as const,
   quotationList: (params: Record<string, string>) => [...staffKeys.quotations(), 'list', params] as const,
   quotation: (id: string) => [...staffKeys.quotations(), 'one', id] as const,
+  /** "Quotes to chase" — under quotations(), so an edit / hold / accept refreshes it too. */
+  quotationChase: () => [...staffKeys.quotations(), 'chase'] as const,
   /** Team workflow — invalidate `orders()` after any action, since one action moves an order between lists. */
   workQueue: (queue: string, filters: object = {}) => [...staffKeys.orders(), 'work', queue, filters] as const,
   workOrder: (id: string) => [...staffKeys.orders(), 'work-order', id] as const,

@@ -48,6 +48,35 @@ export async function registerDevice(user, input = {}) {
   return { registered: true };
 }
 
+/** The longest pause: a week (a forgotten pause must not silence a phone for good). */
+export const MAX_PAUSE_DAYS = 7;
+
+/**
+ * Pause chat pop-ups on the caller's phone until `until` (ISO), or resume
+ * (until = null). Only the caller's own registered phone; calls still ring.
+ */
+export async function setDevicePause(user, input = {}, now = Date.now()) {
+  const token = String(input.token || '').trim();
+  if (!EXPO_TOKEN_RE.test(token)) throw fail('Invalid push token', 400);
+  let until = null;
+  if (input.until != null && input.until !== '') {
+    until = new Date(input.until);
+    if (Number.isNaN(until.getTime()) || until.getTime() <= now) throw fail('The pause must end in the future', 400);
+    if (until.getTime() > now + MAX_PAUSE_DAYS * 86_400_000) throw fail(`A pause can last at most ${MAX_PAUSE_DAYS} days`, 400);
+  }
+  const res = await chatPushRepository.setPause(user._id, token, until);
+  if (!res?.matchedCount) throw fail('This phone is not registered for notifications yet', 404);
+  return { pausedUntil: until ? until.toISOString() : null };
+}
+
+export async function getDevicePause(user, token, now = Date.now()) {
+  const t = String(token || '').trim();
+  if (!EXPO_TOKEN_RE.test(t)) throw fail('Invalid push token', 400);
+  const row = await chatPushRepository.findOwn(user._id, t);
+  const until = row?.pausedUntil ? new Date(row.pausedUntil) : null;
+  return { pausedUntil: until && until.getTime() > now ? until.toISOString() : null };
+}
+
 export async function unregisterDevice(user, token) {
   const t = String(token || '').trim();
   if (!EXPO_TOKEN_RE.test(t)) throw fail('Invalid push token', 400);
@@ -67,7 +96,12 @@ export async function sendToPhones(recipients, message, { send = sendExpoPush } 
   try {
     if (!recipients.length) return 0;
     const byUser = new Map(recipients.map((r) => [idOf(r.userId), r]));
-    const devices = await chatPushRepository.findForUsers([...byUser.keys()], DEVICE_READ_MAX);
+    const found = await chatPushRepository.findForUsers([...byUser.keys()], DEVICE_READ_MAX);
+    // A paused phone gets no chat pop-ups; a call (category 'call') still rings.
+    const now = Date.now();
+    const devices = message.category === 'call'
+      ? found
+      : found.filter((d) => !(d.pausedUntil && new Date(d.pausedUntil).getTime() > now));
     if (!devices.length) return 0;
     const title = String(message.title || 'RV Chats').slice(0, 120);
     const body = String(message.body || '').slice(0, 240);
