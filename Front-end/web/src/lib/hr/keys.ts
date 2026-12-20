@@ -17,6 +17,8 @@ export const hrKeys = {
   logins: (q: string) => [...hrKeys.all, 'logins', q] as const,
   devices: (id: string) => [...hrKeys.employees(), 'devices', id] as const,
   balances: (id: string, year: number) => [...hrKeys.employees(), 'balances', id, year] as const,
+  /** One employee's leave history (useInfiniteQuery). Under employees(), so balance changes refresh it too. */
+  employeeLeave: (id: string) => [...hrKeys.employees(), 'leave', id] as const,
   today: (p: Params) => [...hrKeys.all, 'today', normalizeParams(p)] as const,
   teamToday: (p: Params) => [...hrKeys.all, 'teamToday', normalizeParams(p)] as const,
   teamTodayPeople: (p: Params) => [...hrKeys.all, 'teamTodayPeople', normalizeParams(p)] as const,

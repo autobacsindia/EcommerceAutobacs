@@ -265,6 +265,13 @@ export type LeaveRequest = {
 
 export type LeaveDecision = 'approved' | 'rejected';
 
+/** POST /hr/employees/:id/leave — HR applies for someone (services/hr/leave/requests.js applyLeave, onBehalf). */
+export type LeaveApplyInput = {
+  clientRequestId: string; leaveType: string; from: string; to: string; firstHalfOnly: boolean; secondHalfOnly: boolean; reason: string;
+};
+/** POST /hr/employees/:id/leave/adjust (services/hr/leave/balances.js adjustBalance). Half-days on the wire. */
+export type LeaveAdjustInput = { leaveType: string; year: number; deltaHalfDays: number; reason: string; clientRequestId: string };
+
 // ── Leave types (routes/hr/leave.js; quotas are HALF-days on the wire) ──
 export type LeaveAccrual = 'yearly_upfront' | 'monthly';
 export type LeaveType = {
