@@ -527,6 +527,9 @@ export type CompOffSummary = {
 export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode: string; team: string; balance: number };
 /** HR grant (halfDays 1|2) or revoke (-1|-2) for one worked day. */
 export type CompOffAdjustInput = { workDate: string; halfDays: 1 | 2 | -1 | -2; reason: string; clientRequestId: string };
+/** GET /hr/holidays?year= (services/hr/leave/holidays.js shapeHoliday). No sites = the whole company. */
+export type Holiday = { id: string; date: string; year: number; name: string; sites: string[]; optional: boolean };
+export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };
 /** GET /hr/corrections — a "fix a day" request (services/hr/attendance/correctionService.js shapeCorrection + names). */
 export type AttendanceFix = {
   id: string;

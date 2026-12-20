@@ -11,8 +11,7 @@ import apiClient from '@/lib/api-client';
 import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
-  Announcement, AnnouncementInput, AnnouncementSeenReport,
-  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision,
+  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
@@ -96,6 +95,11 @@ export const hrApi = {
     apiClient.post<{ site: WorkSite }>('/hr/sites', input, WRITE),
   updateSite: (id: string, rev: number, input: Partial<Pick<WorkSite, 'name' | 'address' | 'lat' | 'lng' | 'radiusM' | 'active'>>) =>
     apiClient.patch<{ site: WorkSite }>(`/hr/sites/${seg(id)}`, { ...input, rev }, WRITE),
+  listHolidays: (year: number, cursor?: string | null) =>
+    apiClient.get<Page<Holiday>>(`/hr/holidays${qs({ year, cursor, limit: 50 })}`),
+  /** The same day + name twice is refused (409), never a duplicate. */
+  createHoliday: (input: HolidayInput) => apiClient.post<{ holiday: Holiday }>('/hr/holidays', input, WRITE),
+  deleteHoliday: (id: string) => apiClient.delete<{ holiday: Holiday }>(`/hr/holidays/${seg(id)}`, WRITE),
   listShifts: (cursor?: string | null) => apiClient.get<Page<Shift>>(`/hr/shifts${qs({ active: 'all', cursor, limit: 50 })}`),
   updateShift: (id: string, rev: number, input: Partial<Pick<Shift,
     'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes' | 'overtimeAfterMinutes'>>, reason = '') =>
