@@ -300,6 +300,8 @@ export const staffKeys = {
   salesTarget: () => [...staffKeys.salesActivity(), 'target'] as const,
   leadOnCall: () => [...staffKeys.salesActivity(), 'on-call'] as const,
   gtmMetrics: (days: number) => [...staffKeys.salesActivity(), 'gtm-metrics', days] as const,
+  /** Weekly role scorecard (read-only). */
+  scorecard: (week: string, team: string) => [...staffKeys.all, 'scorecard', week, team] as const,
   customerBanks: () => [...staffKeys.all, 'customer-bank'] as const,
   customerBank: (kind: string, id: string) => [...staffKeys.customerBanks(), kind, id] as const,
 };

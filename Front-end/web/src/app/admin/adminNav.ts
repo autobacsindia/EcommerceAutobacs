@@ -169,6 +169,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/delays', label: 'Delays by person', icon: AlarmClock, keywords: 'late' },
       // Every department's waiting work, coloured by how long it has been held.
       { href: '/admin/hot-soup', label: 'Hot soup', icon: Flame, keywords: 'late waiting heat board summary' },
+      // One card per person per week, every team: leads, quotes, orders, hot soup, tasks.
+      { href: '/admin/scorecard', label: 'Weekly scorecard', icon: ClipboardCheck, keywords: 'score performance week kpi report card' },
       { href: '/admin/problems', label: 'Problems', icon: Lightbulb, keywords: 'issues' },
       { href: '/admin/lessons', label: 'Lessons', icon: GraduationCap },
       { href: '/admin/training', label: 'Training', icon: BookOpenCheck },

@@ -199,11 +199,12 @@ it('accounts gets one "Refunds" item plus "Returns", and no "Return refunds" or 
 
 /* ── Menus by daily work: order + headings (owner-approved 2026-12-09) ───── */
 
-const TOP = ['Hot soup', 'Tasks', 'My delays', 'Team chat', 'Sprocket'];
+const TOP = ['Hot soup', 'Tasks', 'My delays', 'Weekly scorecard', 'Team chat', 'Sprocket'];
 const MORE = ['Lessons', 'Training', 'Handover', 'Past members', 'My team', 'Help'];
 const MARKETING = ['Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Instagram auto-DM', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
 // The flat menu before this change (Dashboard aside): nobody may gain or lose a page.
-const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems'];
+// + 'Weekly scorecard' (item 11, 2026-12-20): a new page for every team, added on purpose.
+const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Weekly scorecard'];
 const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Instagram auto-DM'];
 
 type Role = { name: string; args: [team: string, isHead?: boolean, canSell?: boolean]; visible: string[]; more: string[]; before: string[] };

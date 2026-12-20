@@ -46,6 +46,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     { href: '/team/delays', label: 'My delays', icon: AlarmClock },
     // Every team: what I hold, how hot it is — where the 5:30 pm summary opens.
     { href: '/team/hot-soup', label: 'Hot soup', icon: Flame },
+    // Every team: my week in numbers (a head: the team's) — leads, quotes, hot soup, tasks.
+    { href: '/team/scorecard', label: 'Weekly scorecard', icon: ClipboardCheck },
     // Every team: problems people hit, what they tried, and how they solved them.
     { href: '/team/problems', label: 'Problems', icon: Lightbulb },
     // Every team: training that heads and admins post.
