@@ -15,6 +15,7 @@ export const hrKeys = {
   employee: (id: string) => [...hrKeys.employees(), 'detail', id] as const,
   employeeLogin: (id: string) => [...hrKeys.employees(), 'login', id] as const,
   logins: (q: string) => [...hrKeys.all, 'logins', q] as const,
+  exit: (id: string) => [...hrKeys.employees(), 'exit', id] as const,
   devices: (id: string) => [...hrKeys.employees(), 'devices', id] as const,
   balances: (id: string, year: number) => [...hrKeys.employees(), 'balances', id, year] as const,
   today: (p: Params) => [...hrKeys.all, 'today', normalizeParams(p)] as const,

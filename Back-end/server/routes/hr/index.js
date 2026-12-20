@@ -18,6 +18,7 @@ import payrollRoutes from './payroll.js';
 import appRoutes from './app.js';
 import overtimeRoutes from './overtime.js';
 import teamRoutes from './team.js';
+import exitRoutes from './exit.js';
 
 const router = express.Router();
 
@@ -30,5 +31,6 @@ router.use(payrollRoutes);
 router.use(appRoutes);
 router.use(overtimeRoutes);
 router.use(teamRoutes);
+router.use(exitRoutes);
 
 export default router;
