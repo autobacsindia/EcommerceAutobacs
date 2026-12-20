@@ -74,6 +74,17 @@ export async function getAppFlags(app) {
   return { app, ...payload };
 }
 
+/**
+ * Is this switch on? For a server-side gate. Never throws: an unknown key or a flag
+ * outage answers the coded default (on), so a switch problem cannot stop a feature.
+ */
+export async function isFeatureOn(app, key) {
+  const def = findFlagDef(app, key);
+  if (!def) return true;
+  const { flags } = await getAppFlags(app);
+  return typeof flags[key] === 'boolean' ? flags[key] : def.defaultEnabled;
+}
+
 /** Every app with every switch and who last changed it — for the switch page. */
 export async function listAllFlags() {
   const rows = await featureFlagRepository.find({}).populate('updatedBy', 'name').lean();
@@ -144,4 +155,4 @@ export async function setFlag({ app, key, enabled, confirm, req }) {
   return { app, key, enabled: row.enabled, version, changed: from !== enabled };
 }
 
-export default { getAppFlags, listAllFlags, setFlag, FeatureFlagError };
+export default { getAppFlags, isFeatureOn, listAllFlags, setFlag, FeatureFlagError };

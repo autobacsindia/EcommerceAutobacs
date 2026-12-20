@@ -4,11 +4,14 @@ import { Phone, PhoneIncoming, PhoneMissed, PhoneOff, Video } from 'lucide-react
 import { formatDuration } from '@/lib/calls/callState';
 import type { ChatMessage } from '@/hooks/queries/useTeamChat';
 import { useCalls } from './CallProvider';
+import { useFeature } from '@/lib/features/useFeature';
 
 /** Voice and video call buttons in a one-to-one chat's header. */
 export default function DmCallButtons({ channelId, name }: { channelId: string; name: string }) {
   const calls = useCalls();
-  if (!calls?.ready) return null;
+  // Feature switch "Team-chat calls" (Developer head). Incoming calls still ring.
+  const callsOn = useFeature('team-panel', 'chat-calls');
+  if (!calls?.ready || !callsOn) return null;
   const disabled = calls.busy;
   const cls = 'rounded-full p-2 text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40';
   return (
@@ -28,6 +31,7 @@ export default function DmCallButtons({ channelId, name }: { channelId: string; 
 /** The line a call leaves in the chat: "Missed video call · Call back". */
 export function CallLine({ m, meId }: { m: ChatMessage; meId: string }) {
   const calls = useCalls();
+  const callsOn = useFeature('team-panel', 'chat-calls');
   const call = m.call;
   if (!call) return null;
   const iCalled = m.sender?.id === meId;
@@ -44,7 +48,7 @@ export function CallLine({ m, meId }: { m: ChatMessage; meId: string }) {
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="font-medium">{label}</span>
       {call.durationSec > 0 && <span className="text-gray-500">· {formatDuration(call.durationSec)}</span>}
-      {calls?.ready && !calls.busy && (
+      {callsOn && calls?.ready && !calls.busy && (
         <button type="button" onClick={() => void calls.start(m.channelId, call.media)}
           className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${red ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-white text-blue-700 ring-1 ring-gray-200 hover:bg-blue-50'}`}>
           Call back
