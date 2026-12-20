@@ -170,4 +170,18 @@ describe('GTM lead pages in the menu', () => {
     expect(ids(admin)).not.toContain('follow-ups');
     expect(ids(admin)).not.toContain('sales-coupons');
   });
+  it('Sales inbox and WhatsApp chats: GTM gets both; the admin only WhatsApp chats; other teams neither', () => {
+    for (const me of [staff('sales'), staff('sales', true, { canSell: true })]) {
+      expect(ids(me)).toEqual(expect.arrayContaining(['sales-inbox', 'whatsapp-chats']));
+      expect(menu(me).find((s) => s.id === 'sales-inbox')?.group).toBe('sales');
+    }
+    expect(ids(admin)).toContain('whatsapp-chats');
+    expect(ids(admin)).not.toContain('sales-inbox');
+    for (const team of ['accounts', 'procurement', 'operations', 'marketing', 'developer']) {
+      const got = ids(staff(team, true));
+      expect(got).not.toContain('sales-inbox');
+      expect(got).not.toContain('whatsapp-chats');
+    }
+  });
 });
+

@@ -51,6 +51,8 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'pay-first', group: 'sales', icon: 'cash-outline', label: 'Payment first', hint: 'A customer ready to pay now — order first, then how to pay', href: '/quotations/pay-first', show: access.newQuotation },
     { id: 'sales-playbook', group: 'sales', icon: 'book-outline', label: 'Sales playbook', hint: 'How we talk to customers and close a sale: steps, answers, example chats', href: '/sales-playbook', show: access.salesPlaybook },
     { id: 'leads', group: 'sales', icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
+    { id: 'sales-inbox', group: 'sales', icon: 'chatbubbles-outline', label: 'Sales inbox', hint: 'Every lead in one list: WhatsApp, Meta ads, calls, website, partners, reviews', href: '/sales-inbox', show: access.salesInbox },
+    { id: 'whatsapp-chats', group: 'sales', icon: 'logo-whatsapp', label: 'WhatsApp chats', hint: 'Read and reply to customers’ WhatsApp chats', href: '/whatsapp-chats', show: access.whatsappChats },
     { id: 'follow-ups', group: 'sales', icon: 'flag-outline', label: 'Follow-ups', hint: 'Today’s target, every lead source in one place, customers who didn’t pay', href: '/follow-ups', show: access.followUps },
     { id: 'calls', group: 'sales', icon: 'call-outline', label: 'Calls', hint: 'Customers’ calls to the business number: to call back, answered, missed', href: '/calls', show: access.calls },
     { id: 'sales-coupons', group: 'sales', icon: 'pricetags-outline', label: 'Sales coupons', hint: 'A one-time website code for a customer’s products', href: '/sales-coupons', show: access.salesCoupons },

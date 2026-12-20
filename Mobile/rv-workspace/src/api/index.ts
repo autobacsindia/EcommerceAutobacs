@@ -124,7 +124,7 @@ export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : crea
 export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
 
 /** GTM pages: daily target, team report, calls, checkout rescue, sales coupons. */
-export const gtmApi: GtmApi = IS_MOCK ? createMockGtmApi() : createGtmApi(real().http);
+export const gtmApi: GtmApi = IS_MOCK ? createMockGtmApi() : createGtmApi(real().http, { baseUrl: real().API_URL, isWeb: Platform.OS === 'web' });
 
 export { ApiError, errorMessage } from './http';
 export type * from './types';

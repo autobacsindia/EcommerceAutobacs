@@ -106,6 +106,12 @@ export type Access = {
   salesReport: boolean;
   /** Sales coupons — one-time website codes (navFor: GTM sellers; the server's canSell, so not the admin). */
   salesCoupons: boolean;
+  /** Sales inbox — every lead source in one WhatsApp-style list (navFor: GTM; no admin page; the server's canUseInbox). */
+  salesInbox: boolean;
+  /** WhatsApp chats — read and reply to customers (navFor: GTM; /admin/whatsapp-chats for the admin — the server's canSeeChats). */
+  whatsappChats: boolean;
+  /** Hide / unhide a chat and the "Hidden" list: the GTM head and the admin (the server's canHideChats). */
+  whatsappHide: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -118,6 +124,7 @@ export const NO_ACCESS: Access = {
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -139,6 +146,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false,
+      // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
+      salesInbox: false, whatsappChats: true, whatsappHide: true,
     };
   }
   const s = me.staff;
@@ -227,6 +236,9 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     calls: sales,
     salesReport: salesHead === true,
     salesCoupons: seller,
+    salesInbox: sales,
+    whatsappChats: sales,
+    whatsappHide: salesHead === true,
   };
 }
 
