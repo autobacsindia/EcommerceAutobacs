@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AlarmClock, ArrowLeft, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, Hourglass, IndianRupee, MapPin, Megaphone, Scale, Users } from 'lucide-react';
+import { AlarmClock, ArrowLeft, ClipboardCheck, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, Hourglass, IndianRupee, MapPin, Megaphone, Scale, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PanelShell from '@/components/panel/PanelShell';
@@ -25,6 +25,7 @@ export const HR_NAV_GROUPS: readonly { title: string; items: readonly NavItem[] 
     items: [
       { href: '/hr', label: "Today's attendance", icon: CalendarCheck },
       { href: '/hr/leave', label: 'Leave requests', icon: CalendarDays },
+      { href: '/hr/fixes', label: 'Attendance fixes', icon: ClipboardCheck },
       { href: '/hr/overtime', label: 'Overtime approvals', icon: Hourglass },
       { href: '/hr/reasons', label: 'Alarm reasons', icon: AlarmClock },
       { href: '/hr/late-early', label: 'Late & early report', icon: ClipboardList },

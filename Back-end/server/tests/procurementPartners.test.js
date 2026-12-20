@@ -82,6 +82,7 @@ async function signIn(email) {
     get: (url) => agent.get(`${BASE}${P}${url}`),
     post: (url, body = {}) => agent.post(`${BASE}${P}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
     put: (url, body = {}) => agent.put(`${BASE}${P}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
+    patch: (url, body = {}) => agent.patch(`${BASE}${P}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
     del: (url) => agent.delete(`${BASE}${P}${url}`).set('X-XSRF-TOKEN', csrf),
   };
 }
@@ -243,6 +244,41 @@ describe('procurement partners', () => {
       const un = await proc.post(`/accounts/${live._id}/unsuspend`);
       expect(un.body.account.status).toBe('approved');
       expect((await SupplierAccount.findById(live._id).lean()).sessionVersion).toBe(2);
+    });
+
+    test('roles: switched by procurement, at least one on, live for the supplier at once', async () => {
+      const live = await approvedAccount();
+      const supplier = request(app);
+      const asSupplier = (path) => supplier.get(`${BASE}/partner${path}`).set('Authorization', `Bearer ${signSupplierToken(live)}`);
+      // Accounts made before roles existed read as warehouse partners.
+      await SupplierAccount.updateOne({ _id: live._id }, { $unset: { roles: 1 } });
+      expect((await proc.get(`/accounts/${live._id}`)).body.account.roles).toEqual({ warehouse: true, buyer: false });
+      expect((await asSupplier('/listings')).status).toBe(200);
+
+      for (const bad of [{}, { warehouse: true }, { warehouse: 'yes', buyer: false }, { warehouse: true, buyer: false, admin: true }]) {
+        expect((await proc.patch(`/accounts/${live._id}/roles`, bad)).status).toBe(400);
+      }
+      expect((await proc.patch(`/accounts/${live._id}/roles`, { warehouse: false, buyer: false })).status).toBe(400);
+
+      const both = await proc.patch(`/accounts/${live._id}/roles`, { warehouse: true, buyer: true });
+      expect(both.status).toBe(200);
+      expect(both.body.account.roles).toEqual({ warehouse: true, buyer: true });
+      const buyerOnly = await admin.patch(`/accounts/${live._id}/roles`, { warehouse: false, buyer: true });
+      expect(buyerOnly.body.account.roles).toEqual({ warehouse: false, buyer: true });
+      // Same again is a no-op, not an error.
+      expect((await proc.patch(`/accounts/${live._id}/roles`, { warehouse: false, buyer: true })).status).toBe(200);
+      // No sign-out: the same token works, and the server now refuses warehouse data.
+      expect((await SupplierAccount.findById(live._id).lean()).sessionVersion).toBe(0);
+      const me = await asSupplier('/me');
+      expect(me.status).toBe(200);
+      expect(me.body.account.roles).toEqual({ warehouse: false, buyer: true });
+      const blocked = await asSupplier('/listings');
+      expect(blocked.status).toBe(403);
+      expect(blocked.body.code).toBe('SUPPLIER_ROLE');
+      expect((await asSupplier('/dashboard')).status).toBe(200);
+      // Another team cannot switch roles.
+      const acc = await makeUser('Acc', 'staff', team('accounts'));
+      expect((await acc.patch(`/accounts/${live._id}/roles`, { warehouse: true, buyer: true })).status).toBe(403);
     });
 
     test('list is keyset-paged without repeats', async () => {

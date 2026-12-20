@@ -35,9 +35,15 @@ export const hrKeys = {
   announcements: () => [...hrKeys.all, 'announcements'] as const,
   announcementList: (status: string) => [...hrKeys.announcements(), 'list', status] as const,
   announcementSeen: (id: string) => [...hrKeys.announcements(), 'seen', id] as const,
+  /** "Fix a day" requests waiting for HR (useInfiniteQuery). */
+  fixes: () => [...hrKeys.all, 'fixes'] as const,
+  /** Clock-ins/outs held for HR (face mismatch, late offline sync, location jump). */
+  heldPunches: () => [...hrKeys.all, 'held-punches'] as const,
+  heldPhoto: (id: string) => [...hrKeys.all, 'held-punches', 'photo', id] as const,
   /** Paged list of employees for the report (useInfiniteQuery). */
   reportPeople: (month: string) => [...hrKeys.all, 'report', month, 'people'] as const,
   employeeMonth: (id: string, month: string) => [...hrKeys.employees(), 'month', id, month] as const,
+  face: (id: string) => [...hrKeys.employees(), 'face', id] as const,
   reasons: (date: string, team?: string) => [...hrKeys.all, 'reasons', date, team || ''] as const,
   sites: () => [...hrKeys.all, 'sites'] as const,
   shifts: () => [...hrKeys.all, 'shifts'] as const,

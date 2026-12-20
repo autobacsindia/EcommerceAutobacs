@@ -65,3 +65,61 @@ test('Meta leads can be narrowed to one sheet tab (Follow-ups → projects from 
   // Website leads never send a tab.
   expect(leadListPath('website', { view: 'all', tab: 'x' })).toBe('/staff/leads?view=all&status=open');
 });
+
+test('WhatsApp chats and the sales inbox call RV web’s endpoints; a send carries its key', async () => {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const forms: FormData[] = [];
+  const http = {
+    get: async (path: string) => { calls.push({ method: 'GET', path }); return path.endsWith('/people') ? { people: [] } : { chat: { phone: 'p' } }; },
+    post: async (path: string, body?: unknown) => { calls.push({ method: 'POST', path, body }); return { chat: { phone: 'p' }, outcome: 'sent' }; },
+    upload: async (path: string, form: FormData) => { calls.push({ method: 'UPLOAD', path }); forms.push(form); return { outcome: 'sent', chat: null }; },
+    authHeader: async () => ({ Authorization: 'Bearer t' }),
+  } as unknown as Http;
+  const api = createGtmApi(http, { baseUrl: 'https://api.example.test/api/v1', isWeb: false });
+  const P = '+919800000401';
+  await api.chatSummary();
+  await api.chats({ filter: 'mine', q: 'anu' });
+  expect(await api.chat(P)).toEqual({ phone: 'p' });
+  await api.chatPeople();
+  await api.pauseChat(P, 'pause');
+  await api.hideChat(P, 'unhide');
+  await api.moveChat(P, 'u2');
+  await api.templates(true);
+  await api.sendReply(P, { text: 'Hello' }, 'send-1');
+  await api.sendReply(P, { template: 'quote', params: ['Anu'] }, 'send-2');
+  await api.sendPhoto(P, { uri: 'file:///p.jpg', mimeType: 'image/jpeg' }, 'caption', 'key-photo-1');
+  await api.translateMessage(P, 'm1');
+  await api.translateReply(P, 'Hi', 'ml');
+  await api.inboxCounts();
+  await api.inbox({ tab: 'whatsapp', view: 'all', q: '' });
+  await api.reviews();
+  await api.reviewAsked('o1', 'call');
+  const E = '/staff/whatsapp-chats/%2B919800000401';
+  expect(calls).toEqual([
+    { method: 'GET', path: '/staff/whatsapp-chats/summary' },
+    { method: 'GET', path: '/staff/whatsapp-chats?filter=mine&q=anu' },
+    { method: 'GET', path: E },
+    { method: 'GET', path: '/staff/whatsapp-chats/people' },
+    { method: 'POST', path: `${E}/pause`, body: {} },
+    { method: 'POST', path: `${E}/unhide`, body: {} },
+    { method: 'POST', path: `${E}/owner`, body: { userId: 'u2' } },
+    { method: 'GET', path: '/staff/whatsapp-chats/templates?fresh=1' },
+    { method: 'POST', path: `${E}/reply`, body: { text: 'Hello', clientKey: 'send-1' } },
+    { method: 'POST', path: `${E}/reply`, body: { template: 'quote', params: ['Anu'], clientKey: 'send-2' } },
+    { method: 'UPLOAD', path: `${E}/reply-photo` },
+    { method: 'POST', path: `${E}/messages/m1/translate`, body: {} },
+    { method: 'POST', path: `${E}/translate-reply`, body: { text: 'Hi', language: 'ml' } },
+    { method: 'GET', path: '/staff/sales-inbox/counts' },
+    { method: 'GET', path: '/staff/sales-inbox?tab=whatsapp' },
+    { method: 'GET', path: '/staff/sales-inbox/reviews' },
+    { method: 'POST', path: '/staff/sales-inbox/reviews/o1/asked', body: { via: 'call' } },
+  ]);
+  expect(forms[0].get('clientKey')).toBe('key-photo-1');
+  expect(forms[0].get('caption')).toBe('caption');
+  expect(forms[0].get('photo')).toBeTruthy();
+  expect(await api.mediaSource(P, 'm 1')).toEqual({
+    uri: 'https://api.example.test/api/v1/staff/whatsapp-chats/%2B919800000401/messages/m%201/media',
+    headers: { Authorization: 'Bearer t' },
+  });
+});
+
