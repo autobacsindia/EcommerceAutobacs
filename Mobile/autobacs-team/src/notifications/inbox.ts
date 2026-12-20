@@ -75,6 +75,7 @@ const LOOK: Record<string, { icon: IconName; tone: Tone }> = {
   clock_out_reminder: { icon: 'log-out-outline', tone: 'info' },
   task_assigned: { icon: 'checkbox-outline', tone: 'grey' },
   task_mentioned: { icon: 'at-outline', tone: 'grey' },
+  announcement: { icon: 'megaphone-outline', tone: 'info' },
 };
 
 /** Icon + colour for a notification type; unknown types get a plain bell. */

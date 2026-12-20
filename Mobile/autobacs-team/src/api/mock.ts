@@ -9,6 +9,7 @@ import { addDays, istDate } from '../lib/dates';
 import { needsCertificate } from '../lib/certificate';
 import type {
   AlarmAnswer,
+  Announcement,
   AppNotification,
   AttendanceDay,
   AttendanceStatus,
@@ -26,6 +27,12 @@ import type {
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const notices: Announcement[] = [
+  { id: 'n1', title: 'Office closed on 25 December', body: 'Merry Christmas! The office and warehouse are closed on 25 December. Deliveries resume on the 26th.', pinned: true, publishedAt: ago(60 * 26), editedAt: null, attachment: null, seen: false },
+  { id: 'n2', title: 'New leave policy', body: 'The 2027 leave policy is attached. Casual leave stays at 8 days.', pinned: false, publishedAt: ago(60 * 5), editedAt: null, attachment: { fileName: 'leave-policy.pdf', mimeType: 'application/pdf', sizeBytes: 120000 }, seen: false },
+  { id: 'n3', title: 'Team lunch on Friday', body: 'Lunch is on us this Friday at 1 pm.', pinned: false, publishedAt: ago(60 * 24 * 4), editedAt: null, attachment: null, seen: true },
+];
+
 const bell: AppNotification[] = [
   { id: 'n1', type: 'leave_decided', title: 'Leave approved', body: 'Your Casual leave for 12 Dec is approved.', path: '/leave', createdAt: ago(12), read: false },
   { id: 'n2', type: 'payslip_ready', title: 'Payslip ready', body: 'Your payslip for November 2026 is ready.', path: '/payslips', createdAt: ago(190), read: false },
@@ -395,6 +402,25 @@ export function createMockApi(): HrApi {
       await wait(120);
       for (const n of bell) if (!ids || ids.includes(n.id)) n.read = true;
       return unread();
+    },
+    announcements: async () => {
+      await wait();
+      return { items: notices.map((a) => ({ ...a })), nextCursor: null, unread: notices.filter((a) => !a.seen).length };
+    },
+    announcementsUnread: async () => notices.filter((a) => !a.seen).length,
+    announcement: async (id) => {
+      const a = notices.find((x) => x.id === id);
+      if (!a) throw new ApiError('Announcement not found', 404);
+      return { ...a };
+    },
+    markAnnouncementSeen: async (id) => {
+      await wait(120);
+      const a = notices.find((x) => x.id === id);
+      if (a) a.seen = true;
+      return notices.filter((x) => !x.seen).length;
+    },
+    announcementFileUrl: async () => {
+      throw new ApiError('Files are not in the demo.', 400);
     },
 
     leaveInbox: async () => {
