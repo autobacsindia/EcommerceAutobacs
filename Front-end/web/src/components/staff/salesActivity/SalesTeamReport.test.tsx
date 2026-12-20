@@ -27,6 +27,9 @@ function answer(url: string) {
   }
   if (url.startsWith('/staff/gtm-metrics')) return Promise.resolve(metrics);
   if (url === '/staff/sales-activity/target') return Promise.resolve({ target: { dailyFollowUps: 50, dailyNewLeads: 50, updatedAt: null, updatedByName: '' } });
+  if (url === '/staff/sales-activity/on-call') {
+    return Promise.resolve({ onCall: { userId: null, name: '', updatedAt: null, updatedByName: '', choices: [{ id: 'u1', name: 'Anu' }, { id: 'u2', name: 'Babu' }] } });
+  }
   return Promise.reject(new Error(`unexpected ${url}`));
 }
 
@@ -98,6 +101,18 @@ it('the admin sets the new-leads target on its own', async () => {
   fireEvent.click(form.getByRole('button', { name: 'Save' }));
   expect(await form.findByText('Saved. It is now 30.')).toBeInTheDocument();
   expect(put).toHaveBeenCalledWith('/staff/sales-activity/target', { dailyNewLeads: 30 });
+});
+
+it('the admin picks who is on call for after-hours leads; empty means the GTM head', async () => {
+  put.mockResolvedValue({ onCall: { userId: 'u2', name: 'Babu', updatedAt: null, updatedByName: 'Admin', choices: [] } });
+  renderReport();
+  const picker = await screen.findByRole('combobox', { name: /On call for new leads/ });
+  await waitFor(() => expect(within(picker).getByRole('option', { name: 'Babu' })).toBeInTheDocument());
+  expect(picker).toHaveValue('');
+  fireEvent.change(picker, { target: { value: 'u2' } });
+  fireEvent.click(within(picker.closest('form') as HTMLElement).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/staff/sales-activity/on-call', { userId: 'u2' }));
+  expect(await screen.findByText('Saved. Babu gets after-hours leads.')).toBeInTheDocument();
 });
 
 it('the GTM head sees the report but not the target editor', async () => {
