@@ -8,9 +8,10 @@
  * and choose to retry.
  */
 import apiClient from '@/lib/api-client';
+import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
-  EmployeeDevice,
+  EmployeeDevice, EmployeeDocument, EmployeeDocumentKind, PayslipRow,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
@@ -137,6 +138,16 @@ export const hrApi = {
     apiClient.get<Page<LeaveRequest>>(`/hr/leave/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   /** A rejection needs a reason (server rule: ≥ 3 characters). `rev` guards against a stale screen. */
   /** A 5-minute private link to an employee document (e.g. a medical certificate). */
+  employeeDocuments: (id: string, cursor?: string | null) =>
+    apiClient.get<Page<EmployeeDocument>>(`/hr/employees/${seg(id)}/documents${qs({ cursor, limit: 20 })}`),
+  /** Multipart (field "file"); the server checks the real file type and size again. */
+  uploadDocument: (id: string, file: File, kind: EmployeeDocumentKind, note = '') => {
+    const form = new FormData();
+    form.append('kind', kind);
+    if (note) form.append('note', note);
+    form.append('file', file);
+    return postForm<{ document: EmployeeDocument }>(`/hr/employees/${seg(id)}/documents`, form);
+  },
   documentUrl: (id: string) =>
     apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
@@ -161,6 +172,9 @@ export const hrApi = {
   /** Admin only: back to draft, only while no payment request was raised. */
   reopenPayroll: (month: string, rev: number, reason: string) =>
     apiClient.post<RunWrite>(`/hr/payroll/${seg(month)}/reopen`, { rev, reason }, WRITE),
+  /** HR sees unreleased months too (server decides). Newest month first, keyset. */
+  employeePayslips: (employeeId: string, cursor?: string | null) =>
+    apiClient.get<Page<PayslipRow>>(`/hr/employees/${seg(employeeId)}/payslips${qs({ cursor, limit: 12 })}`),
   payslip: (employeeId: string, id: string) =>
     apiClient.get<{ payslip: Payslip }>(`/hr/employees/${seg(employeeId)}/payslips/${seg(id)}`),
 

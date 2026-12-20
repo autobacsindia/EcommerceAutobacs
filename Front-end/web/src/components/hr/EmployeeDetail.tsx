@@ -11,6 +11,7 @@ import { dayLabel, halfDaysNumber } from '@/lib/hr/format';
 import type { Employee, EmployeeInput } from '@/lib/hr/types';
 import EmployeeForm from './EmployeeForm';
 import SalaryPanel from './SalaryPanel';
+import { EmployeeDocuments, EmployeePayslips } from './EmployeeFiles';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
 import StatusChip from './StatusChip';
@@ -168,6 +169,8 @@ export default function EmployeeDetail({ id }: { id: string }) {
             <LeaveBalances employeeId={e.id} />
           </div>
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
+          <EmployeeDocuments employeeId={e.id} readOnly={e.status === 'exited'} />
+          <EmployeePayslips employeeId={e.id} />
         </div>
       )}
     </div>

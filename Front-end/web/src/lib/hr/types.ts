@@ -453,3 +453,11 @@ export type EmployeeDevice = {
   approvedBy: string | null;
   revokedAt: string | null;
 };
+
+/** GET /hr/employees/:id/documents (services/hr/documents shapeDocument); config/hr.js EMPLOYEE_DOCUMENT_KINDS. */
+export type EmployeeDocumentKind =
+  | 'offer_letter' | 'appointment_letter' | 'pan' | 'aadhaar' | 'bank_proof' | 'photo'
+  | 'resume' | 'education' | 'experience' | 'relieving_letter' | 'medical_certificate' | 'other';
+export type EmployeeDocument = {
+  id: string; employee: string; kind: EmployeeDocumentKind; fileName: string; mimeType: string; sizeBytes: number; note: string; createdAt: string;
+};

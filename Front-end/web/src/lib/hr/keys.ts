@@ -30,6 +30,8 @@ export const hrKeys = {
   payroll: () => [...hrKeys.all, 'payroll'] as const,
   payrollMonth: (month: string) => [...hrKeys.payroll(), month] as const,
   payslip: (id: string) => [...hrKeys.payroll(), 'payslip', id] as const,
+  documents: (employeeId: string) => [...hrKeys.employees(), 'documents', employeeId] as const,
+  employeePayslips: (employeeId: string) => [...hrKeys.payroll(), 'employee', employeeId] as const,
   salary: (employeeId: string) => [...hrKeys.employees(), 'salary', employeeId] as const,
   overtime: () => [...hrKeys.all, 'overtime'] as const,
   /** Paged list of employees for the report (useInfiniteQuery). */
