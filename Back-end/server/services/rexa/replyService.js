@@ -164,7 +164,7 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
  * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
  * the system prompt is no place for text a stranger controls.
  */
-export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '' }) {
+export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '', discountAsked = false }) {
   const origin = storefrontOrigin();
   return [
     { type: 'text', text: `${personaFor(config.assistantName, config.style)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
@@ -176,6 +176,7 @@ export function systemBlocks(config, { teamOpen, now = new Date(), firstContact 
         origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
         ...(firstContact ? [FIRST_CONTACT_NOTE] : []),
         ...(salesperson ? [salespersonNote(salesperson)] : []),
+        ...(discountAsked ? [DISCOUNT_ASKED_NOTE] : []),
       ].join('\n'),
     },
   ];
@@ -190,6 +191,10 @@ const firstNameOf = (name) => {
   const w = String(name || '').trim().split(/\s+/)[0] || '';
   return /^[A-Za-z][A-Za-z.'-]{1,30}$/.test(w) ? w[0].toUpperCase() + w.slice(1) : '';
 };
+
+/** The customer asked for a discount earlier in this chat; the AI is back on it (owner 2026-12-21). */
+export const DISCOUNT_ASKED_NOTE = 'This customer asked for a discount earlier and our sales team has that request. Do not bring it up, and never repeat, confirm, explain or comment on any price, discount or offer the team wrote in this chat: prices come only from the product tool. If the newest message is about a discount, a better price or the team\'s offer, hand over again with reason discount. If a message since then shows a complaint, a refund, a return, a cancellation or a payment problem, hand over with that reason. Otherwise help as usual.';
+export const TEAM_HANDLED_MARK = '[Everything above is already answered or is with our sales team. Answer only what the customer wrote below.]';
 
 /** salesman: Waplify's welcome already greeted this customer — no second greeting. */
 export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
@@ -206,7 +211,7 @@ export const CALL_PERMISSION_NOTE = 'Customer allowed WhatsApp calls. No reply n
 const MEDIA_NOTE = `[The customer also sent a photo, voice note or file. You cannot see it and must not ask for another. Answer their text. If the file seems to matter, say: "${FIXED_REPLIES.mediaOpen}"]`;
 
 /** Stored chat → API messages: customer = user, assistant = assistant, merged, starting on a user turn. */
-export function buildMessages(history, pending) {
+export function buildMessages(history, pending, { teamHandled = false } = {}) {
   const turns = [];
   const push = (role, text) => {
     const clean = String(text ?? '').trim();
@@ -221,6 +226,7 @@ export function buildMessages(history, pending) {
     else if (m.state === 'sent' || m.state === 'shadow') push('assistant', m.text);
   }
   while (turns.length && turns[0].role !== 'user') turns.shift();
+  if (teamHandled && turns.length) push('user', TEAM_HANDLED_MARK);
   for (const m of pending) {
     if (isCallPermissionTap(m)) continue;
     push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : MEDIA_NOTE);
@@ -404,8 +410,8 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   // is the AI's again. One atomic write, so two jobs cannot both resume it.
   if (conv.paused && config.style === 'salesman') {
     const ends = pauseEndsAt(conv, config);
-    if (ends !== null && now.getTime() >= ends && await conversations.autoResume(phone, conv.handoff.at)) {
-      conv = { ...conv, paused: false, needsHuman: false };
+    if (ends !== null && now.getTime() >= ends && await conversations.autoResume(phone, conv.handoff.at, conv.handoff.reason)) {
+      conv = { ...conv, paused: false };
     }
   }
   // A person is handling this chat.
@@ -486,12 +492,13 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   const history = conv.messages.filter((m) => !(m.dir === 'in' && m.state === 'pending'));
   // Everything already sent to this customer (assistant, team, welcome): never again.
   const sentTexts = history.filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow')).map((m) => m.text);
+  const discountAsked = config.style === 'salesman' && (!!conv.discountAskedAt || conv.handoff?.reason === 'discount');
   const ctx = newToolContext({ phone, teamOpen, now, sentLinks: sentTexts.flatMap((t) => [...linksIn(t)]) });
   let out;
   try {
     out = await runLoop({
-      system: systemBlocks(config, { teamOpen, now, firstContact, salesperson: firstNameOf(conv.ownerName || conv.waplifyOwnerName) }),
-      messages: buildMessages(history, pending),
+      system: systemBlocks(config, { teamOpen, now, firstContact, salesperson: firstNameOf(conv.ownerName || conv.waplifyOwnerName), discountAsked }),
+      messages: buildMessages(history, pending, { teamHandled: discountAsked }),
       tools: REXA_TOOL_DEFS,
       runTool: (name, input) => runRexaTool(name, input, ctx),
       config,
@@ -508,7 +515,10 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     return fixed('handover', 'no_answer', 'The assistant could not write a reply.');
   }
 
-  const earlierReplies = history.filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow')).map((m) => m.text);
+  // After a discount request, a price only a salesperson wrote is not one the AI may quote.
+  const earlierReplies = history
+    .filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow') && !(discountAsked && m.by === 'staff'))
+    .map((m) => m.text);
   const verdict = checkReply(draft, { toolResults: ctx.results, toolLinks: ctx.links, earlierReplies });
   if (!verdict.ok) {
     // Keep the draft for staff to see WHY it was held back; the customer never gets it.
@@ -522,6 +532,12 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   // Never the same product twice (owner 2026-12-16).
   const customerText = pending.filter((m) => m.type === 'text').map((m) => m.text).join('\n');
   const once = dropRepeats(draft, { earlierReplies: sentTexts, customerText });
+  if (once.skipped && ctx.handoff && !SOFT_HANDOFF_REASONS.includes(ctx.handoff.reason)) {
+    // Asked for a person again (a second discount question): the hand-over line may be the
+    // same as last time. Silence would lose the request, so it is sent and handed over.
+    if (once.removed) return fixed('handover', ctx.handoff.reason, ctx.handoff.summary);
+    return deliver(phone, conv, ids, { by: 'assistant', text: draft, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
+  }
   if (once.skipped) {
     await conversations.markInbound(phone, ids, 'skipped', REPEAT_NOTE);
     if (ctx.handoff) await conversations.flagNeedsHuman(phone);
