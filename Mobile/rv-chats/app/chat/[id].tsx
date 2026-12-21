@@ -46,7 +46,7 @@ export default function ChatScreen() {
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const timeline = useTimeline(id);
   const { send, retry, discard } = useSend(id, meAsPerson);
-  const react = useReact();
+  const react = useReact(me.userId);
   const createPoll = useCreatePoll(id);
   const [pollOpen, setPollOpen] = useState(false);
   const typing = useTyping(id, null);

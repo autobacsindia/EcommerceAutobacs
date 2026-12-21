@@ -3,7 +3,7 @@
  * left in white with the sender's name (in groups). System posts ("Autobacs
  * update") are a centred card. Long-press opens the actions (ChatActions).
  */
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Message } from '../api/types';
@@ -17,6 +17,8 @@ import { ChatImage, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
 import { openChatFile } from './openFile';
 import { PollCard } from './Poll';
+import { ReactionsSheet } from './ReactionsSheet';
+import { tapHaptic } from './haptics';
 
 type Props = {
   m: Message;
@@ -49,6 +51,8 @@ function Bubble({
   const textSize = CHAT_TEXT[size];
   // One object per size, so the memoised RichText is not redrawn on every bubble render.
   const richStyle = useMemo(() => ({ ...styles.text, ...CHAT_TEXT[size] }), [size]);
+  // The emoji whose reactors are being looked at (the sheet), or null.
+  const [who, setWho] = useState<string | null>(null);
   if (m.kind === 'system') {
     return (
       <View style={styles.systemWrap}>
@@ -164,9 +168,16 @@ function Bubble({
             return (
               <Pressable
                 key={r.emoji}
-                onPress={() => onReact(m, r.emoji, !on)}
-                style={[styles.reaction, on && styles.reactionOn]}
-                accessibilityLabel={`${r.emoji} ${r.count}${on ? ', you reacted' : ''}`}
+                // Tap: who reacted (WhatsApp). Hold: put mine on / take it off without opening anything.
+                onPress={() => setWho(r.emoji)}
+                onLongPress={() => {
+                  tapHaptic();
+                  onReact(m, r.emoji, !on);
+                }}
+                style={({ pressed }) => [styles.reaction, on && styles.reactionOn, pressed && { opacity: 0.7 }]}
+                hitSlop={{ top: 6, bottom: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.emoji} ${r.count}${on ? ', you reacted' : ''}. Show who reacted`}
               >
                 <Text style={{ fontSize: 13 }}>{r.emoji} <Text style={styles.small}>{r.count}</Text></Text>
               </Pressable>
@@ -174,6 +185,7 @@ function Bubble({
           })}
         </View>
       ) : null}
+      {who !== null && m.reactions.length ? <ReactionsSheet m={m} meId={meId} initial={who} onReact={onReact} onClose={() => setWho(null)} /> : null}
       {m.replyCount > 0 && onOpenThread ? (
         <Pressable onPress={() => onOpenThread(m)} style={styles.threadLink} accessibilityRole="button">
           <Ionicons name="chatbubbles-outline" size={14} color={colors.green} />
