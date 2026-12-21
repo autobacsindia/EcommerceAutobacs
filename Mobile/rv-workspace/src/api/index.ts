@@ -50,6 +50,8 @@ import { createMockGtmApi } from './gtmMock';
 import { createMockPayDeskApi } from './payDeskMock';
 import { createOpsApi, type OpsApi } from './ops';
 import { createMockOpsApi } from './opsMock';
+import { createCalendarApi, type CalendarApi } from './calendar';
+import { createMockCalendarApi } from './calendarMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
@@ -132,6 +134,9 @@ export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() 
 export const opsApi: OpsApi = IS_MOCK ? createMockOpsApi() : createOpsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 /** GTM pages: daily target, team report, calls, checkout rescue, sales coupons. */
 export const gtmApi: GtmApi = IS_MOCK ? createMockGtmApi() : createGtmApi(real().http, { baseUrl: real().API_URL, isWeb: Platform.OS === 'web' });
+
+/** The sales calendar: follow-ups, dues, meetings and tasks by date (the same one as RV web). */
+export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendarApi() : createCalendarApi(real().http);
 
 export { ApiError, errorMessage } from './http';
 export type * from './types';

@@ -21,6 +21,7 @@ export interface LeadsApi {
   websiteTake(id: string): Promise<LeadWrite<WebsiteLead>>;
   websiteRelease(id: string): Promise<LeadWrite<WebsiteLead>>;
   websiteFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<WebsiteLead>>;
+  websiteReschedule(id: string, input: { nextAt: string; reason?: string }): Promise<LeadWrite<WebsiteLead>>;
 
   metaList(opts: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; tab?: string }): Promise<MetaLeadPage>;
   meta(id: string): Promise<{ lead: MetaLeadDetail; you: MetaLeadYou }>;
@@ -67,6 +68,8 @@ export function createLeadsApi(http: Http): LeadsApi {
     websiteTake: (id) => http.post(`${W}/${enc(id)}/follow-up`, {}),
     websiteRelease: (id) => http.post(`${W}/${enc(id)}/release`, {}),
     websiteFollowUp: (id, input) => http.post(`${W}/${enc(id)}/follow-ups`, followUpBody(input)),
+    websiteReschedule: (id, { nextAt, reason }) =>
+      http.post(`${W}/${enc(id)}/next-follow-up`, { nextAt, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
 
     metaList: (o) => http.get<MetaLeadPage>(leadListPath('meta', o)),
     meta: (id) => http.get<{ lead: MetaLeadDetail; you: MetaLeadYou }>(`${M}/${enc(id)}`),

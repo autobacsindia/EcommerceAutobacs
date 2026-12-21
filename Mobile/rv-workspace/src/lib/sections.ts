@@ -54,6 +54,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'sales-inbox', group: 'sales', icon: 'chatbubbles-outline', label: 'Sales inbox', hint: 'Every lead in one list: WhatsApp, Meta ads, calls, website, partners, reviews', href: '/sales-inbox', show: access.salesInbox },
     { id: 'whatsapp-chats', group: 'sales', icon: 'logo-whatsapp', label: 'WhatsApp chats', hint: 'Read and reply to customers’ WhatsApp chats', href: '/whatsapp-chats', show: access.whatsappChats },
     { id: 'follow-ups', group: 'sales', icon: 'flag-outline', label: 'Follow-ups', hint: 'Today’s target, every lead source in one place, customers who didn’t pay', href: '/follow-ups', show: access.followUps },
+    { id: 'calendar', group: 'sales', icon: 'calendar-outline', label: 'Sales calendar', hint: 'Follow-ups, dues, meetings and tasks by date', href: '/calendar', show: access.calendar },
     { id: 'calls', group: 'sales', icon: 'call-outline', label: 'Calls', hint: 'Customers’ calls to the business number: to call back, answered, missed', href: '/calls', show: access.calls },
     { id: 'sales-coupons', group: 'sales', icon: 'pricetags-outline', label: 'Sales coupons', hint: 'A one-time website code for a customer’s products', href: '/sales-coupons', show: access.salesCoupons },
     { id: 'sales-report', group: 'sales', icon: 'bar-chart-outline', label: 'Sales team report', hint: 'Each person’s follow-ups, messages, calls, reply time and closing rate', href: '/sales-report', show: access.salesReport },
@@ -119,7 +120,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
  */
 const MAIN: Record<string, string[]> = {
   admin: ['approvals', 'orders', 'refunds', 'payments', 'team-summary', 'quotations', 'roav-points-all', 'returns'],
-  sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
+  sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'calendar', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
   operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],
@@ -208,6 +209,7 @@ export const SECTION_FEATURES: readonly (readonly [prefix: string, key: string])
   ['/leads', 'leads'],
   ['/meta-leads', 'meta-leads'],
   ['/tasks', 'tasks'],
+  ['/calendar', 'calendar'],
   ['/training', 'training'],
   ['/lessons', 'training'],
   ['/roav-points', 'roav-points'],
