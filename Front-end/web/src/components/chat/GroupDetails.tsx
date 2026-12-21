@@ -7,7 +7,7 @@ import PhotoEditor from '@/components/profile/PhotoEditor';
 import { chatKeys } from '@/hooks/queries/keys';
 import apiClient from '@/lib/api-client';
 import { submitMultipart, parseApiResponse } from '@/lib/multipartResponse';
-import { ChannelIcon } from './chatUi';
+import { ChannelIcon, channelTitle } from './chatUi';
 import { chatErrorText } from './chatErrors';
 import { useUpdateGroup, type ChatChannel } from '@/hooks/queries/useTeamChat';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
@@ -60,7 +60,7 @@ export default function GroupDetails({ channel }: { channel: ChatChannel }) {
       <section className="flex items-start justify-between gap-3 rounded-xl border border-gray-200 p-3">
         <ChannelIcon channel={channel} size="lg" />
         <div className="min-w-0 flex-1">
-          <h3 className="break-words text-base font-semibold text-gray-900">#{channel.name}</h3>
+          <h3 className="break-words text-base font-semibold text-gray-900">{channelTitle(channel)}</h3>
           <p className={`mt-0.5 whitespace-pre-wrap break-words text-sm ${channel.description ? 'text-gray-700' : 'text-gray-500'}`}>
             {channel.description || 'No description yet'}
           </p>
@@ -91,7 +91,6 @@ export default function GroupDetails({ channel }: { channel: ChatChannel }) {
         <span className="mb-1 block text-sm font-medium text-gray-700">Group name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} autoFocus className={field} />
         <TextLimitNote value={name.trim()} max={CHAT_SPACE_NAME_MAX} />
-        <span className="mt-1 block text-xs text-gray-500">Saved in small letters with dashes, like team-leads.</span>
       </label>
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-gray-700">What is it for? (optional)</span>

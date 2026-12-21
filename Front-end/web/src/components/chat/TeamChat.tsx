@@ -201,7 +201,7 @@ function NewSpaceDialog({ meId, onClose, onCreated }: { meId: string; onClose: (
             required
             minLength={2}
             maxLength={60}
-            placeholder="e.g. diwali-sale"
+            placeholder="e.g. Diwali Sale"
             className="h-10 w-full rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-blue-600"
           />
         </label>
