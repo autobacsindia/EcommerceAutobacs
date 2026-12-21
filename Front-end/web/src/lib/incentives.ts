@@ -148,6 +148,14 @@ export interface MyTotals {
   pendingCapped: boolean;
 }
 
+/** GET /incentives/team/points — each active GTM member's points; no rupees, no orders. */
+export interface TeamPoints {
+  month: string;
+  status: 'open' | 'locked' | 'approved';
+  people: { name: string; role: string; points: number; isMe: boolean }[];
+  totalPoints: number;
+}
+
 /** Admin + Accounts: the all-entries list filters (dates are IST days, `to` inclusive). */
 export interface EntryFilters { from: string; to: string; person: string; status: '' | 'earned' | 'reversed' }
 

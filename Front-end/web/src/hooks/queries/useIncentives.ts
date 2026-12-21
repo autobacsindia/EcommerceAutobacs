@@ -5,7 +5,7 @@ import apiClient from '@/lib/api';
 import { incentiveKeys } from './keys';
 import { entryQuery } from '@/lib/incentives';
 import type {
-  Champion, LedgerRow, MonthView, RuleVersion, Rules, MyMonth, MyOrdersPage, MyRatings, MyTotals,
+  Champion, LedgerRow, MonthView, RuleVersion, Rules, MyMonth, MyOrdersPage, MyRatings, MyTotals, TeamPoints,
   EntryFilters, EntriesPage, EntriesTotals,
 } from '@/lib/incentives';
 
@@ -74,6 +74,14 @@ export function useMyIncentiveTotals(month: string) {
   return useQuery({
     queryKey: incentiveKeys.myTotals(month),
     queryFn: () => apiClient.get<MyTotals>(`/incentives/me/totals?month=${month}`),
+  });
+}
+
+/** Every GTM member: the team's points for a month (names, roles and points only). */
+export function useTeamPoints(month: string) {
+  return useQuery({
+    queryKey: incentiveKeys.teamPoints(month),
+    queryFn: () => apiClient.get<TeamPoints>(`/incentives/team/points?month=${month}`),
   });
 }
 

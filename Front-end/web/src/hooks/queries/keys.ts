@@ -507,6 +507,7 @@ export const incentiveKeys = {
   entriesTotals: (query: string) => ['incentives', 'entries', 'totals', query] as const,
   myReviews: (month: string) => ['incentives', 'me', month, 'reviews'] as const,
   team: (month: string) => ['incentives', 'team', month] as const,
+  teamPoints: (month: string) => ['incentives', 'team', month, 'points'] as const,
   month: (month: string) => ['incentives', 'month', month] as const,
   months: () => ['incentives', 'months'] as const,
   rows: (earnerKey: string, month: string) => ['incentives', 'rows', earnerKey, month] as const,
