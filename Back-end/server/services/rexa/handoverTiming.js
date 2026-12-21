@@ -1,4 +1,5 @@
 import { isWithinSupportHours } from '../../config/supportHours.js';
+import { AUTO_RESUME_REASONS } from '../../config/whatsappAssistant.js';
 
 /**
  * WHEN the AI salesman may answer (AI_REPLY_STYLE=salesman). Pure functions with no
@@ -54,12 +55,13 @@ export function aiReplyDue(conv, pending, config, now = new Date()) {
 
 /**
  * A chat a person paused from the panel ("I'll handle this") goes back to the AI once
- * nobody from the team has written on it for `pauseResumeMs`. Only a person's own pause:
- * a hand-over the AI made (complaint, refund, discount…) waits for a person to resume it.
+ * nobody from the team has written on it for `pauseResumeMs`. So does a chat the AI handed
+ * over for a discount (owner 2026-12-21); with no team reply the time runs from the
+ * hand-over. Any other hand-over (complaint, refund, payment…) waits for a person.
  * @returns {number|null} ms timestamp the pause ends, or null when it does not end by itself.
  */
 export function pauseEndsAt(conv, config) {
-  if (!conv?.paused || conv.handoff?.reason !== 'staff' || !conv.handoff?.at) return null;
+  if (!conv?.paused || !AUTO_RESUME_REASONS.includes(conv.handoff?.reason) || !conv.handoff?.at) return null;
   const lastTeam = (conv.messages || [])
     .filter(isTeamMessage)
     .reduce((max, m) => Math.max(max, new Date(m.at).getTime()), new Date(conv.handoff.at).getTime());

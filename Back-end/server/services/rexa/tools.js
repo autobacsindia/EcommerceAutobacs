@@ -168,10 +168,12 @@ async function myOrders(input, ctx) {
 async function handToTeam(input, ctx) {
   // Recorded only. The reply service does the hand-over after the reply is checked.
   // Two in one reply ("will it fit, and can you fit it for me?"): the one that needs a
-  // person wins whatever the order, so the assistant pauses; both summaries are kept.
+  // person most wins whatever the order; both summaries are kept. A discount pause ends
+  // by itself, so it never hides a complaint or a refund.
   const next = { reason: input.reason, summary: scrub(input.summary, 300) };
   const prev = ctx.handoff;
-  const keepPrev = prev && !SOFT_HANDOFF_REASONS.includes(prev.reason) && SOFT_HANDOFF_REASONS.includes(next.reason);
+  const weight = (r) => (SOFT_HANDOFF_REASONS.includes(r) ? 0 : r === 'discount' ? 1 : 2);
+  const keepPrev = prev && weight(prev.reason) > weight(next.reason);
   ctx.handoff = {
     reason: keepPrev ? prev.reason : next.reason,
     summary: (prev && prev.summary !== next.summary ? `${prev.summary} ${next.summary}` : next.summary).slice(0, 300),

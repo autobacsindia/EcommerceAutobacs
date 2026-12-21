@@ -547,6 +547,7 @@ const whatsappConversationRepository = {
         // "I'll handle this": a person has it now, so it is not waiting for one. An AI
         // hand-over (complaint, refund…) still lands in "Needs a person".
         needsHuman: reason !== 'staff',
+        ...(reason === 'discount' ? { discountAskedAt: at } : {}),
         handoff: {
           reason, summary: String(summary).slice(0, 400), at,
           ...(lead ? { lead } : {}),
@@ -560,11 +561,14 @@ const whatsappConversationRepository = {
   /**
    * A person's pause ran out: back to the AI, but only if it is still that same pause
    * (nobody paused or resumed it again since). true when this call resumed it.
+   * A discount request keeps its details, and "needs a person" if nobody answered it.
    */
-  async autoResume(phone, pausedAt) {
+  async autoResume(phone, pausedAt, reason = 'staff') {
     const res = await WhatsAppConversation.updateOne(
-      { _id: phone, paused: true, 'handoff.reason': 'staff', 'handoff.at': pausedAt },
-      { $set: { paused: false, needsHuman: false, 'handoff.summary': 'Given back to the AI automatically: nobody from the team wrote for a while.' } },
+      { _id: phone, paused: true, 'handoff.reason': reason, 'handoff.at': pausedAt },
+      reason === 'staff'
+        ? { $set: { paused: false, needsHuman: false, 'handoff.summary': 'Given back to the AI automatically: nobody from the team wrote for a while.' } }
+        : { $set: { paused: false } },
     );
     return res.modifiedCount === 1;
   },

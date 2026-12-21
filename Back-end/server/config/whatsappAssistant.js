@@ -61,7 +61,7 @@ export const DEFAULT_SALES_WAIT_MS = 3 * 60 * 1000;
  */
 export const DEFAULT_HUMAN_GRACE_MS = 10 * 60 * 1000;
 
-/** A chat a person paused ("I'll handle this") goes back to the AI after this long with no team message. */
+/** A chat a person paused ("I'll handle this"), or handed over for a discount, goes back to the AI after this long with no team message. */
 export const DEFAULT_PAUSE_RESUME_MS = 2 * 60 * 60 * 1000;
 
 /** WhatsApp lets a business reply freely only within 24 hours of the customer's message. */
@@ -135,6 +135,13 @@ export const MODEL_HANDOFF_REASONS = Object.freeze([
  * answering the customer's other product questions. Every other reason pauses it.
  */
 export const SOFT_HANDOFF_REASONS = Object.freeze(['product_enquiry', 'media', 'business_offer']);
+/**
+ * Pauses that end by themselves after AI_PAUSE_RESUME_HOURS with no team message: a
+ * person's "I'll handle this" and (owner 2026-12-21: "Yes, after 2 hours") a discount
+ * request. Counted from the salesperson's last message, or from the hand-over when
+ * nobody replied. Complaints, refunds, payment problems and the rest wait for a person.
+ */
+export const AUTO_RESUME_REASONS = Object.freeze(['staff', 'discount']);
 export const HANDOFF_REASONS = Object.freeze([
   ...MODEL_HANDOFF_REASONS,
   'media', // a photo / voice note / document the assistant cannot read
