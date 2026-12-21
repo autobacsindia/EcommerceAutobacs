@@ -193,7 +193,7 @@ const firstNameOf = (name) => {
 };
 
 /** The customer asked for a discount earlier in this chat; the AI is back on it (owner 2026-12-21). */
-export const DISCOUNT_ASKED_NOTE = 'This customer asked for a discount earlier and our sales team has that request. Do not bring it up, and never repeat, confirm, explain or comment on any price, discount or offer the team wrote in this chat: prices come only from the product tool. If the newest message is about a discount, a better price or the team\'s offer, hand over again with reason discount. If a message since then shows a complaint, a refund, a return, a cancellation or a payment problem, hand over with that reason. Otherwise help as usual.';
+export const DISCOUNT_ASKED_NOTE = 'This customer asked for a discount earlier and our sales team has that request. Do not bring it up, and never repeat, confirm, explain or comment on any price, discount or offer the team wrote in this chat: prices come only from the product tool. If the newest message is about a discount, a better price, the team\'s offer, or how much the product they wanted the discount on costs, hand over again with reason discount and do not state its price, so you never contradict the salesperson. If a message since then shows a complaint, a refund, a return, a cancellation or a payment problem, hand over with that reason. Otherwise help as usual.';
 export const TEAM_HANDLED_MARK = '[Everything above is already answered or is with our sales team. Answer only what the customer wrote below.]';
 
 /** salesman: Waplify's welcome already greeted this customer — no second greeting. */

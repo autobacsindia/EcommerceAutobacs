@@ -849,6 +849,7 @@ describe('the AI comes back 2 hours after a discount chat (owner 2026-12-21)', (
     expect(seen.indexOf('seat covers')).toBeLessThan(seen.indexOf(rexa.TEAM_HANDLED_MARK));
     expect(seen.indexOf(rexa.TEAM_HANDLED_MARK)).toBeLessThan(seen.indexOf('Kochi'));
     expect(JSON.stringify(api.calls[0].params.system)).toMatch(/asked for a discount earlier/);
+    expect(rexa.DISCOUNT_ASKED_NOTE).toMatch(/never contradict the salesperson/);
   });
 
   it('a second discount question is handed over again, with the same line, and the 2 hours restart', async () => {
