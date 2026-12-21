@@ -12,13 +12,15 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useLiveState } from '../live/LiveContext';
 import { playSound } from '../settings/sounds';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api';
+import { Alert } from 'react-native';
+import { api, errorMessage } from '../api';
 import type { Channel, Message, Person, Poll, SendInput } from '../api/types';
 import type { ReadPart } from '../api/chat';
 import { readLocally } from '../lib/readState';
 import { newClientId } from '../lib/ids';
 import { mergeRefetch, setPoll, upsert, upsertReply } from '../lib/timeline';
 import { withVote } from '../lib/poll';
+import { withReaction } from '../lib/reactions';
 import { keys, type Timeline } from '../state/keys';
 import type { Outgoing } from './Composer';
 import { quoteOf } from '../lib/quote';
@@ -218,11 +220,27 @@ export function useMarkRead(channelId: string, newestSeq: number | null, looking
 }
 
 
-export function useReact() {
-  return useCallback((m: Message, emoji: string, on: boolean) => {
-    // The live stream brings everyone's new reaction list back, this phone included.
-    api.react(m.id, emoji, on).catch(() => {});
-  }, []);
+/**
+ * React: drawn at once (a reaction is not money), then the live stream brings
+ * everyone's list. Refused (offline, 20 different emoji already): say so and
+ * re-read, rather than leave a reaction on screen that nobody else sees.
+ */
+export function useReact(meId: string) {
+  const qc = useQueryClient();
+  return useCallback(
+    (m: Message, emoji: string, on: boolean) => {
+      const flip = (x: Message) => (x.id === m.id ? { ...x, reactions: withReaction(x.reactions, meId, emoji, on) } : x);
+      qc.setQueryData<Timeline>(keys.timeline(m.channelId), (t) => (t ? { ...t, messages: t.messages.map(flip) } : t));
+      const root = m.threadRoot ?? m.id;
+      qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(root), (t) => (t ? { root: flip(t.root), replies: t.replies.map(flip) } : t));
+      api.react(m.id, emoji, on).catch((e) => {
+        Alert.alert(on ? 'Reaction not added' : 'Reaction not removed', errorMessage(e));
+        void qc.invalidateQueries({ queryKey: keys.timeline(m.channelId) });
+        void qc.invalidateQueries({ queryKey: keys.thread(root) });
+      });
+    },
+    [qc, meId],
+  );
 }
 
 /** Put a poll's tally into every cache that holds the message (its chat, its thread). */

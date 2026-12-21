@@ -6,6 +6,7 @@ import { ChevronRight, CornerUpRight, Download, Phone, Eye, EyeOff, Forward, His
 import type { ChatAttachment, ChatMessage, ChatPerson } from '@/hooks/queries/useTeamChat';
 import { meetLinkIn } from './meet';
 import { Avatar, TeamBadge, chatDownloadUrl, dayLabel, fileSize, timeOf, useOpenUpwardIfCut } from './chatUi';
+import ReactionsDialog from './ReactionsDialog';
 import EmojiPicker from './EmojiPicker';
 import { PollCard } from './Poll';
 import { formatMessage } from './chatFormat';
@@ -304,8 +305,8 @@ export function reactorNames(userIds: string[], meId: string, peopleById: Map<st
 }
 
 /**
- * The emoji under a message. Tapping one you have put on takes it off; tapping
- * someone else's adds yours. Hovering (or a long look on a phone) says who.
+ * The emoji under a message. Clicking one shows who reacted (ReactionsDialog),
+ * where you also add or remove yours. Hovering says who without a click.
  */
 function Reactions({
   m,
@@ -320,6 +321,7 @@ function Reactions({
   onReact?: (emoji: string, on: boolean) => void;
   onAdd?: () => void;
 }) {
+  const [open, setOpen] = useState<string | null>(null);
   const list = m.reactions ?? [];
   if (!list.length) return null;
   return (
@@ -331,16 +333,15 @@ function Reactions({
           <button
             key={r.emoji}
             type="button"
-            disabled={!onReact}
-            onClick={() => onReact?.(r.emoji, !mine)}
-            aria-pressed={mine}
-            aria-label={`${r.emoji} ${r.count} — ${who}. ${mine ? 'Remove your reaction' : 'Add yours'}`}
+            onClick={() => setOpen(r.emoji)}
+            aria-haspopup="dialog"
+            aria-label={`${r.emoji} ${r.count} — ${who}. Show who reacted`}
             title={`${who} reacted with ${r.emoji}`}
             className={`inline-flex h-7 items-center gap-1 rounded-full border px-2 text-sm leading-none transition-colors ${
               mine
                 ? 'border-blue-300 bg-blue-50 text-blue-800'
                 : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50'
-            } disabled:cursor-default`}
+            }`}
           >
             <span className="text-base">{r.emoji}</span>
             <span className="text-xs font-semibold tabular-nums">{r.count}</span>
@@ -357,6 +358,9 @@ function Reactions({
         >
           <SmilePlus className="h-4 w-4" />
         </button>
+      )}
+      {open !== null && (
+        <ReactionsDialog reactions={list} initial={open} meId={meId} peopleById={peopleById} onReact={onReact} onClose={() => setOpen(null)} />
       )}
     </div>
   );

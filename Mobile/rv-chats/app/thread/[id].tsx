@@ -26,7 +26,7 @@ export default function ThreadScreen() {
   const q = useThread(id);
   const channelId = q.data?.root.channelId ?? channel;
   const { send, retry, discard } = useSend(channelId, meAsPerson, id);
-  const react = useReact();
+  const react = useReact(me.userId);
   const typing = useTyping(channelId, id);
   const names = useMemo(() => people.map((p) => p.name), [people]);
 
