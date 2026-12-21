@@ -21,7 +21,7 @@ if (!uri) {
 console.log("DB:", uri.replace(/\/\/[^@]*@/, "//<redacted>@"));
 console.log("Mode:", APPLY ? "APPLY (writing)" : "DRY-RUN (no writes)");
 
-await mongoose.connect(uri);
+await mongoose.connect(uri, { autoIndex: false });
 const col = mongoose.connection.collection("articles");
 
 // Exact-match only — we deliberately do NOT touch other casings/categories.

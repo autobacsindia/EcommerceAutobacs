@@ -41,7 +41,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(`[backfill-normalize-emails] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'}\n`);
 
   const cursor = User.find({}, { email: 1 }).lean().cursor();

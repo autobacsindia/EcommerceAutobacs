@@ -75,7 +75,7 @@ async function run() {
     process.exit(1);
   }
 
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, { autoIndex: false });
   console.log('[OK] Connected to MongoDB\n');
 
   // Find products with missing public_id

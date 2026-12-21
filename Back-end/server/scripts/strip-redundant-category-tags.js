@@ -33,7 +33,7 @@ const SAMPLE = 25; // how many changes to print in the dry-run preview
 
 async function main() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI not set');
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Category = (await import('../models/Category.js')).default;
   const Product = (await import('../models/Product.js')).default;
 

@@ -40,7 +40,7 @@ console.log();
 
 async function validateIndexes() {
   try {
-    await mongoose.connect(MONGO_URI);
+    await mongoose.connect(MONGO_URI, { autoIndex: false });
     const db = mongoose.connection.db;
 
     const results = {

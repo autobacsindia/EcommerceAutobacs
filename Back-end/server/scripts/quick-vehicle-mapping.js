@@ -16,7 +16,7 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 async function createTestMappings() {
   try {
     console.log('Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
     console.log('✓ Connected\n');
 
     const Product = (await import('../models/Product.js')).default;

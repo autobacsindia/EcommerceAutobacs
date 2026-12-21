@@ -30,7 +30,7 @@ async function checkCloudinaryHealth() {
     process.exit(1);
   }
 
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, { autoIndex: false });
 
   try {
     // Count products with missing public_id

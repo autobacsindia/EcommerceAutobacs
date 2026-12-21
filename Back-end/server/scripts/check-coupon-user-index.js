@@ -15,7 +15,7 @@ if (!uri) {
   process.exit(1);
 }
 
-await mongoose.connect(uri);
+await mongoose.connect(uri, { autoIndex: false });
 const db = mongoose.connection.db;
 console.log(`Connected to db: ${db.databaseName}\n`);
 

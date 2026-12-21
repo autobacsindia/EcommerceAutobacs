@@ -34,7 +34,7 @@ const LIGHT_STRAY_SLUGS = [
 const AUDIO_RE = /audio|speaker|stereo|sound|subwoofer|amplifier|head unit|tweeter|infotainment|android (screen|car stereo)/i;
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Category = (await import('../models/Category.js')).default;
   const Product = (await import('../models/Product.js')).default;
 

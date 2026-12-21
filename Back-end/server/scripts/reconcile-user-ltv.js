@@ -43,7 +43,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(`[reconcile-user-ltv] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'}\n`);
 
   // Net revenue per user from paid, non-refunded orders.

@@ -18,7 +18,7 @@ class ClearVehicleMappings {
       if (!uri) {
         throw new Error('MongoDB URI not found in environment variables');
       }
-      await mongoose.connect(uri);
+      await mongoose.connect(uri, { autoIndex: false });
       console.log('✓ Connected to MongoDB');
     } catch (error) {
       console.error('✗ Failed to connect to MongoDB:', error.message);

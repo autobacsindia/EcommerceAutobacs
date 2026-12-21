@@ -26,7 +26,7 @@ const len = (a) => (Array.isArray(a) ? a.length : 0);
 const idStr = (x) => String(x);
 
 async function run() {
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { autoIndex: false });
   console.log(`=== Dedup WP products ${APPLY ? '(APPLY — writing)' : '(dry run — no writes)'} ===\n`);
 
   // Group every product by its WP id (wpId ?? externalId).

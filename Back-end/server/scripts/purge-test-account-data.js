@@ -233,7 +233,7 @@ async function main() {
     die(`--emails contains a malformed address: ${EMAILS.join(', ')}`);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
 
   console.log('═══════════════════════════════════════════════════════════════════');
   console.log(` purge-test-account-data    mode=${WRITE ? 'APPLY (DESTRUCTIVE)' : 'DRY-RUN (no writes)'}`);

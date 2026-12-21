@@ -60,7 +60,7 @@ function classify(text) {
 }
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Category = (await import('../models/Category.js')).default;
   const categoryMappingService = (await import('../services/categoryMappingService.js')).default;
 

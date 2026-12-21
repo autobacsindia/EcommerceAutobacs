@@ -21,7 +21,7 @@ if (!MONGO_URI) {
 }
 
 (async () => {
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { autoIndex: false });
   console.log(`✓ Connected to MongoDB${dryRun ? ' (DRY RUN — pass --apply to upload)' : ''}\n`);
   let ok = false;
   try {

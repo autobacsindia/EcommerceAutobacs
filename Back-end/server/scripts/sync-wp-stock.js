@@ -47,7 +47,7 @@ async function fetchAll() {
 }
 
 async function run() {
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { autoIndex: false });
   console.log(`=== Sync WP stock ${APPLY ? '(APPLY — writing)' : '(dry run — no writes)'} ===\n`);
 
   const products = await fetchAll();

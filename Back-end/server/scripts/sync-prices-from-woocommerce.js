@@ -93,7 +93,7 @@ async function main() {
     timeout: 60000,
   });
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(`[sync-prices] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'} source=${cfg.base}\n`);
 
   const wcProducts = await wcGetAll(client, cfg, 'products', { status: 'publish' });
