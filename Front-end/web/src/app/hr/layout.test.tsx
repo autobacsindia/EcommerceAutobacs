@@ -33,6 +33,14 @@ it('treats a failed session check as signed out', async () => {
   await expect(HrLayout({ children: page })).rejects.toThrow('REDIRECT /login');
 });
 
+it('says the server is unreachable instead of signing the person out', async () => {
+  fetchMe.mockResolvedValue({ unavailable: true });
+  await renderLayout();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.queryByText('panel page')).toBeNull();
+  expect(redirect).not.toHaveBeenCalled();
+});
+
 it('shows HR-team staff the panel', async () => {
   fetchMe.mockResolvedValue({ success: true, user: { id: 'u1', name: 'HR Person', role: 'staff', staff: { team: 'hr', teamLabel: 'HR', isHead: false } } });
   await renderLayout();
