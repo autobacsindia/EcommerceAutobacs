@@ -29,6 +29,7 @@ import { useTypingLine } from '@/lib/chatTyping';
 import type { ChatChannel, ChatMessage, ChatPerson, MessagePage, ReadPart, SendVars } from '@/hooks/queries/useTeamChat';
 import { useResendStore } from './resend';
 import MembersPanel from './MembersPanel';
+import { confirmRisky } from './riskyFile';
 import PostingClosed from './PostingClosed';
 import { Avatar, ChannelIcon, FileKindIcon, channelTitle, chatDownloadUrl, fileSize, newClientId, timeOf } from './chatUi';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
@@ -81,7 +82,7 @@ function FilesPanel({ channelId }: { channelId: string }) {
     return (
       <div className="p-10 text-center">
         <p className="text-base font-semibold text-gray-800">No files yet</p>
-        <p className="text-sm text-gray-500">Photos and documents shared here will be collected on this tab.</p>
+        <p className="text-sm text-gray-500">Photos, documents and other files shared here will be collected on this tab.</p>
       </div>
     );
   }
@@ -96,6 +97,7 @@ function FilesPanel({ channelId }: { channelId: string }) {
               target="_blank"
               rel="noopener noreferrer"
               download={f.name}
+              onClick={confirmRisky(f.name)}
               className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-2.5 hover:border-blue-600 hover:bg-blue-50"
             >
               {f.kind === 'image' ? (
@@ -207,7 +209,7 @@ export default function Conversation({
   // if picked with the attach button. Only on the Messages tab, where it is.
   const composer = useRef<ComposerHandle>(null);
   const mayPost = channel.canPost !== false;
-  const drop = useFileDrop((dropped) => composer.current?.addFiles(dropped), tab === 'messages' && mayPost);
+  const drop = useFileDrop((dropped, folders) => composer.current?.addFiles(dropped, folders), tab === 'messages' && mayPost);
   // Custom groups have a member list; team spaces and DMs do not.
   const isGroup = channel.kind === 'space' && channel.audience === 'members';
   const [quote, setQuote] = useState<ChatMessage | null>(null);

@@ -123,7 +123,7 @@ describe('file cards', () => {
     expect(card).toHaveAttribute('href', '/api/v1/chat/channels/c1/files/x.pdf');
     expect(within(card).getByText('PDF')).toHaveClass('bg-[#d93025]');
     expect(within(card).getByText('Invoice-46FSFAAH-0008.pdf')).toBeInTheDocument();
-    expect(within(card).getByText('51 KB')).toBeInTheDocument();
+    expect(within(card).getByText('51 KB · Download')).toBeInTheDocument();
   });
 
   it.each([
