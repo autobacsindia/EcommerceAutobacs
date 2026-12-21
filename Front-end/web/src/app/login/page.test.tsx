@@ -171,6 +171,33 @@ describe('LoginPage', () => {
     expect(mockClearError).toHaveBeenCalled();
   });
 
+  describe('?error= from the Google/Facebook callback', () => {
+    it('explains a refused social sign-in for an existing account', () => {
+      render(<LoginPage error="social_email_unverified" />);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'An account with this email already exists. Please sign in with your email and password.',
+      );
+    });
+
+    it('shows fixed text for an unknown code and never echoes the URL', () => {
+      render(<LoginPage error="Call 99999 to unlock your account" />);
+      expect(screen.getByRole('alert')).toHaveTextContent("Sign-in didn't complete. Please try again.");
+      expect(screen.queryByText(/99999/)).not.toBeInTheDocument();
+    });
+
+    it('shows nothing without a code', () => {
+      render(<LoginPage />);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('goes away once the visitor starts typing', () => {
+      render(<LoginPage error="google_cancelled" />);
+      expect(screen.getByRole('alert')).toHaveTextContent('Google sign-in was cancelled');
+      fireEvent.change(screen.getByLabelText(/Email or username/i), { target: { value: 'a@b.com' } });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
   it('handles social login redirection', () => {
     render(<LoginPage />);
     
