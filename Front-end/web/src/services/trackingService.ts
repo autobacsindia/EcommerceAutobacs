@@ -9,7 +9,7 @@ class TrackingService {
   async trackByNumber(trackingNumber: string): Promise<TrackingAPIResponse> {
     try {
       const response = await apiClient.get<TrackingAPIResponse>(
-        `/orders/track/${trackingNumber}`
+        `/orders/track/${encodeURIComponent(trackingNumber)}`
       );
       return response;
     } catch (error: any) {
@@ -97,19 +97,21 @@ class TrackingService {
       return { valid: false, error: 'Tracking number is required' };
     }
 
+    // Couriers number parcels their own way (Kallada: "KLPM001/524034") and the staff
+    // panel saves whatever is on the slip, up to 80 characters. Only refuse what can't be
+    // a tracking number; the server's lookup decides the rest.
     const trimmed = trackingNumber.trim();
-    
-    if (trimmed.length < 10) {
-      return { valid: false, error: 'Tracking number is too short (minimum 10 characters)' };
+
+    if (trimmed.length < 3) {
+      return { valid: false, error: 'Tracking number is too short' };
     }
 
-    if (trimmed.length > 25) {
-      return { valid: false, error: 'Tracking number is too long (maximum 25 characters)' };
+    if (trimmed.length > 80) {
+      return { valid: false, error: 'Tracking number is too long' };
     }
 
-    // Allow alphanumeric characters only
-    if (!/^[A-Z0-9]+$/i.test(trimmed)) {
-      return { valid: false, error: 'Tracking number can only contain letters and numbers' };
+    if (!/[A-Z0-9]/i.test(trimmed)) {
+      return { valid: false, error: 'Tracking number must contain letters or numbers' };
     }
 
     return { valid: true };

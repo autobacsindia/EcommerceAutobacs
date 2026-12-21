@@ -38,6 +38,20 @@ beforeEach(() => {
   params = new URLSearchParams('number=AWB1234567890');
 });
 
+// Order AB-6C7818EC: the link in the shipped WhatsApp/email opened an error.
+describe('/track — link with a slash in the tracking number', () => {
+  it('looks the parcel up straight from the link and keeps the slash escaped', async () => {
+    const actual = jest.requireActual('@/services/trackingService').default;
+    (trackingService.validateTrackingNumber as jest.Mock).mockImplementationOnce((n: string) => actual.validateTrackingNumber(n));
+    params = new URLSearchParams('number=KLPM001%2F524034');
+    trackByNumber.mockResolvedValue(response({ trackingNumber: 'KLPM001/524034' }));
+    render(<TrackOrderPage />);
+    await screen.findByRole('heading', { name: 'Order Details' });
+    expect(trackByNumber).toHaveBeenCalledWith('KLPM001/524034');
+    expect(push).toHaveBeenCalledWith('/track?number=KLPM001%2F524034', { scroll: false });
+  });
+});
+
 // Pilot order #C969B00F review: the customer couldn't find the order ID.
 describe('/track — order ID', () => {
   it('shows the AB- order ID when the server sends it', async () => {

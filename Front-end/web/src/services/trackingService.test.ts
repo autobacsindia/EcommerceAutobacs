@@ -32,6 +32,18 @@ describe("trackingService", () => {
     expect(result).toEqual(data);
   });
 
+  // Kallada numbers carry a slash; unescaped it splits the address and always 404s.
+  it("trackByNumber escapes a slash in the tracking number", async () => {
+    mockedApiClient.get.mockResolvedValue({ success: true });
+    await trackingService.trackByNumber("KLPM001/524034");
+    expect(mockedApiClient.get).toHaveBeenCalledWith("/orders/track/KLPM001%2F524034");
+  });
+
+  it.each(["KLPM001/524034", "ABC123-456", "12345", "AWB 123/9", "A".repeat(80)])(
+    "accepts the courier number %s",
+    (n) => expect(trackingService.validateTrackingNumber(n)).toEqual({ valid: true })
+  );
+
   it("getCarriers calls /orders/tracking/carriers", async () => {
     const data = { success: true, carriers: [] };
 
@@ -94,9 +106,9 @@ describe("trackingService", () => {
   it("validateTrackingNumber validates format", () => {
     const valid = trackingService.validateTrackingNumber("ABC123456789");
     const empty = trackingService.validateTrackingNumber("");
-    const short = trackingService.validateTrackingNumber("ABC123");
-    const long = trackingService.validateTrackingNumber("A".repeat(26));
-    const invalidChars = trackingService.validateTrackingNumber("ABC123-456");
+    const short = trackingService.validateTrackingNumber("AB");
+    const long = trackingService.validateTrackingNumber("A".repeat(81));
+    const invalidChars = trackingService.validateTrackingNumber("///");
 
     expect(valid.valid).toBe(true);
     expect(empty.valid).toBe(false);
