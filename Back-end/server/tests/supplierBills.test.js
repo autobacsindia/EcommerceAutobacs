@@ -44,6 +44,7 @@ const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const { default: Supplier } = await import('../models/Supplier.js');
+const { default: supplierBillRepository } = await import('../repositories/supplierBillRepository.js');
 const { default: ChatMessage } = await import('../models/ChatMessage.js');
 const { default: ChatChannel } = await import('../models/ChatChannel.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
@@ -302,6 +303,20 @@ describe('We owe suppliers (supplier bills)', () => {
       ]);
       expect(c.body.bill.id).toBe(d.body.bill.id);
       expect(await SupplierBill.countDocuments()).toBe(2);
+    });
+
+    it('a double submit whose twin is saved between the two look-ups gets that bill, not "already added"', async () => {
+      // The exact interleaving that failed in CI: the form-key check misses, the bill-number check then finds the twin.
+      const s = await addSupplier();
+      const a = await addBill(procurement.session, { supplierId: s.id, clientId: 'form-key-0003' });
+      const miss = jest.spyOn(supplierBillRepository, 'findByClientId').mockResolvedValueOnce(null);
+      const b = await addBill(procurement.session, { supplierId: s.id, clientId: 'form-key-0003' });
+      expect(miss).toHaveBeenCalled();
+      miss.mockRestore();
+      expect([b.status, b.body.bill?.id]).toEqual([201, a.body.bill.id]);
+      // Same number from a DIFFERENT form is still a duplicate.
+      expect((await addBill(procurement.session, { supplierId: s.id, clientId: 'form-key-0004' })).status).toBe(409);
+      expect(await SupplierBill.countDocuments()).toBe(1);
     });
 
     it('two people adding the same bill at the same moment: one is saved, the other is told', async () => {

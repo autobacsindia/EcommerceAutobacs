@@ -339,7 +339,11 @@ export async function create(actor, input = {}, uploaded = [], req) {
   }
   // Only a numbered bill can be a duplicate; bills with no number are told apart by their SB number.
   const dup = billKey && await supplierBillRepository.findOpenByKey(s._id, billKey);
-  if (dup) throw fail(ALREADY(dup), 409);
+  if (dup) {
+    // This very submit, saved by its twin between the two look-ups above (a double tap): the same bill, not a duplicate.
+    if (clientId && dup.clientId === clientId && idOf(dup.createdBy) === idOf(actor._id)) return shape(dup, actor);
+    throw fail(ALREADY(dup), 409);
+  }
 
   const files = await storeBills(uploaded, actor);
   let doc;
