@@ -8,7 +8,7 @@ import {
   resolveRun, runLabel, findLateSlots, evaluateGate as rawGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
   snapshotBranch, isReleasePr, planSnapshot, currentReleasePr, alertForSkip, alertForCheck, alertLine, ALERT_MARK,
   BRANCH_REQUIRED_CHECKS, WAIT_UNTIL_MIN, normalizeContext, requiredNeverStarted, canWait, isChecksRefusal,
-  runReleaseWindow, releaseDeadline, withSlotFromClock, planAutoPush, startCountedChecks, notCountedAlert, AUTO_CI_PREFIX,
+  runReleaseWindow, releasedThisSlot, releaseDeadline, withSlotFromClock, planAutoPush, startCountedChecks, notCountedAlert, AUTO_CI_PREFIX,
 } from './release-slot.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -568,4 +568,14 @@ test('the deploy key is given to one job only, behind the main-only environment'
   assert.equal(yml.split('secrets.RELEASE_PUSH_KEY').length, 2);
   const job = yml.slice(yml.indexOf('\n  start-checks:'), yml.indexOf('\n  test:'));
   assert.match(job, /environment: release-slots/); assert.match(job, /secrets\.RELEASE_PUSH_KEY/);
+});
+
+test('backup: a slot that already released is not released again with work merged after the cut-off', () => {
+  const day = '2026-12-21'; const now = at('08:57', day); // 2:27 PM IST
+  const merged = (hhmm, ref = 'release/20261221-1346') => ({ ...pr(1392, ref), merged_at: hhmm && `${day}T${hhmm}:00Z` });
+  assert.equal(releasedThisSlot({ prs: [merged('08:34')], nowMs: now }).number, 1392);
+  assert.equal(releasedThisSlot({ prs: [merged('03:00')], nowMs: now }), null, 'an earlier slot');
+  assert.equal(releasedThisSlot({ prs: [merged(null)], nowMs: now }), null, 'closed, not merged');
+  assert.equal(releasedThisSlot({ prs: [merged('08:40', 'hotfix/x')], nowMs: now }), null, 'a hotfix is not the release');
+  assert.equal(releasedThisSlot({ prs: [merged('09:50')], nowMs: at('10:00', day) }), null, 'by hand between slots: allowed');
 });
