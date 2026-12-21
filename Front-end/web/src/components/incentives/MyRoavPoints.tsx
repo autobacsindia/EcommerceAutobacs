@@ -63,12 +63,17 @@ export default function MyRoavPoints() {
             {data.status !== 'open' && <Lock className="h-4 w-4" />}{MONTH_STATUS[data.status]}
           </p>
           <Summary data={data} />
-          <RatingsBox data={data} month={month} />
-          <ReviewBonusBox month={month} />
         </>
       )}
 
       <TeamPointsList month={month} />
+
+      {!error && data && (
+        <>
+          <RatingsBox data={data} month={month} />
+          <ReviewBonusBox month={month} />
+        </>
+      )}
 
       {!error && <OrdersTable key={month} month={month} />}
     </div>
