@@ -12,6 +12,7 @@ import rateLimit from 'express-rate-limit';
 import { buildCookieOptions } from '../utils/cookieOptions.js';
 import { getClientIpKey } from '../middleware/rate-limit/clientIp.js';
 import { isIndianPinCode } from '../middleware/validators/order.js';
+import { rememberRazorpayAttempt } from '../utils/razorpayAttempts.js';
 
 const router = express.Router();
 
@@ -106,25 +107,18 @@ router.use(attachTokenRefreshInfo);
 const AUTHORIZED_IN_FLIGHT_S = 30 * 60;
 
 /**
- * The payment on the order's current Razorpay order that has taken (captured) or is
+ * The payment, on any of the order's Razorpay orders, that has taken (captured) or is
  * about to take (recently authorized) the customer's money, or null. A Razorpay
  * error is logged and treated as "none": refusing every retry whenever Razorpay is
  * slow to answer would block honest payments, and the duplicate-capture alert in
  * processPaymentSuccess still catches the rare double charge.
  */
 async function findPaymentInFlight(order, nowS = Math.floor(Date.now() / 1000)) {
-  if (!order.razorpayOrderId) return null;
-  let payments;
-  try {
-    payments = await razorpayService.fetchOrderPayments(order.razorpayOrderId);
-  } catch (err) {
-    console.warn(`[Razorpay] create-order: could not list payments on ${order.razorpayOrderId}:`, err.message);
-    return null;
-  }
-  return (payments || []).find((p) =>
-    p.status === 'captured' ||
-    (p.status === 'authorized' && (!p.created_at || nowS - p.created_at < AUTHORIZED_IN_FLIGHT_S))
-  ) || null;
+  const { payments } = await razorpayService.fetchAttemptPayments(order);
+  return payments.find((p) => p.status === 'captured')
+    || payments.find((p) =>
+      p.status === 'authorized' && (!p.created_at || nowS - p.created_at < AUTHORIZED_IN_FLIGHT_S))
+    || null;
 }
 
 // @route   POST /razorpay/create-order
@@ -194,7 +188,7 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
       });
     }
 
-    // A payment on the CURRENT Razorpay order may already have taken the money while
+    // A payment on this or an earlier Razorpay order may already have taken the money while
     // our confirmation is still on its way (the webhook is late, or the browser's
     // verify call failed after Razorpay charged). Opening a new Razorpay order now is
     // how a customer pays twice, so ask Razorpay first (audit 2026-12-21).
@@ -250,7 +244,7 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
     // Razorpay whether this order was captured, should its webhook be missed.
     // Guests persist it as part of the session-binding save below; authenticated
     // orders (which take no other write here) are saved now.
-    order.razorpayOrderId = razorpayOrder.orderId;
+    rememberRazorpayAttempt(order, razorpayOrder.orderId);
     if (isAuthenticated) {
       await orderRepository.save(order);
     }
