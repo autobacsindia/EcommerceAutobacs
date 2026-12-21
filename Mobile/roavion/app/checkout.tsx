@@ -20,7 +20,7 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError } from '../src/api/client';
 import { fetchOrder } from '../src/api/account';
-import { attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, type AttemptKey, type PendingOrder } from '../src/checkout/pendingOrder';
+import { afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, recallPending, rememberPending, type AttemptKey, type PendingOrder } from '../src/checkout/pendingOrder';
 import * as Crypto from 'expo-crypto';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
@@ -186,6 +186,13 @@ export default function CheckoutScreen() {
    * instead of creating a duplicate order (src/checkout/pendingOrder.ts).
    */
   const pendingRef = useRef<PendingOrder | null>(null);
+  const owner = customer?.id ?? 'guest';
+  /** This screen's, or the one from checkout before it was closed and reopened. */
+  const getPending = () => pendingRef.current ?? recallPending(owner);
+  const setPending = (p: PendingOrder | null) => {
+    pendingRef.current = p;
+    rememberPending(owner, p);
+  };
   /** Idempotency-Key for POST /orders, kept for the same cart + address until an order exists. */
   const attemptKeyRef = useRef<AttemptKey | null>(null);
   // Razorpay took the money but the server has not confirmed it yet: the button
@@ -246,7 +253,7 @@ export default function CheckoutScreen() {
         );
         return;
       }
-      pendingRef.current = null;
+      setPending(null);
       setUnconfirmed(false);
       await refreshCart();
       haptic.success();
@@ -261,7 +268,7 @@ export default function CheckoutScreen() {
     setError('');
     // A payment already taken but not yet confirmed: only confirm it, whatever
     // changed on this screen since. Never create or pay another order here.
-    const prior = nextPayAction(pendingRef.current, '');
+    const prior = nextPayAction(getPending(), '');
     if (prior.kind === 'confirm') return confirmPaid(prior.orderId, prior.response);
 
     // Same rule as the server (which re-checks): house / flat no., a real
@@ -287,7 +294,24 @@ export default function CheckoutScreen() {
     setBusy(true);
     const fingerprint = checkoutFingerprint(cart.items, address as unknown as Record<string, string>, { couponCode, redeemKarmaPoints });
     try {
-      const action = nextPayAction(pendingRef.current, fingerprint);
+      const action = nextPayAction(getPending(), fingerprint);
+      if (action.kind === 'check') {
+        let refused: ApiError | null = null;
+        try {
+          await api.post('/razorpay/create-order', { orderId: action.orderId, currency: 'INR' });
+        } catch (err) {
+          if (!(err instanceof ApiError)) throw err;
+          refused = err;
+        }
+        const verdict = afterCheck(refused);
+        // Being confirmed, or no answer: never risk a second charge.
+        if (verdict === 'stop') throw refused;
+        setPending(null);
+        if (verdict === 'already-paid') {
+          await refreshCart();
+          throw new Error('Your earlier order is already paid — see My orders. Only place this order if you want these items as well.');
+        }
+      }
       let orderId = action.kind === 'reuse' ? action.orderId : null;
       if (!orderId) {
         // One key per checkout attempt: a retry after a lost response gets back
@@ -315,7 +339,7 @@ export default function CheckoutScreen() {
 
         orderId = created.order?._id ?? null;
         if (!orderId) throw new Error('We could not create your order. Please try again.');
-        pendingRef.current = { orderId, fingerprint };
+        setPending({ orderId, fingerprint });
         // Best-effort: keep this address for next time. Never blocks or fails the order.
         if (saveThisAddress && canSaveAddress) {
           const next: SavedAddress[] = [...savedList, toSavedAddress({ ...address, isDefault: savedList.length === 0 })];
@@ -332,14 +356,14 @@ export default function CheckoutScreen() {
         const outcome = classifyCreatePaymentError(err instanceof ApiError ? err : null);
         if (outcome === 'already-paid') {
           // Paid in an earlier attempt (the webhook got there first). Never pay twice.
-          pendingRef.current = null;
+          setPending(null);
           await refreshCart();
           haptic.success();
           setDone(orderId);
           return;
         }
         // Expired: the next tap must create a fresh order (the server says so).
-        if (outcome === 'expired') pendingRef.current = null;
+        if (outcome === 'expired') setPending(null);
         throw err;
       }
       const d = rp.data;
@@ -380,7 +404,7 @@ export default function CheckoutScreen() {
     if (msg.type === 'paid' && msg.response && orderId) {
       // Remember the payment BEFORE confirming it, so a failed confirm can never
       // lead to a second order and a second charge.
-      pendingRef.current = markPaid(pendingRef.current, orderId, msg.response);
+      setPending(markPaid(getPending(), orderId, msg.response));
       await confirmPaid(orderId, msg.response);
     }
   };

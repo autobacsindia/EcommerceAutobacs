@@ -61,6 +61,7 @@ export function reusableOrderId(pending: PendingOrder | null, fingerprint: strin
 export type PayAction =
   | { kind: 'confirm'; orderId: string; response: Record<string, string> }
   | { kind: 'reuse'; orderId: string }
+  | { kind: 'check'; orderId: string }
   | { kind: 'create' };
 
 /**
@@ -69,12 +70,16 @@ export type PayAction =
  * A payment that went through but is unconfirmed always wins, even if the cart
  * or address changed since: creating or paying another order there would
  * charge the customer twice. Otherwise reuse the unpaid order when nothing
- * changed, else create a fresh one.
+ * changed, else check the earlier order and create a fresh one.
  */
 export function nextPayAction(pending: PendingOrder | null, fingerprint: string): PayAction {
   if (pending?.paidResponse) return { kind: 'confirm', orderId: pending.orderId, response: pending.paidResponse };
   const reuse = reusableOrderId(pending, fingerprint);
-  return reuse ? { kind: 'reuse', orderId: reuse } : { kind: 'create' };
+  if (reuse) return { kind: 'reuse', orderId: reuse };
+  // Changed since. The payment page may have closed after Razorpay took the money
+  // without telling the app, so the server is asked about the earlier order first
+  // (afterCheck); only then may a new one be created.
+  return pending ? { kind: 'check', orderId: pending.orderId } : { kind: 'create' };
 }
 
 /** Remember that Razorpay took the money for this order, before asking the server to confirm. */
@@ -92,6 +97,38 @@ export function classifyCreatePaymentError(err: { status?: number; code?: string
   // keep this order (never start a new one) and show the server's words.
   if (err.code === 'PAYMENT_CONFIRMING') return 'confirming';
   return 'expired';
+}
+
+/**
+ * May a new order be created, after asking the server to open payment for the
+ * earlier one ('check')? `err` is null when the server agreed to take payment
+ * for it, which means no money has arrived.
+ *   create        nothing was paid on it (or it can no longer be paid)
+ *   already-paid  it is paid: tell the customer, never carry on by itself
+ *   stop          a payment is being confirmed, or we could not find out
+ */
+export function afterCheck(err: { status?: number; code?: string } | null): 'create' | 'already-paid' | 'stop' {
+  if (!err) return 'create';
+  const outcome = classifyCreatePaymentError(err);
+  if (outcome === 'already-paid') return 'already-paid';
+  if (outcome === 'expired') return 'create';
+  // 404: not this customer's order any more. 400: it cannot take a payment at all.
+  return err.status === 404 || err.status === 400 ? 'create' : 'stop';
+}
+
+/**
+ * The earlier order, kept while the app is open: changing the cart means leaving
+ * checkout, which would otherwise forget it. Kept per customer. Without the
+ * payment response, so a reopened checkout asks the server instead.
+ */
+let remembered: { owner: string; pending: PendingOrder } | null = null;
+
+export function rememberPending(owner: string, pending: PendingOrder | null): void {
+  remembered = pending ? { owner, pending: { orderId: pending.orderId, fingerprint: pending.fingerprint } } : null;
+}
+
+export function recallPending(owner: string): PendingOrder | null {
+  return remembered?.owner === owner ? remembered.pending : null;
 }
 
 /**
