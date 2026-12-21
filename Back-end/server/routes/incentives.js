@@ -11,7 +11,8 @@ import {
   monthView, listMonths, lockMonth, approveMonth, reopenMonth, statementRows, exportCsv, currentChampion,
 } from '../services/incentives/monthService.js';
 import { processOrderById, runSweep } from '../services/incentives/ledgerService.js';
-import { teamFilter, assertCanSee, selfKey, everyoneViewer } from '../services/incentives/access.js';
+import { teamFilter, assertCanSee, selfKey, everyoneViewer, gtmPointsViewer } from '../services/incentives/access.js';
+import { teamPoints } from '../services/incentives/teamPoints.js';
 import { parseEntryFilters, listEntries, entriesTotals } from '../services/incentives/entries.js';
 import { monthOf, isMonth } from '../services/incentives/months.js';
 import { nextSlab } from '../services/incentives/pointsMath.js';
@@ -55,6 +56,8 @@ async function personSummary(month, earnerKey) {
       returnPenaltyMultiplier: rules.returnPenaltyMultiplier,
       perOrderBonus: rules.perOrderBonus,
       perOrderBonusMinValue: rules.perOrderBonusMinValue,
+      discountKeep: rules.discountKeep,
+      returnWindowDays: rules.returnWindowDays,
     },
   };
 }
@@ -102,6 +105,13 @@ router.get('/me/rows', asyncHandler(async (req, res) => {
 // GET /incentives/champion — last month's Incentive Champion (banner)
 router.get('/champion', asyncHandler(async (req, res) => {
   res.json({ success: true, champion: await currentChampion() });
+}));
+
+// ── Every GTM member: the team's points, and nothing else about a teammate ───
+
+// GET /incentives/team/points?month= — name, role and points of each active GTM member, with the team total
+router.get('/team/points', gtmPointsViewer, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await teamPoints(monthParam(req.query.month), req.user)) });
 }));
 
 // ── GTM head (their team) and admin (everyone) ───────────────────────────────

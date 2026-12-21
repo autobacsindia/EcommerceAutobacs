@@ -1,5 +1,5 @@
 /**
- * /team/sales-playbook: the GTM team's "how we sell" page. Static content from
+ * /team/sales-playbook: the GTM team's "how we sell" page. Content from
  * lib/sales/salesPlaybook.ts — every part of the data is on the page, the menu
  * shows it to GTM only, it stays private (staff only, never crawled), and it
  * never promises what the business does not do.
@@ -11,7 +11,7 @@ import SalesPlaybookPage from './page';
 import robots from '../../robots';
 import TeamLayoutClient from '../TeamLayoutClient';
 import {
-  CONVERSATIONS, DOS_AND_DONTS, EVIDENCE, FACTS, GLOSSARY, JOURNEY, OBJECTIONS, PLAYBOOK_SECTIONS, QUESTIONS,
+  CONVERSATIONS, DOS_AND_DONTS, EVIDENCE, FACTS, GLOSSARY, JOURNEY, OBJECTIONS, PANEL_STEPS, PLAYBOOK_SECTIONS, QUESTIONS,
 } from '@/lib/sales/salesPlaybook';
 import { GENERAL_DELIVERY_DAYS } from '@/lib/deliveryWindow';
 import { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS } from '@/lib/constants';
@@ -32,6 +32,8 @@ jest.mock('@/components/notifications/NewWorkPopup', () => ({ __esModule: true, 
 jest.mock('@/components/notifications/LiveWorkSync', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/tasks/lateDates', () => ({ LateTasksPrompt: () => null }));
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
+// The live parts have their own test (components/staff/playbook/LivePlaybook.test.tsx).
+jest.mock('@/components/staff/playbook/LivePlaybook', () => ({ DailyTargets: () => <p>targets</p>, PointsRules: () => <p>points rules</p> }));
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
 
 const APP = path.join(__dirname, '../..');
@@ -73,6 +75,16 @@ describe('the page', () => {
     const words = within(document.getElementById('words')!);
     for (const t of GLOSSARY) expect(words.getByText(t.word)).toBeInTheDocument();
     for (const e of EVIDENCE) expect(screen.getByText(`Source: ${e.source}`)).toBeInTheDocument();
+  });
+
+  it('shows the work in the panel from a new lead to the review, and the live rules', () => {
+    render(<SalesPlaybookPage />);
+    const panel = within(document.getElementById('panel')!);
+    expect(panel.getAllByRole('heading', { level: 3 })).toHaveLength(PANEL_STEPS.length);
+    for (const s of PANEL_STEPS) for (const p of s.points) expect(panel.getByText(p)).toBeInTheDocument();
+    const live = within(document.getElementById('points')!);
+    expect(live.getByText('targets')).toBeInTheDocument();
+    expect(live.getByText('points rules')).toBeInTheDocument();
   });
 
   it('covers the doubts customers raise most, and our real kinds of customer', () => {

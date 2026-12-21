@@ -12,6 +12,7 @@ jest.mock('@/hooks/queries/useIncentives', () => ({
   useMyIncentiveTotals: () => totals,
   useMyIncentiveOrders: () => orders,
   useMyIncentiveRatings: () => ratings,
+  useTeamPoints: () => ({ data: { month: '2026-11', status: 'open', people: [{ name: 'Teammate', role: 'GTM lead', points: 500, isMe: false }], totalPoints: 500 } }),
 }));
 let reviewBonus: Q = { data: { rows: [], points: 0 } };
 jest.mock('@/hooks/queries/useGoogleReviews', () => ({ useMyReviewBonus: () => reviewBonus }));

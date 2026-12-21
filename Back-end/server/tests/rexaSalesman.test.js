@@ -239,6 +239,34 @@ describe('the salesperson wins', () => {
     expect((await chat(RAVI)).messages.find((m) => m.dir === 'in').state).toBe('skipped');
   });
 
+  // Found 2026-12-21 before switching the AI back on: a team reply to an EARLIER message
+  // also counted as the answer to the customer's next one, so nobody answered it.
+  it('the customer writes again after the salesperson replied, and gets no answer: the AI answers that message', async () => {
+    await say(RAVI, 'Hi, seat covers?');
+    await conversations.claimStaffSend(RAVI, 'k-between', { text: 'Hi, which car is it for?', staffName: 'Akash', pause: false }, at(MIN));
+    await conversations.settleStaffSend(RAVI, 'k-between', { state: 'sent' });
+    await rexa.acceptInbound(inbound(RAVI, 'For my Thar. Price?'), at(2 * MIN));
+    // The first job runs: the salesperson is on the chat, so the new message waits 10 minutes.
+    expect(await reply(RAVI, { now: at(3 * MIN + 5000) })).toMatchObject({ status: 'human_active', dueAt: at(12 * MIN) });
+    expect((await chat(RAVI)).messages.filter((m) => m.dir === 'in').map((m) => m.state)).toEqual(['skipped', 'pending']);
+    api.script.push(text('Our team will share the best covers for your Thar. Which year is it?'));
+    expect(await reply(RAVI, { now: at(12 * MIN + 1000) })).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(1);
+    // The model still sees the earlier question and the salesperson's reply.
+    expect(JSON.stringify(api.calls[0].params.messages)).toMatch(/seat covers\?.*which car is it for.*For my Thar/i);
+  });
+
+  it('messages left from when the AI was off, answered by the team since, do not silence a new one', async () => {
+    process.env.AI_REPLY_MODE = 'off';
+    await rexa.acceptInbound(inbound(RAVI, 'Do you have mats?'), at(-3 * 24 * 60 * MIN));
+    await staffSays(RAVI, at(-3 * 24 * 60 * MIN + 5 * MIN));
+    process.env.AI_REPLY_MODE = 'live';
+    await say(RAVI, 'Can you help me with seat covers?');
+    api.script.push(text('Happy to help. Which car do you drive?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
   it("the salesperson's reply FAILED to send: the AI still answers, so the customer is not left with nobody", async () => {
     api.script.push(text('Which car is it for?'));
     await say(RAVI, 'Need seat covers');

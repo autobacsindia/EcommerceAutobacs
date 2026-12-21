@@ -86,6 +86,9 @@ describe('Roav Points routes — access', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ points: 67299, slab: 'Turbo', next: { name: 'Nitro', pointsToGo: 1 } });
     expect(res.body.payout).toBeCloseTo(67299 * 0.55, 2);
+    // The Sales playbook shows these two live, so an admin's change reaches the team at once.
+    expect(res.body.policy.discountKeep[1]).toEqual({ maxPercent: 5, keep: 0.85 });
+    expect(res.body.policy.returnWindowDays).toBe(30);
     const b = await bilal.s.get('/me');
     expect(b.body).toMatchObject({ points: 67300, slab: 'Nitro' });
   });
@@ -96,6 +99,71 @@ describe('Roav Points routes — access', () => {
     expect((await asha.s.get(`/people/u:${bilal.user._id}/rows`)).status).toBe(403);
     expect((await asha.s.get('/rules')).status).toBe(403);
     expect((await asha.s.get(`/months/${month}`)).status).toBe(403);
+  });
+
+  describe('GET /team/points — the GTM team list', () => {
+    let exec; let support;
+    beforeEach(async () => {
+      exec = await makeUser('Esha', 'staff', { team: 'sales', subRole: 'executive', active: true });
+      support = await makeUser('Sunil', 'staff', { team: 'sales', subRole: 'support', active: true });
+    });
+
+    test('head, lead, executive and support each see every active teammate and the total', async () => {
+      const left = await makeUser('Left Lead', 'staff', { team: 'sales', subRole: 'lead', active: true });
+      await User.updateOne({ _id: left.user._id }, { $set: { 'staff.active': false } });
+      await IncentiveLedgerEntry.insertMany([row(left.user, 500000), row(mktHead.user, 700000)]);
+      for (const viewer of [head, asha, exec, support]) {
+        const res = await viewer.s.get('/team/points');
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ month, status: 'open', totalPoints: 134599 });
+        expect(res.body.people.map(({ name, role, points }) => [name, role, points])).toEqual([
+          ['Bilal', 'GTM lead', 67300], ['Asha', 'GTM lead', 67299],
+          ['Esha', 'GTM executive', 0], ['Gtm Head', 'GTM head', 0], ['Sunil', 'Customer support', 0],
+        ]);
+        expect(res.body.people.filter((p) => p.isMe).map((p) => p.name)).toEqual([viewer.user.name]);
+      }
+    });
+
+    test('names, roles and points only: no rupees, orders, contact details or ids', async () => {
+      const res = await exec.s.get('/team/points');
+      expect(Object.keys(res.body).sort()).toEqual(['month', 'people', 'status', 'success', 'totalPoints']);
+      for (const p of res.body.people) expect(Object.keys(p).sort()).toEqual(['isMe', 'name', 'points', 'role']);
+      const text = JSON.stringify(res.body);
+      expect(text).not.toMatch(/payout|paise|rate|slab|earnerKey|orderNumber|email|phone|9876543210|@autobacs/i);
+    });
+
+    test('the points match what each person sees for themself, and a closed month uses its snapshot', async () => {
+      const mine = await asha.s.get('/me');
+      const list = await exec.s.get('/team/points');
+      expect(list.body.people.find((p) => p.name === 'Asha').points).toBe(mine.body.points);
+
+      await IncentiveMonth.create({
+        month: '2020-02', status: 'approved', rulesVersion: 1,
+        statements: [{ earnerKey: `u:${asha.user._id}`, earnerUser: asha.user._id, name: 'Asha', finalPoints: 4321, payoutPaise: 99 }],
+      });
+      const closed = await bilal.s.get('/team/points?month=2020-02');
+      expect(closed.body).toMatchObject({ month: '2020-02', status: 'approved', totalPoints: 4321 });
+      expect(closed.body.people[0]).toEqual({ name: 'Asha', role: 'GTM lead', points: 4321, isMe: false });
+    });
+
+    test('other teams and customers are refused; admin may look; a bad month is a 400', async () => {
+      const accounts = await makeUser('Acc', 'staff', { team: 'accounts', active: true });
+      const proc = await makeUser('Proc', 'staff', { team: 'procurement', active: true });
+      for (const other of [mktHead, accounts, proc, shopper]) {
+        expect((await other.s.get('/team/points')).status).toBe(403);
+      }
+      expect((await admin.s.get('/team/points')).status).toBe(200);
+      expect((await asha.s.get('/team/points?month=December')).status).toBe(400);
+    });
+
+    test('seeing the list opens nothing else about a teammate', async () => {
+      for (const viewer of [asha, exec, support]) {
+        expect((await viewer.s.get('/team')).status).toBe(403);
+        expect((await viewer.s.get(`/people/u:${bilal.user._id}`)).status).toBe(403);
+        expect((await viewer.s.get(`/people/u:${bilal.user._id}/rows`)).status).toBe(403);
+        expect((await viewer.s.put(`/orders/${new mongoose.Types.ObjectId()}/flag`, { specialSourcing: true })).status).toBe(403);
+      }
+    });
   });
 
   test('the GTM head sees the team ranked; another team\'s head does not', async () => {

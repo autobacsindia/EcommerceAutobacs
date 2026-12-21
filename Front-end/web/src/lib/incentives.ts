@@ -83,6 +83,9 @@ export interface MyMonth {
     returnPenaltyMultiplier: number;
     perOrderBonus: number;
     perOrderBonusMinValue: number;
+    /** Absent while an older API is still live. */
+    discountKeep?: Rules['discountKeep'];
+    returnWindowDays?: number;
   };
   bonusOrders: number;
   ratingsExcluded: number;
@@ -146,6 +149,14 @@ export interface MyTotals {
   /** Paid orders waiting for the payment check (no points yet). */
   pendingOrders: number;
   pendingCapped: boolean;
+}
+
+/** GET /incentives/team/points — each active GTM member's points; no rupees, no orders. */
+export interface TeamPoints {
+  month: string;
+  status: 'open' | 'locked' | 'approved';
+  people: { name: string; role: string; points: number; isMe: boolean }[];
+  totalPoints: number;
 }
 
 /** Admin + Accounts: the all-entries list filters (dates are IST days, `to` inclusive). */

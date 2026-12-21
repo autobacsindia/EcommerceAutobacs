@@ -5,6 +5,8 @@
  *                  Rules, lock/approve/re-open, the payroll CSV and order flags
  *                  stay admin-only (routes gate those with `admin`).
  *   GTM head     — every active GTM (sales team) member, and themself.
+ *   GTM member   — their own figures, plus each active GTM teammate's POINTS
+ *                  (teamPoints.js: name, role and points; no rupees, no orders).
  *   anyone else  — their own figures only.
  * Name-only CRM reps (earnerKey 'r:…') have no login, so only an admin sees them.
  */
@@ -24,6 +26,12 @@ export const seesEveryone = (user) => isAdmin(user) || isAccounts(user);
 export function everyoneViewer(req, res, next) {
   if (seesEveryone(req.user)) return next();
   return next(new AppError('Only admin or the Accounts team can see everyone\'s Roav Points', 403, { expose: true }));
+}
+
+/** Route guard for the GTM points list: any active GTM member, or an admin. */
+export function gtmPointsViewer(req, res, next) {
+  if (isAdmin(req.user) || gtmRoleOf(req.user)) return next();
+  return next(new AppError('Only the GTM team can see GTM Roav Points', 403, { expose: true }));
 }
 export const selfKey = (user) => `u:${user._id}`;
 

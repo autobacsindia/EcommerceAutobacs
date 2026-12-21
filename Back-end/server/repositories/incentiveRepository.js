@@ -50,6 +50,11 @@ export const salesRepById = (id) => SalesRep.findById(id).select('name user').le
 export const activeTeamMemberIds = (team, limit = 500) =>
   User.find({ role: 'staff', 'staff.active': true, 'staff.team': team }).select('_id').limit(limit).lean();
 
+/** Active members of a team as a colleague may see them: name and role only, no contact details. */
+export const activeTeamRoster = (team, limit = 500) =>
+  User.find({ role: 'staff', 'staff.active': true, 'staff.team': team })
+    .select('name role staff.active staff.team staff.isHead staff.subRole').limit(limit).lean();
+
 // ── A salesperson's own statement page (routes /incentives/me/*) ────────────
 
 /** Customer name + dates for the orders on one statement page. No phone/email/address. */
