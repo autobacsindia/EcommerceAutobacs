@@ -58,6 +58,8 @@ const MAX_ARTICLE_LIMIT = 50;
 const MAX_TRENDING_LIMIT = 20;
 /** Absolute page ceiling, so `?page=1e9` can't ask Mongo to skip a billion docs. */
 const MAX_PAGE = 1000;
+/** Gallery/video pages ask for 24 and 12; 60 leaves room without a whole-collection read. */
+const MAX_MEDIA_LIMIT = 60;
 /**
  * Only the first few pages are cached. Deep pages are rare, near-zero-hit-rate
  * traffic and would otherwise multiply the key space for no benefit — they still
@@ -414,14 +416,18 @@ router.get("/stats", protect, adminOrMarketing, asyncHandler(async (req, res) =>
 
 // GET /media/gallery?album=&page=&limit=
 router.get("/gallery", asyncHandler(async (req, res) => {
-  const { album, page = 1, limit = 24 } = req.query;
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  // Same rules as /articles: `limit` is clamped (0 used to return the whole
+  // collection, "abc" a 500) and the album is matched literally, never as a regex.
+  const album = typeof req.query.album === "string" ? req.query.album : "";
+  const page = clampInt(req.query.page, 1, 1, MAX_PAGE);
+  const limit = clampInt(req.query.limit, 24, 1, MAX_MEDIA_LIMIT);
+  const skip = (page - 1) * limit;
 
   const query = { type: "image", status: "published" };
-  if (album && album !== "all") query.album = { $regex: album, $options: "i" };
+  if (album && album !== "all") query.album = { $regex: escapeRegex(album), $options: "i" };
 
   const [items, total, albums] = await Promise.all([
-    mediaItemRepository.find(query).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)),
+    mediaItemRepository.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit),
     mediaItemRepository.countDocuments(query),
     mediaItemRepository.distinct("album", { type: "image", status: "published" }),
   ]);
@@ -430,20 +436,24 @@ router.get("/gallery", asyncHandler(async (req, res) => {
     success: true,
     data: items,
     albums: albums.filter(Boolean).sort(),
-    pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
   });
 }));
 
 // GET /media/videos?category=&page=&limit=
 router.get("/videos", asyncHandler(async (req, res) => {
-  const { category, page = 1, limit = 12 } = req.query;
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  // Same rules as /articles: `limit` is clamped (0 used to return the whole
+  // collection, "abc" a 500) and the category is matched literally, never as a regex.
+  const category = typeof req.query.category === "string" ? req.query.category : "";
+  const page = clampInt(req.query.page, 1, 1, MAX_PAGE);
+  const limit = clampInt(req.query.limit, 12, 1, MAX_MEDIA_LIMIT);
+  const skip = (page - 1) * limit;
 
   const query = { type: "video", status: "published" };
-  if (category && category !== "all") query.category = { $regex: category, $options: "i" };
+  if (category && category !== "all") query.category = { $regex: escapeRegex(category), $options: "i" };
 
   const [items, total, categories] = await Promise.all([
-    mediaItemRepository.find(query).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)),
+    mediaItemRepository.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit),
     mediaItemRepository.countDocuments(query),
     mediaItemRepository.distinct("category", { type: "video", status: "published" }),
   ]);
@@ -452,7 +462,7 @@ router.get("/videos", asyncHandler(async (req, res) => {
     success: true,
     data: items,
     categories: categories.filter(Boolean).sort(),
-    pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
   });
 }));
 
@@ -490,7 +500,7 @@ router.get("/admin/press", protect, adminOrMarketing, asyncHandler(async (req, r
   res.json({
     success: true,
     data: items,
-    pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
   });
 }));
 
@@ -554,7 +564,7 @@ router.get("/admin/articles", protect, adminOrMarketing, asyncHandler(async (req
   res.json({
     success: true,
     data: articles,
-    pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
   });
 }));
 
@@ -708,14 +718,14 @@ router.get("/admin/media-items", protect, adminOrMarketing, asyncHandler(async (
   if (type) query.type = type;
 
   const [items, total] = await Promise.all([
-    mediaItemRepository.find(query).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)),
+    mediaItemRepository.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit),
     mediaItemRepository.countDocuments(query),
   ]);
 
   res.json({
     success: true,
     data: items,
-    pagination: { page: parseInt(page), limit: parseInt(limit), total, pages: Math.ceil(total / parseInt(limit)) },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
   });
 }));
 
