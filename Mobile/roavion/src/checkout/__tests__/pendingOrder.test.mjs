@@ -4,7 +4,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkoutFingerprint, reusableOrderId, classifyCreatePaymentError, nextPayAction, markPaid, attemptKeyFor } from '../pendingOrder.ts';
+import {
+  afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, recallPending,
+  rememberPending, reusableOrderId,
+} from '../pendingOrder.ts';
 
 const ADDR = { fullName: 'Asha K', phone: '9876543210', city: 'Kochi', postalCode: '682001' };
 const ITEMS = [
@@ -83,10 +86,10 @@ test('markPaid keeps the order id even when nothing was pending (payment for ano
   assert.deepEqual(pending.paidResponse, RESP);
 });
 
-test('unpaid pending order: reuse when unchanged, create when changed or none', () => {
+test('unpaid pending order: reuse when unchanged, check it when changed, create when none', () => {
   const fp = checkoutFingerprint(ITEMS, ADDR);
   assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp), { kind: 'reuse', orderId: 'o1' });
-  assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp + 'x'), { kind: 'create' });
+  assert.deepEqual(nextPayAction({ orderId: 'o1', fingerprint: fp }, fp + 'x'), { kind: 'check', orderId: 'o1' });
   assert.deepEqual(nextPayAction(null, fp), { kind: 'create' });
 });
 
@@ -100,4 +103,23 @@ test('same cart+address keeps its key across retries; a change gets a new key', 
   const changed = attemptKeyFor(retry, 'fp2', make);
   assert.notEqual(changed.key, a.key);
   assert.equal(changed.fingerprint, 'fp2');
+});
+
+// ── Payment page closed after paying, then the cart changed (2026-12-21) ─────
+test('a new order is created only when the earlier one certainly took no money', () => {
+  assert.equal(afterCheck(null), 'create');
+  assert.equal(afterCheck({ status: 409 }), 'create'); // expired
+  assert.equal(afterCheck({ status: 409, code: 'ORDER_CANCELLED' }), 'create');
+  assert.equal(afterCheck({ status: 404 }), 'create');
+  assert.equal(afterCheck({ status: 409, code: 'ORDER_ALREADY_PAID' }), 'already-paid');
+  assert.equal(afterCheck({ status: 409, code: 'PAYMENT_CONFIRMING' }), 'stop');
+  for (const status of [0, 401, 429, 500, 503]) assert.equal(afterCheck({ status }), 'stop');
+});
+
+test('the earlier order survives closing checkout, for the same customer only', () => {
+  rememberPending('c1', { orderId: 'o1', fingerprint: 'fp', paidResponse: RESP });
+  assert.deepEqual(recallPending('c1'), { orderId: 'o1', fingerprint: 'fp' });
+  assert.equal(recallPending('c2'), null);
+  rememberPending('c1', null);
+  assert.equal(recallPending('c1'), null);
 });
