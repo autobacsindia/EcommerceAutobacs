@@ -890,29 +890,26 @@ app.get('/terms', (req, res) => {
   `);
 });
 
-// Health check endpoints - Enhanced for Railway
+// Liveness: always 200 while the process answers. Railway (railway.json) and the
+// Dockerfile HEALTHCHECK restart the server on anything else, and a restart cannot
+// fix a database or Redis blip — so an outage is said in `status`, not the code.
+// Routing on "can it serve?" belongs to /ready, which does return 503.
+// Public endpoint: no memory, Node version or platform details.
 app.get('/health', healthCheckRateLimit, redisHealthCheck, (req, res) => {
-  const healthData = {
-    status: 'healthy',
+  const database = mongoose.connection.readyState === 1;
+  const redis = Boolean(req.redisHealthy);
+  // Redis is optional in local dev, so its absence only counts in production.
+  const degraded = !database || (process.env.NODE_ENV === 'production' && !redis);
+  if (degraded) {
+    console.warn(`[HealthCheck] Degraded: ${[!database && 'database', !redis && 'Redis'].filter(Boolean).join(' and ')} unavailable`);
+  }
+  res.status(200).json({
+    status: degraded ? 'degraded' : 'healthy',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    memory: process.memoryUsage(),
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    redis: req.redisHealthy ? 'connected' : 'disconnected', // NEW!
-    nodeVersion: process.version,
-    platform: process.platform
-  };
-  
-  // If Redis is down in production, mark as degraded (but don't return 503)
-  // This prevents load balancer from killing the service entirely
-  if (process.env.NODE_ENV === 'production' && !req.redisHealthy) {
-    healthData.status = 'degraded';
-    console.warn('[HealthCheck] System running in degraded mode (Redis unavailable)');
-    // Return 200 with degraded status - allows monitoring but doesn't kill LB
-    return res.status(200).json(healthData);
-  }
-  
-  res.status(200).json(healthData);
+    database: database ? 'connected' : 'disconnected',
+    redis: redis ? 'connected' : 'disconnected',
+  });
 });
 
 app.get('/ready', healthCheckRateLimit, (req, res) => {
