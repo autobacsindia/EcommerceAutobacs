@@ -83,6 +83,9 @@ export interface MyMonth {
     returnPenaltyMultiplier: number;
     perOrderBonus: number;
     perOrderBonusMinValue: number;
+    /** Absent while an older API is still live. */
+    discountKeep?: Rules['discountKeep'];
+    returnWindowDays?: number;
   };
   bonusOrders: number;
   ratingsExcluded: number;

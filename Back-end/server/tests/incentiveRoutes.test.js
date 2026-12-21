@@ -86,6 +86,9 @@ describe('Roav Points routes — access', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ points: 67299, slab: 'Turbo', next: { name: 'Nitro', pointsToGo: 1 } });
     expect(res.body.payout).toBeCloseTo(67299 * 0.55, 2);
+    // The Sales playbook shows these two live, so an admin's change reaches the team at once.
+    expect(res.body.policy.discountKeep[1]).toEqual({ maxPercent: 5, keep: 0.85 });
+    expect(res.body.policy.returnWindowDays).toBe(30);
     const b = await bilal.s.get('/me');
     expect(b.body).toMatchObject({ points: 67300, slab: 'Nitro' });
   });

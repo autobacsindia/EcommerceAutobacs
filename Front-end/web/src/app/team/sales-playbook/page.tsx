@@ -5,18 +5,19 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import {
   AFTER_SALE, BUYERS, CONVERSATIONS, DOS_AND_DONTS, ETIQUETTE, EVIDENCE, EVIDENCE_NOTE, FACTS, FOLLOW_UP, GLOSSARY, GOLDEN_RULES, JOURNEY, NEVER_SAY, OBJECTIONS,
-  PLAYBOOK_SECTIONS, QUESTIONS, type FollowUpStep,
+  PANEL_STEPS, PLAYBOOK_SECTIONS, QUESTIONS, type FollowUpStep,
 } from '@/lib/sales/salesPlaybook';
+import { DailyTargets, PointsRules } from '@/components/staff/playbook/LivePlaybook';
 
 /**
  * /team/sales-playbook — how we sell, for the GTM team.
  *
- * Static reference content from lib/sales/salesPlaybook.ts: no API, no database.
+ * Reference content from lib/sales/salesPlaybook.ts. Only the daily targets and the
+ * Roav Points rules are read live (LivePlaybook.tsx), because the admin can change them.
  * A server component inside the team layout, which has already checked the
  * session (app/team/layout.tsx) and marks the whole panel noindex; /team is also
  * disallowed in robots.ts and is never in the sitemap. The menu shows it to GTM
- * only (TeamLayoutClient navFor); it holds no customer data, so there is nothing
- * for an API to refuse.
+ * only (TeamLayoutClient navFor); it holds no customer data.
  */
 
 const STEP_ICONS: LucideIcon[] = [Sparkles, Search, BadgeCheck, CircleHelp, Handshake, Repeat];
@@ -39,7 +40,7 @@ function Section({ id, intro, children }: { id: string; intro: string; children:
 
 function Timeline({ steps, label }: { steps: FollowUpStep[]; label: string }) {
   return (
-    <ol aria-label={label} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <ol aria-label={label} className={`grid gap-3 sm:grid-cols-2 ${steps.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
       {steps.map((s, i) => (
         <li key={s.when} className="rounded-xl border border-gray-200 bg-white p-4">
           <div className="flex items-center gap-2">
@@ -118,6 +119,36 @@ export default function SalesPlaybookPage() {
             );
           })}
         </ol>
+      </Section>
+
+      <Section id="panel" intro="The same sale, step by step in this panel. The limits here are the ones the panel really uses.">
+        <ol className="grid gap-3 md:grid-cols-2">
+          {PANEL_STEPS.map((step, i) => (
+            <li key={step.title} className="flex flex-col rounded-xl border border-gray-200 bg-white p-4">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-gray-900">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-800" aria-hidden="true">{i + 1}</span>
+                {step.title}
+              </h3>
+              <ul className="mt-2 flex-1 list-disc space-y-1.5 pl-5 text-sm text-gray-700">
+                {step.points.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {step.links.map((l) => (
+                  <Link key={l.href} href={l.href} className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100">
+                    {l.label} <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Section>
+
+      <Section id="points" intro="Read from the panel now, so these are always today's rules.">
+        <div className="grid gap-3 md:grid-cols-2">
+          <DailyTargets />
+          <PointsRules />
+        </div>
       </Section>
 
       <Section id="questions" intro="Ask these before you recommend anything. One question at a time.">
