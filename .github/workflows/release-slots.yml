@@ -14,6 +14,7 @@
 #                     develop, wait for Railway + Vercel, check api /health 200, www 200,
 #                     wrong-password login 401. A failure → a `release-paused` issue and no more
 #                     automatic releases until it is closed. Nothing is ever reverted.
+#                     Checks still running → looks again every minute until +40 min, then alerts.
 #   +27 min  backup   same as release; nothing to do if the slot already went out.
 # • A release that changes .github/workflows/** cannot be snapshotted or merged by
 #   GITHUB_TOKEN: it stays a develop → main PR and a person merges it (alerted at the cut-off).
@@ -81,7 +82,7 @@ jobs:
     name: Release slot
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 80   # waits up to 45 min for checks, then up to 27 for deploy + site checks
     permissions:
       contents: write        # merge the Release PR; carry main into develop
       pull-requests: write   # open / refresh the Release PR

@@ -48,8 +48,16 @@ Claude sessions ──"merge it"──▶  develop  (test site only, customers s
 ## When a slot is skipped (normal, nothing to do)
 
 - **Nothing new** on `develop` → nothing to release.
-- **A check is red or still running** → the work simply waits for the next slot.
+- **A check is red** → the work waits for the next slot and the developers get a phone notification.
   (The one known flaky backend test is re-run once automatically.)
+- **A check is still running** → the release looks again every minute until **40 minutes after the
+  slot** (e.g. 2:40 PM) and goes live as soon as everything is green. Still not green by then → it
+  waits for the next slot and the developers get a phone notification.
+- **"Release is stuck: GitHub counts no checks"** → the last commit on `develop` was pushed by a robot
+  (a Dependabot update, or `main` copied back). GitHub then ignores the checks the release started
+  itself. The notification contains one `git push` command: a developer (or a Claude session) runs it,
+  which starts normal checks on the same commit, and the release goes about 8 minutes later. It only
+  adds a temporary `ci/release-…` branch (delete it afterwards); the code being released does not change.
 - **The release changes GitHub workflow files** (`.github/workflows/…`). GitHub does not let the
   automatic token photograph or merge those, so that Release PR comes straight from `develop` and a
   person merges it at the slot (**Create a merge commit**). The developers are told at the cut-off.
