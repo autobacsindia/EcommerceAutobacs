@@ -9,7 +9,7 @@ import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, ThreadPage, ThreadSummary,
+  Channel, CrossPage, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -22,6 +22,9 @@ const qs = (params: Record<string, string | number | null | undefined>): string 
 
 /** A thread loads at most this many pages of 100 replies (a cheap phone must not pull thousands). */
 export const THREAD_MAX_PAGES = 10;
+
+/** `lastSeen`: person id → ISO time, for people who are not online now. */
+export type Presence = { online: string[]; lastSeen: Record<string, string> };
 
 export type ReadPart = 'chat' | 'updates' | 'all';
 
@@ -85,8 +88,11 @@ export function createChatApi(http: Http, toPart: ToPart) {
     me: () => http.get<Me>('/chat/me'),
     people: async () => (await http.get<{ people: Person[] }>('/chat/people')).people,
     channels: async () => (await http.get<{ channels: Channel[] }>('/chat/channels')).channels,
-    /** Who has team chat open right now (web or phone) — the green dot. */
-    presence: async () => (await http.get<{ online: string[] }>('/chat/presence')).online,
+    /** Who has team chat open right now (web or phone) — the green dot — and when the others last did. */
+    presence: async (): Promise<Presence> => {
+      const r = await http.get<Partial<Presence>>('/chat/presence');
+      return { online: r.online ?? [], lastSeen: r.lastSeen ?? {} };
+    },
     // ── my profile (the same endpoints as the website's "My profile"; the server
     //    only lets a person change their own name, photo and status — never role or team) ──
     setName: (name: string) => http.put<{ user: { name: string } }>('/profile', { name }),
@@ -143,6 +149,8 @@ export function createChatApi(http: Http, toPart: ToPart) {
     markRead: (channelId: string, seq: number, part: ReadPart = 'all') => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part }),
     edit: (messageId: string, text: string) => http.patch<{ message: Message }>(`/chat/messages/${enc(messageId)}`, { text }),
     remove: (messageId: string) => http.del(`/chat/messages/${enc(messageId)}`),
+    /** "Delete for me": gone from my chats only (any message, any age). */
+    hide: (messageId: string) => http.put(`/chat/messages/${enc(messageId)}/hide`, { on: true }),
     /** Star / unstar for me only (my private bookmarks). */
     star: (messageId: string, on: boolean) => http.put(`/chat/messages/${enc(messageId)}/star`, { on }),
     /** Pin / unpin for everyone in the conversation (the server caps pins per chat). */
@@ -165,6 +173,8 @@ export function createChatApi(http: Http, toPart: ToPart) {
     typing: (channelId: string, threadRoot?: string | null) =>
       http.post(`/chat/channels/${enc(channelId)}/typing`, threadRoot ? { threadRoot } : {}),
     setNotify: (channelId: string, notify: NotifyLevel) => http.put(`/chat/channels/${enc(channelId)}/notify`, { notify }),
+    /** Quiet for me until a time; null un-mutes (my earlier setting applies again). */
+    mute: (channelId: string, until: string | null) => http.put(`/chat/channels/${enc(channelId)}/mute`, { until }),
 
     openDm: async (userIds: string[]): Promise<Channel> =>
       (await http.post<{ channel: Channel }>('/chat/dm', userIds.length === 1 ? { userId: userIds[0] } : { userIds })).channel,
@@ -172,18 +182,29 @@ export function createChatApi(http: Http, toPart: ToPart) {
     /** A new space (admins and team heads; Me.canCreateSpace). The server lowercases and hyphenates the name. */
     createSpace: async (input: { name: string; description?: string; memberIds: string[] }) =>
       (await http.post<{ channel: { id: string; name: string } }>('/chat/channels', input)).channel,
+    /** Rename / describe a group (the admin, or a team head in it). */
+    updateSpace: async (channelId: string, input: { name?: string; description?: string }) =>
+      (await http.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${enc(channelId)}`, input)).channel,
+    setSpacePhoto: async (channelId: string, f: { uri: string; name: string; mime: string }) => {
+      const form = new FormData();
+      form.append('files', await toPart(f), f.name);
+      return http.upload<{ photoUrl: string | null }>(`/chat/channels/${enc(channelId)}/photo`, form);
+    },
+    removeSpacePhoto: (channelId: string) => http.del(`/chat/channels/${enc(channelId)}/photo`),
+    leaveSpace: (channelId: string) => http.post(`/chat/channels/${enc(channelId)}/leave`, {}),
     addMembers: async (channelId: string, userIds: string[]) =>
       (await http.post<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`, { userIds })).members,
     removeMember: async (channelId: string, userId: string) =>
       (await http.del<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members/${enc(userId)}`)).members,
     members: async (channelId: string) => (await http.get<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`)).members,
     pins: async (channelId: string) => (await http.get<{ messages: Message[] }>(`/chat/channels/${enc(channelId)}/pins`)).messages,
-    files: (channelId: string) =>
-      http.get<{ files: (LocalFile & { id: string; url: string; kind: string; sharedAt: string; sharedBy: Person | null })[] }>(
-        `/chat/channels/${enc(channelId)}/files`,
-      ),
+    /** Everything shared in a chat, newest first; pass the last page's `nextBefore` for older ones. */
+    files: (channelId: string, before?: string | null) =>
+      http.get<{ files: SharedFile[]; nextBefore?: string | null }>(`/chat/channels/${enc(channelId)}/files${qs({ before })}`),
 
-    search: (q: string, before?: string | null) => http.get<CrossPage<string>>(`/chat/search${qs({ q, before, limit: 25 })}`),
+    /** Search every chat I can read, or just `channelId`. */
+    search: (q: string, before?: string | null, channelId?: string | null) =>
+      http.get<CrossPage<string>>(`/chat/search${qs({ q, channelId, before, limit: 25 })}`),
     mentions: (before?: string | null) => http.get<CrossPage<string>>(`/chat/mentions${qs({ before, limit: 25 })}`),
 
     registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),

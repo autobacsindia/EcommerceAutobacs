@@ -7,6 +7,20 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { HIGHLIGHTS, parseMessage, textColour, type Inline } from '../lib/richText';
 import { colors, font, palette, scheme } from '../theme';
+import { showMenu } from '../ui/menu';
+import { copyText } from './clipboard';
+
+/** A phone number asks what to do with it (WhatsApp's little menu); anything else opens. */
+function openLink(url: string) {
+  const go = (u: string) => void Linking.openURL(u).catch(() => {});
+  if (!url.startsWith('tel:')) return go(url);
+  const number = url.slice(4);
+  showMenu([
+    { label: `Call ${number}`, run: () => go(url) },
+    { label: 'Open in WhatsApp', run: () => go(`https://wa.me/${number.replace('+', '')}`) },
+    { label: 'Copy number', run: () => void copyText(number) },
+  ]);
+}
 
 function inline(nodes: Inline[], key: string): ReactNode[] {
   return nodes.map((n, i) => {
@@ -17,7 +31,7 @@ function inline(nodes: Inline[], key: string): ReactNode[] {
       case 'mention': return <Text key={k} style={styles.mention}>{n.v}</Text>;
       case 'link':
         return (
-          <Text key={k} style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(n.url).catch(() => {})}>
+          <Text key={k} style={styles.link} accessibilityRole="link" onPress={() => openLink(n.url)} onLongPress={() => void copyText(n.url.replace(/^(tel|mailto):/, ''))}>
             {inline(n.children, k)}
           </Text>
         );

@@ -32,6 +32,12 @@ const ChatChannelSchema = new mongoose.Schema(
     team: { type: String, default: null },
     // audience 'teams' only: the two teams, sorted (matches the 'pair:<a>:<b>' key).
     teams: { type: [String], default: undefined },
+    // Custom groups: the group's photo, stored as a chat file of this channel (so
+    // only people who can read the channel can load it).
+    photo: {
+      type: new mongoose.Schema({ url: String, publicId: String, provider: String }, { _id: false }),
+      default: undefined,
+    },
     members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     system: { type: Boolean, default: false }, // created by the app, cannot be archived
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

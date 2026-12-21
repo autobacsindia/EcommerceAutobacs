@@ -247,6 +247,14 @@ const ChatMessageSchema = new mongoose.Schema(
     editedAt: { type: Date, default: null },
     editHistory: { type: [EditSchema], default: undefined },
 
+    /*
+      "Delete for me": these people no longer see the message. Everyone else
+      still does, and the row stays as the company record. Bounded by the staff
+      in the conversation. Never sent to a client. Not indexed: every query that
+      reads it already has its own index and drops the few hidden rows.
+    */
+    hiddenFor: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   },

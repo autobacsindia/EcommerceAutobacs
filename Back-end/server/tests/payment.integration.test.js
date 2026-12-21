@@ -233,6 +233,21 @@ describe('Payment — create-order', () => {
       expect(ok.statusCode).toBe(200);
     });
 
+    it('a Retry remembers both attempts, and a payment on the FIRST one then blocks a third', async () => {
+      testOrder = await createTestOrder();
+      await Order.updateOne({ _id: testOrder._id }, { razorpayOrderId: 'order_first' });
+      const list = jest.spyOn(razorpayService, 'fetchOrderPayments').mockResolvedValue([]);
+      const second = await retry(testOrder);
+      expect(second.statusCode).toBe(200);
+      const saved = await Order.findById(testOrder._id).lean();
+      expect(saved.razorpayOrderIds).toEqual(['order_first', second.body.data.orderId]);
+      expect(saved.razorpayOrderId).toBe(second.body.data.orderId);
+
+      list.mockImplementation(async (id) => (id === 'order_first' ? [{ id: 'pay_1', status: 'captured' }] : []));
+      jest.spyOn(razorpayService, 'reconcileOrder').mockRejectedValue(new Error('transient'));
+      expect((await retry(testOrder)).body.code).toBe('PAYMENT_CONFIRMING');
+    });
+
     it('when Razorpay cannot be asked, paying is not blocked', async () => {
       testOrder = await createTestOrder();
       await Order.updateOne({ _id: testOrder._id }, { razorpayOrderId: 'order_first' });

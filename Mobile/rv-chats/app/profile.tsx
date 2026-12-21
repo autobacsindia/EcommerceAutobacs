@@ -12,11 +12,11 @@ import { useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { useMe } from '../src/auth/session';
 import { NO_PEOPLE, usePeople } from '../src/chat/hooks';
+import { pickPhoto } from '../src/chat/pickPhoto';
 import { CLEAR_AFTER, cleanName, NAME_MAX, STATUS_MAX, STATUS_SUGGESTIONS, statusUntil, type ClearAfter } from '../src/lib/profile';
 import { keys } from '../src/state/keys';
 import { colors, font, radius, spacing } from '../src/theme';
@@ -43,25 +43,13 @@ export default function EditProfile() {
   const shownStatus = status ?? person?.status?.text ?? '';
   const refresh = () => qc.invalidateQueries({ queryKey: keys.people });
 
-  const pickPhoto = async (camera: boolean) => {
+  const changePhoto = async (camera: boolean) => {
     try {
-      if (camera) {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert('Camera not allowed', 'Allow the camera for RV Chats in your phone settings to take a photo.');
-          return;
-        }
-      }
-      const opts: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8,
-        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-      };
-      const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-      if (r.canceled || !r.assets[0]) return;
-      const a = r.assets[0];
+      const photo = await pickPhoto(camera);
+      if (!photo) return;
       setBusy('photo');
-      setPhotoUri(a.uri);
-      await api.uploadAvatar({ uri: a.uri, name: a.fileName || 'photo.jpg', mime: a.mimeType || 'image/jpeg' });
+      setPhotoUri(photo.uri);
+      await api.uploadAvatar(photo);
       await refresh();
     } catch (e) {
       setPhotoUri(null);
@@ -95,8 +83,8 @@ export default function EditProfile() {
   const photoMenu = () => {
     const hasPhoto = !!(photoUri || person?.avatarUrl);
     Alert.alert('Profile photo', undefined, [
-      ...(Platform.OS !== 'web' ? [{ text: 'Take a photo', onPress: () => void pickPhoto(true) }] : []),
-      { text: 'Choose from gallery', onPress: () => void pickPhoto(false) },
+      ...(Platform.OS !== 'web' ? [{ text: 'Take a photo', onPress: () => void changePhoto(true) }] : []),
+      { text: 'Choose from gallery', onPress: () => void changePhoto(false) },
       ...(hasPhoto ? [{ text: 'Remove photo', style: 'destructive' as const, onPress: removePhoto }] : []),
       { text: 'Cancel', style: 'cancel' as const },
     ]);

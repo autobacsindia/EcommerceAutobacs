@@ -9,7 +9,7 @@
  * under the 10 MB file cap even at the 5-minute limit — uploaded through the
  * normal attachment path, so the server checks the bytes like any other file.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, FadeIn } from 'react-native-reanimated';
@@ -36,36 +36,46 @@ const VOICE: RecordingOptions = {
 /** Recording back off: sound goes to the loudspeaker again, not the earpiece. */
 const playbackMode = () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
 
+export type RecorderHandle = { finish: (send: boolean) => void };
+
 /**
- * The typing bar while recording: a pulsing red dot, the time, a bin to throw
- * it away and the send arrow. Mounted only while recording — it starts on
- * mount, and leaving the chat mid-recording throws the recording away.
+ * The typing bar while recording: a pulsing red dot and the time. Held: "slide
+ * to cancel" (the microphone under the finger decides — MicButton). Locked: a
+ * bin to throw it away and the send arrow. Mounted only while recording — it
+ * starts on mount, and leaving the chat mid-recording throws the recording away.
  */
-export function VoiceRecorder({ onSend, onCancel }: { onSend: (f: LocalFile) => void; onCancel: () => void }) {
+export function VoiceRecorder({ ref, held = false, onSend, onCancel }: {
+  ref?: Ref<RecorderHandle>;
+  held?: boolean;
+  onSend: (f: LocalFile) => void;
+  onCancel: () => void;
+}) {
   const recorder = useAudioRecorder(VOICE);
   const state = useAudioRecorderState(recorder, 250);
   const [ready, setReady] = useState(false);
   const done = useRef(false);
+  const startedAt = useRef(0);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       const perm = await AudioModule.requestRecordingPermissionsAsync();
       // Left the chat while the permission prompt was open: do nothing more.
-      if (!alive) return;
+      if (!alive || done.current) return;
       if (!perm.granted) {
         Alert.alert('Microphone is off', 'Allow the microphone for RV Chats in your phone settings to send voice messages.');
         onCancel();
         return;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      if (!alive) {
+      if (!alive || done.current) {
         void playbackMode();
         return;
       }
       await recorder.prepareToRecordAsync();
-      if (!alive) return;
+      if (!alive || done.current) return;
       recorder.record();
+      startedAt.current = Date.now();
       pressHaptic();
       setReady(true);
     })().catch((e) => {
@@ -85,7 +95,8 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (f: LocalFile) => 
   const finish = async (send: boolean) => {
     if (done.current) return;
     done.current = true;
-    const ms = state.durationMillis;
+    // The clock, not the recorder's last report (up to a quarter second old when the finger lifts).
+    const ms = startedAt.current ? Date.now() - startedAt.current : 0;
     try {
       await recorder.stop();
     } catch {
@@ -99,13 +110,15 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (f: LocalFile) => 
       return;
     }
     if (!uri || ms < VOICE_MIN_MS) {
-      Alert.alert('Too short', 'Tap the microphone, speak, then tap send.');
+      Alert.alert('Too short', 'Hold the microphone while you speak, and let go to send.');
       onCancel();
       return;
     }
     successHaptic();
     onSend({ uri, name: `voice-message-${Date.now()}.m4a`, mime: 'audio/mp4' });
   };
+
+  useImperativeHandle(ref, () => ({ finish: (send) => void finish(send) }));
 
   // The limit: stop and send what was said, so nothing is lost.
   useEffect(() => {
@@ -121,23 +134,27 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (f: LocalFile) => 
 
   return (
     <Animated.View entering={FadeIn.duration(150)} style={styles.recBar}>
-      <Pressable onPress={() => void finish(false)} style={styles.recIcon} accessibilityRole="button" accessibilityLabel="Delete recording" hitSlop={6}>
-        <Ionicons name="trash-outline" size={22} color={colors.bad} />
-      </Pressable>
+      {held ? null : (
+        <Pressable onPress={() => void finish(false)} style={styles.recIcon} accessibilityRole="button" accessibilityLabel="Delete recording" hitSlop={6}>
+          <Ionicons name="trash-outline" size={22} color={colors.bad} />
+        </Pressable>
+      )}
       <View style={styles.recBox} accessibilityLiveRegion="polite" accessibilityLabel={`Recording, ${voiceClock(state.durationMillis)}`}>
         <Animated.View style={[styles.recDot, dot]} />
         <Text style={styles.recTime}>{voiceClock(state.durationMillis)}</Text>
-        <Text style={styles.recHint} numberOfLines={1}>{ready ? 'Recording…' : 'Starting…'}</Text>
+        <Text style={styles.recHint} numberOfLines={1}>{!ready ? 'Starting…' : held ? '‹ Slide to cancel' : 'Recording…'}</Text>
       </View>
-      <Pressable
-        onPress={() => void finish(true)}
-        disabled={!ready}
-        style={[styles.send, !ready && { opacity: 0.5 }]}
-        accessibilityRole="button"
-        accessibilityLabel="Send voice message"
-      >
-        <Ionicons name="send" size={19} color={colors.white} style={{ marginLeft: 3 }} />
-      </Pressable>
+      {held ? null : (
+        <Pressable
+          onPress={() => void finish(true)}
+          disabled={!ready}
+          style={[styles.send, !ready && { opacity: 0.5 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Send voice message"
+        >
+          <Ionicons name="send" size={19} color={colors.white} style={{ marginLeft: 3 }} />
+        </Pressable>
+      )}
     </Animated.View>
   );
 }
@@ -240,7 +257,7 @@ export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  recBar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingTop: 6 },
+  recBar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   recIcon: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   recBox: {
     flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 24, paddingHorizontal: 16,

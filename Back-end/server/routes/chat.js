@@ -20,6 +20,8 @@ import {
   validateCreatePoll,
   validatePollVote,
   validateNotify,
+  validateMute,
+  validateUpdateSpace,
   validateStar,
   validateStarredPage,
   validateMentionsPage,
@@ -66,6 +68,11 @@ import {
   createPoll,
   votePoll,
   setChannelNotify,
+  muteChannel,
+  hideMessage,
+  leaveSpace,
+  updateSpace,
+  setSpacePhoto,
   markUnreadFrom,
   starMessage,
   listStarred,
@@ -237,6 +244,24 @@ router.post('/channels', validateCreateSpace, validateRequest, asyncHandler(asyn
 // DELETE /chat/channels/:id — delete (archive) a custom group. Admin only.
 router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await deleteSpace(req.user, req.params.id)) });
+}));
+
+// PATCH /chat/channels/:id { name?, description? } — change a custom group (admin, or a head in it)
+router.patch('/channels/:id', validateUpdateSpace, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await updateSpace(req.user, req.params.id, req.body)) });
+}));
+// POST /chat/channels/:id/photo (multipart, one photo in `files`) — the group's photo; DELETE removes it
+router.post('/channels/:id/photo', chatSendRateLimit, attachmentSizeGuard, uploadChatFiles, handleChatUploadError,
+  validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+    if (req.files?.length !== 1) return res.status(400).json({ success: false, message: 'Choose one photo' });
+    res.json({ success: true, ...(await setSpacePhoto(req.user, req.params.id, req.files[0])) });
+  }));
+router.delete('/channels/:id/photo', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await setSpacePhoto(req.user, req.params.id, null)) });
+}));
+// POST /chat/channels/:id/leave — leave a custom group
+router.post('/channels/:id/leave', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await leaveSpace(req.user, req.params.id)) });
 }));
 
 // Custom groups: GET members (anyone in it), POST { userIds } to add, DELETE /:userId to remove
@@ -423,6 +448,16 @@ router.post('/channels/:id/read', validateChannelIdParam, validateMarkRead, vali
 // PUT /chat/channels/:id/notify { notify: 'all' | 'mentions' | 'off' } — my notification setting here
 router.put('/channels/:id/notify', validateNotify, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await setChannelNotify(req.user, req.params.id, req.body.notify)) });
+}));
+
+// PUT /chat/channels/:id/mute { until: ISO time | null } — quiet for me until then
+router.put('/channels/:id/mute', validateMute, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await muteChannel(req.user, req.params.id, req.body.until)) });
+}));
+
+// PUT /chat/messages/:id/hide { on? } — "delete for me" (default) or bring it back; nobody else is affected
+router.put('/messages/:id/hide', validateStar, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await hideMessage(req.user, req.params.id, { on: req.body.on })) });
 }));
 
 // GET /chat/messages/:id/seen — who has read this message, and who not yet ("Seen by")

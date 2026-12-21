@@ -51,6 +51,12 @@ export const validateNotify = [
   body('notify').isIn(['all', 'mentions', 'off']).withMessage('Choose all, mentions or off'),
 ];
 
+/** Mute a conversation until a time; null un-mutes. */
+export const validateMute = [
+  param('id').custom(isObjectId).withMessage('Invalid channel id'),
+  body('until').custom((v) => v === null || (typeof v === 'string' && !Number.isNaN(Date.parse(v)))).withMessage('Choose until when'),
+];
+
 /** Star or un-star a message, for me. */
 export const validateStar = [
   param('id').custom(isObjectId).withMessage('Invalid message id'),
@@ -147,6 +153,15 @@ export const validateCreateSpace = [
     .withMessage(`The description is too long (max ${SPACE_DESCRIPTION_MAX.toLocaleString('en-IN')} characters).`),
   body('memberIds').optional().isArray({ max: 200 }),
   body('memberIds.*').optional().custom(isObjectId).withMessage('Invalid member id'),
+];
+
+/** Rename or describe a group: at least one of the two. */
+export const validateUpdateSpace = [
+  param('id').custom(isObjectId).withMessage('Invalid channel id'),
+  body('name').optional().isString().isLength({ min: 2, max: 60 }).withMessage('Group name must be 2-60 characters'),
+  body('description').optional().isString().isLength({ max: SPACE_DESCRIPTION_MAX })
+    .withMessage(`The description is too long (max ${SPACE_DESCRIPTION_MAX.toLocaleString('en-IN')} characters).`),
+  body().custom((b) => b?.name !== undefined || b?.description !== undefined).withMessage('Nothing to change'),
 ];
 
 /** One person (a DM) or a few (a group conversation, up to 7 others). */

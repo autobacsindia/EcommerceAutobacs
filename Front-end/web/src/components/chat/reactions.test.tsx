@@ -46,12 +46,11 @@ describe('reaction chips', () => {
       ],
     }));
     const thumbs = screen.getByRole('button', { name: /^👍 2/ });
-    expect(thumbs).toHaveAttribute('aria-pressed', 'true');
     expect(thumbs).toHaveAttribute('title', 'Anu and you reacted with 👍');
-    expect(screen.getByRole('button', { name: /^🎉 1/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /^🎉 1/ })).toHaveAttribute('title', 'Ravi reacted with 🎉');
   });
 
-  it('tapping your own takes it off; tapping someone else’s adds yours', () => {
+  it('clicking one shows who reacted with it; All shows everyone, me first', () => {
     const onReact = draw(base({
       reactions: [
         { emoji: '👍', count: 2, userIds: ['anu', 'me'] },
@@ -59,14 +58,33 @@ describe('reaction chips', () => {
       ],
     }));
     fireEvent.click(screen.getByRole('button', { name: /^👍 2/ }));
+    const dialog = screen.getByRole('dialog', { name: '3 reactions' });
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/You.*👍/), expect.stringMatching(/Anu.*👍/),
+    ]);
+    expect(onReact).not.toHaveBeenCalled(); // looking never changes anything
+    fireEvent.click(within(dialog).getByRole('tab', { name: /All/ }));
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('my own row removes mine; another person’s emoji can be added from its tab', () => {
+    const onReact = draw(base({
+      reactions: [
+        { emoji: '👍', count: 2, userIds: ['anu', 'me'] },
+        { emoji: '🎉', count: 1, userIds: ['ravi'] },
+      ],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: /^👍 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove your 👍' }));
     expect(onReact).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1' }), '👍', false);
-    fireEvent.click(screen.getByRole('button', { name: /^🎉 1/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /🎉/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'React with 🎉 too' }));
     expect(onReact).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1' }), '🎉', true);
   });
 
   it('a message with no reactions shows no chips', () => {
     draw(base());
-    expect(screen.queryByRole('button', { name: /reacted|Remove your reaction|Add yours/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show who reacted/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add a reaction' })).not.toBeInTheDocument();
   });
 });

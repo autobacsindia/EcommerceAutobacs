@@ -30,6 +30,7 @@ import { fromPaise } from '../utils/money.js';
 import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import { creditSalesCoupon } from '../utils/salesCouponCredit.js';
 import { hasActiveTransfersIn, transfersInPaise } from '../utils/orderTransfer.js';
+import { MAX_ATTEMPTS_CHECKED, razorpayAttemptIds } from '../utils/razorpayAttempts.js';
 
 // Bounds on the refund listings below. A payment has a handful of refunds at most; the
 // account-wide fallback scans every refund created since the payment, which for this
@@ -1204,8 +1205,29 @@ class RazorpayService {
   }
 
   /**
+   * Payments across every attempt on an order (each Retry opened its own Razorpay
+   * order). One attempt that cannot be read never hides the others: its error is
+   * logged and returned in `errors` for the caller to weigh.
+   * @returns {Promise<{payments: Array<Object>, errors: Array<Error>}>}
+   */
+  async fetchAttemptPayments(order) {
+    const ids = razorpayAttemptIds(order).slice(0, MAX_ATTEMPTS_CHECKED);
+    const results = await Promise.allSettled(ids.map((id) => this.fetchOrderPayments(id)));
+    const payments = [];
+    const errors = [];
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') payments.push(...(r.value || []));
+      else {
+        console.warn(`[Payment] Could not list payments on ${ids[i]}:`, r.reason?.message);
+        errors.push(r.reason);
+      }
+    });
+    return { payments, errors };
+  }
+
+  /**
    * Reconcile a single stuck order against Razorpay. Asks the gateway for the
-   * payments on the order's razorpayOrderId; if a CAPTURED one exists and matches
+   * payments on every attempt the order made; if a CAPTURED one exists and matches
    * our amount/currency, it is driven through the SAME idempotent success path the
    * webhook uses. This is the safety net for a missed/misconfigured webhook — money
    * captured at the gateway can never be silently stranded in awaiting_payment.
@@ -1219,23 +1241,52 @@ class RazorpayService {
   async reconcileOrder(order) {
     if (!order?.razorpayOrderId) return { recovered: false, reason: 'no_razorpay_order' };
 
-    const payments = await this.fetchOrderPayments(order.razorpayOrderId);
+    const { payments, errors } = await this.fetchAttemptPayments(order);
     // Only a CAPTURED payment means money actually left the customer. `authorized`
     // (not captured) or `failed`/`created` must not confirm the order.
-    const captured = payments.find((p) => p.status === 'captured');
-    // `attempts` = how many payments the customer started on this Razorpay order.
+    const captures = payments.filter((p) => p.status === 'captured');
+    // `attempts` = how many payments the customer started, over all Razorpay orders.
     // Zero means they never paid (closed the checkout before trying), so Razorpay
     // has no webhook to send — the sweep's liveness alert must not count it.
     const attempts = payments.length;
-    if (!captured) return { recovered: false, reason: attempts ? 'no_captured_payment' : 'no_payment_attempt', attempts };
+    // No capture seen, but an attempt could not be read: that is "unknown", not "unpaid".
+    if (!captures.length && errors.length) throw errors[0];
+    if (!captures.length) return { recovered: false, reason: attempts ? 'no_captured_payment' : 'no_payment_attempt', attempts };
 
     // Amount/currency guard (throws on mismatch — a real security anomaly the caller
     // will surface to Sentry) + idempotency check, identical to the webhook path.
-    const { alreadyProcessed, gatewayOffer } = await this._validatePaymentAgainstOrder(order, captured);
-    if (alreadyProcessed) return { recovered: false, reason: 'already_processed', attempts };
+    // A capture that fails it must not hide a good one on another attempt, so the
+    // error is only thrown when no capture passes.
+    let paid = null;
+    let rejection = null;
+    for (const payment of captures) {
+      try {
+        paid = { payment, ...(await this._validatePaymentAgainstOrder(order, payment)) };
+        break;
+      } catch (err) {
+        rejection ??= err;
+      }
+    }
+    if (!paid) throw rejection;
 
-    await this.processPaymentSuccess(order._id.toString(), captured, order.user?.toString(), { gatewayOffer });
-    return { recovered: true, paymentId: captured.id, attempts };
+    const orderId = order._id.toString();
+    const userId = order.user?.toString();
+    if (!paid.alreadyProcessed) {
+      await this.processPaymentSuccess(orderId, paid.payment, userId, { gatewayOffer: paid.gatewayOffer });
+    }
+
+    // The order is paid now, so any other capture is an extra charge: the same path
+    // records it for refund and alerts accounts. Failing here must not undo the above.
+    for (const extra of captures.filter((p) => p.id !== paid.payment.id)) {
+      try {
+        await this.processPaymentSuccess(orderId, extra, userId);
+      } catch (err) {
+        console.error(`[Payment] Could not record extra capture ${extra.id} on order ${orderId}:`, err.message);
+      }
+    }
+
+    if (paid.alreadyProcessed) return { recovered: false, reason: 'already_processed', attempts };
+    return { recovered: true, paymentId: paid.payment.id, attempts };
   }
 
   /**
@@ -1419,7 +1470,7 @@ class RazorpayService {
   /**
    * Is a short payment explained by a Razorpay offer? Every fact comes from
    * Razorpay's own API, never from the webhook body or the browser:
-   *   1. the payment belongs to THIS order's Razorpay order;
+   *   1. the payment belongs to one of THIS order's Razorpay orders (any attempt);
    *   2. that Razorpay order is for our full total, Razorpay calls it `paid`, and
    *      what it received is exactly this payment;
    *   3. Razorpay lists at least one offer applied to the payment;
@@ -1430,10 +1481,10 @@ class RazorpayService {
    * because an API call timed out.
    */
   async _resolveGatewayOffer(order, paymentEntity, expectedPaise) {
-    if (!order.razorpayOrderId || paymentEntity.order_id !== order.razorpayOrderId) return null;
+    if (!razorpayAttemptIds(order).includes(paymentEntity.order_id)) return null;
 
     const [rzpOrder, expanded] = await Promise.all([
-      this._razorpayGet(`/orders/${encodeURIComponent(order.razorpayOrderId)}`),
+      this._razorpayGet(`/orders/${encodeURIComponent(paymentEntity.order_id)}`),
       this._razorpayGet(`/payments/${encodeURIComponent(paymentEntity.id)}?expand[]=offers`),
     ]);
     if (rzpOrder.amount !== expectedPaise || rzpOrder.status !== 'paid') return null;

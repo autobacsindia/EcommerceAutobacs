@@ -6,9 +6,16 @@
 
 /** Full address for an attachment URL, given the API base (…/api/v1). */
 export function fileUrl(apiBase: string, url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
+  // Already a full address — or a photo still on this phone, shown while it is being sent.
+  if (/^(https?|file|content|ph|blob|data):/i.test(url)) return url;
   const origin = apiBase.replace(/\/api\/v\d+\/?$/, '');
   return `${origin}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+/** Is this address on our own server (so the sign-in header may be sent with it)? */
+export function isOurFile(apiBase: string, uri: string): boolean {
+  const origin = apiBase.replace(/\/api\/v\d+\/?$/, '');
+  return uri.startsWith(`${origin}/`);
 }
 
 /** Ask the server for the file as a download rather than to show inline. */
