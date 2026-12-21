@@ -1053,6 +1053,16 @@ export async function ensureCriticalIndexes() {
     await db.collection('workspacenotifications').createIndex({ user: 1, key: 1 }, { unique: true, name: 'ws_notif_key', background: true });
     await db.collection('workspacenotifications').createIndex({ user: 1, read: 1, _id: -1 }, { name: 'ws_notif_list', background: true });
     await db.collection('workspacenotifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 60 * 24 * 60 * 60, name: 'ws_notif_ttl', background: true });
+    // Sales calendar (models/CalendarEvent.js). calendar_event_client is what makes a double tap one event.
+    await db.collection('calendarevents').createIndex({ day: 1, _id: 1 }, { name: 'calendar_event_day', background: true });
+    await db.collection('calendarevents').createIndex(
+      { createdBy: 1, clientId: 1 },
+      { unique: true, partialFilterExpression: { clientId: { $type: 'string' } }, name: 'calendar_event_client', background: true }
+    );
+    await db.collection('calendarevents').createIndex(
+      { remindAt: 1 },
+      { partialFilterExpression: { remindAt: { $type: 'date' } }, name: 'calendar_event_remind', background: true }
+    );
     await db.collection('workspacepushprefs').createIndex({ user: 1 }, { unique: true, name: 'ws_push_pref_user', background: true });
     await db.collection('stafftasktime').createIndex(
       { user: 1 },

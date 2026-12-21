@@ -379,6 +379,28 @@ class LeadRepository extends BaseRepository {
     };
   }
 
+  /** Open, held leads whose deadline (set by a person) falls in [from, to], for the sales calendar. */
+  calendarRange(from, to, repIds, limit) {
+    return Lead.find({
+      nextFollowUpAt: { $type: 'date', $gte: from, $lte: to },
+      nextFollowUpSetAt: { $type: 'date' },
+      assignedRep: repIds ? { $in: repIds } : { $ne: null },
+      status: { $in: OPEN_LEAD_STATUSES },
+    }, { name: 1, assignedRep: 1, followUpStatus: 1, nextFollowUpAt: 1 })
+      .sort({ nextFollowUpAt: 1 }).limit(limit)
+      .populate('assignedRep', 'name user')
+      .lean();
+  }
+
+  /** Move the next follow-up, if the owner and the date are still what the caller saw. Null = it changed. */
+  rescheduleTeam(leadId, { ownerRepId, openStatuses, seenNextAt, entry, set }) {
+    return Lead.findOneAndUpdate(
+      { _id: leadId, assignedRep: ownerRepId, status: { $in: openStatuses }, nextFollowUpAt: seenNextAt ?? null },
+      { $set: set, $push: { activities: entry } },
+      { new: true, projection: { _id: 1 } },
+    ).lean();
+  }
+
   /** Just what a details edit compares and its trail (services/teamLeadService.js). */
   async findForDetailsEdit(leadId) {
     return Lead.findById(leadId, { name: 1, phone: 1, email: 1, assignedRep: 1 })
