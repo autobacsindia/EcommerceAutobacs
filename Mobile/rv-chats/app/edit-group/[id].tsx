@@ -76,8 +76,8 @@ export default function EditGroup() {
         <Avatar name={channel.name} url={channel.photoUrl} icon={channelIcon(channel)} size={96} />
         <T kind="small" style={{ color: colors.greenText }}>{busy === 'photo' ? 'Saving…' : channel.photoUrl ? 'Change photo' : 'Add a photo'}</T>
       </Pressable>
-      <T kind="small">Name (saved in small letters with dashes, e.g. delhi-installs)</T>
-      <TextInput value={shownName} onChangeText={setName} style={styles.input} maxLength={60} autoCapitalize="none" accessibilityLabel="Group name" />
+      <T kind="small">Name</T>
+      <TextInput value={shownName} onChangeText={setName} style={styles.input} maxLength={60} autoCapitalize="words" accessibilityLabel="Group name" />
       {problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
       <T kind="small">Description</T>
       <TextInput
