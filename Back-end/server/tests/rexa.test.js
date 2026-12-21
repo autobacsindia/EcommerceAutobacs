@@ -667,7 +667,7 @@ describe('hand-off to a person', () => {
     await say(RAVI, null, { message_type: 'image', media_url: 'https://cdn.example/x.jpg' });
     expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'media' });
     expect(api.calls).toHaveLength(0);
-    expect(waplify.sent[0].body.message).toBe("I’m unable to view or analyse photos, but our sales team can help you with that. I can still assist you with any questions based on the details you share in the chat. Please let me know what you need!");
+    expect(waplify.sent[0].body.message).toBe("I’m unable to open photos or voice notes, but our sales team can help you with that. Please type your car and what you need, and I can start now.");
     expect(FIXED_REPLIES.mediaClosed).toBe(FIXED_REPLIES.mediaOpen);
     expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: true, handoff: { reason: 'media' } });
 

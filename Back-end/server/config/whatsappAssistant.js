@@ -126,7 +126,7 @@ export const REPLY_LEASE_MS = 120_000;
  */
 export const MODEL_HANDOFF_REASONS = Object.freeze([
   'asked_for_human', 'discount', 'complaint', 'refund_or_return', 'bulk_order', 'payment_issue',
-  'fitting_or_custom', 'not_sure', 'other', 'product_enquiry',
+  'fitting_or_custom', 'not_sure', 'other', 'product_enquiry', 'business_offer',
 ]);
 /**
  * Hand-overs that do NOT silence the assistant (owner 2026-12-13: the AI went quiet
@@ -134,7 +134,7 @@ export const MODEL_HANDOFF_REASONS = Object.freeze([
  * unanswered). The team is told and the lead is made, but the assistant keeps
  * answering the customer's other product questions. Every other reason pauses it.
  */
-export const SOFT_HANDOFF_REASONS = Object.freeze(['product_enquiry', 'media']);
+export const SOFT_HANDOFF_REASONS = Object.freeze(['product_enquiry', 'media', 'business_offer']);
 export const HANDOFF_REASONS = Object.freeze([
   ...MODEL_HANDOFF_REASONS,
   'media', // a photo / voice note / document the assistant cannot read
@@ -156,6 +156,7 @@ export const HANDOFF_LABELS = Object.freeze({
   not_sure: 'Assistant was not sure',
   other: 'Other',
   product_enquiry: 'Product not listed / fit to confirm',
+  business_offer: 'Business offer (selling to us)',
   media: 'Sent a photo, voice note or file',
   limit: 'Daily reply limit reached',
   unverified_reply: 'Reply held back by the safety check',
