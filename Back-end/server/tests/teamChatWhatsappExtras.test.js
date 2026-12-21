@@ -221,8 +221,8 @@ describe('Team chat — mute for a while, delete for me, last seen, running a gr
   describe('running a group', () => {
     it('the head changes its name and description; a member cannot', async () => {
       const res = await head.s.patch(`/chat/channels/${group}`, { name: 'Dispatch Team', description: 'Who packs what' });
-      expect(res.body.channel).toMatchObject({ name: 'dispatch-team', description: 'Who packs what' });
-      expect(await rowFor(anu)).toMatchObject({ name: 'dispatch-team', description: 'Who packs what', canManageMembers: false });
+      expect(res.body.channel).toMatchObject({ name: 'Dispatch Team', description: 'Who packs what' });
+      expect(await rowFor(anu)).toMatchObject({ name: 'Dispatch Team', description: 'Who packs what', canManageMembers: false });
       expect((await anu.s.patch(`/chat/channels/${group}`, { name: 'mine' })).status).toBe(403);
       // Saving the same name again is not a clash with itself.
       expect((await head.s.patch(`/chat/channels/${group}`, { name: 'dispatch-team', description: '' })).status).toBe(200);

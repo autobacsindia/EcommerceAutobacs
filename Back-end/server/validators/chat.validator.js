@@ -122,8 +122,8 @@ export const validateSendMessage = [
 export const validateChatUploadTargets = [
   param('id').custom(isObjectId).withMessage('Invalid conversation'),
   body('files').isArray({ min: 1, max: 20 }).withMessage('Attach 1 to 20 files'),
-  body('files.*.name').isString().isLength({ min: 1, max: 200 }).withMessage('Invalid file name'),
-  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 100 }),
+  body('files.*.name').isString().isLength({ min: 1, max: 255 }).withMessage('Invalid file name'),
+  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 255 }),
   body('files.*.size').isInt({ min: 1 }).withMessage('Invalid file size'),
 ];
 

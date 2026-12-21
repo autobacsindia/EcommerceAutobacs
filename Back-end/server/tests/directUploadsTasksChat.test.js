@@ -251,20 +251,104 @@ describe('Direct uploads: task comments, task files, team chat', () => {
       expect(stored.size).toBe(2);
     });
 
-    it('refuses over the cap, lying bytes, foreign keys and a file already in a message', async () => {
+    it('refuses over the cap, foreign keys and a file already in a message', async () => {
       const over = await targets(member, [{ name: 'long.mp4', type: 'video/mp4', size: 40 * MB + 1 }]);
       expect(over.status).toBe(400);
       expect(over.body.message).toMatch(/videos can be up to 40 MB/);
-      const [u] = (await targets(member, [{ name: 'clip.mp4', type: 'video/mp4', size: 20 }])).body.uploads;
-      put(u, Buffer.from('not a video at all!!'));
-      expect((await member.session.post(`/chat/channels/${dm}/messages`, { uploads: [u.key] })).status).toBe(400);
-      expect(stored.has(u.key)).toBe(false);
       expect((await member.session.post(`/chat/channels/${dm}/messages`, { uploads: [`chat/other/${Date.now()}-abcdef12-x.png`] })).status).toBe(400);
       const [p] = (await targets(owner, [{ name: 'p.png', type: 'image/png', size: PNG.length }])).body.uploads;
       put(p, PNG);
       expect((await owner.session.post(`/chat/channels/${dm}/messages`, { uploads: [p.key] })).status).toBe(201);
       expect((await member.session.post(`/chat/channels/${dm}/messages`, { uploads: [p.key] })).status).toBe(400);
       expect(stored.has(p.key)).toBe(true);
+    });
+
+    describe('any type of file', () => {
+      const HTML = Buffer.from('<!doctype html><script>alert(document.cookie)</script>');
+      const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>');
+      /** Share one file the way the website does; returns its attachment. */
+      const share = async (name, type, buffer) => {
+        const t = await targets(member, [{ name, type, size: buffer.length }]);
+        expect(t.status).toBe(200);
+        put(t.body.uploads[0], buffer);
+        const res = await member.session.post(`/chat/channels/${dm}/messages`, { uploads: [t.body.uploads[0].key] });
+        expect(res.status).toBe(201);
+        return res.body.message.attachments[0];
+      };
+      const expectDownloadOnly = async (a) => {
+        for (const url of [a.url, `${a.url}?download=1`]) {
+          const res = await owner.session.raw(url);
+          expect(res.status).toBe(200);
+          expect(res.headers['content-type']).toBe('application/octet-stream');
+          expect(res.headers['content-disposition']).toMatch(/^attachment; /);
+          expect(res.headers['x-content-type-options']).toBe('nosniff');
+          expect(res.headers['content-security-policy']).toMatch(/default-src 'none'; sandbox/);
+        }
+      };
+
+      it.each([
+        ['gift-card-gmail.html', 'text/html', HTML, 'gift-card-gmail.html'],
+        ['logo.svg', 'image/svg+xml', SVG, 'logo.svg'],
+        ['page.html', 'text/plain', HTML, 'page.html'], // the label hides what it is
+        ['page.html', '', HTML, 'page.html'],
+        ['app.js', 'text/javascript', Buffer.from('alert(1)'), 'app.js'],
+        ['site.zip', 'application/zip', Buffer.from('504b0304', 'hex'), 'site.zip'],
+        ['RVChats.apk', 'application/vnd.android.package-archive', Buffer.from('504b0304', 'hex'), 'RVChats.apk'],
+        ['README', '', Buffer.from('hello'), 'README'],
+        ['.env', '', Buffer.from('A=1'), 'file.env'],
+        ['invoice.pdf.exe', 'application/pdf', Buffer.from('MZ'), 'invoice.pdf.exe'],
+        ['../../\u202Egnp.<b>x</b>.h!t?ml', 'text/html', HTML, 'b.html'],
+      ])('%s (%s) is a download, never shown', async (name, type, buffer, saved) => {
+        const a = await share(name, type, buffer);
+        expect(a).toMatchObject({ kind: 'file', name: saved, mime: 'application/octet-stream' });
+        await expectDownloadOnly(a);
+      });
+
+      it('a web page labelled or named as a photo or PDF is not shown as one', async () => {
+        for (const [name, type] of [['photo.png', 'image/png'], ['bill.pdf', 'application/pdf'], ['x.html', 'image/png']]) {
+          const a = await share(name, type, HTML);
+          expect(a).toMatchObject({ kind: 'file', mime: 'application/octet-stream' });
+          await expectDownloadOnly(a);
+        }
+      });
+
+      it('photos, PDFs, videos and CSVs keep their type and preview', async () => {
+        const photo = await share('IMG.JPEG', 'image/jpeg', Buffer.from('ffd8ffe000104a46', 'hex'));
+        expect(photo).toMatchObject({ kind: 'image', mime: 'image/jpeg', name: 'IMG.jpg' });
+        const pdf = await share('bill.pdf', '', Buffer.from('%PDF-1.7 x')); // no label: the name says it, the bytes prove it
+        expect(pdf).toMatchObject({ kind: 'file', mime: 'application/pdf' });
+        for (const [a, mime] of [[photo, 'image/jpeg'], [pdf, 'application/pdf']]) {
+          const res = await owner.session.raw(a.url);
+          expect(res.headers['content-type']).toBe(mime);
+          expect(res.headers['content-disposition']).toMatch(/^inline; /);
+        }
+        expect(await share('clip.mp4', 'video/mp4', MP4)).toMatchObject({ kind: 'video' });
+        expect(await share('list.csv', 'application/vnd.ms-excel', Buffer.from('a,b'))).toMatchObject({ mime: 'text/csv', name: 'list.csv' });
+      });
+
+      it('a very long name is shortened but keeps its extension', async () => {
+        const a = await share(`${'n'.repeat(240)}.sketchplugin`, '', Buffer.from('x'));
+        expect(a.name).toMatch(/^n{70,80}\.sketchplugin$/);
+        await expectDownloadOnly(a);
+      });
+
+      it('too big is refused with the limit; a fake video does not get the video limit', async () => {
+        const over = await targets(member, [{ name: 'backup.zip', type: 'application/zip', size: 10 * MB + 1 }]);
+        expect(over.status).toBe(400);
+        expect(over.body.message).toMatch(/"backup.zip" is 10 MB — .*up to 10 MB/);
+        const [u] = (await targets(member, [{ name: 'clip.mp4', type: 'video/mp4', size: 20 * MB }])).body.uploads;
+        put(u, HTML, 20 * MB);
+        expect((await member.session.post(`/chat/channels/${dm}/messages`, { uploads: [u.key] })).status).toBe(400);
+        expect(stored.has(u.key)).toBe(false);
+      });
+
+      it('only people in the conversation can download it, and tasks still take the known types only', async () => {
+        const a = await share('site.zip', 'application/zip', Buffer.from('504b0304', 'hex'));
+        expect((await outsider.session.raw(a.url)).status).toBe(404);
+        const task = await owner.session.post('/staff/tasks', { dueOn: DUE, title: 'Fit headlights', assigneeId: member.id });
+        const res = await member.session.post(`/staff/tasks/${task.body.task.id}/uploads`, { files: [{ name: 'a.html', type: 'text/html', size: 9 }] });
+        expect(res.status).toBe(400);
+      });
     });
 
     it('someone outside the conversation gets no upload links', async () => {

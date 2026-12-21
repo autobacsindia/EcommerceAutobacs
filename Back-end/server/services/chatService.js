@@ -25,7 +25,7 @@ import { ANDROID_MENTIONS_CHANNEL, sendToPhones } from './chatPhonePush.js';
 import chatPushRepository from '../repositories/chatPushRepository.js';
 import { lastSeenAmong, onlineAmong } from './chatPresence.js';
 import {
-  uploadChatAttachments, copyChatAttachments, attachmentType, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
+  uploadChatAttachments, copyChatAttachments, attachmentType, assertRealFiles, bytesMatch, ANY_FILE, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
 } from './chatAttachmentService.js';
 import { directUploadTargets, claimDirectUploads } from './directFileUpload.js';
 import { readPrivateAsset, deletePrivateAsset } from './storage/privateUploads.js';
@@ -541,8 +541,8 @@ async function loadAccessible(user, channelId) {
  */
 export async function readChatFile(user, channelId, name, { download = false } = {}) {
   const channel = await loadAccessible(user, channelId);
-  const type = CHAT_FILE_NAME.test(String(name)) ? chatFileType(name) : null;
-  if (!type) throw fail('File not found', 404);
+  if (!CHAT_FILE_NAME.test(String(name))) throw fail('File not found', 404);
+  let type = chatFileType(name) ?? ANY_FILE;
   const publicId = `${chatFolder(idOf(channel))}/${name}`;
   // A video is not pulled through this process: the player asks for byte ranges
   // (Safari will not play without them) and a clip can be 40 MB. Access is
@@ -564,6 +564,8 @@ export async function readChatFile(user, channelId, name, { download = false } =
   } catch {
     throw fail('File not found', 404);
   }
+  // Shown in the page only when the bytes are what the name says; everything else is a download.
+  if (type !== ANY_FILE && !bytesMatch(type.mime, buffer)) type = ANY_FILE;
   return { buffer, mime: type.mime, inline: type.kind === 'image' || type.mime === 'application/pdf' };
 }
 
@@ -819,7 +821,7 @@ export async function chatUploadTargets(user, channelId, { files } = {}) {
   const channel = await loadAccessible(user, channelId);
   assertMayPost(user, channel);
   return {
-    uploads: await directUploadTargets(chatFolder(idOf(channel)), files, { maxFiles: MAX_ATTACHMENTS_PER_MESSAGE, capFor: maxBytesFor }),
+    uploads: await directUploadTargets(chatFolder(idOf(channel)), files, { maxFiles: MAX_ATTACHMENTS_PER_MESSAGE, capFor: maxBytesFor, anyType: true }),
   };
 }
 
@@ -827,6 +829,7 @@ export async function chatUploadTargets(user, channelId, { files } = {}) {
 async function claimChatUploads(channel, keys) {
   const refs = await claimDirectUploads(chatFolder(idOf(channel)), keys, {
     capFor: maxBytesFor,
+    anyType: true,
     taken: (list) => chatRepository.fileInUse(channel._id, list),
   });
   return refs.map((r) => ({
@@ -1771,6 +1774,7 @@ export async function updateSpace(user, channelId, { name, description, whoPosts
 export async function setSpacePhoto(user, channelId, file = null) {
   const channel = await loadManageable(user, channelId, mayEditDetails);
   if (file && attachmentType(file.mimetype)?.kind !== 'image') throw fail('Choose a photo (JPG, PNG, WebP or GIF)', 400);
+  if (file) assertRealFiles([file]);
   const [stored] = file ? await uploadChatAttachments([file], { channelId: idOf(channel) }) : [];
   const photo = stored ? { url: stored.url, publicId: stored.publicId, provider: stored.provider } : null;
   const before = await chatRepository.setGroupPhoto(channel._id, photo);
