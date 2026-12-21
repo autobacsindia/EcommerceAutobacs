@@ -83,6 +83,11 @@ export function createMockTeamsApi(): TeamsApi {
         month: new Date().toISOString().slice(0, 7), status: 'open', points: 142, slab: 'Silver', payout: 2840,
         next: { name: 'Gold', minPoints: 200, pointsToGo: 58 },
         slabs: [{ name: 'Bronze', minPoints: 50, ratePerPoint: 15 }, { name: 'Silver', minPoints: 120, ratePerPoint: 20 }, { name: 'Gold', minPoints: 200, ratePerPoint: 25 }],
+        policy: {
+          rating: { minCount: 5, highAvg: 4.5, highMultiplier: 1.1, lowAvg: 3, lowMultiplier: 0.9 },
+          returnRateThresholdPercent: 10, returnPenaltyMultiplier: 0.9, perOrderBonus: 5, perOrderBonusMinValue: 5000,
+          discountKeep: [{ maxPercent: 0, keep: 1 }, { maxPercent: 5, keep: 0.85 }, { maxPercent: null, keep: 0.5 }], returnWindowDays: 30,
+        },
       };
     },
     async roavOrders() {

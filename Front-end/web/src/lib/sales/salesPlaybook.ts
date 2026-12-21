@@ -15,12 +15,16 @@
  *  2. Every number in `evidence` has its source and year beside it. The research
  *     behind this page is docs/sales-playbook-research.pdf. Do not add a
  *     statistic without a source.
+ *  3. Panel limits (minutes, days, percents) come from ./panelRules, which tests
+ *     compare with the server. Roav Points values and daily targets are read live
+ *     on the page (components/staff/playbook/LivePlaybook.tsx): never type them here.
  *
  * Staff only: /team is behind sign-in, noindex (app/team/layout.tsx) and
  * disallowed in robots.ts — never put this in the sitemap or a public page.
  */
 import { GENERAL_DELIVERY_DAYS, HEAVY_DELIVERY_DAYS } from '@/lib/deliveryWindow';
 import { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS } from '@/lib/constants';
+import { PANEL_RULES as R } from './panelRules';
 
 /** "7–10 days; up to 15 days for heavy goods" — the storefront's own numbers. */
 export const DELIVERY_PROMISE = `usually ${GENERAL_DELIVERY_DAYS}, and ${HEAVY_DELIVERY_DAYS} for heavy goods`;
@@ -34,6 +38,8 @@ export interface PlaybookSection {
 /** The page's sections, in order — the shortcut chips at the top are built from this. */
 export const PLAYBOOK_SECTIONS: PlaybookSection[] = [
   { id: 'journey', title: 'The 6 steps' },
+  { id: 'panel', title: 'Your work in the panel' },
+  { id: 'points', title: 'Targets and Roav Points' },
   { id: 'questions', title: 'Questions to ask' },
   { id: 'dos', title: 'Do and don\'t' },
   { id: 'objections', title: 'Customer doubts' },
@@ -125,11 +131,91 @@ export const JOURNEY: JourneyStep[] = [
     name: 'Follow up',
     goal: 'Stay helpful until they decide — and after they buy.',
     actions: [
-      'If they go quiet, follow up the same day, next day, day 3 and day 7.',
+      'If they go quiet, follow up after 1 hour, the next day, day 3, day 7 and day 15.',
       'Every follow-up must add something useful.',
       'After delivery, check everything is right and the fitting went well.',
     ],
     say: 'Hi Arjun, I checked with our team — the kit is confirmed for your variant. Would you like me to hold the quotation for you?',
+  },
+];
+
+export interface PanelStep {
+  title: string;
+  /** What happens and what to do, in order. */
+  points: string[];
+  links: { href: string; label: string }[];
+}
+
+/** The same sale, as work in the panel: from a new lead to the review. */
+export const PANEL_STEPS: PanelStep[] = [
+  {
+    title: 'A new lead reaches you',
+    points: [
+      'New website and Meta leads are given to the team in turn, during office hours. You get an alert.',
+      `Contact the customer within ${R.leadTouchMinutes} office minutes. A lead from the night or Sunday is given at 10 AM, and you have ${R.leadOvernightTouchMinutes} minutes.`,
+      'It counts when you save a follow-up, press Call, or send a WhatsApp message from the panel.',
+      'Not contacted in time? It moves once to the next person. If they miss it too, the GTM head is told.',
+    ],
+    links: [{ href: '/team/sales-inbox', label: 'Sales inbox' }, { href: '/team/leads', label: 'Website leads' }, { href: '/team/meta-leads', label: 'Meta leads' }],
+  },
+  {
+    title: 'Save every follow-up',
+    points: [
+      'After each contact, record how it went: Responded, WhatsApp, Converted, No response, Not interested or Others.',
+      'If the lead is still open, pick the next date: 1 hour, tomorrow, 3, 7 or 15 days.',
+      `A late Meta follow-up needs a reason. The GTM head is told after ${R.overdueHeadHours} hours, the admin and the Marketing head after ${R.overdueAdminHours} hours.`,
+      'A website lead counts as won only when the order is paid.',
+    ],
+    links: [{ href: '/team/follow-ups', label: 'Follow-ups' }],
+  },
+  {
+    title: 'Answer chats and missed calls',
+    points: [
+      'Each WhatsApp chat has one owner, the same in the panel and in Waplify. Only the owner, the GTM head or an admin can reply from the panel.',
+      'A chat with no owner is free to take. Your reply makes it yours.',
+      `More than ${R.whatsappFreeReplyHours} hours since the customer last wrote? You can send only an approved template.`,
+      'A missed call stays on the list until someone calls back.',
+    ],
+    links: [{ href: '/team/whatsapp-chats', label: 'WhatsApp chats' }, { href: '/team/calls', label: 'Calls' }],
+  },
+  {
+    title: 'Send the quotation',
+    points: [
+      'Take the lead, then press Create quotation on it. The quotation and the lead stay linked.',
+      `Prices are held for ${R.quotationValidDays} days. Editing the quotation starts the days again.`,
+      `A discount above ${R.approvalAbovePercent}% of the website price needs approval before you can share the quotation. The GTM head or an admin decides. Nobody approves their own.`,
+      `A quotation left untouched for ${R.quoteChaseDays} days shows under "Quotes to chase". Call that customer.`,
+    ],
+    links: [{ href: '/team/sales/new', label: 'New quotation' }, { href: '/team/sales/quotations', label: 'Quotations' }],
+  },
+  {
+    title: 'Take the payment',
+    points: [
+      `When the customer accepts, send a secure payment link for the full amount or in parts. A link works for ${R.paymentLinkHours} hours.`,
+      'Or share our bank details or UPI QR and record the transfer. Accounts confirms it.',
+      'Ready to pay without a quotation? Use Payment first.',
+      `Tried to pay on the website and could not? Open Follow-ups, Website, "Rescue" and send a fresh link. One customer can get one every ${R.rescueGapDays} days.`,
+      `Buying on the website? Make a one-time coupon, up to ${R.approvalAbovePercent}% off. The sale is credited to you once it is paid.`,
+    ],
+    links: [{ href: '/team/sales/pay-first', label: 'Payment first' }, { href: '/team/bank-transfers', label: 'Bank transfers' }, { href: '/team/sales/coupons', label: 'Coupons' }],
+  },
+  {
+    title: 'Follow the order',
+    points: [
+      'Check your orders and tell the customer when something changes.',
+      'If a part is not available, call the customer and record their answer in Customer decisions: wait or refund.',
+      'More to pay on a paid order? Add an extra charge. Accounts approves it first.',
+      'Raise a return in the panel, so every team can see it.',
+    ],
+    links: [{ href: '/team/sales', label: 'Orders' }, { href: '/team/decisions', label: 'Customer decisions' }, { href: '/team/extra-charges', label: 'Extra charges' }, { href: '/team/returns', label: 'Returns' }],
+  },
+  {
+    title: 'Ask for the review',
+    points: [
+      'On a delivered order, press Send review request. It goes once per order, on WhatsApp.',
+      'If they review us on Google, upload the screenshot. The Marketing head or an admin checks it and gives the points.',
+    ],
+    links: [{ href: '/team/google-reviews', label: 'Google reviews' }],
   },
 ];
 
@@ -219,13 +305,13 @@ export const OBJECTIONS: Objection[] = [
     says: 'Do you have COD?',
     means: 'They want to feel safe before paying.',
     askFirst: '',
-    answer: `The product is paid in advance — by card, UPI, net banking or EMI on our secure checkout, or by bank transfer or UPI QR through me. You are protected: if the fault is ours, you can return it within ${RETURN_WINDOW_DAYS_OURS} days for a full refund. If a delivery charge applies, you see it before you pay and it is paid with the order — nothing is collected at the door.`,
+    answer: `The product is paid in advance — by card, UPI, net banking or EMI on our secure checkout, or by payment link, bank transfer or UPI QR through me. You are protected: if the fault is ours, you can return it within ${RETURN_WINDOW_DAYS_OURS} days for a full refund. If a delivery charge applies, you see it before you pay and it is paid with the order — nothing is collected at the door.`,
   },
   {
     says: 'Can you give a discount?',
     means: 'They are ready to buy and want to feel they got a good deal.',
     askFirst: 'If I can get the price right, are you ready to order today?',
-    answer: 'Let me check what is possible and come back to you. (Never promise a discount yourself — put the Discount % and the reason in the quotation, and follow the approval the panel asks for.)',
+    answer: 'Let me check what is possible and come back to you. (Never promise a discount yourself — put the Discount % and the reason in the quotation. Above ' + R.approvalAbovePercent + '% of the website price it needs approval first.)',
   },
 ];
 
@@ -346,12 +432,13 @@ export interface FollowUpStep {
   example: string;
 }
 
-/** Our working rhythm. It is our own rule, not a statistic. */
+/** The panel's own follow-up steps (components/staff/leads/nextFollowUp.ts; owner, 2026-12-18). Our rule, not a statistic. */
 export const FOLLOW_UP: FollowUpStep[] = [
-  { when: 'Same day', what: 'Send the quotation and answer anything left open.', example: 'Here is the quotation for your Thar 2022. I have added the fitment details.' },
+  { when: 'In 1 hour', what: 'Send the quotation and answer anything left open.', example: 'Here is the quotation for your Thar 2022. I have added the fitment details.' },
   { when: 'Next day', what: 'Answer the doubt they raised.', example: 'I checked your question about highway use — yes, it suits it.' },
   { when: 'Day 3', what: 'Share one helpful thing: a photo, a detail, the return rule.', example: 'Sharing a photo of the kit fitted on the same model.' },
-  { when: 'Day 7', what: 'One last polite check. Then stop unless they reply.', example: 'I will not disturb you further. Message me any time and I will pick it up from here.' },
+  { when: 'Day 7', what: 'Ask if anything has changed: the car, the budget or the date.', example: 'Is the trip still planned? I can check the timing for you again.' },
+  { when: 'Day 15', what: 'One last polite check, only if they are happy to hear from us. Then record Converted or Not interested.', example: 'I will not disturb you further. Message me any time and I will pick it up from here.' },
 ];
 
 /** After they buy. */
@@ -433,7 +520,7 @@ export interface Fact {
 export const FACTS: Fact[] = [
   { topic: 'Delivery time', say: `Delivery is ${DELIVERY_PROMISE}. We deliver within India only.` },
   { topic: 'Tracking', say: 'On dispatch the customer gets the courier name and tracking number, and can follow it on the Track Order page.' },
-  { topic: 'Payment', say: 'Card, UPI, net banking or EMI on the website checkout. For orders we create: bank transfer or UPI QR. The product is paid in advance.' },
+  { topic: 'Payment', say: 'Card, UPI, net banking or EMI on the website checkout. For orders we create: a secure payment link, bank transfer or UPI QR. The product is paid in advance.' },
   { topic: 'Genuine products', say: 'Everything is genuine, from the brand or its authorised distributor, with the manufacturer\'s warranty.' },
   { topic: 'Return — our fault', say: `Wrong, damaged, defective, a missing part, or the website said it fits and it does not: return within ${RETURN_WINDOW_DAYS_OURS} days of delivery for a full refund.` },
   { topic: 'Return — their own reason', say: `Within ${RETURN_WINDOW_DAYS} days, unused, not installed and in its box. The pickup cost is deducted.` },
@@ -489,4 +576,4 @@ export const EVIDENCE: Evidence[] = [
 ];
 
 /** Shown under the evidence, so nobody reads the follow-up rhythm as a statistic. */
-export const EVIDENCE_NOTE = 'The follow-up days (same day, next day, day 3, day 7) are our own working rule. No reliable study gives an exact number of follow-ups.';
+export const EVIDENCE_NOTE = 'The follow-up days (1 hour, next day, day 3, day 7, day 15) are our own working rule. No reliable study gives an exact number of follow-ups.';

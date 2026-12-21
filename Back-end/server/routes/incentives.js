@@ -56,6 +56,8 @@ async function personSummary(month, earnerKey) {
       returnPenaltyMultiplier: rules.returnPenaltyMultiplier,
       perOrderBonus: rules.perOrderBonus,
       perOrderBonusMinValue: rules.perOrderBonusMinValue,
+      discountKeep: rules.discountKeep,
+      returnWindowDays: rules.returnWindowDays,
     },
   };
 }
