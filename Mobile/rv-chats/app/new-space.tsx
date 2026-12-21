@@ -58,7 +58,7 @@ export default function NewSpace() {
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <View style={styles.head}>
         <TextInput value={name} onChangeText={setName} placeholder="Space name, e.g. delhi-installs" placeholderTextColor={colors.muted} style={styles.input} maxLength={60} autoCapitalize="none" accessibilityLabel="Space name" />
-        <TextInput value={about} onChangeText={setAbout} placeholder="What is it for? (optional)" placeholderTextColor={colors.muted} style={styles.input} maxLength={500} accessibilityLabel="Description" />
+        <TextInput value={about} onChangeText={setAbout} placeholder="What is it for? (optional)" placeholderTextColor={colors.muted} style={styles.input} maxLength={1000} accessibilityLabel="Description" />
         <TextInput value={term} onChangeText={setTerm} placeholder="Search people to add" placeholderTextColor={colors.muted} style={styles.input} autoCorrect={false} accessibilityLabel="Search people" />
         <T kind="small">{picked.length ? `${picked.length} people + you` : 'Tap people to add them (you are in it already).'}</T>
       </View>

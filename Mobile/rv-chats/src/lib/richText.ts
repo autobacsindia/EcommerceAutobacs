@@ -32,7 +32,8 @@ export type Inline =
 export type Block =
   | { t: 'para'; children: Inline[] }
   | { t: 'quote'; children: Inline[] }
-  | { t: 'list'; ordered: boolean; items: Inline[][] }
+  /** `numbers`: a numbered list keeps the numbers that were typed. */
+  | { t: 'list'; ordered: boolean; items: Inline[][]; numbers?: number[] }
   | { t: 'codeblock'; v: string };
 
 type Kind = 'code' | 'named' | 'link' | 'email' | 'phone' | 'mention' | 'colour' | 'highlight' | 'bold' | 'underline' | 'italic' | 'strike';
@@ -121,7 +122,7 @@ function inline(text: string, rules: Rule[]): Inline[] {
 }
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
-const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
+const NUMBERED = /^\s*(\d{1,3})[.)]\s+(.*)$/;
 const QUOTE = /^>(?: (.*))?$/;
 const special = (row: string) => BULLET.test(row) || NUMBERED.test(row) || QUOTE.test(row);
 
@@ -137,9 +138,15 @@ function lines(text: string, rules: Rule[], out: Block[]) {
     }
     const list = BULLET.test(rows[i]) ? BULLET : NUMBERED.test(rows[i]) ? NUMBERED : null;
     if (list) {
+      const ordered = list === NUMBERED;
       const items: Inline[][] = [];
-      for (; i < rows.length && list.test(rows[i]); i += 1) items.push(inline(list.exec(rows[i])![1], rules));
-      out.push({ t: 'list', ordered: list === NUMBERED, items });
+      const numbers: number[] = [];
+      for (; i < rows.length && list.test(rows[i]); i += 1) {
+        const hit = list.exec(rows[i])!;
+        items.push(inline(hit[ordered ? 2 : 1], rules));
+        if (ordered) numbers.push(Number(hit[1]));
+      }
+      out.push({ t: 'list', ordered, items, ...(ordered ? { numbers } : {}) });
       continue;
     }
     const para: string[] = [];

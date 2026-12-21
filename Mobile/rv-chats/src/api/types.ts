@@ -13,6 +13,8 @@ export type Person = {
   isHead: boolean;
   avatarUrl: string;
   status?: { text: string; until: string | null } | null;
+  /** In a group's member list: runs the group. */
+  groupAdmin?: boolean;
 };
 
 export type NotifyLevel = 'all' | 'mentions' | 'off';
@@ -49,7 +51,14 @@ export type Channel = {
   /** Custom groups: its photo (a chat file, so it needs the sign-in header), and whether I may leave. */
   photoUrl?: string | null;
   canLeave?: boolean;
+  /** Custom groups (absent from an older server): may I change its details, choose its admins and settings, write in it? */
+  canEditDetails?: boolean;
+  canRunGroup?: boolean;
+  canPost?: boolean;
 };
+
+export type GroupRule = 'everyone' | 'admins';
+export type GroupSettings = { whoPosts: GroupRule; whoEdits: GroupRule };
 
 export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | string; name: string; mime: string; size: number };
 
