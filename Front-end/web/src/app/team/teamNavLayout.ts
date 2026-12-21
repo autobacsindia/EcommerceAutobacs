@@ -41,7 +41,7 @@ const TEAM_EXTRA_MORE: Record<string, readonly string[]> = {
  * "what am I holding" list. `/hr` is only ever given to the HR team, whose whole
  * job is in that panel.
  */
-const TOP: readonly string[] = ['/team', '/hr', '/team/hot-soup', '/team/tasks', '/team/delays', '/team/chat', '/team/sprocket'];
+const TOP: readonly string[] = ['/team', '/hr', '/team/hot-soup', '/team/tasks', '/team/delays', '/team/scorecard', '/team/chat', '/team/sprocket'];
 
 /** The bottom of every menu, just above "More". Anything unplaced follows these. */
 const OTHER_TITLE = 'Other';

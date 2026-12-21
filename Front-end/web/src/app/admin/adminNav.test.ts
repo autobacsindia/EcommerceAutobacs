@@ -13,7 +13,7 @@ const OLD_MENU = [
   '/admin/training', '/admin/handover', '/admin/past-members', '/admin/analytics', '/admin/revenue', '/admin/margins',
   '/admin/products', '/admin/brands', '/admin/categories', '/admin/vehicles', '/admin/coupons', '/admin/campaigns',
   '/admin/loyalty', '/admin/stock-requests', '/admin/orders', '/admin/returns', '/admin/returns-workflow',
-  '/admin/refunds', '/admin/spin', '/admin/support', '/admin/leads', '/admin/meta-leads', '/admin/sales-reps',
+  '/admin/refunds', '/admin/spin', '/admin/support', '/admin/leads', '/admin/meta-leads', '/admin/sales-reps', '/admin/scorecard',
   '/admin/incentives', '/admin/google-reviews', '/admin/past-sales', '/admin/affiliates',
   '/admin/affiliates/payout-queue', '/admin/affiliates/payouts', '/admin/users', '/admin/reviews',
   '/admin/sales-ratings', '/admin/sales-report', '/admin/consultation', '/admin/reels', '/admin/blog', '/admin/promo-banners',
