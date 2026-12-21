@@ -167,6 +167,11 @@ const mockGetByEndpoint = (overrides: { validation?: any } = {}) =>
     return { success: true, user: { addresses: [] } };
   });
 
+// Every POST /orders carries the checkout attempt's Idempotency-Key (audit 2026-12-21).
+const ORDER_ATTEMPT_KEY = expect.objectContaining({
+  headers: expect.objectContaining({ 'Idempotency-Key': expect.stringMatching(/^[A-Za-z0-9-]{16,64}$/) }),
+});
+
 describe('CheckoutPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -392,13 +397,54 @@ describe('CheckoutPage', () => {
         // The WhatsApp box starts ticked (owner decision) and is sent as consent.
         whatsappOptIn: true,
         shippingAddress: expect.objectContaining({ fullName: 'John Doe' })
-      }));
+      }), ORDER_ATTEMPT_KEY);
       expect(mockProcessPayment).toHaveBeenCalledWith(
         'order_123', 118, expect.anything(), { startMethod: 'emi' }
       );
     });
     // Payment has not succeeded yet, so no inline "Order Placed!" without paying.
     expect(screen.queryByText('Order Placed!')).not.toBeInTheDocument();
+  });
+
+  it('a retry after a lost reply sends the SAME Idempotency-Key (one order, not two)', async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText(/full name/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
+    fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
+    fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
+    fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9999999999' } });
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Select EMI'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+
+    const post = apiClient.post as jest.Mock;
+    const fallback = post.getMockImplementation();
+    let orderCalls = 0;
+    post.mockImplementation(async (url: string, ...rest: unknown[]) => {
+      if (url !== '/orders') return fallback ? fallback(url, ...rest) : { success: true };
+      orderCalls += 1;
+      // The first reply is lost (the server DID create the order).
+      if (orderCalls === 1) throw Object.assign(new Error('Request timed out'), { status: 0 });
+      return { success: true, order: { _id: 'order_123', totalAmount: 118 }, replayed: true };
+    });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+    await waitFor(() => expect(orderCalls).toBe(1));
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+    await waitFor(() => expect(orderCalls).toBe(2));
+
+    const keys = post.mock.calls
+      .filter(([url]) => url === '/orders')
+      .map(([, , opts]) => (opts as { headers: Record<string, string> }).headers['Idempotency-Key']);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
   });
 
   it('sends whatsappOptIn: false when the customer unticks the WhatsApp box', async () => {
@@ -430,7 +476,7 @@ describe('CheckoutPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByText(/place order/i));
     });
-    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ whatsappOptIn: false })));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ whatsappOptIn: false }), ORDER_ATTEMPT_KEY));
   });
 
   it('will not place an order until the Terms are accepted', async () => {
@@ -494,7 +540,7 @@ describe('CheckoutPage', () => {
 
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(
       '/orders',
-      expect.objectContaining({ acceptTerms: true, buyer: { type: 'individual' } }),
+      expect.objectContaining({ acceptTerms: true, buyer: { type: 'individual' } }), ORDER_ATTEMPT_KEY,
     ));
 
     const payload = (apiClient.post as jest.Mock).mock.calls.at(-1)![1];
@@ -1059,7 +1105,7 @@ describe('CheckoutPage — where order updates go (WhatsApp and/or email)', () =
     await placeOrder();
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({
       emailUpdatesOptIn: true, updatesEmail: 'test@example.com', whatsappOptIn: true,
-    })));
+    }), ORDER_ATTEMPT_KEY));
   });
 
   it('a different email typed on Shipping is what the order sends', async () => {
@@ -1070,14 +1116,14 @@ describe('CheckoutPage — where order updates go (WhatsApp and/or email)', () =
     await placeOrder();
     await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({
       emailUpdatesOptIn: true, updatesEmail: 'orders@mygarage.in', whatsappOptIn: true,
-    })));
+    }), ORDER_ATTEMPT_KEY));
   });
 
   it('WhatsApp only: unticking email sends emailUpdatesOptIn: false and no address', async () => {
     await reachReview();
     fireEvent.click(emailBox());
     await placeOrder();
-    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ emailUpdatesOptIn: false, whatsappOptIn: true })));
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ emailUpdatesOptIn: false, whatsappOptIn: true }), ORDER_ATTEMPT_KEY));
     const body = (apiClient.post as jest.Mock).mock.calls.find(([url]) => url === '/orders')![1];
     expect(body).not.toHaveProperty('updatesEmail');
   });
@@ -1155,7 +1201,7 @@ describe('CheckoutPage — ₹0 order with a coupon', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Place Order · ₹0 to pay' })); });
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/order/order_free/success'));
-    expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ confirmFreeOrder: true, couponCode: 'FREE100' }));
+    expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ confirmFreeOrder: true, couponCode: 'FREE100' }), ORDER_ATTEMPT_KEY);
     expect(mockProcessPayment).not.toHaveBeenCalled();
     expect(mockClearCart).toHaveBeenCalled();
     expect((trackPurchase as jest.Mock).mock.calls[0][0]).toMatchObject({ orderId: 'order_free', value: 0 });
