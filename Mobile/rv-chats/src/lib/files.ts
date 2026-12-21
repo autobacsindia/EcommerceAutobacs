@@ -34,6 +34,13 @@ export function prettySize(bytes: number | undefined): string {
 export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+/**
+ * How long a video recorded from the chat may be. iPhones record at the medium
+ * quality we ask for, so two minutes fit in 40 MB. Android ignores that setting
+ * and films at the camera app's own quality (about 17–20 Mbit/s at full HD), so
+ * only a short clip fits; a longer one would be refused after filming.
+ */
+export const recordVideoSeconds = (os: string): number => (os === 'ios' ? 120 : 15);
 /** One message's files together (the server refuses a bigger request outright: config/attachments.js). */
 export const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
 
