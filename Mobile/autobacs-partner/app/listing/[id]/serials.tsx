@@ -9,12 +9,13 @@ import { serialsRoot } from '../../../src/features/listingCache';
 import { shortDate } from '../../../src/features/enquiry';
 import { colors, spacing } from '../../../src/theme';
 import { Card, Chips, EmptyState, ErrorState, Loading, T } from '../../../src/ui';
+import { FeatureScreen } from '../../../src/featureFlags';
 
 const TABS: { value: SerialStatus; label: string }[] = [
   { value: 'in_stock', label: 'In stock' }, { value: 'sold', label: 'Sold' }, { value: 'missing', label: 'Missing' }, { value: 'damaged', label: 'Damaged' },
 ];
 
-export default function ProductSerials() {
+function ProductSerialsContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [status, setStatus] = useState<SerialStatus>('in_stock');
   const q = useInfiniteQuery({
@@ -53,3 +54,8 @@ export default function ProductSerials() {
 }
 
 const styles = StyleSheet.create({ row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm } });
+
+/** Feature switch "Serials" (Developer head, staff panel → Feature switches). */
+export default function ProductSerials() {
+  return <FeatureScreen feature="serials" name="Serials"><ProductSerialsContent /></FeatureScreen>;
+}

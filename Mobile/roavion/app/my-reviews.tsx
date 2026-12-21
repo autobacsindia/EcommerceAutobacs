@@ -20,8 +20,9 @@ import { shortDate } from '../src/account/format';
 import { Pill, SignedIn, accountStyles } from '../src/account/AccountParts';
 import { colors, font, fs, radius, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, Sheet, StripeLoader, haptic, useToast } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
-export default function MyReviewsScreen() {
+function MyReviewsScreenContent() {
   return (
     <SignedIn next="/my-reviews" title="Sign in to see your reviews">
       {() => <MyReviewsBody />}
@@ -213,3 +214,8 @@ const s = StyleSheet.create({
   inputTall: { minHeight: 120 },
   error: { ...type.small, color: colors.red, marginTop: spacing.sm },
 });
+
+/** Feature switch "Reviews" (Developer head, staff panel → Feature switches). */
+export default function MyReviewsScreen() {
+  return <FeatureScreen feature="reviews" name="Reviews"><MyReviewsScreenContent /></FeatureScreen>;
+}

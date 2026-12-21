@@ -871,3 +871,14 @@ html[data-ff-off~="blog"] a[href^="/blog/"],
 html[data-ff-off~="wishlist"] a[href="/wishlist"] {
   display: none !important;
 }
+
+/* Feature switches, staff panel (TeamLayoutClient): links to a switched-off page outside the menu. */
+html[data-ff-team-off~="sprocket"] a[href^="/team/sprocket"],
+html[data-ff-team-off~="lessons"] a[href^="/team/lessons"],
+html[data-ff-team-off~="lessons"] a[href^="/team/training"],
+html[data-ff-team-off~="roav-points"] a[href^="/team/roav-points"],
+html[data-ff-team-off~="sales-playbook"] a[href^="/team/sales-playbook"],
+html[data-ff-team-off~="whatsapp-chats"] a[href^="/team/whatsapp-chats"],
+html[data-ff-team-off~="google-reviews"] a[href^="/team/google-reviews"] {
+  display: none !important;
+}

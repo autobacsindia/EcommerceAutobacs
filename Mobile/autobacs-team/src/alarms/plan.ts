@@ -82,6 +82,14 @@ const again = (i: number) => (i ? ' (reminder)' : '');
  * Every ring due from `now` on. `local` = answers saved on the phone that the
  * server has not confirmed yet (so an offline "I'm late" still moves the alarm).
  */
+/**
+ * What to schedule, honouring the Developer head's "Alarm" feature switch: off → nothing
+ * (scheduleRings then cancels every alarm already set). Unknown counts as on.
+ */
+export function ringsToSchedule(alarmOn: boolean, s: AttendanceStatus, now: number, local: LocalAnswer[] = []): Ring[] {
+  return alarmOn ? ringsFor(s, now, local) : [];
+}
+
 export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] = []): Ring[] {
   const plan = s.alarms;
   if (!plan || s.manualAttendance) return [];

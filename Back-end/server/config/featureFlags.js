@@ -63,10 +63,11 @@ export const FEATURE_FLAGS = Object.freeze({
   ],
   'customer-app': [
     // Off by default: owner 2026-12-11 — only one sample car so far. It also needs an app
-    // build made with EXPO_PUBLIC_GARAGE_3D=1; on an older build this switch does nothing.
+    // build made with EXPO_PUBLIC_GARAGE_3D=1 (eas.json sets it from 2026-12-21); on an older
+    // build this switch does nothing. The 3D "showroom" screen IS this garage, so it has no
+    // switch of its own (a separate "Showroom" switch was removed 2026-12-21: it did nothing).
     f('garage-3d', 'Garage (3D car)', 'The 3D garage tab. Shows only in an app build that includes it.', { defaultEnabled: false }),
     f('reels', 'Reels', 'Short product videos.'),
-    f('showroom', 'Showroom', 'The showroom screen.'),
     f('installers', 'Installers', 'Find an installer.'),
     f('reviews', 'Reviews', 'Product reviews.'),
     f('saved', 'Saved items', 'Save products for later.'),

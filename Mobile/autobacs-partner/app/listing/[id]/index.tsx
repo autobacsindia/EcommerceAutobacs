@@ -17,10 +17,12 @@ import { confirm } from '../../../src/lib/dialog';
 import { colors, radius, spacing, themed } from '../../../src/theme';
 import { itemsParam } from '../../../src/features/labels';
 import { Banner, Button, Card, Divider, ErrorState, Loading, T } from '../../../src/ui';
+import { useFeature } from '../../../src/featureFlags';
 
 const EDITABLE: Listing['status'][] = ['draft', 'changes_requested', 'live', 'withdrawn', 'rejected'];
 
 export default function ListingDetail() {
+  const labelsOn = useFeature('labels');
   // Full window width so horizontal paging lines up on any phone or tablet;
   // the photo height is capped so the stock card stays reachable on tablets.
   const { width: W } = useWindowDimensions();
@@ -153,7 +155,7 @@ export default function ListingDetail() {
               />
             ) : null}
             {canEdit ? <Button label="Edit product" variant="outline" icon="create-outline" onPress={() => router.push({ pathname: '/listing/[id]/edit', params: { id } })} /> : null}
-            <Button label="Print barcode labels" variant="outline" icon="barcode-outline" onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: id, variantId: null, copies: 1 }]) } })} />
+            {labelsOn ? <Button label="Print barcode labels" variant="outline" icon="barcode-outline" onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: id, variantId: null, copies: 1 }]) } })} /> : null}
             {canWithdraw ? (
               <Button
                 label={l.status === 'live' ? 'Take off sale' : 'Withdraw from check'}

@@ -33,6 +33,7 @@ import { useChristmasLook } from '../../src/home/useChristmasLook';
 import { colors, font, forest, radius, spacing, type, fs } from '../../src/theme';
 import { PressScale, Stripes } from '../../src/ui';
 import { useApp } from '../../src/store';
+import { useFeature } from '../../src/featureFlags';
 
 /** Map a web banner link to an app route; anything unknown opens the offers list. */
 function bannerRoute(linkPath?: string | null): string {
@@ -103,6 +104,8 @@ function AddCarPrompt() {
 }
 
 export default function HomeScreen() {
+  // Feature switch "Reels" (Developer head): no reels strip while it is off.
+  const reelsOn = useFeature('reels');
   const router = useRouter();
   const { garage } = useApp();
   const insets = useSafeAreaInsets();
@@ -173,7 +176,7 @@ export default function HomeScreen() {
           <HeroCarousel slides={heroSlides} />
         </View>
 
-        <ShopTheReel />
+        {reelsOn ? <ShopTheReel /> : null}
 
         <CategoryPhotos categories={topCategories} loading={categories.isLoading} />
 

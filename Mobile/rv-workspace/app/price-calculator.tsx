@@ -16,6 +16,7 @@ import {
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Field, Screen, Segmented, T } from '../src/ui';
 import { Section } from '../src/ui/kit';
+import { useFeature } from '../src/featureFlags';
 
 const GST_OPTIONS = GST_RATES.map((r) => ({ value: String(r), label: `${r}%` }));
 
@@ -155,12 +156,13 @@ export default function PriceCalculator() {
   const { freight } = useLocalSearchParams<{ freight?: string }>();
   const initialFreight = freight && /^\d{1,7}(\.\d{1,2})?$/.test(freight) ? freight : '';
   const [mode, setMode] = useState<'forward' | 'reverse'>('forward');
+  const shippingOn = useFeature('shipping-calculator');
   return (
     <Screen>
       <T kind="small">Work out landed cost, selling price, GST, discount and profit — or the most we can pay a supplier for a margin. Nothing is saved.</T>
       <Segmented value={mode} onChange={setMode} options={[{ value: 'forward', label: 'Cost → price' }, { value: 'reverse', label: 'Price → max cost' }]} />
       {mode === 'forward' ? <Forward initialFreight={initialFreight} /> : <Reverse initialFreight={initialFreight} />}
-      <Button label="Shipping fee calculator" icon="cube-outline" onPress={() => router.push('/shipping-calculator')} />
+      {shippingOn ? <Button label="Shipping fee calculator" icon="cube-outline" onPress={() => router.push('/shipping-calculator')} /> : null}
     </Screen>
   );
 }
