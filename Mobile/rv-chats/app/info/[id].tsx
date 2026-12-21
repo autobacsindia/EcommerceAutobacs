@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
-import type { NotifyLevel, Person } from '../../src/api/types';
+import type { GroupRule, NotifyLevel, Person } from '../../src/api/types';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { useChannel, useChannels, useMute, useSetNotify, NO_PEOPLE, usePeople } from '../../src/chat/hooks';
 import { plainText } from '../../src/lib/richText';
@@ -22,7 +22,13 @@ import { keys } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { Card, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/ui';
 import { Avatar, ChatImage } from '../../src/ui/chat';
+import { showMenu } from '../../src/ui/menu';
 import { useMe } from '../../src/auth/session';
+
+const RULES: { value: GroupRule; label: string }[] = [
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'admins', label: 'Only admins' },
+];
 
 export default function ChatInfo() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,6 +38,7 @@ export default function ChatInfo() {
   const people = usePeople().data ?? NO_PEOPLE;
   const hasMemberList = channel?.kind === 'space' && channel.audience === 'members';
   const members = useQuery({ queryKey: keys.members(id), queryFn: () => api.members(id), enabled: !!hasMemberList });
+  const settings = useQuery({ queryKey: keys.groupSettings(id), queryFn: () => api.groupSettings(id), enabled: !!channel?.canRunGroup });
   const pins = useQuery({ queryKey: keys.pins(id), queryFn: () => api.pins(id) });
   const files = useQuery({ queryKey: keys.files(id), queryFn: () => api.files(id) });
 
@@ -76,6 +83,49 @@ export default function ChatInfo() {
       },
     ]);
 
+  const run = hasMemberList && !!channel.canRunGroup;
+  const iRunIt = !!members.data?.find((p) => p.id === me.userId)?.groupAdmin;
+  const adminChange = (change: Promise<Person[]>) =>
+    void change
+      .then((list) => {
+        qc.setQueryData(keys.members(id), list);
+        return qc.invalidateQueries({ queryKey: keys.channels });
+      })
+      .catch((e) => Alert.alert('Not changed', errorMessage(e)));
+  const handOver = (p: Person) =>
+    Alert.alert(`Hand over to ${p.name}?`, 'They become a group admin and you stop being one. You stay in the group.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Hand over', onPress: () => adminChange(api.handOverGroup(id, p.id)) },
+    ]);
+  const personMenu = (p: Person) =>
+    showMenu([
+      p.groupAdmin
+        ? { label: 'Remove as group admin', run: () => adminChange(api.setGroupAdmin(id, p.id, false)) }
+        : { label: 'Make group admin', run: () => adminChange(api.setGroupAdmin(id, p.id, true)) },
+      ...(iRunIt && p.id !== me.userId ? [{ label: 'Hand over the group', run: () => handOver(p) }] : []),
+      ...(!p.groupAdmin ? [{ label: 'Remove from group', destructive: true, run: () => remove(p) }] : []),
+    ]);
+  const setRule = (rule: { whoPosts?: GroupRule; whoEdits?: GroupRule }) =>
+    void api.updateSpace(id, rule)
+      .then(() => Promise.all([qc.invalidateQueries({ queryKey: keys.groupSettings(id) }), qc.invalidateQueries({ queryKey: keys.channels })]))
+      .catch((e) => Alert.alert('Not changed', errorMessage(e)));
+  const deleteGroup = () =>
+    Alert.alert(`Delete ${channel.name} for everyone?`, 'It disappears from everyone’s chat list. The company admin can bring it back.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          api.deleteGroup(id)
+            .then(() => {
+              router.dismissAll();
+              void qc.invalidateQueries({ queryKey: keys.channels });
+            })
+            .catch((e) => Alert.alert('Not deleted', errorMessage(e)));
+        },
+      },
+    ]);
+
   const leave = () =>
     Alert.alert(`Leave ${channel.name}?`, 'You stop seeing this group and its messages. The admin or a team head can add you again.', [
       { text: 'Stay', style: 'cancel' },
@@ -116,7 +166,7 @@ export default function ChatInfo() {
         {seen ? <T kind="small" style={{ textAlign: 'center' }}>{seen}</T> : null}
         {channel.partner?.status?.text ? <T kind="small" style={{ textAlign: 'center', fontStyle: 'italic' }}>“{channel.partner.status.text}”</T> : null}
         {channel.description && channel.description !== channelSubtitle(channel) ? <T style={{ textAlign: 'center' }}>{channel.description}</T> : null}
-        {manage ? (
+        {(hasMemberList && channel.canEditDetails) || manage ? (
           <Pressable onPress={() => router.push({ pathname: '/edit-group/[id]', params: { id } })} hitSlop={8} accessibilityRole="button">
             <Text style={styles.addText}>Edit group</Text>
           </Pressable>
@@ -191,10 +241,14 @@ export default function ChatInfo() {
                 <Avatar name={p.name} url={p.avatarUrl} size={34} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>{p.name}{p.id === me.userId ? ' (you)' : ''}</Text>
-                  <Text style={styles.sub}>{[p.teamLabel, p.isHead ? 'Head' : null].filter(Boolean).join(' · ')}</Text>
+                  <Text style={styles.sub}>{[p.teamLabel, p.isHead ? 'Head' : null, p.groupAdmin ? 'Group admin' : null].filter(Boolean).join(' · ')}</Text>
                 </View>
               </Pressable>
-              {manage && p.id !== me.userId ? (
+              {run ? (
+                <Pressable onPress={() => personMenu(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Options for ${p.name}`}>
+                  <Ionicons name="ellipsis-vertical" size={20} color={colors.muted} />
+                </Pressable>
+              ) : manage && p.id !== me.userId && !p.groupAdmin ? (
                 <Pressable onPress={() => remove(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${p.name} from the group`}>
                   <Ionicons name="remove-circle-outline" size={22} color={colors.bad} />
                 </Pressable>
@@ -221,6 +275,23 @@ export default function ChatInfo() {
           </Li>
         ))}
       </Card>
+      {run && settings.data ? (
+        <Card style={{ gap: spacing.sm }}>
+          <T kind="h2">Group settings</T>
+          <T kind="small">Who can send messages</T>
+          <Segmented<GroupRule> value={settings.data.whoPosts} onChange={(whoPosts) => setRule({ whoPosts })} options={RULES} />
+          <T kind="small">Who can change the name, photo and description</T>
+          <Segmented<GroupRule> value={settings.data.whoEdits} onChange={(whoEdits) => setRule({ whoEdits })} options={RULES} />
+        </Card>
+      ) : null}
+      {run ? (
+        <Card>
+          <Pressable style={styles.addRow} onPress={deleteGroup} accessibilityRole="button">
+            <Ionicons name="trash-outline" size={20} color={colors.bad} />
+            <Text style={[styles.addText, { color: colors.bad }]}>Delete group</Text>
+          </Pressable>
+        </Card>
+      ) : null}
       {channel.canLeave ? (
         <Card>
           <Pressable style={styles.addRow} onPress={leave} accessibilityRole="button">

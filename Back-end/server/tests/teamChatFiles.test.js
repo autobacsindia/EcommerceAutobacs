@@ -161,16 +161,15 @@ describe('Team chat — files, mentions, order refs, automatic updates', () => {
       expect((await salesHead.post(`/chat/channels/${company}/messages`, { text: '   ' })).status).toBe(400);
     });
 
-    it('refuses a disallowed type, and a file whose bytes contradict its name', async () => {
-      const exe = await salesHead.upload(`/chat/channels/${company}/messages`, { text: 'x' },
-        [{ buffer: Buffer.from('MZ binary'), name: 'virus.exe', type: 'application/x-msdownload' }]);
-      expect(exe.status).toBe(400);
-
-      const fake = await salesHead.upload(`/chat/channels/${company}/messages`, { text: 'x' },
-        [{ buffer: Buffer.from('definitely not a pdf'), name: 'invoice.pdf', type: 'application/pdf' }]);
-      expect(fake.status).toBe(400);
-      expect(fake.body.message).toMatch(/does not look like a real PDF/i);
-      expect(uploaded).toHaveLength(0); // rejected before anything was stored
+    it('any type is shared; a file whose bytes contradict its name is kept as a plain download', async () => {
+      const res = await salesHead.upload(`/chat/channels/${company}/messages`, { text: 'x' }, [
+        { buffer: Buffer.from('MZ binary'), name: 'setup.exe', type: 'application/x-msdownload' },
+        { buffer: Buffer.from('definitely not a pdf'), name: 'invoice.pdf', type: 'application/pdf' },
+      ]);
+      expect(res.status).toBe(201);
+      expect(res.body.message.attachments.map((a) => [a.name, a.kind, a.mime])).toEqual([
+        ['setup.exe', 'file', 'application/octet-stream'], ['invoice.pdf', 'file', 'application/octet-stream'],
+      ]);
     });
 
     it('keeps files in a team space invisible to other teams', async () => {

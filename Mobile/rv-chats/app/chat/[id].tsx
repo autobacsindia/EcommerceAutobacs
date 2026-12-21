@@ -214,6 +214,10 @@ export default function ChatScreen() {
         <View style={styles.updatesNote}>
           <Text style={styles.updatesNoteText}>Automatic order updates. Tap one to reply in its thread.</Text>
         </View>
+      ) : channel?.canPost === false ? (
+        <View style={styles.updatesNote}>
+          <Text style={styles.updatesNoteText}>Only group admins can send messages here.</Text>
+        </View>
       ) : (
       <Composer
         key={id}

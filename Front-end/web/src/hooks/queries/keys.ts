@@ -52,6 +52,8 @@ export const chatKeys = {
   people: () => [...chatKeys.all, 'people'] as const,
   /** `/chat/channels/:id/members` — a custom group's member list. */
   members: (channelId: string) => [...chatKeys.all, 'members', channelId] as const,
+  /** `/chat/groups/deleted` — groups the company admin can bring back. */
+  deletedGroups: () => [...chatKeys.all, 'deletedGroups'] as const,
   /** `/chat/channels/:id/files` — everything shared in one channel. */
   files: (channelId: string) => [...chatKeys.all, 'files', channelId] as const,
   /** `/chat/messages/:id/thread` — one thread: its root and replies. */
@@ -293,6 +295,11 @@ export const staffKeys = {
   callList: (params: Record<string, string> = {}) => [...staffKeys.calls(), 'list', params] as const,
   callSummary: () => [...staffKeys.calls(), 'summary'] as const,
   callPeople: () => [...staffKeys.calls(), 'people'] as const,
+  /** The sales calendar: invalidate `calendar()` after any change made from it. */
+  calendar: () => [...staffKeys.all, 'calendar'] as const,
+  calendarMonth: (from: string, to: string) => [...staffKeys.calendar(), 'days', from, to] as const,
+  calendarItem: (key: string) => [...staffKeys.calendar(), 'item', key] as const,
+  calendarLeadSearch: (q: string) => [...staffKeys.calendar(), 'lead-search', q] as const,
   /** GTM activity + the daily follow-up target — invalidate after a follow-up, message or call tap. */
   salesActivity: () => [...staffKeys.all, 'sales-activity'] as const,
   salesActivityMe: () => [...staffKeys.salesActivity(), 'me'] as const,

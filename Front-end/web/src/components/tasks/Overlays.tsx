@@ -74,14 +74,17 @@ function useOverlay(open: boolean, onClose: () => void) {
 
 const fade = 'transition-opacity duration-200 ease-out motion-reduce:transition-none';
 
-/** A centred window over a dimmed page (the new-task form). */
-export function Dialog({ open, onClose, label, children }: { open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+/**
+ * A centred window over a dimmed page (the new-task form). The theme classes paint the
+ * layer's own background, which hides the page; `seeThrough` clears it so the page shows.
+ */
+export function Dialog({ open, onClose, label, seeThrough = false, children }: { open: boolean; onClose: () => void; label: string; seeThrough?: boolean; children: ReactNode }) {
   useOverlay(open, onClose);
   const { mounted, shown } = useTransition(open);
   const body = useBody();
   if (!mounted || !body) return null;
   return createPortal(
-    <div className={`${LAYER} fixed inset-0 z-50 flex items-start justify-center p-3 pt-[8vh] sm:p-6 sm:pt-[10vh]`}>
+    <div className={`${LAYER} ${seeThrough ? '!bg-transparent' : ''} fixed inset-0 z-50 flex items-start justify-center p-3 pt-[8vh] sm:p-6 sm:pt-[10vh]`}>
       <div className={`absolute inset-0 bg-[rgb(0_0_0/0.45)] ${fade} ${shown ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} aria-hidden />
       <div
         role="dialog"

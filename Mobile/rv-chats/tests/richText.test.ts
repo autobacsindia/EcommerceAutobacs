@@ -46,6 +46,11 @@ test('lists, quotes and code blocks', () => {
   expect(blocks[4]).toEqual({ t: 'codeblock', v: '*not bold*' });
 });
 
+test('numbered headings keep the numbers they were typed with', () => {
+  const blocks = parseMessage('5. FIRST\nOwner: GTM\n6. SECOND\n12) TWELFTH');
+  expect(blocks.filter((b) => b.t === 'list').map((b) => (b as { numbers?: number[] }).numbers)).toEqual([[5], [6, 12]]);
+});
+
 test('plain text for previews drops markers', () => {
   expect(plainText('{c:red}*Late*{/c} [inv](https://x.y) > q')).toBe('Late inv > q');
   expect(previewLine(chan({ lastPreview: { by: 'Priya Nair', mine: true, text: '*Ship* _now_', deleted: false } }))).toBe('You: Ship now');

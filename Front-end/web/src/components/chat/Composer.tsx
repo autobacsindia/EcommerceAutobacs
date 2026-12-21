@@ -12,9 +12,9 @@ import { useRecentOrders } from '@/hooks/queries/useTeamChat';
 import { Avatar, FileKindIcon, fileSize, newClientId } from './chatUi';
 import { STAFF_TEAMS } from '@/lib/staffTeams';
 import EmojiPicker from './EmojiPicker';
-import { CHAT_FILES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, isVideoFile, mb } from '@/lib/attachments';
-import { matchesAccept, namePastedFile } from '@/lib/clipboardFiles';
-import { isOverLimit } from '@/lib/textLimit';
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, isPlayableVideo, mb } from '@/lib/attachments';
+import { isOfficeCopy, namePastedFile, wordsBesideFiles } from '@/lib/clipboardFiles';
+import { formatCount, isOverLimit, textLimitStatus } from '@/lib/textLimit';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
 import { CHAT_MESSAGE_MAX } from './chatLimits';
 import { mentionQueryAt, moveActive, replaceMentionAt } from './mentionText';
@@ -22,30 +22,35 @@ import { clearDraft, readDraft, readDraftFiles, saveDraft, saveDraftFiles, type 
 
 /** The server's limits (config/attachments.js): 20 files a message, 10 MB each (40 MB a video), 40 MB together. */
 const MAX_FILES = MAX_ATTACHMENTS;
-const capFor = (f: File) => (isVideoFile(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
-const SUPPORTED_TEXT = 'Send a photo, video (MP4, MOV, WebM), PDF, Word, Excel, CSV or text file.';
+/** The box grows with the text up to this height, then scrolls. */
+const BOX_MAX_PX = 360;
+/** From here on part of the text is out of sight, so say how much is in the box. */
+const LONG_TEXT = 1000;
+const capFor = (f: File) => (isPlayableVideo(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
 
 /** What a parent (the conversation's drop zone) may do with the composer. */
-export type ComposerHandle = { addFiles: (files: File[]) => void };
+export type ComposerHandle = { addFiles: (files: File[], folders?: number) => void };
+const NO_FOLDERS = 'A folder can’t be shared. Make a ZIP of it and share that.';
 
 /**
  * Sort files offered to the composer into the ones it can take and why the
- * rest were refused (wrong type, too big, too many, over the message total).
+ * rest were refused (empty, too big, too many, over the message total). Any type
+ * is taken; the server decides what is shown and what is only downloaded.
  * Pure, so the rules are tested without a browser.
  */
 export function pickFiles(incoming: File[], already: File[]): { accepted: File[]; error: string } {
   const errors: string[] = [];
-  const unsupported = incoming.find((f) => !matchesAccept(f, CHAT_FILES));
-  if (unsupported) errors.push(`"${unsupported.name}" can’t be shared here. ${SUPPORTED_TEXT}`);
-  const typed = incoming.filter((f) => matchesAccept(f, CHAT_FILES));
-  const tooBig = typed.find((f) => f.size > capFor(f));
+  const empty = incoming.find((f) => !f.size);
+  if (empty) errors.push(`"${empty.name}" is empty and was not added.`);
+  const filled = incoming.filter((f) => f.size > 0);
+  const tooBig = filled.find((f) => f.size > capFor(f));
   if (tooBig) {
-    errors.push(isVideoFile(tooBig)
+    errors.push(isPlayableVideo(tooBig)
       ? `"${tooBig.name}" is ${mb(tooBig.size)} — videos can be up to ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}. Send a shorter clip.`
-      : `"${tooBig.name}" is over ${mb(MAX_ATTACHMENT_BYTES)} and was not added.`);
+      : `"${tooBig.name}" is too big and was not added. Files can be up to ${mb(MAX_ATTACHMENT_BYTES)} (videos ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}).`);
   }
   const room = MAX_FILES - already.length;
-  const sized = typed.filter((f) => f.size <= capFor(f));
+  const sized = filled.filter((f) => f.size <= capFor(f));
   if (sized.length > room) errors.push(`You can attach up to ${MAX_FILES} files at a time.`);
   const fitting = sized.slice(0, Math.max(0, room));
   // Keep adding while the message stays under the total; say so for the rest.
@@ -307,21 +312,22 @@ export default function Composer({
     const el = box.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, BOX_MAX_PX, Math.round(window.innerHeight * 0.4))}px`;
   }, [text]);
 
   // One way in for every file: the attach button, a paste, and a drop.
-  const addFiles = (incoming: FileList | File[] | null) => {
+  const addFiles = (incoming: FileList | File[] | null, folders = 0) => {
     if (!incoming) return;
     const list = Array.from(incoming).map((f) => namePastedFile(f));
+    if (folders) setError(NO_FOLDERS);
     if (!list.length) return;
     const { accepted, error: why } = pickFiles(list, files.map((f) => f.file));
-    setError(why);
+    setError(why || (folders ? NO_FOLDERS : ''));
     if (accepted.length) box.current?.focus();
     setFiles((prev) => [...prev, ...accepted.map(pendingOf)]);
   };
 
-  useImperativeHandle(handle, () => ({ addFiles: (list: File[]) => addFiles(list) }));
+  useImperativeHandle(handle, () => ({ addFiles: (list: File[], folders?: number) => addFiles(list, folders) }));
 
   const removeFile = (index: number) =>
     setFiles((prev) => {
@@ -500,6 +506,9 @@ export default function Composer({
 
       {error && <p role="alert" className="mb-2 text-xs text-red-600">{error}</p>}
       <TextLimitNote value={text.trim()} max={CHAT_MESSAGE_MAX} className="mb-2" />
+      {text.trim().length >= LONG_TEXT && !textLimitStatus(text.trim().length, CHAT_MESSAGE_MAX).message && (
+        <p className="mb-2 text-xs text-gray-500">Long message: all {formatCount(text.trim().length)} characters will be sent.</p>
+      )}
 
       {shownQuote && (
         <div className="mb-2 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2">
@@ -733,7 +742,6 @@ export default function Composer({
             type="file"
             multiple
             hidden
-            accept={CHAT_FILES}
             onChange={(e) => {
               addFiles(e.target.files);
               e.target.value = ''; // let the same file be picked again after removing it
@@ -745,10 +753,11 @@ export default function Composer({
             onChange={(e) => onChangeText(e.target.value)}
             onPaste={(e) => {
               const pasted = Array.from(e.clipboardData.files);
-              if (pasted.length) {
-                e.preventDefault();
-                addFiles(pasted);
-              }
+              if (!pasted.length) return;
+              // Words and files together: the browser pastes the words, we take the files.
+              const words = wordsBesideFiles(e.clipboardData, pasted);
+              if (!words) e.preventDefault();
+              if (!words || !isOfficeCopy(e.clipboardData)) addFiles(pasted);
             }}
             onSelect={(e) => {
               const el = e.currentTarget;
@@ -793,7 +802,7 @@ export default function Composer({
             rows={1}
             placeholder={placeholder ?? `Message ${channelName}`}
             aria-label={placeholder ?? `Message ${channelName}`}
-            className="max-h-40 min-h-[40px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-gray-900 outline-none order-1"
+            className="max-h-[40dvh] min-h-[40px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-gray-900 outline-none order-1"
           />
           <button
             type="submit"

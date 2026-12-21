@@ -34,6 +34,7 @@ describe('the shared limit rule', () => {
 });
 
 describe('the message box', () => {
+  beforeAll(() => { Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }); });
   const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
   const send = () => screen.getByRole('button', { name: 'Send message' });
 
@@ -49,6 +50,34 @@ describe('the message box', () => {
     fireEvent.change(box(), { target: { value: long } });
     fireEvent.click(send());
     expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ text: long.trim() }));
+  });
+
+  const paste = (words: string, files: File[], types = ['text/plain', 'Files']) =>
+    fireEvent.paste(box(), { clipboardData: { files, types, getData: (t: string) => (t === 'text/plain' ? words : '') } });
+  const photo = () => new File(['x'], 'image.png', { type: 'image/png' });
+
+  it('a paste holding words AND a picture keeps the words (the browser inserts them) and attaches the picture', () => {
+    render(<Composer channelName="#x" people={[]} teams={[]} onSend={jest.fn()} />);
+    expect(paste('1. SALES\n2. PROCUREMENT', [photo()])).toBe(true); // not prevented
+    expect(screen.getByRole('button', { name: /^Remove screenshot/ })).toBeInTheDocument();
+  });
+
+  it('from Word/Excel the picture is only a copy of the words, so just the words are pasted', () => {
+    render(<Composer channelName="#x" people={[]} teams={[]} onSend={jest.fn()} />);
+    expect(paste('Meeting notes', [photo()], ['text/plain', 'text/rtf', 'Files'])).toBe(true);
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+  });
+
+  it('a copied file does not also type its own name', () => {
+    render(<Composer channelName="#x" people={[]} teams={[]} onSend={jest.fn()} />);
+    expect(paste('bill.pdf', [new File(['x'], 'bill.pdf', { type: 'application/pdf' })])).toBe(false);
+    expect(screen.getByRole('button', { name: 'Remove bill.pdf' })).toBeInTheDocument();
+  });
+
+  it('a long text that does not fit in the box says all of it will be sent', () => {
+    render(<Composer channelName="#x" people={[]} teams={[]} onSend={jest.fn()} />);
+    fireEvent.change(box(), { target: { value: text(2583) } });
+    expect(screen.getByText('Long message: all 2,583 characters will be sent.')).toBeInTheDocument();
   });
 
   it('over the limit: keeps every word, says why in red, and will not send', () => {

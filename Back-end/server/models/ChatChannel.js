@@ -39,6 +39,14 @@ const ChatChannelSchema = new mongoose.Schema(
       default: undefined,
     },
     members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    /*
+      Custom groups: who runs the group (always people who are in it). Absent on
+      groups made before this field — their creator runs them (chatService.groupAdminsOf).
+    */
+    groupAdmins: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+    // Custom groups: who may write messages, and who may change the name, description and photo.
+    whoPosts: { type: String, enum: ['everyone', 'admins'], default: undefined }, // absent = everyone
+    whoEdits: { type: String, enum: ['everyone', 'admins'], default: undefined }, // absent = admins
     system: { type: Boolean, default: false }, // created by the app, cannot be archived
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     // A standing Google Meet link for this conversation ("📞 Call" posts it).

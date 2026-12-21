@@ -221,8 +221,8 @@ describe('Team chat — mute for a while, delete for me, last seen, running a gr
   describe('running a group', () => {
     it('the head changes its name and description; a member cannot', async () => {
       const res = await head.s.patch(`/chat/channels/${group}`, { name: 'Dispatch Team', description: 'Who packs what' });
-      expect(res.body.channel).toMatchObject({ name: 'dispatch-team', description: 'Who packs what' });
-      expect(await rowFor(anu)).toMatchObject({ name: 'dispatch-team', description: 'Who packs what', canManageMembers: false });
+      expect(res.body.channel).toMatchObject({ name: 'Dispatch Team', description: 'Who packs what' });
+      expect(await rowFor(anu)).toMatchObject({ name: 'Dispatch Team', description: 'Who packs what', canManageMembers: false });
       expect((await anu.s.patch(`/chat/channels/${group}`, { name: 'mine' })).status).toBe(403);
       // Saving the same name again is not a clash with itself.
       expect((await head.s.patch(`/chat/channels/${group}`, { name: 'dispatch-team', description: '' })).status).toBe(200);
@@ -264,7 +264,10 @@ describe('Team chat — mute for a while, delete for me, last seen, running a gr
       expect((await ravi.s.get(`/chat/channels/${group}/messages`)).status).toBe(404);
       expect((await ravi.s.post(`/chat/channels/${group}/leave`)).status).toBe(404);
       expect(await textsFor(anu)).toEqual(['kept']);
-      expect((await head.s.post(`/chat/channels/${group}/leave`)).status).toBe(200); // even who made it
+      // Who made it is its only group admin: they hand over first, then may leave too.
+      expect((await head.s.post(`/chat/channels/${group}/leave`)).status).toBe(409);
+      expect((await head.s.post(`/chat/channels/${group}/handover`, { userId: String(anu.user._id) })).status).toBe(200);
+      expect((await head.s.post(`/chat/channels/${group}/leave`)).status).toBe(200);
     });
     it('an admin cannot leave a group, and nobody can leave a team space', async () => {
       expect((await rowFor(admin)).canLeave).toBe(false);

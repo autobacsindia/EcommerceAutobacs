@@ -21,7 +21,7 @@ import {
   validatePollVote,
   validateNotify,
   validateMute,
-  validateUpdateSpace,
+  validateGroupAdmin, validateHandOver, validateUpdateSpace,
   validateStar,
   validateStarredPage,
   validateMentionsPage,
@@ -72,6 +72,10 @@ import {
   hideMessage,
   leaveSpace,
   updateSpace,
+  setGroupAdmin,
+  handOverGroup,
+  listDeletedGroups,
+  restoreGroup,
   setSpacePhoto,
   markUnreadFrom,
   starMessage,
@@ -99,7 +103,7 @@ import { FEATURE_EVENT } from '../config/featureFlags.js';
 import { whatsappEventFor } from '../services/rexa/liveChats.js';
 import { canSeeChats } from '../services/rexa/chatPanelService.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
-import { uploadChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
+import { uploadChatFiles, uploadAnyChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
 import { getDevicePause, registerDevice, setDevicePause, unregisterDevice } from '../services/chatPhonePush.js';
 
@@ -241,12 +245,29 @@ router.post('/channels', validateCreateSpace, validateRequest, asyncHandler(asyn
   res.status(201).json({ success: true, channel });
 }));
 
-// DELETE /chat/channels/:id — delete (archive) a custom group. Admin only.
+// DELETE /chat/channels/:id — delete (archive) a custom group. A group admin or the company admin.
 router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await deleteSpace(req.user, req.params.id)) });
 }));
 
-// PATCH /chat/channels/:id { name?, description? } — change a custom group (admin, or a head in it)
+// GET /chat/groups/deleted, POST /chat/groups/:id/restore — bring a deleted group back. Company admin only.
+router.get('/groups/deleted', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listDeletedGroups(req.user)) });
+}));
+router.post('/groups/:id/restore', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await restoreGroup(req.user, req.params.id)) });
+}));
+
+// PUT /chat/channels/:id/admins/:userId { on? } — make a member a group admin, or step them down
+router.put('/channels/:id/admins/:userId', validateGroupAdmin, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await setGroupAdmin(req.user, req.params.id, req.params.userId, { on: req.body.on })) });
+}));
+// POST /chat/channels/:id/handover { userId } — they become a group admin, I stop being one
+router.post('/channels/:id/handover', validateHandOver, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await handOverGroup(req.user, req.params.id, req.body.userId)) });
+}));
+
+// PATCH /chat/channels/:id { name?, description?, whoPosts?, whoEdits? } — change a custom group
 router.patch('/channels/:id', validateUpdateSpace, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await updateSpace(req.user, req.params.id, req.body)) });
 }));
@@ -265,7 +286,7 @@ router.post('/channels/:id/leave', validateChannelIdParam, validateRequest, asyn
 }));
 
 // Custom groups: GET members (anyone in it), POST { userIds } to add, DELETE /:userId to remove
-// (the admin, or the person who created the group).
+// (the company admin, a group admin, or a team head in it).
 router.get('/channels/:id/members', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listSpaceMembers(req.user, req.params.id)) });
 }));
@@ -370,7 +391,7 @@ router.post('/channels/:id/uploads', chatSendRateLimit, validateChatUploadTarget
 router.post('/channels/:id/messages',
   // Per-person limit first, before any upload is read.
   chatSendRateLimit,
-  attachmentSizeGuard, uploadChatFiles, handleChatUploadError,
+  attachmentSizeGuard, uploadAnyChatFiles, handleChatUploadError,
   validateChannelIdParam, validateSendMessage, validateRequest,
   asyncHandler(async (req, res) => {
     const { message, duplicate, thread } = await sendMessage(req.user, req.params.id, {
@@ -428,6 +449,8 @@ router.get('/channels/:id/files/:name', validateChannelIdParam, validateRequest,
     'Content-Length': buffer.length,
     'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${String(req.params.name).replace(/^\d+-[a-z0-9]+-/, '').replace(/[^\w.-]+/g, '_')}"`,
     'X-Content-Type-Options': 'nosniff',
+    // A download can never act as a page of ours, even if a browser ignored the header above.
+    ...(inline ? {} : { 'Content-Security-Policy': "default-src 'none'; sandbox" }),
     // The bytes never change; private so no shared cache keeps them.
     'Cache-Control': 'private, max-age=86400',
   });

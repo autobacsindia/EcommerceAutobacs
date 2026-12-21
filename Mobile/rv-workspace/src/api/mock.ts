@@ -230,6 +230,7 @@ export function createMockLeadsApi(): LeadsApi {
     websiteTake: async (id) => write(web, id, (l) => ({ ...l, followingUp: mine })),
     websiteRelease: async (id) => write(web, id, (l) => ({ ...l, followingUp: null })),
     websiteFollowUp: async (id, input) => write(web, id, (l) => ({ ...l, ...logged(input) })),
+    websiteReschedule: async (id) => write(web, id, (l) => l),
 
     async metaList({ view }) {
       await wait();

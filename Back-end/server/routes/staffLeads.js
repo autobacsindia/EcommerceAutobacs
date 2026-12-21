@@ -16,7 +16,7 @@ import {
   validateTeamLeadList, validateTeamLeadId, validateTeamLeadReassign, validateTeamLeadFollowUp,
 } from '../validators/staffLeads.validator.js';
 import {
-  listTeamLeads, teamLeadPeople, getTeamLead, followUp, releaseLead, reassignLead, recordFollowUp, updateLeadDetails,
+  listTeamLeads, teamLeadPeople, getTeamLead, followUp, releaseLead, reassignLead, recordFollowUp, updateLeadDetails, rescheduleLead,
 } from '../services/teamLeadService.js';
 
 const router = express.Router();
@@ -81,6 +81,16 @@ router.post('/:id/follow-ups', validateTeamLeadFollowUp, validateRequest, asyncH
     return res.status(409).json({ success: false, outcome, message: FOLLOW_UP_CONFLICT[outcome], lead });
   }
   res.json({ success: true, outcome, lead, ...(warning && { warning }) });
+}));
+
+// @route  POST /staff/leads/:id/next-follow-up { nextAt, reason }
+router.post('/:id/next-follow-up', validateTeamLeadId, validateRequest, asyncHandler(async (req, res) => {
+  const { outcome, lead } = await rescheduleLead(req.user, req.params.id, req.body || {});
+  if (FOLLOW_UP_CONFLICT[outcome]) {
+    const message = outcome === 'not_following' ? 'Nobody is following up on this lead.' : FOLLOW_UP_CONFLICT[outcome];
+    return res.status(409).json({ success: false, outcome, message, lead });
+  }
+  res.json({ success: true, outcome, lead });
 }));
 
 // @route  PATCH /staff/leads/:id { name?, phone?, email?, seen? }

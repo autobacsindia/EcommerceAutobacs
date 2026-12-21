@@ -169,23 +169,21 @@ describe('Team chat — videos', () => {
     });
   });
 
-  describe('refusing', () => {
-    it('a file that claims to be a video but is not is refused, and nothing is stored', async () => {
-      const res = await send(buyer, team, [{ buffer: Buffer.from('MZ this is an exe really'), name: 'clip.mp4', type: 'video/mp4' }]);
+  describe('not a playable video, and refusing', () => {
+    it.each([
+      ['a program named .mp4', Buffer.from('MZ this is an exe really'), 'clip.mp4', 'video/mp4'],
+      ['a HEIC photo named .mp4', Buffer.concat([Buffer.from('000000186674797068656963', 'hex'), Buffer.alloc(32)]), 'x.mp4', 'video/mp4'],
+      ['a video format we do not play', Buffer.from('RIFF....AVI LIST'), 'old.avi', 'video/x-msvideo'],
+    ])('%s is shared as a plain file, never as a video', async (_, buffer, name, type) => {
+      const res = await send(buyer, team, [{ buffer, name, type }]);
+      expect(res.status).toBe(201);
+      expect(res.body.message.attachments[0]).toMatchObject({ kind: 'file', name, mime: 'application/octet-stream' });
+    });
+
+    it('a fake video gets the 10 MB cap of other files', async () => {
+      const res = await send(buyer, team, [{ buffer: padTo(Buffer.from('MZ'), 11 * MB), name: 'clip.mp4', type: 'video/mp4' }]);
       expect(res.status).toBe(400);
-      expect(res.body.message).toMatch(/does not look like a real MP4/i);
       expect(stored.size).toBe(0);
-    });
-
-    it('a photo pretending to be an MP4 (HEIC brand) is refused', async () => {
-      const heic = Buffer.concat([Buffer.from('000000186674797068656963', 'hex'), Buffer.alloc(32)]);
-      expect((await send(buyer, team, [{ buffer: heic, name: 'x.mp4', type: 'video/mp4' }])).status).toBe(400);
-    });
-
-    it('an unsupported video format is refused with the list of what works', async () => {
-      const res = await send(buyer, team, [{ buffer: Buffer.from('RIFF....AVI LIST'), name: 'old.avi', type: 'video/x-msvideo' }]);
-      expect(res.status).toBe(400);
-      expect(res.body.message).toMatch(/video \(MP4, MOV, WebM\)/);
     });
 
     it('a video over 40 MB is refused with the limit in words', async () => {

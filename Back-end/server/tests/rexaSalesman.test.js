@@ -781,6 +781,135 @@ describe('the replies the owner approved (2026-12-21)', () => {
   });
 });
 
+describe('the AI comes back 2 hours after a discount chat (owner 2026-12-21)', () => {
+  beforeEach(liveEnv);
+  const HOUR = 60 * MIN;
+  const LINE = 'I have passed this to our sales team. They will reply to you here about the price.';
+  const sayAt = (phone, content, ms) => rexa.acceptInbound(inbound(phone, content), at(ms));
+  /** The reply job for a message written at `ms`, when its normal wait is over. */
+  const replyAt = (phone, ms) => rexa.processReply({ phone }, { now: at(ms + READY_MS), fetchImpl });
+  const handOverAt = async (phone, ms, reason = 'discount') => {
+    await sayAt(phone, 'Any discount on the Thar mats?', ms);
+    await conversations.markInbound(phone, (await chat(phone)).messages.map((m) => m.waId), 'answered');
+    await conversations.appendOutbound(phone, { by: 'assistant', text: LINE, state: 'sent' }, at(ms));
+    await conversations.pause(phone, { reason, summary: 'Wants a discount' }, at(ms));
+  };
+  const prompt = () => JSON.stringify(api.calls[api.calls.length - 1].params);
+
+  it('nobody from sales replied: quiet until 2 hours after the hand-over, then back; the request still needs a person', async () => {
+    await handOverAt(RAVI, 0);
+    await sayAt(RAVI, 'Do you have mats for Thar?', HOUR);
+    expect(await rexa.processReply({ phone: RAVI }, { now: at(2 * HOUR - 1000), fetchImpl })).toEqual({ status: 'paused' });
+    expect(api.calls).toHaveLength(0);
+
+    await sayAt(RAVI, 'Is it available in black?', 2 * HOUR);
+    api.script.push(text('Which model is your Thar?'));
+    expect(await replyAt(RAVI, 2 * HOUR)).toMatchObject({ status: 'sent' });
+    expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: true, handoff: { reason: 'discount', summary: 'Wants a discount' } });
+  });
+
+  it('exactly on time: paused one second before the 2 hours, back at 2 hours', async () => {
+    const { pauseEndsAt } = await import('../services/rexa/handoverTiming.js');
+    await handOverAt(RAVI, 0);
+    expect(pauseEndsAt(await chat(RAVI), assistantConfig(toE164India))).toBe(at(2 * HOUR).getTime());
+    await sayAt(RAVI, 'Need mats', 2 * HOUR - 10 * MIN);
+    await sayAt(MEENA, 'x', 0);
+    await handOverAt(MEENA, 0);
+    await sayAt(MEENA, 'Need mats', 2 * HOUR - 10 * MIN);
+    expect(await rexa.processReply({ phone: RAVI }, { now: at(2 * HOUR - 1000), fetchImpl })).toEqual({ status: 'paused' });
+    api.script.push(text('Which car is it for?'));
+    expect(await rexa.processReply({ phone: MEENA }, { now: at(2 * HOUR), fetchImpl })).toMatchObject({ status: 'sent' });
+  });
+
+  it('every salesperson message starts the 2 hours again', async () => {
+    await handOverAt(RAVI, 0);
+    await staffSays(RAVI, at(HOUR));
+    await staffSays(RAVI, at(1.5 * HOUR));
+    await sayAt(RAVI, 'Which colours do you have?', 3 * HOUR);
+    expect(await replyAt(RAVI, 3 * HOUR)).toEqual({ status: 'paused' });
+    await sayAt(RAVI, 'Do you have mats too?', 3.5 * HOUR);
+    api.script.push(text('Which model is your Thar?'));
+    expect(await replyAt(RAVI, 3.5 * HOUR)).toMatchObject({ status: 'sent' });
+    // The colour question from the pause is still open, so a person is still asked for.
+    expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: true });
+  });
+
+  it('says nothing by itself, and answers only the new message, not the ones from the pause', async () => {
+    await handOverAt(RAVI, 0);
+    await sayAt(RAVI, 'What about seat covers?', HOUR);
+    expect(await replyAt(RAVI, HOUR)).toEqual({ status: 'paused' });
+    expect(await replyAt(RAVI, 5 * HOUR)).toEqual({ status: 'nothing' });
+    expect(waplify.sent).toHaveLength(0);
+
+    await sayAt(RAVI, 'Do you deliver to Kochi?', 5 * HOUR);
+    api.script.push(text('Yes, we deliver across India, usually in 7 to 10 days.'));
+    expect(await replyAt(RAVI, 5 * HOUR)).toMatchObject({ status: 'sent' });
+    const turn = api.calls[0].params.messages.at(-1).content;
+    const seen = typeof turn === 'string' ? turn : JSON.stringify(turn);
+    expect(seen.indexOf('seat covers')).toBeLessThan(seen.indexOf(rexa.TEAM_HANDLED_MARK));
+    expect(seen.indexOf(rexa.TEAM_HANDLED_MARK)).toBeLessThan(seen.indexOf('Kochi'));
+    expect(JSON.stringify(api.calls[0].params.system)).toMatch(/asked for a discount earlier/);
+    expect(rexa.DISCOUNT_ASKED_NOTE).toMatch(/never contradict the salesperson/);
+  });
+
+  it('a second discount question is handed over again, with the same line, and the 2 hours restart', async () => {
+    await handOverAt(RAVI, 0);
+    await sayAt(RAVI, 'So what is the best price?', 3 * HOUR);
+    api.script.push(useTool('hand_to_team', { reason: 'discount', summary: 'Asks again for a better price' }));
+    api.script.push(text(LINE));
+    expect(await replyAt(RAVI, 3 * HOUR)).toMatchObject({ status: 'sent', handoff: 'discount' });
+    expect(waplify.sent).toHaveLength(1);
+    expect(waplify.sent[0].body.message).toBe(LINE);
+    const c = await chat(RAVI);
+    expect(c).toMatchObject({ paused: true, needsHuman: true, handoff: { reason: 'discount', summary: 'Asks again for a better price' } });
+  });
+
+  it('a special price a salesperson gave is never repeated by the AI, even after a photo came in', async () => {
+    await handOverAt(RAVI, 0);
+    await conversations.appendOutbound(RAVI, { by: 'staff', text: 'Special for you: ₹3,900', state: 'sent' }, at(MIN));
+    await rexa.acceptInbound(inbound(RAVI, null, { message_type: 'image', media_url: 'https://cdn.example/x.jpg' }), at(3 * HOUR));
+    expect(await replyAt(RAVI, 3 * HOUR)).toMatchObject({ status: 'sent', handoff: 'media' });
+    await sayAt(RAVI, 'ok so how much is it', 3.2 * HOUR);
+    api.script.push(text('It is ₹3,900 for you.'));
+    expect(await replyAt(RAVI, 3.2 * HOUR)).toMatchObject({ handoff: 'unverified_reply' });
+    expect(prompt()).toMatch(/never repeat, confirm/);
+    expect(waplify.sent.map((s) => s.body.message).join()).not.toMatch(/3,900/);
+  });
+
+  it.each(['complaint', 'refund_or_return', 'payment_issue', 'bulk_order', 'asked_for_human', 'not_sure'])('%s: stays with a person however long it takes', async (reason) => {
+    await handOverAt(RAVI, 0, reason);
+    await sayAt(RAVI, 'Do you have mats for Thar?', 10 * HOUR);
+    expect(await replyAt(RAVI, 10 * HOUR)).toEqual({ status: 'paused' });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([[['complaint', 'discount']], [['discount', 'complaint']]])('a complaint and a discount in one message (%j) is a complaint', async (reasons) => {
+    for (const r of reasons) api.script.push(useTool('hand_to_team', { reason: r, summary: `about ${r}` }));
+    api.script.push(text("I'm very sorry about this. I have passed it to our team, and they will reply to you here."));
+    await say(RAVI, 'Mats came torn. Any discount for that?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'complaint' });
+    expect(await chat(RAVI)).toMatchObject({ paused: true, handoff: { reason: 'complaint' } });
+  });
+
+  it('a chat a person switched off after the discount request follows that person\'s pause', async () => {
+    await handOverAt(RAVI, 0);
+    await conversations.pause(RAVI, { reason: 'staff', summary: 'Paused by Akash' }, at(1.5 * HOUR));
+    await sayAt(RAVI, 'Need mats', 2.5 * HOUR);
+    expect(await replyAt(RAVI, 2.5 * HOUR)).toEqual({ status: 'paused' });
+  });
+
+  it('back on the chat, the daily limit still applies', async () => {
+    process.env.AI_REPLY_DAILY_PER_NUMBER = '1';
+    await handOverAt(RAVI, 0);
+    await sayAt(RAVI, 'Need mats', 3 * HOUR);
+    api.script.push(text('Which car is it for?'));
+    expect(await replyAt(RAVI, 3 * HOUR)).toMatchObject({ status: 'sent' });
+    await sayAt(RAVI, 'Thar', 3.2 * HOUR);
+    expect(await replyAt(RAVI, 3.2 * HOUR)).toMatchObject({ handoff: 'limit' });
+    expect(api.calls).toHaveLength(1);
+  });
+});
+
 describe('greeting helpers', () => {
   it('isGreetingOnly: greetings and emoji yes; any real word, number or long text no', async () => {
     const { isGreetingOnly } = await import('../services/rexa/greeting.js');

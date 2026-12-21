@@ -21,6 +21,10 @@ describe('routeFor (tap → screen)', () => {
     expect(routeFor('/hot-soup', ops)).toBe('/hot-soup');
     expect(routeFor('/hot-soup', accessFor({ role: 'admin', staff: null } as never))).toBe(FALLBACK);
   });
+  test('calendar: GTM, Marketing and the admin open it; other teams get the notification centre', () => {
+    for (const a of [staff('sales'), staff('marketing'), accessFor({ role: 'admin', staff: null } as never)]) expect(routeFor('/calendar', a)).toBe('/calendar');
+    for (const team of ['operations', 'accounts', 'procurement', 'hr']) expect(routeFor('/calendar', staff(team))).toBe(FALLBACK);
+  });
   test('junk, unknown or hostile paths go to the notification centre', () => {
     for (const p of [undefined, null, 42, '', '/', '/tasks/../../x', 'https://evil.test', `/tasks/${ID}?x=1`, '/settings', '/orders/']) {
       expect(routeFor(p, ops)).toBe(FALLBACK);

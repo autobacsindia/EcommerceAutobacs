@@ -110,6 +110,9 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     // When the chat's owner was last told a customer is waiting (services/leadAutoAssign/
     // waitingAlerts.js): once per new customer message, at most every 30 minutes.
     needsHumanAlertedAt: { type: Date, default: null },
+    // Set when the AI hands over a discount request; kept after the chat goes back to it,
+    // so it never repeats a special price a salesperson gave (services/rexa/replyService.js).
+    discountAskedAt: { type: Date },
     handoff: {
       reason: { type: String, enum: HANDOFF_REASONS },
       summary: { type: String, maxlength: 400 },

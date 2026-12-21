@@ -122,8 +122,8 @@ export const validateSendMessage = [
 export const validateChatUploadTargets = [
   param('id').custom(isObjectId).withMessage('Invalid conversation'),
   body('files').isArray({ min: 1, max: 20 }).withMessage('Attach 1 to 20 files'),
-  body('files.*.name').isString().isLength({ min: 1, max: 200 }).withMessage('Invalid file name'),
-  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 100 }),
+  body('files.*.name').isString().isLength({ min: 1, max: 255 }).withMessage('Invalid file name'),
+  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 255 }),
   body('files.*.size').isInt({ min: 1 }).withMessage('Invalid file size'),
 ];
 
@@ -155,13 +155,27 @@ export const validateCreateSpace = [
   body('memberIds.*').optional().custom(isObjectId).withMessage('Invalid member id'),
 ];
 
-/** Rename or describe a group: at least one of the two. */
+/** Rename or describe a group, or change who may post / edit: at least one. */
 export const validateUpdateSpace = [
   param('id').custom(isObjectId).withMessage('Invalid channel id'),
   body('name').optional().isString().isLength({ min: 2, max: 60 }).withMessage('Group name must be 2-60 characters'),
   body('description').optional().isString().isLength({ max: SPACE_DESCRIPTION_MAX })
     .withMessage(`The description is too long (max ${SPACE_DESCRIPTION_MAX.toLocaleString('en-IN')} characters).`),
-  body().custom((b) => b?.name !== undefined || b?.description !== undefined).withMessage('Nothing to change'),
+  body('whoPosts').optional().isIn(['everyone', 'admins']).withMessage('Choose everyone or admins'),
+  body('whoEdits').optional().isIn(['everyone', 'admins']).withMessage('Choose everyone or admins'),
+  body().custom((b) => ['name', 'description', 'whoPosts', 'whoEdits'].some((k) => b?.[k] !== undefined)).withMessage('Nothing to change'),
+];
+
+/** Make a member a group admin (default), or with on: false step them down. */
+export const validateGroupAdmin = [
+  param('id').custom(isObjectId).withMessage('Invalid channel id'),
+  param('userId').custom(isObjectId).withMessage('Invalid person'),
+  body('on').optional().isBoolean({ strict: true }).withMessage('on must be true or false'),
+];
+
+export const validateHandOver = [
+  param('id').custom(isObjectId).withMessage('Invalid channel id'),
+  body('userId').custom(isObjectId).withMessage('Choose who to hand over to'),
 ];
 
 /** One person (a DM) or a few (a group conversation, up to 7 others). */

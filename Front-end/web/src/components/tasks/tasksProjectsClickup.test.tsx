@@ -9,7 +9,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import TasksWorkspace from './TasksWorkspace';
 import TaskDetail from './TaskDetail';
-import { monthGrid } from './TaskCalendar';
+import { monthGrid } from '@/lib/monthGrid';
 import { groupTasks } from './grouping';
 import { type Project, type ProjectStage, type Task } from './types';
 import { addressBar } from '@/test-utils/addressBarMock';

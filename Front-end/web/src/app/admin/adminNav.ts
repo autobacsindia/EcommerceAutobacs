@@ -11,7 +11,7 @@
  * the server), so no item here carries its own role rule.
  */
 import {
-  AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
+  AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, CalendarDays, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
   MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
@@ -141,6 +141,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     icon: Briefcase,
     hint: 'Leads, reps, ratings',
     items: [
+      { href: '/admin/calendar', label: 'Sales calendar', icon: CalendarDays, keywords: 'schedule follow-ups meetings dues month' },
       { href: '/admin/leads', label: 'Leads', icon: Briefcase, keywords: 'crm enquiries' },
       { href: '/admin/meta-leads', label: 'Leads from Meta ads', icon: Briefcase, keywords: 'meta leads facebook instagram' },
       // Comment a keyword on our reel → automatic DM + GTM lead (Dec 2026).
