@@ -70,15 +70,10 @@ export const metadata: Metadata = {
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
   
-  // Canonical URL
-  alternates: {
-    canonical: SITE_URL,
-    languages: {
-      'en-IN': SITE_URL,
-      'en': SITE_URL,
-    },
-  },
-  
+  // No `alternates` here, on purpose: every page inherits this object, so a canonical
+  // would tell Google that any page without its own IS the home page. The home page
+  // sets its own (app/page.tsx); a new page gets one from buildPageMetadata.
+
   // Open Graph metadata for social sharing
   openGraph: {
     type: "website",

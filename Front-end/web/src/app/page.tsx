@@ -1,9 +1,11 @@
+import type { Metadata } from 'next';
 import StoreHome from '@/components/home/store/StoreHome';
 import { getStoreHomeData } from '@/components/home/store/storeData';
 import { getFreeDeliveryOfferLive } from '@/lib/festival/freeDelivery';
 import { getFestivalTheme, isFestivalLive } from '@/lib/festival/festivalTheme';
 import JsonLd from '@/components/seo/JsonLd';
 import { homeJsonLd } from '@/lib/jsonLd';
+import { SITE_URL } from '@/lib/siteUrl';
 
 /**
  * Home page — the light, Amazon-style store (components/home/store).
@@ -20,6 +22,14 @@ import { homeJsonLd } from '@/lib/jsonLd';
 // ISR: refresh the home page's data at most every 5 minutes (and on-demand via the
 // same `home:*` cache tags the admin write paths already revalidate).
 export const revalidate = 300;
+
+// Title, description and social tags are the root layout's defaults.
+export const metadata: Metadata = {
+  alternates: {
+    canonical: SITE_URL,
+    languages: { 'en-IN': SITE_URL, en: SITE_URL },
+  },
+};
 
 export default async function Home() {
   // Independent reads — the promo strip never waits on the heavier shelves.

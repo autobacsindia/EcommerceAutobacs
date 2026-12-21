@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import TeamLayoutClient from './TeamLayoutClient';
 import { fetchMe } from './staffSession';
+import PanelUnavailable from '@/components/staff/PanelUnavailable';
 
 export const metadata: Metadata = {
   title: { default: 'Team Panel', template: '%s | Autobacs India' },
@@ -22,6 +23,7 @@ export const metadata: Metadata = {
 export default async function TeamLayout({ children }: { children: ReactNode }) {
   // redirect() throws by design, so every decision is made here, outside fetchMe's try.
   const me = await fetchMe();
+  if (me?.unavailable) return <PanelUnavailable homeHref="/team" />;
   if (!me?.success || !me.user) redirect('/login?redirect=/team');
 
   const { user } = me;

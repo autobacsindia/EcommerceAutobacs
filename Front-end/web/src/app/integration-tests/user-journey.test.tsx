@@ -443,7 +443,9 @@ describe('User Journey Integration Flow', () => {
     // 5. Success: the order is created server-side, the (mocked) Razorpay window
     // reports success, and the page hands off to the dedicated success page.
     await waitFor(() => {
-      expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ paymentMethod: 'razorpay' }));
+      expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ paymentMethod: 'razorpay' }),
+        // One key per order attempt, so a retry can never place a second order.
+        { headers: { 'Idempotency-Key': expect.any(String) } });
       expect(mockPush).toHaveBeenCalledWith('/order/order_123/success');
     });
     expect(mockClearCart).toHaveBeenCalled();

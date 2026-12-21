@@ -1,6 +1,6 @@
-import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import User from '../models/User.js';
+import { verifyTokenWithRotation } from '../utils/jwtSecretManager.js';
 
 // Cache for introspection results (10 second TTL)
 const introspectionCache = new Map();
@@ -29,7 +29,8 @@ export const introspectToken = async (token, tokenTypeHint = 'access_token') => 
     
     // Step 1: Verify JWT signature and decode
     try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+      // The same check as the auth middleware, so a token signed with the previous secret counts too.
+      decoded = verifyTokenWithRotation(token, { algorithms: ['HS256'] });
       signatureValid = true;
     } catch (err) {
       // Token invalid or expired
@@ -101,6 +102,11 @@ export const introspectToken = async (token, tokenTypeHint = 'access_token') => 
     // Step 4: Check role matches
     const roleMatches = decoded.role === user.role;
     
+    // "Log out everywhere", a password change or removal bumps sessionVersion: protect()
+    // refuses such a token, so it must not be reported as active here.
+    const sessionCurrent = (decoded.sessionVersion || 0) === (user.sessionVersion || 0)
+      && !(user.tokenInvalidBefore && decoded.iat * 1000 < new Date(user.tokenInvalidBefore).getTime());
+
     // Step 5: Calculate token expiration
     const now = Math.floor(Date.now() / 1000);
     const expiresIn = decoded.exp - now;
@@ -109,7 +115,7 @@ export const introspectToken = async (token, tokenTypeHint = 'access_token') => 
     // Step 6: Build comprehensive introspection result
     const result = {
       success: true,
-      active: signatureValid && notExpired && !!user && roleMatches && refreshTokenValid,
+      active: signatureValid && notExpired && !!user && roleMatches && refreshTokenValid && sessionCurrent,
       token_type: tokenTypeHint,
       scope: decoded.role,
       client_id: 'web_app', // Could be extended for multiple clients
@@ -121,7 +127,7 @@ export const introspectToken = async (token, tokenTypeHint = 'access_token') => 
       validation_details: {
         signature_valid: signatureValid,
         not_expired: notExpired,
-        not_revoked: refreshTokenValid,
+        not_revoked: refreshTokenValid && sessionCurrent,
         user_exists: !!user,
         role_matches: roleMatches,
         session_active: tokenTypeHint === 'refresh_token' ? !!sessionInfo : true
