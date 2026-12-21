@@ -40,10 +40,28 @@ const chatRepository = {
   ).lean(),
   removeMember: (id, userId) => ChatChannel.findOneAndUpdate(
     { _id: id, kind: 'space', audience: 'members', archived: false },
-    { $pull: { members: userId } },
+    { $pull: { members: userId, groupAdmins: userId } },
     { new: true },
   ).lean(),
-  /** Rename / describe a custom group. */
+  /**
+   * Set who runs a custom group (and optionally take someone out of it), only if
+   * the list is still the one the decision was made on: two admins stepping down
+   * at the same moment must not leave the group with nobody. Null = it changed.
+   */
+  setGroupAdmins: (id, { seen, admins, mustBeMember, leaving }) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...CUSTOM_GROUP, groupAdmins: seen ?? { $exists: false }, ...(mustBeMember ? { members: mustBeMember } : {}) },
+    { $set: { groupAdmins: admins }, ...(leaving ? { $pull: { members: leaving } } : {}) },
+    { new: true },
+  ).lean(),
+  /** Groups that were deleted, newest first (the admin can bring one back). */
+  findDeletedGroups: (limit) => ChatChannel.find({ kind: 'space', audience: 'members', archived: true })
+    .sort({ archivedAt: -1 }).limit(limit).select('name description members archivedAt archivedBy').populate('archivedBy', 'name').lean(),
+  restoreGroup: (id, name) => ChatChannel.findOneAndUpdate(
+    { _id: id, kind: 'space', audience: 'members', archived: true },
+    { $set: { archived: false, name }, $unset: { archivedAt: 1, archivedBy: 1 } },
+    { new: true },
+  ).lean(),
+  /** Rename / describe a custom group, or change its settings. */
   updateGroup: (id, fields) => ChatChannel.findOneAndUpdate({ _id: id, ...CUSTOM_GROUP }, { $set: fields }, { new: true }).lean(),
   /** Set (or with null, remove) the group's photo. Returns the channel as it WAS, so the old file can be removed. */
   setGroupPhoto: (id, photo) => ChatChannel.findOneAndUpdate(

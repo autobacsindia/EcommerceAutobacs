@@ -21,7 +21,7 @@ import {
   validatePollVote,
   validateNotify,
   validateMute,
-  validateUpdateSpace,
+  validateGroupAdmin, validateHandOver, validateUpdateSpace,
   validateStar,
   validateStarredPage,
   validateMentionsPage,
@@ -72,6 +72,10 @@ import {
   hideMessage,
   leaveSpace,
   updateSpace,
+  setGroupAdmin,
+  handOverGroup,
+  listDeletedGroups,
+  restoreGroup,
   setSpacePhoto,
   markUnreadFrom,
   starMessage,
@@ -241,12 +245,29 @@ router.post('/channels', validateCreateSpace, validateRequest, asyncHandler(asyn
   res.status(201).json({ success: true, channel });
 }));
 
-// DELETE /chat/channels/:id — delete (archive) a custom group. The admin or its creator.
+// DELETE /chat/channels/:id — delete (archive) a custom group. A group admin or the company admin.
 router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await deleteSpace(req.user, req.params.id)) });
 }));
 
-// PATCH /chat/channels/:id { name?, description? } — change a custom group (admin, its creator, or a head in it)
+// GET /chat/groups/deleted, POST /chat/groups/:id/restore — bring a deleted group back. Company admin only.
+router.get('/groups/deleted', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listDeletedGroups(req.user)) });
+}));
+router.post('/groups/:id/restore', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await restoreGroup(req.user, req.params.id)) });
+}));
+
+// PUT /chat/channels/:id/admins/:userId { on? } — make a member a group admin, or step them down
+router.put('/channels/:id/admins/:userId', validateGroupAdmin, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await setGroupAdmin(req.user, req.params.id, req.params.userId, { on: req.body.on })) });
+}));
+// POST /chat/channels/:id/handover { userId } — they become a group admin, I stop being one
+router.post('/channels/:id/handover', validateHandOver, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await handOverGroup(req.user, req.params.id, req.body.userId)) });
+}));
+
+// PATCH /chat/channels/:id { name?, description?, whoPosts?, whoEdits? } — change a custom group
 router.patch('/channels/:id', validateUpdateSpace, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await updateSpace(req.user, req.params.id, req.body)) });
 }));
@@ -265,7 +286,7 @@ router.post('/channels/:id/leave', validateChannelIdParam, validateRequest, asyn
 }));
 
 // Custom groups: GET members (anyone in it), POST { userIds } to add, DELETE /:userId to remove
-// (the admin, the person who created the group, or a team head in it).
+// (the company admin, a group admin, or a team head in it).
 router.get('/channels/:id/members', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listSpaceMembers(req.user, req.params.id)) });
 }));
