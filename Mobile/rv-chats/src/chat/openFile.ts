@@ -5,19 +5,30 @@
  *   iOS      the share sheet (Quick Look previews PDFs, Office files, videos)
  *   web      a new tab (preview surface only)
  */
-import { Platform, Linking } from 'react-native';
+import { Alert, Platform, Linking } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import { fileSource } from '../api';
 import type { Attachment } from '../api/types';
+import { isRiskyFile } from '../lib/files';
 import { hasNativeModule } from '../lib/nativeModule';
 
 const FLAG_GRANT_READ_URI_PERMISSION = 1;
 
 const safeName = (name: string) => name.replace(/[^\w.-]+/g, '_').slice(-80) || 'file';
 
+/** Programs and scripts can harm the phone: open one only after a yes. */
+const okToOpen = (name: string): Promise<boolean> =>
+  !isRiskyFile(name) ? Promise.resolve(true) : new Promise((resolve) => {
+    Alert.alert('This is a program or script', `"${name}" can harm your phone or computer if it is not genuine. Open it only if you know who made it and were expecting it.`, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'Download', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
+
 export async function openChatFile(a: Pick<Attachment, 'url' | 'name' | 'mime'>): Promise<void> {
+  if (!(await okToOpen(a.name))) return;
   const src = await fileSource(a.url);
   if (Platform.OS === 'web') {
     await Linking.openURL(src.uri);
