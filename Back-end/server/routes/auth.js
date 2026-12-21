@@ -44,6 +44,7 @@ import { isTeamAppClient, tokenBody, ROAVION_APP_CLIENT } from "../utils/teamApp
 import { signInWithApple, AppleSignInError, revokeAppleGrant } from "../services/auth/appleSignIn.js";
 import { deleteCustomerAccount, deletionPreview, AccountDeletionError } from "../services/account/accountDeletionService.js";
 import auditLogger from "../services/auditLogger.js";
+import { startOAuthState, finishOAuthState, rememberHandoff, isOwnHandoff } from "../utils/oauthState.js";
 import {
   AppSignInError, exchangeAppCode, finishAppCallback, isAppState, startAppSignIn,
 } from "../services/auth/appGoogleSignIn.js";
@@ -1018,6 +1019,14 @@ const resolveFrontendUrl = () => {
   return "http://localhost:3000";
 };
 
+/** The callback was not started by this browser, or over 10 minutes ago: start again. */
+const redirectStateMismatch = (res, provider) => {
+  console.warn(`[Auth] ${provider} callback refused: OAuth state missing, expired or from another browser`);
+  const frontendUrl = resolveFrontendUrl();
+  if (!frontendUrl) return res.status(403).json({ success: false, message: "Sign-in expired. Please try again." });
+  return res.redirect(`${frontendUrl}/login?error=social_expired`);
+};
+
 const redirectSocialRefusal = (res, error) => {
   const frontendUrl = resolveFrontendUrl();
   if (!frontendUrl) {
@@ -1088,6 +1097,7 @@ const completeSocialLogin = async (req, res, user, provider, redirectPath = "") 
       'EX',
       60
     );
+    rememberHandoff(res, code);
     const redirectQuery = redirectPath ? `&redirect=${encodeURIComponent(redirectPath)}` : "";
     return res.redirect(`${frontendUrl}/auth/social-callback?code=${code}${redirectQuery}`);
   }
@@ -1134,8 +1144,8 @@ router.get("/google", (req, res) => {
 
   // Carry the post-login redirect through the OAuth round-trip via `state`
   // (Google echoes it back to the callback). Sanitized to an internal path.
-  const state = safeInternalPath(req.query.redirect);
-  if (state) params.set("state", state);
+  // It also carries the nonce that ties the callback to this browser (utils/oauthState.js).
+  params.set("state", startOAuthState(res, safeInternalPath(req.query.redirect)));
 
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 });
@@ -1338,6 +1348,9 @@ router.get(
       });
     }
 
+    const oauthState = finishOAuthState(req, res);
+    if (!oauthState.ok) return redirectStateMismatch(res, "Google");
+
     const redirectUri =
       process.env.GOOGLE_CALLBACK_URL ||
       `${req.protocol}://${req.get("host")}/api/v1/auth/google/callback`;
@@ -1401,7 +1414,7 @@ router.get(
         trustedForStaff: emailVerified
       });
 
-      await completeSocialLogin(req, res, user, "google", safeInternalPath(req.query.state));
+      await completeSocialLogin(req, res, user, "google", safeInternalPath(oauthState.path));
     } catch (error) {
       if (error instanceof SocialLoginRefused) return redirectSocialRefusal(res, error);
       console.error("[Auth] Google social login error:", error);
@@ -1434,8 +1447,8 @@ router.get("/facebook", (req, res) => {
   });
 
   // Carry the post-login redirect through OAuth via `state` (echoed back at callback).
-  const state = safeInternalPath(req.query.redirect);
-  if (state) params.set("state", state);
+  // It also carries the nonce that ties the callback to this browser (utils/oauthState.js).
+  params.set("state", startOAuthState(res, safeInternalPath(req.query.redirect)));
 
   res.redirect(`https://www.facebook.com/v19.0/dialog/oauth?${params.toString()}`);
 });
@@ -1463,6 +1476,9 @@ router.get(
         message: "Facebook OAuth credentials are not configured"
       });
     }
+
+    const oauthState = finishOAuthState(req, res);
+    if (!oauthState.ok) return redirectStateMismatch(res, "Facebook");
 
     const redirectUri =
       process.env.FACEBOOK_REDIRECT_URI ||
@@ -1531,7 +1547,7 @@ router.get(
         trustedForStaff: false
       });
 
-      await completeSocialLogin(req, res, user, "facebook", safeInternalPath(req.query.state));
+      await completeSocialLogin(req, res, user, "facebook", safeInternalPath(oauthState.path));
     } catch (error) {
       if (error instanceof SocialLoginRefused) return redirectSocialRefusal(res, error);
       console.error("[Auth] Facebook social login error:", error);
@@ -1564,6 +1580,12 @@ router.post(
         success: false,
         message: 'Code exchange unavailable — Redis not configured'
       });
+    }
+
+    // Same answer as an expired code: nothing is said about whose code it was.
+    if (!isOwnHandoff(req, res, code)) {
+      console.warn('[Auth] Exchange-code refused: the code was not given to this browser');
+      return res.status(400).json({ success: false, message: 'Invalid or expired code' });
     }
 
     const codeKey   = `oauth:code:${code}`;
