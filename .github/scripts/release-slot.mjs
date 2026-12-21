@@ -131,6 +131,18 @@ export function releaseDeadline({ run, nowMs, dryRun = false }) {
   return run.scheduled ? nowMs : nowMs + MANUAL_WAIT_MIN * 60_000; // a cron GitHub started hours late looks once
 }
 
+/**
+ * The release that already went out for the slot around `nowMs`, or null. The backup
+ * run then has nothing to do: a new snapshot now would release work merged after the
+ * cut-off, which belongs to the next slot (21 Dec 2026, 2:27 PM).
+ * @param prs  recently closed PRs into main (GitHub "pull" objects)
+ */
+export function releasedThisSlot({ prs, nowMs }) {
+  const near = slotAround(nowMs, 5, WAIT_UNTIL_MIN + 5);
+  if (!near) return null;
+  return prs.find((p) => isReleasePr(p) && p.merged_at && Date.parse(p.merged_at) >= near.at - 5 * 60_000) || null;
+}
+
 /** UTC cron (as written in the workflow) → what that run does. */
 export const SCHEDULE = Object.fromEntries(SLOTS.flatMap(({ slot, utcMin }) => [
   [cronOf(utcMin + OFFSETS.prepare), { mode: 'prepare', slot }],
@@ -928,6 +940,12 @@ export async function main(env = process.env) {
 
   const openPrs = await api('GET', '/pulls?state=open&base=main&per_page=50');
   let pr = currentReleasePr(openPrs);
+
+  if (run.mode === 'release' && !pr) {
+    const closed = await api('GET', '/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=30');
+    const done = releasedThisSlot({ prs: closed, nowMs: Date.now() });
+    if (done) { summary(`**Decision: SKIP** — the ${run.slot} release already went out (PR #${done.number}); newer work goes at the next slot`); return; }
+  }
 
   // ── Cut-off: take the snapshot (prepare; or any run that finds no Release PR at all)
   if ((run.mode === 'prepare' || !pr) && newOnDevelop && !paused) {
