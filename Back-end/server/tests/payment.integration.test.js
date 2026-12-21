@@ -181,6 +181,66 @@ describe('Payment — create-order', () => {
     expect(fresh.razorpayOrderId ?? null).toBeNull();
   });
 
+  describe('a payment already taken on the current Razorpay order (audit 2026-12-21)', () => {
+    let razorpayService;
+    beforeAll(async () => { razorpayService = (await import('../services/razorpayService.js')).default; });
+    afterEach(() => jest.restoreAllMocks());
+
+    const retry = (order) => authed('post', `${BASE}/create-order`).send({
+      orderId: order._id.toString(), currency: 'INR', receipt: order.orderNumber,
+    });
+
+    it('a CAPTURED payment that is still being confirmed → 409 PAYMENT_CONFIRMING, no new Razorpay order', async () => {
+      testOrder = await createTestOrder();
+      await Order.updateOne({ _id: testOrder._id }, { razorpayOrderId: 'order_first' });
+      jest.spyOn(razorpayService, 'fetchOrderPayments').mockResolvedValue([
+        { id: 'pay_1', status: 'captured', order_id: 'order_first', created_at: Math.floor(Date.now() / 1000) },
+      ]);
+      // The confirm attempt fails this time (e.g. a transient error) — still no second charge.
+      jest.spyOn(razorpayService, 'reconcileOrder').mockRejectedValue(new Error('transient'));
+      const create = jest.spyOn(razorpayService, 'createOrder');
+
+      const res = await retry(testOrder);
+      expect(res.statusCode).toBe(409);
+      expect(res.body.code).toBe('PAYMENT_CONFIRMING');
+      expect(create).not.toHaveBeenCalled();
+      expect((await Order.findById(testOrder._id).lean()).razorpayOrderId).toBe('order_first');
+    });
+
+    it('a captured payment that confirms now → 409 ORDER_ALREADY_PAID', async () => {
+      testOrder = await createTestOrder();
+      await Order.updateOne({ _id: testOrder._id }, { razorpayOrderId: 'order_first' });
+      jest.spyOn(razorpayService, 'fetchOrderPayments').mockResolvedValue([{ id: 'pay_1', status: 'captured' }]);
+      jest.spyOn(razorpayService, 'reconcileOrder').mockResolvedValue({ recovered: true, paymentId: 'pay_1' });
+      const res = await retry(testOrder);
+      expect(res.statusCode).toBe(409);
+      expect(res.body.code).toBe('ORDER_ALREADY_PAID');
+    });
+
+    it('a recently AUTHORIZED payment also blocks; an old one or a failed one does not', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      testOrder = await createTestOrder();
+      await Order.updateOne({ _id: testOrder._id }, { razorpayOrderId: 'order_first' });
+      const list = jest.spyOn(razorpayService, 'fetchOrderPayments')
+        .mockResolvedValue([{ id: 'pay_a', status: 'authorized', created_at: now - 60 }]);
+      expect((await retry(testOrder)).body.code).toBe('PAYMENT_CONFIRMING');
+
+      list.mockResolvedValue([
+        { id: 'pay_old', status: 'authorized', created_at: now - 3 * 60 * 60 },
+        { id: 'pay_f', status: 'failed', created_at: now - 60 },
+      ]);
+      const ok = await retry(testOrder);
+      expect(ok.statusCode).toBe(200);
+    });
+
+    it('when Razorpay cannot be asked, paying is not blocked', async () => {
+      testOrder = await createTestOrder();
+      await Order.updateOne({ _id: testOrder._id }, { razorpayOrderId: 'order_first' });
+      jest.spyOn(razorpayService, 'fetchOrderPayments').mockRejectedValue(new Error('razorpay down'));
+      expect((await retry(testOrder)).statusCode).toBe(200);
+    });
+  });
+
   it('refuses (409) to open a Razorpay order for a CANCELLED order', async () => {
     testOrder = await createTestOrder({ status: 'cancelled', paymentStatus: 'pending' });
     const res = await authed('post', `${BASE}/create-order`).send({
