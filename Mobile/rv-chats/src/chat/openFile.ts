@@ -40,6 +40,15 @@ export async function openChatFile(a: Pick<Attachment, 'url' | 'name' | 'mime'>)
   if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(out.uri, { mimeType: a.mime, dialogTitle: a.name });
 }
 
+/** Hand a chat file to another app (WhatsApp, email…). Returns why it could not, or null. */
+export async function shareChatFile(a: Pick<Attachment, 'url' | 'name' | 'mime'>): Promise<string | null> {
+  if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) return 'Sharing works in the phone app.';
+  const src = await fileSource(a.url);
+  const out = await File.downloadFileAsync(src.uri, new File(Paths.cache, `${Date.now()}-${safeName(a.name)}`), { headers: src.headers });
+  await Sharing.shareAsync(out.uri, { mimeType: a.mime, dialogTitle: a.name });
+  return null;
+}
+
 /** Photos and videos can go to the phone's gallery; other files open / share instead. */
 export const canSaveToGallery = (mime: string): boolean => /^(image|video)\//.test(mime);
 

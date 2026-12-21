@@ -15,7 +15,7 @@ import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
-import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
+import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useSetNotify, useTimeline } from '../../src/chat/hooks';
 import { PollSheet } from '../../src/chat/Poll';
 import { MessageList } from '../../src/chat/MessageList';
 import { chatUnread, isOrderUpdate, updatesUnread } from '../../src/lib/format';
@@ -25,8 +25,9 @@ import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
 import { useOnline } from '../../src/chat/presence';
 import { setOpenView } from '../../src/state/keys';
 import { clearChatNotifications } from '../../src/push/push';
-import { colors, font, spacing } from '../../src/theme';
+import { colors, font, spacing, useWallpaper } from '../../src/theme';
 import { ErrorState } from '../../src/ui';
+import { showMenu } from '../../src/ui/menu';
 import { MessagesSkeleton } from '../../src/ui/Skeleton';
 import { Avatar } from '../../src/ui/chat';
 import { useCalls } from '../../src/calls/CallProvider';
@@ -47,6 +48,7 @@ export default function ChatScreen() {
   const timeline = useTimeline(id);
   const { send, retry, discard } = useSend(id, meAsPerson);
   const react = useReact(me.userId);
+  const setNotify = useSetNotify();
   const createPoll = useCreatePoll(id);
   const [pollOpen, setPollOpen] = useState(false);
   const typing = useTyping(id, null);
@@ -107,7 +109,19 @@ export default function ChatScreen() {
   // Feature switch "Calls" (Developer head): no call buttons while it is off. Incoming calls still ring.
   const callsOn = useFeature('calls');
   const canCall = callsOn && (!!partner && !!calls && !updatesView);
-  const titleWidth = windowWidth - (canCall ? 190 : 96);
+  const titleWidth = windowWidth - (canCall ? 226 : 132);
+  const wallpaper = useWallpaper();
+  const menu = () => {
+    if (!channel) return;
+    const muted = channel.notify === 'off';
+    showMenu([
+      { label: 'Search', run: () => router.push({ pathname: '/search-chat/[id]', params: { id } }) },
+      { label: 'Media, links and docs', run: () => router.push({ pathname: '/media/[id]', params: { id } }) },
+      { label: muted ? 'Unmute notifications' : 'Mute notifications', run: () => setNotify(channel, muted ? 'all' : 'off') },
+      { label: 'Wallpaper', run: () => router.push('/settings') },
+      { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id } }) },
+    ]);
+  };
   const sub = typing.length
     ? typingLine(typing)
     : partner && online.has(partner)
@@ -117,7 +131,7 @@ export default function ChatScreen() {
         : '';
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
+    <View style={{ flex: 1, backgroundColor: wallpaper }}>
       <Stack.Screen
         options={{
           headerTitle: () => (
@@ -138,10 +152,9 @@ export default function ChatScreen() {
               </View>
             </Pressable>
           ),
-          headerRight: canCall
-            ? () => (
+          headerRight: () => (
                 <View style={styles.callBtns}>
-                  {(['video', 'audio'] as const).map((m) => (
+                  {(canCall ? (['video', 'audio'] as const) : []).map((m) => (
                     <Pressable
                       key={m}
                       onPress={() => void calls?.start(id, m)}
@@ -155,9 +168,11 @@ export default function ChatScreen() {
                       <Ionicons name={m === 'video' ? 'videocam-outline' : 'call-outline'} size={m === 'video' ? 24 : 21} color={colors.ink} />
                     </Pressable>
                   ))}
+                  <Pressable onPress={menu} hitSlop={6} style={({ pressed }) => [styles.callBtn, pressed && { backgroundColor: colors.greenSoft }]} accessibilityRole="button" accessibilityLabel="More">
+                    <Ionicons name="ellipsis-vertical" size={20} color={colors.ink} />
+                  </Pressable>
                 </View>
-              )
-            : undefined,
+          ),
         }}
       />
       <View style={{ flex: 1 }}>
@@ -180,7 +195,6 @@ export default function ChatScreen() {
             onRetry={retry}
             onDiscard={discard}
             onQuote={setQuote}
-            oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
             unreadAfterSeq={unreadAfterSeq ?? null}
             loadOlderUntil={timeline.loadOlderUntil}
             othersReadSeq={channel?.kind === 'dm' ? channel.othersReadSeq ?? null : null}
@@ -217,7 +231,7 @@ export default function ChatScreen() {
       />
       )}
       {pollOpen ? <PollSheet onCreate={createPoll} onClose={() => setPollOpen(false)} /> : null}
-      <KeyboardSpacer color={colors.chatBg} />
+      <KeyboardSpacer color={wallpaper} />
     </View>
   );
 }

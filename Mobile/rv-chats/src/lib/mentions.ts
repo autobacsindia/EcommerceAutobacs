@@ -4,7 +4,7 @@
  * `mentions` — kept only if the name is still in the text when sent.
  * Pure — tests/mentions.test.ts.
  */
-import type { Person } from '../api/types';
+import type { Message, Person } from '../api/types';
 
 /** "@" at the start or after a space, then up to 20 letters/digits/spaces, ending at the caret. */
 const TAIL = /(^|\s)@([\w ]{0,20})$/;
@@ -66,4 +66,15 @@ export function splitMentions(text: string, names: string[]): { text: string; me
   }
   if (last < text.length) out.push({ text: text.slice(last), mention: false });
   return out;
+}
+
+/**
+ * Messages that name me (or everyone) and were unread when the chat opened,
+ * oldest first, without the ones already on screen since — the "@" button (WhatsApp).
+ */
+export function mentionsAhead(messages: Message[], meId: string, unreadAfterSeq: number | null, seen: ReadonlySet<string>): Message[] {
+  if (unreadAfterSeq === null) return [];
+  return messages
+    .filter((m) => m.seq > unreadAfterSeq && !seen.has(m.id) && !m.pending && !m.deleted && m.sender?.id !== meId && (m.mentionAll || m.mentions.includes(meId)))
+    .sort((a, b) => a.seq - b.seq);
 }

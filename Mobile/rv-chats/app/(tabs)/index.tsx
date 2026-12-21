@@ -15,7 +15,7 @@ import type { Channel } from '../../src/api/types';
 import { ChannelRow } from '../../src/chat/ChannelRow';
 import { useChannels } from '../../src/chat/hooks';
 import { selectionHaptic } from '../../src/chat/haptics';
-import { showMenu } from '../../src/chat/MessageList';
+import { showMenu } from '../../src/ui/menu';
 import { useOnline } from '../../src/chat/presence';
 import { useMe } from '../../src/auth/session';
 import { draftKey, useDrafts } from '../../src/lib/drafts';

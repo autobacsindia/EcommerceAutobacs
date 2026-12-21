@@ -15,12 +15,13 @@ import { MessageBubble } from '../../src/chat/MessageBubble';
 import { MessageList } from '../../src/chat/MessageList';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { setOpenView } from '../../src/state/keys';
-import { colors, font, spacing } from '../../src/theme';
+import { colors, font, spacing, useWallpaper } from '../../src/theme';
 import { ErrorState, Loading } from '../../src/ui';
 
 export default function ThreadScreen() {
   const { id, channel } = useLocalSearchParams<{ id: string; channel: string }>();
   const me = useMe();
+  const wallpaper = useWallpaper();
   const people = usePeople().data ?? NO_PEOPLE;
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const q = useThread(id);
@@ -51,7 +52,7 @@ export default function ThreadScreen() {
   const replyTotal = Math.max(replies.filter((m) => !m.pending).length, root.replyCount ?? 0);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
+    <View style={{ flex: 1, backgroundColor: wallpaper }}>
       <View style={{ flex: 1 }}>
         <MessageList
           messages={replies}
@@ -81,7 +82,7 @@ export default function ThreadScreen() {
         onSend={send}
         onTyping={() => void api.typing(channelId, id).catch(() => {})}
       />
-      <KeyboardSpacer color={colors.chatBg} />
+      <KeyboardSpacer color={wallpaper} />
     </View>
   );
 }

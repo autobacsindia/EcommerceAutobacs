@@ -8,7 +8,8 @@
  *   {c:red}coloured{/c}   {h:yellow}highlighted{/h}   @mentions   bare links
  *
  * Text is never treated as HTML; a colour outside the palette, or a link that
- * is not http(s)/mailto, is left exactly as typed.
+ * is not http(s)/mailto, is left exactly as typed. Email addresses and Indian
+ * mobile numbers become tappable (tel: / mailto:), like WhatsApp.
  */
 
 export const TEXT_COLOURS = { red: '#d93025', orange: '#c2410c', green: '#188038', blue: '#1a56db', purple: '#7e22ce', gray: '#5f6368' } as const;
@@ -34,7 +35,7 @@ export type Block =
   | { t: 'list'; ordered: boolean; items: Inline[][] }
   | { t: 'codeblock'; v: string };
 
-type Kind = 'code' | 'named' | 'link' | 'mention' | 'colour' | 'highlight' | 'bold' | 'underline' | 'italic' | 'strike';
+type Kind = 'code' | 'named' | 'link' | 'email' | 'phone' | 'mention' | 'colour' | 'highlight' | 'bold' | 'underline' | 'italic' | 'strike';
 type Rule = { kind: Kind; re: RegExp; notAfter?: RegExp };
 
 const keys = (o: object) => Object.keys(o).join('|');
@@ -50,12 +51,21 @@ const RULES: Rule[] = [
   { kind: 'strike', re: /~(?=\S)([^~\n]*?\S)~(?![\w~])/g, notAfter: /[\w~]/ },
 ];
 
+/** Tappable without any marker (kept out of RULES: plainText must leave them as they are). */
+const CONTACTS: Rule[] = [
+  { kind: 'email', re: /[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, notAfter: /[\w.+-]/ },
+  // A mobile number: 98765 43210, 09876543210, +91 98765-43210. Not part of a longer number or code.
+  { kind: 'phone', re: /(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?![\w-]|\.\d)/g, notAfter: /[\w+#./-]/ },
+];
+/** What to dial: digits with the country code (WhatsApp needs it too). */
+export const phoneDigits = (typed: string): string => `91${typed.replace(/\D/g, '').slice(-10)}`;
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function rulesFor(names: string[]): Rule[] {
   const sorted = [...new Set(names.filter(Boolean))].sort((a, b) => b.length - a.length).map(escapeRe);
   const mention: Rule = { kind: 'mention', re: new RegExp(`@(?:${[...sorted, 'all'].join('|')})(?!\\w)`, 'g') };
-  return [...RULES.slice(0, 3), mention, ...RULES.slice(3)];
+  return [...RULES.slice(0, 3), ...CONTACTS, mention, ...RULES.slice(3)];
 }
 
 function nextMatch(text: string, from: number, rules: Rule[]) {
@@ -97,6 +107,8 @@ function inline(text: string, rules: Rule[]): Inline[] {
         push(whole.slice(url.length));
         break;
       }
+      case 'email': out.push({ t: 'link', url: `mailto:${whole}`, children: [{ t: 'text', v: whole }] }); break;
+      case 'phone': out.push({ t: 'link', url: `tel:+${phoneDigits(whole)}`, children: [{ t: 'text', v: whole }] }); break;
       case 'mention': out.push({ t: 'mention', v: whole }); break;
       case 'colour': out.push({ t: 'colour', colour: m[1] as TextColour, children: inline(m[2], rules) }); break;
       case 'highlight': out.push({ t: 'highlight', colour: m[1] as Highlight, children: inline(m[2], rules) }); break;

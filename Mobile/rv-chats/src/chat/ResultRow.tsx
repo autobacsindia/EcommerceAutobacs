@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Message } from '../api/types';
 import { listTime, senderName } from '../lib/format';
+import { messageParams } from '../lib/openView';
 import { splitMentions } from '../lib/mentions';
 import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
@@ -13,7 +14,7 @@ export function ResultRow({ m, names, unread = false, onPress, note }: { m: Mess
   const channelId = m.channel ?? m.channelId;
   const open = () =>
     // Lands on the message itself (tinted), or in its thread for a reply.
-    router.push({ pathname: '/chat/[id]', params: { id: channelId, ...(m.threadRoot ? { thread: m.threadRoot } : { msg: m.id, at: String(m.seq) }) } });
+    router.push({ pathname: '/chat/[id]', params: messageParams(m, channelId) });
   // A direct message is named after the sender already ("Priya in Priya" says nothing).
   const where = m.channelName && m.channelName !== senderName(m) ? m.channelName : '';
   return (

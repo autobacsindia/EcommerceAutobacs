@@ -48,6 +48,9 @@ export type Channel = {
 
 export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | string; name: string; mime: string; size: number };
 
+/** One row of a chat's files (GET /chat/channels/:id/files). */
+export type SharedFile = Attachment & { id: string; messageId: string; seq: number; deleted: boolean; sharedAt: string; sharedBy: Person | null };
+
 export type Reaction = { emoji: string; count: number; userIds: string[] };
 
 /** One answer of a poll: how many chose it, and who (tallied by the server). */
