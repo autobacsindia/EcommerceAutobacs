@@ -34,6 +34,7 @@ import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
 import { draftKey } from './chatDrafts';
 import { SeenByDialog, SeenLine } from './SeenBy';
 import { DropOverlay, useFileDrop } from './useFileDrop';
+import { ChatPhotos } from './ChatPhotoViewer';
 import MessageItem, { DaySeparator, messageDomId, startsNewDay } from './MessageItem';
 import NotifyMenu from './NotifyMenu';
 import ForwardDialog from './ForwardDialog';
@@ -550,7 +551,7 @@ export default function Conversation({
         ) : tab === 'files' ? (
           <FilesPanel channelId={channel.id} />
         ) : (
-          <>
+          <ChatPhotos messages={visible}>
             <div className="relative min-h-0 flex-1">
               <div ref={scroller} onScroll={onScroll} className="relative h-full overflow-y-auto px-2 py-3 sm:px-4" aria-live="polite">
                 {tab === 'messages' && isFetchingNextPage && <p className="py-2 text-center text-xs text-gray-500">Loading older messages…</p>}
@@ -686,7 +687,7 @@ export default function Conversation({
             />
             </>
             )}
-          </>
+          </ChatPhotos>
         )}
       </section>
       {seenFor && <SeenByDialog channelId={channel.id} message={seenFor} onClose={() => setSeenFor(null)} />}
