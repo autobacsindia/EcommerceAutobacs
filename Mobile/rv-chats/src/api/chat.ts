@@ -9,7 +9,7 @@ import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, ThreadPage, ThreadSummary,
+  Channel, CrossPage, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -178,12 +178,13 @@ export function createChatApi(http: Http, toPart: ToPart) {
       (await http.del<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members/${enc(userId)}`)).members,
     members: async (channelId: string) => (await http.get<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`)).members,
     pins: async (channelId: string) => (await http.get<{ messages: Message[] }>(`/chat/channels/${enc(channelId)}/pins`)).messages,
-    files: (channelId: string) =>
-      http.get<{ files: (LocalFile & { id: string; url: string; kind: string; sharedAt: string; sharedBy: Person | null })[] }>(
-        `/chat/channels/${enc(channelId)}/files`,
-      ),
+    /** Everything shared in a chat, newest first; pass the last page's `nextBefore` for older ones. */
+    files: (channelId: string, before?: string | null) =>
+      http.get<{ files: SharedFile[]; nextBefore?: string | null }>(`/chat/channels/${enc(channelId)}/files${qs({ before })}`),
 
-    search: (q: string, before?: string | null) => http.get<CrossPage<string>>(`/chat/search${qs({ q, before, limit: 25 })}`),
+    /** Search every chat I can read, or just `channelId`. */
+    search: (q: string, before?: string | null, channelId?: string | null) =>
+      http.get<CrossPage<string>>(`/chat/search${qs({ q, channelId, before, limit: 25 })}`),
     mentions: (before?: string | null) => http.get<CrossPage<string>>(`/chat/mentions${qs({ before, limit: 25 })}`),
 
     registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),

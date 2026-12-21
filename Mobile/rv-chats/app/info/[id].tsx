@@ -2,24 +2,23 @@
  * Chat info: who is in it, notifications for this chat (the same setting as
  * the web — "All", "@mentions only", "Off"), pinned messages and shared files.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
-import type { Channel, NotifyLevel, Person } from '../../src/api/types';
+import type { NotifyLevel, Person } from '../../src/api/types';
 import { channelIcon } from '../../src/chat/ChannelRow';
-import { useChannel, useChannels, NO_PEOPLE, usePeople } from '../../src/chat/hooks';
+import { useChannel, useChannels, useSetNotify, NO_PEOPLE, usePeople } from '../../src/chat/hooks';
 import { plainText } from '../../src/lib/richText';
-import { openChatFile } from '../../src/chat/openFile';
+import { PersonSheet } from '../../src/chat/PersonSheet';
+import { openPhotos } from '../../src/chat/PhotoViewer';
 import { channelSubtitle } from '../../src/lib/channels';
-import { fileIcon, prettySize } from '../../src/lib/files';
-import { listTime } from '../../src/lib/format';
 import { keys } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { Card, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/ui';
-import { Avatar } from '../../src/ui/chat';
+import { Avatar, ChatImage } from '../../src/ui/chat';
 import { useMe } from '../../src/auth/session';
 
 export default function ChatInfo() {
@@ -41,6 +40,8 @@ export default function ChatInfo() {
   }, [channel, hasMemberList, members.data, people]);
 
   const channelsQ = useChannels();
+  const changeNotify = useSetNotify();
+  const [person, setPerson] = useState<Person | null>(null);
   if (!channel) {
     // Not in my list (removed from the space) or the list failed: say so, never spin forever.
     if (channelsQ.isPending) return <Loading />;
@@ -69,23 +70,49 @@ export default function ChatInfo() {
       },
     ]);
 
-  const setNotify = (notify: NotifyLevel) => {
-    const before = channel.notify;
-    // A per-person preference, not money: shown at once, put back if refused.
-    qc.setQueryData<Channel[]>(keys.channels, (l) => l?.map((c) => (c.id === id ? { ...c, notify } : c)));
-    api.setNotify(id, notify).catch((e) => {
-      qc.setQueryData<Channel[]>(keys.channels, (l) => l?.map((c) => (c.id === id ? { ...c, notify: before } : c)));
-      Alert.alert('Not changed', errorMessage(e));
-    });
-  };
+  const setNotify = (notify: NotifyLevel) => changeNotify(channel, notify);
+  const recent = (files.data?.files ?? []).filter((f) => !f.deleted && f.mime.startsWith('image/')).slice(0, 4);
 
   return (
     <Screen>
       <View style={{ alignItems: 'center', gap: 6, paddingVertical: spacing.md }}>
-        <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={72} />
+        <Pressable
+          disabled={!channel.partner?.avatarUrl}
+          onPress={() => openPhotos([{ url: channel.partner!.avatarUrl, name: `${channel.name}.jpg`, mime: 'image/jpeg', by: channel.name }])}
+          accessibilityRole={channel.partner?.avatarUrl ? 'imagebutton' : undefined}
+          accessibilityLabel={channel.partner?.avatarUrl ? `${channel.name}’s photo` : undefined}
+        >
+          <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={88} />
+        </Pressable>
         <T kind="h1" style={{ textAlign: 'center' }}>{channel.name}</T>
         {channelSubtitle(channel) ? <T kind="small" style={{ textAlign: 'center' }}>{channelSubtitle(channel)}</T> : null}
+        {channel.partner?.status?.text ? <T kind="small" style={{ textAlign: 'center', fontStyle: 'italic' }}>“{channel.partner.status.text}”</T> : null}
+        {channel.description && channel.description !== channelSubtitle(channel) ? <T style={{ textAlign: 'center' }}>{channel.description}</T> : null}
       </View>
+
+      <Card>
+        <Pressable style={styles.addRow} onPress={() => router.push({ pathname: '/search-chat/[id]', params: { id } })} accessibilityRole="button">
+          <Ionicons name="search" size={20} color={colors.greenText} />
+          <Text style={styles.addText}>Search this chat</Text>
+        </Pressable>
+        <Pressable style={styles.addRow} onPress={() => router.push({ pathname: '/media/[id]', params: { id } })} accessibilityRole="button">
+          <Ionicons name="images-outline" size={20} color={colors.greenText} />
+          <Text style={[styles.addText, { flex: 1 }]}>Media, links and docs</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+        </Pressable>
+        {recent.length ? (
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {recent.map((f, i) => (
+              <ChatImage
+                key={f.id}
+                url={f.url}
+                style={{ width: 70, height: 70, borderRadius: 8 }}
+                onPress={() => openPhotos(recent.map((p) => ({ url: p.url, name: p.name, mime: p.mime, by: p.sharedBy?.name, at: p.sharedAt, messageId: p.messageId })), i)}
+              />
+            ))}
+          </View>
+        ) : null}
+      </Card>
 
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
@@ -123,18 +150,18 @@ export default function ChatInfo() {
           ) : null}
           {groupPeople.map((p, i) => (
             <Li key={p.id} last={i === groupPeople.length - 1}>
-              <View style={styles.person}>
+              <Pressable style={styles.person} onPress={() => setPerson(p)} accessibilityRole="button" accessibilityLabel={`About ${p.name}`}>
                 <Avatar name={p.name} url={p.avatarUrl} size={34} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>{p.name}{p.id === me.userId ? ' (you)' : ''}</Text>
                   <Text style={styles.sub}>{[p.teamLabel, p.isHead ? 'Head' : null].filter(Boolean).join(' · ')}</Text>
                 </View>
-                {manage && p.id !== me.userId ? (
-                  <Pressable onPress={() => remove(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${p.name} from the group`}>
-                    <Ionicons name="remove-circle-outline" size={22} color={colors.bad} />
-                  </Pressable>
-                ) : null}
-              </View>
+              </Pressable>
+              {manage && p.id !== me.userId ? (
+                <Pressable onPress={() => remove(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${p.name} from the group`}>
+                  <Ionicons name="remove-circle-outline" size={22} color={colors.bad} />
+                </Pressable>
+              ) : null}
             </Li>
           ))}
         </Card>
@@ -157,22 +184,7 @@ export default function ChatInfo() {
           </Li>
         ))}
       </Card>
-
-      <Card>
-        <T kind="h2">Files</T>
-        {files.isPending ? <T kind="small">Loading…</T> : files.isError ? <T kind="small">Could not load files. {errorMessage(files.error)}</T> : !files.data?.files.length ? <T kind="small">No files shared yet.</T> : null}
-        {(files.data?.files ?? []).slice(0, 30).map((f, i, all) => (
-          <Li key={f.id} last={i === all.length - 1}>
-            <Pressable style={styles.person} onPress={() => void openChatFile(f).catch((e) => Alert.alert('Could not open', errorMessage(e)))} accessibilityRole="button">
-              <Ionicons name={fileIcon(f.mime)} size={22} color={colors.green} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name} numberOfLines={1}>{f.name}</Text>
-                <Text style={styles.sub}>{[prettySize(f.size), f.sharedBy?.name, listTime(f.sharedAt)].filter(Boolean).join(' · ')}</Text>
-              </View>
-            </Pressable>
-          </Li>
-        ))}
-      </Card>
+      {person ? <PersonSheet person={person} meId={me.userId} onClose={() => setPerson(null)} /> : null}
     </Screen>
   );
 }

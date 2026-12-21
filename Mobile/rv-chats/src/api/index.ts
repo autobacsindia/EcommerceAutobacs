@@ -2,7 +2,7 @@
 import { http, API_URL } from './client';
 import { Platform } from 'react-native';
 import { createChatApi, filePart, type ToPart } from './chat';
-import { fileUrl } from '../lib/files';
+import { fileUrl, isOurFile } from '../lib/files';
 
 /** A file on the phone's disk as bytes, read only when the upload is sent. */
 async function readFileBytes(uri: string): Promise<Uint8Array> {
@@ -23,7 +23,9 @@ export { http, API_URL };
 
 /** A chat file's full address (attachments come as /api/v1/… paths) + the auth header to load it. */
 export async function fileSource(url: string): Promise<{ uri: string; headers: Record<string, string> }> {
-  return { uri: fileUrl(API_URL, url), headers: await http.authHeader() };
+  const uri = fileUrl(API_URL, url);
+  // The sign-in header goes to our own server only — never to another site that hosts a photo.
+  return { uri, headers: isOurFile(API_URL, uri) ? await http.authHeader() : {} };
 }
 
 export { ApiError, errorMessage } from './http';

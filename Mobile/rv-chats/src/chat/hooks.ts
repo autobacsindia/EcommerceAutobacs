@@ -14,7 +14,7 @@ import { playSound } from '../settings/sounds';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { api, errorMessage } from '../api';
-import type { Channel, Message, Person, Poll, SendInput } from '../api/types';
+import type { Channel, Message, NotifyLevel, Person, Poll, SendInput } from '../api/types';
 import type { ReadPart } from '../api/chat';
 import { readLocally } from '../lib/readState';
 import { newClientId } from '../lib/ids';
@@ -153,8 +153,8 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
       inputs.set(clientId, input);
       const draft: Message = {
         id: `local-${clientId}`, channelId, seq: 0, kind: 'user', text: out.text, deleted: false, sender: me, clientId,
-        // Local photos show as files until the server's copy (with real URLs) arrives.
-        attachments: out.files.map((f) => ({ url: f.uri, kind: 'file', name: f.name, mime: f.mime, size: f.size ?? 0 })),
+        // The photo itself shows while it is being sent, from this phone's own copy.
+        attachments: out.files.map((f) => ({ url: f.uri, kind: f.mime.startsWith('image/') ? 'image' : 'file', name: f.name, mime: f.mime, size: f.size ?? 0 })),
         mentions: out.mentions, mentionTeams: [], mentionAll: false, quote: out.quote ? quoteOf(out.quote) : null, forwarded: null, reactions: [], pinned: null,
         createdAt: new Date().toISOString(), edited: false, editableUntil: null, threadRoot, activitySeq: null, replyCount: 0, lastReply: null,
       };
@@ -240,6 +240,22 @@ export function useReact(meId: string) {
       });
     },
     [qc, meId],
+  );
+}
+
+/** Change one chat's notifications. A preference, not money: shown at once, put back if refused. */
+export function useSetNotify() {
+  const qc = useQueryClient();
+  return useCallback(
+    (c: Pick<Channel, 'id' | 'notify'>, notify: NotifyLevel) => {
+      const put = (n: NotifyLevel) => qc.setQueryData<Channel[]>(keys.channels, (l) => l?.map((x) => (x.id === c.id ? { ...x, notify: n } : x)));
+      put(notify);
+      api.setNotify(c.id, notify).catch((e) => {
+        put(c.notify);
+        Alert.alert('Not changed', errorMessage(e));
+      });
+    },
+    [qc],
   );
 }
 

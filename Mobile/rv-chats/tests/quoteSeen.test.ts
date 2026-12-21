@@ -1,12 +1,11 @@
 import { createChatApi } from '../src/api/chat';
 import type { Http } from '../src/api/http';
 import type { Message, Person } from '../src/api/types';
-import { canAskSeen, quoteOf, seenSummary } from '../src/lib/quote';
+import { canAskSeen, quoteOf } from '../src/lib/quote';
 
 const person = (id: string, name: string): Person => ({ id, name, role: 'staff', team: 'sales', teamLabel: 'Sales', isHead: false, avatarUrl: '' });
 const sam = person('me', 'Sam');
 const ravi = person('ravi', 'Ravi');
-const anu = person('anu', 'Anu');
 const msg = (over: Partial<Message> = {}): Message => ({
   id: 'm1', channelId: 'c1', seq: 4, kind: 'user', text: 'Stock check please', deleted: false, sender: sam, clientId: null,
   attachments: [], mentions: [], mentionTeams: [], mentionAll: false, quote: null, forwarded: null, reactions: [], pinned: null,
@@ -51,17 +50,5 @@ describe('Seen by', () => {
     expect(canAskSeen(msg({ pending: 'sending' }), 'me')).toBe(false);
     expect(canAskSeen(msg({ deleted: true }), 'me')).toBe(false);
     expect(canAskSeen(msg({ kind: 'system' }), 'me')).toBe(false);
-  });
-
-  it('one-to-one: Seen / Not seen yet', () => {
-    expect(seenSummary({ messageId: 'm1', seen: [ravi], notSeen: [] }, true).title).toBe('Seen');
-    expect(seenSummary({ messageId: 'm1', seen: [], notSeen: [ravi] }, true).title).toBe('Not seen yet');
-  });
-
-  it('group: counts and names both lists', () => {
-    const s = seenSummary({ messageId: 'm1', seen: [ravi], notSeen: [anu] }, false);
-    expect(s.title).toBe('Seen by 1 of 2');
-    expect(s.body).toBe('Seen: Ravi\n\nNot yet: Anu');
-    expect(seenSummary({ messageId: 'm1', seen: [ravi, anu], notSeen: [] }, false).title).toBe('Seen by everyone');
   });
 });

@@ -16,6 +16,8 @@ import { Platform } from 'react-native';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
 export type TextSize = 'normal' | 'large';
+export const WALLPAPER_CHOICES = ['classic', 'mint', 'sky', 'sand', 'rose', 'plain'] as const;
+export type Wallpaper = (typeof WALLPAPER_CHOICES)[number];
 
 export type Settings = {
   theme: ThemeChoice;
@@ -26,6 +28,8 @@ export type Settings = {
   /** Taps of vibration on long-press, reactions, and a new message while the app is open. */
   vibration: boolean;
   textSize: TextSize;
+  /** The colour behind the bubbles in every chat. */
+  wallpaper: Wallpaper;
   /** On: the keyboard's Enter key sends. Off (default): Enter starts a new line, the arrow sends. */
   enterToSend: boolean;
   /** App lock: fingerprint / face / phone PIN to open RV Chats (WhatsApp's "Fingerprint lock"). */
@@ -38,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.8,
   vibration: true,
   textSize: 'normal',
+  wallpaper: 'classic',
   enterToSend: false,
   appLock: false,
 };
@@ -80,6 +85,7 @@ export function parseSettings(json: string | null | undefined): Settings {
     volume: 'volume' in raw ? snapVolume(raw.volume) : d.volume,
     vibration: bool(raw.vibration, d.vibration),
     textSize: pick(raw.textSize, ['normal', 'large'] as const, d.textSize),
+    wallpaper: pick(raw.wallpaper, WALLPAPER_CHOICES, d.wallpaper),
     enterToSend: bool(raw.enterToSend, d.enterToSend),
     appLock: bool(raw.appLock, d.appLock),
   };
