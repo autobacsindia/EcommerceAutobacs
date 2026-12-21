@@ -8,7 +8,7 @@ import {
   resolveRun, runLabel, findLateSlots, evaluateGate as rawGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
   snapshotBranch, isReleasePr, planSnapshot, currentReleasePr, alertForSkip, alertForCheck, alertLine, ALERT_MARK,
   BRANCH_REQUIRED_CHECKS, WAIT_UNTIL_MIN, normalizeContext, requiredNeverStarted, canWait, isChecksRefusal,
-  runReleaseWindow, releaseDeadline, withSlotFromClock,
+  runReleaseWindow, releasedThisSlot, releaseDeadline, withSlotFromClock, planAutoPush, startCountedChecks, notCountedAlert, AUTO_CI_PREFIX,
 } from './release-slot.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -409,7 +409,8 @@ test('8 AM 21 Dec replay: full dispatched CI green but GitHub counts none of it 
   assert.equal(decideRelease(facts({ gate: g })).action, 'skip');
   assert.ok(!requiredNeverStarted(gateWith(without('Build'))), 'Build alone missing = lint/tests still running');
   assert.ok(!requiredNeverStarted(gateWith(greenContexts())));
-  const a = alertForCheck({ run: { mode: 'check', slot: '8:00 AM' }, gate: g, prNumber: 1368, workflowChanges: [], headSha: SHA });
+  assert.equal(alertForCheck({ run: { mode: 'check', slot: '8:00 AM' }, gate: g, prNumber: 1368, workflowChanges: [] }), null, 'the start-checks job repairs or alerts');
+  const a = notCountedAlert({ slot: '8:00 AM', headSha: SHA, prNumber: 1368 });
   assert.equal(a.kind, 'not-counted');
   assert.match(a.body, new RegExp(`git push origin ${SHA.slice(0, 12)}:refs/heads/ci/`));
   assert.ok(a.body.length <= 300 && a.title.length <= 120, 'the phone notification cuts longer text');
@@ -535,4 +536,46 @@ test('the job outlives the longest wait plus the deploy check', () => {
   const yml = readFileSync(fileURLToPath(new URL('../workflows/release-slots.yml', import.meta.url)), 'utf8');
   const minutes = Number(yml.match(/name: Release slot\n[\s\S]*?timeout-minutes: (\d+)/)[1]);
   assert.ok(minutes >= 5 + WAIT_UNTIL_MIN + 27 + 5);
+});
+
+// ── Starting checks GitHub counts (deploy key) ───────────────────────────────
+const autoRef = (sha) => `refs/heads/${AUTO_CI_PREFIX}${sha.slice(0, 12)}`;
+
+test('auto push: this commit to a ci/ branch, older auto branches removed, nothing else touched', () => {
+  const old = 'b'.repeat(40);
+  const plan = planAutoPush({ sha: SHA, remote: [{ ref: autoRef(old), sha: old }, { ref: 'refs/heads/main', sha: old }] });
+  assert.deepEqual(plan, { already: false, refspecs: [`${SHA}:${autoRef(SHA)}`, `:${autoRef(old)}`] });
+  assert.ok(plan.refspecs.every((x) => x.split(':')[1].startsWith('refs/heads/ci/auto-release-')));
+});
+
+test('auto push: pushes once; the same commit again, no key, a bad sha or a git error → not ok', () => {
+  const calls = [];
+  const git = (listing) => (args) => { calls.push(args); return args[0] === 'ls-remote' ? listing : ''; };
+  const base = { sha: SHA, key: 'k', repo: 'o/r' };
+  assert.equal(startCountedChecks({ ...base, pushGit: git('') }).ok, true);
+  assert.deepEqual(calls[1], ['push', 'git@github.com:o/r.git', `${SHA}:${autoRef(SHA)}`]);
+  calls.length = 0;
+  assert.match(startCountedChecks({ ...base, pushGit: git(`${SHA}\t${autoRef(SHA)}\n`) }).reason, /already pushed/);
+  assert.equal(calls.length, 1, 'no push');
+  const never = () => { throw new Error('git must not run'); };
+  assert.match(startCountedChecks({ ...base, key: ' ', pushGit: never }).reason, /not set/);
+  assert.match(startCountedChecks({ ...base, sha: 'main', pushGit: never }).reason, /no commit/);
+  assert.match(startCountedChecks({ ...base, pushGit: () => { throw new Error('denied'); } }).reason, /denied/);
+});
+
+test('the deploy key is given to one job only, behind the main-only environment', () => {
+  const yml = readFileSync(fileURLToPath(new URL('../workflows/release-slots.yml', import.meta.url)), 'utf8');
+  assert.equal(yml.split('secrets.RELEASE_PUSH_KEY').length, 2);
+  const job = yml.slice(yml.indexOf('\n  start-checks:'), yml.indexOf('\n  test:'));
+  assert.match(job, /environment: release-slots/); assert.match(job, /secrets\.RELEASE_PUSH_KEY/);
+});
+
+test('backup: a slot that already released is not released again with work merged after the cut-off', () => {
+  const day = '2026-12-21'; const now = at('08:57', day); // 2:27 PM IST
+  const merged = (hhmm, ref = 'release/20261221-1346') => ({ ...pr(1392, ref), merged_at: hhmm && `${day}T${hhmm}:00Z` });
+  assert.equal(releasedThisSlot({ prs: [merged('08:34')], nowMs: now }).number, 1392);
+  assert.equal(releasedThisSlot({ prs: [merged('03:00')], nowMs: now }), null, 'an earlier slot');
+  assert.equal(releasedThisSlot({ prs: [merged(null)], nowMs: now }), null, 'closed, not merged');
+  assert.equal(releasedThisSlot({ prs: [merged('08:40', 'hotfix/x')], nowMs: now }), null, 'a hotfix is not the release');
+  assert.equal(releasedThisSlot({ prs: [merged('09:50')], nowMs: at('10:00', day) }), null, 'by hand between slots: allowed');
 });

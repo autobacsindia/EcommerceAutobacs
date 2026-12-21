@@ -53,19 +53,33 @@ export const setPoll = (list: Message[], id: string, poll: Poll) => patch(list, 
 export const markDeleted = (list: Message[], id: string) =>
   patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], reactions: [], poll: null, editableUntil: null }));
 
+/**
+ * Messages I deleted for myself while the app is running. Live events go to
+ * everyone in the chat and still carry such a message as its thread's root, so
+ * without this a colleague's reply would put it back on my screen.
+ */
+const hiddenIds = new Set<string>();
+export const rememberHidden = (ids: Iterable<string>): void => {
+  for (const id of ids) hiddenIds.add(id);
+};
+/** Another person signed in on this phone: they hid nothing. */
+export const forgetHidden = (): void => hiddenIds.clear();
+
+const upsertRoot = (list: Message[], root: Message | null | undefined) => (root && !hiddenIds.has(root.id) ? upsert(list, root) : list);
+
 /** Apply a live event to one chat's top-level timeline. Returns the same array when nothing changed. */
 export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
   switch (ev.type) {
     case 'message':
       // A reply lives in its thread; the timeline only moves its root.
-      if (ev.message.threadRoot) return ev.thread ? upsert(list, ev.thread) : list;
+      if (ev.message.threadRoot) return upsertRoot(list, ev.thread);
       return upsert(list, ev.message);
     case 'message_edited':
-      if (ev.message.threadRoot) return ev.thread ? upsert(list, ev.thread) : list;
+      if (ev.message.threadRoot) return upsertRoot(list, ev.thread);
       return list.some((m) => m.id === ev.message.id) ? upsert(list, ev.message) : list;
     case 'message_deleted': {
       const next = markDeleted(list, ev.messageId);
-      return ev.thread ? upsert(next, ev.thread) : next;
+      return upsertRoot(next, ev.thread);
     }
     case 'message_reactions':
       return ev.threadRoot ? list : setReactions(list, ev.messageId, ev.reactions);
@@ -92,8 +106,10 @@ export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
  */
 export function mergeRefetch(
   prev: { messages: Message[]; nextBefore: number | null } | undefined,
-  page: { messages: Message[]; nextBefore: number | null },
+  fetched: { messages: Message[]; nextBefore: number | null },
 ): { messages: Message[]; nextBefore: number | null } {
+  // A page asked for just before "delete for me" may still hold the message.
+  const page = fetched.messages.some((m) => hiddenIds.has(m.id)) ? { ...fetched, messages: fetched.messages.filter((m) => !hiddenIds.has(m.id)) } : fetched;
   const pending = prev?.messages.filter((m) => m.pending) ?? [];
   const kept = prev?.messages.filter((m) => !m.pending) ?? [];
   const fresh = new Set(page.messages.map((m) => m.id));

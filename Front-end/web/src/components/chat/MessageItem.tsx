@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import Link from 'next/link';
 import { ChevronRight, CornerUpRight, Download, Phone, Eye, EyeOff, Forward, History, MessageSquareReply, MoreVertical, Package, Pencil, Pin, PinOff, Quote, RotateCcw, SmilePlus, Star, StarOff, Trash2 } from 'lucide-react';
 import type { ChatAttachment, ChatMessage, ChatPerson } from '@/hooks/queries/useTeamChat';
 import { meetLinkIn } from './meet';
 import { Avatar, TeamBadge, chatDownloadUrl, dayLabel, fileSize, timeOf, useOpenUpwardIfCut } from './chatUi';
+import { useOpenChatPhoto } from './ChatPhotoViewer';
 import ReactionsDialog from './ReactionsDialog';
 import EmojiPicker from './EmojiPicker';
 import { PollCard } from './Poll';
@@ -76,13 +78,14 @@ export function photoFrameWidth(naturalW: number, naturalH: number, maxW = PHOTO
 // one in a thread) doesn't start wide and narrow again.
 const measured = new Map<string, number>();
 
-function OnePhoto({ a }: { a: ChatAttachment }) {
+function OnePhoto({ a, onOpen }: { a: ChatAttachment; onOpen: (e: ReactMouseEvent) => void }) {
   const [w, setW] = useState(() => measured.get(a.url) ?? PHOTO_MAX_W);
   return (
     <a
       href={a.url}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={onOpen}
       className="gc-photo block max-w-full overflow-hidden rounded-xl border border-gray-200"
       style={{ width: w, height: 'var(--gc-photo-h)' }}
       title={`${a.name} · ${fileSize(a.size)} · open full size`}
@@ -113,11 +116,13 @@ function OnePhoto({ a }: { a: ChatAttachment }) {
  * Shared photos, drawn small enough to sit in the conversation but big enough
  * to read: one photo in a fixed-height frame, several in a tidy grid of equal
  * tiles. The whole picture always shows (never cropped — screenshots carry
- * words). A tap opens the full image in a new tab.
+ * words). A tap opens the viewer (ChatPhotoViewer), where
+ * the chat's other photos are a swipe or an arrow away.
  */
-function Photos({ items }: { items: ChatAttachment[] }) {
+function Photos({ items, messageId }: { items: ChatAttachment[]; messageId: string }) {
+  const openPhoto = useOpenChatPhoto(messageId);
   if (!items.length) return null;
-  if (items.length === 1) return <div className="mt-2"><OnePhoto a={items[0]} /></div>;
+  if (items.length === 1) return <div className="mt-2"><OnePhoto a={items[0]} onOpen={(e) => openPhoto(e, 0)} /></div>;
   return (
     <div className={`mt-2 grid max-w-[360px] gap-1.5 ${items.length === 2 || items.length === 4 ? 'grid-cols-2' : 'grid-cols-3'}`} data-testid="chat-photo-grid">
       {items.map((a, i) => (
@@ -126,6 +131,7 @@ function Photos({ items }: { items: ChatAttachment[] }) {
           href={a.url}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => openPhoto(e, i)}
           className="gc-photo block aspect-[4/3] overflow-hidden rounded-lg border border-gray-200"
           title={`${a.name} · ${fileSize(a.size)} · open full size`}
           data-testid="chat-photo"
@@ -754,7 +760,7 @@ export default function MessageItem({
               </p>
               <div className="opacity-70">
                 {m.text && <MessageText text={m.text} mentionNames={mentionNames} meName={meName} />}
-                <Photos items={photos} />
+                <Photos items={photos} messageId={m.id} />
                 <Videos items={videos} />
                 <Documents items={documents} />
               </div>
@@ -823,7 +829,7 @@ export default function MessageItem({
               )}
               {(photos.length > 0 || videos.length > 0 || documents.length > 0 || m.refs.length > 0) && (
                 <div title={m.text ? undefined : sentAt} className={`${m.pending ? 'opacity-60' : ''} min-w-0 max-w-full ${card ? 'flex flex-col items-end' : ''}`}>
-                  <Photos items={photos} />
+                  <Photos items={photos} messageId={m.id} />
                   <Videos items={videos} />
                   <Documents items={documents} />
                   <OrderRefs refs={m.refs} orderHref={orderHref} />

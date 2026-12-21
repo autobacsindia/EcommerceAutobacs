@@ -11,6 +11,7 @@ import { useResendStore } from './resend';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
 import { draftKey } from './chatDrafts';
 import { DropOverlay, useFileDrop } from './useFileDrop';
+import { ChatPhotos } from './ChatPhotoViewer';
 import MessageItem from './MessageItem';
 import { channelTitle } from './QuickSwitcher';
 
@@ -172,7 +173,7 @@ export default function ThreadPanel({
           </p>
         )}
         {data && (
-          <>
+          <ChatPhotos messages={[data.root, ...replies]}>
             {item(data.root)}
             <div className="my-3 flex items-center gap-3 text-xs font-medium text-gray-500">
               <span className="h-px flex-1 bg-gray-200" />
@@ -183,7 +184,7 @@ export default function ThreadPanel({
             {data.nextAfter != null && (
               <p className="py-2 text-center text-xs text-gray-400">Showing the first {replies.length} replies.</p>
             )}
-          </>
+          </ChatPhotos>
         )}
       </div>
 

@@ -714,6 +714,73 @@ describe('upgrade suggestions are aftermarket, not general accessories', () => {
   });
 });
 
+describe('the replies the owner approved (2026-12-21)', () => {
+  beforeEach(liveEnv);
+
+  it('are in the salesman prompt only, and leave Rexa and the website chat alone', async () => {
+    const { personaFor, APPROVED_REPLIES, STORE_FACTS } = await import('../config/rexaPersona.js');
+    expect(personaFor('Rexa', 'salesman')).toContain(APPROVED_REPLIES);
+    expect(personaFor('Rexa', 'every_message')).not.toContain('Approved replies');
+    expect(STORE_FACTS).not.toContain('Approved replies');
+  });
+
+  it('every approved line passes the check a real reply must pass (no price, link or seller talk)', async () => {
+    const { APPROVED_REPLIES } = await import('../config/rexaPersona.js');
+    const { checkReply } = await import('../services/rexa/guard.js');
+    const lines = [...APPROVED_REPLIES.matchAll(/"([^"]{12,})"/g)].map((m) => m[1]);
+    expect(lines.length).toBeGreaterThan(20);
+    for (const line of lines) expect([line, checkReply(line)]).toEqual([line, { ok: true }]);
+  });
+
+  it('name only hand-over reasons the tool accepts, and take days and hours from the policy files', async () => {
+    const { APPROVED_REPLIES, CLOSED_LINE } = await import('../config/rexaPersona.js');
+    const { MODEL_HANDOFF_REASONS, HANDOFF_LABELS } = await import('../config/whatsappAssistant.js');
+    const { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_BY_FAULT } = await import('../config/returnPolicy.js');
+    const named = [...APPROVED_REPLIES.matchAll(/reason ([a-z_]+)/g)].map((m) => m[1]);
+    expect(new Set(named)).toEqual(new Set(MODEL_HANDOFF_REASONS));
+    for (const r of MODEL_HANDOFF_REASONS) expect(HANDOFF_LABELS[r]).toBeTruthy();
+    expect(APPROVED_REPLIES).toContain(`within ${RETURN_WINDOW_DAYS_BY_FAULT.ours} days of delivery`);
+    expect(APPROVED_REPLIES).toContain(`within ${RETURN_WINDOW_DAYS} days, unused`);
+    expect(CLOSED_LINE).toBe('Our team is back Monday to Saturday, 10 AM to 6 PM.');
+  });
+
+  it('a business offer: one polite line, the team is told, the AI stays on', async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'business_offer', summary: 'Offers SEO services' }));
+    api.script.push(text('Thank you for writing to us. Our team will look at your message.'));
+    await say(RAVI, 'We provide SEO services for your website');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'business_offer' });
+    expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: true, handoff: { reason: 'business_offer' } });
+    expect(JSON.stringify(api.calls[1].params.messages)).toMatch(/no products/);
+  });
+
+  it.each([
+    [['fitting_or_custom', 'product_enquiry']],
+    [['product_enquiry', 'fitting_or_custom']],
+  ])('two hand-overs in one reply (%j): the one needing a person wins and both reach the team', async (reasons) => {
+    for (const r of reasons) api.script.push(useTool('hand_to_team', { reason: r, summary: `about ${r}` }));
+    api.script.push(text('Our team will confirm the fit and reply here to arrange the fitting.'));
+    await say(RAVI, 'Creta 2021 body kit, and fitting in Kochi?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'fitting_or_custom' });
+    const c = await chat(RAVI);
+    expect(c).toMatchObject({ paused: true, handoff: { reason: 'fitting_or_custom' } });
+    for (const r of reasons) expect(c.handoff.summary).toContain(`about ${r}`);
+  });
+
+  it('a back-in-stock question keeps the AI on; a cancel request does not', async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'product_enquiry', summary: 'When are Nappa covers back?' }));
+    api.script.push(text("I don't have a date to share yet. Our team will check and tell you here."));
+    await say(RAVI, 'When will Nappa covers be back?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: true });
+
+    api.script.push(useTool('hand_to_team', { reason: 'refund_or_return', summary: 'Cancel the order' }));
+    api.script.push(text('I have passed your cancel request to our team. They will check the order and confirm here.'));
+    await say(MEENA, 'Cancel my order');
+    expect(await reply(MEENA)).toMatchObject({ status: 'sent' });
+    expect(await chat(MEENA)).toMatchObject({ paused: true, needsHuman: true });
+  });
+});
+
 describe('greeting helpers', () => {
   it('isGreetingOnly: greetings and emoji yes; any real word, number or long text no', async () => {
     const { isGreetingOnly } = await import('../services/rexa/greeting.js');

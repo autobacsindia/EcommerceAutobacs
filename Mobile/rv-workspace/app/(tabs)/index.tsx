@@ -98,14 +98,15 @@ export default function Home() {
   const tasksOn = useFeature('tasks');
   const me = useMe();
   const access = useAccess();
+  const showTasks = access.tasks && tasksOn;
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const unread = useUnread();
 
   const summary = useQuery({ queryKey: SUMMARY_KEY, queryFn: () => workApi.taskSummary() });
-  const dueToday = useQuery({ queryKey: [...TODAY_KEY, 'today'], queryFn: () => tasksApi.myTasks(null, { due: 'today' }), enabled: access.tasks });
-  const overdue = useQuery({ queryKey: [...TODAY_KEY, 'overdue'], queryFn: () => tasksApi.myTasks(null, { due: 'overdue' }), enabled: access.tasks });
-  const doneToday = useQuery({ queryKey: [...TODAY_KEY, 'done'], queryFn: () => tasksApi.myTasks(null, { state: 'done', due: 'today' }), enabled: access.tasks });
+  const dueToday = useQuery({ queryKey: [...TODAY_KEY, 'today'], queryFn: () => tasksApi.myTasks(null, { due: 'today' }), enabled: showTasks });
+  const overdue = useQuery({ queryKey: [...TODAY_KEY, 'overdue'], queryFn: () => tasksApi.myTasks(null, { due: 'overdue' }), enabled: showTasks });
+  const doneToday = useQuery({ queryKey: [...TODAY_KEY, 'done'], queryFn: () => tasksApi.myTasks(null, { state: 'done', due: 'today' }), enabled: showTasks });
   const latest = useQuery({ queryKey: [...NOTICES_KEY, 'home'], queryFn: () => notifyApi.list({ unread: true }) });
   const soup = useQuery({ queryKey: [...HOME_KEY, 'soup'], queryFn: () => soupApi.mine(), enabled: access.hotSoup, retry: 0 });
   const payments = useQuery({ queryKey: [...HOME_KEY, 'payments'], queryFn: () => workApi.payments(null), enabled: access.approvals });
@@ -115,8 +116,8 @@ export default function Home() {
   const today = istDate();
   const first = me.name.split(/\s+/)[0] || me.name;
   // Open tasks due today that are not already late (late ones sit in their own list).
-  const todayOpen = (dueToday.data?.tasks ?? []).filter((t) => !t.overdue);
-  const late = overdue.data?.tasks ?? [];
+  const todayOpen = (showTasks ? dueToday.data?.tasks ?? [] : []).filter((t) => !t.overdue);
+  const late = showTasks ? overdue.data?.tasks ?? [] : [];
   const done = doneToday.data?.tasks.length ?? 0;
   const total = done + todayOpen.length + late.filter((t) => t.dueOn === today).length;
   // Never "Loading your day…" forever: a first load that failed (offline at launch) says so, with a retry.
@@ -125,6 +126,7 @@ export default function Home() {
   const retryDay = () => { void dueToday.refetch(); void doneToday.refetch(); void overdue.refetch(); };
   const pct = total ? done / total : 1;
   const accept = [...late, ...todayOpen].filter((t) => t.needsAccept);
+  const dueDates = tasksOn ? s?.approvals ?? 0 : 0;
   const soupOpen = soup.data ? soup.data.counts.burning + soup.data.counts.hot : 0;
   const payCount = payments.data ? (payments.data.summary?.count ?? payments.data.requests.length) : 0;
   const transferCount = transfers.data ? (transfers.data.summary?.count ?? transfers.data.transfers.length) : 0;
@@ -151,7 +153,7 @@ export default function Home() {
       >
         <Hero line={`${formatDay(today)}  •  ${roleLine(me)}`} greeting={greeting()} name={first} />
 
-        {access.tasks ? (
+        {showTasks ? (
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 16, marginTop: -HERO_OVERLAP - spacing.md, borderRadius: radius.xl }}>
             {ringReady ? (
               <ProgressRing value={pct} label={total ? `${Math.round(pct * 100)}%` : '✓'} caption="Today" />
@@ -178,17 +180,17 @@ export default function Home() {
         ) : <View style={{ marginTop: -HERO_OVERLAP }} />}
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Quick icon="add" label="New task" solid onPress={go('/tasks/new')} />
+          {tasksOn ? <Quick icon="add" label="New task" solid onPress={go('/tasks/new')} /> : null}
           <Quick icon="notifications-outline" label="Alerts" count={unread} onPress={go('/inbox')} />
           {access.hotSoup ? <Quick icon="flame-outline" label="Hot soup" tone={soupOpen ? 'bad' : 'green'} count={soupOpen || null} onPress={go('/hot-soup')} /> : <Quick icon="alarm-outline" label="Delays" onPress={go('/delays')} />}
           <Quick icon="chatbubble-ellipses-outline" label="Chat" onPress={() => void openTeamChat()} />
         </View>
 
-        {accept.length || s?.approvals || payCount || transferCount ? (
+        {accept.length || dueDates || payCount || transferCount ? (
           <View style={{ gap: spacing.sm }}>
             <SectionTitle title="Needs you" />
-            {tasksOn && accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
-            {s?.approvals ? <NeedsRow icon="calendar-outline" text={`${s.approvals} due date${s.approvals > 1 ? 's' : ''} to decide`} onPress={go('/tasks')} /> : null}
+            {accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
+            {dueDates ? <NeedsRow icon="calendar-outline" text={`${dueDates} due date${dueDates > 1 ? 's' : ''} to decide`} onPress={go('/tasks')} /> : null}
             {payCount ? <NeedsRow icon="wallet-outline" text={`${payCount}${payments.data?.nextCursor && !payments.data.summary ? '+' : ''} payment${payCount === 1 ? '' : 's'} to approve`} onPress={go('/approvals')} /> : null}
             {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfer${transferCount === 1 ? '' : 's'} to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}
           </View>
@@ -201,7 +203,7 @@ export default function Home() {
           </View>
         ) : null}
 
-        {access.tasks ? (
+        {showTasks ? (
           <View style={{ gap: spacing.sm }}>
             <SectionTitle title="Due today" count={dueToday.data ? todayOpen.length : undefined} tone={todayOpen.length ? 'warn' : 'ok'} right={<SeeAll onPress={go('/tasks')} />} />
             {!dueToday.data && dueToday.error ? (
@@ -250,7 +252,7 @@ export default function Home() {
           Product editing, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
         </T>
       </Screen>
-      {access.tasks ? <Fab onPress={go('/tasks/new')} /> : null}
+      {showTasks ? <Fab onPress={go('/tasks/new')} /> : null}
     </View>
   );
 }

@@ -46,11 +46,13 @@ export function MicButton({ holding, onHold, onTap, onRelease, onCancel, onLock 
       big.value = withSpring(1);
       scheduleOnRN(what === 'cancel' ? onCancel : onLock);
     },
-    onDeactivate: () => {
+    onDeactivate: (e) => {
       'worklet';
       if (!decided.value) {
         decided.value = true;
-        scheduleOnRN(onRelease);
+        // The system took the touch away (a call, a system gesture): that is not
+        // letting go, so an unfinished recording is thrown away, never sent.
+        scheduleOnRN(e.canceled ? onCancel : onRelease);
       }
     },
     onFinalize: () => {

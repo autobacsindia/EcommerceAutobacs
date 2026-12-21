@@ -4,14 +4,14 @@
  * shows it at once and the server's copy replaces it (see useSend).
  */
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native';
+import { Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import type { LocalFile, Message, Person } from '../api/types';
 import { quoteOf } from '../lib/quote';
 import { MAX_TEXT, sendButton } from '../lib/sending';
-import { fileIcon, fileProblem, MAX_FILES, fitInMessage } from '../lib/files';
+import { fileIcon, fileProblem, MAX_FILES, fitInMessage, recordVideoSeconds } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { toggleList, wrapSelection } from '../lib/richText';
 import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
@@ -28,6 +28,8 @@ import { voice } from './voiceGate';
 const TYPING_EVERY_MS = 3000;
 
 export type Outgoing = { text: string; mentions: string[]; files: LocalFile[]; quote?: Message | null };
+
+const VIDEO_SECONDS = recordVideoSeconds(Platform.OS);
 
 /**
  * The box appears once saved drafts have been read (a moment, on a cold start
@@ -146,9 +148,9 @@ function ComposerBox({
       return;
     }
     const r = await ImagePicker.launchCameraAsync(
-      // Medium quality and two minutes keep a video under the 40 MB a message can carry.
+      // Keeps a video under the 40 MB a message can carry (recordVideoSeconds).
       video
-        ? { mediaTypes: ['videos'], videoMaxDuration: 120, videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium }
+        ? { mediaTypes: ['videos'], videoMaxDuration: VIDEO_SECONDS, videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium }
         : { quality: 0.7, mediaTypes: ['images'] },
     );
     if (!r.canceled) addFiles(r.assets.map(assetToFile));
@@ -172,7 +174,7 @@ function ComposerBox({
   const attach = () =>
     showMenu([
       { label: 'Take photo', run: () => void fromCamera().catch(fail('the camera')) },
-      { label: 'Record video', run: () => void fromCamera(true).catch(fail('the camera')) },
+      { label: `Record video (up to ${VIDEO_SECONDS === 120 ? '2 minutes' : `${VIDEO_SECONDS} seconds`})`, run: () => void fromCamera(true).catch(fail('the camera')) },
       { label: 'Photos & videos', run: () => void fromGallery().catch(fail('your photos')) },
       { label: 'Document', run: () => void fromFiles().catch(fail('your files')) },
       ...(onCreatePoll ? [{ label: 'Poll', run: onCreatePoll }] : []),
@@ -195,6 +197,8 @@ function ComposerBox({
   /** held: the finger is on the microphone; locked: hands free, with its own bin and send buttons. */
   const [recording, setRecording] = useState<false | 'held' | 'locked'>(false);
   const recorder = useRef<RecorderHandle>(null);
+  /** Let go. A very short hold can end before the recorder is on screen: then just close the bar. */
+  const endHold = (keep: boolean) => (recorder.current ? recorder.current.finish(keep) : setRecording(false));
   const micMode = button === 'mic';
   const send = () => {
     if (!canSend) return;
@@ -352,8 +356,8 @@ function ComposerBox({
             onTap={() => setRecording('locked')}
             onHold={() => setRecording('held')}
             onLock={() => setRecording((v) => (v ? 'locked' : v))}
-            onRelease={() => recorder.current?.finish(true)}
-            onCancel={() => recorder.current?.finish(false)}
+            onRelease={() => endHold(true)}
+            onCancel={() => endHold(false)}
           />
         ) : (
           <Pressable
