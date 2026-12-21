@@ -53,11 +53,12 @@ Claude sessions ──"merge it"──▶  develop  (test site only, customers s
 - **A check is still running** → the release looks again every minute until **40 minutes after the
   slot** (e.g. 2:40 PM) and goes live as soon as everything is green. Still not green by then → it
   waits for the next slot and the developers get a phone notification.
-- **"Release is stuck: GitHub counts no checks"** → the last commit on `develop` was pushed by a robot
-  (a Dependabot update, or `main` copied back). GitHub then ignores the checks the release started
-  itself. The notification contains one `git push` command: a developer (or a Claude session) runs it,
-  which starts normal checks on the same commit, and the release goes about 8 minutes later. It only
-  adds a temporary `ci/release-…` branch (delete it afterwards); the code being released does not change.
+- **The last commit on `develop` was pushed by a robot** (a Dependabot update, or `main` copied back)
+  → GitHub ignores the checks the release started itself. The cut-off run repairs this on its own: it
+  pushes the same commit as a temporary `ci/auto-release-…` branch, which starts checks that count
+  (~8 min). The code being released does not change; the old temporary branch is removed next time.
+  If that fails (or the key below is not set up) the developers get a *"release is stuck: GitHub counts
+  no checks"* notification with one `git push` command to run.
 - **The release changes GitHub workflow files** (`.github/workflows/…`). GitHub does not let the
   automatic token photograph or merge those, so that Release PR comes straight from `develop` and a
   person merges it at the slot (**Create a merge commit**). The developers are told at the cut-off.
@@ -122,4 +123,20 @@ that a person or Claude session opened, but cannot open one by themselves.
 4. Tick **Allow GitHub Actions to create and approve pull requests**.
 5. Click **Save**.
 
-That's all. No secret or token is needed.
+## One-time setup: the key that starts checks (owner, once — 5 minutes)
+
+The key can push branches to this repository only. It is not an admin, so `main`'s protection applies to it.
+
+1. In Terminal, make the key (no passphrase):
+   `ssh-keygen -t ed25519 -N "" -C release-slots -f ~/release-slots-key`
+2. Open https://github.com/autobacsindia/EcommerceAutobacs/settings/environments → **New environment** →
+   name it exactly `release-slots` → **Configure environment**. Under **Deployment branches and tags**
+   choose **Selected branches and tags** and add only `main`.
+3. On the same page: **Add environment secret** → name `RELEASE_PUSH_KEY` → paste the whole private key
+   (copy it with `pbcopy < ~/release-slots-key`) → **Add secret**.
+4. Open https://github.com/autobacsindia/EcommerceAutobacs/settings/keys → **Add deploy key** → title
+   `release-slots` → paste the public key (`pbcopy < ~/release-slots-key.pub`) → tick **Allow write
+   access** → **Add key**.
+5. Delete the copies on the Mac: `rm ~/release-slots-key ~/release-slots-key.pub`
+
+To switch it off, delete the deploy key on the page in step 4.

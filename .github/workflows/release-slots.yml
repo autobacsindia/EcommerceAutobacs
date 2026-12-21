@@ -82,6 +82,9 @@ jobs:
     name: Release slot
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    outputs:
+      stuck_sha: ${{ steps.slot.outputs.stuck_sha }}
+      pr_number: ${{ steps.slot.outputs.pr_number }}
     timeout-minutes: 80   # waits up to 45 min for checks, then up to 27 for deploy + site checks
     permissions:
       contents: write        # merge the Release PR; carry main into develop
@@ -133,6 +136,38 @@ jobs:
           FORCE_MODE: verify
           MERGE_SHA: ${{ steps.slot.outputs.merge_sha }}
           PR_NUMBER: ${{ steps.slot.outputs.pr_number }}
+        run: node .github/scripts/release-slot.mjs
+
+  # GitHub ignores the CI the slot job starts, and a commit pushed by GITHUB_TOKEN has no
+  # other. Pushing the same commit with a deploy key starts CI that counts. Own job, so the
+  # key is only here; the `release-slots` environment gives it to runs on main alone.
+  # Setup: docs/HOW-TO-RELEASE.md. Without the key this job only alerts the developers.
+  start-checks:
+    name: Start checks GitHub counts
+    needs: slot
+    if: needs.slot.outputs.stuck_sha != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release-slots
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20.x"
+      - name: Push the release commit as a ci/auto-release branch
+        env:
+          FORCE_MODE: start-checks
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+          STUCK_SHA: ${{ needs.slot.outputs.stuck_sha }}
+          PR_NUMBER: ${{ needs.slot.outputs.pr_number }}
+          RELEASE_PUSH_KEY: ${{ secrets.RELEASE_PUSH_KEY }}
         run: node .github/scripts/release-slot.mjs
 
   test:

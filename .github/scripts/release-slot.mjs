@@ -43,6 +43,9 @@
 //     starts is not enough: a push run must exist on the commit. A develop head
 //     pushed by GITHUB_TOKEN (Dependabot auto-merge, main carried back) has none —
 //     that lost the 10 PM slot of 20 Dec and the 8 AM slot of 21 Dec 2026.
+//     The prepare and check runs repair that: the separate `start-checks` job pushes
+//     the same commit as `ci/auto-release-…` with a deploy key, which starts CI that
+//     counts. No key, or the push did not help → the developers are alerted.
 //   • while waiting, every fact is read again before each decision; the commit
 //     being released never changes, and a red check never merges
 //   • the merge is pinned with `sha` (= gh's --match-head-commit)
@@ -53,7 +56,9 @@
 // No dependencies: Node 20 built-ins only (fetch, node:test).
 
 import { execFileSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // ── Configuration ─────────────────────────────────────────────────────────────
 
@@ -515,7 +520,7 @@ export function alertForSkip({ run, decision, gate, prNumber, headSha }) {
 }
 
 /** The checks on this commit do not count for GitHub; a person's push of the same commit makes CI that does. */
-function notCountedAlert({ slot, headSha, prNumber }) {
+export function notCountedAlert({ slot, headSha, prNumber }) {
   const sha = headSha.slice(0, 12);
   return {
     kind: 'not-counted',
@@ -525,7 +530,7 @@ function notCountedAlert({ slot, headSha, prNumber }) {
 }
 
 /** Alerts raised by the check run (slot −14), before anything is skipped. */
-export function alertForCheck({ run, gate, prNumber, workflowChanges, headSha }) {
+export function alertForCheck({ run, gate, prNumber, workflowChanges }) {
   const slot = run.slot === 'manual run' ? 'Next' : run.slot;
   if (workflowChanges.length) return alertForSkip({ run, decision: { kind: 'needs-person' }, gate, prNumber });
   if (!prNumber) return { kind: 'no-pr', title: `${slot} release has no Release PR`, body: 'The cut-off run did not open one. Check the Release slots run in GitHub Actions.' };
@@ -533,8 +538,7 @@ export function alertForCheck({ run, gate, prNumber, workflowChanges, headSha })
   if (hardFail.length) {
     return { kind: 'not-green', title: `${slot} release will be skipped`, body: `Failed: ${hardFail.map((x) => x.split('/').pop()).join(', ')} on Release PR #${prNumber}. Fix it on develop; it goes at the next slot.` };
   }
-  if (requiredNeverStarted(gate)) return notCountedAlert({ slot, headSha, prNumber });
-  return null;
+  return null; // "GitHub counts no checks" is repaired — or alerted — by the start-checks job
 }
 
 /**
@@ -614,6 +618,57 @@ export function renderBody({ commits, sha, slot, files, frozen = true }) {
     '',
     '_Kept up to date by the release-slots workflow._',
   ].join('\n');
+}
+
+// ── Starting checks that GitHub counts ───────────────────────────────────────
+
+export const AUTO_CI_PREFIX = 'ci/auto-release-';
+
+/** github.com's published host key (https://api.github.com/meta → ssh_keys). */
+const GITHUB_KNOWN_HOST = 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
+
+/**
+ * What to push. Pure.
+ * @param remote  existing auto branches on GitHub: {ref (full), sha}[]
+ * @returns {{already:boolean, refspecs:string[]}} already = this commit was pushed
+ *   before and GitHub still counts nothing, so pushing again cannot help
+ */
+export function planAutoPush({ sha, remote }) {
+  const ref = `refs/heads/${AUTO_CI_PREFIX}${sha.slice(0, 12)}`;
+  if (remote.some((x) => x.ref === ref)) return { already: true, refspecs: [] };
+  const old = remote.filter((x) => x.ref.startsWith(`refs/heads/${AUTO_CI_PREFIX}`)).map((x) => `:${x.ref}`);
+  return { already: false, refspecs: [`${sha}:${ref}`, ...old] };
+}
+
+/**
+ * The start-checks job. `pushGit(args)` runs git with the deploy key.
+ * @returns {{ok:boolean, reason:string}}
+ */
+export function startCountedChecks({ sha, key, repo, pushGit }) {
+  if (!/^[0-9a-f]{40}$/.test(sha || '')) return { ok: false, reason: 'no commit given' };
+  if (!key?.trim()) return { ok: false, reason: 'the RELEASE_PUSH_KEY secret is not set' };
+  const url = `git@github.com:${repo}.git`;
+  try {
+    const remote = pushGit(['ls-remote', url, `refs/heads/${AUTO_CI_PREFIX}*`]).split('\n').filter(Boolean)
+      .map((l) => { const [oid, ref] = l.split('\t'); return { sha: oid, ref }; });
+    const plan = planAutoPush({ sha, remote });
+    if (plan.already) return { ok: false, reason: 'this commit was already pushed once and GitHub still counts no checks' };
+    pushGit(['push', url, ...plan.refspecs]);
+    return { ok: true, reason: `pushed ${sha.slice(0, 7)} as ${AUTO_CI_PREFIX}${sha.slice(0, 12)}` };
+  } catch (e) {
+    return { ok: false, reason: `git push failed: ${String(e.stderr || e.message).trim().slice(0, 300)}` };
+  }
+}
+
+/** git over SSH with the deploy key, which exists on disk only while `fn` runs. */
+function withDeployKey(key, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'release-key-')); // created 0700
+  try {
+    writeFileSync(join(dir, 'key'), `${(key || '').trim()}\n`, { mode: 0o600 });
+    writeFileSync(join(dir, 'known_hosts'), `${GITHUB_KNOWN_HOST}\n`);
+    const ssh = `ssh -i ${join(dir, 'key')} -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${join(dir, 'known_hosts')}`;
+    return fn((args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_SSH_COMMAND: ssh } }));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 // ── GitHub I/O ────────────────────────────────────────────────────────────────
@@ -845,6 +900,15 @@ export async function main(env = process.env) {
   summary(`## Release slots — ${run.mode} · ${run.slot}${dryRun ? ' · DRY RUN (no changes made)' : ''}`);
   setOutput('merged', 'false');
 
+  if (run.mode === 'start-checks') {
+    const sha = env.STUCK_SHA;
+    const res = withDeployKey(env.RELEASE_PUSH_KEY, (pushGit) => startCountedChecks({ sha, key: env.RELEASE_PUSH_KEY, repo, pushGit }));
+    summary(`${res.ok ? '✅' : '❌'} Start checks GitHub counts: ${res.reason}`);
+    // At the cut-off the check run still follows and tries again; from then on a person is needed.
+    if (!res.ok && resolved.mode !== 'prepare') raiseAlert({ run, dryRun, alert: notCountedAlert({ slot: run.slot === 'manual run' ? 'Next' : run.slot, headSha: sha, prNumber: env.PR_NUMBER }) });
+    return;
+  }
+
   if (run.mode === 'verify') {
     const sha = env.MERGE_SHA || git('rev-parse', 'origin/main');
     summary(`Checking the live deploy of main \`${sha.slice(0, 7)}\``);
@@ -924,7 +988,15 @@ export async function main(env = process.env) {
 
   if (run.mode === 'prepare' || run.mode === 'check') {
     if (canHelp) await remediate(api, gate, dryRun, headRef);
-    if (run.mode === 'check' && pendingCount && !paused) raiseAlert({ run, dryRun, alert: alertForCheck({ run, gate, prNumber: pr?.number, workflowChanges, headSha }) });
+    // Also for a release a person merges: GitHub asks them for the same checks.
+    if (pr && pendingCount && !paused && requiredNeverStarted(gate)) {
+      await sleep(dryRun ? 0 : 30_000); // a PR opened seconds ago may not list its checks yet
+      if (requiredNeverStarted(await readGate())) {
+        summary(`${dryRun ? 'DRY RUN — would push' : 'Pushing'} this commit as a ${AUTO_CI_PREFIX}… branch: GitHub counts none of its checks`);
+        if (!dryRun) { setOutput('stuck_sha', headSha); setOutput('pr_number', String(pr.number)); }
+      }
+    }
+    if (run.mode === 'check' && pendingCount && !paused) raiseAlert({ run, dryRun, alert: alertForCheck({ run, gate, prNumber: pr?.number, workflowChanges }) });
     if (run.mode === 'prepare' && workflowChanges.length && pr) raiseAlert({ run, dryRun, alert: alertForSkip({ run, decision: { kind: 'needs-person' }, gate, prNumber: pr.number }) });
     if (workflowChanges.length) summary(`⚠ Workflow files change in this release (${workflowChanges.join(', ')}) — a person merges it at the slot.`);
     return;
