@@ -112,4 +112,8 @@ describe('pickAuthPageParams', () => {
     });
     expect(pickAuthPageParams(undefined)).toEqual({ redirect: undefined, offer: undefined, reason: undefined });
   });
+
+  it('passes the social sign-in error code through', () => {
+    expect(pickAuthPageParams({ error: ['social_staff_not_allowed', 'x'] }).error).toBe('social_staff_not_allowed');
+  });
 });

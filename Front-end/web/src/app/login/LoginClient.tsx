@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { AuthPageParams } from '@/lib/authPageParams';
+import { socialLoginErrorMessage, type AuthPageParams } from '@/lib/authPageParams';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useRateLimitTimer } from '@/lib/hooks/useRateLimitTimer';
@@ -26,7 +26,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
  * once every script had downloaded and run — about 4 s of blank screen on a slow
  * phone (measured live, 2026-12-08). authPagesServerHtml.test.tsx guards this.
  */
-export default function LoginClient({ reason, redirect, offer }: AuthPageParams = {}) {
+export default function LoginClient({ reason, redirect, offer, error: errorCode }: AuthPageParams = {}) {
   const router = useRouter();
   const { login, error, clearError } = useAuth();
 
@@ -34,6 +34,8 @@ export default function LoginClient({ reason, redirect, offer }: AuthPageParams 
     refresh_failed: 'Your session expired. Please sign in again.',
   };
   const reasonBanner = reason ? reasonMessages[reason] ?? null : null;
+  // Shown until the visitor types, then the live form error takes over.
+  const [socialError, setSocialError] = useState<string | null>(() => socialLoginErrorMessage(errorCode));
   // Where to send the user after a successful login. Sanitized to an internal path
   // to avoid open-redirect; defaults to home.
   const redirectTo = safeInternalPath(redirect) ?? '/';
@@ -86,6 +88,7 @@ export default function LoginClient({ reason, redirect, offer }: AuthPageParams 
       setValidationErrors(prev => { const n = { ...prev }; delete n[name]; return n; });
     }
     if (error) clearError();
+    if (socialError) setSocialError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -147,6 +150,16 @@ export default function LoginClient({ reason, redirect, offer }: AuthPageParams 
             <div className="mb-4 p-3 bg-yellow-500/10 border border-yellow-500/40 rounded-lg flex items-start gap-2">
               <AlertCircle className="w-5 h-5 text-yellow-700 shrink-0 mt-0.5" />
               <div className="text-sm text-yellow-700 font-display">{reasonBanner}</div>
+            </div>
+          )}
+
+          {socialError && !error && (
+            <div
+              role="alert"
+              className="mb-4 p-3 bg-red-500/10 border border-red-500/40 rounded-lg flex items-start gap-2"
+            >
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div className="text-sm text-red-600 font-display">{socialError}</div>
             </div>
           )}
 
