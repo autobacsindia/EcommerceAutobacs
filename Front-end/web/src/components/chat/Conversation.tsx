@@ -246,7 +246,8 @@ export default function Conversation({
     return last && last.sender?.id === meId && last.kind === 'user' && !last.pending && !last.deleted && !last.threadRoot ? last : null;
   }, [chatMessages, meId]);
   // Team spaces get automatic updates; direct messages never do.
-  const hasUpdatesTab = channel.kind === 'space';
+  // Nor do groups people create: automatic posts only go to the built-in spaces.
+  const hasUpdatesTab = channel.kind === 'space' && (!isGroup || unreadUpdatesOf(channel) > 0);
   /*
     The newest thing in each tab — a thread's activity counts, since replies are
     read from the timeline's summary of them. Chat and Order updates are read
