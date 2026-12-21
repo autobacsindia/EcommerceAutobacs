@@ -227,6 +227,12 @@ const metaLeadRepository = {
     { followingUpBy: 1, followingUpName: 1, nextFollowUpAt: 1, product: 1, tab: 1 },
   ).limit(limit).lean(),
 
+  /** Held leads whose next follow-up falls in [from, to], for the sales calendar; `owners` null = everyone's. */
+  calendarRange: (from, to, owners, limit) => MetaLead.find(
+    { nextFollowUpAt: { $type: 'date', $gte: from, $lte: to }, followingUpBy: owners ? { $in: owners } : { $ne: null } },
+    { name: 1, product: 1, followingUpBy: 1, followingUpName: 1, followUpStatus: 1, nextFollowUpAt: 1 },
+  ).sort({ nextFollowUpAt: 1 }).limit(limit).lean(),
+
   /** Claim one message for one deadline: true for exactly one caller. */
   async markSent(id, flag, deadline) {
     const res = await MetaLead.updateOne({ _id: id, nextFollowUpAt: deadline, [flag]: { $ne: deadline } }, { $set: { [flag]: deadline } });

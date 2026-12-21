@@ -26,6 +26,8 @@ export const GROUPS = Object.freeze([
   { key: 'due', label: 'Due soon and late', hint: 'Reminders before and after a due date', channel: 'reminders' },
   { key: 'approvals', label: 'Date approvals', hint: 'Due dates asked for and decided', channel: 'approvals' },
   { key: 'followups', label: 'Order follow-ups', hint: 'A step on an order you own is due or late', channel: 'reminders' },
+  // The sales calendar's own events (services/salesCalendar/notify.js).
+  { key: 'calendar', label: 'Sales calendar', hint: 'Reminders, and events someone adds you to', channel: 'reminders' },
   { key: 'soup', label: 'Hot soup summary', hint: 'The 5:30 pm list of what you still hold', channel: 'reminders' },
   // Sales (services/leadAutoAssign/alerts.js): bundled, at most one per person per minute.
   { key: 'leads', label: 'Leads and customers waiting', hint: 'A lead given to you, a WhatsApp customer waiting, a missed call', channel: 'reminders' },
@@ -66,6 +68,9 @@ const KINDS = Object.freeze({
   lead_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'A lead was not touched', body: (r) => clip(r.text, 300) },
   chat_waiting: { group: 'leads', title: (r) => clip(r.title, 100) || 'A WhatsApp customer is waiting', body: (r) => clip(r.text, 300) },
   call_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'Missed call', body: (r) => clip(r.text, 300) },
+  calendar_reminder: { group: 'calendar', title: (r) => clip(r.title, 100) || 'Calendar reminder', body: (r) => clip(r.text, 200) },
+  calendar_assigned: { group: 'calendar', title: (r) => clip(r.title, 100) || 'New on your calendar', body: (r) => clip(r.text, 200) },
+  calendar_moved: { group: 'calendar', title: (r) => clip(r.title, 100) || 'A calendar event moved', body: (r) => clip(r.text, 200) },
   soup_summary: { group: 'soup', title: (r) => clip(r.title, 100) || 'Your hot soup today', body: (r) => clip(r.text, 200) || 'Open your list.' },
 });
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
@@ -78,6 +83,7 @@ export function pathFor(r) {
   // Sales alerts carry their own app path: a lead's screen, or the leads tab.
   if (SALES_KINDS.has(r.kind)) return SALES_PATH_RE.test(String(r.path || '')) ? r.path : '/leads';
   if (r.kind === 'soup_summary') return '/hot-soup';
+  if (r.kind.startsWith('calendar_')) return '/calendar';
   if (r.kind === 'followup_due' || r.kind === 'followup_escalated') {
     const order = idOf(r.order);
     return OBJECT_ID_RE.test(order) ? `/orders/${order}` : '/delays';
