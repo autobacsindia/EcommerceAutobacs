@@ -38,6 +38,8 @@ const OLD_MENU = [
   '/admin/installers',
   // Added Dec 2026: Instagram comment keyword → automatic DM + GTM lead.
   '/admin/instagram-autodm',
+  // Added Dec 2026: follow-ups, dues, meetings and tasks by date.
+  '/admin/calendar',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

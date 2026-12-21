@@ -55,7 +55,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   sales: [
     // The playbook (how to talk to a lead) is every GTM member's, support included,
     // so it sits with the leads rather than under the sellers-only "Selling".
-    { title: 'Leads', hrefs: ['/team/sales-inbox', '/team/follow-ups', '/team/sales-report', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/calls', '/team/sales-playbook'] },
+    { title: 'Leads', hrefs: ['/team/calendar', '/team/sales-inbox', '/team/follow-ups', '/team/sales-report', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/calls', '/team/sales-playbook'] },
     { title: 'Selling', hrefs: ['/team/sales/new', '/team/sales/quotations', '/team/sales/coupons', '/team/sales/pay-first', '/team/sales', '/team/decisions', '/team/orders', '/team/orders/delivered'] },
     { title: 'After the sale', hrefs: ['/team/bank-transfers', '/team/extra-charges', '/team/returns', '/team/pay-later'] },
     { title: 'Rewards', hrefs: ['/team/roav-points', '/team/google-reviews'] },
@@ -83,7 +83,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   // "Needs my action" is the head's own work (a member has none of these links).
   marketing: [
     { title: 'Needs my action', hrefs: ['/team/approvals', '/team/decisions', '/team/returns', '/team/meta-leads', '/team/google-reviews'] },
-    { title: 'Check every day', hrefs: [m('orders'), m('customer-messages'), m('site-errors'), m('leads'), m('consultation'), m('instagram-autodm')] },
+    { title: 'Check every day', hrefs: ['/team/calendar', m('orders'), m('customer-messages'), m('site-errors'), m('leads'), m('consultation'), m('instagram-autodm')] },
     { title: 'Catalogue', hrefs: [m('products'), m('brands'), m('categories'), m('vehicles')] },
     { title: 'Offers', hrefs: [m('coupons'), m('campaigns'), m('promo-banners'), m('festival-theme'), m('spin')] },
     { title: 'Content', hrefs: [m('blog'), m('seo')] },
