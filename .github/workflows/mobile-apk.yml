@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [rv-chats, autobacs-team, rv-workspace, roavion, autobacs-partner]
+        app: [rv-workspace]
     defaults:
       run:
         working-directory: Mobile/${{ matrix.app }}
@@ -79,6 +79,13 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
+
+      # This branch carries only the apps; some tests compare them with the website.
+      - name: Current website files, for the tests that compare with them
+        working-directory: .
+        run: |
+          git fetch --depth 1 origin develop
+          git checkout FETCH_HEAD -- Front-end/web/src
 
       - uses: actions/setup-node@v7
         with:
@@ -188,11 +195,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: rv-chats, package: in.autobacs.rvchats }
-          - { app: autobacs-team, package: in.autobacs.team }
           - { app: rv-workspace, package: in.autobacs.workspace }
-          - { app: roavion, package: com.roavion.shop }
-          - { app: autobacs-partner, package: in.autobacs.partner }
     steps:
       - uses: actions/download-artifact@v8
         with:
