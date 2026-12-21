@@ -3,6 +3,7 @@
 import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, Star } from 'lucide-react';
 import { useMyIncentives, useMyIncentiveOrders, useMyIncentiveRatings, useMyIncentiveTotals } from '@/hooks/queries/useIncentives';
+import TeamPointsList from './TeamPointsList';
 import { useMyReviewBonus } from '@/hooks/queries/useGoogleReviews';
 import {
   currentMonthIST, shiftMonth, monthLabel, points, rupees, describeMyLine, ratingStatus,
@@ -43,7 +44,7 @@ export default function MyRoavPoints() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">My Roav Points</h1>
-          <p className="text-sm text-gray-500">Your points from verified-paid orders, your slab and your incentive.</p>
+          <p className="text-sm text-gray-500">Your points from verified-paid orders, your slab, your incentive and the team&apos;s points.</p>
         </div>
         <div className="flex items-center gap-1">
           <button aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))} className="rounded-lg border border-gray-300 p-2 hover:bg-gray-50"><ChevronLeft className="h-4 w-4" /></button>
@@ -66,6 +67,8 @@ export default function MyRoavPoints() {
           <ReviewBonusBox month={month} />
         </>
       )}
+
+      <TeamPointsList month={month} />
 
       {!error && <OrdersTable key={month} month={month} />}
     </div>
