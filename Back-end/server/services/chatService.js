@@ -476,6 +476,7 @@ export async function listChannels(user) {
         canLeave: mayLeave(user, c),
         // Custom group: may I change its name/description/photo, and may I write in it?
         canEditDetails: mayEditDetails(user, c),
+        canRunGroup: mayRunGroup(user, c),
         canPost: mayPost(user, c),
         photoUrl: c.photo?.url ?? null,
         // Call link: the saved Google Meet link, and whether I may change it.

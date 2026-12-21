@@ -195,6 +195,9 @@ export function ChannelIcon({ channel, size = 'sm' }: { channel: ChatChannel; si
         className={`${box} font-bold ${colourFor(channel.name)}`} />
     );
   }
+  if (channel.photoUrl) {
+    return <PersonFace name={channel.name} photoUrl={channel.photoUrl} className={`${box} font-bold ${colourFor(channel.name)}`} />;
+  }
   const [kind, a, b] = (channel.key ?? '').split(':');
   if (channel.audience === 'teams') return tile(teamHue(kind === 'pair' ? a : undefined), ArrowLeftRight, teamHue(kind === 'pair' ? b : undefined));
   if (channel.audience === 'all') return tile('blue', Building2);

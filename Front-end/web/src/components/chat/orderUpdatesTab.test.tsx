@@ -176,3 +176,13 @@ it('"Mark as unread" stops the open conversation from marking itself read again'
   fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
   expect(markRead).toHaveBeenCalledWith(expect.objectContaining({ channelId: 'c', seq: 3, part: 'chat' }));
 });
+
+it('where only group admins may write, the message box is replaced by a note', () => {
+  pages = [{ messages: [msg(1, 'user', 'Notice')], nextBefore: null }];
+  const { unmount } = show(channel({ system: false, audience: 'members', canPost: false }));
+  expect(screen.getByText('Only group admins can send messages here.')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  unmount();
+  show(channel({ system: false, audience: 'members' })); // an older server sends no canPost
+  expect(screen.getByRole('textbox')).toBeInTheDocument();
+});

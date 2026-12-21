@@ -153,6 +153,7 @@ describe('Team chat — running a group', () => {
       expect((await mona.post(`/messages/${first.id}/forward`, { channelId: gid })).status).toBe(403);
       expect((await mona.post(`/channels/${gid}/uploads`, { files: [{ name: 'a.png', type: 'image/png', size: 10 }] })).status).toBe(403);
       expect((await row(mona)).canPost).toBe(false);
+      expect(await row(mona)).toMatchObject({ canRunGroup: false });
       expect((await mona.get(`/channels/${gid}/messages`)).status).toBe(200);
 
       expect((await say(hari)).status).toBe(201);
