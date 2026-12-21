@@ -161,7 +161,7 @@ function inline(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
 }
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
-const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
+const NUMBERED = /^\s*(\d{1,3})[.)]\s+(.*)$/;
 const QUOTE = /^>(?: (.*))?$/;
 const special = (row: string) => BULLET.test(row) || NUMBERED.test(row) || QUOTE.test(row);
 
@@ -182,15 +182,28 @@ function lines(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
       );
       continue;
     }
-    const list = BULLET.test(rows[i]) ? BULLET : NUMBERED.test(rows[i]) ? NUMBERED : null;
-    if (list) {
+    if (BULLET.test(rows[i])) {
       const items: string[] = [];
-      while (i < rows.length && list.test(rows[i])) items.push(list.exec(rows[i])![1]), i += 1;
-      const Tag = list === BULLET ? 'ul' : 'ol';
+      while (i < rows.length && BULLET.test(rows[i])) items.push(BULLET.exec(rows[i])![1]), i += 1;
       out.push(
-        <Tag key={key} className={`my-1 space-y-0.5 pl-5 ${list === BULLET ? 'list-disc' : 'list-decimal'}`}>
+        <ul key={key} className="my-1 list-disc space-y-0.5 pl-5">
           {items.map((item, j) => <li key={j}>{inline(item, ctx, `${key}-${j}`)}</li>)}
-        </Tag>,
+        </ul>,
+      );
+      continue;
+    }
+    if (NUMBERED.test(rows[i])) {
+      // Each item keeps the number that was typed: a heading "6." after some text
+      // is still 6, not a new list starting at 1.
+      const items: { n: number; words: string }[] = [];
+      for (let hit = NUMBERED.exec(rows[i]); hit; hit = i < rows.length ? NUMBERED.exec(rows[i]) : null) {
+        items.push({ n: Number(hit[1]), words: hit[2] });
+        i += 1;
+      }
+      out.push(
+        <ol key={key} className={`my-1 list-decimal space-y-0.5 ${items.some((x) => x.n > 99) ? 'pl-9' : items.some((x) => x.n > 9) ? 'pl-7' : 'pl-5'}`}>
+          {items.map((item, j) => <li key={j} value={item.n}>{inline(item.words, ctx, `${key}-${j}`)}</li>)}
+        </ol>,
       );
       continue;
     }

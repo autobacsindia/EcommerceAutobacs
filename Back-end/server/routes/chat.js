@@ -241,12 +241,12 @@ router.post('/channels', validateCreateSpace, validateRequest, asyncHandler(asyn
   res.status(201).json({ success: true, channel });
 }));
 
-// DELETE /chat/channels/:id — delete (archive) a custom group. Admin only.
+// DELETE /chat/channels/:id — delete (archive) a custom group. The admin or its creator.
 router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await deleteSpace(req.user, req.params.id)) });
 }));
 
-// PATCH /chat/channels/:id { name?, description? } — change a custom group (admin, or a head in it)
+// PATCH /chat/channels/:id { name?, description? } — change a custom group (admin, its creator, or a head in it)
 router.patch('/channels/:id', validateUpdateSpace, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await updateSpace(req.user, req.params.id, req.body)) });
 }));
@@ -265,7 +265,7 @@ router.post('/channels/:id/leave', validateChannelIdParam, validateRequest, asyn
 }));
 
 // Custom groups: GET members (anyone in it), POST { userIds } to add, DELETE /:userId to remove
-// (the admin, or the person who created the group).
+// (the admin, the person who created the group, or a team head in it).
 router.get('/channels/:id/members', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listSpaceMembers(req.user, req.params.id)) });
 }));

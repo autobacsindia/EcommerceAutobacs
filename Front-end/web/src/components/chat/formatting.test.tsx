@@ -77,6 +77,11 @@ describe('blocks', () => {
     expect(box().querySelector('ul')).toHaveTextContent('invoicephotos');
   });
 
+  it('a numbered heading keeps the number it was typed with, however far apart the headings are', () => {
+    show('5. FIRST\nOwner: GTM\n- point\n\n6. SECOND\nOwner: Marketing\n12) TWELFTH\n13) NEXT');
+    expect(Array.from(box().querySelectorAll('ol li')).map((li) => (li as HTMLLIElement).value)).toEqual([5, 6, 12, 13]);
+  });
+
   it('a code block keeps its lines and formats nothing', () => {
     show('Run:\n```\nnpm run audit -- --apply\n*x*\n```\ndone');
     const pre = box().querySelector('pre')!;

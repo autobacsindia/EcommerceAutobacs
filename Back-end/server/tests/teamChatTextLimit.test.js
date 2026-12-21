@@ -81,6 +81,15 @@ describe('Team chat text limits', () => {
     expect(page.find((m) => m.id === res.body.message.id).text).toBe(text);
   });
 
+  it('pasted meeting notes — numbered headings, bullets, blank lines — arrive word for word', async () => {
+    const notes = Array.from({ length: 60 }, (_, i) =>
+      `${i + 1}. HEADING ${i + 1}\nOwner: GTM → Marketing | Due: 28 Dec 2026\n• ₹5,000 coupon – first point\n• second (15th of every month): *important*\n`).join('\n').trim();
+    expect(notes.length).toBeGreaterThan(6000);
+    const res = await member.post(`/chat/channels/${company}/messages`, { text: notes });
+    expect(res.status).toBe(201);
+    expect(res.body.message.text).toBe(notes);
+  });
+
   it('a message of exactly the cap is accepted', async () => {
     const res = await member.post(`/chat/channels/${company}/messages`, { text: longText(MESSAGE_MAX_LENGTH) });
     expect(res.status).toBe(201);

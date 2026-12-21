@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { chatKeys } from '@/hooks/queries/keys';
-import { useChatPeople, type ChatPerson } from '@/hooks/queries/useTeamChat';
+import GroupDetails from './GroupDetails';
+import { useChatPeople, type ChatChannel, type ChatPerson } from '@/hooks/queries/useTeamChat';
 
 type Members = { members: ChatPerson[]; canManage: boolean; canDelete?: boolean; createdBy: string | null };
 
@@ -13,11 +14,12 @@ const errorText = (e: unknown, fallback: string) =>
   (e as { rawData?: { message?: string } })?.rawData?.message || fallback;
 
 /**
- * A custom group's members. Everyone in it can see who is there; the admin and
- * any team head in it add and remove people, and only the admin deletes the
- * group (the API enforces all of this).
+ * Group info: a custom group's name, description and people. Everyone in it can
+ * see them; the admin, the group's creator and any team head in it change them,
+ * and the admin or creator deletes the group (the API enforces all of this).
  */
-export default function MembersPanel({ channelId, onDeleted }: { channelId: string; onDeleted?: () => void }) {
+export default function MembersPanel({ channel, onDeleted }: { channel: ChatChannel; onDeleted?: () => void }) {
+  const channelId = channel.id;
   const qc = useQueryClient();
   const key = chatKeys.members(channelId);
   const q = useQuery({ queryKey: key, queryFn: () => apiClient.get<Members>(`/chat/channels/${channelId}/members`) });
@@ -58,6 +60,7 @@ export default function MembersPanel({ channelId, onDeleted }: { channelId: stri
 
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <GroupDetails channel={channel} />
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <section>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{members.length} member{members.length === 1 ? '' : 's'}</h3>
@@ -82,11 +85,16 @@ export default function MembersPanel({ channelId, onDeleted }: { channelId: stri
       {canManage && (
         <section className="space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Add people</h3>
+          {people.isSuccess && candidates.length > 0 && (
+            <p className="text-xs text-gray-500">
+              {candidates.length} {candidates.length === 1 ? 'person' : 'people'} you can add{filter.trim() ? ' with that name' : ''}. A group can have everyone on the team.
+            </p>
+          )}
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search by name" aria-label="Search people to add"
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
           {people.isPending && <p className="text-xs text-gray-500">Loading people…</p>}
           {people.isSuccess && candidates.length === 0 && <p className="text-xs text-gray-500">Everyone{filter ? ' with that name' : ''} is already in the group.</p>}
-          <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200">
+          <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200">
             {candidates.map((p) => (
               <li key={p.id}>
                 <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50">
@@ -97,8 +105,9 @@ export default function MembersPanel({ channelId, onDeleted }: { channelId: stri
               </li>
             ))}
           </ul>
+          {/* Stays in sight while the list scrolls. */}
           <button type="button" disabled={!picked.length || add.isPending} onClick={() => add.mutate()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+            className="sticky bottom-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
             {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Add {picked.length || ''} to group
           </button>
         </section>
@@ -107,7 +116,7 @@ export default function MembersPanel({ channelId, onDeleted }: { channelId: stri
       {canDelete && (
         <section className="border-t border-gray-100 pt-4">
           <button type="button" disabled={removeGroup.isPending}
-            onClick={() => { if (window.confirm('Delete this group for everyone? It disappears from everyone\'s chat list.')) removeGroup.mutate(); }}
+            onClick={() => { if (window.confirm(`Delete #${channel.name} for everyone? It disappears from everyone's chat list. Its messages and files are kept safely in the records.`)) removeGroup.mutate(); }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
             {removeGroup.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete group
           </button>

@@ -13,8 +13,8 @@ import { Avatar, FileKindIcon, fileSize, newClientId } from './chatUi';
 import { STAFF_TEAMS } from '@/lib/staffTeams';
 import EmojiPicker from './EmojiPicker';
 import { CHAT_FILES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, isVideoFile, mb } from '@/lib/attachments';
-import { matchesAccept, namePastedFile } from '@/lib/clipboardFiles';
-import { isOverLimit } from '@/lib/textLimit';
+import { isOfficeCopy, matchesAccept, namePastedFile, wordsBesideFiles } from '@/lib/clipboardFiles';
+import { formatCount, isOverLimit, textLimitStatus } from '@/lib/textLimit';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
 import { CHAT_MESSAGE_MAX } from './chatLimits';
 import { mentionQueryAt, moveActive, replaceMentionAt } from './mentionText';
@@ -22,6 +22,10 @@ import { clearDraft, readDraft, readDraftFiles, saveDraft, saveDraftFiles, type 
 
 /** The server's limits (config/attachments.js): 20 files a message, 10 MB each (40 MB a video), 40 MB together. */
 const MAX_FILES = MAX_ATTACHMENTS;
+/** The box grows with the text up to this height, then scrolls. */
+const BOX_MAX_PX = 360;
+/** From here on part of the text is out of sight, so say how much is in the box. */
+const LONG_TEXT = 1000;
 const capFor = (f: File) => (isVideoFile(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
 const SUPPORTED_TEXT = 'Send a photo, video (MP4, MOV, WebM), PDF, Word, Excel, CSV or text file.';
 
@@ -307,7 +311,7 @@ export default function Composer({
     const el = box.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, BOX_MAX_PX, Math.round(window.innerHeight * 0.4))}px`;
   }, [text]);
 
   // One way in for every file: the attach button, a paste, and a drop.
@@ -500,6 +504,9 @@ export default function Composer({
 
       {error && <p role="alert" className="mb-2 text-xs text-red-600">{error}</p>}
       <TextLimitNote value={text.trim()} max={CHAT_MESSAGE_MAX} className="mb-2" />
+      {text.trim().length >= LONG_TEXT && !textLimitStatus(text.trim().length, CHAT_MESSAGE_MAX).message && (
+        <p className="mb-2 text-xs text-gray-500">Long message: all {formatCount(text.trim().length)} characters will be sent.</p>
+      )}
 
       {shownQuote && (
         <div className="mb-2 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2">
@@ -745,10 +752,11 @@ export default function Composer({
             onChange={(e) => onChangeText(e.target.value)}
             onPaste={(e) => {
               const pasted = Array.from(e.clipboardData.files);
-              if (pasted.length) {
-                e.preventDefault();
-                addFiles(pasted);
-              }
+              if (!pasted.length) return;
+              // Words and files together: the browser pastes the words, we take the files.
+              const words = wordsBesideFiles(e.clipboardData, pasted);
+              if (!words) e.preventDefault();
+              if (!words || !isOfficeCopy(e.clipboardData)) addFiles(pasted);
             }}
             onSelect={(e) => {
               const el = e.currentTarget;
@@ -793,7 +801,7 @@ export default function Composer({
             rows={1}
             placeholder={placeholder ?? `Message ${channelName}`}
             aria-label={placeholder ?? `Message ${channelName}`}
-            className="max-h-40 min-h-[40px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-gray-900 outline-none order-1"
+            className="max-h-[40dvh] min-h-[40px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-[15px] text-gray-900 outline-none order-1"
           />
           <button
             type="submit"
