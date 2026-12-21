@@ -264,7 +264,10 @@ describe('Team chat — mute for a while, delete for me, last seen, running a gr
       expect((await ravi.s.get(`/chat/channels/${group}/messages`)).status).toBe(404);
       expect((await ravi.s.post(`/chat/channels/${group}/leave`)).status).toBe(404);
       expect(await textsFor(anu)).toEqual(['kept']);
-      expect((await head.s.post(`/chat/channels/${group}/leave`)).status).toBe(200); // even who made it
+      // Who made it is its only group admin: they hand over first, then may leave too.
+      expect((await head.s.post(`/chat/channels/${group}/leave`)).status).toBe(409);
+      expect((await head.s.post(`/chat/channels/${group}/handover`, { userId: String(anu.user._id) })).status).toBe(200);
+      expect((await head.s.post(`/chat/channels/${group}/leave`)).status).toBe(200);
     });
     it('an admin cannot leave a group, and nobody can leave a team space', async () => {
       expect((await rowFor(admin)).canLeave).toBe(false);

@@ -33,6 +33,9 @@ export interface ChatStatus {
 export const liveStatus = (s?: ChatStatus | null): ChatStatus | null =>
   s && (!s.until || new Date(s.until).getTime() > Date.now()) ? s : null;
 
+/** A group setting: who may do it. */
+export type GroupRule = 'everyone' | 'admins';
+
 export interface ChatChannel {
   id: string;
   kind: 'space' | 'dm';
@@ -59,6 +62,13 @@ export interface ChatChannel {
   memberIds?: string[];
   /** Custom group: may I change its name, details and people? (admin, its creator, or a head in it) */
   canManageMembers?: boolean;
+  /** Custom group (these four are absent from an older server): may I change its name, photo and description? */
+  canEditDetails?: boolean;
+  /** May I write here? False only where just the group admins may. */
+  canPost?: boolean;
+  canLeave?: boolean;
+  /** The group's own photo. */
+  photoUrl?: string | null;
   lastMessageSeq: number;
   lastMessageAt: string | null;
   /**
@@ -1024,13 +1034,16 @@ export function useCreateSpace() {
 export function useUpdateGroup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string }) =>
+    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string; whoPosts?: GroupRule; whoEdits?: GroupRule }) =>
       apiClient.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${channelId}`, fields),
     // The server tidies the name ("Team Leads" → "team-leads"), so show what it saved.
     onSuccess: ({ channel }) => {
       qc.setQueryData<ChatChannel[]>(chatKeys.channels(), (list) =>
         list?.map((c) => (c.id === channel.id ? { ...c, name: channel.name, description: channel.description } : c)));
-      return qc.invalidateQueries({ queryKey: chatKeys.channels() });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: chatKeys.channels() }),
+        qc.invalidateQueries({ queryKey: chatKeys.members(channel.id) }),
+      ]);
     },
   });
 }

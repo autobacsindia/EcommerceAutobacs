@@ -23,9 +23,23 @@ type Props = {
   /** Fallback face colours — each screen keeps its own look. */
   faceClassName?: string;
   buttonClassName?: string;
+  /** Where the photo is stored; without these it is my own profile photo. `save` returns the stored photo's URL. */
+  store?: { save: (photo: Blob) => Promise<string>; remove: () => Promise<unknown> };
 };
 
-export default function PhotoEditor({ name, photoUrl, onChanged, faceClassName = 'bg-gray-200 text-gray-700', buttonClassName = '' }: Props) {
+const myProfile: NonNullable<Props['store']> = {
+  save: async (blob) => {
+    const fd = new FormData();
+    fd.append('avatar', blob, 'profile.jpg');
+    const res = await submitMultipart('/api/v1/profile/avatar', 'POST', fd);
+    const data = (await parseApiResponse(res)) as { message?: string; avatar?: { url?: string } };
+    if (!res.ok || !data.avatar?.url) throw new Error(data.message || 'Could not save the photo. Please try again.');
+    return data.avatar.url;
+  },
+  remove: () => apiClient.delete('/profile/avatar'),
+};
+
+export default function PhotoEditor({ name, photoUrl, onChanged, faceClassName = 'bg-gray-200 text-gray-700', buttonClassName = '', store = myProfile }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const drag = useRef<{ x: number; y: number; view: CropView } | null>(null);
@@ -79,13 +93,9 @@ export default function PhotoEditor({ name, photoUrl, onChanged, faceClassName =
     setError('');
     try {
       const blob = await renderSquare(img, VIEWPORT, view);
-      const fd = new FormData();
-      fd.append('avatar', blob, 'profile.jpg');
-      const res = await submitMultipart('/api/v1/profile/avatar', 'POST', fd);
-      const data = (await parseApiResponse(res)) as { message?: string; avatar?: { url?: string } };
-      if (!res.ok || !data.avatar?.url) throw new Error(data.message || 'Could not save the photo. Please try again.');
+      const url = await store.save(blob);
       close();
-      await onChanged(data.avatar.url);
+      await onChanged(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the photo. Please try again.');
     } finally {
@@ -97,7 +107,7 @@ export default function PhotoEditor({ name, photoUrl, onChanged, faceClassName =
     setBusy(true);
     setError('');
     try {
-      await apiClient.delete('/profile/avatar');
+      await store.remove();
       await onChanged('');
     } catch {
       setError('Could not remove the photo. Please try again.');

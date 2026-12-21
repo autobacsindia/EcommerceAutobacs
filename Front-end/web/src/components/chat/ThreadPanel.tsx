@@ -8,6 +8,7 @@ import { upsertReply, useDeleteMessage, useEditMessage, useReactToMessage, useSe
 import { useTypingLine } from '@/lib/chatTyping';
 import type { ChatChannel, ChatMessage, ChatPerson, SendVars, ThreadData } from '@/hooks/queries/useTeamChat';
 import { useResendStore } from './resend';
+import PostingClosed from './PostingClosed';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
 import { draftKey } from './chatDrafts';
 import { DropOverlay, useFileDrop } from './useFileDrop';
@@ -64,7 +65,8 @@ export default function ThreadPanel({
   const [quote, setQuote] = useState<ChatMessage | null>(null);
   // Files dropped on the thread go to the thread's composer (and not the conversation's).
   const composer = useRef<ComposerHandle>(null);
-  const drop = useFileDrop((dropped) => composer.current?.addFiles(dropped));
+  const mayPost = channel.canPost !== false;
+  const drop = useFileDrop((dropped) => composer.current?.addFiles(dropped), mayPost);
   const scroller = useRef<HTMLDivElement>(null);
   const replies = data?.replies ?? [];
 
@@ -189,6 +191,7 @@ export default function ThreadPanel({
       </div>
 
       <TypingLine channelId={channel.id} threadRoot={rootId} />
+      {!mayPost ? <PostingClosed /> : (
       <Composer
         key={rootId}
         draftKey={draftKey(meId, channel.id, rootId)}
@@ -202,6 +205,7 @@ export default function ThreadPanel({
         quote={quote}
         onClearQuote={() => setQuote(null)}
       />
+      )}
     </aside>
   );
 }

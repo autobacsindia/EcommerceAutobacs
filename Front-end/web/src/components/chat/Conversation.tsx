@@ -29,6 +29,7 @@ import { useTypingLine } from '@/lib/chatTyping';
 import type { ChatChannel, ChatMessage, ChatPerson, MessagePage, ReadPart, SendVars } from '@/hooks/queries/useTeamChat';
 import { useResendStore } from './resend';
 import MembersPanel from './MembersPanel';
+import PostingClosed from './PostingClosed';
 import { Avatar, ChannelIcon, FileKindIcon, channelTitle, chatDownloadUrl, fileSize, newClientId, timeOf } from './chatUi';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
 import { draftKey } from './chatDrafts';
@@ -205,7 +206,8 @@ export default function Conversation({
   // Files dragged anywhere over the conversation go to the composer, exactly as
   // if picked with the attach button. Only on the Messages tab, where it is.
   const composer = useRef<ComposerHandle>(null);
-  const drop = useFileDrop((dropped) => composer.current?.addFiles(dropped), tab === 'messages');
+  const mayPost = channel.canPost !== false;
+  const drop = useFileDrop((dropped) => composer.current?.addFiles(dropped), tab === 'messages' && mayPost);
   // Custom groups have a member list; team spaces and DMs do not.
   const isGroup = channel.kind === 'space' && channel.audience === 'members';
   const [quote, setQuote] = useState<ChatMessage | null>(null);
@@ -679,6 +681,7 @@ export default function Conversation({
             {tab === 'messages' && (
             <>
             <TypingLine channelId={channel.id} threadRoot={null} />
+            {!mayPost ? <PostingClosed /> : (
             <Composer
               key={channel.id}
               draftKey={draftKey(meId, channel.id)}
@@ -693,6 +696,7 @@ export default function Conversation({
               onClearQuote={() => setQuote(null)}
               onCreatePoll={() => setPollOpen(true)}
             />
+            )}
             </>
             )}
           </ChatPhotos>
