@@ -239,4 +239,30 @@ describe('reconcileStuckPayments', () => {
       expect(await reconcileStuckPayments()).toMatchObject({ scanned: 0, unresolved: 0 });
     });
   });
+
+  describe('fair rotation (audit 2026-12-21)', () => {
+    it('a backlog larger than one batch cannot starve a newer captured order', async () => {
+      // Three OLD abandoned checkouts fill a batch of 2 on their own.
+      const old = [];
+      for (let i = 0; i < 3; i += 1) {
+        old.push((await seedStuckOrder({ ageMinutes: 600 - i, razorpayOrderId: `order_old_${i}` })).order);
+      }
+      const { order: paid } = await seedStuckOrder({ ageMinutes: 30, razorpayOrderId: 'order_paid_new' });
+      const asked = [];
+      jest.spyOn(razorpayService, 'fetchOrderPayments').mockImplementation(async (rzpId) => {
+        asked.push(rzpId);
+        return rzpId === 'order_paid_new' ? [capturedPayment(paid, { paymentId: 'pay_new' })] : [];
+      });
+
+      await reconcileStuckPayments({ batch: 2 });
+      await reconcileStuckPayments({ batch: 2 });
+
+      // Old behaviour: both runs re-read order_old_0 / order_old_1, and the paid
+      // order was never asked about. Now the second run reaches it.
+      expect(asked).toContain('order_paid_new');
+      expect((await Order.findById(paid._id).lean()).paymentStatus).toBe('paid');
+      const stamped = await Order.find({ _id: { $in: old.map((o) => o._id) } }).lean();
+      expect(stamped.filter((o) => o.paymentSweepCheckedAt).length).toBeGreaterThanOrEqual(2);
+    });
+  });
 });

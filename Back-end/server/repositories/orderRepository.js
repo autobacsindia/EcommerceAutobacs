@@ -1166,8 +1166,18 @@ class OrderRepository extends BaseRepository {
       razorpayOrderId: { $ne: null },
       createdAt: { $lt: minCutoff, $gt: maxCutoff },
     })
-      .sort({ createdAt: 1 })
+      // Least-recently-checked first (never-checked sort before any date), then
+      // oldest. Sorting by createdAt alone re-read the SAME oldest `limit` orders
+      // every run, so with more than `limit` dismissed/failed checkouts in the
+      // window a newer captured order waited up to 24 h. The candidate set is the
+      // 24-hour awaiting_payment window, so the in-memory sort stays small.
+      .sort({ paymentSweepCheckedAt: 1, createdAt: 1 })
       .limit(limit);
+  }
+
+  /** Stamp that the reconciliation sweep has asked the gateway about this order. */
+  async markPaymentSweepChecked(orderId, at = new Date()) {
+    return Order.updateOne({ _id: orderId }, { $set: { paymentSweepCheckedAt: at } });
   }
 
   // Status-history fetch for orderStatusService (special populate + select)
