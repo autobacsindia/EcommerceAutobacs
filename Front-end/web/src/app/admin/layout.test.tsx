@@ -7,7 +7,7 @@ import { render, screen } from '@testing-library/react';
 
 const redirect = jest.fn((to: string) => { throw Object.assign(new Error(`REDIRECT ${to}`), { digest: 'NEXT_REDIRECT' }); });
 jest.mock('next/navigation', () => ({ redirect: (to: string) => redirect(to) }));
-jest.mock('next/headers', () => ({ cookies: async () => ({ toString: () => 'accessToken=abc' }) }));
+jest.mock('next/headers', () => ({ cookies: async () => ({ toString: (): string => 'accessToken=abc' }) }));
 jest.mock('./AdminLayoutClient', () => ({
   __esModule: true,
   default: ({ children, userName }: { children: React.ReactNode; userName: string }) => (
@@ -45,9 +45,17 @@ it('an expired session goes to login (once)', async () => {
   expect(redirect).toHaveBeenCalledTimes(1);
 });
 
-it('an unreachable backend fails closed to login', async () => {
-  (global.fetch as jest.Mock).mockRejectedValue(new Error('ECONNREFUSED'));
-  await expect(AdminLayout({ children: page })).rejects.toThrow('REDIRECT /login?redirect=/admin');
+it.each([
+  ['unreachable', () => Promise.reject(new Error('ECONNREFUSED'))],
+  ['answering 503', () => Promise.resolve(reply(503, {}))],
+  ['rate limiting', () => Promise.resolve(reply(429, {}))],
+])('a backend %s: no panel, and no trip to the login page', async (_name, answer) => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  (global.fetch as jest.Mock).mockImplementation(answer);
+  render(await AdminLayout({ children: page }));
+  expect(screen.getByRole('alert')).toHaveTextContent(/can't reach the server.*don't need to sign in again/i);
+  expect(screen.queryByText('admin page')).toBeNull();
+  expect(redirect).not.toHaveBeenCalled();
 });
 
 it('the auth check has a timeout', async () => {
