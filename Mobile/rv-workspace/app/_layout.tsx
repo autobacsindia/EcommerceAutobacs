@@ -202,6 +202,12 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.followUps}>
         <Stack.Screen name="follow-ups" options={{ title: 'Follow-ups' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.calendar}>
+        <Stack.Screen name="calendar/index" options={{ title: 'Sales calendar' }} />
+        <Stack.Screen name="calendar/new" options={{ title: 'New on the calendar', presentation: 'modal' }} />
+        <Stack.Screen name="calendar/event/[id]" options={{ title: 'Calendar event', presentation: 'modal' }} />
+        <Stack.Screen name="calendar/lead/[id]" options={{ title: 'Follow-up', presentation: 'modal' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesInbox}>
         <Stack.Screen name="sales-inbox" options={{ title: 'Sales inbox' }} />
       </Stack.Protected>
