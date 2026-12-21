@@ -9,7 +9,7 @@ import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, ThreadPage, ThreadSummary,
+  Channel, CrossPage, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -183,7 +183,7 @@ export function createChatApi(http: Http, toPart: ToPart) {
     createSpace: async (input: { name: string; description?: string; memberIds: string[] }) =>
       (await http.post<{ channel: { id: string; name: string } }>('/chat/channels', input)).channel,
     /** Rename / describe a group (the admin, or a team head in it). */
-    updateSpace: async (channelId: string, input: { name?: string; description?: string }) =>
+    updateSpace: async (channelId: string, input: { name?: string; description?: string } & Partial<GroupSettings>) =>
       (await http.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${enc(channelId)}`, input)).channel,
     setSpacePhoto: async (channelId: string, f: { uri: string; name: string; mime: string }) => {
       const form = new FormData();
@@ -196,6 +196,17 @@ export function createChatApi(http: Http, toPart: ToPart) {
       (await http.post<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`, { userIds })).members,
     removeMember: async (channelId: string, userId: string) =>
       (await http.del<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members/${enc(userId)}`)).members,
+    /** Make a member a group admin, or step them down. Returns the new list. */
+    setGroupAdmin: async (channelId: string, userId: string, on: boolean) =>
+      (await http.put<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/admins/${enc(userId)}`, { on })).members,
+    /** They become a group admin and I stop being one. */
+    handOverGroup: async (channelId: string, userId: string) =>
+      (await http.post<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/handover`, { userId })).members,
+    deleteGroup: (channelId: string) => http.del(`/chat/channels/${enc(channelId)}`),
+    groupSettings: async (channelId: string): Promise<GroupSettings> => {
+      const r = await http.get<Partial<GroupSettings>>(`/chat/channels/${enc(channelId)}/members`);
+      return { whoPosts: r.whoPosts ?? 'everyone', whoEdits: r.whoEdits ?? 'admins' };
+    },
     members: async (channelId: string) => (await http.get<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`)).members,
     pins: async (channelId: string) => (await http.get<{ messages: Message[] }>(`/chat/channels/${enc(channelId)}/pins`)).messages,
     /** Everything shared in a chat, newest first; pass the last page's `nextBefore` for older ones. */

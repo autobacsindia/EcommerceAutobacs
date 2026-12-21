@@ -13,6 +13,7 @@ export const keys = {
   pins: (channelId: string) => ['pins', channelId] as const,
   files: (channelId: string) => ['files', channelId] as const,
   members: (channelId: string) => ['members', channelId] as const,
+  groupSettings: (channelId: string) => ['groupSettings', channelId] as const,
 };
 
 export type Timeline = { messages: import('../api/types').Message[]; nextBefore: number | null };

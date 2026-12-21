@@ -63,7 +63,7 @@ function RichTextView({ text, names, style }: { text: string; names: string[]; s
           <View key={k} style={{ gap: 2 }}>
             {b.items.map((item, j) => (
               <View key={j} style={styles.item}>
-                <Text style={[style, styles.marker]}>{b.ordered ? `${j + 1}.` : '•'}</Text>
+                <Text style={[style, styles.marker]}>{b.ordered ? `${b.numbers?.[j] ?? j + 1}.` : '•'}</Text>
                 <Text style={[style, { flex: 1 }]}>{inline(item, `${k}.${j}`)}</Text>
               </View>
             ))}

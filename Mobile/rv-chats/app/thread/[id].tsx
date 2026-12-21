@@ -10,13 +10,13 @@ import { useMe } from '../../src/auth/session';
 import { Composer } from '../../src/chat/Composer';
 import { draftKey } from '../../src/lib/drafts';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
-import { NO_PEOPLE, usePeople, useReact, useSend, useThread } from '../../src/chat/hooks';
+import { NO_PEOPLE, useChannel, usePeople, useReact, useSend, useThread } from '../../src/chat/hooks';
 import { MessageBubble } from '../../src/chat/MessageBubble';
 import { MessageList } from '../../src/chat/MessageList';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { setOpenView } from '../../src/state/keys';
 import { colors, font, spacing, useWallpaper } from '../../src/theme';
-import { ErrorState, Loading } from '../../src/ui';
+import { ErrorState, Loading, T } from '../../src/ui';
 
 export default function ThreadScreen() {
   const { id, channel } = useLocalSearchParams<{ id: string; channel: string }>();
@@ -26,6 +26,7 @@ export default function ThreadScreen() {
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const q = useThread(id);
   const channelId = q.data?.root.channelId ?? channel;
+  const readOnly = useChannel(channelId)?.canPost === false;
   const { send, retry, discard } = useSend(channelId, meAsPerson, id);
   const react = useReact(me.userId);
   const typing = useTyping(channelId, id);
@@ -73,6 +74,7 @@ export default function ThreadScreen() {
         />
       </View>
       {typing.length ? <Text style={styles.typing}>{typingLine(typing)}</Text> : null}
+      {readOnly ? <T kind="small" style={{ textAlign: 'center', padding: 14, backgroundColor: colors.surface }}>Only group admins can send messages here.</T> : (
       <Composer
         key={`${id}:${channelId ?? ''}`}
         draftKey={draftKey(me.userId, channelId, id)}
@@ -82,6 +84,7 @@ export default function ThreadScreen() {
         onSend={send}
         onTyping={() => void api.typing(channelId, id).catch(() => {})}
       />
+      )}
       <KeyboardSpacer color={wallpaper} />
     </View>
   );

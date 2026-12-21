@@ -82,8 +82,17 @@ export function uploadTimeoutMs(bytes: number): number {
   return Math.min(7 * 60_000, 60_000 + extra);
 }
 
-/** What the server accepts (services/chatAttachmentService.js). */
-const ACCEPTED = /^(image\/(jpeg|jpg|png|webp|gif)|video\/(mp4|quicktime|x-m4v|webm)|audio\/(mp4|m4a|x-m4a|aac)|application\/pdf|text\/(csv|plain)|application\/vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document))$/i;
+/**
+ * Files that run something when opened: chat shares them, but asks before
+ * opening one. Same list on the website (components/chat/riskyFile.ts).
+ */
+const RISKY = /\.(exe|msi|msix|appx|com|scr|pif|cpl|bat|cmd|ps1|psm1|vbs|vbe|js|jse|mjs|cjs|wsf|wsh|hta|reg|lnk|jar|apk|apks|xapk|aab|ipa|dmg|pkg|app|command|sh|bash|deb|rpm|appimage|iso|img)$/i;
+export const isRiskyFile = (name: string): boolean => RISKY.test(name.trim());
+
+/** Videos chat can play get the larger size cap; other formats go as plain files. */
+const isPlayableVideo = (f: { name: string; mime: string }): boolean =>
+  /^video\/(mp4|quicktime|x-m4v|webm)$/i.test(f.mime)
+  || (/^(|application\/octet-stream)$/i.test(f.mime) && /\.(mp4|mov|m4v|webm)$/i.test(f.name));
 
 /** A voice message (recorded in the app): played in the bubble, not opened as a file. */
 export function isVoice(a: { mime?: string }): boolean {
@@ -100,15 +109,11 @@ export function voiceClock(ms: number): string {
 export const VOICE_MAX_MS = 5 * 60_000;
 export const VOICE_MIN_MS = 800;
 
-export function acceptedType(mime: string): boolean {
-  return ACCEPTED.test(mime);
-}
-
-/** One plain sentence when a picked file cannot be sent, or null when it can. */
+/** One plain sentence when a picked file cannot be sent, or null when it can. Any type is fine; only size matters. */
 export function fileProblem(f: { name: string; mime: string; size?: number }): string | null {
-  if (!acceptedType(f.mime)) return `"${f.name}" can't be sent. Share a photo, video, PDF, Excel (.xlsx), Word (.docx) or CSV file.`;
-  const video = f.mime.startsWith('video/');
-  if (f.size && f.size > (video ? MAX_VIDEO_BYTES : MAX_FILE_BYTES)) return `"${f.name}" is too big (over ${video ? 40 : 10} MB).`;
+  if (f.size === 0) return `"${f.name}" is empty.`;
+  const video = isPlayableVideo(f);
+  if (f.size && f.size > (video ? MAX_VIDEO_BYTES : MAX_FILE_BYTES)) return `"${f.name}" is too big. Files can be up to 10 MB (videos 40 MB).`;
   return null;
 }
 
