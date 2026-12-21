@@ -104,6 +104,28 @@ export const colors = {
   onPrimary: palette.white,
 } as const;
 
+/**
+ * The sales calendar's colours, one set per kind (the same as RV web): `main` for dots and
+ * stripes, `soft` with `ink` text on it for chips.
+ */
+const calendarLight = {
+  green: { main: '#0a6b3b', soft: '#e2f3e9', ink: '#075030' },
+  orange: { main: '#b45309', soft: '#fdeeda', ink: '#8a3c05' },
+  blue: { main: '#1f55b0', soft: '#e6eefb', ink: '#1a4690' },
+  purple: { main: '#6340bd', soft: '#eee8fb', ink: '#50319e' },
+  teal: { main: '#0b6b7a', soft: '#def2f5', ink: '#085460' },
+  grey: { main: '#4b5563', soft: '#eceef1', ink: '#374151' },
+};
+const calendarDark: typeof calendarLight = {
+  green: { main: '#34a86b', soft: '#173a2a', ink: '#8fe0b3' },
+  orange: { main: '#f0a04b', soft: '#3a2714', ink: '#f7c48c' },
+  blue: { main: '#6f9cf0', soft: '#1a2740', ink: '#b3ccfa' },
+  purple: { main: '#a68bf0', soft: '#2a2140', ink: '#d2c4fa' },
+  teal: { main: '#3fb0c2', soft: '#12323a', ink: '#9fdfea' },
+  grey: { main: '#98a6b5', soft: '#26302f', ink: '#cdd5dd' },
+};
+export const calendarColors = scheme === 'dark' ? calendarDark : calendarLight;
+
 export const radius = { sm: 10, md: 14, lg: 20, xl: 24, pill: 999 } as const;
 
 /** Colour runs for LinearGradient (expo-linear-gradient). */
