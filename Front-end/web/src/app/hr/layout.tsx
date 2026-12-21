@@ -14,6 +14,7 @@ import { redirect } from 'next/navigation';
 import { fetchMe } from '@/app/team/staffSession';
 import { hrAccessFor } from '@/lib/hr/access';
 import HrLayoutClient from '@/components/hr/HrLayoutClient';
+import PanelUnavailable from '@/components/staff/PanelUnavailable';
 import HrNoAccess from '@/components/hr/HrNoAccess';
 
 export const metadata: Metadata = {
@@ -23,6 +24,7 @@ export const metadata: Metadata = {
 
 export default async function HrLayout({ children }: { children: ReactNode }) {
   const me = await fetchMe();
+  if (me?.unavailable) return <PanelUnavailable homeHref="/hr" />;
   const user = me?.success ? me.user ?? null : null;
   const access = hrAccessFor(user);
   // redirect() throws by design, so it stays outside any try.

@@ -12,7 +12,9 @@
 //                       has to hold a merge, and the release cannot change.
 //   slot −14  check     the flaky backend test is re-run now (not at the slot);
 //                       anything that will stop the release raises an alert.
-//   slot  +4  release   merge if every check is green on the snapshot commit
+//   slot  +4  release   merge if every check is green on the snapshot commit;
+//                       checks still running → look again every minute until
+//                       slot +40, then alert (WAIT_UNTIL_MIN)
 //   slot +27  backup    same as release; no-op if the slot already went out
 //
 // A release that changes .github/workflows/** cannot use a snapshot branch:
@@ -36,6 +38,13 @@
 //   • skip when: paused by an open `release-paused` issue · nothing new ·
 //     main not contained in the release head · the head moved during the run ·
 //     any required CI not green on the exact head commit · workflow files changed
+//   • "green" includes branch protection's required checks AS GITHUB COUNTS THEM ON
+//     THE PR. GitHub ignores workflow_dispatch runs there, so the full CI this job
+//     starts is not enough: a push run must exist on the commit. A develop head
+//     pushed by GITHUB_TOKEN (Dependabot auto-merge, main carried back) has none —
+//     that lost the 10 PM slot of 20 Dec and the 8 AM slot of 21 Dec 2026.
+//   • while waiting, every fact is read again before each decision; the commit
+//     being released never changes, and a red check never merges
 //   • the merge is pinned with `sha` (= gh's --match-head-commit)
 //   • a failed post-release check opens a `release-paused` issue and fails the
 //     run (the pause switch; rare). Nothing is ever reverted automatically.
@@ -79,6 +88,43 @@ export const RELEASE_BRANCH_PREFIX = 'release/';
 export const LATE_WINDOW_MIN = 90;
 
 const cronOf = (utcMin) => { const m = ((utcMin % 1440) + 1440) % 1440; return `${m % 60} ${Math.floor(m / 60)} * * *`; };
+
+/**
+ * A release run whose checks are not finished keeps looking until this many
+ * minutes after the slot. Runs of this workflow queue behind each other, so the
+ * backup simply starts after a waiting release run.
+ */
+export const WAIT_UNTIL_MIN = 40;
+/** The wait for a release started by hand outside any slot. */
+export const MANUAL_WAIT_MIN = 30;
+export const POLL_MS = 60_000;
+
+/** The slot whose [−before, +after] minutes contain `nowMs`, or null. */
+function slotAround(nowMs, before, after) {
+  const day = new Date(nowMs); day.setUTCHours(0, 0, 0, 0);
+  return SLOTS
+    .map(({ slot, utcMin }) => ({ slot, at: day.getTime() + utcMin * 60_000 }))
+    .find(({ at }) => nowMs >= at - before * 60_000 && nowMs <= at + after * 60_000) || null;
+}
+
+/**
+ * The backend starts the slot runs with workflow_dispatch, which carries no slot.
+ * Name it from the clock: alert keys contain the slot, so without this a problem
+ * at 5:30 PM would be swallowed as a repeat of the one at 2:00 PM.
+ */
+export function withSlotFromClock(run, nowMs) {
+  if (run.scheduled) return run;
+  const near = slotAround(nowMs, 35, WAIT_UNTIL_MIN + 5);
+  return near ? { ...run, slot: near.slot } : run;
+}
+
+/** Until when a release run may wait for its checks (epoch ms; `nowMs` = do not wait). */
+export function releaseDeadline({ run, nowMs, dryRun = false }) {
+  if (dryRun) return nowMs;
+  const near = slotAround(nowMs, 5, WAIT_UNTIL_MIN);
+  if (near) return near.at + WAIT_UNTIL_MIN * 60_000;
+  return run.scheduled ? nowMs : nowMs + MANUAL_WAIT_MIN * 60_000; // a cron GitHub started hours late looks once
+}
 
 /** UTC cron (as written in the workflow) → what that run does. */
 export const SCHEDULE = Object.fromEntries(SLOTS.flatMap(({ slot, utcMin }) => [
@@ -173,6 +219,16 @@ export const REQUIRED_CHECKS = [
   'Dependency audit (frontend)',
 ];
 
+/** Branch protection's required checks on main. Read live from GitHub on every
+ *  run; this copy is used only if GitHub returns none, so the gate never opens. */
+export const BRANCH_REQUIRED_CHECKS = [
+  'Build',
+  'Test & Coverage',
+  'Secret scan (gitleaks)',
+  'Dependency audit (backend)',
+  'Dependency audit (frontend)',
+];
+
 /** The backend full suite has one known flaky test (authRefreshRace "two
  *  tabs"); a single automatic re-run of its failed shard is the accepted fix. */
 export const AUTO_RERUN_WORKFLOWS = ['.github/workflows/ci-backend-full.yml'];
@@ -220,25 +276,32 @@ function isAcceptedFullRun(run) {
  * Is the head commit fully green?
  * @param runs       workflow runs for head_sha (GitHub "list workflow runs")
  * @param checkRuns  check runs for the commit
+ * @param required   {names, contexts}: branch protection's required check names, and
+ *                   the checks GitHub counts on the Release PR ({name, state, startedAt})
  * @returns {{state:'green'|'pending'|'failed'|'missing', missing:string[],
  *            pending:string[], failed:string[], rerun:number[], notes:string[]}}
  */
-export function evaluateGate({ runs, checkRuns }) {
+export function evaluateGate({ runs, checkRuns, required }) {
   const out = { missing: [], pending: [], failed: [], rerun: [], notes: [] };
+  const suites = new Set();
   for (const path of REQUIRED_WORKFLOWS) {
     const latest = runs
       .filter((r) => r.path === path && isAcceptedFullRun(r))
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
     if (!latest) { out.missing.push(path); continue; }
+    if (latest.check_suite_id) suites.add(latest.check_suite_id);
     if (latest.status !== 'completed') { out.pending.push(path); continue; }
     if (latest.conclusion === 'success') continue;
     out.failed.push(path);
     if (AUTO_RERUN_WORKFLOWS.includes(path) && (latest.run_attempt || 1) < 2) out.rerun.push(latest.id);
   }
   // Sanity net on the check names — only meaningful once the workflows finished.
+  // Only the accepted runs' own checks: any branch cut from the same commit reports
+  // the same names on it, and is not part of this release.
+  const own = suites.size ? checkRuns.filter((c) => suites.has(c.check_suite?.id)) : checkRuns;
   if (!out.missing.length && !out.pending.length && !out.failed.length) {
     for (const name of REQUIRED_CHECKS) {
-      const ofName = checkRuns.filter((c) => c.name === name);
+      const ofName = own.filter((c) => c.name === name);
       if (!ofName.length) { out.notes.push(`check "${name}" never reported`); out.missing.push(`check:${name}`); continue; }
       const anyRunning = ofName.some((c) => c.status !== 'completed');
       const anyRed = ofName.some((c) => c.status === 'completed' && !['success', 'skipped', 'neutral'].includes(c.conclusion));
@@ -247,8 +310,43 @@ export function evaluateGate({ runs, checkRuns }) {
       else if (latestPer.conclusion !== 'success' && anyRed) out.failed.push(`check:${name}`);
     }
   }
+  // What GitHub itself will demand at the merge. Fails closed: nothing known = missing.
+  for (const name of required?.names?.length ? required.names : BRANCH_REQUIRED_CHECKS) {
+    const latest = latestRequired((required?.contexts || []).filter((c) => c.name === name));
+    if (!latest) out.missing.push(`${REQUIRED_PREFIX}${name}`);
+    else if (latest.state === 'pending') out.pending.push(`${REQUIRED_PREFIX}${name}`);
+    else if (latest.state !== 'success') out.failed.push(`${REQUIRED_PREFIX}${name}`);
+  }
   const state = out.failed.length ? 'failed' : out.pending.length ? 'pending' : out.missing.length ? 'missing' : 'green';
-  return { state, ...out };
+  return { state, requiredTotal: (required?.names?.length ? required.names : BRANCH_REQUIRED_CHECKS).length, ...out };
+}
+
+const REQUIRED_PREFIX = 'required:';
+
+/** Newest report of one required check; one that has not started yet is the newest. */
+function latestRequired(list) {
+  const at = (c) => (c.startedAt ? Date.parse(c.startedAt) : Infinity);
+  return list.reduce((best, c) => (!best || at(c) > at(best) ? c : best), null);
+}
+
+/** One node of the PR's statusCheckRollup → {name, state, startedAt}. */
+export function normalizeContext(n) {
+  if (n.__typename === 'StatusContext') {
+    const state = n.state === 'SUCCESS' ? 'success' : ['PENDING', 'EXPECTED'].includes(n.state) ? 'pending' : 'failed';
+    return { name: n.context, state, startedAt: n.createdAt };
+  }
+  const state = n.status !== 'COMPLETED' ? 'pending' : n.conclusion === 'SUCCESS' ? 'success' : 'failed';
+  return { name: n.name, state, startedAt: n.startedAt };
+}
+
+/**
+ * GitHub counts none of the required checks on this PR, so it will refuse the merge
+ * however long we wait. All of them, not some: `Build` only appears once lint and
+ * tests are done, so a few missing names just means CI is under way.
+ */
+export function requiredNeverStarted(gate) {
+  const of = (list) => list.filter((x) => x.startsWith(REQUIRED_PREFIX)).length;
+  return Boolean(gate.requiredTotal) && of(gate.missing) === gate.requiredTotal;
 }
 
 function latestByStart(list) {
@@ -280,9 +378,63 @@ export function decideRelease(f) {
 /** What prepare/check/release should do to get the checks moving (never in dry run). */
 export function remediation(gate) {
   return {
-    dispatch: gate.missing.filter((m) => !m.startsWith('check:')),
+    dispatch: gate.missing.filter((m) => REQUIRED_WORKFLOWS.includes(m)),
     rerun: gate.rerun,
   };
+}
+
+/** Can time alone turn this skip into a release? Running / unreported checks and a flaky re-run: yes. Red: no. */
+export function canWait(decision, gate) {
+  if (decision.kind !== 'not-green' || !gate) return false;
+  return gate.failed.every((f) => AUTO_RERUN_WORKFLOWS.includes(f)) && (!gate.failed.length || gate.rerun.length > 0);
+}
+
+/** GitHub's "required status checks" refusal: another push to the same commit restarted them. */
+export const isChecksRefusal = (e) => e?.status === 405 && /required status check/i.test(e.message || '');
+
+/**
+ * Decide → merge, or wait and decide again until the deadline.
+ * Every look calls observe() for fresh facts; only a fresh green look can merge.
+ * @param observe  async () → the facts decideRelease() takes
+ * @param help     async (gate) → start missing CI / re-run the flaky shard
+ * @param merge    async () → merge sha; throws when GitHub refuses
+ * @returns {{outcome:'merged', mergeSha} | {outcome:'refused', error}
+ *          | {outcome:'skip', decision, gate, expired:boolean}}
+ */
+export async function runReleaseWindow({ deadlineMs, observe, help, merge, log, now = Date.now, wait = sleep, pollMs = POLL_MS }) {
+  let last = null;
+  for (;;) {
+    let result;
+    try {
+      const facts = await observe();
+      const decision = decideRelease(facts);
+      log(`**Decision: ${decision.action.toUpperCase()}** — ${decision.reason}`);
+      result = { outcome: 'skip', decision, gate: facts.gate, expired: false };
+    } catch (e) {
+      if (!last) throw e; // the first look must work; a later hiccup only costs one look
+      log(`(could not read GitHub, looking again: ${e.message})`);
+      result = last;
+      result.stale = true;
+    }
+    let waitable = result.stale || canWait(result.decision, result.gate);
+    if (!result.stale && result.decision.action === 'merge') {
+      try {
+        return { outcome: 'merged', mergeSha: await merge() };
+      } catch (error) {
+        if (!isChecksRefusal(error)) return { outcome: 'refused', error };
+        log(`GitHub wants the required checks again: ${error.message}`);
+        result = { outcome: 'refused', error };
+        waitable = true;
+      }
+    } else if (!result.stale && result.decision.kind === 'not-green') {
+      await help(result.gate);
+    }
+    delete result.stale;
+    if (!waitable) return result;
+    if (now() + pollMs > deadlineMs) return result.outcome === 'skip' ? { ...result, expired: true } : result;
+    last = result;
+    await wait(pollMs);
+  }
 }
 
 // ── Snapshot branch + Release PR choice ──────────────────────────────────────
@@ -338,13 +490,11 @@ export const ALERT_MARK = 'RELEASE-ALERT';
 
 /**
  * Which skips page a developer. Quiet: paused (the pause issue already says it),
- * nothing new, and a head that moved (the next run handles it). A not-green
- * release at the slot is loud only when no automatic help is coming: the backup
- * run still follows a primary release whose checks are merely running or whose
- * flaky shard is being re-run.
+ * nothing new, and a head that moved (the next run handles it). Not green is always
+ * loud: a release run only gives up on a red check or when its wait is over.
  * @returns {null | {kind:string, title:string, body:string}}
  */
-export function alertForSkip({ run, decision, gate, prNumber }) {
+export function alertForSkip({ run, decision, gate, prNumber, headSha }) {
   const slot = run.slot === 'manual run' ? 'Next' : run.slot;
   const pr = prNumber ? ` (Release PR #${prNumber})` : '';
   switch (decision.kind) {
@@ -355,9 +505,7 @@ export function alertForSkip({ run, decision, gate, prNumber }) {
     case 'no-pr':
       return { kind: 'no-pr', title: `${slot} release blocked`, body: 'The Release PR could not be opened. Check the Release slots run in GitHub Actions.' };
     case 'not-green': {
-      const helpComing = !run.backup && run.mode === 'release' && gate && !gate.failed.length;
-      const rerunning = gate && gate.failed.length && gate.failed.every((f) => AUTO_RERUN_WORKFLOWS.includes(f)) && gate.rerun.length;
-      if (helpComing || (rerunning && !run.backup)) return null;
+      if (gate && !gate.failed.length && requiredNeverStarted(gate)) return notCountedAlert({ slot, headSha, prNumber });
       const failed = gate?.failed.length ? `Failed: ${gate.failed.map((x) => x.split('/').pop()).join(', ')}.` : 'Checks did not finish in time.';
       return { kind: 'not-green', title: `${slot} release skipped`, body: `${failed} It waits for the next slot${pr}.` };
     }
@@ -366,8 +514,18 @@ export function alertForSkip({ run, decision, gate, prNumber }) {
   }
 }
 
+/** The checks on this commit do not count for GitHub; a person's push of the same commit makes CI that does. */
+function notCountedAlert({ slot, headSha, prNumber }) {
+  const sha = headSha.slice(0, 12);
+  return {
+    kind: 'not-counted',
+    title: `${slot} release is stuck: GitHub counts no checks`,
+    body: `The last commit on develop was pushed by a robot. Ask a developer to run: git fetch && git push origin ${sha}:refs/heads/ci/release-${sha} — Release PR #${prNumber} can go about 8 min later.`,
+  };
+}
+
 /** Alerts raised by the check run (slot −14), before anything is skipped. */
-export function alertForCheck({ run, gate, prNumber, workflowChanges }) {
+export function alertForCheck({ run, gate, prNumber, workflowChanges, headSha }) {
   const slot = run.slot === 'manual run' ? 'Next' : run.slot;
   if (workflowChanges.length) return alertForSkip({ run, decision: { kind: 'needs-person' }, gate, prNumber });
   if (!prNumber) return { kind: 'no-pr', title: `${slot} release has no Release PR`, body: 'The cut-off run did not open one. Check the Release slots run in GitHub Actions.' };
@@ -375,6 +533,7 @@ export function alertForCheck({ run, gate, prNumber, workflowChanges }) {
   if (hardFail.length) {
     return { kind: 'not-green', title: `${slot} release will be skipped`, body: `Failed: ${hardFail.map((x) => x.split('/').pop()).join(', ')} on Release PR #${prNumber}. Fix it on develop; it goes at the next slot.` };
   }
+  if (requiredNeverStarted(gate)) return notCountedAlert({ slot, headSha, prNumber });
   return null;
 }
 
@@ -502,6 +661,10 @@ function raiseAlert({ run, alert, dryRun }) {
   if (!dryRun) console.log(line);
 }
 
+async function readPause(api) {
+  return (await api('GET', `/issues?labels=${PAUSE_LABEL}&state=open&per_page=1`))[0]?.number || null;
+}
+
 async function openPause(api, { dryRun, title, body, owner }) {
   if (dryRun) { summary(`DRY RUN — would open issue: ${title}`); return; }
   try { await api('POST', '/labels', { name: PAUSE_LABEL, color: 'B60205', description: 'Automatic releases are paused until this is closed' }); } catch (e) { if (e.status !== 422) throw e; }
@@ -530,15 +693,48 @@ async function raiseLateAlarms(api, { run, dryRun, selfId }) {
   }
 }
 
-async function gatherGate(api, sha) {
-  const runs = (await api('GET', `/actions/runs?head_sha=${sha}&per_page=100`)).workflow_runs;
+/** Branch protection's required checks + what GitHub counts on the PR (see evaluateGate). */
+async function gatherRequired(api, { sha, prNumber, repo }) {
+  const names = (await api('GET', '/branches/main')).protection?.required_status_checks?.contexts || [];
+  const [owner, name] = repo.split('/');
+  const contexts = [];
+  for (let after = null, page = 1; page <= 10; page += 1) {
+    const res = await api('POST', 'https://api.github.com/graphql', {
+      query: `query($owner:String!,$name:String!,$pr:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){
+        commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100,after:$after){pageInfo{hasNextPage endCursor}
+          nodes{__typename ... on CheckRun{name status conclusion startedAt} ... on StatusContext{context state createdAt}}}}}}}}}}`,
+      variables: { owner, name, pr: prNumber, after },
+    });
+    if (res.errors?.length) throw new Error(`GraphQL: ${res.errors[0].message}`);
+    const commit = res.data.repository.pullRequest.commits.nodes[0]?.commit;
+    if (commit?.oid !== sha) break; // another commit's checks say nothing about this one → missing
+    const list = commit.statusCheckRollup?.contexts;
+    if (!list) break;
+    contexts.push(...list.nodes.map(normalizeContext));
+    if (!list.pageInfo.hasNextPage) break;
+    after = list.pageInfo.endCursor;
+  }
+  return { names, contexts };
+}
+
+async function gatherGate(api, { sha, prNumber, repo }) {
+  // By event: push runs of branches cut from the same commit could fill the first page.
+  const runs = [];
+  for (const event of ['workflow_dispatch', 'pull_request']) {
+    runs.push(...(await api('GET', `/actions/runs?head_sha=${sha}&event=${event}&per_page=100`)).workflow_runs);
+  }
   const checkRuns = [];
   for (let page = 1; page <= 5; page += 1) {
     const r = await api('GET', `/commits/${sha}/check-runs?per_page=100&page=${page}`);
     checkRuns.push(...r.check_runs);
     if (r.check_runs.length < 100) break;
   }
-  return evaluateGate({ runs, checkRuns });
+  return evaluateGate({ runs, checkRuns, required: await gatherRequired(api, { sha, prNumber, repo }) });
+}
+
+function describeGate(sha, gate) {
+  const parts = [...gate.failed.map((x) => `failed ${x}`), ...gate.pending.map((x) => `running ${x}`), ...gate.missing.map((x) => `missing ${x}`)];
+  return `Checks on \`${sha.slice(0, 7)}\`: **${gate.state}**${parts.length ? ` — ${parts.join(', ')}` : ''}`;
 }
 
 async function remediate(api, gate, dryRun, ref) {
@@ -644,9 +840,8 @@ export async function main(env = process.env) {
   const owner = env.GITHUB_REPOSITORY_OWNER || repo.split('/')[0];
   const api = makeApi({ token: env.GH_TOKEN, repo });
   // FORCE_MODE=verify is the workflow's post-merge step (same run as the merge).
-  const run = env.FORCE_MODE
-    ? { ...resolveRun({ event: env.EVENT_NAME, schedule: env.SCHEDULE, inputMode: env.INPUT_MODE }), mode: env.FORCE_MODE }
-    : resolveRun({ event: env.EVENT_NAME, schedule: env.SCHEDULE, inputMode: env.INPUT_MODE });
+  const resolved = withSlotFromClock(resolveRun({ event: env.EVENT_NAME, schedule: env.SCHEDULE, inputMode: env.INPUT_MODE }), Date.now());
+  const run = env.FORCE_MODE ? { ...resolved, mode: env.FORCE_MODE } : resolved;
   summary(`## Release slots — ${run.mode} · ${run.slot}${dryRun ? ' · DRY RUN (no changes made)' : ''}`);
   setOutput('merged', 'false');
 
@@ -661,7 +856,7 @@ export async function main(env = process.env) {
   await raiseLateAlarms(api, { run, dryRun, selfId: Number(env.GITHUB_RUN_ID) || 0 });
 
   // Facts about develop (what a NEW snapshot would contain)
-  const paused = (await api('GET', `/issues?labels=${PAUSE_LABEL}&state=open&per_page=1`))[0]?.number || null;
+  const paused = await readPause(api);
   const developSha = git('rev-parse', 'origin/develop');
   const workflowFilesBetween = (from, to) => git('diff', '--name-only', from, to).split('\n').filter((f) => f.startsWith('.github/workflows/'));
   const newOnDevelop = git('rev-list', '--count', '--no-merges', 'origin/main..origin/develop') !== '0';
@@ -709,7 +904,7 @@ export async function main(env = process.env) {
   if (pr) ensureLocal();
   const commits = git('log', '--no-merges', '--format=%h %s (%an)', `origin/main..${headSha}`);
   const pendingCount = commits ? commits.split('\n').length : 0;
-  const mainInHead = (() => { try { git('merge-base', '--is-ancestor', 'origin/main', headSha); return true; } catch { return false; } })();
+  const isMainInHead = () => { try { git('merge-base', '--is-ancestor', 'origin/main', headSha); return true; } catch { return false; } };
   const changed = git('diff', '--name-only', 'origin/main', headSha).split('\n').filter(Boolean);
   const workflowChanges = changed.filter((f) => f.startsWith('.github/workflows/'));
   summary(`Release ${pr ? `PR #${pr.number} · \`${headRef}\`` : '(no Release PR)'} · \`${headSha.slice(0, 7)}\` · ${pendingCount} commit(s) · ${changed.length} file(s)`);
@@ -719,50 +914,82 @@ export async function main(env = process.env) {
     await api('PATCH', `/pulls/${pr.number}`, { title, body: renderBody({ commits, sha: headSha, slot: run.slot === 'manual run' ? 'next' : run.slot, files: changed.length, frozen: headRef !== 'develop' }) });
   }
 
-  const gate = pr && pendingCount ? await gatherGate(api, headSha) : { state: 'missing', missing: [], pending: [], failed: [], rerun: [], notes: [] };
-  if (pr && pendingCount) summary(`Checks on \`${headSha.slice(0, 7)}\`: **${gate.state}**${[...gate.failed, ...gate.pending, ...gate.missing].length ? ` — ${[...gate.failed.map((x) => `failed ${x}`), ...gate.pending.map((x) => `running ${x}`), ...gate.missing.map((x) => `missing ${x}`)].join(', ')}` : ''}`);
+  const readGate = async () => {
+    const g = await gatherGate(api, { sha: headSha, prNumber: pr.number, repo });
+    summary(describeGate(headSha, g));
+    return g;
+  };
+  const gate = pr && pendingCount ? await readGate() : { state: 'missing', missing: [], pending: [], failed: [], rerun: [], notes: [] };
   const canHelp = pr && pendingCount && !paused && !workflowChanges.length;
 
   if (run.mode === 'prepare' || run.mode === 'check') {
     if (canHelp) await remediate(api, gate, dryRun, headRef);
-    if (run.mode === 'check' && pendingCount && !paused) raiseAlert({ run, dryRun, alert: alertForCheck({ run, gate, prNumber: pr?.number, workflowChanges }) });
+    if (run.mode === 'check' && pendingCount && !paused) raiseAlert({ run, dryRun, alert: alertForCheck({ run, gate, prNumber: pr?.number, workflowChanges, headSha }) });
     if (run.mode === 'prepare' && workflowChanges.length && pr) raiseAlert({ run, dryRun, alert: alertForSkip({ run, decision: { kind: 'needs-person' }, gate, prNumber: pr.number }) });
     if (workflowChanges.length) summary(`⚠ Workflow files change in this release (${workflowChanges.join(', ')}) — a person merges it at the slot.`);
     return;
   }
 
   // release
-  const decision = decideRelease({
-    paused, pendingCount, mainInHead, workflowChanges,
+  const firstFacts = {
+    paused, pendingCount, mainInHead: isMainInHead(), workflowChanges,
     prNumber: dryRun && !pr ? 'dry-run' : pr?.number,
     prHeadSha: dryRun && !pr ? headSha : pr?.head.sha,
     headSha, gate,
+  };
+  // Later looks: everything that may have changed while waiting. headSha never does.
+  const freshFacts = async () => {
+    git('fetch', '-q', 'origin', 'main', 'develop');
+    const now = await api('GET', `/pulls/${pr.number}`);
+    return {
+      ...firstFacts,
+      paused: await readPause(api),
+      pendingCount: now.merged ? 0 : pendingCount, // someone released it by hand
+      mainInHead: isMainInHead(),
+      prHeadSha: now.state === 'open' ? now.head.sha : null,
+      gate: await readGate(),
+    };
+  };
+  let looks = 0;
+  const askedRerun = new Set();
+  const deadlineMs = releaseDeadline({ run, nowMs: Date.now(), dryRun });
+  const result = await runReleaseWindow({
+    deadlineMs,
+    log: summary,
+    observe: async () => { looks += 1; return looks === 1 ? firstFacts : freshFacts(); },
+    help: async (g) => {
+      if (!canHelp) return;
+      // Missing CI is started once; GitHub needs a moment to list a run we asked for.
+      const todo = { missing: looks === 1 ? g.missing : [], rerun: g.rerun.filter((id) => !askedRerun.has(id)) };
+      todo.rerun.forEach((id) => askedRerun.add(id));
+      await remediate(api, todo, dryRun, headRef);
+    },
+    merge: async () => {
+      if (dryRun) return null;
+      const res = await api('PUT', `/pulls/${pr.number}/merge`, {
+        sha: headSha, // = --match-head-commit: refuse if the head moved
+        merge_method: 'merge',
+        commit_title: `Merge pull request #${pr.number} from ${owner}/${headRef}`,
+        commit_message: `${pr.title}\n\nAutomatic ${run.slot} IST release.`,
+      });
+      return res.sha;
+    },
   });
-  summary(`**Decision: ${decision.action.toUpperCase()}** — ${decision.reason}`);
-  if (decision.action === 'skip') {
-    // Get the checks moving so the backup / next slot can go.
-    if (canHelp && gate.state !== 'green') await remediate(api, gate, dryRun, headRef);
-    raiseAlert({ run, dryRun, alert: alertForSkip({ run, decision, gate, prNumber: pr?.number }) });
-    if (decision.fail) process.exitCode = 1;
+
+  if (result.outcome === 'skip') {
+    if (result.expired && !dryRun) summary(`Gave up waiting after ${looks} look(s); the slot is skipped.`);
+    raiseAlert({ run, dryRun, alert: alertForSkip({ run, decision: result.decision, gate: result.gate, prNumber: pr?.number, headSha }) });
+    if (result.decision.fail) process.exitCode = 1;
     return;
   }
-
+  if (result.outcome === 'refused') {
+    const { message } = result.error;
+    summary(`Merge refused, slot skipped: ${message}`);
+    raiseAlert({ run, dryRun, alert: { kind: 'merge-refused', title: `${run.slot === 'manual run' ? 'Next' : run.slot} release: merge refused`, body: `GitHub refused to merge Release PR #${pr.number}: ${message.slice(0, 140)}` } });
+    return;
+  }
   if (dryRun) { summary(`DRY RUN — would merge PR #${pr?.number ?? '(new)'} pinned to ${headSha}, carry main into develop, then check the deploy.`); return; }
-
-  let mergeSha;
-  try {
-    const res = await api('PUT', `/pulls/${pr.number}/merge`, {
-      sha: headSha, // = --match-head-commit: refuse if the head moved
-      merge_method: 'merge',
-      commit_title: `Merge pull request #${pr.number} from ${owner}/${headRef}`,
-      commit_message: `${pr.title}\n\nAutomatic ${run.slot} IST release.`,
-    });
-    mergeSha = res.sha;
-  } catch (e) {
-    summary(`Merge refused, slot skipped: ${e.message}`);
-    raiseAlert({ run, dryRun, alert: { kind: 'merge-refused', title: `${run.slot === 'manual run' ? 'Next' : run.slot} release: merge refused`, body: `GitHub refused to merge Release PR #${pr.number}: ${e.message.slice(0, 140)}` } });
-    return;
-  }
+  const { mergeSha } = result;
   summary(`✅ Merged PR #${pr.number} → main \`${mergeSha.slice(0, 7)}\``);
   if (headRef.startsWith(RELEASE_BRANCH_PREFIX)) await api('DELETE', `/git/refs/heads/${headRef}`).catch(() => {});
   setOutput('merged', 'true');
@@ -775,4 +1002,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 }
 
 // Exposed for the workflow's post-merge "verify" step and for tests.
-export { verifyDeployAndSite, makeApi };
+export { verifyDeployAndSite, makeApi, gatherGate };

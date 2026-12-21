@@ -14,12 +14,34 @@ import { SITE_URL } from '@/lib/siteUrl';
 import JsonLd from '@/components/seo/JsonLd';
 import { collectionHubJsonLd, listOffset, pageText, productPath } from '@/lib/jsonLd';
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: 'All Products',
   description:
     'Shop premium automotive accessories, body kits, and performance parts from Autobacs India.',
   alternates: { canonical: `${SITE_URL}/products` },
 };
+
+/**
+ * Each plain listing page is its own canonical (/products?page=3), as the vehicle
+ * listings already are: page 2+ holds different products, and pointing them all at
+ * page 1 told Google to drop them. Filtered, sorted or searched views still
+ * point at /products — they are the same products in another arrangement.
+ */
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  const params = flattenParams(await searchParams);
+  const page = parsePageParam(params.page);
+  const onlyPage = Object.keys(params).every((key) => key === 'page');
+  if (page === 1 || !onlyPage) return baseMetadata;
+  return {
+    ...baseMetadata,
+    title: `All Products – Page ${page}`,
+    alternates: { canonical: `${SITE_URL}/products?page=${page}` },
+  };
+}
 
 /**
  * Flatten Next's searchParams (values can be string | string[]) to a flat map.
@@ -124,7 +146,7 @@ function productsJsonLd(page: number, data: ProductsData | undefined) {
   return collectionHubJsonLd({
     path: '/products',
     crumb: 'Products',
-    text: pageText(metadata),
+    text: pageText(baseMetadata),
     entries: data ? entries : null,
     listName: 'All products',
     offset: listOffset(page, products.length, { total, hasNext: data?.pagination?.hasNext }),

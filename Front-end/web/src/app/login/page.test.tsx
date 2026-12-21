@@ -73,7 +73,8 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continue/i })).toBeInTheDocument();
     expect(screen.getByText('Google')).toBeInTheDocument();
-    expect(screen.getByText('Facebook')).toBeInTheDocument();
+    // Hidden until the server has a Facebook app: it only led to an error page.
+    expect(screen.queryByText('Facebook')).not.toBeInTheDocument();
   });
 
   it('validates required fields', async () => {
@@ -169,6 +170,33 @@ describe('LoginPage', () => {
     fireEvent.change(emailInput, { target: { value: 'new@example.com' } });
     
     expect(mockClearError).toHaveBeenCalled();
+  });
+
+  describe('?error= from the Google/Facebook callback', () => {
+    it('explains a refused social sign-in for an existing account', () => {
+      render(<LoginPage error="social_email_unverified" />);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'An account with this email already exists. Please sign in with your email and password.',
+      );
+    });
+
+    it('shows fixed text for an unknown code and never echoes the URL', () => {
+      render(<LoginPage error="Call 99999 to unlock your account" />);
+      expect(screen.getByRole('alert')).toHaveTextContent("Sign-in didn't complete. Please try again.");
+      expect(screen.queryByText(/99999/)).not.toBeInTheDocument();
+    });
+
+    it('shows nothing without a code', () => {
+      render(<LoginPage />);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('goes away once the visitor starts typing', () => {
+      render(<LoginPage error="google_cancelled" />);
+      expect(screen.getByRole('alert')).toHaveTextContent('Google sign-in was cancelled');
+      fireEvent.change(screen.getByLabelText(/Email or username/i), { target: { value: 'a@b.com' } });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 
   it('handles social login redirection', () => {

@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   SCHEDULE, SLOTS, OFFSETS, REQUIRED_WORKFLOWS, REQUIRED_CHECKS,
-  resolveRun, runLabel, findLateSlots, evaluateGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
+  resolveRun, runLabel, findLateSlots, evaluateGate as rawGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
   snapshotBranch, isReleasePr, planSnapshot, currentReleasePr, alertForSkip, alertForCheck, alertLine, ALERT_MARK,
+  BRANCH_REQUIRED_CHECKS, WAIT_UNTIL_MIN, normalizeContext, requiredNeverStarted, canWait, isChecksRefusal,
+  runReleaseWindow, releaseDeadline, withSlotFromClock,
 } from './release-slot.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -17,6 +19,10 @@ const run = (path, extra = {}) => ({
 });
 const greenRuns = () => REQUIRED_WORKFLOWS.map((p) => run(p));
 const greenChecks = () => REQUIRED_CHECKS.map((name) => ({ name, status: 'completed', conclusion: 'success', started_at: t(2) }));
+const greenContexts = () => BRANCH_REQUIRED_CHECKS.map((name) => ({ name, state: 'success', startedAt: t(2) }));
+const required = (contexts = greenContexts()) => ({ names: BRANCH_REQUIRED_CHECKS, contexts });
+/** Gate with branch protection satisfied, unless the test says otherwise. */
+const evaluateGate = (x) => rawGate({ required: required(), ...x });
 const facts = (over = {}) => ({
   paused: null, pendingCount: 3, mainInHead: true, workflowChanges: [], prNumber: 7,
   prHeadSha: SHA, headSha: SHA, gate: evaluateGate({ runs: greenRuns(), checkRuns: greenChecks() }), ...over,
@@ -321,10 +327,10 @@ test('alert: quiet skips — paused, nothing new, head moved', () => {
   }
 });
 
-test('alert: primary release with checks still running or a flaky re-run underway → quiet (backup follows)', () => {
+test('alert: a release run that gave up waiting always pages, primary or backup', () => {
   const pending = { state: 'pending', failed: [], pending: [FULL], missing: [], rerun: [], notes: [] };
-  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: pending }), null);
-  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: redGate([FULL], [42]) }), null);
+  assert.match(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: pending }).body, /did not finish in time/);
+  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: redGate([FULL], [42]) }).kind, 'not-green');
 });
 
 test('alert: a real failure, or anything at the backup run → page', () => {
@@ -359,4 +365,174 @@ test('alert line: one key per slot instance and problem, so check + release + ba
 test('PR body says a snapshot is frozen, and a workflow release needs a person', () => {
   assert.match(renderBody({ commits: 'a', sha: SHA, slot: '2:00 PM', files: 1 }), /snapshot of `develop` taken at the cut-off/);
   assert.match(renderBody({ commits: 'a', sha: SHA, slot: '2:00 PM', files: 1, frozen: false }), /a person merges it/);
+});
+
+// ── Branch protection's required checks (21 Dec 2026: "green", then GitHub refused) ──
+const gateWith = (contexts) => rawGate({ runs: greenRuns(), checkRuns: greenChecks(), required: required(contexts) });
+const without = (name) => greenContexts().filter((c) => c.name !== name);
+
+test('required: missing, queued or running on the PR → not green', () => {
+  const missing = gateWith(without('Build'));
+  assert.equal(missing.state, 'missing'); assert.deepEqual(missing.missing, ['required:Build']);
+  for (const startedAt of [t(5), null]) { // running · queued (no start time yet), beside an older green one
+    const g = gateWith([...greenContexts(), { name: 'Build', state: 'pending', startedAt }]);
+    assert.equal(g.state, 'pending'); assert.deepEqual(g.pending, ['required:Build']);
+  }
+  assert.deepEqual(remediation(missing).dispatch, [], 'a required check is not a workflow to start');
+});
+
+test('required: red → failed; a newer green clears an older red', () => {
+  assert.equal(gateWith([...without('Build'), { name: 'Build', state: 'failed', startedAt: t(3) }]).state, 'failed');
+  assert.equal(gateWith([...greenContexts(), { name: 'Build', state: 'failed', startedAt: t(1) }]).state, 'green');
+});
+
+test('required: all pass while checks outside the gate are pending or red → green', () => {
+  const g = gateWith([...greenContexts(), { name: 'Vercel', state: 'pending', startedAt: t(9) }, { name: 'Preview', state: 'failed', startedAt: t(9) }]);
+  assert.equal(g.state, 'green');
+});
+
+test('required: our own Backend full suite still blocks although branch protection does not list it', () => {
+  const runs = greenRuns(); runs[2] = { ...runs[2], status: 'in_progress', conclusion: null };
+  assert.equal(evaluateGate({ runs, checkRuns: greenChecks() }).state, 'pending');
+});
+
+test('required: unknown list or no data fails closed', () => {
+  for (const req of [undefined, { names: [], contexts: [] }]) {
+    const g = rawGate({ runs: greenRuns(), checkRuns: greenChecks(), required: req });
+    assert.equal(g.state, 'missing'); assert.equal(g.missing.length, BRANCH_REQUIRED_CHECKS.length);
+  }
+});
+
+test('8 AM 21 Dec replay: full dispatched CI green but GitHub counts none of it → not green, and stuck', () => {
+  const g = gateWith([{ name: 'Vercel', state: 'success', startedAt: t(1) }]);
+  assert.equal(g.state, 'missing'); assert.ok(requiredNeverStarted(g));
+  assert.equal(decideRelease(facts({ gate: g })).action, 'skip');
+  assert.ok(!requiredNeverStarted(gateWith(without('Build'))), 'Build alone missing = lint/tests still running');
+  assert.ok(!requiredNeverStarted(gateWith(greenContexts())));
+  const a = alertForCheck({ run: { mode: 'check', slot: '8:00 AM' }, gate: g, prNumber: 1368, workflowChanges: [], headSha: SHA });
+  assert.equal(a.kind, 'not-counted');
+  assert.match(a.body, new RegExp(`git push origin ${SHA.slice(0, 12)}:refs/heads/ci/`));
+  assert.ok(a.body.length <= 300 && a.title.length <= 120, 'the phone notification cuts longer text');
+  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: g, prNumber: 1368, headSha: SHA }).kind, 'not-counted');
+});
+
+test('10 PM 20 Dec replay: Build running for another branch on the same commit is not ours', () => {
+  const runs = greenRuns().map((r, i) => ({ ...r, check_suite_id: i + 1 }));
+  const ours = greenChecks().map((c) => ({ ...c, check_suite: { id: 1 } }));
+  const other = { name: 'Lint', status: 'in_progress', conclusion: null, started_at: t(9), check_suite: { id: 99 } };
+  assert.equal(evaluateGate({ runs, checkRuns: [...ours, other] }).state, 'green');
+  assert.equal(evaluateGate({ runs, checkRuns: [...ours, { ...other, check_suite: { id: 1 } }] }).state, 'pending');
+});
+
+test('normalizeContext: only a completed success counts', () => {
+  const cr = (status, conclusion) => normalizeContext({ __typename: 'CheckRun', name: 'Build', status, conclusion }).state;
+  assert.equal(cr('COMPLETED', 'SUCCESS'), 'success');
+  for (const c of ['FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'SKIPPED']) assert.equal(cr('COMPLETED', c), 'failed', c);
+  for (const st of ['QUEUED', 'IN_PROGRESS', 'WAITING']) assert.equal(cr(st, null), 'pending', st);
+  const sc = (state) => normalizeContext({ __typename: 'StatusContext', context: 'x', state }).state;
+  assert.deepEqual(['SUCCESS', 'PENDING', 'EXPECTED', 'ERROR', 'FAILURE'].map(sc), ['success', 'pending', 'pending', 'failed', 'failed']);
+});
+
+// ── Waiting for checks inside the slot window ────────────────────────────────
+const MIN = 60_000;
+const pendingGate = () => gateWith([...without('Build'), { name: 'Build', state: 'pending', startedAt: t(3) }]);
+const failedGate = () => gateWith([...without('Build'), { name: 'Build', state: 'failed', startedAt: t(3) }]);
+/** Run the window on a fake clock; `looks` = what each look sees (the last one repeats; an Error is thrown). */
+async function windowRun(looks, { minutes = 36, merge = async () => 'm'.repeat(40) } = {}) {
+  let clock = 0; let i = 0; const seen = { merges: 0, helps: 0, looks: 0 };
+  const result = await runReleaseWindow({
+    deadlineMs: minutes * MIN, now: () => clock, wait: async (ms) => { clock += ms; }, log: () => {},
+    observe: async () => { const l = looks[Math.min(i, looks.length - 1)]; i += 1; seen.looks += 1; if (l instanceof Error) throw l; return l; },
+    help: async () => { seen.helps += 1; },
+    merge: async () => { seen.merges += 1; return merge(seen.merges); },
+  });
+  return { result, seen, minutes: clock / MIN };
+}
+
+test('window: green at the first look merges at once', async () => {
+  const { result, minutes } = await windowRun([facts()]);
+  assert.equal(result.outcome, 'merged'); assert.equal(minutes, 0);
+});
+
+test('window: still running → waits, then merges once green', async () => {
+  const wait = facts({ gate: pendingGate() });
+  const { result, seen, minutes } = await windowRun([wait, wait, wait, facts()]);
+  assert.equal(result.outcome, 'merged'); assert.equal(minutes, 3); assert.equal(seen.merges, 1);
+});
+
+test('window: never green → expires inside the deadline, never merges, and alerts', async () => {
+  const { result, seen, minutes } = await windowRun([facts({ gate: pendingGate() })]);
+  assert.equal(result.outcome, 'skip'); assert.equal(result.expired, true);
+  assert.equal(seen.merges, 0); assert.ok(minutes <= 36 && minutes >= 35);
+  const a = alertForSkip({ run: relRun(), decision: result.decision, gate: result.gate, prNumber: 7, headSha: SHA });
+  assert.equal(a.kind, 'not-green'); assert.match(a.body, /did not finish in time/);
+});
+
+test('window: red stops at once and never merges, also when it turns red while waiting', async () => {
+  for (const looks of [[facts({ gate: failedGate() }), facts()], [facts({ gate: pendingGate() }), facts({ gate: failedGate() }), facts()]]) {
+    const { result, seen } = await windowRun(looks);
+    assert.equal(result.outcome, 'skip'); assert.equal(result.expired, false); assert.equal(seen.merges, 0);
+    assert.equal(alertForSkip({ run: relRun(), decision: result.decision, gate: result.gate }).kind, 'not-green');
+  }
+});
+
+test('window: head moved, pause, hotfix in main or a merge by hand while waiting → stops, no merge', async () => {
+  const changes = { moved: { prHeadSha: 'b'.repeat(40) }, paused: { paused: 9 }, 'main-missing': { mainInHead: false }, nothing: { pendingCount: 0, prHeadSha: null } };
+  for (const [kind, change] of Object.entries(changes)) {
+    const { result, seen } = await windowRun([facts({ gate: pendingGate() }), facts(change), facts()]);
+    assert.equal(result.decision.kind, kind); assert.equal(seen.merges, 0);
+  }
+});
+
+test('window: the flaky suite is waited for while its one re-run is under way, not after it failed twice', () => {
+  const skip = { kind: 'not-green' };
+  assert.equal(canWait(skip, redGate([FULL], [42])), true);
+  assert.equal(canWait(skip, redGate([FULL])), false);
+  assert.equal(canWait(skip, redGate([FULL, 'required:Build'], [42])), false);
+});
+
+test('window: GitHub refusing over required checks is retried; any other refusal is final', async () => {
+  const refusal = (status, message) => Object.assign(new Error(message), { status });
+  const checks = refusal(405, 'PUT /pulls/1368/merge → 405: 5 of 5 required status checks are expected.');
+  assert.ok(isChecksRefusal(checks));
+  const ok = await windowRun([facts()], { merge: async (n) => { if (n === 1) throw checks; return 'sha'; } });
+  assert.equal(ok.result.outcome, 'merged'); assert.equal(ok.seen.merges, 2);
+  const never = await windowRun([facts()], { merge: async () => { throw checks; } });
+  assert.equal(never.result.outcome, 'refused'); assert.equal(never.result.error, checks);
+  const conflict = await windowRun([facts()], { merge: async () => { throw refusal(409, 'Head branch was modified'); } });
+  assert.equal(conflict.result.outcome, 'refused'); assert.equal(conflict.seen.merges, 1);
+});
+
+test('window: a GitHub hiccup while waiting costs one look, never a merge on old facts', async () => {
+  const { result, seen } = await windowRun([facts({ gate: pendingGate() }), new Error('502'), facts()]);
+  assert.equal(result.outcome, 'merged'); assert.equal(seen.looks, 3);
+  const down = await windowRun([facts({ gate: pendingGate() }), new Error('502')]);
+  assert.equal(down.result.expired, true); assert.equal(down.seen.merges, 0);
+  await assert.rejects(windowRun([new Error('502')]));
+});
+
+test('deadline: slot +40; a cron hours late looks once; by hand 30 min; dry run never waits', () => {
+  const byHand = resolveRun({ event: 'workflow_dispatch', inputMode: 'release' });
+  const cron = resolveRun({ event: 'schedule', schedule: '34 16 * * *' });
+  const slot = at('16:30');
+  for (const run of [byHand, cron, backup10]) assert.equal(releaseDeadline({ run, nowMs: at('16:57') }), slot + WAIT_UNTIL_MIN * MIN);
+  assert.equal(releaseDeadline({ run: cron, nowMs: at('20:15') }), at('20:15'));
+  assert.equal(releaseDeadline({ run: byHand, nowMs: at('20:15') }), at('20:45'));
+  assert.equal(releaseDeadline({ run: byHand, nowMs: at('16:34'), dryRun: true }), at('16:34'));
+});
+
+test('a run started by the backend is named after its slot, so two bad slots a day = two alerts', () => {
+  const byHand = resolveRun({ event: 'workflow_dispatch', inputMode: 'release' });
+  assert.equal(withSlotFromClock(byHand, at('08:34')).slot, '2:00 PM');
+  assert.equal(withSlotFromClock(byHand, at('11:29')).slot, '5:30 PM');
+  assert.equal(withSlotFromClock(byHand, at('20:00')).slot, 'manual run');
+  const key = (when) => alertLine({ nowMs: at(when), run: withSlotFromClock(byHand, at(when)), alert: { kind: 'not-green', title: 't', body: 'b' } });
+  assert.notEqual(key('08:34'), key('12:04'));
+  assert.equal(key('12:04'), key('12:27'));
+});
+
+test('the job outlives the longest wait plus the deploy check', () => {
+  const yml = readFileSync(fileURLToPath(new URL('../workflows/release-slots.yml', import.meta.url)), 'utf8');
+  const minutes = Number(yml.match(/name: Release slot\n[\s\S]*?timeout-minutes: (\d+)/)[1]);
+  assert.ok(minutes >= 5 + WAIT_UNTIL_MIN + 27 + 5);
 });

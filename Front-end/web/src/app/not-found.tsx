@@ -17,13 +17,13 @@ import { getServerApiBase } from '@/lib/server-api'
  * PageSeo row (an admin override, or a canonical, would be meaningless here).
  * Next already adds `noindex` to every 404; it is set explicitly too, so a
  * future refactor cannot quietly drop it. The root layout appends the site name,
- * and its canonical is cleared here.
+ * and any canonical is cleared here.
  */
 export const metadata: Metadata = {
   title: 'Page not found',
   description: 'This page has moved or no longer exists. Search the shop, pick a category or choose your vehicle.',
   robots: { index: false, follow: true },
-  // The root layout's canonical (the home page) must not leak onto a 404: a
+  // Never a canonical on a 404 (the root layout used to hand it the home page): a
   // missing page claiming to be the home page reads as a soft 404.
   alternates: null,
 }
