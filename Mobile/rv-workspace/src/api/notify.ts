@@ -6,7 +6,7 @@
  */
 import type { Http } from './http';
 
-export type NotifyGroup = 'assigned' | 'mentions' | 'comments' | 'updates' | 'due' | 'approvals' | 'followups' | 'soup';
+export type NotifyGroup = 'assigned' | 'mentions' | 'comments' | 'updates' | 'due' | 'approvals' | 'followups' | 'calendar' | 'soup';
 
 export type Notice = {
   id: string;
@@ -61,6 +61,7 @@ const GROUPS: Omit<NotifySetting, 'muted'>[] = [
   { key: 'due', label: 'Due soon and late', hint: 'Reminders before and after a due date' },
   { key: 'approvals', label: 'Date approvals', hint: 'Due dates asked for and decided' },
   { key: 'followups', label: 'Order follow-ups', hint: 'A step on an order you own is due or late' },
+  { key: 'calendar', label: 'Sales calendar', hint: 'Reminders, and events someone adds you to' },
   { key: 'soup', label: 'Hot soup summary', hint: 'The 5:30 pm list of what you still hold' },
 ];
 

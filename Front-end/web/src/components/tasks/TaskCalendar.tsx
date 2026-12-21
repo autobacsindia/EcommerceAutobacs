@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import apiClient from '@/lib/api-client';
+import { addMonths, dayLabel, monthGrid, monthLabel, monthStart } from '@/lib/monthGrid';
 import { taskKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
 import { listParams } from './hooks';
@@ -21,29 +22,6 @@ import { todayIST, type Task, type TaskFilters, type TaskPage } from './types';
 const MAX_PAGES = 10;
 const SHOWN_PER_DAY = 3;
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/** 'YYYY-MM-DD' arithmetic on calendar days (UTC, so no clock or zone shifts). */
-const parse = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
-const fmt = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (ymd: string, n: number) => { const d = parse(ymd); d.setUTCDate(d.getUTCDate() + n); return fmt(d); };
-const monthStart = (ymd: string) => `${ymd.slice(0, 7)}-01`;
-const addMonths = (first: string, n: number) => { const d = parse(first); d.setUTCMonth(d.getUTCMonth() + n); return fmt(d); };
-
-/** The days on screen for the month starting `first`: whole weeks, Monday first (35 or 42 days). */
-export function monthGrid(first: string): string[] {
-  const back = (parse(first).getUTCDay() + 6) % 7;
-  const start = addDays(first, -back);
-  const last = addDays(addMonths(first, 1), -1);
-  const days: string[] = [];
-  for (let d = start; days.length < 42; d = addDays(d, 1)) {
-    days.push(d);
-    if (d >= last && days.length % 7 === 0) break;
-  }
-  return days;
-}
-
-const monthLabel = (first: string) => parse(first).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const dayLabel = (ymd: string) => parse(ymd).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function TaskChip({ t, onOpen }: { t: Task; onOpen: (id: string) => void }) {
   return (

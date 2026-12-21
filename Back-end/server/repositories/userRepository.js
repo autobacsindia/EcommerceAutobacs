@@ -229,6 +229,15 @@ class UserRepository extends BaseRepository {
       .lean();
   }
 
+  /** Ids of everyone in `team` now, or in it when their access was removed (staff_past_members). */
+  async findTeamEverIds(team) {
+    const [now, past] = await Promise.all([
+      User.find({ role: 'staff', 'staff.active': true, 'staff.team': team }).select('_id').lean(),
+      User.find({ 'staff.team': team, 'staff.active': false }).select('_id').limit(1000).lean(),
+    ]);
+    return [...now, ...past].map((u) => u._id);
+  }
+
   /** Active heads of `teams` (the managers of a task's due date). A handful of rows. */
   async findTeamHeads(teams) {
     if (!teams?.length) return [];

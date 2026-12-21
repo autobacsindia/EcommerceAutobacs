@@ -9,6 +9,7 @@ import { runFrequentSweeps, runDailySweeps } from './leadSweepService.js';
 import { runScheduledMetaLeadSync } from './metaLeadSync.js';
 import { runScheduledSheetWrite } from './metaLeadSheetWriter.js';
 import { runDeadlineSweep } from './metaLeadDeadlineService.js';
+import { runCalendarReminders } from './salesCalendar/reminders.js';
 import { runLeadAutoAssignSweep } from './leadAutoAssign/index.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
@@ -392,6 +393,13 @@ class CronService {
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'metaLeadDeadlines', task: deadlines, schedule: '* * * * *', description: 'Meta lead follow-up reminders and overdue alerts' });
+
+    // Sales calendar reminders. Every minute, lock-guarded; each one is claimed before it is sent.
+    const calendar = cron.schedule('* * * * *', () =>
+      this.withDistributedLock('cron:lock:calendarReminders', 55, () => runCalendarReminders()),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'calendarReminders', task: calendar, schedule: '* * * * *', description: 'Sales calendar: event reminders' });
 
     // New Website + Meta leads to the next salesperson in turn (services/leadAutoAssign).
     // Every minute, lock-guarded; every hand-out is a compare-and-set, so a double run is harmless.
