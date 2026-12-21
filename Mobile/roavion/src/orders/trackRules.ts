@@ -11,9 +11,10 @@ import type { OrderMomentData } from './momentCopy';
 export function trackingNumberProblem(raw: string): string {
   const t = raw.trim();
   if (!t) return 'Enter your tracking number.';
-  if (t.length < 10) return 'Tracking number is too short (minimum 10 characters).';
-  if (t.length > 25) return 'Tracking number is too long (maximum 25 characters).';
-  if (!/^[A-Z0-9]+$/i.test(t)) return 'Tracking number can only contain letters and numbers.';
+  if (t.length < 3) return 'Tracking number is too short.';
+  if (t.length > 80) return 'Tracking number is too long.';
+  // Couriers use / and - too (Kallada: "KLPM001/524034"); the server decides the rest.
+  if (!/[A-Z0-9]/i.test(t)) return 'Tracking number must contain letters or numbers.';
   return '';
 }
 

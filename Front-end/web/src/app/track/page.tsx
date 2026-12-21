@@ -72,7 +72,7 @@ function TrackOrderPageInner() {
         });
         
         // Update URL with tracking number
-        router.push(`/track?number=${trackNum.trim()}`, { scroll: false });
+        router.push(`/track?number=${encodeURIComponent(trackNum.trim())}`, { scroll: false });
       } else {
         setError(response.message || 'Tracking information not available');
       }
@@ -198,7 +198,7 @@ function TrackOrderPageInner() {
                 <div className="bg-gold/10 border border-gold/40 rounded-lg p-4" role="complementary" aria-label="Tracking tips">
                   <h3 className="text-sm font-medium text-gold mb-2">Tips:</h3>
                   <ul className="text-sm text-gold space-y-1">
-                    <li>• Tracking numbers are 10-25 characters long</li>
+                    <li>• Type the number exactly as in our message, including any / or -</li>
                     <li>• You can find your tracking number in the shipping confirmation email</li>
                     <li>• Tracking information updates every few hours</li>
                   </ul>

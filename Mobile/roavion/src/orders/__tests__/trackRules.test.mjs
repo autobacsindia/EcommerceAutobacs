@@ -7,9 +7,11 @@ import { toTrackResult, trackErrorMessage, trackingNumberProblem } from '../trac
 
 test('tracking number rule matches the website', () => {
   assert.match(trackingNumberProblem(''), /Enter/);
-  assert.match(trackingNumberProblem('ABC123'), /too short/);
-  assert.match(trackingNumberProblem('A'.repeat(26)), /too long/);
-  assert.match(trackingNumberProblem('ABC123-456'), /letters and numbers/);
+  assert.match(trackingNumberProblem('AB'), /too short/);
+  assert.match(trackingNumberProblem('A'.repeat(81)), /too long/);
+  assert.match(trackingNumberProblem('///'), /letters or numbers/);
+  assert.equal(trackingNumberProblem('KLPM001/524034'), '');
+  assert.equal(trackingNumberProblem('ABC123-456'), '');
   assert.equal(trackingNumberProblem(' ABC123456789 '), '');
 });
 
