@@ -57,7 +57,7 @@ export interface ChatChannel {
   group?: boolean;
   /** Group conversation: who is in it. */
   memberIds?: string[];
-  /** Custom group: may I add / remove members? (admin, or whoever created it) */
+  /** Custom group: may I change its name, details and people? (admin, its creator, or a head in it) */
   canManageMembers?: boolean;
   lastMessageSeq: number;
   lastMessageAt: string | null;
@@ -1017,6 +1017,21 @@ export function useCreateSpace() {
     mutationFn: (body: { name: string; description?: string; memberIds?: string[] }) =>
       apiClient.post<{ channel: { id: string } }>('/chat/channels', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: chatKeys.channels() }),
+  });
+}
+
+/** Rename or describe a custom group. */
+export function useUpdateGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string }) =>
+      apiClient.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${channelId}`, fields),
+    // The server tidies the name ("Team Leads" → "team-leads"), so show what it saved.
+    onSuccess: ({ channel }) => {
+      qc.setQueryData<ChatChannel[]>(chatKeys.channels(), (list) =>
+        list?.map((c) => (c.id === channel.id ? { ...c, name: channel.name, description: channel.description } : c)));
+      return qc.invalidateQueries({ queryKey: chatKeys.channels() });
+    },
   });
 }
 

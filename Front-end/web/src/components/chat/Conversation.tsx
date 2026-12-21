@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, Download, Search, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Download, Search, Settings, Users, X } from 'lucide-react';
 import { chatKeys } from '@/hooks/queries/keys';
 import {
   readUpdatesSeqOf,
@@ -246,7 +246,8 @@ export default function Conversation({
     return last && last.sender?.id === meId && last.kind === 'user' && !last.pending && !last.deleted && !last.threadRoot ? last : null;
   }, [chatMessages, meId]);
   // Team spaces get automatic updates; direct messages never do.
-  const hasUpdatesTab = channel.kind === 'space';
+  // Nor do groups people create: automatic posts only go to the built-in spaces.
+  const hasUpdatesTab = channel.kind === 'space' && (!isGroup || unreadUpdatesOf(channel) > 0);
   /*
     The newest thing in each tab — a thread's activity counts, since replies are
     read from the timeline's summary of them. Chat and Order updates are read
@@ -490,6 +491,13 @@ export default function Conversation({
                 ? <DmCallButtons channelId={channel.id} name={title} />
                 : <CallButton channel={channel} onShare={(text) => doSend({ text, clientId: newClientId() })} />}
               <NotifyMenu channel={channel} />
+              {isGroup && (
+                // On a phone the "Group info" tab just below does this; the row has no room for both.
+                <button type="button" onClick={() => setTab('members')} className="hidden rounded-full p-2 text-gray-600 hover:bg-gray-100 sm:block"
+                  aria-label="Group info and settings" title="Group info and settings">
+                  <Settings className="h-4 w-4" />
+                </button>
+              )}
               {onSearch && (
                 <button
                   type="button"
@@ -530,7 +538,7 @@ export default function Conversation({
                   tab === key ? 'text-blue-700' : 'text-gray-600 hover:bg-[var(--gc-hover)] hover:text-gray-900'
                 }`}
               >
-                {key === 'messages' ? 'Chat' : key === 'updates' ? 'Order updates' : key === 'files' ? 'Files' : 'Members'}
+                {key === 'messages' ? 'Chat' : key === 'updates' ? 'Order updates' : key === 'files' ? 'Files' : 'Group info'}
                 {(() => {
                   const n = key === 'messages' ? unreadChatOf(channel) : key === 'updates' ? unreadUpdatesOf(channel) : 0;
                   return n > 0 && (
@@ -547,7 +555,7 @@ export default function Conversation({
         <PinnedStrip channelId={channel.id} onJump={(id) => { setTab('messages'); setTimeout(() => jumpTo(id), 0); }} />
 
         {tab === 'members' && isGroup ? (
-          <MembersPanel channelId={channel.id} onDeleted={onBack} />
+          <MembersPanel channel={channel} onDeleted={onBack} />
         ) : tab === 'files' ? (
           <FilesPanel channelId={channel.id} />
         ) : (

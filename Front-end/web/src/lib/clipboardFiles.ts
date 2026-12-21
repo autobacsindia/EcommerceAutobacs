@@ -15,6 +15,21 @@ export function filesFromClipboard(data: Pick<DataTransfer, 'files' | 'items'> |
 }
 
 /**
+ * The words a paste carries besides its files. Copying a message with a photo, or
+ * from Word/Excel, puts BOTH on the clipboard — taking only the files loses the text.
+ * Copying a file itself also gives its name as "text"; that is not something typed.
+ */
+export function wordsBesideFiles(data: Pick<DataTransfer, 'getData'>, files: Pick<File, 'name'>[]): string {
+  const text = data.getData?.('text/plain') ?? '';
+  const names = new Set(files.map((f) => f.name));
+  const lines = text.split(/\r\n?|\n/).map((l) => l.trim()).filter(Boolean);
+  return lines.every((l) => names.has(l) || names.has(l.split('/').pop() ?? '')) ? '' : text;
+}
+
+/** Office apps add a picture OF the copied text; with the words pasted, that picture is only a duplicate. */
+export const isOfficeCopy = (data: Pick<DataTransfer, 'types'>): boolean => Array.from(data.types ?? []).includes('text/rtf');
+
+/**
  * Whether a file matches an `<input accept>` list: exact MIME types
  * (`image/png`), wildcards (`image/*`) and extensions (`.xlsx`). An empty list
  * accepts anything, as the input does.

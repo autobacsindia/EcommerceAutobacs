@@ -127,7 +127,7 @@ export function homeLine(c: ChatChannel): string {
   return p.by ? `${p.by}: ${words}` : words;
 }
 
-export function NewMessageDialog({ meId, onClose, onOpened }: { meId: string; onClose: () => void; onOpened: (id: string) => void }) {
+export function NewMessageDialog({ meId, onClose, onOpened, onNewSpace }: { meId: string; onClose: () => void; onOpened: (id: string) => void; onNewSpace?: () => void }) {
   const { data: people = [] } = useChatPeople();
   const openDm = useOpenDm();
   const [picked, setPicked] = useState<string[]>([]);
@@ -158,7 +158,13 @@ export function NewMessageDialog({ meId, onClose, onOpened }: { meId: string; on
           {openDm.isPending ? 'Opening…' : picked.length > 1 ? `Start group (${picked.length + 1})` : 'Start chat'}
         </button>
       </div>
-      {picked.length >= MAX_GROUP_OTHERS && <p className="mt-1 text-xs text-gray-500">That’s the most a group conversation can have.</p>}
+      {picked.length >= MAX_GROUP_OTHERS && (
+        <p className="mt-1 text-xs text-gray-600">
+          A quick group chat holds {MAX_GROUP_OTHERS + 1} people. {onNewSpace
+            ? <>For more, <button type="button" onClick={onNewSpace} className="font-semibold text-blue-700 underline">create a space</button> — it can have everyone.</>
+            : 'For more, ask your team head or an admin to create a space — it can have everyone.'}
+        </p>
+      )}
       {openDm.isError && <p className="mt-2 text-sm text-red-600">Couldn&apos;t open the chat. Please try again.</p>}
     </Dialog>
   );
@@ -221,7 +227,9 @@ function NewSpaceDialog({ meId, onClose, onCreated }: { meId: string; onClose: (
               })
             }
           />
-          <p className="mt-1 text-xs text-gray-500">Admins can always see every space.</p>
+          <p className="mt-1 text-xs text-gray-500">
+            {members.size ? `${members.size} picked. ` : ''}Add as many people as you like — scroll for the full list of {Math.max(0, people.length - 1)}. Admins can always see every space.
+          </p>
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
@@ -867,7 +875,8 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
       )}
 
       {dialog === 'dm' && (
-        <NewMessageDialog meId={meId} onClose={() => setDialog(null)} onOpened={(id) => { setDialog(null); select(id); }} />
+        <NewMessageDialog meId={meId} onClose={() => setDialog(null)} onOpened={(id) => { setDialog(null); select(id); }}
+          onNewSpace={me?.canCreateSpace ? () => setDialog('space') : undefined} />
       )}
       {dialog === 'space' && (
         <NewSpaceDialog meId={meId} onClose={() => setDialog(null)} onCreated={(id) => { setDialog(null); select(id); }} />

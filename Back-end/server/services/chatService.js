@@ -472,7 +472,7 @@ export async function listChannels(user) {
         // Group conversation: who is in it (ids — names come from the people list).
         ...(isGroupDm ? { group: true, memberIds: c.members.map(idOf) } : {}),
         // Custom group: may this person add / remove members? (the admin, or whoever created it)
-        canManageMembers: c.kind === 'space' && c.audience === 'members' && mayManageMembers(user, c),
+        canManageMembers: isCustomGroup(c) && mayManageMembers(user, c),
         canLeave: mayLeave(user, c),
         photoUrl: c.photo?.url ?? null,
         // Call link: the saved Google Meet link, and whether I may change it.
@@ -1529,17 +1529,25 @@ export async function hideMessage(user, messageId, { on = true } = {}) {
   return { messageId: idOf(m), channelId: idOf(channel), hidden: hide };
 }
 
-/** The admin, or the person who created the group, manages a custom group's members. */
-/** Who runs a custom group (adds and removes people): the admin, and any team head who is in it. */
+/** Rename, describe, add/remove, delete: only for groups people made — never a DM or an automatic space. */
+const isCustomGroup = (channel) => channel.kind === 'space' && channel.audience === 'members' && !channel.system;
+const inGroup = (user, channel) => (channel.members || []).some((m) => idOf(m) === idOf(user));
+const createdIt = (user, channel) => !!channel.createdBy && idOf(channel.createdBy) === idOf(user);
+
+/** Who runs a custom group (its name, details and people): the admin, and — while in it — its creator and any team head. */
 export const mayManageMembers = (user, channel) => isAdmin(user)
-  || (isChatUser(user) && user.staff?.isHead === true && (channel.members || []).some((m) => idOf(m) === idOf(user)));
+  || (isChatUser(user) && inGroup(user, channel) && (createdIt(user, channel) || user.staff?.isHead === true));
+
+/** Who may delete a custom group for everyone: the admin, and its creator while still in it. Not every head. */
+export const mayDeleteGroup = (user, channel) => isCustomGroup(channel)
+  && (isAdmin(user) || (isChatUser(user) && inGroup(user, channel) && createdIt(user, channel)));
 
 async function loadManageable(user, channelId) {
   const channel = await loadAccessible(user, channelId);
-  if (channel.kind !== 'space' || channel.audience !== 'members') {
-    throw fail('Members are set automatically for this space (by team) — only custom groups have a member list', 400);
+  if (!isCustomGroup(channel)) {
+    throw fail('This space is automatic: its name and members are set by the system. Only groups people create can be changed.', 400);
   }
-  if (!mayManageMembers(user, channel)) throw fail('Only the admin or a team head in this group can change its members', 403);
+  if (!mayManageMembers(user, channel)) throw fail('Only the admin, the person who created this group, or a team head in it can change it', 403);
   return channel;
 }
 
@@ -1552,18 +1560,19 @@ export async function listSpaceMembers(user, channelId) {
   return {
     members: await memberList(channel),
     canManage: mayManageMembers(user, channel),
-    canDelete: isAdmin(user),
-    createdBy: idOf(channel.createdBy) || null,
+    canDelete: mayDeleteGroup(user, channel),
+    createdBy: channel.createdBy ? idOf(channel.createdBy) : null,
   };
 }
 
 /**
- * Delete a custom group — the admin only. It disappears for everyone; its messages
+ * Delete a custom group — the admin or its creator. It disappears for everyone; its messages
  * and files are kept (archived), not destroyed, so nothing said in it is lost.
  */
 export async function deleteSpace(user, channelId) {
-  if (!isAdmin(user)) throw fail('Only the admin can delete a group', 403);
-  const channel = await loadManageable(user, channelId);
+  const channel = await loadAccessible(user, channelId);
+  if (!isCustomGroup(channel)) throw fail('Automatic spaces and direct messages cannot be deleted', 400);
+  if (!mayDeleteGroup(user, channel)) throw fail('Only the admin or the person who created this group can delete it', 403);
   const before = audienceOf(channel);
   const archived = await chatRepository.archiveGroup(channel._id, user._id);
   if (!archived) throw fail('Channel not found', 404);

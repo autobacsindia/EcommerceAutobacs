@@ -95,6 +95,13 @@ it('a direct message has no Order updates tab', () => {
   expect(screen.getByRole('tab', { name: 'Files' })).toBeInTheDocument();
 });
 
+it('a group people created has no Order updates tab (nothing automatic is posted there), but has Group info', () => {
+  show(channel({ key: null, audience: 'members', team: null, system: false, name: 'team-leads', memberCount: 9 }));
+  expect(screen.queryByRole('tab', { name: 'Order updates' })).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Group info' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Group info and settings' })).toBeInTheDocument();
+});
+
 it('loads older pages by itself when a tab has too few messages to scroll', () => {
   hasNextPage = true;
   show(channel());
