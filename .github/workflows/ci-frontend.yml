@@ -201,6 +201,12 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://localhost:5000
           NEXT_TELEMETRY_DISABLED: 1
+          # Pin Node's heap cap. The build needs ~2.6 GB, and Node picks its
+          # default cap from the machine's memory: ~4 GB on most runners, but only
+          # ~2 GB on the ones reporting slightly less RAM (15.7 vs 16.0 GB). Landing
+          # on one of those crashed the build at random with "heap out of memory".
+          # Runners have ~15.7 GB; the whole build peaks under 6 GB.
+          NODE_OPTIONS: --max-old-space-size=4096
           # Sentry source-map upload is skipped when SENTRY_AUTH_TOKEN is absent —
           # intentional in CI; uploads happen on Vercel at deploy time.
         run: npm run build
