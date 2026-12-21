@@ -1,24 +1,30 @@
 /**
  * Sales playbook (RV web /team/sales-playbook, #957) — how GTM talks to
- * customers and closes a sale. Static reference: the same words as the website
- * (src/lib/salesPlaybook.ts is a copy), no API, no customer data. The three
+ * customers and closes a sale. The same words as the website
+ * (src/lib/salesPlaybook.ts is a copy), no customer data. Only the daily targets
+ * and the points rules are read live (src/sales/PlaybookLive.tsx). The three
  * golden rules sit on top; every section opens and closes so a seller can keep
  * it open beside a chat and jump straight to "Customer doubts".
  */
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
   AFTER_SALE, BUYERS, CONVERSATIONS, DOS_AND_DONTS, ETIQUETTE, EVIDENCE, EVIDENCE_NOTE, FACTS, FOLLOW_UP, GLOSSARY, GOLDEN_RULES, JOURNEY, NEVER_SAY,
-  OBJECTIONS, PLAYBOOK_SECTIONS, QUESTIONS, type FollowUpStep,
+  OBJECTIONS, PANEL_STEPS, PLAYBOOK_SECTIONS, QUESTIONS, type FollowUpStep,
 } from '../src/lib/salesPlaybook';
+import { useAccess } from '../src/auth/session';
+import { playbookLinks } from '../src/lib/playbook';
+import { DailyTargets, PointsRules } from '../src/sales/PlaybookLive';
 import { colors, radius, spacing } from '../src/theme';
-import { Card, Screen, T } from '../src/ui';
+import { Button, Card, Screen, T } from '../src/ui';
 import { haptic } from '../src/ui/haptics';
 
 const INTRO: Record<string, string> = {
   journey: 'Every sale follows the same six steps. Do them in order — do not jump to the price.',
+  panel: 'The same sale, step by step in the panel. The buttons open the same page in this app. “Quotes to chase”, “Create quotation” on a lead and “Send review request” are on RV web only.',
+  points: 'Read from the panel now, so these are always today’s rules.',
   questions: 'Ask these before you recommend anything. One question at a time.',
   dos: 'The same situation, done right and done wrong.',
   objections: 'A doubt is not a “no”. Pause, ask one question to understand it, then answer. (A doubt like this is called an “objection”.)',
@@ -68,6 +74,23 @@ function Timeline({ steps }: { steps: FollowUpStep[] }) {
   );
 }
 
+function PanelSteps() {
+  const access = useAccess();
+  return (
+    <>
+      {PANEL_STEPS.map((step, i) => (
+        <Card key={step.title} style={{ gap: 8 }}>
+          <T kind="bodyBold">{i + 1}. {step.title}</T>
+          {step.points.map((p) => <Bullet key={p} icon="ellipse">{p}</Bullet>)}
+          {playbookLinks(step.links, access).map((l) => (
+            <Button key={l.route} label={l.label} icon="arrow-forward-outline" onPress={() => router.push(l.route)} />
+          ))}
+        </Card>
+      ))}
+    </>
+  );
+}
+
 function Body({ id }: { id: string }) {
   switch (id) {
     case 'journey':
@@ -86,6 +109,10 @@ function Body({ id }: { id: string }) {
           <Say>{step.say}</Say>
         </Card>
       ))}</>;
+    case 'panel':
+      return <PanelSteps />;
+    case 'points':
+      return <><DailyTargets /><PointsRules /></>;
     case 'questions':
       return <>{QUESTIONS.map((q) => <Card key={q.ask} style={{ gap: 4 }}><T kind="bodyBold">“{q.ask}”</T><T kind="small">{q.why}</T></Card>)}</>;
     case 'dos':

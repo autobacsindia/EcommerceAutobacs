@@ -125,6 +125,18 @@ export type RoavPoints = {
   payout: number;
   next: { name: string; minPoints: number; pointsToGo: number } | null;
   slabs: { name: string; minPoints: number; ratePerPoint: number }[];
+  /** The rules the points follow, as RV web shows them. */
+  policy?: PointsPolicy;
+};
+export type PointsPolicy = {
+  rating: { minCount: number; highAvg: number; highMultiplier: number; lowAvg: number; lowMultiplier: number };
+  returnRateThresholdPercent: number;
+  returnPenaltyMultiplier: number;
+  perOrderBonus: number;
+  perOrderBonusMinValue: number;
+  /** Both absent while an older API is live. */
+  discountKeep?: { maxPercent: number | null; keep: number }[];
+  returnWindowDays?: number;
 };
 export type RoavOrder = {
   orderNumber: string; date: string; customerName: string; valueExGst: number; points: number; status: string; isB2B?: boolean;
