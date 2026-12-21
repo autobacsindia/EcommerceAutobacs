@@ -22,6 +22,19 @@ export const isTeamMessage = (m) => m?.dir === 'out' && m.by === 'staff' && m.st
 export const baseWaitMs = (config, at) => (isWithinSupportHours(at) ? config.salesWaitMs : config.salesWaitClosedMs);
 
 /**
+ * A team reply answers only what the customer wrote BEFORE it. Anything written after
+ * it is still open, so the AI can step in if nobody answers that either.
+ * @returns {{ answered: object[], open: object[] }}
+ */
+export function splitByTeamReply(conv, pending) {
+  const lastTeamAt = (conv.messages || [])
+    .filter(isTeamMessage)
+    .reduce((max, m) => Math.max(max, new Date(m.at).getTime()), -Infinity);
+  const isAnswered = (m) => new Date(m.at).getTime() <= lastTeamAt;
+  return { answered: pending.filter(isAnswered), open: pending.filter((m) => !isAnswered(m)) };
+}
+
+/**
  * salesman: when the AI may answer the unanswered customer messages, or null when it
  * should not (a person already answered). Pure, so the panel shows the same countdown
  * the job obeys.
@@ -29,11 +42,11 @@ export const baseWaitMs = (config, at) => (isWithinSupportHours(at) ? config.sal
  *   why   'wait' | 'grace'
  */
 export function aiReplyDue(conv, pending, config, now = new Date()) {
-  if (!pending.length) return null;
-  const since = new Date(Math.min(...pending.map((m) => new Date(m.at).getTime())));
+  const { open } = splitByTeamReply(conv, pending);
+  if (!open.length) return null;
+  const since = new Date(Math.min(...open.map((m) => new Date(m.at).getTime())));
   const human = humanOnChat(conv, since, config, now);
-  if (human.answered) return null;
-  const newestAt = new Date(pending[pending.length - 1].at);
+  const newestAt = new Date(open[open.length - 1].at);
   const base = baseWaitMs(config, newestAt);
   const grace = human.activeUntil ? Math.max(base, config.humanGraceMs) : 0;
   return { due: newestAt.getTime() + Math.max(base, grace), why: grace > base ? 'grace' : 'wait', name: human.name || null };
@@ -69,4 +82,4 @@ export function humanOnChat(conv, since, config, now = new Date()) {
   return activeUntil > now.getTime() ? { activeUntil, name, lastAt } : {};
 }
 
-export default { isTeamMessage, baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
+export default { isTeamMessage, splitByTeamReply, baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };

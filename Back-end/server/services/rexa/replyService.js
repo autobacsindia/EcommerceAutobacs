@@ -20,7 +20,7 @@ import { isOptedOut } from '../whatsapp/optOutService.js';
 import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
 import { checkReply, tidyReply, dropRepeats, linksIn } from './guard.js';
 import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
-import { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat } from './handoverTiming.js';
+import { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat, splitByTeamReply } from './handoverTiming.js';
 import { inboundText } from './inboundText.js';
 
 export { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
@@ -418,13 +418,22 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   }
 
   // salesman: a salesperson on this chat wins.
+  if (config.style === 'salesman') {
+    // Their reply answers what came before it; a later customer message is still open.
+    const { answered, open } = splitByTeamReply(conv, pending);
+    if (answered.length) {
+      const { name } = humanOnChat(conv, new Date(answered[0].at), config, now);
+      const answeredIds = answered.map((m) => m.waId).filter(Boolean);
+      await conversations.markInbound(phone, answeredIds, 'skipped', `${name} replied. No automatic reply.`);
+      if (!open.length) return { status: 'staff_replied' };
+      const done = new Set(answered);
+      conv = { ...conv, messages: conv.messages.map((m) => (done.has(m) ? { ...m, state: 'skipped' } : m)) };
+      pending = open;
+      ids = pending.map((m) => m.waId).filter(Boolean);
+    }
+  }
   const since = new Date(Math.min(...pending.map((m) => new Date(m.at).getTime())));
   if (config.style === 'salesman') {
-    const human = humanOnChat(conv, since, config, now);
-    if (human.answered) {
-      await conversations.markInbound(phone, ids, 'skipped', `${human.name} replied. No automatic reply.`);
-      return { status: 'staff_replied' };
-    }
     const newest = pending[pending.length - 1];
     // WhatsApp's 24-hour rule: too late for a free-form reply (e.g. after a queue outage).
     if (now.getTime() - new Date(newest.at).getTime() > CUSTOMER_WINDOW_MS) {
