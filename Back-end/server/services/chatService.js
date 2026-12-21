@@ -112,8 +112,11 @@ const spaceLabel = (c) => {
   return /\s/.test(n) ? n : `#${n}`;
 };
 
-/** How a space name is typed into createSpace: lowercase, '#' dropped, spaces → '-'. */
-const spaceSlug = (name) => cleanText(name).toLowerCase().replace(/^#/, '').replace(/\s+/g, '-').slice(0, 60);
+export const SPACE_NAME_MAX = 60;
+/** A group's name, kept as typed ("Senior Teams"): only a leading '#' and extra spaces go. */
+const spaceName = (name) => cleanText(name).replace(/^#+/, '').replace(/\s+/g, ' ').trim();
+/** What makes two names the same: "Senior Teams", "senior-teams" and "SENIOR TEAMS" are one name. */
+const spaceNameKey = (name) => spaceName(name).toLowerCase().replace(/[\s_-]+/g, '');
 
 /** "Procurement & Accounts": both teams of a team-to-team conversation, `first` leading. */
 export function pairName(teams = [], first = null) {
@@ -1732,7 +1735,7 @@ export async function restoreGroup(user, channelId) {
   const channel = await chatRepository.findChannelById(channelId);
   if (!channel || !channel.archived || !isCustomGroup(channel)) throw fail('Group not found', 404);
   let { name } = channel;
-  for (let n = 2; await chatRepository.spaceNameTaken(name); n += 1) name = `${channel.name.slice(0, 55)}-${n}`;
+  for (let n = 2; await chatRepository.spaceNameTaken(spaceNameKey(name)); n += 1) name = `${channel.name.slice(0, 55)}${/\s/.test(channel.name) ? ' ' : '-'}${n}`;
   const restored = await chatRepository.restoreGroup(channel._id, name);
   if (!restored) throw fail('Group not found', 404);
   await publishChatEvent({ type: 'channel', channelId: idOf(restored), route: audienceOf(restored) });
@@ -1745,9 +1748,10 @@ export async function updateSpace(user, channelId, { name, description, whoPosts
   const channel = await loadManageable(user, channelId, settings ? mayRunGroup : mayEditDetails);
   const fields = {};
   if (name !== undefined) {
-    const clean = spaceSlug(name);
+    const clean = spaceName(name);
     if (clean !== channel.name) {
-      await assertSpaceNameFree(clean);
+      // Its own name in another style ('team-leads' → 'Team Leads') is not a clash.
+      await assertSpaceNameFree(clean, channel._id);
       fields.name = clean;
     }
   }
@@ -1780,16 +1784,18 @@ export async function setSpacePhoto(user, channelId, file = null) {
 }
 
 /** A group name must be long enough, not a built-in space's, and not another group's. */
-async function assertSpaceNameFree(cleanName) {
-  if (cleanName.length < 2) throw fail('Space name must be at least 2 characters', 400);
+async function assertSpaceNameFree(cleanName, exceptId = null) {
+  const key = spaceNameKey(cleanName);
+  if (key.length < 2) throw fail('Space name must be at least 2 characters', 400);
+  if (cleanName.length > SPACE_NAME_MAX) throw fail(`The name is too long (max ${SPACE_NAME_MAX} characters)`, 400);
   const reserved = new Set([
     ...DEFAULT_SPACES.map((s) => s.name),
-    ...STAFF_TEAM_VALUES.map((t) => STAFF_TEAM_LABELS[t].toLowerCase()),
-    ...Object.values(SPACE_DISPLAY_NAMES).map(spaceSlug), // "Team Report" → 'team-report'
+    ...STAFF_TEAM_VALUES.map((t) => STAFF_TEAM_LABELS[t]),
+    ...Object.values(SPACE_DISPLAY_NAMES), // "Team Report"
     'company',
-  ]);
-  if (reserved.has(cleanName)) throw fail('That name is already used by a default space', 409);
-  if (await chatRepository.spaceNameTaken(cleanName)) throw fail('A space with that name already exists', 409);
+  ].map(spaceNameKey));
+  if (reserved.has(key)) throw fail('That name is already used by a default space', 409);
+  if (await chatRepository.spaceNameTaken(key, exceptId)) throw fail('A space with that name already exists', 409);
 }
 
 /** New custom space. Admins and team heads only; the creator is always a member. */
@@ -1804,7 +1810,7 @@ function cleanSpaceDescription(raw) {
 
 export async function createSpace(user, { name, description, memberIds } = {}) {
   if (!canCreateSpace(user)) throw fail('Only admins and team heads can create spaces', 403);
-  const cleanName = spaceSlug(name);
+  const cleanName = spaceName(name);
   await assertSpaceNameFree(cleanName);
 
   const requested = Array.isArray(memberIds) ? memberIds.filter((id) => mongoose.isValidObjectId(id)) : [];

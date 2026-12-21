@@ -5,6 +5,7 @@ import ChatStar from '../models/ChatStar.js';
 import ChatStatus from '../models/ChatStatus.js';
 import ChatThreadFollow from '../models/ChatThreadFollow.js';
 import { reactionStage } from '../utils/reactions.js';
+import { escapeRegex } from '../utils/listQuery.js';
 
 /**
  * Team-chat data access (channels, messages, read positions). Access decisions
@@ -24,7 +25,13 @@ const chatRepository = {
   findChannels: (filter, select) => ChatChannel.find(filter).select(select).lean(),
   findChannelById: (id) => ChatChannel.findById(id).lean(),
   findChannelByKey: (key) => ChatChannel.findOne({ key }).lean(),
-  spaceNameTaken: (name) => ChatChannel.exists({ kind: 'space', archived: false, name }),
+  /** Is a live space called this, ignoring case, spaces, dashes and underscores? `key` is the name without them. */
+  spaceNameTaken: (key, exceptId = null) => ChatChannel.exists({
+    kind: 'space',
+    archived: false,
+    name: { $regex: `^[\\s_-]*${Array.from(key, escapeRegex).join('[\\s_-]*')}[\\s_-]*$`, $options: 'i' },
+    ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+  }),
   createChannel: async (doc) => (await ChatChannel.create(doc)).toObject(),
   /** Add / remove members of a custom space; returns the updated channel (null if not one). */
   addMembers: (id, userIds) => ChatChannel.findOneAndUpdate(

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, RotateCcw } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { chatKeys } from '@/hooks/queries/keys';
-import { Dialog } from './chatUi';
+import { Dialog, channelTitle } from './chatUi';
 import { chatErrorText } from './chatErrors';
 
 type DeletedGroup = { id: string; name: string; description: string; memberCount: number; deletedAt: string | null; deletedBy: string | null };
@@ -40,7 +40,7 @@ export default function DeletedGroupsDialog({ onClose, onRestored }: { onClose: 
           {q.data.groups.map((g) => (
             <li key={g.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
               <span className="min-w-0 text-sm">
-                <span className="block break-words font-medium text-gray-900">#{g.name}</span>
+                <span className="block break-words font-medium text-gray-900">{channelTitle({ kind: 'space', audience: 'members', name: g.name })}</span>
                 <span className="block text-xs text-gray-500">
                   {[`${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'}`, g.deletedAt && `deleted ${day(g.deletedAt)}${g.deletedBy ? ` by ${g.deletedBy}` : ''}`].filter(Boolean).join(' · ')}
                 </span>

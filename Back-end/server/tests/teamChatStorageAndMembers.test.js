@@ -194,7 +194,7 @@ describe('Team chat — own storage and group members', () => {
       const { head, later, id } = await group();
       await User.updateOne({ _id: head.user._id }, { $set: { 'staff.isHead': false } });
       expect((await channelsOf(head.s)).find((c) => c.id === id).canManageMembers).toBe(true);
-      expect((await head.s.patch(`/chat/channels/${id}`, { name: 'Supplier Desk' })).body.channel.name).toBe('supplier-desk');
+      expect((await head.s.patch(`/chat/channels/${id}`, { name: 'Supplier Desk' })).body.channel.name).toBe('Supplier Desk');
       expect((await head.s.post(`/chat/channels/${id}/members`, { userIds: [String(later.user._id)] })).status).toBe(200);
     });
 
