@@ -18,6 +18,7 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { api } from './api/client';
+import { colors } from './theme';
 import { GARAGE_3D } from './features';
 
 export const FEATURE_APP = 'customer-app';
@@ -98,8 +99,8 @@ export function useFeature(key: string, fallback = true): boolean {
 export function FeatureOff({ name }: { name?: string }) {
   return (
     <View style={styles.wrap} accessibilityRole="summary">
-      <Text style={styles.title}>{name ? `${name} is` : 'This is'} temporarily unavailable</Text>
-      <Text style={styles.text}>It will be back soon. Please check again later.</Text>
+      <Text style={[styles.title, { color: colors.ink }]}>{name ? `${name} is` : 'This is'} temporarily unavailable</Text>
+      <Text style={[styles.text, { color: colors.muted }]}>It will be back soon. Please check again later.</Text>
     </View>
   );
 }
@@ -111,8 +112,8 @@ export function FeatureScreen({ feature, name, fallback = true, children }: { fe
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  title: { fontSize: 17, fontWeight: '600', textAlign: 'center', color: '#111827' },
-  text: { marginTop: 8, fontSize: 14, textAlign: 'center', color: '#4b5563' },
+  title: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  text: { marginTop: 8, fontSize: 14, textAlign: 'center' },
 });
 
 /** Tests only. */

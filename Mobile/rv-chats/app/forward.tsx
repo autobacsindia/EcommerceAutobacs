@@ -4,7 +4,7 @@
  * (POST /chat/messages/:id/forward), files are copied, mentions are not — a
  * forward never pings the people the original pinged.
  *
- * One clientId per target, made once per screen, so a double-tap on Send or a
+ * One clientId per message and target, made once per screen, so a double-tap on Send or a
  * retry after a dropped connection gives one copy per chat, never two.
  */
 import { useMemo, useRef, useState } from 'react';
@@ -15,7 +15,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { channelIcon } from '../src/chat/ChannelRow';
 import { useChannels } from '../src/chat/hooks';
+import { channelPhoto } from '../src/lib/channels';
 import { forwardTargets, MAX_FORWARD } from '../src/lib/forward';
+import { forwardIds } from '../src/lib/select';
 import { newClientId } from '../src/lib/ids';
 import { keys } from '../src/state/keys';
 import { colors, font, radius, spacing } from '../src/theme';
@@ -24,17 +26,20 @@ import { Avatar } from '../src/ui/chat';
 
 export default function Forward() {
   const { msg } = useLocalSearchParams<{ msg: string }>();
+  // One message, or several chosen together (sent in the order they were written).
+  const messageIds = useMemo(() => forwardIds(msg), [msg]);
   const qc = useQueryClient();
   const q = useChannels();
   const [term, setTerm] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const ids = useRef(new Map<string, string>());
-  const clientIdFor = (channelId: string) => {
-    let id = ids.current.get(channelId);
+  const clientIdFor = (messageId: string, channelId: string) => {
+    const key = `${messageId}>${channelId}`;
+    let id = ids.current.get(key);
     if (!id) {
       id = newClientId();
-      ids.current.set(channelId, id);
+      ids.current.set(key, id);
     }
     return id;
   };
@@ -45,9 +50,12 @@ export default function Forward() {
     setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= MAX_FORWARD ? cur : [...cur, id]));
 
   const send = async () => {
-    if (!picked.length || busy || !msg) return;
+    if (!picked.length || busy || !messageIds.length) return;
     setBusy(true);
-    const results = await Promise.allSettled(picked.map((c) => api.forward(msg, c, clientIdFor(c))));
+    const results = await Promise.allSettled(picked.map(async (c) => {
+      // One after another inside a chat, so they arrive in order. A retry repeats the ones already there harmlessly.
+      for (const m of messageIds) await api.forward(m, c, clientIdFor(m, c));
+    }));
     setBusy(false);
     void qc.invalidateQueries({ queryKey: keys.channels });
     const failed = picked.filter((_, i) => results[i].status === 'rejected');
@@ -80,7 +88,7 @@ export default function Forward() {
           autoCorrect={false}
           accessibilityLabel="Search chats"
         />
-        <T kind="small">{picked.length ? `${picked.length} of ${MAX_FORWARD} chosen` : `Choose up to ${MAX_FORWARD} chats.`}</T>
+        <T kind="small">{picked.length ? `${picked.length} of ${MAX_FORWARD} chosen` : `${messageIds.length > 1 ? `${messageIds.length} messages. ` : ''}Choose up to ${MAX_FORWARD} chats.`}</T>
       </View>
       <FlatList
         data={shown}
@@ -98,7 +106,7 @@ export default function Forward() {
               accessibilityState={{ checked: on, disabled: full }}
               accessibilityLabel={item.name}
             >
-              <Avatar name={item.name} url={item.partner?.avatarUrl} icon={channelIcon(item)} size={40} />
+              <Avatar name={item.name} url={channelPhoto(item)} icon={channelIcon(item)} size={40} />
               <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.green : colors.line} />
             </Pressable>

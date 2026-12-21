@@ -23,13 +23,14 @@ import { alarmPermission, testRing } from '../../src/alarms/native';
 import { askAlwaysLocation } from '../../src/alarms/workSite';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
+import { useFeatureFlags } from '../../src/featureFlags';
 
-const LINKS: { to: Href; label: string; hint: string; icon: IconName }[] = [
+const LINKS: { to: Href; label: string; hint: string; icon: IconName; feature?: string }[] = [
   { to: '/announcements' as Href, label: 'Announcements', hint: 'Notices from HR', icon: 'megaphone-outline' },
   { to: '/marks', label: 'Marks and overtime', hint: 'Late, early and overtime this month', icon: 'stopwatch-outline' },
-  { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline' },
+  { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline', feature: 'documents' },
   { to: '/holidays', label: 'Holidays', hint: 'Days the company is closed', icon: 'sunny-outline' },
-  { to: '/team-calendar', label: 'Team calendar', hint: 'Who on your team is on leave', icon: 'people-outline' },
+  { to: '/team-calendar', label: 'Team calendar', hint: 'Who on your team is on leave', icon: 'people-outline', feature: 'team-calendar' },
   { to: '/settings' as Href, label: 'Settings', hint: 'Dark mode, sounds, notifications, help', icon: 'settings-outline' },
 ];
 
@@ -191,6 +192,10 @@ function InfoList({ rows }: { rows: InfoRow[] }) {
 }
 
 export default function Me() {
+  // Feature switches (Developer head): a switched-off screen leaves this list.
+  const flags = useFeatureFlags();
+  const links = LINKS.filter((l) => !l.feature || flags?.[l.feature] !== false);
+  const alarmOn = flags?.alarm !== false;
   const e = useEmployee();
   const newNotices = useAnnouncementsUnread();
   const { signOut } = useSession();
@@ -205,9 +210,9 @@ export default function Me() {
       </View>
 
       <Card style={{ paddingVertical: 4 }}>
-        {LINKS.map((l, i) => (
+        {links.map((l, i) => (
           <Pressable key={l.label} onPress={() => router.push(l.to)} accessibilityRole="button" accessibilityHint={l.hint}>
-            <Li last={i === LINKS.length - 1}>
+            <Li last={i === links.length - 1}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1 }}>
                 <Ionicons name={l.icon} size={20} color={colors.green} />
                 <View style={{ flex: 1 }}>
@@ -269,7 +274,7 @@ export default function Me() {
       ) : null}
 
       <OnTimeAlarmsBanner />
-      <AlarmsCard />
+      {alarmOn ? <AlarmsCard /> : null}
       <AlertsCard />
 
       <FaceCard />

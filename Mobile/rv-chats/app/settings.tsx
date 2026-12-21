@@ -15,10 +15,10 @@ import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../src/auth/session';
 import { useCalls } from '../src/calls/CallProvider';
-import { colors, font, radius, scheme, spacing } from '../src/theme';
+import { colors, font, radius, scheme, spacing, useWallpaper, WALLPAPERS } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
 import {
-  bootSettings, CHAT_TEXT, updateSettings, useSettings, VOLUME_STEPS, type Settings, type TextSize, type ThemeChoice,
+  bootSettings, CHAT_TEXT, updateSettings, useSettings, VOLUME_STEPS, WALLPAPER_CHOICES, type Settings, type TextSize, type ThemeChoice,
 } from '../src/settings/settings';
 import { playSound } from '../src/settings/sounds';
 import { clearFileCache, prettyBytes, restartApp } from '../src/settings/device';
@@ -44,6 +44,7 @@ const SIZES: { value: TextSize; label: string }[] = [
 
 export default function SettingsScreen() {
   const s = useSettings();
+  const wallpaper = useWallpaper();
   const calls = useCalls();
   const set = (patch: Partial<Settings>) => void updateSettings(patch);
 
@@ -104,12 +105,27 @@ export default function SettingsScreen() {
       <Section title="Chats" icon="chatbubbles-outline">
         <Text style={styles.rowLabel}>Message text size</Text>
         <Segmented options={SIZES} value={s.textSize} onChange={(textSize) => set({ textSize })} label="Message text size" />
-        <View style={[styles.preview, { backgroundColor: colors.chatBg }]}>
+        <View style={[styles.preview, { backgroundColor: wallpaper }]}>
           <View style={[styles.previewBubble, { backgroundColor: colors.bubbleMine }]}>
             <Text style={[{ fontFamily: font.regular, color: colors.ink }, CHAT_TEXT[s.textSize]]}>
               This is how your messages will look.
             </Text>
           </View>
+        </View>
+        <Text style={styles.rowLabel}>Chat wallpaper</Text>
+        <View style={styles.papers} accessibilityRole="radiogroup" accessibilityLabel="Chat wallpaper">
+          {WALLPAPER_CHOICES.map((w) => (
+            <Pressable
+              key={w}
+              onPress={() => set({ wallpaper: w })}
+              style={[styles.paper, { backgroundColor: WALLPAPERS[w][scheme] }, s.wallpaper === w && styles.paperOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: s.wallpaper === w }}
+              accessibilityLabel={`${w[0].toUpperCase()}${w.slice(1)} wallpaper`}
+            >
+              {s.wallpaper === w ? <Ionicons name="checkmark" size={20} color={colors.greenText} /> : null}
+            </Pressable>
+          ))}
         </View>
         <SwitchRow
           label="Enter key sends"
@@ -397,6 +413,9 @@ function VolumeSteps({ value, onChange }: { value: number; onChange: (v: number)
 }
 
 const styles = StyleSheet.create({
+  papers: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  paper: { width: 44, height: 60, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  paperOn: { borderWidth: 2, borderColor: colors.green },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   block: { gap: spacing.sm },
   rowLabel: { fontFamily: font.medium, fontSize: 15, color: colors.ink },

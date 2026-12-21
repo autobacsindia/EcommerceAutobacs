@@ -12,6 +12,10 @@ import { TO_PAY_ACTION, toPayExtras, toPayPath, toPayTarget, type ToPayType } fr
 import { createMoneyApi, payoutPaidBody, payoutPaidProblem } from '../src/api/money';
 import { istToday, messagesPath, NO_MESSAGE_FILTERS } from '../src/api/customerMessages';
 import * as playbook from '../src/lib/salesPlaybook';
+import { PANEL_RULES } from '../src/lib/panelRules';
+import { discountLines, playbookLinks } from '../src/lib/playbook';
+import { accessFor } from '../src/lib/roles';
+import { knownHelpHrefs } from '../src/lib/help';
 
 describe('admin To pay', () => {
   test('each kind opens the app screen that already pays it; affiliate payouts stay on RV web', () => {
@@ -75,6 +79,29 @@ describe('sales playbook copy matches RV web', () => {
   const app = readFileSync(join(__dirname, '../src/lib/salesPlaybook.ts'), 'utf8');
   const body = (s: string) => s.slice(s.indexOf('/** "7–10 days'));
   test('the words are the same', () => expect(body(app)).toBe(body(web)));
+  test('the panel limits are the same', () => {
+    const rules = readFileSync(join(__dirname, '../../../Front-end/web/src/lib/sales/panelRules.ts'), 'utf8');
+    const own = readFileSync(join(__dirname, '../src/lib/panelRules.ts'), 'utf8');
+    const values = (s: string) => s.slice(s.indexOf('export const PANEL_RULES'));
+    expect(values(own)).toBe(values(rules));
+    expect(Object.values(PANEL_RULES).every((n) => n > 0)).toBe(true);
+  });
+  test('every step link has an app screen; a seller sees them, once each', () => {
+    const links = playbook.PANEL_STEPS.flatMap((s) => s.links);
+    expect(links.filter((l) => !knownHelpHrefs().includes(l.href))).toEqual([]);
+    const seller = accessFor({ role: 'staff', staff: { team: 'sales', teamLabel: 'GTM', isHead: false, canSell: true } });
+    for (const s of playbook.PANEL_STEPS) expect(playbookLinks(s.links, seller).length).toBeGreaterThan(0);
+    // Website and Meta leads are one Leads screen in the app.
+    expect(playbookLinks(playbook.PANEL_STEPS[0].links, seller).map((l) => l.label)).toEqual(['Sales inbox', 'Leads']);
+    // Accounts has no sales screens, so no dead buttons.
+    const accounts = accessFor({ role: 'staff', staff: { team: 'accounts', teamLabel: 'Accounts', isHead: false, canSell: false } });
+    expect(playbookLinks(playbook.PANEL_STEPS[0].links, accounts)).toEqual([]);
+  });
+  test('the discount steps, and nothing from an older API', () => {
+    expect(discountLines([{ maxPercent: 0, keep: 1 }, { maxPercent: 5, keep: 0.85 }, { maxPercent: null, keep: 0.5 }]))
+      .toEqual(['No discount: 100% of the points', 'Up to 5% discount: 85% of the points', 'Above 5% discount: 50% of the points']);
+    expect(discountLines(undefined)).toEqual([]);
+  });
   test('the delivery and return numbers are still the storefront’s', () => {
     const delivery = readFileSync(join(__dirname, '../../../Front-end/web/src/lib/deliveryWindow.ts'), 'utf8');
     const consts = readFileSync(join(__dirname, '../../../Front-end/web/src/lib/constants.ts'), 'utf8');

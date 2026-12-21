@@ -42,11 +42,19 @@ export type Channel = {
   unreadChat?: number;
   unreadUpdates?: number;
   lastReadUpdatesSeq?: number;
+  /** 'off' while muted for a time, too (then `mutedUntil` says when it ends by itself). */
   notify: NotifyLevel;
+  mutedUntil?: string | null;
   unreadMentions: number;
+  /** Custom groups: its photo (a chat file, so it needs the sign-in header), and whether I may leave. */
+  photoUrl?: string | null;
+  canLeave?: boolean;
 };
 
 export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | string; name: string; mime: string; size: number };
+
+/** One row of a chat's files (GET /chat/channels/:id/files). */
+export type SharedFile = Attachment & { id: string; messageId: string; seq: number; deleted: boolean; sharedAt: string; sharedBy: Person | null };
 
 export type Reaction = { emoji: string; count: number; userIds: string[] };
 

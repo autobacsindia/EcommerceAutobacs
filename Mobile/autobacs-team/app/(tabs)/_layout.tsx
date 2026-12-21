@@ -8,6 +8,10 @@ import { colors, font } from '../../src/theme';
 import { haptic, Logo, type IconName } from '../../src/ui';
 import { badgeLabel } from '../../src/notifications/inbox';
 import { useUnreadCount } from '../../src/notifications/useInbox';
+import { useFeatureFlags } from '../../src/featureFlags';
+
+/** Tab → its feature switch (Back-end config/featureFlags.js, app 'rv-team'). */
+const TAB_FEATURE: Record<string, string> = { leave: 'leave', approvals: 'approvals', payslips: 'payslips' };
 
 const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolean }[] = [
   { name: 'index', title: 'Today', icon: 'time-outline' },
@@ -114,6 +118,9 @@ function Bell() {
 
 export default function TabsLayout() {
   const approver = canApproveAnything(useCapabilities());
+  // Feature switches (Developer head): a switched-off tab leaves the bar.
+  const flags = useFeatureFlags();
+  const switchedOff = (name: string) => flags?.[TAB_FEATURE[name] ?? ''] === false;
   return (
     <Tabs
       screenListeners={{ tabPress: () => haptic.light() }}
@@ -140,7 +147,7 @@ export default function TabsLayout() {
           options={{
             title: t.title,
             // href null hides the tab and blocks navigating to it.
-            ...(t.approverOnly && !approver ? { href: null } : null),
+            ...((t.approverOnly && !approver) || switchedOff(t.name) ? { href: null } : null),
             tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
           }}
         />

@@ -3,22 +3,25 @@
  * MAX_FILES photos / files. Sending hands everything to `onSend`; the screen
  * shows it at once and the server's copy replaces it (see useSend).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import type { LocalFile, Message, Person } from '../api/types';
 import { quoteOf } from '../lib/quote';
 import { MAX_TEXT, sendButton } from '../lib/sending';
-import { fileIcon, fileProblem, MAX_FILES, fitInMessage } from '../lib/files';
+import { fileIcon, fileProblem, MAX_FILES, fitInMessage, recordVideoSeconds } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { toggleList, wrapSelection } from '../lib/richText';
 import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, spacing, useWallpaper } from '../theme';
 import { COMPOSER_TEXT, useSettings } from '../settings/settings';
 import { Avatar } from '../ui/chat';
-import { showMenu } from './MessageList';
+import { showMenu } from '../ui/menu';
+import { EmojiGrid } from './EmojiGrid';
+import { MicButton } from './MicButton';
+import type { RecorderHandle } from './voice';
 import { voice } from './voiceGate';
 
 /** The server's limit (Back-end config/chatLimits.js MESSAGE_MAX_LENGTH). */
@@ -26,13 +29,16 @@ const TYPING_EVERY_MS = 3000;
 
 export type Outgoing = { text: string; mentions: string[]; files: LocalFile[]; quote?: Message | null };
 
+const VIDEO_SECONDS = recordVideoSeconds(Platform.OS);
+
 /**
  * The box appears once saved drafts have been read (a moment, on a cold start
  * only), so it starts with this chat's unsent words instead of catching up.
  */
 export function Composer(props: ComposerProps) {
   const { ready } = useDrafts();
-  return ready ? <ComposerBox {...props} /> : <View style={[styles.wrap, { minHeight: 60 }]} />;
+  const wallpaper = useWallpaper();
+  return ready ? <ComposerBox {...props} /> : <View style={{ backgroundColor: wallpaper, minHeight: 60 }} />;
 }
 
 type ComposerProps = {
@@ -65,6 +71,7 @@ function ComposerBox({
   ready = true,
 }: ComposerProps) {
   const { textSize, enterToSend } = useSettings();
+  const wallpaper = useWallpaper();
   const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
   const [files, setFiles] = useState<LocalFile[]>(() => getDraft(draftKey)?.files ?? []);
   const [chosen, setChosen] = useState<DraftMention[]>(() => getDraft(draftKey)?.mentions ?? []);
@@ -95,6 +102,19 @@ function ComposerBox({
     else apply(wrapSelection(text, start, end, MARKERS[op]));
   };
 
+  // The emoji panel sits where the keyboard was; one of the two is open at a time.
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const toggleEmoji = () => {
+    if (emojiOpen) input.current?.focus();
+    else Keyboard.dismiss();
+    setEmojiOpen(!emojiOpen);
+  };
+  const addEmoji = (e: string) => {
+    const at = sel.start + e.length;
+    apply({ text: `${text.slice(0, sel.start)}${e}${text.slice(sel.end)}`, selection: { start: at, end: at } });
+  };
+
   const query = sel.start === sel.end ? mentionQuery(text, sel.start) : null;
   const matches = useMemo(() => (query === null ? [] : mentionMatches(people, query, meId)), [people, query, meId]);
 
@@ -121,13 +141,18 @@ function ComposerBox({
     setFiles((prev) => [...prev, ...fit]);
   };
 
-  const fromCamera = async () => {
+  const fromCamera = async (video = false) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Camera is off', 'Allow the camera for RV Chats in your phone settings to take photos.');
+      Alert.alert('Camera is off', 'Allow the camera for RV Chats in your phone settings to take photos and videos.');
       return;
     }
-    const r = await ImagePicker.launchCameraAsync({ quality: 0.7, mediaTypes: ['images'] });
+    const r = await ImagePicker.launchCameraAsync(
+      // Keeps a video under the 40 MB a message can carry (recordVideoSeconds).
+      video
+        ? { mediaTypes: ['videos'], videoMaxDuration: VIDEO_SECONDS, videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium }
+        : { quality: 0.7, mediaTypes: ['images'] },
+    );
     if (!r.canceled) addFiles(r.assets.map(assetToFile));
   };
   const fromGallery = async () => {
@@ -148,7 +173,8 @@ function ComposerBox({
   // Shown with showMenu (an action sheet on iOS, a small menu on Android — an Alert would drop past three).
   const attach = () =>
     showMenu([
-      { label: 'Camera', run: () => void fromCamera().catch(fail('the camera')) },
+      { label: 'Take photo', run: () => void fromCamera().catch(fail('the camera')) },
+      { label: `Record video (up to ${VIDEO_SECONDS === 120 ? '2 minutes' : `${VIDEO_SECONDS} seconds`})`, run: () => void fromCamera(true).catch(fail('the camera')) },
       { label: 'Photos & videos', run: () => void fromGallery().catch(fail('your photos')) },
       { label: 'Document', run: () => void fromFiles().catch(fail('your files')) },
       ...(onCreatePoll ? [{ label: 'Poll', run: onCreatePoll }] : []),
@@ -168,7 +194,11 @@ function ComposerBox({
   const Voice = voice();
   const button = sendButton(ready, text, files.length, !!Voice);
   const canSend = button === 'send';
-  const [recording, setRecording] = useState(false);
+  /** held: the finger is on the microphone; locked: hands free, with its own bin and send buttons. */
+  const [recording, setRecording] = useState<false | 'held' | 'locked'>(false);
+  const recorder = useRef<RecorderHandle>(null);
+  /** Let go. A very short hold can end before the recorder is on screen: then just close the bar. */
+  const endHold = (keep: boolean) => (recorder.current ? recorder.current.finish(keep) : setRecording(false));
   const micMode = button === 'mic';
   const send = () => {
     if (!canSend) return;
@@ -184,7 +214,7 @@ function ComposerBox({
   };
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { backgroundColor: wallpaper }]}>
       {matches.length ? (
         <View style={styles.picker} accessibilityRole="menu">
           {matches.map((p) => (
@@ -218,9 +248,15 @@ function ComposerBox({
         <ScrollView horizontal contentContainerStyle={styles.staged} keyboardShouldPersistTaps="handled">
           {files.map((f, i) => (
             <View key={`${f.uri}-${i}`} style={styles.stagedItem}>
-              <Ionicons name={fileIcon(f.mime)} size={16} color={colors.green} />
-              <Text style={styles.stagedName} numberOfLines={1}>{f.name}</Text>
-              <Pressable onPress={() => setFiles((x) => x.filter((_, j) => j !== i))} accessibilityLabel={`Remove ${f.name}`} hitSlop={8}>
+              {f.mime.startsWith('image/') ? (
+                <Image source={{ uri: f.uri }} style={styles.thumb} accessibilityLabel={f.name} accessibilityIgnoresInvertColors />
+              ) : (
+                <View style={[styles.thumb, styles.thumbFile]}>
+                  <Ionicons name={fileIcon(f.mime)} size={22} color={colors.green} />
+                  <Text style={styles.thumbName} numberOfLines={2}>{f.name}</Text>
+                </View>
+              )}
+              <Pressable style={styles.thumbX} onPress={() => setFiles((x) => x.filter((_, j) => j !== i))} accessibilityLabel={`Remove ${f.name}`} hitSlop={8}>
                 <Ionicons name="close-circle" size={18} color={colors.muted} />
               </Pressable>
             </View>
@@ -244,19 +280,32 @@ function ComposerBox({
         </View>
       ) : null}
       {text.length > MAX_TEXT ? <Text style={styles.limit}>Too long — {text.length - MAX_TEXT} characters over.</Text> : null}
-      {recording && Voice ? (
-        <Voice.VoiceRecorder
-          onCancel={() => setRecording(false)}
-          onSend={(f) => {
-            setRecording(false);
-            onSend({ text: '', mentions: [], files: [f], quote });
-            onClearQuote?.();
-          }}
-        />
-      ) : (
       <View style={styles.bar}>
+        {recording && Voice ? (
+          <Voice.VoiceRecorder
+            ref={recorder}
+            held={recording === 'held'}
+            onCancel={() => setRecording(false)}
+            onSend={(f) => {
+              setRecording(false);
+              onSend({ text: '', mentions: [], files: [f], quote });
+              onClearQuote?.();
+            }}
+          />
+        ) : (
         <View style={styles.box}>
+          <Pressable
+            onPress={toggleEmoji}
+            style={[styles.icon, { marginLeft: -8 }]}
+            accessibilityRole="button"
+            accessibilityLabel={emojiOpen ? 'Show the keyboard' : 'Emoji'}
+            hitSlop={4}
+          >
+            <Ionicons name={emojiOpen ? 'keypad-outline' : 'happy-outline'} size={23} color={colors.muted} />
+          </Pressable>
           <TextInput
+            ref={input}
+            onFocus={() => setEmojiOpen(false)}
             value={text}
             onChangeText={change}
             onSelectionChange={(e) => {
@@ -299,15 +348,17 @@ function ComposerBox({
             </Pressable>
           )}
         </View>
-        {micMode ? (
-          <Pressable
-            onPress={() => setRecording(true)}
-            style={styles.send}
-            accessibilityRole="button"
-            accessibilityLabel="Record a voice message"
-          >
-            <Ionicons name="mic" size={22} color={colors.white} />
-          </Pressable>
+        )}
+        {/* The microphone stays in place while it is held: the finger is on it. */}
+        {recording === 'locked' ? null : micMode ? (
+          <MicButton
+            holding={recording === 'held'}
+            onTap={() => setRecording('locked')}
+            onHold={() => setRecording('held')}
+            onLock={() => setRecording((v) => (v ? 'locked' : v))}
+            onRelease={() => endHold(true)}
+            onCancel={() => endHold(false)}
+          />
         ) : (
           <Pressable
             onPress={send}
@@ -320,7 +371,7 @@ function ComposerBox({
           </Pressable>
         )}
       </View>
-      )}
+      {emojiOpen && !recording ? <View style={styles.emoji}><EmojiGrid onPick={addEmoji} height={230} /></View> : null}
     </View>
   );
 }
@@ -346,7 +397,8 @@ function assetToFile(a: ImagePicker.ImagePickerAsset): LocalFile {
 const styles = StyleSheet.create({
   // WhatsApp-style: the bar floats on the chat wallpaper; the typing box is a white pill with
   // attach + camera inside it, and the round send button sits beside it.
-  wrap: { backgroundColor: colors.chatBg, paddingBottom: 6 },
+  wrap: { paddingBottom: 6 },
+  emoji: { marginTop: 6, paddingTop: 6, backgroundColor: colors.surface },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 6, paddingTop: 6 },
   box: {
     flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: colors.surface, borderRadius: 24, paddingLeft: 14, paddingRight: 4,
@@ -366,10 +418,11 @@ const styles = StyleSheet.create({
   pickName: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink },
   pickTeam: { flexShrink: 2, fontFamily: font.regular, fontSize: 12.5, color: colors.muted },
   staged: { gap: 6, paddingHorizontal: spacing.sm, paddingTop: 8 },
-  stagedItem: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill,
-    paddingHorizontal: 10, paddingVertical: 6, maxWidth: 220, backgroundColor: colors.surface,
-  },
+  stagedItem: { paddingTop: 6, paddingRight: 6 },
+  thumb: { width: 72, height: 72, borderRadius: radius.md, backgroundColor: colors.surface },
+  thumbFile: { alignItems: 'center', justifyContent: 'center', gap: 2, padding: 4 },
+  thumbName: { fontFamily: font.regular, fontSize: 10.5, color: colors.ink2, textAlign: 'center' },
+  thumbX: { position: 'absolute', top: 0, right: 0, backgroundColor: colors.surface, borderRadius: 10 },
   stagedName: { fontFamily: font.regular, fontSize: 13, color: colors.ink2, flexShrink: 1 },
   tools: { flexDirection: 'row', gap: 4, marginHorizontal: 6, marginTop: 6, padding: 4, backgroundColor: colors.surface, borderRadius: radius.md },
   tool: { width: 40, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },

@@ -17,6 +17,7 @@ import { CONFIRM_POLL_MS, CONFIRM_WINDOW_MS, awaitingConfirmation, canDeleteOrde
 import { DeliveryAddressCard, PriceBreakdown, ServiceRatingCard } from '../../src/orders/OrderDetailParts';
 import { useOrderPayment } from '../../src/orders/useOrderPayment';
 import { WriteReviewSheet } from '../../src/reviews/ReviewParts';
+import { useFeature } from '../../src/featureFlags';
 import { fetchOrderReturns } from '../../src/api/returns';
 import { RETURN_WINDOW_DAYS_OURS, returnStatusText, returnableLines, statusAllowsReturn } from '../../src/returns/rules';
 import { CANCEL_NOTES_MAX, CANCEL_REASONS, canCancelOrder, cancelFormProblem, cancelResultText } from '../../src/orders/cancel';
@@ -46,6 +47,8 @@ export default function OrderScreen() {
   const [cancelError, setCancelError] = useState('');
   const [refilling, setRefilling] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // Feature switch "Reviews" (Developer head).
+  const reviewsOn = useFeature('reviews');
   /** The line whose review form is open. */
   const [reviewing, setReviewing] = useState<OrderLine | null>(null);
   /**
@@ -280,7 +283,7 @@ export default function OrderScreen() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={s.itemName} numberOfLines={2}>{item.name}</Text>
               <Text style={s.muted}>Qty {item.quantity} · {inr(item.price)} each</Text>
-              {canReviewLine(o, item) ? (
+              {reviewsOn && canReviewLine(o, item) ? (
                 <Pressable
                   onPress={() => setReviewing(item)}
                   style={({ pressed }) => [s.buyAgain, pressed && { opacity: 0.6 }]}

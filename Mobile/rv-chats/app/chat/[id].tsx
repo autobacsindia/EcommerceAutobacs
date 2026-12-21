@@ -15,21 +15,24 @@ import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
-import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
+import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useMute, useSend, useTimeline } from '../../src/chat/hooks';
 import { PollSheet } from '../../src/chat/Poll';
 import { MessageList } from '../../src/chat/MessageList';
-import { chatUnread, isOrderUpdate, updatesUnread } from '../../src/lib/format';
+import { chatUnread, isOrderUpdate, lastSeenShort, updatesUnread } from '../../src/lib/format';
+import { isMuted } from '../../src/lib/mute';
 import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
-import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
-import { useOnline } from '../../src/chat/presence';
+import { channelPhoto, channelSubtitle, dmPartnerId } from '../../src/lib/channels';
+import { useLastSeen, useOnline } from '../../src/chat/presence';
 import { setOpenView } from '../../src/state/keys';
 import { clearChatNotifications } from '../../src/push/push';
-import { colors, font, spacing } from '../../src/theme';
+import { colors, font, spacing, useWallpaper } from '../../src/theme';
 import { ErrorState } from '../../src/ui';
+import { showMenu } from '../../src/ui/menu';
 import { MessagesSkeleton } from '../../src/ui/Skeleton';
 import { Avatar } from '../../src/ui/chat';
 import { useCalls } from '../../src/calls/CallProvider';
+import { useFeature } from '../../src/featureFlags';
 
 export default function ChatScreen() {
   // msg: show this message (a notification, a search result); at: its seq, to load back to it.
@@ -45,12 +48,14 @@ export default function ChatScreen() {
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const timeline = useTimeline(id);
   const { send, retry, discard } = useSend(id, meAsPerson);
-  const react = useReact();
+  const react = useReact(me.userId);
+  const mute = useMute();
   const createPoll = useCreatePoll(id);
   const [pollOpen, setPollOpen] = useState(false);
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
   const online = useOnline();
+  const lastSeen = useLastSeen();
   // Where "N unread messages" goes: what was read when this chat opened (captured once —
   // opening marks it read, and the divider must not then vanish under the reader).
   const [unreadAfterSeq, setUnreadAfterSeq] = useState<number | null | undefined>(undefined);
@@ -103,18 +108,29 @@ export default function ChatScreen() {
   const title = channel ? (updatesView ? `${channel.name} · Order updates` : channel.name) : '';
   const partner = channel ? dmPartnerId(channel) : null;
   // Calls are one-to-one only (same as the website): a phone and a camera in a 1-to-1 chat's header.
-  const canCall = !!partner && !!calls && !updatesView;
-  const titleWidth = windowWidth - (canCall ? 190 : 96);
+  // Feature switch "Calls" (Developer head): no call buttons while it is off. Incoming calls still ring.
+  const callsOn = useFeature('calls');
+  const canCall = callsOn && (!!partner && !!calls && !updatesView);
+  const titleWidth = windowWidth - (canCall ? 226 : 132);
+  const wallpaper = useWallpaper();
+  const menu = () => {
+    if (!channel) return;
+    showMenu([
+      { label: 'Search', run: () => router.push({ pathname: '/search-chat/[id]', params: { id } }) },
+      { label: 'Media, links and docs', run: () => router.push({ pathname: '/media/[id]', params: { id } }) },
+      { label: isMuted(channel) ? 'Unmute notifications' : 'Mute notifications', run: () => mute(channel) },
+      { label: 'Wallpaper', run: () => router.push('/settings') },
+      { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id } }) },
+    ]);
+  };
   const sub = typing.length
     ? typingLine(typing)
     : partner && online.has(partner)
       ? 'online'
-      : channel
-        ? channelSubtitle(channel)
-        : '';
+      : (partner && lastSeenShort(lastSeen[partner])) || (channel ? channelSubtitle(channel) : '');
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
+    <View style={{ flex: 1, backgroundColor: wallpaper }}>
       <Stack.Screen
         options={{
           headerTitle: () => (
@@ -124,7 +140,7 @@ export default function ChatScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${title}. Chat info`}
             >
-              {channel ? <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={34} /> : null}
+              {channel ? <Avatar name={channel.name} url={channelPhoto(channel)} icon={channelIcon(channel)} size={34} /> : null}
               <View style={{ flexShrink: 1 }}>
                 <Text style={styles.title} numberOfLines={1}>{title}</Text>
                 {sub ? (
@@ -135,10 +151,9 @@ export default function ChatScreen() {
               </View>
             </Pressable>
           ),
-          headerRight: canCall
-            ? () => (
+          headerRight: () => (
                 <View style={styles.callBtns}>
-                  {(['video', 'audio'] as const).map((m) => (
+                  {(canCall ? (['video', 'audio'] as const) : []).map((m) => (
                     <Pressable
                       key={m}
                       onPress={() => void calls?.start(id, m)}
@@ -152,9 +167,11 @@ export default function ChatScreen() {
                       <Ionicons name={m === 'video' ? 'videocam-outline' : 'call-outline'} size={m === 'video' ? 24 : 21} color={colors.ink} />
                     </Pressable>
                   ))}
+                  <Pressable onPress={menu} hitSlop={6} style={({ pressed }) => [styles.callBtn, pressed && { backgroundColor: colors.greenSoft }]} accessibilityRole="button" accessibilityLabel="More">
+                    <Ionicons name="ellipsis-vertical" size={20} color={colors.ink} />
+                  </Pressable>
                 </View>
-              )
-            : undefined,
+          ),
         }}
       />
       <View style={{ flex: 1 }}>
@@ -177,7 +194,6 @@ export default function ChatScreen() {
             onRetry={retry}
             onDiscard={discard}
             onQuote={setQuote}
-            oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
             unreadAfterSeq={unreadAfterSeq ?? null}
             loadOlderUntil={timeline.loadOlderUntil}
             othersReadSeq={channel?.kind === 'dm' ? channel.othersReadSeq ?? null : null}
@@ -214,7 +230,7 @@ export default function ChatScreen() {
       />
       )}
       {pollOpen ? <PollSheet onCreate={createPoll} onClose={() => setPollOpen(false)} /> : null}
-      <KeyboardSpacer color={colors.chatBg} />
+      <KeyboardSpacer color={wallpaper} />
     </View>
   );
 }
@@ -226,7 +242,7 @@ function ChatIntro({ channel, online, empty }: { channel: Channel; online: boole
     : channelSubtitle(channel);
   return (
     <View style={styles.intro}>
-      <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={72} />
+      <Avatar name={channel.name} url={channelPhoto(channel)} icon={channelIcon(channel)} size={72} />
       <Text style={styles.introName}>{channel.name}</Text>
       {who ? <Text style={styles.introSub}>{who}{online ? ' · online' : ''}</Text> : null}
       {oneToOne && channel.partner?.status?.text ? <Text style={styles.introStatus}>“{channel.partner.status.text}”</Text> : null}

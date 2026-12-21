@@ -3,20 +3,26 @@
  * left in white with the sender's name (in groups). System posts ("Autobacs
  * update") are a centred card. Long-press opens the actions (ChatActions).
  */
-import { memo, useMemo } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useMemo, useState } from 'react';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import type { Message } from '../api/types';
+import type { Attachment, Message, Person } from '../api/types';
+import { BIG_EMOJI_SIZE, bigEmoji } from '../lib/bigEmoji';
+import { photosOf } from '../lib/media';
+import { errorMessage } from '../api';
 import { clock, nameColor, senderName } from '../lib/format';
 import { fileIcon, isVoice, prettySize } from '../lib/files';
 import { voice } from './voiceGate';
 import { RichText } from './RichText';
 import { colors, font, radius, scheme, spacing } from '../theme';
 import { CHAT_TEXT, useSettings } from '../settings/settings';
-import { ChatImage, ReadTick } from '../ui/chat';
+import { Avatar, ChatImage, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
 import { openChatFile } from './openFile';
+import { openPhotos } from './PhotoViewer';
 import { PollCard } from './Poll';
+import { ReactionsSheet } from './ReactionsSheet';
+import { tapHaptic } from './haptics';
 
 type Props = {
   m: Message;
@@ -40,15 +46,25 @@ type Props = {
   highlight?: boolean;
   /** Direct messages: everyone else has read up to here (my ✓✓). null/undefined = spaces, threads. */
   othersReadSeq?: number | null;
+  /** Group chats: the sender's photo sits beside their messages, and it (or their name) opens their card. */
+  onPerson?: (p: Person) => void;
+  /** Tap a photo: full screen, swiping through the chat's other photos. */
+  onPhoto?: (m: Message, a: Attachment) => void;
 };
+
+/** Room for the sender's photo beside other people's messages in a group. */
+export const GUTTER = 34;
 
 function Bubble({
   m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onDiscard, onOpenQuote, highlight, othersReadSeq,
+  onPerson, onPhoto,
 }: Props) {
   const size = useSettings().textSize;
   const textSize = CHAT_TEXT[size];
   // One object per size, so the memoised RichText is not redrawn on every bubble render.
   const richStyle = useMemo(() => ({ ...styles.text, ...CHAT_TEXT[size] }), [size]);
+  // The emoji whose reactors are being looked at (the sheet), or null.
+  const [who, setWho] = useState<string | null>(null);
   if (m.kind === 'system') {
     return (
       <View style={styles.systemWrap}>
@@ -62,8 +78,22 @@ function Bubble({
   }
   const images = m.attachments.filter((a) => a.kind === 'image');
   const others = m.attachments.filter((a) => a.kind !== 'image');
+  const gutter = !mine && !!onPerson;
+  const sender = m.sender;
+  const showPhoto = (a: Attachment) => {
+    if (m.pending) return;
+    if (onPhoto) onPhoto(m, a);
+    else openPhotos(photosOf([m]), images.indexOf(a));
+  };
+  // One to three emoji and nothing else: drawn big (WhatsApp).
+  const big = !m.deleted && !m.poll && !m.quote && !m.attachments.length ? bigEmoji(m.text) : 0;
   return (
-    <View style={[styles.row, mine ? styles.right : styles.left, first && styles.runStart, highlight && styles.highlight]}>
+    <View style={[styles.row, mine ? styles.right : styles.left, first && styles.runStart, highlight && styles.highlight, gutter && { paddingLeft: 10 + GUTTER }]}>
+      {gutter && first && sender ? (
+        <Pressable onPress={() => onPerson?.(sender)} style={styles.face} hitSlop={4} accessibilityRole="button" accessibilityLabel={`About ${sender.name}`}>
+          <Avatar name={sender.name} url={sender.avatarUrl} size={28} />
+        </Pressable>
+      ) : null}
       <Pressable
         onLongPress={() => onLongPress(m)}
         delayLongPress={300}
@@ -77,7 +107,15 @@ function Bubble({
           m.pending === 'failed' && styles.failed,
         ]}
       >
-        {showName && !mine ? <Text style={[styles.name, { color: nameColor(senderName(m), scheme === 'dark') }]}>{senderName(m)}</Text> : null}
+        {showName && !mine ? (
+          <Text
+            style={[styles.name, { color: nameColor(senderName(m), scheme === 'dark') }]}
+            onPress={onPerson && sender ? () => onPerson(sender) : undefined}
+            suppressHighlighting
+          >
+            {senderName(m)}
+          </Text>
+        ) : null}
         {m.forwarded ? (
           <Text style={styles.meta}>
             <Ionicons name="arrow-redo-outline" size={11} /> Forwarded
@@ -102,9 +140,9 @@ function Bubble({
         ) : (
           <>
             {images.length === 1 ? (
-              <ChatImage url={images[0].url} style={{ marginBottom: 4 }} onPress={() => void openChatFile(images[0]).catch(() => {})} />
+              <ChatImage url={images[0].url} style={{ marginBottom: 4 }} onPress={() => showPhoto(images[0])} />
             ) : images.length > 1 ? (
-              <ImageGrid images={images} />
+              <ImageGrid images={images} onOpen={showPhoto} />
             ) : null}
             {others.map((a) => {
               const Voice = isVoice(a) ? voice() : null;
@@ -112,7 +150,7 @@ function Bubble({
               return (
               <Pressable
                 key={a.url}
-                onPress={() => void openChatFile(a).catch(() => {})}
+                onPress={() => void openChatFile(a).catch((e) => Alert.alert('Could not open', errorMessage(e)))}
                 style={styles.file}
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${a.name}`}
@@ -128,6 +166,8 @@ function Bubble({
             })}
             {m.poll ? (
               <PollCard m={m} poll={m.poll} meId={meId} />
+            ) : big ? (
+              <Text style={{ fontSize: BIG_EMOJI_SIZE[big], lineHeight: BIG_EMOJI_SIZE[big] * 1.3 }}>{m.text.trim()}</Text>
             ) : m.text ? (
               <RichText text={m.text} names={names} style={richStyle} />
             ) : null}
@@ -164,9 +204,16 @@ function Bubble({
             return (
               <Pressable
                 key={r.emoji}
-                onPress={() => onReact(m, r.emoji, !on)}
-                style={[styles.reaction, on && styles.reactionOn]}
-                accessibilityLabel={`${r.emoji} ${r.count}${on ? ', you reacted' : ''}`}
+                // Tap: who reacted (WhatsApp). Hold: put mine on / take it off without opening anything.
+                onPress={() => setWho(r.emoji)}
+                onLongPress={() => {
+                  tapHaptic();
+                  onReact(m, r.emoji, !on);
+                }}
+                style={({ pressed }) => [styles.reaction, on && styles.reactionOn, pressed && { opacity: 0.7 }]}
+                hitSlop={{ top: 6, bottom: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.emoji} ${r.count}${on ? ', you reacted' : ''}. Show who reacted`}
               >
                 <Text style={{ fontSize: 13 }}>{r.emoji} <Text style={styles.small}>{r.count}</Text></Text>
               </Pressable>
@@ -174,6 +221,7 @@ function Bubble({
           })}
         </View>
       ) : null}
+      {who !== null && m.reactions.length ? <ReactionsSheet m={m} meId={meId} initial={who} onReact={onReact} onClose={() => setWho(null)} /> : null}
       {m.replyCount > 0 && onOpenThread ? (
         <Pressable onPress={() => onOpenThread(m)} style={styles.threadLink} accessibilityRole="button">
           <Ionicons name="chatbubbles-outline" size={14} color={colors.green} />
@@ -208,7 +256,7 @@ export const MessageBubble = memo(Bubble);
 
 /** Several photos in one message: a 2×2 grid, the fourth tile saying "+N" when there are more (WhatsApp's album). */
 const GRID_TILE = 108;
-function ImageGrid({ images }: { images: Message['attachments'] }) {
+function ImageGrid({ images, onOpen }: { images: Message['attachments']; onOpen: (a: Attachment) => void }) {
   const shown = images.slice(0, 4);
   const extra = images.length - shown.length;
   return (
@@ -218,7 +266,7 @@ function ImageGrid({ images }: { images: Message['attachments'] }) {
           <ChatImage
             url={a.url}
             style={{ width: GRID_TILE, height: GRID_TILE, borderRadius: 8 }}
-            onPress={() => void openChatFile(a).catch(() => {})}
+            onPress={() => onOpen(a)}
           />
           {i === shown.length - 1 && extra > 0 ? (
             <View style={styles.more} pointerEvents="none">
@@ -234,6 +282,7 @@ function ImageGrid({ images }: { images: Message['attachments'] }) {
 const styles = StyleSheet.create({
   row: { paddingHorizontal: 10, marginVertical: 1.5, maxWidth: '100%' },
   runStart: { marginTop: 6 },
+  face: { position: 'absolute', left: 8, top: 0 },
   highlight: { backgroundColor: colors.jumpTint },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },

@@ -16,6 +16,7 @@ import { api, ApiError, http, type Me } from '../api';
 import { setSignedOutHandler } from '../api/client';
 import { unregisterPush } from '../push/push';
 import { forgetPrefs } from '../lib/chatPrefs';
+import { forgetHidden } from '../lib/timeline';
 import {
   forgetAccount, listAccounts, MAX_ACCOUNTS, park, rememberAccount, unpark, type SavedAccount,
 } from './accounts';
@@ -57,6 +58,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const dropLocal = useCallback(() => {
     setSignedIn(false);
     qc.clear(); // nothing of the previous person stays on screen
+    forgetHidden();
   }, [qc]);
 
   useEffect(() => {

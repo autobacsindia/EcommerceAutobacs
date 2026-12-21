@@ -17,7 +17,7 @@
  *   chip     — the floating date chip over the chat wallpaper
  */
 import { Appearance } from 'react-native';
-import { bootSettings, type ThemeChoice } from './settings/settings';
+import { bootSettings, useSettings, type ThemeChoice, type Wallpaper } from './settings/settings';
 
 export const lightPalette = {
   green: '#0a5c33',
@@ -61,6 +61,9 @@ export const lightPalette = {
   /** Face-check camera screen only (the camera preview needs a dark surround). */
   cam: '#1b2220',
   camText: '#c9d2ce',
+  /** The full-screen photo viewer: black in both schemes, with see-through bars. */
+  viewer: '#000000',
+  viewerBar: 'rgba(0,0,0,0.55)',
 };
 
 export type Palette = typeof lightPalette;
@@ -100,9 +103,22 @@ export const darkPalette: Palette = {
   bubbleTheirs: '#1f2c27',
   cam: '#1b2220',
   camText: '#c9d2ce',
+  /** The full-screen photo viewer: black in both schemes, with see-through bars. */
+  viewer: '#000000',
+  viewerBar: 'rgba(0,0,0,0.55)',
 };
 
 export type Scheme = 'light' | 'dark';
+
+/** Chat wallpapers (Settings → Chats): soft plain colours the bubbles stay readable on. */
+export const WALLPAPERS: Record<Wallpaper, Record<Scheme, string>> = {
+  classic: { light: lightPalette.chatBg, dark: darkPalette.chatBg },
+  mint: { light: '#dcebe1', dark: '#0d1f17' },
+  sky: { light: '#dde8f2', dark: '#0d1722' },
+  sand: { light: '#f3e6cf', dark: '#1d1810' },
+  rose: { light: '#f2e0e2', dark: '#201316' },
+  plain: { light: lightPalette.page, dark: '#000000' },
+};
 
 /** Light / Dark as chosen; "Same as phone" asks the phone (unknown → light). */
 export function resolveScheme(choice: ThemeChoice, phone: string | null | undefined): Scheme {
@@ -122,6 +138,9 @@ function bootScheme(): Scheme {
 /** The scheme this run of the app uses (fixed until restart). */
 export const scheme: Scheme = bootScheme();
 export const palette: Palette = scheme === 'dark' ? darkPalette : lightPalette;
+
+/** The wallpaper behind a chat, as chosen in Settings (changes at once, no restart). */
+export const useWallpaper = (): string => WALLPAPERS[useSettings().wallpaper][scheme];
 
 export const colors = {
   ...palette,

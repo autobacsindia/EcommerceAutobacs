@@ -21,7 +21,8 @@ import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-goo
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage } from '../src/api';
-import { ActionMenuHost } from '../src/chat/MessageList';
+import { ActionMenuHost } from '../src/ui/menu';
+import { PhotoViewerHost } from '../src/chat/PhotoViewer';
 import { CallProvider, useCalls } from '../src/calls/CallProvider';
 import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
@@ -66,6 +67,7 @@ export default function RootLayout() {
               <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
               <Gate />
               <ActionMenuHost />
+              <PhotoViewerHost />
               <UpdateBanner />
             </SessionProvider>
           </QueryClientProvider>
@@ -134,9 +136,12 @@ function Gate() {
           <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />
+          <Stack.Screen name="media/[id]" options={{ title: 'Media, links and docs' }} />
+          <Stack.Screen name="search-chat/[id]" options={{ title: 'Search' }} />
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
           <Stack.Screen name="forward" options={{ title: 'Forward to…', presentation: 'modal' }} />
           <Stack.Screen name="new-space" options={{ title: 'New space', presentation: 'modal' }} />
+          <Stack.Screen name="edit-group/[id]" options={{ title: 'Edit group', presentation: 'modal' }} />
           <Stack.Screen name="add-members/[id]" options={{ title: 'Add people', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>

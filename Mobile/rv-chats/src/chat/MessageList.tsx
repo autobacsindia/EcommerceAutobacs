@@ -5,10 +5,10 @@
  * (reply in thread, react, star, pin, share, mark unread, edit, delete) live here so the chat and the thread
  * screens behave the same.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View,
-  type NativeScrollEvent, type NativeSyntheticEvent,
+  Alert, BackHandler, FlatList, Modal, Pressable, Share, StyleSheet, Text, TextInput, View,
+  type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -18,20 +18,30 @@ import { router } from 'expo-router';
 import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
-import type { Message } from '../api/types';
-import { canEditMessage, editSavable, isEditable, reminderChoices, senderName } from '../lib/format';
+import type { Attachment, Message, Person } from '../api/types';
+import { canEditMessage, dayLabel, editSavable, reminderChoices, senderName } from '../lib/format';
 import { remindAbout } from '../push/push';
-import { buildRows, rowIndexOf } from '../lib/rows';
-import { canAskSeen, seenSummary } from '../lib/quote';
+import { buildRows, rowIndexOf, type Row } from '../lib/rows';
+import { photosOf } from '../lib/media';
+import { mentionsAhead } from '../lib/mentions';
+import { canAskSeen } from '../lib/quote';
+import { canDeleteAll, canForward, canPick, copyLines, MAX_PICKED, privateReplyText } from '../lib/select';
+import { draftKey, getDraft, loadDrafts, setDraft } from '../lib/drafts';
 import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
-import { MessageBubble } from './MessageBubble';
+import { FloatingDate, type FloatingDateHandle } from './FloatingDate';
+import { useHide } from './hooks';
+import { GUTTER, MessageBubble } from './MessageBubble';
 import { MessageActions, type MessageAction } from './MessageActions';
-import { pressHaptic, successHaptic } from './haptics';
+import { pressHaptic, selectionHaptic, successHaptic } from './haptics';
 import { canSaveToGallery, saveToGallery } from './openFile';
 import { copyText } from './clipboard';
+import { PersonSheet } from './PersonSheet';
+import { openPhotos } from './PhotoViewer';
+import { SeenSheet } from './SeenSheet';
 import { SwipeToReply } from './SwipeToReply';
+import { useFeature } from '../featureFlags';
 
 export { QUICK_REACTIONS } from './MessageActions';
 
@@ -52,7 +62,6 @@ export function MessageList({
   onRetry,
   onDiscard,
   onQuote,
-  oneToOne = false,
   header,
   unreadAfterSeq,
   loadOlderUntil,
@@ -71,8 +80,6 @@ export function MessageList({
   onDiscard?: (m: Message) => void;
   /** Reply to a message (swipe right, or long-press → Reply): quote it in the box below. */
   onQuote?: (m: Message) => void;
-  /** A direct message with one other person ("Seen" rather than "Seen by 1 of 1"). */
-  oneToOne?: boolean;
   header?: React.ReactElement | null;
   /** Messages after this seq were unread when the chat opened — shows the "N unread messages" divider. */
   unreadAfterSeq?: number | null;
@@ -85,6 +92,8 @@ export function MessageList({
   /** Its seq, when known: older pages are loaded back to it (bounded, like a quote jump). */
   focusSeq?: number | null;
 }) {
+  // Feature switch "Starred" (Developer head): no Star in the menu while it is off.
+  const starredOn = useFeature('starred');
   const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
   const { bubbleMax, tablet, columnWidth } = useLayout();
   const [editing, setEditing] = useState<Message | null>(null);
@@ -93,13 +102,26 @@ export function MessageList({
   // Inverted list: offset 0 is the newest message. Only re-render when the button flips.
   // While scrolled up, count what arrived since (the jump button's little badge).
   const [newestAtScroll, setNewestAtScroll] = useState(0);
+  const date = useRef<FloatingDateHandle>(null);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (e.nativeEvent.contentOffset.y > 40) date.current?.scrolled();
     const up = e.nativeEvent.contentOffset.y > SHOW_JUMP_AFTER;
     if (up !== scrolledUp) {
       if (up) setNewestAtScroll(messages.reduce((n, m) => Math.max(n, m.pending ? 0 : m.seq), 0));
       setScrolledUp(up);
     }
   };
+  // The oldest row on screen (the list is upside down: highest index = top) names the floating day.
+  const [seenIds, setSeenIds] = useState<ReadonlySet<string>>(() => new Set());
+  const onViewable = useCallback<Viewable>(({ viewableItems }) => {
+    let top: (typeof viewableItems)[number] | null = null;
+    for (const v of viewableItems) if (v.isViewable && (v.index ?? -1) > (top?.index ?? -1)) top = v;
+    // A mention that has been on screen needs no "@" button any more.
+    const mentions = viewableItems.flatMap((v) => (v.item.kind === 'msg' && (v.item.m.mentionAll || v.item.m.mentions.includes(meId)) ? [v.item.m.id] : []));
+    if (mentions.length) setSeenIds((cur) => (mentions.every((id) => cur.has(id)) ? cur : new Set([...cur, ...mentions])));
+    // The day's own divider at the top already says it.
+    date.current?.day(top?.item.kind === 'msg' ? dayLabel(top.item.m.createdAt) : null);
+  }, [meId]);
   const arrivedSince = scrolledUp
     ? messages.filter((m) => !m.pending && m.seq > newestAtScroll && m.sender?.id !== meId).length
     : 0;
@@ -162,6 +184,90 @@ export function MessageList({
       .catch(() => setJumpTarget(null));
   };
 
+  // The "@" button: messages that mention me and were unread when the chat opened, oldest first.
+  const ahead = useMemo(() => mentionsAhead(messages, meId, unreadAfterSeq ?? null, seenIds), [messages, meId, unreadAfterSeq, seenIds]);
+  const nextMention = () => {
+    const m = ahead[0];
+    if (!m) return;
+    setSeenIds((cur) => new Set(cur).add(m.id));
+    jumpNow(m.id);
+  };
+
+  const [person, setPerson] = useState<Person | null>(null);
+  const [seenFor, setSeenFor] = useState<Message | null>(null);
+  const showPhoto = (m: Message, a: Attachment) => {
+    const photos = photosOf(messages);
+    const at = photos.findIndex((p) => p.messageId === m.id && p.url === a.url);
+    if (at >= 0) openPhotos(photos, at);
+    else openPhotos(photosOf([m]), 0);
+  };
+
+  // Several messages at once (WhatsApp: hold one, "Select", tap more).
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const chosen = useMemo(() => (picked ? messages.filter((m) => picked.includes(m.id) && canPick(m)) : []), [messages, picked]);
+  const togglePick = (m: Message) => {
+    selectionHaptic();
+    setPicked((cur) => {
+      if (!cur) return cur;
+      if (cur.includes(m.id)) {
+        const rest = cur.filter((x) => x !== m.id);
+        return rest.length ? rest : null;
+      }
+      return cur.length >= MAX_PICKED ? cur : [...cur, m.id];
+    });
+  };
+  const picking = !!picked;
+  // Android's back button leaves selecting first, not the chat.
+  useEffect(() => {
+    if (!picking) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPicked(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [picking]);
+  /**
+   * Delete, as on WhatsApp: "for me" always, "for everyone" while every chosen
+   * message is mine and still inside the server's time limit.
+   */
+  const hide = useHide();
+  const askDelete = (list: Message[]) => {
+    const forAll = canDeleteAll(list, meId);
+    const run = (how: () => Promise<unknown>) => {
+      setPicked(null);
+      void how();
+    };
+    const removeAll = () =>
+      Promise.allSettled(list.map((m) => api.remove(m.id))).then((results) => {
+        const failed = results.filter((x): x is PromiseRejectedResult => x.status === 'rejected');
+        if (failed.length) Alert.alert(failed.length === list.length ? 'Not deleted' : `${failed.length} not deleted`, errorMessage(failed[0].reason));
+      });
+    Alert.alert(
+      list.length === 1 ? 'Delete this message?' : `Delete ${list.length} messages?`,
+      forAll ? '“For everyone” removes it from everybody’s chat. “For me” removes it from yours only.' : 'It goes from your chat only. Others still see it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete for me', style: 'destructive', onPress: () => run(() => hide(list)) },
+        ...(forAll ? [{ text: 'Delete for everyone', style: 'destructive' as const, onPress: () => run(removeAll) }] : []),
+      ],
+    );
+  };
+
+  // "Reply privately": opens the one-to-one chat with the group message quoted in the typing box.
+  const replyPrivately = (m: Message) => {
+    const to = m.sender;
+    if (!to) return;
+    Promise.all([api.openDm([to.id]), loadDrafts()])
+      .then(async ([c]) => {
+        const key = draftKey(meId, c.id);
+        const had = getDraft(key);
+        setDraft(key, { text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
+        await qc.invalidateQueries({ queryKey: keys.channels });
+        router.push({ pathname: '/chat/[id]', params: { id: c.id } });
+      })
+      .catch((e) => Alert.alert('Could not open the chat', errorMessage(e)));
+  };
+
   // Long-press: the reaction bar + actions card (MessageActions).
   const [selected, setSelected] = useState<Message | null>(null);
   const actions = (m: Message) => {
@@ -175,6 +281,10 @@ export function MessageList({
     if (onOpenThread && !m.threadRoot && m.kind === 'user') {
       items.push({ key: 'thread', label: 'Reply in thread', icon: 'chatbubbles-outline', run: () => onOpenThread(m) });
     }
+    if (groupChat && !mine && canPick(m) && m.sender) {
+      items.push({ key: 'private', label: 'Reply privately', icon: 'lock-closed-outline', run: () => replyPrivately(m) });
+    }
+    if (canPick(m)) items.push({ key: 'select', label: 'Select', icon: 'checkmark-circle-outline', run: () => setPicked([m.id]) });
     if (m.kind === 'user' && !m.deleted && !m.pending && m.text) {
       items.push({ key: 'copy', label: 'Copy', icon: 'copy-outline', run: () => void copyText(m.text) });
       items.push({ key: 'share', label: 'Share', icon: 'share-outline', run: () => void Share.share({ message: m.text }).catch(() => {}) });
@@ -188,18 +298,18 @@ export function MessageList({
         run: () => void saveAll(media),
       });
     }
-    if (!m.deleted && !m.pending && (m.text || m.attachments.length || m.poll)) {
+    if (canForward(m)) {
       items.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline', run: () => router.push({ pathname: '/forward', params: { msg: m.id } }) });
     }
-    if (canAskSeen(m, meId)) items.push({ key: 'seen', label: 'Seen by', icon: 'eye-outline', run: () => showSeen(m) });
+    if (canAskSeen(m, meId)) items.push({ key: 'seen', label: 'Message info', icon: 'eye-outline', run: () => setSeenFor(m) });
     if (m.kind === 'user' && !m.deleted && !m.pending) {
-      items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
+      if (starredOn) items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
       items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
     if (canEditMessage(m, meId)) items.push({ key: 'edit', label: m.text ? 'Edit' : 'Add a caption', icon: 'create-outline', run: () => setEditing(m) });
-    if (mine && isEditable(m)) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => confirmDelete(m) });
+    if (!m.pending) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => askDelete([m]) });
     return items;
   };
 
@@ -233,10 +343,10 @@ export function MessageList({
     ]);
 
   const qc = useQueryClient();
-  const star = (m: Message, on: boolean) => {
+  const star = (m: Message, on: boolean) =>
     // Stars are private, so no live event comes back: update this phone's copy
     // only after the server confirmed, then refresh the Starred list.
-    api.star(m.id, on)
+    void api.star(m.id, on)
       .then(() => {
         const flip = (x: Message) => (x.id === m.id ? { ...x, starred: on } : x);
         qc.setQueryData<Timeline>(keys.timeline(m.channelId), (t) => (t ? { ...t, messages: t.messages.map(flip) } : t));
@@ -246,7 +356,6 @@ export function MessageList({
         void qc.invalidateQueries({ queryKey: keys.starred });
       })
       .catch((e) => Alert.alert(on ? 'Not starred' : 'Not unstarred', errorMessage(e)));
-  };
   // Pins reach every phone (this one included) through the live stream.
   const pin = (m: Message, on: boolean) =>
     void api.pin(m.id, on)
@@ -260,22 +369,6 @@ export function MessageList({
         if (router.canGoBack()) router.back();
       })
       .catch((e) => Alert.alert('Not marked unread', errorMessage(e)));
-
-  // Asked on demand (no live list): one small read, answered from read positions.
-  const showSeen = (m: Message) =>
-    void api.seenBy(m.id)
-      .then((s) => {
-        const { title, body } = seenSummary(s, oneToOne);
-        Alert.alert(title, body);
-      })
-      .catch((e) => Alert.alert('Could not check who has seen it', errorMessage(e)));
-
-
-  const confirmDelete = (m: Message) =>
-    Alert.alert('Delete this message?', 'It is removed for everyone in this chat, on the phone and the website.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void api.remove(m.id).catch((e) => Alert.alert('Not deleted', errorMessage(e))) },
-    ]);
 
   return (
     <>
@@ -294,13 +387,14 @@ export function MessageList({
               <Text style={styles.unread}>{item.count === 1 ? '1 unread message' : `${item.count} unread messages`}</Text>
             </View>
           ) : (
-            <SwipeToReply enabled={!!onQuote && replyable(item.m)} onReply={() => onQuote?.(item.m)}>
+            <View>
+            <SwipeToReply enabled={!picked && !!onQuote && replyable(item.m)} onReply={() => onQuote?.(item.m)}>
               <MessageBubble
                 m={item.m}
                 mine={item.m.sender?.id === meId}
                 showName={item.showName}
                 first={item.first}
-                maxWidth={bubbleMax}
+                maxWidth={groupChat && item.m.sender?.id !== meId ? bubbleMax - GUTTER : bubbleMax}
                 names={names}
                 meId={meId}
                 onLongPress={actions}
@@ -311,8 +405,25 @@ export function MessageList({
                 onOpenQuote={openQuote}
                 highlight={highlightId === item.m.id}
                 othersReadSeq={othersReadSeq}
+                onPerson={groupChat ? setPerson : undefined}
+                onPhoto={showPhoto}
               />
             </SwipeToReply>
+            {/* While selecting, the whole row is one tick box: photos, links and polls under it stay still. */}
+            {picked && canPick(item.m) ? (
+              <Pressable
+                onPress={() => togglePick(item.m)}
+                style={[StyleSheet.absoluteFill, styles.pickRow, picked.includes(item.m.id) && { backgroundColor: colors.jumpTint }]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: picked.includes(item.m.id) }}
+                accessibilityLabel={`${senderName(item.m)}: ${item.m.text || 'file'}`}
+              >
+                <View style={[styles.tick, item.m.sender?.id === meId ? { left: 12 } : { right: 12 }, picked.includes(item.m.id) && styles.tickOn]}>
+                  {picked.includes(item.m.id) ? <Ionicons name="checkmark" size={16} color={colors.white} /> : null}
+                </View>
+              </Pressable>
+            ) : null}
+            </View>
           )
         }
         onEndReached={onEndReached}
@@ -325,6 +436,8 @@ export function MessageList({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={onScroll}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={VIEWABLE}
         onScrollToIndexFailed={(info) => {
           // Rows have varied heights: get near it, then try once more when it has been measured.
           list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
@@ -332,6 +445,54 @@ export function MessageList({
         }}
         scrollEventThrottle={100}
       />
+      <FloatingDate ref={date} />
+      {picked ? (
+        <View style={styles.pickBar} accessibilityRole="toolbar">
+          <BarButton icon="close" label="Stop selecting" onPress={() => setPicked(null)} />
+          <Text style={styles.pickCount}>{chosen.length}{chosen.length >= MAX_PICKED ? ` (most at once)` : ''}</Text>
+          {chosen.some((m) => m.text) ? (
+            <BarButton icon="copy-outline" label="Copy" onPress={() => { void copyText(copyLines(chosen)); setPicked(null); }} />
+          ) : null}
+          {starredOn ? (
+            <BarButton
+              icon={chosen.every((m) => m.starred) ? 'star' : 'star-outline'}
+              label={chosen.every((m) => m.starred) ? 'Unstar' : 'Star'}
+              onPress={() => {
+                const on = !chosen.every((m) => m.starred);
+                chosen.filter((m) => !!m.starred !== on).forEach((m) => star(m, on));
+                setPicked(null);
+              }}
+            />
+          ) : null}
+          {chosen.length ? <BarButton icon="trash-outline" label="Delete" tint={colors.bad} onPress={() => askDelete(chosen)} /> : null}
+          {chosen.length && chosen.every(canForward) ? (
+            <BarButton
+              icon="arrow-redo-outline"
+              label="Forward"
+              onPress={() => {
+                router.push({ pathname: '/forward', params: { msg: chosen.map((m) => m.id).join(',') } });
+                setPicked(null);
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {ahead.length ? (
+        <Animated.View entering={ZoomIn.duration(160)} exiting={FadeOut.duration(120)} style={[styles.jump, scrolledUp && { bottom: spacing.md + 52 }]}>
+          <Pressable
+            onPress={nextMention}
+            style={styles.jumpBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`You were mentioned ${ahead.length === 1 ? 'once' : `${ahead.length} times`}. Go to it`}
+            hitSlop={4}
+          >
+            <Ionicons name="at" size={22} color={colors.greenText} />
+          </Pressable>
+          {ahead.length > 1 ? (
+            <View style={styles.jumpBadge} pointerEvents="none"><Text style={styles.jumpBadgeText}>{ahead.length}</Text></View>
+          ) : null}
+        </Animated.View>
+      ) : null}
       {scrolledUp ? (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.jump}>
           <Pressable
@@ -358,65 +519,21 @@ export function MessageList({
         onReact={onReact}
         onClose={() => setSelected(null)}
       />
+      {seenFor ? <SeenSheet m={seenFor} onClose={() => setSeenFor(null)} /> : null}
+      {person ? <PersonSheet person={person} meId={meId} onClose={() => setPerson(null)} /> : null}
     </>
   );
 }
 
-export type MenuItem = { label: string; run: () => void; destructive?: boolean };
+type Viewable = NonNullable<FlatListProps<Row>['onViewableItemsChanged']>;
+/** A row counts as on screen when half of it shows (stable object: FlatList refuses a changing one). */
+const VIEWABLE = { itemVisiblePercentThreshold: 50 };
 
-/**
- * A list of choices: the native action sheet on iPhone, a bottom sheet on
- * Android. Use this rather than Alert for more than two choices — an Android
- * alert shows three buttons at most and silently drops the rest.
- */
-export function showMenu(items: MenuItem[]) {
-  if (Platform.OS === 'ios') {
-    const labels = [...items.map((i) => i.label), 'Cancel'];
-    const destructiveButtonIndex = items.findIndex((i) => i.destructive);
-    ActionSheetIOS.showActionSheetWithOptions(
-      { options: labels, cancelButtonIndex: labels.length - 1, ...(destructiveButtonIndex >= 0 ? { destructiveButtonIndex } : {}) },
-      (i) => items[i]?.run(),
-    );
-    return;
-  }
-  // Android alerts take three buttons at most: show the list as a small menu instead.
-  if (menuHandler) menuHandler(items);
-  else Alert.alert('', undefined, items.slice(0, 3).map((i) => ({ text: i.label, onPress: i.run })));
-}
-
-/** The Android/web menu is a modal rendered by <ActionMenuHost/> (mounted once in the root layout). */
-let menuHandler: ((items: MenuItem[]) => void) | null = null;
-
-export function ActionMenuHost() {
-  const [items, setItems] = useState<MenuItem[] | null>(null);
-  const { bottom } = useSafeAreaInsets();
-  useEffect(() => {
-    menuHandler = setItems;
-    return () => {
-      menuHandler = null;
-    };
-  }, []);
+function BarButton({ icon, label, onPress, tint = colors.ink }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tint?: string }) {
   return (
-    <Modal visible={!!items} transparent animationType="fade" onRequestClose={() => setItems(null)} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={() => setItems(null)} accessibilityLabel="Close menu">
-        <View style={[styles.menu, { paddingBottom: bottom + spacing.md }]}>
-          <View style={styles.grabber} />
-          {(items ?? []).map((i, n) => (
-            <Pressable
-              key={`${n}-${i.label}`}
-              onPress={() => {
-                setItems(null);
-                i.run();
-              }}
-              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.page }]}
-              accessibilityRole="menuitem"
-            >
-              <Text style={[styles.menuText, i.destructive && { color: colors.bad }]}>{i.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </Pressable>
-    </Modal>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.barBtn, pressed && { backgroundColor: colors.greenSoft }]} accessibilityRole="button" accessibilityLabel={label} hitSlop={4}>
+      <Ionicons name={icon} size={22} color={tint} />
+    </Pressable>
   );
 }
 
@@ -466,10 +583,18 @@ const styles = StyleSheet.create({
     borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, overflow: 'hidden',
   },
   backdrop: { flex: 1, backgroundColor: colors.backdrop, justifyContent: 'flex-end' },
-  menu: { backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: spacing.sm },
-  grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: spacing.sm },
-  menuItem: { paddingHorizontal: spacing.xl, paddingVertical: 14 },
-  menuText: { fontFamily: font.medium, fontSize: 16, color: colors.ink },
+  pickRow: { justifyContent: 'center' },
+  tick: {
+    position: 'absolute', width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.muted, backgroundColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  tickOn: { backgroundColor: colors.green, borderColor: colors.green },
+  pickBar: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: 52, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm,
+    backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, elevation: 3,
+  },
+  pickCount: { flex: 1, fontFamily: font.bold, fontSize: 17, color: colors.ink, paddingLeft: 4 },
+  barBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   edit: { backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, gap: spacing.md },
   jump: { position: 'absolute', right: spacing.md, bottom: spacing.md },
   jumpBtn: {

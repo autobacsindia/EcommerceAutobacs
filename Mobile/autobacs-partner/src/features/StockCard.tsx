@@ -19,6 +19,7 @@ import { godownLabel, heldAt, MAIN, openGodowns, stockLines } from './godowns';
 import { GodownChips, hasGodowns, SerialList, useGodowns } from './StockPickers';
 import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, Chips, Field, T } from '../ui';
+import { useFeature } from '../featureFlags';
 
 export const stockMovesKey = (listingId: string | null) => ['stock-moves', listingId ?? 'all'] as const;
 
@@ -39,6 +40,7 @@ const KIND: Record<Kind, { title: string; button: string; qtyLabel: string; seri
 };
 
 export function StockCard({ listing }: { listing: Listing }) {
+  const serialsOn = useFeature('serials');
   const qc = useQueryClient();
   const hasVariants = listing.variants.length > 0;
   const serial = listing.serialTracked;
@@ -183,7 +185,7 @@ export function StockCard({ listing }: { listing: Listing }) {
       {!kind ? (
         serial ? (
           <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-            <Button small variant="ghost" icon="list-outline" label="Serial numbers" onPress={() => router.push({ pathname: '/listing/[id]/serials', params: { id: listing.id } })} />
+            {serialsOn ? <Button small variant="ghost" icon="list-outline" label="Serial numbers" onPress={() => router.push({ pathname: '/listing/[id]/serials', params: { id: listing.id } })} /> : null}
             {listing.stock.qty === 0 ? <Button small variant="ghost" label="Stop using serial numbers" loading={tracking.isPending} onPress={() => tracking.mutate(false)} /> : null}
           </View>
         ) : listing.stock.qty === 0 ? (

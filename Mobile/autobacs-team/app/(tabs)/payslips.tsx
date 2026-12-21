@@ -11,6 +11,7 @@ import { fyRange, fyShort } from '../../src/lib/payDocs';
 import { sharePdf } from '../../src/lib/sharePdf';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, CHROME_FONT_SCALE, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const PAYSLIPS_KEY = ['payslips'] as const;
 const SALARY_KEY = ['my-salary'] as const;
@@ -139,7 +140,7 @@ function SalaryStatement() {
   );
 }
 
-export default function Payslips() {
+function PayslipsContent() {
   const qc = useQueryClient();
   // Keyset pages of 24: older payslips used to be unreachable past the first page.
   const q = useInfiniteQuery({
@@ -192,4 +193,9 @@ export default function Payslips() {
       )}
     </Screen>
   );
+}
+
+/** Feature switch "Payslips" (Developer head, staff panel → Feature switches). */
+export default function Payslips() {
+  return <FeatureScreen feature="payslips" name="Payslips"><PayslipsContent /></FeatureScreen>;
 }

@@ -17,7 +17,8 @@ export type HelpTarget =
 
 export type HelpRoute =
   | '/payments' | '/quotations' | '/quotations/new' | '/work-queue' | '/approvals' | '/training' | '/tasks' | '/suppliers' | '/orders'
-  | '/refunds' | '/bank-transfers' | '/past-members' | '/password' | '/lessons' | '/leads' | '/handover' | '/extra-charges';
+  | '/refunds' | '/bank-transfers' | '/past-members' | '/password' | '/lessons' | '/leads' | '/handover' | '/extra-charges'
+  | '/quotations/pay-first' | '/sales-inbox' | '/follow-ups' | '/whatsapp-chats' | '/calls' | '/sales-coupons' | '/returns' | '/google-reviews';
 
 /** `route` may depend on the person: one RV web page can be two app screens. */
 type Rule = { route: HelpRoute | ((a: Access) => HelpRoute); show: (a: Access, o: { companyLogin: boolean }) => boolean };
@@ -43,10 +44,20 @@ const RULES: Record<string, Rule> = {
   '/team/leads': { route: '/leads', show: (a) => a.websiteLeads },
   '/team/handover': { route: '/handover', show: (a) => a.handover },
   '/team/extra-charges': { route: '/extra-charges', show: (a) => a.extraCharges },
+  // The Sales playbook's links (lib/salesPlaybook.ts PANEL_STEPS).
+  '/team/sales/pay-first': { route: '/quotations/pay-first', show: (a) => a.newQuotation },
+  '/team/meta-leads': { route: '/leads', show: (a) => a.metaLeads },
+  '/team/sales-inbox': { route: '/sales-inbox', show: (a) => a.salesInbox },
+  '/team/follow-ups': { route: '/follow-ups', show: (a) => a.followUps },
+  '/team/whatsapp-chats': { route: '/whatsapp-chats', show: (a) => a.whatsappChats },
+  '/team/calls': { route: '/calls', show: (a) => a.calls },
+  '/team/sales/coupons': { route: '/sales-coupons', show: (a) => a.salesCoupons },
+  '/team/returns': { route: '/returns', show: (a) => a.returnQueues.length > 0 },
+  '/team/google-reviews': { route: '/google-reviews', show: (a) => a.googleReviews },
 };
 
 /** RV web pages the Help links to that have no app screen (they stay on RV web). */
-export const HELP_WEB_ONLY = ['/team/sales/pay-first'];
+export const HELP_WEB_ONLY: string[] = [];
 
 /** Where a Help link goes for this person, or null when their menu does not have it. */
 export function helpTarget(href: string, access: Access, o: { companyLogin: boolean }): HelpTarget | null {

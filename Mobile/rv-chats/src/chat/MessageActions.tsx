@@ -16,17 +16,10 @@ import type { Message } from '../api/types';
 import { senderName } from '../lib/format';
 import { plainText } from '../lib/richText';
 import { colors, font, radius, spacing } from '../theme';
+import { EmojiGrid } from './EmojiGrid';
 import { tapHaptic } from './haptics';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
-/** The "+" picker: the reactions staff actually use at work, not the whole Unicode table. */
-export const MORE_REACTIONS = [
-  '🔥', '🎉', '👏', '💯', '😊', '😍', '🤝', '💪', '😮', '😢', '😅', '🤔',
-  '🙌', '👌', '✔️', '❌', '⚠️', '⏳', '🚗', '🛞', '📦', '💰', '📞', '⭐',
-  '😀', '😁', '🤣', '😉', '😎', '🥳', '😇', '🤗', '🙂', '😐', '😬', '🙄',
-  '😴', '😤', '😡', '🥺', '😭', '😱', '🤯', '🤦', '🤷', '🫡', '👋', '✌️',
-  '👎', '🤞', '🙋', '💡', '📌', '📅', '🚀', '🏆', '🎯', '❤️‍🔥', '💚',
-];
 
 export type MessageAction = {
   key: string;
@@ -101,13 +94,7 @@ export function MessageActions({
 
         {more ? (
           <Animated.View entering={FadeInDown.duration(160)} style={styles.moreWrap}>
-            <ScrollView contentContainerStyle={styles.moreGrid} bounces={false}>
-              {MORE_REACTIONS.map((e) => (
-                <Pressable key={e} onPress={() => react(e)} style={({ pressed }) => [styles.moreBtn, mine(e) && styles.emojiOn, pressed && styles.emojiPressed]} accessibilityLabel={`React ${e}`}>
-                  <Text style={styles.emoji}>{e}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <EmojiGrid onPick={react} height={250} />
           </Animated.View>
         ) : (
           <Animated.View entering={FadeInDown.duration(180)} style={styles.preview}>
@@ -151,9 +138,7 @@ const styles = StyleSheet.create({
   emojiPressed: { transform: [{ scale: 1.25 }] },
   plus: { backgroundColor: colors.page },
   emoji: { fontSize: 26 },
-  moreWrap: { alignSelf: 'center', maxWidth: 340, maxHeight: 280, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden' },
-  moreGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', padding: spacing.sm, gap: 2 },
-  moreBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  moreWrap: { alignSelf: 'center', width: '100%', maxWidth: 360, paddingVertical: spacing.sm, borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden' },
   preview: {
     alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.bubbleTheirs, borderRadius: radius.lg, padding: spacing.md, gap: 2,
   },

@@ -15,13 +15,14 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { withRecent } from './emoji';
 
 /** WhatsApp allows three; a staff list with team spaces earns a couple more. */
 export const MAX_PINNED = 5;
 
 export type PrefsBackend = { read: () => Promise<string | null>; write: (json: string) => Promise<void> };
 /** archived: per person, chat id → the last message seq when it was archived (a newer message brings it back). */
-type Prefs = { pinned: Record<string, string[]>; callsSeen: Record<string, string>; archived?: Record<string, Record<string, number>> };
+type Prefs = { pinned: Record<string, string[]>; callsSeen: Record<string, string>; archived?: Record<string, Record<string, number>>; /** Emoji used lately on this phone, newest first. */ emoji?: string[] };
 
 const KEY = 'rv-chats.prefs';
 let backend: PrefsBackend | null = null;
@@ -79,6 +80,11 @@ export function cleanPrefs(raw: unknown): Prefs {
       if (Object.keys(clean).length) (out.archived ??= {})[user] = clean;
     }
   }
+  const emoji = (raw as { emoji?: unknown } | null)?.emoji;
+  if (Array.isArray(emoji)) {
+    const clean = emoji.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 32).slice(0, 24);
+    if (clean.length) out.emoji = clean;
+  }
   const pinned = (raw as { pinned?: unknown } | null)?.pinned;
   if (!pinned || typeof pinned !== 'object') return out;
   for (const [user, ids] of Object.entries(pinned as Record<string, unknown>)) {
@@ -109,7 +115,7 @@ function save() {
   try {
     backend ??= defaultBackend();
     // callsSeen only when there is one (keeps the file as it was for pin-only users).
-    const out = Object.keys(state.callsSeen).length || state.archived ? state : { pinned: state.pinned };
+    const out = Object.keys(state.callsSeen).length || state.archived || state.emoji ? state : { pinned: state.pinned };
     void backend.write(JSON.stringify(out)).catch(() => {});
   } catch {
     // Kept in memory for this session.
@@ -190,7 +196,7 @@ export function forgetPrefs(userId: string): void {
   const { [userId]: _gone, ...rest } = state.pinned;
   const { [userId]: _seen, ...restSeen } = state.callsSeen;
   const { [userId]: _arch, ...restArchived } = state.archived ?? {};
-  state = { pinned: rest, callsSeen: restSeen, archived: restArchived };
+  state = { ...state, pinned: rest, callsSeen: restSeen, archived: restArchived };
   emit();
   save();
 }
@@ -218,6 +224,21 @@ export function useCallsSeen(userId: string): string | null {
   }, []);
   useSyncExternalStore(subscribe, () => version, () => version);
   return callsSeenAt(userId);
+}
+
+const NO_EMOJI: string[] = [];
+/** Remember an emoji as just used (this phone). */
+export function addRecentEmoji(emoji: string): void {
+  state = { ...state, emoji: withRecent(state.emoji ?? NO_EMOJI, emoji) };
+  emit();
+  save();
+}
+export function useRecentEmoji(): string[] {
+  useEffect(() => {
+    void loadPrefs();
+  }, []);
+  useSyncExternalStore(subscribe, () => version, () => version);
+  return state.emoji ?? NO_EMOJI;
 }
 
 /** Tests only. */

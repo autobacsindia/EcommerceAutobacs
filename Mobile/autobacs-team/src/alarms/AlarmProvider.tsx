@@ -21,10 +21,11 @@ import { notifications } from '../push/push';
 import { alarmTarget } from '../push/routes';
 import { scheduleRings, silenceShown } from './native';
 import { localAnswers, openLeftArea, type Waiting } from './outbox';
-import { ringsFor, signature, withQueuedPunches } from './plan';
+import { ringsToSchedule, signature, withQueuedPunches } from './plan';
 import { usePunchQueue } from '../punch/PunchProvider';
 import { outbox } from './store';
 import { syncWorkSiteWatch, type WatchResult } from './workSite';
+import { useFeature } from '../featureFlags';
 
 type Value = {
   waiting: Waiting[];
@@ -49,6 +50,12 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
   const [tick, setTick] = useState(0);
   const lastSig = useRef('');
   const { items: queued } = usePunchQueue();
+  // Feature switch "Alarm" (Developer head). Off → no alarm is scheduled (those already set are
+  // cancelled) and the work-site watch stops. Answers already saved still send. Unknown → on.
+  // No clock-in, no alarm: it would only ring to open a screen that is switched off.
+  const alarmSwitch = useFeature('alarm');
+  const clockInOn = useFeature('clock-in');
+  const alarmOn = alarmSwitch && clockInOn;
 
   const reload = useCallback(async () => setWaiting(await outbox.list()), []);
 
@@ -100,7 +107,7 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
   );
   useEffect(() => {
     if (!s) return;
-    const rings = ringsFor(s, Date.now(), localAnswers(waiting, employeeId));
+    const rings = ringsToSchedule(alarmOn, s, Date.now(), localAnswers(waiting, employeeId));
     const sig = signature(rings);
     if (sig !== lastSig.current) {
       lastSig.current = sig;
@@ -111,12 +118,12 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
         employeeId,
         date: s.date,
         state: s.today.state,
-        leftAreaOn: !!s.alarms?.enabled.leftArea && !s.manualAttendance,
+        leftAreaOn: alarmOn && !!s.alarms?.enabled.leftArea && !s.manualAttendance,
         sites: s.sites,
       },
       s.anywhereAllowed,
     ).then(setWatch);
-  }, [s, waiting, employeeId, tick]);
+  }, [s, waiting, employeeId, tick, alarmOn]);
 
   // An alarm while the app is open: show its screen straight away.
   useEffect(() => {

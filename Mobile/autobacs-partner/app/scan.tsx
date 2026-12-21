@@ -19,8 +19,9 @@ import { useGodowns } from '../src/features/StockPickers';
 import { formatPaise } from '../src/lib/money';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
+import { FeatureScreen, useFeature } from '../src/featureFlags';
 
-export default function Scan() {
+function ScanContent() {
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState('');
@@ -110,6 +111,7 @@ export default function Scan() {
 
 /** Everything a counter check needs, read-only. */
 function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }) {
+  const labelsOn = useFeature('labels');
   const godowns = useGodowns().data;
   const v = variantId ? l.variants.find((x) => x.id === variantId) : undefined;
   const qty = v ? v.qty : l.stock.qty;
@@ -152,8 +154,8 @@ function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button small label="Open product" variant="outline" icon="cube-outline" style={{ flex: 1 }}
           onPress={() => router.push({ pathname: '/listing/[id]', params: { id: l.id } })} />
-        <Button small label="Print label" variant="outline" icon="barcode-outline" style={{ flex: 1 }}
-          onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: l.id, variantId, copies: 1 }]) } })} />
+        {labelsOn ? <Button small label="Print label" variant="outline" icon="barcode-outline" style={{ flex: 1 }}
+          onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: l.id, variantId, copies: 1 }]) } })} /> : null}
       </View>
     </Card>
   );
@@ -166,3 +168,8 @@ const styles = themed(() => ({
   stock: { backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.md, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 }));
+
+/** Feature switch "Barcode scan" (Developer head, staff panel → Feature switches). */
+export default function Scan() {
+  return <FeatureScreen feature="scan" name="Barcode scan"><ScanContent /></FeatureScreen>;
+}

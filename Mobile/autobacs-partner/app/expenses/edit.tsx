@@ -12,6 +12,7 @@ import { CATEGORY_LABEL, EXPENSE_CATEGORIES, EXPENSE_METHODS, METHOD_LABEL, amou
 import { confirm } from '../../src/lib/dialog';
 import { spacing } from '../../src/theme';
 import { Banner, Button, Chips, Field, T } from '../../src/ui';
+import { FeatureScreen } from '../../src/featureFlags';
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 const toTyped = (day: string) => { const [y, m, d] = day.split('-'); return `${d}/${m}/${y}`; };
@@ -24,7 +25,7 @@ function readParam(raw: string | string[] | undefined): Expense | null {
   }
 }
 
-export default function EditExpense() {
+function EditExpenseContent() {
   const params = useLocalSearchParams<{ id?: string; e?: string }>();
   const editing = readParam(params.e);
   const qc = useQueryClient();
@@ -80,4 +81,9 @@ export default function EditExpense() {
       {editing ? <Button label="Delete" variant="danger" onPress={() => void askDelete()} disabled={busy} style={{ marginTop: spacing.sm }} /> : null}
     </KeyboardAwareScrollView>
   );
+}
+
+/** Feature switch "Expenses" (Developer head, staff panel → Feature switches). */
+export default function EditExpense() {
+  return <FeatureScreen feature="expenses" name="Expenses"><EditExpenseContent /></FeatureScreen>;
 }

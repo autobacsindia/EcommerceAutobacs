@@ -13,6 +13,7 @@ import { setAppBadge } from '../../src/push/push';
 import { unreadLabel } from '../../src/lib/format';
 import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
+import { useFeatureFlags } from '../../src/featureFlags';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chats', icon: 'chatbubbles-outline' },
@@ -68,6 +69,9 @@ export default function TabsLayout() {
   const callPages = useCallHistory().data?.pages;
   const missed = newMissedCalls(callPages?.[0]?.calls ?? [], callsSeen);
   const badges: Record<string, number> = { index: unread, mentions, calls: missed };
+  // Feature switches (Developer head): Calls and Mentions leave the bar when switched off.
+  const flags = useFeatureFlags();
+  const switchedOff = (name: string) => (name === 'calls' || name === 'mentions') && flags?.[name] === false;
   // The app icon shows the same number as the Chats tab (only once the list has loaded).
   useEffect(() => {
     if (channels) setAppBadge(unread);
@@ -95,6 +99,7 @@ export default function TabsLayout() {
           name={t.name}
           options={{
             title: t.title,
+            ...(switchedOff(t.name) ? { href: null } : null),
             tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
             ...(badges[t.name] > 0
               ? {
