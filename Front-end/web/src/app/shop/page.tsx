@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { permanentRedirect } from 'next/navigation';
 
 /**
  * Legacy /shop URL. Server-side redirect, deliberately — this used to be a
@@ -8,5 +8,5 @@ import { redirect } from 'next/navigation';
  * pointed at. It is no longer in the sitemap; keep it that way.
  */
 export default function ShopPage() {
-  redirect('/products');
+  permanentRedirect('/products');
 }
