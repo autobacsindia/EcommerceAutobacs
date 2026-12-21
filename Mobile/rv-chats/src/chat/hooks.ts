@@ -20,7 +20,7 @@ import type { Channel, Message, NotifyLevel, Person, Poll, SendInput } from '../
 import type { ReadPart } from '../api/chat';
 import { readLocally } from '../lib/readState';
 import { newClientId } from '../lib/ids';
-import { mergeRefetch, setPoll, upsert, upsertReply } from '../lib/timeline';
+import { mergeRefetch, rememberHidden, setPoll, upsert, upsertReply } from '../lib/timeline';
 import { withVote } from '../lib/poll';
 import { withReaction } from '../lib/reactions';
 import { keys, type Timeline } from '../state/keys';
@@ -302,6 +302,7 @@ export function useHide() {
     async (list: Message[]) => {
       const results = await Promise.allSettled(list.map((m) => api.hide(m.id)));
       const gone = new Set(list.filter((_, i) => results[i].status === 'fulfilled').map((m) => m.id));
+      rememberHidden(gone);
       const keep = (m: Message) => !gone.has(m.id);
       for (const channelId of new Set(list.map((m) => m.channelId))) {
         qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: t.messages.filter(keep) } : t));

@@ -52,7 +52,10 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
   const { items: queued } = usePunchQueue();
   // Feature switch "Alarm" (Developer head). Off → no alarm is scheduled (those already set are
   // cancelled) and the work-site watch stops. Answers already saved still send. Unknown → on.
-  const alarmOn = useFeature('alarm');
+  // No clock-in, no alarm: it would only ring to open a screen that is switched off.
+  const alarmSwitch = useFeature('alarm');
+  const clockInOn = useFeature('clock-in');
+  const alarmOn = alarmSwitch && clockInOn;
 
   const reload = useCallback(async () => setWaiting(await outbox.list()), []);
 

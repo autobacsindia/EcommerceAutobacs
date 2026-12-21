@@ -1,5 +1,6 @@
+import { MAX_VIDEO_BYTES, recordVideoSeconds } from '../src/lib/files';
 import { sortChannels } from '../src/lib/channels';
-import { applySeen, applyToThread, applyToTimeline, bumpChannel, mergeRefetch, sortTimeline, tickFor, totalUnread, upsert } from '../src/lib/timeline';
+import { applySeen, applyToThread, applyToTimeline, bumpChannel, forgetHidden, mergeRefetch, rememberHidden, sortTimeline, tickFor, totalUnread, upsert } from '../src/lib/timeline';
 import { chan, msg, person } from './fixtures';
 import { chatUnread } from '../src/lib/format';
 
@@ -218,4 +219,28 @@ describe('unread counts follow the tab a live message belongs to', () => {
     // A reply in that same thread is read.
     expect(bumpChannel(list, msg({ seq: 6, threadRoot: 'root1', mentions: [me] }), me, thread)[0].unreadMentions).toBe(0);
   });
+});
+
+describe('delete for me', () => {
+  afterEach(forgetHidden);
+
+  test('a hidden message does not come back when its thread moves, or from a page asked for before', () => {
+    const root = msg({ seq: 1 });
+    const other = msg({ seq: 2 });
+    const reply = msg({ seq: 3, threadRoot: root.id });
+    rememberHidden([root.id]);
+    const list = [other];
+    expect(applyToTimeline(list, { type: 'message', channelId: 'c1', message: reply, thread: root })).toBe(list);
+    expect(applyToTimeline(list, { type: 'message_edited', channelId: 'c1', message: reply, thread: root })).toBe(list);
+    expect(applyToTimeline(list, { type: 'message_deleted', channelId: 'c1', messageId: reply.id, thread: root })).toBe(list);
+    expect(mergeRefetch(undefined, { messages: [root, other], nextBefore: null }).messages).toEqual([other]);
+    forgetHidden();
+    expect(applyToTimeline(list, { type: 'message', channelId: 'c1', message: reply, thread: root })).toHaveLength(2);
+  });
+});
+
+test('a video recorded on Android is short enough to send (it ignores the quality setting)', () => {
+  expect(recordVideoSeconds('ios')).toBe(120);
+  // 20 Mbit/s is a high full-HD rate.
+  expect((recordVideoSeconds('android') * 20_000_000) / 8).toBeLessThan(MAX_VIDEO_BYTES);
 });
