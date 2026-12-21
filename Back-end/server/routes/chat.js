@@ -103,7 +103,7 @@ import { FEATURE_EVENT } from '../config/featureFlags.js';
 import { whatsappEventFor } from '../services/rexa/liveChats.js';
 import { canSeeChats } from '../services/rexa/chatPanelService.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
-import { uploadChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
+import { uploadChatFiles, uploadAnyChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
 import { getDevicePause, registerDevice, setDevicePause, unregisterDevice } from '../services/chatPhonePush.js';
 
@@ -391,7 +391,7 @@ router.post('/channels/:id/uploads', chatSendRateLimit, validateChatUploadTarget
 router.post('/channels/:id/messages',
   // Per-person limit first, before any upload is read.
   chatSendRateLimit,
-  attachmentSizeGuard, uploadChatFiles, handleChatUploadError,
+  attachmentSizeGuard, uploadAnyChatFiles, handleChatUploadError,
   validateChannelIdParam, validateSendMessage, validateRequest,
   asyncHandler(async (req, res) => {
     const { message, duplicate, thread } = await sendMessage(req.user, req.params.id, {
@@ -449,6 +449,8 @@ router.get('/channels/:id/files/:name', validateChannelIdParam, validateRequest,
     'Content-Length': buffer.length,
     'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${String(req.params.name).replace(/^\d+-[a-z0-9]+-/, '').replace(/[^\w.-]+/g, '_')}"`,
     'X-Content-Type-Options': 'nosniff',
+    // A download can never act as a page of ours, even if a browser ignored the header above.
+    ...(inline ? {} : { 'Content-Security-Policy': "default-src 'none'; sandbox" }),
     // The bytes never change; private so no shared cache keeps them.
     'Cache-Control': 'private, max-age=86400',
   });

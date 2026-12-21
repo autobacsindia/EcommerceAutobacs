@@ -66,7 +66,7 @@ export default function ThreadPanel({
   // Files dropped on the thread go to the thread's composer (and not the conversation's).
   const composer = useRef<ComposerHandle>(null);
   const mayPost = channel.canPost !== false;
-  const drop = useFileDrop((dropped) => composer.current?.addFiles(dropped), mayPost);
+  const drop = useFileDrop((dropped, folders) => composer.current?.addFiles(dropped, folders), mayPost);
   const scroller = useRef<HTMLDivElement>(null);
   const replies = data?.replies ?? [];
 

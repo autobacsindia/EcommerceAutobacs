@@ -7,6 +7,7 @@ import { ChevronRight, CornerUpRight, Download, Phone, Eye, EyeOff, Forward, His
 import type { ChatAttachment, ChatMessage, ChatPerson } from '@/hooks/queries/useTeamChat';
 import { meetLinkIn } from './meet';
 import { Avatar, TeamBadge, chatDownloadUrl, dayLabel, fileSize, timeOf, useOpenUpwardIfCut } from './chatUi';
+import { confirmRisky } from './riskyFile';
 import { useOpenChatPhoto } from './ChatPhotoViewer';
 import ReactionsDialog from './ReactionsDialog';
 import EmojiPicker from './EmojiPicker';
@@ -221,6 +222,7 @@ function Documents({ items }: { items: ChatAttachment[] }) {
             target="_blank"
             rel="noopener noreferrer"
             download={a.name}
+            onClick={confirmRisky(a.name)}
             title={`${a.name} · ${fileSize(a.size)}`}
             data-testid="file-card"
             className="group/file block w-64 max-w-full overflow-hidden rounded-2xl border border-gray-200 bg-white text-left transition-shadow hover:shadow-md"
@@ -237,7 +239,7 @@ function Documents({ items }: { items: ChatAttachment[] }) {
               <span className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-bold leading-none text-[#fff] ${badge.colour}`}>{badge.label}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-gray-900">{a.name}</span>
-                <span className="block text-xs text-gray-500">{fileSize(a.size)}</span>
+                <span className="block text-xs text-gray-500">{fileSize(a.size)} · Download</span>
               </span>
               <Download className="h-4 w-4 shrink-0 text-gray-400 group-hover/file:text-gray-700" aria-hidden="true" />
             </span>
