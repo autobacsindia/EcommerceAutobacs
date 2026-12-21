@@ -30,7 +30,7 @@ async function checkProducts() {
 
     // 2. Check MongoDB product count
     console.log('2️⃣ Checking MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
     console.log('✅ Connected to MongoDB');
 
     const Product = mongoose.models.Product || mongoose.model('Product', new mongoose.Schema({}, { strict: false }));

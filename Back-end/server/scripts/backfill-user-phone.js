@@ -72,7 +72,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(`[backfill-user-phone] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'}\n`);
 
   // Only users with no usable top-level phone are candidates.

@@ -377,6 +377,23 @@ describe('sign-in, lockout, reset, sign out everywhere', () => {
     expect(await SupplierPushDevice.countDocuments({ account: someoneElse.account._id })).toBe(1);
   });
 
+  test('changing the password also forgets the other phones (audit 2026-12-21)', async () => {
+    const { g } = await withPassword();
+    const login = await g.post('/auth/login', { email: 'login@example.test', password: PW });
+    const account = await SupplierAccount.findOne({ emailKey: 'login@example.test' });
+    const someoneElse = await makeSupplier('draft');
+    const phone = (acc, n) => SupplierPushDevice.create({ account: acc, token: `ExponentPushToken[${n.padEnd(12, 'x')}]`, platform: 'android' });
+    await phone(account._id, 'lost');
+    await phone(someoneElse.account._id, 'theirs');
+
+    const res = await as(login.body.token).post('/auth/change-password', { currentPassword: PW, newPassword: 'a-new-pass-123' });
+    expect(res.status).toBe(200);
+    // The old session is signed out, and the lost phone stops getting pop-ups too.
+    expect((await as(login.body.token).get('/me')).status).toBe(401);
+    expect(await SupplierPushDevice.countDocuments({ account: account._id })).toBe(0);
+    expect(await SupplierPushDevice.countDocuments({ account: someoneElse.account._id })).toBe(1);
+  });
+
   test('no token / a customer cookie never gets a 200', async () => {
     expect((await track(request(app).get(`${P}/me`))).status).toBe(401);
     expect((await track(request(app).get(`${P}/listings`).set('Cookie', 'accessToken=abc'))).status).toBe(401);

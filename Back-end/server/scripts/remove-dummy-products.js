@@ -15,7 +15,7 @@ const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/autobacs';
 const run = async () => {
   try {
     console.log(`Connecting to MongoDB: ${MONGO_URI.replace(/:([^:@]+)@/, ':****@')}...`);
-    await mongoose.connect(MONGO_URI);
+    await mongoose.connect(MONGO_URI, { autoIndex: false });
     console.log('Connected to MongoDB');
 
     // Define schema inline to avoid importing models that might have other dependencies

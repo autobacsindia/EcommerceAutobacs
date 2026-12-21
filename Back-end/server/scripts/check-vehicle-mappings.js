@@ -12,7 +12,7 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 async function checkMappings() {
   try {
     console.log('Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
     console.log('✓ Connected to MongoDB\n');
 
     const Product = (await import('../models/Product.js')).default;
@@ -74,7 +74,7 @@ dotenv.config({ path: path.join(__dirname, '../.env') });
 async function checkMappings() {
   try {
     console.log('Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
     console.log('✓ Connected to MongoDB\n');
 
     const Product = (await import('../models/Product.js')).default;

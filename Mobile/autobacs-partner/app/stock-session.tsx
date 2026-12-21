@@ -24,11 +24,12 @@ import {
 } from '../src/features/stockSession';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
-import { FeatureScreen } from '../src/featureFlags';
+import { FeatureScreen, useFeature } from '../src/featureFlags';
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function StockSessionContent() {
+  const labelsOn = useFeature('labels');
   const mode = parseMode(useLocalSearchParams<{ mode?: string }>().mode);
   const m = MODE[mode];
   const qc = useQueryClient();
@@ -193,7 +194,7 @@ function StockSessionContent() {
               <T kind="caption" style={{ width: 56, textAlign: 'right' }}>now {l.qtyAfter}</T>
             </View>
           ))}
-          {mode === 'receive' && receivedLabelItems(lines).length ? (
+          {labelsOn && mode === 'receive' && receivedLabelItems(lines).length ? (
             <Button label="Print labels for these" icon="barcode-outline" variant="outline" small
               onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam(receivedLabelItems(lines)) } })} />
           ) : null}

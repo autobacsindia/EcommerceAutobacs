@@ -53,7 +53,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(`[backfill-original-price] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'}\n`);
 
   // Only soft-delete-live products. Pull the fields we reason about.

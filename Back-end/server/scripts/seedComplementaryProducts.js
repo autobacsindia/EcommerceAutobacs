@@ -70,7 +70,7 @@ function extractVehicle(productName) {
 
 async function seedComplementaryProducts() {
   console.log('Connecting to MongoDB...');
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   console.log('Connected\n');
 
   const [total, active] = await Promise.all([

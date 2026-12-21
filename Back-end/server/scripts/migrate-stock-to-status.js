@@ -41,7 +41,7 @@ async function run() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log('[OK] Connected to MongoDB\n');
 
   const col = Product.collection;

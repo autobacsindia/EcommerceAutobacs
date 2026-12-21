@@ -15,7 +15,7 @@ import { ApiError } from '../src/api/http';
 import type { AlarmAnswer, AlarmAnswerInput, AlarmPlan, AttendanceStatus } from '../src/api/types';
 import { buildAnswer, suggestArrival } from '../src/alarms/answers';
 import { createOutbox, localAnswers, openLeftArea } from '../src/alarms/outbox';
-import { breaksLeft, istAt, ringsFor, signature, withQueuedPunches, MAX_RINGS } from '../src/alarms/plan';
+import { breaksLeft, istAt, ringsFor, ringsToSchedule, signature, withQueuedPunches, MAX_RINGS } from '../src/alarms/plan';
 import { exitShouldRing, EXIT_DEBOUNCE_MS } from '../src/alarms/workSite';
 import { alarmTarget, pushTarget } from '../src/push/routes';
 import type { JsonStore } from '../src/punch/queue';
@@ -277,5 +277,15 @@ describe('leaving the work site', () => {
     expect(exitShouldRing(ctx, now, true)).toBe(false); // still inside another site
     expect(exitShouldRing({ ...ctx, lastExitAt: now - 60_000 }, now, false)).toBe(false);
     expect(exitShouldRing({ ...ctx, lastExitAt: now - EXIT_DEBOUNCE_MS - 1 }, now, false)).toBe(true);
+  });
+});
+
+describe('"Alarm" feature switch', () => {
+  test('off → nothing scheduled (alarms already set are then cancelled)', () => {
+    expect(ringsFor(status('none'), ist(TUE, '08:00')).length).toBeGreaterThan(0);
+    expect(ringsToSchedule(false, status('none'), ist(TUE, '08:00'))).toEqual([]);
+  });
+  test('on → the usual alarms', () => {
+    expect(ringsToSchedule(true, status('none'), ist(TUE, '08:00'))).toEqual(ringsFor(status('none'), ist(TUE, '08:00')));
   });
 });

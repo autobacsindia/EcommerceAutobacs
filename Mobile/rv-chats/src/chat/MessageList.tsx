@@ -32,6 +32,7 @@ import { pressHaptic, successHaptic } from './haptics';
 import { canSaveToGallery, saveToGallery } from './openFile';
 import { copyText } from './clipboard';
 import { SwipeToReply } from './SwipeToReply';
+import { useFeature } from '../featureFlags';
 
 export { QUICK_REACTIONS } from './MessageActions';
 
@@ -85,6 +86,8 @@ export function MessageList({
   /** Its seq, when known: older pages are loaded back to it (bounded, like a quote jump). */
   focusSeq?: number | null;
 }) {
+  // Feature switch "Starred" (Developer head): no Star in the menu while it is off.
+  const starredOn = useFeature('starred');
   const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
   const { bubbleMax, tablet, columnWidth } = useLayout();
   const [editing, setEditing] = useState<Message | null>(null);
@@ -193,7 +196,7 @@ export function MessageList({
     }
     if (canAskSeen(m, meId)) items.push({ key: 'seen', label: 'Seen by', icon: 'eye-outline', run: () => showSeen(m) });
     if (m.kind === 'user' && !m.deleted && !m.pending) {
-      items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
+      if (starredOn) items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
       items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });

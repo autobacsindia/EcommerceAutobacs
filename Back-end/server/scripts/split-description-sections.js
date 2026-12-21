@@ -64,7 +64,7 @@ class DescriptionSplitBackfill {
   async connect() {
     const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
     if (!uri) throw new Error('MongoDB URI not found in environment variables');
-    await mongoose.connect(uri);
+    await mongoose.connect(uri, { autoIndex: false });
     console.log('✓ Connected to MongoDB');
   }
 

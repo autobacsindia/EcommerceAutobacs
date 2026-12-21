@@ -45,7 +45,7 @@ function fromOrderStatus(status) {
 async function run() {
   const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
   if (!uri) throw new Error('MONGODB_URI / MONGO_URI not set');
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log('[backfill-payment-status] connected');
 
   const cursor = Order.find({}).select('_id status payment').cursor({ batchSize: 500 });

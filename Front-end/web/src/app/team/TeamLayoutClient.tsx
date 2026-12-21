@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AlarmClock, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight } from 'lucide-react';
@@ -209,6 +209,15 @@ export default function TeamLayoutClient({
   // and its page shows "temporarily unavailable". Unknown → on, so an outage hides nothing.
   const flags = useFeatureFlags('team-panel');
   const pageOff = isRouteOff(TEAM_PANEL_ROUTES, pathname, flags);
+  // Links to a switched-off page elsewhere in the panel (a "WhatsApp" button on a lead, a help
+  // answer) are hidden by globals.css, keyed on this attribute. The menu is filtered above.
+  const teamOffKeys = flags ? Object.keys(flags).filter((k) => flags[k] === false).sort().join(' ') : '';
+  useEffect(() => {
+    const root = document.documentElement;
+    if (teamOffKeys) root.dataset.ffTeamOff = teamOffKeys;
+    else delete root.dataset.ffTeamOff;
+    return () => { delete root.dataset.ffTeamOff; };
+  }, [teamOffKeys]);
 
   const items = navFor(team, isHead, canSell).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
     href,

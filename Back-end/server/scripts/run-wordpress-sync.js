@@ -36,7 +36,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(
     `[run-wordpress-sync] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'} withImages=${APPLY ? WITH_IMAGES : false}\n`
   );

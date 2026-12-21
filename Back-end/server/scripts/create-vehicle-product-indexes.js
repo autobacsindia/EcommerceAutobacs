@@ -15,7 +15,7 @@ dotenv.config();
 async function createIndexes() {
   try {
     console.log('Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI, {
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false,
       serverSelectionTimeoutMS: 10000,
       socketTimeoutMS: 20000,
     });

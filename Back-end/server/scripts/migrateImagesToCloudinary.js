@@ -286,7 +286,7 @@ const run = async () => {
   console.log('=== Cloudinary Image Migration ===');
   console.log(`Connecting to MongoDB...`);
 
-  await mongoose.connect(mongoUri);
+  await mongoose.connect(mongoUri, { autoIndex: false });
   console.log('✓ Connected to MongoDB\n');
 
   const startTime = Date.now();

@@ -35,7 +35,7 @@ const wpTotal = async (client, path, params = {}) => {
 
 (async () => {
   if (!MONGO_URI || !base) { console.error('✗ Missing MONGO_URI or WORDPRESS_SITE_URL'); process.exit(1); }
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { autoIndex: false });
   console.log(`Parity check — WP ${base} vs Mongo\n`);
 
   const rows = [];

@@ -151,7 +151,7 @@ async function main() {
     timeout: 60000,
   });
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log(`[import-seo] connected. mode=${APPLY ? 'APPLY' : 'DRY-RUN'} merge=${OVERWRITE ? 'OVERWRITE' : 'FILL-ONLY'} source=${cfg.base}\n`);
 
   const wcProducts = await wcGetAll(client, cfg, 'products', { status: 'publish' });

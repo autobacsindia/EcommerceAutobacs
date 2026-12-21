@@ -17,7 +17,7 @@ dotenv.config({ path: path.join(__dirname, '.env.production') });
 console.log('🔌 Connecting to PRODUCTION MongoDB...\n');
 
 try {
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, { autoIndex: false });
   console.log('✓ Connected to production database\n');
 
   const Product = mongoose.model('Product', new mongoose.Schema({}, { strict: false }), 'products');

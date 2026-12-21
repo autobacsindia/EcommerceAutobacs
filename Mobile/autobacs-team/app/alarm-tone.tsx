@@ -17,10 +17,11 @@ import { ALARM_VIBRATION, testRing } from '../src/alarms/native';
 import { applyBuiltIn, applySong, clampStart, CLIP_MS, maxStart, mmss, savedTone, toneSupported, type SavedTone } from '../src/alarms/tone';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
+import { FeatureScreen } from '../src/featureFlags';
 
 type Song = { uri: string; name: string; durationMs: number };
 
-export default function AlarmToneScreen() {
+function AlarmToneScreenContent() {
   const { resync } = useAlarms();
   const [current, setCurrent] = useState<SavedTone | null>(null);
   const [song, setSong] = useState<Song | null>(null);
@@ -185,4 +186,9 @@ export default function AlarmToneScreen() {
       </Card>
     </Screen>
   );
+}
+
+/** Feature switch "Alarms" (Developer head, staff panel → Feature switches). */
+export default function AlarmToneScreen() {
+  return <FeatureScreen feature="alarm" name="Alarms"><AlarmToneScreenContent /></FeatureScreen>;
 }

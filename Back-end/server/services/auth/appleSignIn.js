@@ -172,7 +172,15 @@ export async function signInWithApple({ identityToken, nonce, fullName, findOrCr
       throw new AppleSignInError(400, 'NO_EMAIL', 'Apple did not share an email address. Please sign in another way.');
     }
     if (typeof findOrCreateCustomer !== 'function') throw new Error('findOrCreateCustomer is required');
-    user = await findOrCreateCustomer({ name: cleanName(fullName), email, isVerified: true });
+    try {
+      // Apple verified the email (checked above); mayUseCustomerApp decides the rest.
+      user = await findOrCreateCustomer({ name: cleanName(fullName), email, isVerified: true, trustedForStaff: true });
+    } catch (err) {
+      if (err?.name === 'SocialLoginRefused') {
+        throw new AppleSignInError(403, 'NOT_ALLOWED', 'This account cannot sign in here. Please contact us.');
+      }
+      throw err;
+    }
     if (!mayUseCustomerApp(user)) {
       throw new AppleSignInError(403, 'NOT_ALLOWED', 'This account cannot sign in here. Please contact us.');
     }

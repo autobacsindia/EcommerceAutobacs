@@ -77,7 +77,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   const db = mongoose.connection.db;
   console.log(`[export] connected to "${db.databaseName}" — READ ONLY. min net = ₹${MIN_NET_RUPEES}\n`);
 

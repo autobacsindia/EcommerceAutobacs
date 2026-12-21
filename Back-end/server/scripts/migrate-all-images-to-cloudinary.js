@@ -265,7 +265,7 @@ async function main() {
   console.log(`=== Image normalization → Cloudinary ${DRY ? '(AUDIT / DRY RUN — pass --apply to migrate)' : '(APPLYING)'} ===`);
   if (ONLY) console.log(`Filtering to: ${[...ONLY].join(', ')}`);
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log('✓ Connected to MongoDB');
 
   const t0 = Date.now();

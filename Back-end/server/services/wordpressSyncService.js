@@ -29,6 +29,7 @@ import { STOCK_STATUS, statusFromQuantity } from '../utils/stockStatus.js';
 import { splitDescriptionSections } from '../utils/descriptionSections.js';
 import { mapVariationsToVariants, aggregateFromVariants, reconcileVariantIds } from '../utils/wcVariants.js';
 import { extractPackageContents } from '../utils/wcCustomTabs.js';
+import { purgeAfterProductImport } from './catalogImportPurge.js';
 
 function getConfig() {
   const cfg = {
@@ -75,6 +76,8 @@ export async function runWordPressSync({ dryRun = false, withImages = true, logg
     timeout: 60000,
   });
 
+  // Products written by this run, for the one cache purge at the end.
+  const touched = { products: [] };
   const stats = {
     products:   { fetched: 0, inserted: 0, updated: 0, failed: 0, unmappedCats: 0 },
     categories: { fetched: 0, inserted: 0, updated: 0, failed: 0, aliased: 0 },
@@ -254,8 +257,15 @@ export async function runWordPressSync({ dryRun = false, withImages = true, logg
         }
 
         if (dryRun) { existingDoc ? stats.products.updated++ : stats.products.inserted++; continue; }
-        if (existingDoc) { await Product.findByIdAndUpdate(existingDoc._id, { $set: data }); stats.products.updated++; }
-        else { await new Product(data).save(); stats.products.inserted++; }
+        if (existingDoc) {
+          const saved = await Product.findByIdAndUpdate(existingDoc._id, { $set: data }, { new: true, projection: { slug: 1 } });
+          stats.products.updated++;
+          touched.products.push({ slug: saved?.slug });
+        } else {
+          const saved = await new Product(data).save();
+          stats.products.inserted++;
+          touched.products.push({ slug: saved.slug });
+        }
       } catch (err) { errlog(`  ✗ Product [${wc.id}] "${wc.name}": ${err.message}`); stats.products.failed++; }
     }
     log(`Products — inserted ${stats.products.inserted}, updated ${stats.products.updated}, failed ${stats.products.failed}`);
@@ -289,7 +299,7 @@ export async function runWordPressSync({ dryRun = false, withImages = true, logg
     const products = await Product.find({
       'images.0': { $exists: true },
       $or: [{ 'images.public_id': { $exists: false } }, { 'images.public_id': '' }, { 'images.public_id': /^wp_/ }],
-    }).select('_id name images');
+    }).select('_id name slug images');
     stats.images.total += products.length;
     for (const product of products) {
       let changed = false;
@@ -304,7 +314,7 @@ export async function runWordPressSync({ dryRun = false, withImages = true, logg
           changed = true; stats.images.migrated++;
         } catch (err) { errlog(`  ✗ Product image [${product._id}][${i}]: ${err.message}`); stats.images.failed++; }
       }
-      if (changed) await product.save();
+      if (changed) { await product.save(); touched.products.push({ slug: product.slug }); }
     }
     const categories = await Category.find({
       'image.url': { $exists: true, $ne: '' },
@@ -362,6 +372,14 @@ export async function runWordPressSync({ dryRun = false, withImages = true, logg
   await migrateCategories();
   await migrateProducts();
   if (withImages && !dryRun) await migrateImages();
+  // Synced prices/stock are live data: purge the caches once for the run.
+  if (!dryRun) {
+    purgeAfterProductImport({
+      products: touched.products,
+      categoriesChanged: stats.categories.inserted + stats.categories.updated > 0 || stats.images.migrated > 0,
+      brandsChanged: stats.images.migrated > 0,
+    });
+  }
   const ok = dryRun ? true : await verify();
   const durationMs = Date.now() - t0;
   log(`WP→Mongo sync done in ${(durationMs / 1000).toFixed(1)}s`);

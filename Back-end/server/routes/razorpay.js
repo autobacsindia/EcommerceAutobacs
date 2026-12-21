@@ -101,6 +101,32 @@ const verifyOrderRateLimit = rateLimit({
 router.use(paymentSessionKeepAlive);
 router.use(attachTokenRefreshInfo);
 
+// An `authorized` payment is normally captured within seconds; one older than this
+// was never captured and Razorpay returns it on its own, so it must not block paying.
+const AUTHORIZED_IN_FLIGHT_S = 30 * 60;
+
+/**
+ * The payment on the order's current Razorpay order that has taken (captured) or is
+ * about to take (recently authorized) the customer's money, or null. A Razorpay
+ * error is logged and treated as "none": refusing every retry whenever Razorpay is
+ * slow to answer would block honest payments, and the duplicate-capture alert in
+ * processPaymentSuccess still catches the rare double charge.
+ */
+async function findPaymentInFlight(order, nowS = Math.floor(Date.now() / 1000)) {
+  if (!order.razorpayOrderId) return null;
+  let payments;
+  try {
+    payments = await razorpayService.fetchOrderPayments(order.razorpayOrderId);
+  } catch (err) {
+    console.warn(`[Razorpay] create-order: could not list payments on ${order.razorpayOrderId}:`, err.message);
+    return null;
+  }
+  return (payments || []).find((p) =>
+    p.status === 'captured' ||
+    (p.status === 'authorized' && (!p.created_at || nowS - p.created_at < AUTHORIZED_IN_FLIGHT_S))
+  ) || null;
+}
+
 // @route   POST /razorpay/create-order
 // @desc    Create a Razorpay order with session binding (SECURED)
 // @access  Private (or guest with session)
@@ -165,6 +191,34 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
         success: false,
         code: 'ORDER_ALREADY_PAID',
         message: "This order is already paid. You don't need to pay again."
+      });
+    }
+
+    // A payment on the CURRENT Razorpay order may already have taken the money while
+    // our confirmation is still on its way (the webhook is late, or the browser's
+    // verify call failed after Razorpay charged). Opening a new Razorpay order now is
+    // how a customer pays twice, so ask Razorpay first (audit 2026-12-21).
+    const confirming = await findPaymentInFlight(order);
+    if (confirming) {
+      if (confirming.status === 'captured') {
+        // Confirm it now through the same idempotent path the webhook uses.
+        try {
+          const result = await razorpayService.reconcileOrder(order);
+          if (result.recovered || result.reason === 'already_processed') {
+            return res.status(409).json({
+              success: false,
+              code: 'ORDER_ALREADY_PAID',
+              message: "This order is already paid. You don't need to pay again."
+            });
+          }
+        } catch (err) {
+          console.error(`[Razorpay] create-order: could not confirm payment ${confirming.id} for order ${order._id}:`, err.message);
+        }
+      }
+      return res.status(409).json({
+        success: false,
+        code: 'PAYMENT_CONFIRMING',
+        message: "We have received a payment for this order and are confirming it. Please don't pay again — check My Orders in a few minutes."
       });
     }
 

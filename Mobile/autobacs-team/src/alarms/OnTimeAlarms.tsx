@@ -10,6 +10,7 @@ import { colors, spacing } from '../theme';
 import { Button, Card, T } from '../ui';
 import { useAlarms } from './AlarmProvider';
 import { askExactAlarms, exactAlarmStatus } from './native';
+import { useFeature } from '../featureFlags';
 
 export function useExactAlarms(): { denied: boolean; ask: () => Promise<void> } {
   const { resync } = useAlarms();
@@ -32,7 +33,8 @@ export function useExactAlarms(): { denied: boolean; ask: () => Promise<void> } 
 
 export function OnTimeAlarmsBanner() {
   const { denied, ask } = useExactAlarms();
-  if (!denied) return null;
+  const alarmOn = useFeature('alarm');
+  if (!denied || !alarmOn) return null;
   return (
     <Card style={{ gap: spacing.sm, borderColor: colors.warn, borderWidth: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>

@@ -142,7 +142,7 @@ async function run() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log('[seed-press] connected');
 
   let created = 0;
