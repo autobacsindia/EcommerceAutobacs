@@ -167,20 +167,35 @@ async function myOrders(input, ctx) {
 
 async function handToTeam(input, ctx) {
   // Recorded only. The reply service does the hand-over after the reply is checked.
-  ctx.handoff = { reason: input.reason, summary: scrub(input.summary, 300) };
+  // Two in one reply ("will it fit, and can you fit it for me?"): the one that needs a
+  // person wins whatever the order, so the assistant pauses; both summaries are kept.
+  const next = { reason: input.reason, summary: scrub(input.summary, 300) };
+  const prev = ctx.handoff;
+  const keepPrev = prev && !SOFT_HANDOFF_REASONS.includes(prev.reason) && SOFT_HANDOFF_REASONS.includes(next.reason);
+  ctx.handoff = {
+    reason: keepPrev ? prev.reason : next.reason,
+    summary: (prev && prev.summary !== next.summary ? `${prev.summary} ${next.summary}` : next.summary).slice(0, 300),
+  };
+  if (input.reason === 'business_offer') {
+    return {
+      ok: true,
+      teamIsOpenNow: ctx.teamOpen,
+      tellCustomer: 'Thank them for writing and say our team will look at the message. One short line, no products, no promise of a reply.',
+    };
+  }
   if (SOFT_HANDOFF_REASONS.includes(input.reason)) {
     return {
       ok: true,
       teamIsOpenNow: ctx.teamOpen,
-      tellCustomer: 'Tell the customer in one short line that our team will check our inventory and confirm. Then keep helping: offer similar products from the catalogue with their links, or ask what else they need. Do not promise a time.',
+      tellCustomer: 'Use the approved line for this case if your instructions have one; otherwise tell the customer in one short line that our team will check our inventory and confirm. Then keep helping: offer similar products from the catalogue with their links, or ask what else they need. Do not promise a time.',
     };
   }
   return {
     ok: true,
     teamIsOpenNow: ctx.teamOpen,
     tellCustomer: ctx.teamOpen
-      ? 'Tell the customer in one short line that a team member will reply to them here shortly. Do not promise a time.'
-      : 'Tell the customer in one short line that the team is closed right now and a team member will reply here when they are back. Do not promise a time.',
+      ? 'Use the approved line for this case if your instructions have one; otherwise tell the customer in one short line that a team member will reply to them here shortly. Do not promise a time.'
+      : 'Use the approved line for this case if your instructions have one, plus when the team is back; otherwise tell the customer in one short line that the team is closed right now and a team member will reply here when they are back. Do not promise a time.',
   };
 }
 
@@ -221,7 +236,7 @@ export const REXA_TOOL_DEFS = Object.freeze([
   },
   {
     name: 'hand_to_team',
-    description: 'Pass this chat to a person in the team. Use it when the customer asks for a person or for a discount or better price, has a complaint, a refund, return, cancellation or payment problem, a bulk or business order, a fitting or custom job, or when you are not sure. For a product that is not in the catalogue, or a fit the catalogue cannot confirm, use reason product_enquiry: the team checks our inventory and you KEEP helping the customer with anything else. After calling it, tell the customer what the result says.',
+    description: 'Pass this chat to a person in the team. Use it when the customer asks for a person or for a discount or better price, has a complaint, a refund, return, cancellation or payment problem, a bulk or business order, a fitting or custom job, or when you are not sure. For a product that is not in the catalogue, or a fit the catalogue cannot confirm, use reason product_enquiry: the team checks our inventory and you KEEP helping the customer with anything else. For someone selling to us or offering a service, use reason business_offer. After calling it, tell the customer what the result says.',
     input_schema: {
       type: 'object',
       properties: {
