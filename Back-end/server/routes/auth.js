@@ -1018,6 +1018,18 @@ const resolveFrontendUrl = () => {
   return "http://localhost:3000";
 };
 
+/**
+ * This provider has no app set up on this server. The visitor arrived by a full
+ * page navigation, so a JSON reply would be the page they see: send them back to
+ * the login form instead, and log it for us.
+ */
+const socialNotConfigured = (res, provider) => {
+  console.error(`[Auth] ${provider} sign-in was opened, but its client ID is not configured`);
+  const frontendUrl = resolveFrontendUrl();
+  if (!frontendUrl) return res.status(503).json({ success: false, message: `${provider} sign-in is not available` });
+  return res.redirect(`${frontendUrl}/login?error=social_unavailable`);
+};
+
 const redirectSocialRefusal = (res, error) => {
   const frontendUrl = resolveFrontendUrl();
   if (!frontendUrl) {
@@ -1107,12 +1119,7 @@ const completeSocialLogin = async (req, res, user, provider, redirectPath = "") 
 
 router.get("/google", (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
-  if (!clientId) {
-    return res.status(500).json({
-      success: false,
-      message: "Google client ID is not configured"
-    });
-  }
+  if (!clientId) return socialNotConfigured(res, "Google");
 
   // Force exact callback URL from environment variable (no fallback)
   const redirectUri = process.env.GOOGLE_CALLBACK_URL;
@@ -1415,12 +1422,7 @@ router.get(
 
 router.get("/facebook", (req, res) => {
   const clientId = process.env.FACEBOOK_CLIENT_ID;
-  if (!clientId) {
-    return res.status(500).json({
-      success: false,
-      message: "Facebook client ID is not configured"
-    });
-  }
+  if (!clientId) return socialNotConfigured(res, "Facebook");
 
   const redirectUri =
     process.env.FACEBOOK_REDIRECT_URI ||

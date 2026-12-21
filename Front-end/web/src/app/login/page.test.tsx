@@ -73,7 +73,8 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Continue/i })).toBeInTheDocument();
     expect(screen.getByText('Google')).toBeInTheDocument();
-    expect(screen.getByText('Facebook')).toBeInTheDocument();
+    // Hidden until the server has a Facebook app: it only led to an error page.
+    expect(screen.queryByText('Facebook')).not.toBeInTheDocument();
   });
 
   it('validates required fields', async () => {

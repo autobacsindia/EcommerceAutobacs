@@ -652,3 +652,11 @@ export const IMAGE_UPLOAD = {
  * which is the correct steady state for most of the year.
  */
 export const ACTIVE_CAMPAIGN_SLUG = 'festive-2026';
+
+/**
+ * Is "continue with Facebook" offered on /login and /register?
+ * Off: the live server has no Facebook app (FACEBOOK_CLIENT_ID / _SECRET /
+ * _REDIRECT_URI), so the button only ever led to an error (audit 2026-12-21).
+ * Turn on after those are set and one sign-in has been tried.
+ */
+export const FACEBOOK_LOGIN_ENABLED: boolean = false;
