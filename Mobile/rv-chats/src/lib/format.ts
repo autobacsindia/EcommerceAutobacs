@@ -43,6 +43,20 @@ export function dayLabel(iso: string, now: Date = new Date()): string {
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
 }
 
+/** "last seen today at 9:41 am" ('' when unknown). */
+export function lastSeenLabel(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso || Number.isNaN(Date.parse(iso))) return '';
+  const day = dayLabel(iso, now);
+  return `last seen ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : day} at ${clock(new Date(iso))}`;
+}
+
+/** The same, short enough for the chat header beside the call buttons: "last seen 9:41 am", "last seen yesterday". */
+export function lastSeenShort(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso || Number.isNaN(Date.parse(iso))) return '';
+  const when = listTime(iso, now);
+  return `last seen ${when === 'Yesterday' ? 'yesterday' : when}`;
+}
+
 export const dayKey = (iso: string): string => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;

@@ -14,13 +14,15 @@ import { Avatar } from '../ui/chat';
 import { Sheet } from '../ui/Sheet';
 import { NO_PEOPLE, usePeople } from './hooks';
 import { openPhotos } from './PhotoViewer';
-import { useOnline } from './presence';
+import { lastSeenLabel } from '../lib/format';
+import { useLastSeen, useOnline } from './presence';
 
 export function PersonSheet({ person, meId, onClose }: { person: Person; meId: string; onClose: () => void }) {
   const qc = useQueryClient();
   const calls = useCalls();
   const callsOn = useFeature('calls');
   const online = useOnline();
+  const lastSeen = useLastSeen();
   const [busy, setBusy] = useState(false);
   const people = usePeople().data ?? NO_PEOPLE;
   // The people list has their newest name, photo and status; a message keeps what it was sent with.
@@ -61,6 +63,7 @@ export function PersonSheet({ person, meId, onClose }: { person: Person; meId: s
         <Text style={styles.sub}>
           {[shown.teamLabel, shown.isHead ? 'Head' : null, online.has(shown.id) ? 'online' : null].filter(Boolean).join(' · ') || (p ? '' : 'No longer on the team')}
         </Text>
+        {!online.has(shown.id) && lastSeen[shown.id] && shown.id !== meId ? <Text style={styles.sub}>{lastSeenLabel(lastSeen[shown.id])}</Text> : null}
         {shown.status?.text ? <Text style={styles.status}>“{shown.status.text}”</Text> : null}
         {reachable ? (
           <View style={[styles.actions, busy && { opacity: 0.5 }]}>

@@ -19,7 +19,7 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Attachment, Message, Person } from '../api/types';
-import { canEditMessage, dayLabel, editSavable, isEditable, reminderChoices, senderName } from '../lib/format';
+import { canEditMessage, dayLabel, editSavable, reminderChoices, senderName } from '../lib/format';
 import { remindAbout } from '../push/push';
 import { buildRows, rowIndexOf, type Row } from '../lib/rows';
 import { photosOf } from '../lib/media';
@@ -31,6 +31,7 @@ import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { FloatingDate, type FloatingDateHandle } from './FloatingDate';
+import { useHide } from './hooks';
 import { GUTTER, MessageBubble } from './MessageBubble';
 import { MessageActions, type MessageAction } from './MessageActions';
 import { pressHaptic, selectionHaptic, successHaptic } from './haptics';
@@ -225,22 +226,32 @@ export function MessageList({
     });
     return () => sub.remove();
   }, [picking]);
-  const deleteChosen = () =>
-    Alert.alert(chosen.length === 1 ? 'Delete this message?' : `Delete ${chosen.length} messages?`, 'Removed for everyone in this chat, on the phone and the website.', [
-      { text: 'Keep', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          const list = chosen;
-          setPicked(null);
-          void Promise.allSettled(list.map((m) => api.remove(m.id))).then((results) => {
-            const failed = results.filter((x): x is PromiseRejectedResult => x.status === 'rejected');
-            if (failed.length) Alert.alert(failed.length === list.length ? 'Not deleted' : `${failed.length} not deleted`, errorMessage(failed[0].reason));
-          });
-        },
-      },
-    ]);
+  /**
+   * Delete, as on WhatsApp: "for me" always, "for everyone" while every chosen
+   * message is mine and still inside the server's time limit.
+   */
+  const hide = useHide();
+  const askDelete = (list: Message[]) => {
+    const forAll = canDeleteAll(list, meId);
+    const run = (how: () => Promise<unknown>) => {
+      setPicked(null);
+      void how();
+    };
+    const removeAll = () =>
+      Promise.allSettled(list.map((m) => api.remove(m.id))).then((results) => {
+        const failed = results.filter((x): x is PromiseRejectedResult => x.status === 'rejected');
+        if (failed.length) Alert.alert(failed.length === list.length ? 'Not deleted' : `${failed.length} not deleted`, errorMessage(failed[0].reason));
+      });
+    Alert.alert(
+      list.length === 1 ? 'Delete this message?' : `Delete ${list.length} messages?`,
+      forAll ? '“For everyone” removes it from everybody’s chat. “For me” removes it from yours only.' : 'It goes from your chat only. Others still see it.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete for me', style: 'destructive', onPress: () => run(() => hide(list)) },
+        ...(forAll ? [{ text: 'Delete for everyone', style: 'destructive' as const, onPress: () => run(removeAll) }] : []),
+      ],
+    );
+  };
 
   // "Reply privately": opens the one-to-one chat with the group message quoted in the typing box.
   const replyPrivately = (m: Message) => {
@@ -298,7 +309,7 @@ export function MessageList({
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
     if (canEditMessage(m, meId)) items.push({ key: 'edit', label: m.text ? 'Edit' : 'Add a caption', icon: 'create-outline', run: () => setEditing(m) });
-    if (mine && isEditable(m)) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => confirmDelete(m) });
+    if (!m.pending) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => askDelete([m]) });
     return items;
   };
 
@@ -358,12 +369,6 @@ export function MessageList({
         if (router.canGoBack()) router.back();
       })
       .catch((e) => Alert.alert('Not marked unread', errorMessage(e)));
-
-  const confirmDelete = (m: Message) =>
-    Alert.alert('Delete this message?', 'It is removed for everyone in this chat, on the phone and the website.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void api.remove(m.id).catch((e) => Alert.alert('Not deleted', errorMessage(e))) },
-    ]);
 
   return (
     <>
@@ -459,7 +464,7 @@ export function MessageList({
               }}
             />
           ) : null}
-          {canDeleteAll(chosen, meId) ? <BarButton icon="trash-outline" label="Delete" tint={colors.bad} onPress={deleteChosen} /> : null}
+          {chosen.length ? <BarButton icon="trash-outline" label="Delete" tint={colors.bad} onPress={() => askDelete(chosen)} /> : null}
           {chosen.length && chosen.every(canForward) ? (
             <BarButton
               icon="arrow-redo-outline"

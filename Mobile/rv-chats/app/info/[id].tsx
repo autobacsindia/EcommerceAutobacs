@@ -10,11 +10,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import type { NotifyLevel, Person } from '../../src/api/types';
 import { channelIcon } from '../../src/chat/ChannelRow';
-import { useChannel, useChannels, useSetNotify, NO_PEOPLE, usePeople } from '../../src/chat/hooks';
+import { useChannel, useChannels, useMute, useSetNotify, NO_PEOPLE, usePeople } from '../../src/chat/hooks';
 import { plainText } from '../../src/lib/richText';
 import { PersonSheet } from '../../src/chat/PersonSheet';
+import { useLastSeen, useOnline } from '../../src/chat/presence';
 import { openPhotos } from '../../src/chat/PhotoViewer';
-import { channelSubtitle } from '../../src/lib/channels';
+import { channelPhoto, channelSubtitle, dmPartnerId } from '../../src/lib/channels';
+import { lastSeenLabel } from '../../src/lib/format';
+import { isMuted, mutedLine } from '../../src/lib/mute';
 import { keys } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { Card, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/ui';
@@ -41,6 +44,9 @@ export default function ChatInfo() {
 
   const channelsQ = useChannels();
   const changeNotify = useSetNotify();
+  const mute = useMute();
+  const online = useOnline();
+  const lastSeen = useLastSeen();
   const [person, setPerson] = useState<Person | null>(null);
   if (!channel) {
     // Not in my list (removed from the space) or the list failed: say so, never spin forever.
@@ -70,6 +76,27 @@ export default function ChatInfo() {
       },
     ]);
 
+  const leave = () =>
+    Alert.alert(`Leave ${channel.name}?`, 'You stop seeing this group and its messages. The admin or a team head can add you again.', [
+      { text: 'Stay', style: 'cancel' },
+      {
+        text: 'Leave',
+        style: 'destructive',
+        onPress: () => {
+          api.leaveSpace(id)
+            .then(() => {
+              // Back to the list first: this chat's screens have nothing to show any more.
+              router.dismissAll();
+              void qc.invalidateQueries({ queryKey: keys.channels });
+            })
+            .catch((e) => Alert.alert('Could not leave', errorMessage(e)));
+        },
+      },
+    ]);
+
+  const photo = channelPhoto(channel);
+  const partner = dmPartnerId(channel);
+  const seen = partner ? (online.has(partner) ? 'online' : lastSeenLabel(lastSeen[partner])) : '';
   const setNotify = (notify: NotifyLevel) => changeNotify(channel, notify);
   const recent = (files.data?.files ?? []).filter((f) => !f.deleted && f.mime.startsWith('image/')).slice(0, 4);
 
@@ -77,17 +104,23 @@ export default function ChatInfo() {
     <Screen>
       <View style={{ alignItems: 'center', gap: 6, paddingVertical: spacing.md }}>
         <Pressable
-          disabled={!channel.partner?.avatarUrl}
-          onPress={() => openPhotos([{ url: channel.partner!.avatarUrl, name: `${channel.name}.jpg`, mime: 'image/jpeg', by: channel.name }])}
-          accessibilityRole={channel.partner?.avatarUrl ? 'imagebutton' : undefined}
-          accessibilityLabel={channel.partner?.avatarUrl ? `${channel.name}’s photo` : undefined}
+          disabled={!photo}
+          onPress={() => openPhotos([{ url: photo!, name: `${channel.name}.jpg`, mime: 'image/jpeg', by: channel.name }])}
+          accessibilityRole={photo ? 'imagebutton' : undefined}
+          accessibilityLabel={photo ? `${channel.name}’s photo` : undefined}
         >
-          <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={88} />
+          <Avatar name={channel.name} url={photo} icon={channelIcon(channel)} size={88} />
         </Pressable>
         <T kind="h1" style={{ textAlign: 'center' }}>{channel.name}</T>
         {channelSubtitle(channel) ? <T kind="small" style={{ textAlign: 'center' }}>{channelSubtitle(channel)}</T> : null}
+        {seen ? <T kind="small" style={{ textAlign: 'center' }}>{seen}</T> : null}
         {channel.partner?.status?.text ? <T kind="small" style={{ textAlign: 'center', fontStyle: 'italic' }}>“{channel.partner.status.text}”</T> : null}
         {channel.description && channel.description !== channelSubtitle(channel) ? <T style={{ textAlign: 'center' }}>{channel.description}</T> : null}
+        {manage ? (
+          <Pressable onPress={() => router.push({ pathname: '/edit-group/[id]', params: { id } })} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.addText}>Edit group</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <Card>
@@ -130,9 +163,13 @@ export default function ChatInfo() {
             ? 'You get a notification for every new message.'
             : channel.notify === 'mentions'
               ? 'Only when someone @mentions you or your team.'
-              : 'No notifications from this chat. It still shows unread.'}{' '}
+              : mutedLine(channel) || 'No notifications from this chat. It still shows unread.'}{' '}
           Same setting as on the website.
         </T>
+        <Pressable style={styles.addRow} onPress={() => mute(channel)} accessibilityRole="button">
+          <Ionicons name={isMuted(channel) ? 'volume-high-outline' : 'volume-mute-outline'} size={20} color={colors.greenText} />
+          <Text style={styles.addText}>{isMuted(channel) ? 'Unmute' : 'Mute for a while'}</Text>
+        </Pressable>
       </Card>
 
       {groupPeople.length ? (
@@ -184,6 +221,14 @@ export default function ChatInfo() {
           </Li>
         ))}
       </Card>
+      {channel.canLeave ? (
+        <Card>
+          <Pressable style={styles.addRow} onPress={leave} accessibilityRole="button">
+            <Ionicons name="exit-outline" size={20} color={colors.bad} />
+            <Text style={[styles.addText, { color: colors.bad }]}>Leave group</Text>
+          </Pressable>
+        </Card>
+      ) : null}
       {person ? <PersonSheet person={person} meId={me.userId} onClose={() => setPerson(null)} /> : null}
     </Screen>
   );

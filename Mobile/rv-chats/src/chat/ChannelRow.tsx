@@ -13,6 +13,7 @@ import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar, Badge, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
+import { channelPhoto } from '../lib/channels';
 import { chatLook, type ChatLook } from '../lib/chatLook';
 
 /** The chat's own icon and colour (groups, spaces, between teams); null for a person. */
@@ -63,7 +64,7 @@ function Row({ c, onPress, onLongPress, draft, pinned, online, typing, updates }
       accessibilityHint={onLongPress ? 'Long-press to pin, mute or mark read' : undefined}
     >
       <View>
-        <Avatar name={c.name} url={c.partner?.avatarUrl} icon={channelIcon(c)} size={52} />
+        <Avatar name={c.name} url={channelPhoto(c)} icon={channelIcon(c)} size={52} />
         {online ? <View style={styles.dot} /> : null}
       </View>
       <View style={styles.mid}>

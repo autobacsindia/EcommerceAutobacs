@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { channelIcon } from '../src/chat/ChannelRow';
 import { useChannels } from '../src/chat/hooks';
+import { channelPhoto } from '../src/lib/channels';
 import { forwardTargets, MAX_FORWARD } from '../src/lib/forward';
 import { forwardIds } from '../src/lib/select';
 import { newClientId } from '../src/lib/ids';
@@ -105,7 +106,7 @@ export default function Forward() {
               accessibilityState={{ checked: on, disabled: full }}
               accessibilityLabel={item.name}
             >
-              <Avatar name={item.name} url={item.partner?.avatarUrl} icon={channelIcon(item)} size={40} />
+              <Avatar name={item.name} url={channelPhoto(item)} icon={channelIcon(item)} size={40} />
               <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
               <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.green : colors.line} />
             </Pressable>

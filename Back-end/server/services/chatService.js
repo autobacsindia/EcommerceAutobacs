@@ -23,9 +23,9 @@ import { claimTyping } from './chatTyping.js';
 import { pushConfigured, sendToUsers } from './pushService.js';
 import { ANDROID_MENTIONS_CHANNEL, sendToPhones } from './chatPhonePush.js';
 import chatPushRepository from '../repositories/chatPushRepository.js';
-import { onlineAmong } from './chatPresence.js';
+import { lastSeenAmong, onlineAmong } from './chatPresence.js';
 import {
-  uploadChatAttachments, copyChatAttachments, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
+  uploadChatAttachments, copyChatAttachments, attachmentType, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
 } from './chatAttachmentService.js';
 import { directUploadTargets, claimDirectUploads } from './directFileUpload.js';
 import { readPrivateAsset, deletePrivateAsset } from './storage/privateUploads.js';
@@ -366,22 +366,35 @@ export async function listChannels(user) {
   await ensureDefaultSpaces();
   const channels = await chatRepository.findChannels(
     accessFilter(user),
-    'kind key name description audience team teams members system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl'
+    'kind key name description audience team teams members system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo'
   );
 
   const ids = channels.map((c) => c._id);
   const reads = await chatRepository.findReadStates(user._id, ids);
+  const now = new Date();
   // Per tab: Chat and Order updates are read separately (models/ChatReadState.js).
   const readBy = new Map(reads.map((r) => [idOf(r.channel), {
     chat: r.lastReadSeq ?? 0,
     updates: r.lastReadUpdatesSeq ?? r.lastReadSeq ?? 0,
-    notify: r.notify ?? 'all',
+    // Muted until a time counts as 'off' until then, for every client.
+    notify: r.mutedUntil > now ? 'off' : r.notify ?? 'all',
+    mutedUntil: r.mutedUntil > now ? r.mutedUntil : null,
+    hiddenLatest: r.hiddenLatest ? idOf(r.hiddenLatest) : null,
   }]));
-  const readOf = (c) => readBy.get(idOf(c)) ?? { chat: 0, updates: 0, notify: 'all' };
+  const readOf = (c) => readBy.get(idOf(c)) ?? { chat: 0, updates: 0, notify: 'all', mutedUntil: null, hiddenLatest: null };
+  // The newest message was "deleted for me": show the newest one I still see.
+  // Only those channels are looked up — normally none.
+  const previewBy = new Map(await Promise.all(channels
+    .filter((c) => c.lastPreview && readOf(c).hiddenLatest === idOf(c.lastPreview.message))
+    .map(async (c) => {
+      const m = await chatRepository.findLatestVisible(c._id, user._id);
+      return [idOf(c), m ? { ...homePreviewOf(m), deleted: !!m.deletedAt } : null];
+    })));
+  const lastPreviewOf = (c) => (previewBy.has(idOf(c)) ? previewBy.get(idOf(c)) : c.lastPreview);
   // Count only where something is past a read position — usually a handful of channels.
   const unreadRows = await chatRepository.countUnreadByLane(channels
     .filter((c) => c.lastMessageSeq > Math.min(readOf(c).chat, readOf(c).updates))
-    .map((c) => ({ channel: c._id, chatFrom: readOf(c).chat, updatesFrom: readOf(c).updates })));
+    .map((c) => ({ channel: c._id, chatFrom: readOf(c).chat, updatesFrom: readOf(c).updates })), user._id);
   const unreadBy = new Map();
   for (const r of unreadRows) {
     const key = idOf(r._id.channel);
@@ -432,6 +445,7 @@ export async function listChannels(user) {
       const read = readOf(c);
       const unread = unreadBy.get(idOf(c)) ?? { chat: 0, updates: 0 };
       const isGroupDm = c.kind === 'dm' && c.members.length > 2;
+      const lastPreview = lastPreviewOf(c);
       const partner = c.kind === 'dm' && !isGroupDm
         ? partnerById.get(c.members.map(idOf).find((m) => m !== uid) ?? '')
         : null;
@@ -459,6 +473,8 @@ export async function listChannels(user) {
         ...(isGroupDm ? { group: true, memberIds: c.members.map(idOf) } : {}),
         // Custom group: may this person add / remove members? (the admin, or whoever created it)
         canManageMembers: c.kind === 'space' && c.audience === 'members' && mayManageMembers(user, c),
+        canLeave: mayLeave(user, c),
+        photoUrl: c.photo?.url ?? null,
         // Call link: the saved Google Meet link, and whether I may change it.
         meetUrl: c.meetUrl ?? null,
         canSetMeet: maySetMeet(user, c),
@@ -466,12 +482,12 @@ export async function listChannels(user) {
         lastMessageAt: c.lastMessageAt,
         // The newest message for the Home list. Never the message id: nothing
         // needs it, and the row is the same for everyone who can read the channel.
-        lastPreview: c.lastPreview
+        lastPreview: lastPreview
           ? {
-            by: c.lastPreview.by || '',
-            mine: !!c.lastPreview.sender && idOf(c.lastPreview.sender) === uid,
-            text: c.lastPreview.deleted ? '' : c.lastPreview.text || '',
-            deleted: !!c.lastPreview.deleted,
+            by: lastPreview.by || '',
+            mine: !!lastPreview.sender && idOf(lastPreview.sender) === uid,
+            text: lastPreview.deleted ? '' : lastPreview.text || '',
+            deleted: !!lastPreview.deleted,
           }
           : null,
         lastReadSeq: read.chat,
@@ -483,6 +499,7 @@ export async function listChannels(user) {
         unread: unread.chat + unread.updates,
         // Notification setting, and — when it is "@mentions only" — the unread that addresses me.
         notify: read.notify,
+        mutedUntil: read.mutedUntil,
         unreadMentions: read.notify === 'mentions' ? mentionsBy.get(idOf(c)) ?? 0 : 0,
       };
     })
@@ -554,11 +571,11 @@ export async function listMessages(user, channelId, { before, after, limit } = {
 
   let docs;
   if (after != null && after !== '') {
-    docs = await chatRepository.findMessagesAfter(channel._id, Number(after), size);
+    docs = await chatRepository.findMessagesAfter(channel._id, Number(after), size, user._id);
   } else {
     // The timeline: top-level messages, by latest activity in their thread.
     const cursor = before != null && before !== '' ? Number(before) : null;
-    docs = (await chatRepository.findTimelineBefore(channel._id, cursor, size)).reverse();
+    docs = (await chatRepository.findTimelineBefore(channel._id, cursor, size, user._id)).reverse();
   }
 
   const oldest = docs[0] ? (docs[0].activitySeq ?? docs[0].seq) : null;
@@ -584,7 +601,7 @@ export async function getThread(user, rootId, { after, limit } = {}) {
   await loadAccessible(user, root.channel);
   const size = Math.min(Math.max(parseInt(limit, 10) || THREAD_PAGE_MAX, 1), THREAD_PAGE_MAX);
   const from = after != null && after !== '' ? Number(after) : null;
-  const replies = await chatRepository.findThreadReplies(root._id, from, size);
+  const replies = await chatRepository.findThreadReplies(root._id, from, size, user._id);
   // Opening a thread reads it (for the Threads list's unread count).
   await chatRepository.markThreadRead(root._id, user._id, root.activitySeq ?? root.seq);
   const [shapedRoot, ...shapedReplies] = await withStars(user, [root, ...replies].map((m) => shapeMessage(m, null, user)));
@@ -673,7 +690,7 @@ export async function searchMessages(user, { q, channelId, before, limit } = {})
     docs = await chatRepository.searchMessages(
       channelIds,
       term,
-      { before: cursor && !Number.isNaN(cursor.getTime()) ? cursor : null, limit: size },
+      { before: cursor && !Number.isNaN(cursor.getTime()) ? cursor : null, limit: size, user: user._id },
     );
   } catch (err) {
     // Production runs autoIndex: false, so between a deploy and the index-drift
@@ -757,7 +774,7 @@ export async function listRecentOrders(q) {
 export async function listFiles(user, channelId, { before, limit } = {}) {
   const channel = await loadAccessible(user, channelId);
   const size = Math.min(Math.max(parseInt(limit, 10) || 30, 1), PAGE_SIZE_MAX);
-  const docs = await chatRepository.findMessagesWithFiles(channel._id, before, size, { includeDeleted: isAdmin(user) });
+  const docs = await chatRepository.findMessagesWithFiles(channel._id, before, size, { includeDeleted: isAdmin(user), user: user._id });
   const files = docs.flatMap((m) =>
     (m.attachments || []).map((a, i) => ({
       id: `${idOf(m)}-${i}`,
@@ -1491,6 +1508,27 @@ export async function deleteMessage(user, messageId) {
   return { deleted: true, messageId: idOf(updated), thread };
 }
 
+/** Did `user` delete this message for themselves? */
+const isHiddenFrom = (m, user) => (m.hiddenFor || []).some((id) => idOf(id) === idOf(user));
+
+/**
+ * "Delete for me": the message disappears for the caller only — any message
+ * they can read, however old. Nobody else is told and nothing is destroyed, so
+ * the company record stays whole. `on: false` brings it back. Idempotent.
+ */
+export async function hideMessage(user, messageId, { on = true } = {}) {
+  if (!mongoose.isValidObjectId(messageId)) throw fail('Message not found', 404);
+  const m = await chatRepository.findMessageById(messageId);
+  if (!m) throw fail('Message not found', 404);
+  const channel = await loadAccessible(user, m.channel);
+  const hide = on !== false;
+  await chatRepository.setHidden(m._id, user._id, hide);
+  if (hide && channel.lastPreview && idOf(channel.lastPreview.message) === idOf(m)) {
+    await chatRepository.setHiddenLatest(user._id, channel._id, m._id);
+  }
+  return { messageId: idOf(m), channelId: idOf(channel), hidden: hide };
+}
+
 /** The admin, or the person who created the group, manages a custom group's members. */
 /** Who runs a custom group (adds and removes people): the admin, and any team head who is in it. */
 export const mayManageMembers = (user, channel) => isAdmin(user)
@@ -1561,6 +1599,72 @@ export async function removeSpaceMember(user, channelId, memberId) {
   return { members: await memberList(updated) };
 }
 
+/** May `user` leave this group? Custom groups only — and not an admin, who sees every group anyway. */
+export const mayLeave = (user, channel) => channel.kind === 'space' && channel.audience === 'members' && !channel.system
+  && !isAdmin(user) && (channel.members || []).some((m) => idOf(m) === idOf(user));
+
+/** Leave a custom group. The admin can always manage it, so its creator may leave too. */
+export async function leaveSpace(user, channelId) {
+  const channel = await loadAccessible(user, channelId);
+  if (channel.kind !== 'space' || channel.audience !== 'members') throw fail('You can only leave a group. This chat is set by your team.', 400);
+  if (!mayLeave(user, channel)) throw fail('Admins see every group, so they cannot leave one', 400);
+  const updated = await chatRepository.removeMember(channel._id, user._id);
+  if (!updated) throw fail('Channel not found', 404);
+  // Routed as it was before, so my own other devices drop it too.
+  await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(channel) });
+  return { left: true, channelId: idOf(updated) };
+}
+
+/** Change a custom group's name and/or description. Same people as its members: the admin, or a head in it. */
+export async function updateSpace(user, channelId, { name, description } = {}) {
+  const channel = await loadManageable(user, channelId);
+  const fields = {};
+  if (name !== undefined) {
+    const clean = spaceSlug(name);
+    if (clean !== channel.name) {
+      await assertSpaceNameFree(clean);
+      fields.name = clean;
+    }
+  }
+  if (description !== undefined) fields.description = cleanSpaceDescription(description);
+  const updated = Object.keys(fields).length ? await chatRepository.updateGroup(channel._id, fields) : channel;
+  if (!updated) throw fail('Channel not found', 404);
+  await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(updated) });
+  return { channel: { id: idOf(updated), name: updated.name, description: updated.description || '' } };
+}
+
+/**
+ * Set the group's photo, or (no file) remove it. Stored exactly like a photo
+ * sent in the chat, so the same checks on size, type and who may see it apply.
+ */
+export async function setSpacePhoto(user, channelId, file = null) {
+  const channel = await loadManageable(user, channelId);
+  if (file && attachmentType(file.mimetype)?.kind !== 'image') throw fail('Choose a photo (JPG, PNG, WebP or GIF)', 400);
+  const [stored] = file ? await uploadChatAttachments([file], { channelId: idOf(channel) }) : [];
+  const photo = stored ? { url: stored.url, publicId: stored.publicId, provider: stored.provider } : null;
+  const before = await chatRepository.setGroupPhoto(channel._id, photo);
+  if (!before) throw fail('Channel not found', 404);
+  // The old file is of no use to anyone; failing to remove it must not fail the change.
+  if (before.photo?.provider === 'r2') {
+    await deletePrivateAsset({ publicId: before.photo.publicId, provider: 'r2' }).catch((err) => console.error('[chat] old group photo not removed:', err.message));
+  }
+  await publishChatEvent({ type: 'channel', channelId: idOf(channel), route: audienceOf(channel) });
+  return { channelId: idOf(channel), photoUrl: photo?.url ?? null };
+}
+
+/** A group name must be long enough, not a built-in space's, and not another group's. */
+async function assertSpaceNameFree(cleanName) {
+  if (cleanName.length < 2) throw fail('Space name must be at least 2 characters', 400);
+  const reserved = new Set([
+    ...DEFAULT_SPACES.map((s) => s.name),
+    ...STAFF_TEAM_VALUES.map((t) => STAFF_TEAM_LABELS[t].toLowerCase()),
+    ...Object.values(SPACE_DISPLAY_NAMES).map(spaceSlug), // "Team Report" → 'team-report'
+    'company',
+  ]);
+  if (reserved.has(cleanName)) throw fail('That name is already used by a default space', 409);
+  if (await chatRepository.spaceNameTaken(cleanName)) throw fail('A space with that name already exists', 409);
+}
+
 /** New custom space. Admins and team heads only; the creator is always a member. */
 /** A space's "what is it for?" line: refused when over the cap, never cut. */
 function cleanSpaceDescription(raw) {
@@ -1574,17 +1678,7 @@ function cleanSpaceDescription(raw) {
 export async function createSpace(user, { name, description, memberIds } = {}) {
   if (!canCreateSpace(user)) throw fail('Only admins and team heads can create spaces', 403);
   const cleanName = spaceSlug(name);
-  if (cleanName.length < 2) throw fail('Space name must be at least 2 characters', 400);
-
-  const reserved = new Set([
-    ...DEFAULT_SPACES.map((s) => s.name),
-    ...STAFF_TEAM_VALUES.map((t) => STAFF_TEAM_LABELS[t].toLowerCase()),
-    ...Object.values(SPACE_DISPLAY_NAMES).map(spaceSlug), // "Team Report" → 'team-report'
-    'company',
-  ]);
-  if (reserved.has(cleanName)) throw fail('That name is already used by a default space', 409);
-  const clash = await chatRepository.spaceNameTaken(cleanName);
-  if (clash) throw fail('A space with that name already exists', 409);
+  await assertSpaceNameFree(cleanName);
 
   const requested = Array.isArray(memberIds) ? memberIds.filter((id) => mongoose.isValidObjectId(id)) : [];
   const valid = await userRepository.findChatUsersByIds(requested);
@@ -1710,6 +1804,23 @@ export async function setChannelNotify(user, channelId, level) {
   return { channelId: idOf(channel), notify: level };
 }
 
+/** The longest mute that ends by itself; "Always" is the 'off' setting. */
+const MAX_MUTE_DAYS = 366;
+
+/** Mute a conversation for me until a time (WhatsApp's "8 hours" / "1 week"); null un-mutes it. */
+export async function muteChannel(user, channelId, until) {
+  let end = null;
+  if (until != null) {
+    end = new Date(until);
+    const now = Date.now();
+    if (Number.isNaN(end.getTime()) || end.getTime() <= now) throw fail('Choose a time in the future', 400);
+    if (end.getTime() > now + MAX_MUTE_DAYS * 86_400_000) throw fail('A mute can be at most a year long', 400);
+  }
+  const channel = await loadAccessible(user, channelId);
+  await chatRepository.setMutedUntil(user._id, channel._id, end);
+  return { channelId: idOf(channel), mutedUntil: end };
+}
+
 // ── mark as unread ───────────────────────────────────────────────────────────
 
 /**
@@ -1796,7 +1907,7 @@ export async function listStarred(user, { before, limit } = {}) {
 
   const messages = readable
     .map((s) => docById.get(idOf(s.message)))
-    .filter((d) => d && (!d.deletedAt || isAdmin(user)))
+    .filter((d) => d && !isHiddenFrom(d, user) && (!d.deletedAt || isAdmin(user)))
     .map((d) => {
       const c = channelById.get(idOf(d.channel));
       return {
@@ -1875,7 +1986,7 @@ export async function listThreads(user, { before, limit } = {}) {
 
   const [roots, unreadRows, nameOf] = await Promise.all([
     chatRepository.findMessagesByIds(readable.map((r) => r.root)),
-    chatRepository.countUnreadReplies(readable),
+    chatRepository.countUnreadReplies(readable, user._id),
     channelNamer(user, channels),
   ]);
   const rootById = new Map(roots.map((m) => [idOf(m), m]));
@@ -1884,7 +1995,7 @@ export async function listThreads(user, { before, limit } = {}) {
   const last = rows[rows.length - 1];
   return {
     threads: readable
-      .filter((r) => rootById.has(idOf(r.root)))
+      .filter((r) => rootById.has(idOf(r.root)) && !isHiddenFrom(rootById.get(idOf(r.root)), user))
       .map((r) => {
         const c = channelById.get(idOf(r.channel));
         return {
@@ -2104,7 +2215,7 @@ export async function pinMessage(user, messageId, { on = true } = {}) {
 /** The conversation's pinned messages, newest pin first (bounded). */
 export async function listPins(user, channelId) {
   const channel = await loadAccessible(user, channelId);
-  const docs = await chatRepository.findPins(channel._id, MAX_PINS_PER_CHANNEL);
+  const docs = await chatRepository.findPins(channel._id, MAX_PINS_PER_CHANNEL, user._id);
   return { messages: await withStars(user, docs.map((d) => shapeMessage(d, null, user))) };
 }
 
@@ -2121,11 +2232,14 @@ export async function listPins(user, channelId) {
 export const STATUS_MAX_LENGTH = 80;
 const MAX_STATUS_DAYS = 366;
 
-/** Who of the people who can chat has team chat open right now. */
+/** Who of the people who can chat has team chat open right now, and when the others last did. */
 export async function listOnline() {
-  const people = await userRepository.findChatUsers();
-  const online = await onlineAmong(people.map(idOf));
-  return { online: [...online] };
+  const ids = (await userRepository.findChatUsers()).map(idOf);
+  const [online, seen] = await Promise.all([onlineAmong(ids), lastSeenAmong(ids)]);
+  return {
+    online: [...online],
+    lastSeen: Object.fromEntries([...seen].filter(([id]) => !online.has(id)).map(([id, ms]) => [id, new Date(ms).toISOString()])),
+  };
 }
 
 /** Set my status; `until` (optional) must be in the future and within a year. */

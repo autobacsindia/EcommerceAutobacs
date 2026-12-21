@@ -1,7 +1,7 @@
 /**
  * Chat building blocks: avatar, unread badge, a signed-in image.
  */
-import { useState, useRef } from 'react';
+import { useState, useRef, type ReactElement } from 'react';
 import { Image, Pressable, Text, View, type ImageStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -27,6 +27,8 @@ export function Avatar({
   const look: ChatLook | null = !icon ? null : typeof icon === 'string' ? { icon, bg: colors.greenSoft, fg: colors.greenText } : lookFor(icon, scheme);
   const bg = look ? look.bg : avatarColor(name);
   const box = { width: size, height: size, borderRadius: size / 2 };
+  // A group's photo is a chat file: it is read with the sign-in header.
+  if (url?.startsWith('/')) return <GroupPhoto url={url} size={size} fallback={<Avatar name={name} size={size} icon={icon} />} />;
   if (url && !failed && /^https:\/\//.test(url)) {
     return <Image source={{ uri: url }} style={box} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
   }
@@ -39,6 +41,13 @@ export function Avatar({
       )}
     </View>
   );
+}
+
+function GroupPhoto({ url, size, fallback }: { url: string; size: number; fallback: ReactElement }) {
+  const q = useQuery({ queryKey: ['file-src', url], queryFn: () => fileSource(url), staleTime: 10 * 60_000 });
+  const [failed, setFailed] = useState(false);
+  if (!q.data || failed) return fallback;
+  return <Image source={q.data} style={{ width: size, height: size, borderRadius: size / 2 }} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
 }
 
 export function Badge({ count, muted }: { count: number; muted?: boolean }) {

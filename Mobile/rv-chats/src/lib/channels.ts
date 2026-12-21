@@ -71,6 +71,9 @@ export function filterChannels(list: Channel[], filter: Filter, q: string): Chan
   });
 }
 
+/** The picture for a chat: the other person's, or the group's own. */
+export const channelPhoto = (c: Channel): string | null => c.partner?.avatarUrl || c.photoUrl || null;
+
 /** One line under a chat's name in its header. */
 export function channelSubtitle(c: Channel): string {
   if (c.kind === 'dm' && !c.group) return c.partner?.teamLabel ?? '';
