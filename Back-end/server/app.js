@@ -1,5 +1,6 @@
 import express from "express";
 import { isLongLivedStream } from './utils/longLivedResponse.js';
+import { isHttpsSubdomainOf } from './utils/corsOrigins.js';
 import mongoose from "mongoose";
 import cors from "cors";
 import helmet from "helmet";
@@ -669,22 +670,8 @@ const isValidOrigin = (url) => {
   return pattern.test(url) && !url.includes('*') && !url.includes(' ');
 };
 
-// Subdomain validation - explicitly allow controlled subdomains
-const isAllowedSubdomain = (origin) => {
-  // Extract base domain from FRONTEND_URL if configured
-  if (!process.env.FRONTEND_URL) return false;
-  
-  try {
-    const baseUrl = new URL(process.env.FRONTEND_URL);
-    const baseDomain = baseUrl.hostname;
-    
-    // Check if origin is a subdomain of the base domain
-    // e.g., www.autobacs.com is subdomain of autobacs.com
-    return origin.endsWith(`.${baseDomain}`);
-  } catch {
-    return false;
-  }
-};
+// Subdomains of FRONTEND_URL over https — see utils/corsOrigins.js.
+const isAllowedSubdomain = (origin) => isHttpsSubdomainOf(origin, process.env.FRONTEND_URL);
 
 // Centralized allowed origins list (validated in ALL environments)
 // SECURITY: No dynamic origins in production - all must be explicitly whitelisted
