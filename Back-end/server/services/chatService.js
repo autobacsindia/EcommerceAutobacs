@@ -25,7 +25,7 @@ import { ANDROID_MENTIONS_CHANNEL, sendToPhones } from './chatPhonePush.js';
 import chatPushRepository from '../repositories/chatPushRepository.js';
 import { lastSeenAmong, onlineAmong } from './chatPresence.js';
 import {
-  uploadChatAttachments, copyChatAttachments, attachmentType, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
+  uploadChatAttachments, copyChatAttachments, attachmentType, assertRealFiles, bytesMatch, ANY_FILE, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
 } from './chatAttachmentService.js';
 import { directUploadTargets, claimDirectUploads } from './directFileUpload.js';
 import { readPrivateAsset, deletePrivateAsset } from './storage/privateUploads.js';
@@ -112,8 +112,11 @@ const spaceLabel = (c) => {
   return /\s/.test(n) ? n : `#${n}`;
 };
 
-/** How a space name is typed into createSpace: lowercase, '#' dropped, spaces → '-'. */
-const spaceSlug = (name) => cleanText(name).toLowerCase().replace(/^#/, '').replace(/\s+/g, '-').slice(0, 60);
+export const SPACE_NAME_MAX = 60;
+/** A group's name, kept as typed ("Senior Teams"): only a leading '#' and extra spaces go. */
+const spaceName = (name) => cleanText(name).replace(/^#+/, '').replace(/\s+/g, ' ').trim();
+/** What makes two names the same: "Senior Teams", "senior-teams" and "SENIOR TEAMS" are one name. */
+const spaceNameKey = (name) => spaceName(name).toLowerCase().replace(/[\s_-]+/g, '');
 
 /** "Procurement & Accounts": both teams of a team-to-team conversation, `first` leading. */
 export function pairName(teams = [], first = null) {
@@ -538,8 +541,8 @@ async function loadAccessible(user, channelId) {
  */
 export async function readChatFile(user, channelId, name, { download = false } = {}) {
   const channel = await loadAccessible(user, channelId);
-  const type = CHAT_FILE_NAME.test(String(name)) ? chatFileType(name) : null;
-  if (!type) throw fail('File not found', 404);
+  if (!CHAT_FILE_NAME.test(String(name))) throw fail('File not found', 404);
+  let type = chatFileType(name) ?? ANY_FILE;
   const publicId = `${chatFolder(idOf(channel))}/${name}`;
   // A video is not pulled through this process: the player asks for byte ranges
   // (Safari will not play without them) and a clip can be 40 MB. Access is
@@ -561,6 +564,8 @@ export async function readChatFile(user, channelId, name, { download = false } =
   } catch {
     throw fail('File not found', 404);
   }
+  // Shown in the page only when the bytes are what the name says; everything else is a download.
+  if (type !== ANY_FILE && !bytesMatch(type.mime, buffer)) type = ANY_FILE;
   return { buffer, mime: type.mime, inline: type.kind === 'image' || type.mime === 'application/pdf' };
 }
 
@@ -816,7 +821,7 @@ export async function chatUploadTargets(user, channelId, { files } = {}) {
   const channel = await loadAccessible(user, channelId);
   assertMayPost(user, channel);
   return {
-    uploads: await directUploadTargets(chatFolder(idOf(channel)), files, { maxFiles: MAX_ATTACHMENTS_PER_MESSAGE, capFor: maxBytesFor }),
+    uploads: await directUploadTargets(chatFolder(idOf(channel)), files, { maxFiles: MAX_ATTACHMENTS_PER_MESSAGE, capFor: maxBytesFor, anyType: true }),
   };
 }
 
@@ -824,6 +829,7 @@ export async function chatUploadTargets(user, channelId, { files } = {}) {
 async function claimChatUploads(channel, keys) {
   const refs = await claimDirectUploads(chatFolder(idOf(channel)), keys, {
     capFor: maxBytesFor,
+    anyType: true,
     taken: (list) => chatRepository.fileInUse(channel._id, list),
   });
   return refs.map((r) => ({
@@ -1732,7 +1738,7 @@ export async function restoreGroup(user, channelId) {
   const channel = await chatRepository.findChannelById(channelId);
   if (!channel || !channel.archived || !isCustomGroup(channel)) throw fail('Group not found', 404);
   let { name } = channel;
-  for (let n = 2; await chatRepository.spaceNameTaken(name); n += 1) name = `${channel.name.slice(0, 55)}-${n}`;
+  for (let n = 2; await chatRepository.spaceNameTaken(spaceNameKey(name)); n += 1) name = `${channel.name.slice(0, 55)}${/\s/.test(channel.name) ? ' ' : '-'}${n}`;
   const restored = await chatRepository.restoreGroup(channel._id, name);
   if (!restored) throw fail('Group not found', 404);
   await publishChatEvent({ type: 'channel', channelId: idOf(restored), route: audienceOf(restored) });
@@ -1745,9 +1751,10 @@ export async function updateSpace(user, channelId, { name, description, whoPosts
   const channel = await loadManageable(user, channelId, settings ? mayRunGroup : mayEditDetails);
   const fields = {};
   if (name !== undefined) {
-    const clean = spaceSlug(name);
+    const clean = spaceName(name);
     if (clean !== channel.name) {
-      await assertSpaceNameFree(clean);
+      // Its own name in another style ('team-leads' → 'Team Leads') is not a clash.
+      await assertSpaceNameFree(clean, channel._id);
       fields.name = clean;
     }
   }
@@ -1767,6 +1774,7 @@ export async function updateSpace(user, channelId, { name, description, whoPosts
 export async function setSpacePhoto(user, channelId, file = null) {
   const channel = await loadManageable(user, channelId, mayEditDetails);
   if (file && attachmentType(file.mimetype)?.kind !== 'image') throw fail('Choose a photo (JPG, PNG, WebP or GIF)', 400);
+  if (file) assertRealFiles([file]);
   const [stored] = file ? await uploadChatAttachments([file], { channelId: idOf(channel) }) : [];
   const photo = stored ? { url: stored.url, publicId: stored.publicId, provider: stored.provider } : null;
   const before = await chatRepository.setGroupPhoto(channel._id, photo);
@@ -1780,16 +1788,18 @@ export async function setSpacePhoto(user, channelId, file = null) {
 }
 
 /** A group name must be long enough, not a built-in space's, and not another group's. */
-async function assertSpaceNameFree(cleanName) {
-  if (cleanName.length < 2) throw fail('Space name must be at least 2 characters', 400);
+async function assertSpaceNameFree(cleanName, exceptId = null) {
+  const key = spaceNameKey(cleanName);
+  if (key.length < 2) throw fail('Space name must be at least 2 characters', 400);
+  if (cleanName.length > SPACE_NAME_MAX) throw fail(`The name is too long (max ${SPACE_NAME_MAX} characters)`, 400);
   const reserved = new Set([
     ...DEFAULT_SPACES.map((s) => s.name),
-    ...STAFF_TEAM_VALUES.map((t) => STAFF_TEAM_LABELS[t].toLowerCase()),
-    ...Object.values(SPACE_DISPLAY_NAMES).map(spaceSlug), // "Team Report" → 'team-report'
+    ...STAFF_TEAM_VALUES.map((t) => STAFF_TEAM_LABELS[t]),
+    ...Object.values(SPACE_DISPLAY_NAMES), // "Team Report"
     'company',
-  ]);
-  if (reserved.has(cleanName)) throw fail('That name is already used by a default space', 409);
-  if (await chatRepository.spaceNameTaken(cleanName)) throw fail('A space with that name already exists', 409);
+  ].map(spaceNameKey));
+  if (reserved.has(key)) throw fail('That name is already used by a default space', 409);
+  if (await chatRepository.spaceNameTaken(key, exceptId)) throw fail('A space with that name already exists', 409);
 }
 
 /** New custom space. Admins and team heads only; the creator is always a member. */
@@ -1804,7 +1814,7 @@ function cleanSpaceDescription(raw) {
 
 export async function createSpace(user, { name, description, memberIds } = {}) {
   if (!canCreateSpace(user)) throw fail('Only admins and team heads can create spaces', 403);
-  const cleanName = spaceSlug(name);
+  const cleanName = spaceName(name);
   await assertSpaceNameFree(cleanName);
 
   const requested = Array.isArray(memberIds) ? memberIds.filter((id) => mongoose.isValidObjectId(id)) : [];

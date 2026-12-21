@@ -12,8 +12,8 @@ import { useRecentOrders } from '@/hooks/queries/useTeamChat';
 import { Avatar, FileKindIcon, fileSize, newClientId } from './chatUi';
 import { STAFF_TEAMS } from '@/lib/staffTeams';
 import EmojiPicker from './EmojiPicker';
-import { CHAT_FILES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, isVideoFile, mb } from '@/lib/attachments';
-import { isOfficeCopy, matchesAccept, namePastedFile, wordsBesideFiles } from '@/lib/clipboardFiles';
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, isPlayableVideo, mb } from '@/lib/attachments';
+import { isOfficeCopy, namePastedFile, wordsBesideFiles } from '@/lib/clipboardFiles';
 import { formatCount, isOverLimit, textLimitStatus } from '@/lib/textLimit';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
 import { CHAT_MESSAGE_MAX } from './chatLimits';
@@ -26,30 +26,31 @@ const MAX_FILES = MAX_ATTACHMENTS;
 const BOX_MAX_PX = 360;
 /** From here on part of the text is out of sight, so say how much is in the box. */
 const LONG_TEXT = 1000;
-const capFor = (f: File) => (isVideoFile(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
-const SUPPORTED_TEXT = 'Send a photo, video (MP4, MOV, WebM), PDF, Word, Excel, CSV or text file.';
+const capFor = (f: File) => (isPlayableVideo(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
 
 /** What a parent (the conversation's drop zone) may do with the composer. */
-export type ComposerHandle = { addFiles: (files: File[]) => void };
+export type ComposerHandle = { addFiles: (files: File[], folders?: number) => void };
+const NO_FOLDERS = 'A folder can’t be shared. Make a ZIP of it and share that.';
 
 /**
  * Sort files offered to the composer into the ones it can take and why the
- * rest were refused (wrong type, too big, too many, over the message total).
+ * rest were refused (empty, too big, too many, over the message total). Any type
+ * is taken; the server decides what is shown and what is only downloaded.
  * Pure, so the rules are tested without a browser.
  */
 export function pickFiles(incoming: File[], already: File[]): { accepted: File[]; error: string } {
   const errors: string[] = [];
-  const unsupported = incoming.find((f) => !matchesAccept(f, CHAT_FILES));
-  if (unsupported) errors.push(`"${unsupported.name}" can’t be shared here. ${SUPPORTED_TEXT}`);
-  const typed = incoming.filter((f) => matchesAccept(f, CHAT_FILES));
-  const tooBig = typed.find((f) => f.size > capFor(f));
+  const empty = incoming.find((f) => !f.size);
+  if (empty) errors.push(`"${empty.name}" is empty and was not added.`);
+  const filled = incoming.filter((f) => f.size > 0);
+  const tooBig = filled.find((f) => f.size > capFor(f));
   if (tooBig) {
-    errors.push(isVideoFile(tooBig)
+    errors.push(isPlayableVideo(tooBig)
       ? `"${tooBig.name}" is ${mb(tooBig.size)} — videos can be up to ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}. Send a shorter clip.`
-      : `"${tooBig.name}" is over ${mb(MAX_ATTACHMENT_BYTES)} and was not added.`);
+      : `"${tooBig.name}" is too big and was not added. Files can be up to ${mb(MAX_ATTACHMENT_BYTES)} (videos ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}).`);
   }
   const room = MAX_FILES - already.length;
-  const sized = typed.filter((f) => f.size <= capFor(f));
+  const sized = filled.filter((f) => f.size <= capFor(f));
   if (sized.length > room) errors.push(`You can attach up to ${MAX_FILES} files at a time.`);
   const fitting = sized.slice(0, Math.max(0, room));
   // Keep adding while the message stays under the total; say so for the rest.
@@ -315,17 +316,18 @@ export default function Composer({
   }, [text]);
 
   // One way in for every file: the attach button, a paste, and a drop.
-  const addFiles = (incoming: FileList | File[] | null) => {
+  const addFiles = (incoming: FileList | File[] | null, folders = 0) => {
     if (!incoming) return;
     const list = Array.from(incoming).map((f) => namePastedFile(f));
+    if (folders) setError(NO_FOLDERS);
     if (!list.length) return;
     const { accepted, error: why } = pickFiles(list, files.map((f) => f.file));
-    setError(why);
+    setError(why || (folders ? NO_FOLDERS : ''));
     if (accepted.length) box.current?.focus();
     setFiles((prev) => [...prev, ...accepted.map(pendingOf)]);
   };
 
-  useImperativeHandle(handle, () => ({ addFiles: (list: File[]) => addFiles(list) }));
+  useImperativeHandle(handle, () => ({ addFiles: (list: File[], folders?: number) => addFiles(list, folders) }));
 
   const removeFile = (index: number) =>
     setFiles((prev) => {
@@ -740,7 +742,6 @@ export default function Composer({
             type="file"
             multiple
             hidden
-            accept={CHAT_FILES}
             onChange={(e) => {
               addFiles(e.target.files);
               e.target.value = ''; // let the same file be picked again after removing it

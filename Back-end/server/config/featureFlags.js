@@ -60,6 +60,7 @@ export const FEATURE_FLAGS = Object.freeze({
     f('sales-playbook', 'Sales playbook', 'The GTM sales playbook page.'),
     f('whatsapp-chats', 'WhatsApp chats', 'Customer WhatsApp conversations in the panel.'),
     f('google-reviews', 'Google reviews', 'The Google reviews screen.'),
+    f('calendar', 'Sales calendar', 'Follow-ups, dues, meetings and tasks by date.'),
   ],
   'customer-app': [
     // Off by default: owner 2026-12-11 — only one sample car so far. It also needs an app
@@ -89,6 +90,7 @@ export const FEATURE_FLAGS = Object.freeze({
     f('roav-points', 'Roav points', 'Staff points.'),
     f('shipping-calculator', 'Shipping calculator', 'Delivery cost calculator.'),
     f('meta-leads', 'Meta leads', 'Leads from Facebook / Instagram ads.'),
+    f('calendar', 'Sales calendar', 'Follow-ups, dues, meetings and tasks by date.'),
   ],
   'rv-chats': [
     f('calls', 'Calls', 'Voice calls.'),

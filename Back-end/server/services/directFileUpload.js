@@ -15,7 +15,8 @@
  *     the same shape as a file stored through the API, so the existing
  *     access-checked file route reads it with no change;
  *   - WHAT: the type is from the allowlist (services/chatAttachmentService.js),
- *     the extension from the type, never from the file's own name;
+ *     the extension from the type, never from the file's own name. Team chat
+ *     (`anyType`) also takes every other file, as a plain download;
  *   - HOW BIG: the PUT is signed for the exact declared size, so storage itself
  *     refuses a bigger body. When the keys come back the size is read again
  *     from storage (HEAD), and the first bytes are checked against the type —
@@ -31,7 +32,7 @@ import { presignPut, headObject, getObjectHead } from './storage/r2Provider.js';
 import { deletePrivateAsset } from './storage/privateUploads.js';
 import { SNIFF_BYTES } from './storage/contentSniff.js';
 import {
-  attachmentType, declaredType, assertRealFiles, safeName, chatFileType, CHAT_FILE_NAME,
+  attachmentType, declaredType, assertRealFiles, safeName, chatFileType, CHAT_FILE_NAME, ANY_FILE, chatTypeOf, bytesMatch,
 } from './chatAttachmentService.js';
 import { MAX_ATTACHMENT_BYTES, mb } from '../config/attachments.js';
 
@@ -62,15 +63,16 @@ export const displayName = (basename) => String(basename).replace(/^\d{13}-[a-z0
  * @param {Array<{ name, type, size }>} files   what the browser is about to send
  * @returns {Promise<Array<{ key, uploadUrl, contentType, name, size }>>}
  */
-export async function directUploadTargets(folder, files, { maxFiles, capFor = directCapFor } = {}) {
+export async function directUploadTargets(folder, files, { maxFiles, capFor = directCapFor, anyType = false } = {}) {
   assertStorage();
   const list = Array.isArray(files) ? files : [];
   if (!list.length) throw fail('Pick a file first.');
   if (list.length > maxFiles) throw fail(`Attach at most ${maxFiles} files at a time.`);
   const planned = list.map((f) => {
-    const original = String(f?.name ?? 'file').slice(0, 200);
-    const mime = declaredType({ mimetype: f?.type, originalname: original });
-    const type = attachmentType(mime);
+    const original = String(f?.name ?? 'file').slice(0, 255);
+    const label = { mimetype: f?.type, originalname: original };
+    const type = anyType ? chatTypeOf(label) : attachmentType(declaredType(label));
+    const mime = type?.mime ?? declaredType(label);
     if (!type) throw fail(`"${original}" ${NOT_ALLOWED}`);
     const size = Number(f?.size);
     if (!Number.isSafeInteger(size) || size <= 0) throw fail(`"${original}" is empty.`);
@@ -95,11 +97,11 @@ export async function directUploadTargets(folder, files, { maxFiles, capFor = di
 export const DIRECT_KEY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** True when `key` is one directUploadTargets could have minted for `folder`, recently. */
-export function isOwnKey(folder, key, now = Date.now()) {
+export function isOwnKey(folder, key, now = Date.now(), { anyType = false } = {}) {
   const k = String(key ?? '');
   if (!k.startsWith(`${folder}/`)) return false;
   const base = k.slice(folder.length + 1);
-  if (base.includes('/') || !CHAT_FILE_NAME.test(base) || !chatFileType(base)) return false;
+  if (base.includes('/') || !CHAT_FILE_NAME.test(base) || !(anyType || chatFileType(base))) return false;
   const minted = Number(base.slice(0, 13));
   return minted <= now + 60_000 && now - minted <= DIRECT_KEY_MAX_AGE_MS;
 }
@@ -114,14 +116,15 @@ export function isOwnKey(folder, key, now = Date.now()) {
  * @param {string[]} keys
  * @param {object}   opts
  * @param {Function} [opts.capFor]
+ * @param {boolean}  [opts.anyType]  team chat: a file that is not a known type (or not what it claims) is kept as a download
  * @param {Function} [opts.taken]  async (keys) => true when any key is already on a record
  * @returns {Promise<Array<{ publicId, provider, kind, name, mime, size }>>}
  */
-export async function claimDirectUploads(folder, keys, { capFor = directCapFor, taken } = {}) {
+export async function claimDirectUploads(folder, keys, { capFor = directCapFor, taken, anyType = false } = {}) {
   const list = [...new Set((Array.isArray(keys) ? keys : []).map(String))];
   if (!list.length) return [];
   assertStorage();
-  if (!list.every((k) => isOwnKey(folder, k))) throw fail(NOT_VERIFIED);
+  if (!list.every((k) => isOwnKey(folder, k, Date.now(), { anyType }))) throw fail(NOT_VERIFIED);
   // Someone else's file is never "claimed" (and never deleted) through here.
   if (taken && await taken(list)) throw fail(NOT_VERIFIED);
 
@@ -129,14 +132,17 @@ export async function claimDirectUploads(folder, keys, { capFor = directCapFor, 
   try {
     return await Promise.all(list.map(async (key) => {
       const basename = key.slice(folder.length + 1);
-      const { mime, kind } = chatFileType(basename);
+      let { mime, kind } = chatFileType(basename) ?? ANY_FILE;
       const name = displayName(basename);
       const head = await headObject({ key, scope: 'private' });
       if (!head || !(head.bytes > 0)) throw fail(NOT_VERIFIED);
+      if (mime !== ANY_FILE.mime) {
+        const buffer = Buffer.from(await getObjectHead({ key, scope: 'private', bytes: SNIFF_BYTES }) || []);
+        if (!anyType) assertRealFiles([{ mimetype: mime, buffer, originalname: name }]);
+        else if (!bytesMatch(mime, buffer)) ({ mime, kind } = ANY_FILE);
+      }
       const cap = capFor(kind);
       if (head.bytes > cap) throw fail(tooBigMessage(name, head.bytes, kind, cap));
-      const bytes = await getObjectHead({ key, scope: 'private', bytes: SNIFF_BYTES });
-      assertRealFiles([{ mimetype: mime, buffer: Buffer.from(bytes || []), originalname: name }]);
       return { publicId: key, provider: 'r2', kind, name, mime, size: head.bytes };
     }));
   } catch (err) {

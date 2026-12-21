@@ -8,6 +8,18 @@ export const dragHasFiles = (e: Pick<DragEvent, 'dataTransfer'>) =>
   Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
 /**
+ * The files of a drop, and how many folders came with them. A browser lists a
+ * dropped folder as if it were a file, but it cannot be read or sent.
+ */
+export function droppedFiles(data: DataTransfer): { files: File[]; folders: number } {
+  const items = Array.from(data.items ?? []).filter((i) => i.kind === 'file');
+  const isFolder = (i: DataTransferItem) => !!i.webkitGetAsEntry?.()?.isDirectory;
+  const folders = items.filter(isFolder).length;
+  if (!folders) return { files: Array.from(data.files ?? []), folders: 0 };
+  return { files: items.filter((i) => !isFolder(i)).map((i) => i.getAsFile()).filter((f): f is File => !!f), folders };
+}
+
+/**
  * Make an area a drop zone for files dragged in from the computer.
  *
  * Flicker: the browser fires dragenter/dragleave for EVERY child element the
@@ -18,7 +30,7 @@ export const dragHasFiles = (e: Pick<DragEvent, 'dataTransfer'>) =>
  * The handlers stop propagation, so a zone inside another (a thread beside the
  * conversation) takes the files and the outer one never sees them.
  */
-export function useFileDrop(onFiles: (files: File[]) => void, enabled = true) {
+export function useFileDrop(onFiles: (files: File[], folders: number) => void, enabled = true) {
   const depth = useRef(0);
   const [active, setActive] = useState(false);
   const reset = useCallback(() => {
@@ -68,8 +80,8 @@ export function useFileDrop(onFiles: (files: File[]) => void, enabled = true) {
       e.preventDefault();
       e.stopPropagation();
       reset();
-      const files = Array.from(e.dataTransfer.files ?? []);
-      if (files.length) onFiles(files);
+      const { files, folders } = droppedFiles(e.dataTransfer);
+      if (files.length || folders) onFiles(files, folders);
     },
   };
 

@@ -44,7 +44,7 @@ import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
 import { callsForPhone } from './calls/callLogService.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
-import { readNextAt } from './metaLeadDeadlineService.js';
+import { readNextAt, readReason } from './metaLeadDeadlineService.js';
 import { istMidnight } from './followUp/officeClock.js';
 import { alertLeadGiven, markLeadOpened } from './leadAutoAssign/leadAlerts.js';
 
@@ -697,4 +697,35 @@ export async function recordFollowUp(actor, leadId, body = {}) {
     warning = 'Follow-up saved, but the lead status did not update. Pick the status again.';
   }
   return { outcome: 'saved', lead: await loadRow(leadId, actor), ...(warning && { warning }) };
+}
+
+/**
+ * POST /staff/leads/:id/next-follow-up { nextAt, reason } — move the next follow-up to
+ * another time without recording a call, as on Meta leads. The reason goes in the
+ * history. Not a follow-up: it does not count for the daily target or as contact.
+ * → { outcome: 'rescheduled' | 'unchanged' | 'closed' | 'not_following' | 'changed', lead }
+ */
+export async function rescheduleLead(actor, leadId, body = {}) {
+  assertView(actor);
+  const current = await leadRepository.teamDetail(leadId, 1);
+  if (!current) throw fail('Lead not found.', 404);
+  if (!OPEN_LEAD_STATUSES.includes(current.status)) return { outcome: 'closed', lead: await rowWithItems(current, actor) };
+  const rep = current.assignedRep;
+  if (!rep) return { outcome: 'not_following', lead: await rowWithItems(current, actor) };
+  const mine = !!rep.user && idOf(rep.user) === idOf(actor._id);
+  if (!mine && !canReassign(actor)) throw fail('Only the person following up, the GTM head or admin can change this.', 403);
+  const now = new Date();
+  const nextAt = readNextAt(body.nextAt, now);
+  const reason = readReason(body.reason, 'why the follow-up is moving');
+  if (current.nextFollowUpSetAt && current.nextFollowUpAt && new Date(current.nextFollowUpAt).getTime() === nextAt.getTime()) {
+    return { outcome: 'unchanged', lead: await rowWithItems(current, actor) };
+  }
+  const saved = await leadRepository.rescheduleTeam(leadId, {
+    ownerRepId: rep._id,
+    openStatuses: OPEN_LEAD_STATUSES,
+    seenNextAt: current.nextFollowUpAt,
+    entry: { type: 'note', by: actor._id, rep: mine ? rep._id : null, at: now, notes: `Next follow-up moved: ${reason}`, meta: { via: 'team', nextAt } },
+    set: { nextFollowUpAt: nextAt, nextFollowUpSetAt: now },
+  });
+  return { outcome: saved ? 'rescheduled' : 'changed', lead: await loadRow(leadId, actor) };
 }

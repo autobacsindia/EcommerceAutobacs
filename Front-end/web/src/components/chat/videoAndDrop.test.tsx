@@ -15,6 +15,7 @@ import Composer, { pickFiles, type ComposerHandle } from './Composer';
 import MessageItem from './MessageItem';
 import { DropOverlay, useFileDrop } from './useFileDrop';
 import { chatDownloadUrl } from './chatUi';
+import { confirmRisky } from './riskyFile';
 import type { ChatMessage, ChatPerson, SendVars } from '@/hooks/queries/useTeamChat';
 
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
@@ -52,14 +53,20 @@ describe('which files the composer takes', () => {
   it('keeps the 10 MB cap for other files', () => {
     const { accepted, error } = pickFiles([fileOf('scan.pdf', 'application/pdf', 11 * MB)], []);
     expect(accepted).toHaveLength(0);
-    expect(error).toBe('"scan.pdf" is over 10 MB and was not added.');
+    expect(error).toBe('"scan.pdf" is too big and was not added. Files can be up to 10 MB (videos 40 MB).');
   });
 
-  it('leaves out a type the server would refuse, but keeps the rest of the batch', () => {
+  it('takes any type of file, with or without a type or an extension', () => {
+    const any = [fileOf('gift-card-gmail.html', 'text/html'), fileOf('logo.svg', 'image/svg+xml'), fileOf('app.apk', ''), fileOf('README', ''), fileOf('site.zip', 'application/zip')];
+    expect(pickFiles(any, [])).toEqual({ accepted: any, error: '' });
+  });
+
+  it('one refused file leaves the rest; an empty file and a format we cannot play are held to the rules', () => {
     const ok = fileOf('photo.png', 'image/png');
-    const { accepted, error } = pickFiles([fileOf('setup.exe', 'application/x-msdownload'), ok], []);
+    const { accepted, error } = pickFiles([fileOf('empty.txt', 'text/plain', 0), ok], []);
     expect(accepted).toEqual([ok]);
-    expect(error).toMatch(/"setup.exe" can’t be shared here\. Send a photo, video \(MP4, MOV, WebM\)/);
+    expect(error).toBe('"empty.txt" is empty and was not added.');
+    expect(pickFiles([fileOf('old.avi', 'video/x-msvideo', 11 * MB), ok], [])).toEqual({ accepted: [ok], error: expect.stringContaining('"old.avi" is too big') });
   });
 
   it('stops at the 40 MB message total', () => {
@@ -72,7 +79,7 @@ describe('which files the composer takes', () => {
 /** The conversation's wiring, as in Conversation.tsx: a drop zone feeding the composer's handle. */
 function Pane({ onSend }: { onSend: (v: SendVars) => void }) {
   const composer = useRef<ComposerHandle>(null);
-  const drop = useFileDrop((files) => composer.current?.addFiles(files));
+  const drop = useFileDrop((files, folders) => composer.current?.addFiles(files, folders));
   return (
     <section data-testid="pane" {...drop.handlers}>
       <DropOverlay show={drop.active} />
@@ -107,6 +114,19 @@ describe('drag and drop onto the conversation', () => {
     render(<Pane onSend={jest.fn()} />);
     fireEvent.drop(screen.getByTestId('message'), files(fileOf('p.png', 'image/png')));
     expect(screen.getByText('p.png')).toBeInTheDocument();
+  });
+
+  it('a dropped folder is refused in words; the typed text and the other files stay', () => {
+    render(<Pane onSend={jest.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'my words' } });
+    const zip = fileOf('site.zip', 'application/zip');
+    const item = (file: File, isDirectory: boolean) => ({ kind: 'file', getAsFile: () => file, webkitGetAsEntry: () => ({ isDirectory }) });
+    const folder = fileOf('photos', '', 96);
+    fireEvent.drop(screen.getByTestId('pane'), { dataTransfer: { types: ['Files'], files: [zip, folder], items: [item(zip, false), item(folder, true)] } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Make a ZIP');
+    expect(screen.getByText('site.zip')).toBeInTheDocument();
+    expect(screen.queryByText('photos')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('my words');
   });
 
   it('a dropped file that is too big shows why', () => {
@@ -147,9 +167,9 @@ describe('drag and drop onto the conversation', () => {
     expect(screen.getByText(/^screenshot-\d\d-\d\d-\d\d\.png$/)).toBeInTheDocument();
   });
 
-  it('the attach button takes videos', () => {
+  it('the attach button offers every type of file', () => {
     const { container } = render(<Pane onSend={jest.fn()} />);
-    expect(container.querySelector('input[type=file]')?.getAttribute('accept')).toMatch(/video\/mp4.*video\/quicktime.*video\/webm/);
+    expect(container.querySelector('input[type=file]')).not.toHaveAttribute('accept');
   });
 });
 
@@ -184,5 +204,18 @@ describe('a shared video in a message', () => {
   it('a Cloudinary video link is used as it is', () => {
     expect(chatDownloadUrl('https://res.cloudinary.com/x/video/upload/a.mp4')).toBe('https://res.cloudinary.com/x/video/upload/a.mp4');
     expect(chatDownloadUrl('/api/v1/chat/channels/c/files/a.mp4')).toBe('/api/v1/chat/channels/c/files/a.mp4?download=1');
+  });
+});
+
+describe('downloading a program', () => {
+  it('asks first for programs and scripts, not for other files', () => {
+    window.confirm = jest.fn(() => false);
+    const click = (name: string) => { const e = { preventDefault: jest.fn() }; confirmRisky(name)(e); return e.preventDefault.mock.calls.length; };
+    for (const name of ['setup.exe', 'RVChats.APK', 'invoice.pdf.exe', 'run.bat', 'a.dmg', 'x.js']) expect(click(name)).toBe(1);
+    expect(window.confirm).toHaveBeenCalledTimes(6);
+    for (const name of ['bill.pdf', 'site.zip', 'page.html', 'README', 'list.json']) expect(click(name)).toBe(0);
+    expect(window.confirm).toHaveBeenCalledTimes(6);
+    (window.confirm as jest.Mock).mockReturnValue(true);
+    expect(click('setup.exe')).toBe(0);
   });
 });

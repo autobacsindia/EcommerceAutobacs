@@ -206,4 +206,22 @@ describe('Team chat — running a group', () => {
       await boss.post(`/channels/${team.id}/handover`, { userId: hari.id }), await boss.del(`/channels/${team.id}`),
     ]) expect(res.status).toBe(400);
   });
+
+  describe('names', () => {
+    it('are kept as typed, and are unique whatever their capitals, spaces and dashes', async () => {
+      const made = await hari.post('/channels', { name: '  #Senior   Teams ' });
+      expect(made.body.channel.name).toBe('Senior Teams');
+      for (const name of ['senior-teams', 'SENIOR TEAMS', 'Senior_Teams', 'Company', 'team report', 'Team-Report', 'GTM']) {
+        expect((await hari.post('/channels', { name })).status).toBe(409);
+      }
+      expect((await hari.post('/channels', { name: 'Senior Teams (2026)' })).status).toBe(201);
+      expect((await hari.post('/channels', { name: '- -' })).status).toBe(400);
+    });
+
+    it('a group can take its own name in another style; others stay as they are', async () => {
+      const res = await hari.patch(`/channels/${gid}`, { name: 'Leads' });
+      expect(res.body.channel.name).toBe('Leads');
+      expect((await hari.patch(`/channels/${gid}`, { description: 'Weekly' })).body.channel.name).toBe('Leads');
+    });
+  });
 });

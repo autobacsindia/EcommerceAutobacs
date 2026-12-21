@@ -8,9 +8,13 @@
  *
  * Safety, in order:
  *   1. multer caps count and per-file size before anything is buffered;
- *   2. the declared MIME must be on the allowlist;
- *   3. the BYTES must match that type (magic numbers) — a .exe renamed to .pdf
- *      is rejected here, so nothing unexpected ever reaches Cloudinary;
+ *   2. a file counts as one of the known types below (a photo, a video, a PDF…)
+ *      only when its BYTES match (magic numbers). The browser's label is a hint;
+ *   3. everything else — HTML, SVG, ZIP, programs, a page renamed .png — may be
+ *      shared in team chat, but only as a DOWNLOAD: stored and served as
+ *      ANY_FILE (application/octet-stream, attachment, nosniff), so it never
+ *      opens or runs on our address. Tasks and problem reports still take the
+ *      known types only;
  *   4. the stored filename is sanitised; the original is only ever shown as text.
  *
  * Images go to Cloudinary as `image` (so thumbnails work), videos as `video`
@@ -83,6 +87,39 @@ const TYPES = {
 
 export const ALLOWED_ATTACHMENT_TYPES = Object.keys(TYPES);
 
+/** Any file we do not know: download only, under a type no browser opens. */
+export const ANY_FILE = Object.freeze({ mime: 'application/octet-stream', kind: 'file' });
+
+const EXT_ALIAS = { jpeg: 'jpg', jpe: 'jpg', jfif: 'jpg' };
+/** A file name's extension, cleaned: lowercase letters and digits, or '' when there is none. */
+export function extensionOf(name) {
+  const m = /\.([^./\\]+)$/.exec(String(name ?? ''));
+  const ext = m ? m[1].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) : '';
+  return EXT_ALIAS[ext] || ext;
+}
+
+/**
+ * How a file shared in chat will be treated: { mime, kind, ext }.
+ *
+ * A photo, video or voice label is kept (phones send odd names with these) — the
+ * bytes are checked against it later. A document or text label counts only when
+ * the name agrees: browsers put text/plain on .js, .sql, .log and more. Else the
+ * extension decides: a known one is that type, any other keeps its own extension
+ * and is download only.
+ */
+export function chatTypeOf({ mimetype, originalname }) {
+  const ext = extensionOf(originalname);
+  const type = declaredType({ mimetype, originalname });
+  if (TYPES[type] && (/^(image|video|audio)\//.test(type) || !ext || ext === TYPES[type].ext)) {
+    return { mime: type, kind: TYPES[type].kind, ext: TYPES[type].ext };
+  }
+  return { ...(chatFileType(`x.${ext}`) ?? ANY_FILE), ext };
+}
+
+/** Do these first bytes really belong to `mime`? */
+export const bytesMatch = (mime, buffer) => !!TYPES[mime]?.verify(buffer);
+
+
 /**
  * Some browsers send a video with no useful label (Windows without a codec pack,
  * some Android pickers). The file name then says what it claims to be; the BYTES
@@ -105,7 +142,7 @@ const TOO_BIG_TEXT = `Videos can be up to ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}; oth
 export function assertSizes(files) {
   for (const file of files || []) {
     const type = TYPES[file.mimetype];
-    if (type && file.size > maxBytesFor(type.kind)) {
+    if (file.size > maxBytesFor(type?.kind)) {
       throw new AppError(`"${file.originalname}" is too big. ${TOO_BIG_TEXT}`, 400, { expose: true });
     }
   }
@@ -128,11 +165,13 @@ export function assertRealFiles(files) {
   }
 }
 
+// The larger cap, inclusive (multer >= 2.3 accepts a file of exactly the
+// limit, so no +1). assertSizes then holds every file to its own kind's cap.
+const limits = { fileSize: Math.max(MAX_ATTACHMENT_SIZE, MAX_VIDEO_SIZE), files: MAX_ATTACHMENTS_PER_MESSAGE };
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  // The larger cap, inclusive (multer >= 2.3 accepts a file of exactly the
-  // limit, so no +1). assertSizes then holds every file to its own kind's cap.
-  limits: { fileSize: Math.max(MAX_ATTACHMENT_SIZE, MAX_VIDEO_SIZE), files: MAX_ATTACHMENTS_PER_MESSAGE },
+  limits,
   fileFilter: (req, file, cb) => {
     file.mimetype = declaredType(file);
     if (!TYPES[file.mimetype]) {
@@ -148,6 +187,9 @@ const upload = multer({
 
 /** Accept up to MAX_ATTACHMENTS_PER_MESSAGE files on the `files` field. */
 export const uploadChatFiles = upload.array('files', MAX_ATTACHMENTS_PER_MESSAGE);
+
+/** The same for a chat message, which may carry any type of file (uploadChatAttachments decides how each is kept). */
+export const uploadAnyChatFiles = multer({ storage: multer.memoryStorage(), limits }).array('files', MAX_ATTACHMENTS_PER_MESSAGE);
 
 /** Turn multer's own errors into clean, friendly 400s. */
 export const handleChatUploadError = (err, req, res, next) => {
@@ -170,12 +212,13 @@ export function safeName(original, ext) {
     .replace(/\.[^.]*$/, '')
     .replace(/[^\w\-. ]+/g, '')
     .trim()
-    .slice(0, 80) || 'file';
-  return `${base}.${ext}`;
+    // The whole name fits CHAT_FILE_NAME's 90 characters, whatever the extension.
+    .slice(0, Math.min(80, 89 - ext.length)).trim() || 'file';
+  return ext ? `${base}.${ext}` : base;
 }
 
 /**
- * Verify and upload one batch. Resolves to attachment descriptors ready to
+ * Check and upload one chat message's files. Resolves to attachment descriptors ready to
  * store on a message. If any file fails, everything already uploaded in this
  * batch is removed so a half-finished upload never lingers (storage/storeAll.js:
  * a few at a time, all or nothing).
@@ -183,8 +226,13 @@ export function safeName(original, ext) {
 export async function uploadChatAttachments(files, { channelId }) {
   if (!files?.length) return [];
 
+  // Bytes decide: what is not really the type it claims to be is kept as a plain download.
+  files = files.map((file) => {
+    let type = chatTypeOf(file);
+    if (TYPES[type.mime] && !bytesMatch(type.mime, file.buffer)) type = { ...ANY_FILE, ext: extensionOf(file.originalname) };
+    return { ...file, mimetype: type.mime, type };
+  });
   assertSizes(files);
-  assertRealFiles(files);
 
   // On R2 (STORAGE_PROVIDER=r2, as the rest of the site): PRIVATE objects, read
   // back through GET /chat/channels/:id/files/:name, which checks the reader may
@@ -194,7 +242,7 @@ export async function uploadChatAttachments(files, { channelId }) {
   if (storageProvider() === 'r2') return uploadToR2(files, channelId);
 
   return storeAll(files, async (file) => {
-    const type = TYPES[file.mimetype];
+    const { type } = file;
     const folder = `autobacs/chat/${channelId}`;
     const name = safeName(file.originalname, type.ext);
     const result =
@@ -236,7 +284,7 @@ export function chatFileType(basename) {
 
 async function uploadToR2(files, channelId) {
   return storeAll(files, async (file) => {
-    const type = TYPES[file.mimetype];
+    const { type } = file;
     const basename = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}-${safeName(file.originalname, type.ext)}`;
     const stored = await putPrivateAsset({ buffer: file.buffer, folder: chatFolder(channelId), basename, contentType: file.mimetype });
     return {

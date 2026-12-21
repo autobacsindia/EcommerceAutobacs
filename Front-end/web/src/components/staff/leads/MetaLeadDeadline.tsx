@@ -31,7 +31,7 @@ export function DeadlineChip({ lead }: { lead: MetaLead }) {
 
 /** Move the next follow-up: a new time and a reason, both required (moves are counted). */
 export function MoveDeadline({ lead, path, onSaved, onError, onClose }: {
-  lead: MetaLead; path: string; onSaved: (res: Write) => void; onError: (e: unknown) => void; onClose: () => void;
+  lead: { id: string; nextFollowUp?: { lateReasonNeeded?: boolean } | null }; path: string; onSaved: (res: Write) => void; onError: (e: unknown) => void; onClose: () => void;
 }) {
   const [nextAt, setNextAt] = useState('');
   const [reason, setReason] = useState('');

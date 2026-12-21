@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, MoreVertical, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { chatKeys } from '@/hooks/queries/keys';
+import { channelTitle } from './chatUi';
 import GroupDetails from './GroupDetails';
 import { GroupRules, LeaveGroup } from './GroupSettings';
 import { chatErrorText as errorText } from './chatErrors';
@@ -160,7 +161,7 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
           {channel.canLeave && <LeaveGroup channel={channel} onLeft={onDeleted} />}
           {canDelete && (
           <button type="button" disabled={removeGroup.isPending}
-            onClick={() => { if (window.confirm(`Delete #${channel.name} for everyone? It disappears from everyone's chat list. The company admin can bring it back with its messages and files.`)) removeGroup.mutate(); }}
+            onClick={() => { if (window.confirm(`Delete ${channelTitle(channel)} for everyone? It disappears from everyone's chat list. The company admin can bring it back with its messages and files.`)) removeGroup.mutate(); }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
             {removeGroup.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete group
           </button>

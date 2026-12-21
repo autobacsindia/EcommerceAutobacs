@@ -5,6 +5,7 @@ import { Loader2, LogOut } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { chatKeys } from '@/hooks/queries/keys';
 import { useUpdateGroup, type ChatChannel, type GroupRule } from '@/hooks/queries/useTeamChat';
+import { channelTitle } from './chatUi';
 import { chatErrorText } from './chatErrors';
 
 /** Who may write in the group, and who may change its details. Group admins only (the API checks again). */
@@ -47,7 +48,7 @@ export function LeaveGroup({ channel, onLeft }: { channel: ChatChannel; onLeft?:
     <div>
       {leave.isError && <p role="alert" className="mb-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">{chatErrorText(leave.error, 'Could not leave the group. Please try again.')}</p>}
       <button type="button" disabled={leave.isPending}
-        onClick={() => { if (window.confirm(`Leave #${channel.name}? You will no longer see its messages. Someone in the group can add you back.`)) leave.mutate(); }}
+        onClick={() => { if (window.confirm(`Leave ${channelTitle(channel)}? You will no longer see its messages. Someone in the group can add you back.`)) leave.mutate(); }}
         className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50">
         {leave.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />} Leave group
       </button>
