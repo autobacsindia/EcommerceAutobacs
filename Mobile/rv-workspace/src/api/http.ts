@@ -175,11 +175,12 @@ export function createHttp(deps: HttpDeps) {
 
   /**
    * One refresh at a time; concurrent 401s share it. Resolves true when there is
-   * a fresh token, false only when the server REFUSED the refresh token (a 4xx
-   * such as 401/403 — the session really is over). A transient failure — no
-   * signal, a timeout, a 5xx during a deploy, a 429 — rejects with that
-   * ApiError instead, so the caller shows "try again" and the person stays
-   * signed in with their refresh token kept.
+   * a fresh token, false only when the server REFUSED the refresh token (400,
+   * 401 or 403 — the session really is over). Anything else — no signal, a
+   * timeout, a 5xx or a 404 "Route not found" during a deploy, a 408, 409 or
+   * 429 — rejects with that ApiError instead, so the caller shows "try again"
+   * and the person stays signed in with their refresh token kept. Same rule as
+   * RV Team (audit 2026-12-21: a 404 mid-deploy used to sign everyone out).
    */
   function refresh(): Promise<boolean> {
     if (!refreshing) {
@@ -196,10 +197,8 @@ export function createHttp(deps: HttpDeps) {
             timeoutMs,
             !refreshToken,
           );
-          if (!res.ok) {
-            if (res.status >= 500 || res.status === 408 || res.status === 429) throw toError(res, await parse(res));
-            return false;
-          }
+          if (res.status === 400 || res.status === 401 || res.status === 403) return false;
+          if (!res.ok) throw toError(res, await parse(res));
           const data = (await parse(res)) as { accessToken?: string; refreshToken?: string } | null;
           if (data?.accessToken) {
             await setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken, signedIn: true });
