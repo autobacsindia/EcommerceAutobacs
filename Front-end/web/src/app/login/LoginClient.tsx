@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRateLimitTimer } from '@/lib/hooks/useRateLimitTimer';
 import { navigateTo } from '@/lib/utils/navigation';
 import { safeInternalPath } from '@/lib/utils';
-import { LEGAL_LINKS, BRAND_NAME } from '@/lib/constants';
+import { LEGAL_LINKS, BRAND_NAME, FACEBOOK_LOGIN_ENABLED } from '@/lib/constants';
 import Image from 'next/image';
 import { brand } from '@/components/home/redesign/homeContent';
 import { Loader2, AlertCircle } from 'lucide-react';
@@ -242,7 +242,7 @@ export default function LoginClient({ reason, redirect, offer }: AuthPageParams 
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className={`mt-4 grid gap-3 ${FACEBOOK_LOGIN_ENABLED ? 'grid-cols-2' : ''}`}>
               <button
                 type="button"
                 onClick={() => handleSocialLogin('google')}
@@ -251,14 +251,16 @@ export default function LoginClient({ reason, redirect, offer }: AuthPageParams 
                 <FcGoogle className="w-5 h-5" />
                 <span>Google</span>
               </button>
-              <button
-                type="button"
-                onClick={() => handleSocialLogin('facebook')}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-obsidian-raised border border-hairline rounded-lg hover:border-gold text-sm font-display font-bold text-ink/70 hover:text-ink transition-all"
-              >
-                <FaFacebook className="w-5 h-5 text-gold" />
-                <span>Facebook</span>
-              </button>
+              {FACEBOOK_LOGIN_ENABLED && (
+                <button
+                  type="button"
+                  onClick={() => handleSocialLogin('facebook')}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-obsidian-raised border border-hairline rounded-lg hover:border-gold text-sm font-display font-bold text-ink/70 hover:text-ink transition-all"
+                >
+                  <FaFacebook className="w-5 h-5 text-gold" />
+                  <span>Facebook</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
