@@ -31,7 +31,7 @@ const MODELS = new Set([
 ].map(norm));
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Product = (await import('../models/Product.js')).default;
 
   const rows = await Product.aggregate([

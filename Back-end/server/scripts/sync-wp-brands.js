@@ -50,7 +50,7 @@ async function wcGetAll(endpoint, params = {}) {
 }
 
 async function run() {
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { autoIndex: false });
   console.log(`=== Brand registry + resolution ${APPLY ? '(APPLY — writing)' : '(dry run — no writes)'} ===\n`);
 
   // ── Phase 1: registry from config (WP supplies ids/logos where available) ───

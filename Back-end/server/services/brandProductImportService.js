@@ -4,6 +4,7 @@ import categoryRepository from "../repositories/categoryRepository.js";
 import importJobRepository from '../repositories/importJobRepository.js';
 import { removeHtmlTags, truncateString } from '../utils/productUtils.js';
 import { statusFromQuantity } from '../utils/stockStatus.js';
+import { purgeAfterProductImport } from './catalogImportPurge.js';
 
 class BrandProductImportService {
   constructor() {
@@ -428,6 +429,13 @@ class BrandProductImportService {
         }
       }
       
+      // Imported prices/stock are live data: purge the caches once for the run.
+      purgeAfterProductImport({
+        products: results.imported.map((r) => ({ slug: r.product?.slug })),
+        categoriesChanged: results.imported.length > 0,
+        brandsChanged: results.imported.length > 0,
+      });
+
       // Mark job as completed
       importJob.status = 'completed';
       importJob.completedAt = new Date();

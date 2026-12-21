@@ -915,13 +915,52 @@ router.get("/verification-status", protect, asyncHandler(async (req, res) => {
   });
 }));
 
-const findOrCreateSocialUser = async ({ name, email, isVerified }) => {
+// Thrown when a social sign-in must not open the matched account. Callers turn
+// it into a /login redirect with `code`, never a session.
+export class SocialLoginRefused extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'SocialLoginRefused';
+    this.code = code;
+  }
+}
+
+/**
+ * Find the account for a social sign-in, or create one.
+ *
+ * Linking to an EXISTING account is a login without a password, so it needs proof
+ * that the person owns the email:
+ *  - the provider must assert the email is verified (`isVerified`), and
+ *  - staff/admin accounts may only be opened by a provider whose verification we
+ *    can check (`trustedForStaff`, i.e. Google's `email_verified`), never Facebook.
+ * A company account whose access was removed is refused, exactly as password
+ * login refuses it.
+ */
+export const findOrCreateSocialUser = async ({ name, email, isVerified, trustedForStaff = false }) => {
   if (!email) {
     throw new Error('Email is required for social login');
   }
 
   const normalizedEmail = email.toLowerCase();
   let user = await User.findOne({ email: normalizedEmail });
+
+  if (user) {
+    if (user.companyAccount && !(user.role === 'staff' && user.staff?.active === true)) {
+      throw new SocialLoginRefused('social_account_blocked', 'This account cannot sign in.');
+    }
+    if (!isVerified) {
+      throw new SocialLoginRefused(
+        'social_email_unverified',
+        'Your sign-in provider has not verified this email. Please sign in with your password.'
+      );
+    }
+    if ((user.role === 'admin' || user.role === 'staff') && !trustedForStaff) {
+      throw new SocialLoginRefused(
+        'social_staff_not_allowed',
+        'Staff accounts cannot use this sign-in method. Please sign in with your password.'
+      );
+    }
+  }
 
   if (!user) {
     const randomPassword = Math.random().toString(36).slice(-12) + Date.now().toString(36);
@@ -977,6 +1016,15 @@ const resolveFrontendUrl = () => {
   if (url) return url;
   if (process.env.NODE_ENV === "production") return null;
   return "http://localhost:3000";
+};
+
+const redirectSocialRefusal = (res, error) => {
+  const frontendUrl = resolveFrontendUrl();
+  if (!frontendUrl) {
+    return res.status(403).json({ success: false, code: error.code, message: error.message });
+  }
+  const q = new URLSearchParams({ error: error.code, message: error.message }).toString();
+  return res.redirect(`${frontendUrl}/login?${q}`);
 };
 
 const completeSocialLogin = async (req, res, user, provider, redirectPath = "") => {
@@ -1349,11 +1397,13 @@ router.get(
       const user = await findOrCreateSocialUser({
         name,
         email,
-        isVerified: emailVerified
+        isVerified: emailVerified,
+        trustedForStaff: emailVerified
       });
 
       await completeSocialLogin(req, res, user, "google", safeInternalPath(req.query.state));
     } catch (error) {
+      if (error instanceof SocialLoginRefused) return redirectSocialRefusal(res, error);
       console.error("[Auth] Google social login error:", error);
       res.status(500).json({
         success: false,
@@ -1472,14 +1522,18 @@ router.get(
     }
 
     try {
+      // Facebook returns the profile's email but gives us no verified flag we can
+      // check, so it may create or open a customer account, never a staff one.
       const user = await findOrCreateSocialUser({
         name,
         email,
-        isVerified: true
+        isVerified: true,
+        trustedForStaff: false
       });
 
       await completeSocialLogin(req, res, user, "facebook", safeInternalPath(req.query.state));
     } catch (error) {
+      if (error instanceof SocialLoginRefused) return redirectSocialRefusal(res, error);
       console.error("[Auth] Facebook social login error:", error);
       res.status(500).json({
         success: false,

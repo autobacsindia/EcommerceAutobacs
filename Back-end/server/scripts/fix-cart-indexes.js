@@ -15,7 +15,7 @@ dotenv.config();
 async function fixCartIndexes() {
   try {
     console.log('Connecting to MongoDB...');
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
     console.log('✓ Connected to MongoDB');
 
     const db = mongoose.connection.db;

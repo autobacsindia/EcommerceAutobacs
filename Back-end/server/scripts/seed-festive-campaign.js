@@ -133,7 +133,7 @@ function parseCsv(text) {
 
 const uri = process.env.MONGO_URI || process.env.MONGODB_URI;
 if (!uri) { console.error('Set MONGO_URI.'); process.exit(1); }
-await mongoose.connect(uri);
+await mongoose.connect(uri, { autoIndex: false });
 console.log(`Database: ${mongoose.connection.db.databaseName}`);
 console.log(APPLY ? '\n*** APPLY MODE — writing changes ***\n' : '\n--- DRY RUN — nothing will be written (pass --apply to write) ---\n');
 

@@ -34,7 +34,7 @@ const BATCH = 500;
 async function connect() {
   const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
   if (!uri) throw new Error('MONGODB_URI / MONGO_URI not set');
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log('[backfill-method-details] connected');
 }
 

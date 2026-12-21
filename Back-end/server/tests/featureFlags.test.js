@@ -95,6 +95,14 @@ describe('the switch list', () => {
   test('clock-in is risky', () => {
     expect(FEATURE_FLAGS['rv-team'].find((d) => d.key === 'clock-in').risky).toBe(true);
   });
+
+  // Regression 2026-12-21: the customer app had a "Showroom" switch beside "Garage (3D car)",
+  // but the showroom screen IS the 3D garage — flipping it did nothing. One screen, one switch.
+  test('the customer app has one switch for the 3D garage, none for "showroom"', () => {
+    const keys = FEATURE_FLAGS['customer-app'].map((d) => d.key);
+    expect(keys).toContain('garage-3d');
+    expect(keys).not.toContain('showroom');
+  });
 });
 
 describe('who may change and view switches', () => {

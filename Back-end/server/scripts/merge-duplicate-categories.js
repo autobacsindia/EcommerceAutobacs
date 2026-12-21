@@ -26,7 +26,7 @@ const APPLY = process.argv.includes('--apply');
 const isSuffixed = slug => /-\d+$/.test(slug);
 
 async function main() {
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false });
   const Category = (await import('../models/Category.js')).default;
   const Product = (await import('../models/Product.js')).default;
 

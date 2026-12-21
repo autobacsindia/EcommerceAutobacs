@@ -17,8 +17,10 @@ import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from 
 import { useApp } from '../../src/store';
 import { CartDelivery } from '../../src/checkout/CartDelivery';
 import { useDeliveryFees } from '../../src/product/useProductExtras';
+import { useFeature } from '../../src/featureFlags';
 
 export default function CartScreen() {
+  const reelsOn = useFeature('reels');
   const router = useRouter();
   const { cart, cartBusy, cartError, refreshCart, setQuantity, removeItem, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
@@ -88,7 +90,7 @@ export default function CartScreen() {
             title="Your cart is empty"
             body="Browse parts and accessories for your car."
             action={{ label: 'Start shopping', onPress: () => router.push('/(tabs)/shop') }}
-            secondary={{ label: 'Watch reels', onPress: () => router.push('/(tabs)/reels') }}
+            secondary={reelsOn ? { label: 'Watch reels', onPress: () => router.push('/(tabs)/reels') } : undefined}
           />
         )}
       </View>

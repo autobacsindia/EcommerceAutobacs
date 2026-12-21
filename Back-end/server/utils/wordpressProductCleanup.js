@@ -107,7 +107,7 @@ async function cleanupWordPressProducts(batchSize = 50) {
 async function runCleanupWordPressProductsCli(batchSize = 50) {
   dotenv.config();
   try {
-    await mongoose.connect(process.env.MONGO_URI, {
+    await mongoose.connect(process.env.MONGO_URI, { autoIndex: false,
       serverSelectionTimeoutMS: 10000,
       socketTimeoutMS: 20000,
     });

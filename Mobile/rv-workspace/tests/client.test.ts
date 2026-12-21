@@ -54,6 +54,8 @@ describe('API client', () => {
   test.each([
     ['a 503 during a deploy', { status: 503, body: {} }, 503],
     ['a 429', { status: 429, body: {} }, 429],
+    ['a 404 "Route not found" mid-deploy', { status: 404, body: { message: 'Route not found' } }, 404],
+    ['a 409', { status: 409, body: {} }, 409],
     ['no signal', 'network' as const, 0],
   ])('401 → refresh hits %s → stays signed in, refresh token kept, a "try again" error', async (_label, reply, status) => {
     const h = harness(
@@ -65,6 +67,16 @@ describe('API client', () => {
     expect(err.code).not.toBe('SIGNED_OUT');
     expect(h.signedOut).not.toHaveBeenCalled();
     expect(h.saved()).toEqual({ accessToken: 'old', refreshToken: 'r1', signedIn: true });
+  });
+
+  test('401 → refresh refused with 400 (no/garbled refresh token) → signed out', async () => {
+    const h = harness(
+      { '/hr/me': [{ status: 401, body: {} }], '/auth/refresh': [{ status: 400, body: {} }] },
+      { accessToken: 'old', refreshToken: 'r1', signedIn: true },
+    );
+    const err = await failure(h.http.get('/hr/me'));
+    expect(err.code).toBe('SIGNED_OUT');
+    expect(h.signedOut).toHaveBeenCalled();
   });
 
   test('401 → refresh refused with 403 → signed out', async () => {

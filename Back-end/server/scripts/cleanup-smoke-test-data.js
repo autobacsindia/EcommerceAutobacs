@@ -80,7 +80,7 @@ async function main() {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   console.log('══════════════════════════════════════════════════════════════');
   console.log(` cleanup-smoke-test-data   mode=${WRITE ? 'APPLY (DESTRUCTIVE)' : 'DRY-RUN (no writes)'}`);
   console.log(` db=${mongoose.connection.name}`);

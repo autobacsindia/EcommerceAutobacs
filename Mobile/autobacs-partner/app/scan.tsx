@@ -19,7 +19,7 @@ import { useGodowns } from '../src/features/StockPickers';
 import { formatPaise } from '../src/lib/money';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
-import { FeatureScreen } from '../src/featureFlags';
+import { FeatureScreen, useFeature } from '../src/featureFlags';
 
 function ScanContent() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -111,6 +111,7 @@ function ScanContent() {
 
 /** Everything a counter check needs, read-only. */
 function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }) {
+  const labelsOn = useFeature('labels');
   const godowns = useGodowns().data;
   const v = variantId ? l.variants.find((x) => x.id === variantId) : undefined;
   const qty = v ? v.qty : l.stock.qty;
@@ -153,8 +154,8 @@ function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button small label="Open product" variant="outline" icon="cube-outline" style={{ flex: 1 }}
           onPress={() => router.push({ pathname: '/listing/[id]', params: { id: l.id } })} />
-        <Button small label="Print label" variant="outline" icon="barcode-outline" style={{ flex: 1 }}
-          onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: l.id, variantId, copies: 1 }]) } })} />
+        {labelsOn ? <Button small label="Print label" variant="outline" icon="barcode-outline" style={{ flex: 1 }}
+          onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: l.id, variantId, copies: 1 }]) } })} /> : null}
       </View>
     </Card>
   );

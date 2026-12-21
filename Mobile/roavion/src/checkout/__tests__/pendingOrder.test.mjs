@@ -39,6 +39,7 @@ test('no pending order, or a changed cart → create a new order', () => {
 
 test('server refusals: already paid vs expired vs anything else', () => {
   assert.equal(classifyCreatePaymentError({ status: 409, code: 'ORDER_ALREADY_PAID' }), 'already-paid');
+  assert.equal(classifyCreatePaymentError({ status: 409, code: 'PAYMENT_CONFIRMING' }), 'confirming');
   assert.equal(classifyCreatePaymentError({ status: 409 }), 'expired');
   assert.equal(classifyCreatePaymentError({ status: 404 }), 'other');
   assert.equal(classifyCreatePaymentError({ status: 0 }), 'other');

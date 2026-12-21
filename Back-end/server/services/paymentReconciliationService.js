@@ -48,12 +48,12 @@ export const WEBHOOK_LAST_SEEN_KEY = 'razorpay:webhook:last_seen';
  *   not `scanned`, is what makes webhook silence meaningful.
  *   `abandoned` = pending orders with no payment attempt at all (no webhook owed).
  */
-export async function reconcileStuckPayments() {
+export async function reconcileStuckPayments({ batch = BATCH } = {}) {
   const now = Date.now();
   const minCutoff = new Date(now - MIN_AGE_MS);
   const maxCutoff = new Date(now - MAX_AGE_MS);
 
-  const stuck = await orderRepository.findStuckAwaitingPayment({ minCutoff, maxCutoff, limit: BATCH });
+  const stuck = await orderRepository.findStuckAwaitingPayment({ minCutoff, maxCutoff, limit: batch });
   if (stuck.length === 0) {
     // Shape must match the full-sweep return, including `unresolved` — callers and
     // dashboards read that field to decide whether webhook silence is meaningful.
@@ -112,6 +112,11 @@ export async function reconcileStuckPayments() {
         Sentry.captureException(err);
       });
     }
+    // Checked (whatever the outcome): move it to the back of the queue. A stamp
+    // failure only costs fairness, never correctness, so it must not stop the sweep.
+    await orderRepository.markPaymentSweepChecked(order._id).catch((err) =>
+      console.error(`[Reconcile] Could not stamp sweep check on ${order._id}:`, err.message)
+    );
   }
 
   // Liveness escalation keys off UNRESOLVED orders only (snapshotted above) — see

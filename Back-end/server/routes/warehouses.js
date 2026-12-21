@@ -235,15 +235,20 @@ router.get("/:id/low-stock", protect, admin, validateIdParam, async (req, res) =
 });
 
 // ============================================
-// PUBLIC ROUTES
+// FORMERLY PUBLIC ROUTES — admin only since 2026-12-21
 // ============================================
+// No website or app screen calls these (only GET /public above is used, by the
+// home page's delivery-network section). They belong to the WarehouseInventory
+// model, which checkout deliberately does not use (stock is the manual
+// in/low/out label), and an open POST that runs warehouse selection and
+// echoes internal error messages is attack surface with no customer value.
 
 /**
  * @route   GET /api/warehouses/products/:productId/availability
  * @desc    Check product availability across warehouses
  * @access  Public
  */
-router.get("/products/:productId/availability", validateProductIdParam, async (req, res) => {
+router.get("/products/:productId/availability", protect, admin, validateProductIdParam, async (req, res) => {
   try {
     const availability = await warehouseService.getProductAvailability(req.params.productId);
 
@@ -265,7 +270,7 @@ router.get("/products/:productId/availability", validateProductIdParam, async (r
  * @desc    Select optimal warehouse for order
  * @access  Public
  */
-router.post("/select-for-order", validateWarehouseSelection, async (req, res) => {
+router.post("/select-for-order", protect, admin, validateWarehouseSelection, async (req, res) => {
   try {
     const { orderItems, deliveryAddress } = req.body;
 
@@ -289,7 +294,7 @@ router.post("/select-for-order", validateWarehouseSelection, async (req, res) =>
  * @desc    Find nearest warehouse to coordinates
  * @access  Public
  */
-router.get("/nearest", validateLocationCoordinates, async (req, res) => {
+router.get("/nearest", protect, admin, validateLocationCoordinates, async (req, res) => {
   try {
     const { latitude, longitude, maxDistance } = req.query;
 

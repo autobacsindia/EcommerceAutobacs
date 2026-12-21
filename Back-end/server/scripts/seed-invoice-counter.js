@@ -35,7 +35,7 @@ const run = async () => {
     process.exit(1);
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, { autoIndex: false });
   try {
     const existing = await Counter.findById(COUNTER_NAME).lean();
     const current = existing?.seq ?? null;

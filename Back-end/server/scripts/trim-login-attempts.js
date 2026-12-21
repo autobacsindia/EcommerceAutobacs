@@ -27,7 +27,7 @@ if (!MONGO_URI) {
   process.exit(1);
 }
 
-await mongoose.connect(MONGO_URI);
+await mongoose.connect(MONGO_URI, { autoIndex: false });
 console.log('Connected to MongoDB');
 
 // 'loginAttempts.50' exists only when the array has at least 51 elements.

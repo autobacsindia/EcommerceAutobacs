@@ -56,7 +56,7 @@ async function migrateIndexes() {
   try {
     // Connect to MongoDB
     console.log('📡 Connecting to MongoDB...');
-    await mongoose.connect(MONGO_URI);
+    await mongoose.connect(MONGO_URI, { autoIndex: false });
     console.log('✅ Connected successfully\n');
 
     const db = mongoose.connection.db;

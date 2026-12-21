@@ -173,6 +173,10 @@ export async function changePassword(supplierId, body) {
     { $set: { passwordHash: await hashPassword(pw), mustChangePassword: false, failedLogins: 0, lockedUntil: null }, $inc: { sessionVersion: 1 } },
   );
   if (!done) throw fail(401, 'UNAUTHENTICATED', 'Please sign in again');
+  // Every other phone is signed out, so none may keep getting this supplier's
+  // pop-ups either (same rule as reset and "sign out everywhere"; audit
+  // 2026-12-21). This phone registers again right after (app/set-password.tsx).
+  await pushDevices.removeDevicesOf(done._id);
   return session(done);
 }
 
