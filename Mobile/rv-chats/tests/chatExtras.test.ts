@@ -6,7 +6,10 @@ import { mentionsAhead } from '../src/lib/mentions';
 import { messageParams } from '../src/lib/openView';
 import { parseMessage, phoneDigits, plainText } from '../src/lib/richText';
 import { canDeleteAll, canForward, canPick, copyLines, forwardIds, MAX_PICKED, privateReplyText } from '../src/lib/select';
-import { msg, person } from './fixtures';
+import { lastSeenLabel, lastSeenShort } from '../src/lib/format';
+import { MUTE_CHOICES, mutedLine, muteUntil } from '../src/lib/mute';
+import { channelPhoto } from '../src/lib/channels';
+import { chan, msg, person } from './fixtures';
 
 const me = person('me', 'Devi');
 const photo = (url: string) => ({ url, kind: 'image', name: `${url}.jpg`, mime: 'image/jpeg', size: 1 });
@@ -106,4 +109,31 @@ test('hold to talk: left throws away, up locks, small moves keep recording', () 
   expect(holdMove(-20, -90)).toBe('lock');
   expect(holdMove(-60, -40)).toBe('hold');
   expect(holdMove(40, 60)).toBe('hold');
+});
+
+test('last seen, in words', () => {
+  const now = new Date(2026, 11, 21, 15, 0);
+  expect(lastSeenLabel(new Date(2026, 11, 21, 9, 41).toISOString(), now)).toMatch(/^last seen today at 9:41 am$/i);
+  expect(lastSeenLabel(new Date(2026, 11, 20, 9, 41).toISOString(), now)).toMatch(/^last seen yesterday at /);
+  expect(lastSeenLabel(new Date(2026, 11, 10, 9, 41).toISOString(), now)).toMatch(/^last seen Thu, 10 Dec at /);
+  expect(lastSeenShort(new Date(2026, 11, 21, 9, 41).toISOString(), now)).toMatch(/^last seen 9:41 am$/i);
+  expect(lastSeenShort(new Date(2026, 11, 20, 9, 41).toISOString(), now)).toBe('last seen yesterday');
+  expect(lastSeenShort(null)).toBe('');
+  expect([lastSeenLabel(undefined), lastSeenLabel('junk')]).toEqual(['', '']);
+});
+
+test('mute: 8 hours, 1 week, always; the end is shown only for a timed one', () => {
+  expect(MUTE_CHOICES.map((m) => m.hours)).toEqual([8, 168, null]);
+  expect(muteUntil(8, Date.parse('2026-12-01T00:00:00Z'))).toBe('2026-12-01T08:00:00.000Z');
+  const now = new Date(2026, 11, 21, 9, 0);
+  const mutedUntil = new Date(2026, 11, 21, 17, 0).toISOString();
+  expect(mutedLine({ notify: 'off', mutedUntil }, now)).toMatch(/^Muted until today, 5:00 pm\.$/i);
+  expect(mutedLine({ notify: 'off', mutedUntil: null }, now)).toBe('');
+  expect(mutedLine({ notify: 'all', mutedUntil }, now)).toBe('');
+});
+
+test('a chat’s picture: the person’s, else the group’s own, else none', () => {
+  expect(channelPhoto(chan({ partner: person('a', 'A', { avatarUrl: 'https://x/a.jpg' }) }))).toBe('https://x/a.jpg');
+  expect(channelPhoto(chan({ kind: 'space', photoUrl: '/api/v1/chat/channels/c1/files/g.png' }))).toBe('/api/v1/chat/channels/c1/files/g.png');
+  expect(channelPhoto(chan({ partner: person('a', 'A') }))).toBeNull();
 });

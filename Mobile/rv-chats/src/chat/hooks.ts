@@ -14,6 +14,8 @@ import { playSound } from '../settings/sounds';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { api, errorMessage } from '../api';
+import { isMuted, MUTE_CHOICES, muteUntil } from '../lib/mute';
+import { showMenu } from '../ui/menu';
 import type { Channel, Message, NotifyLevel, Person, Poll, SendInput } from '../api/types';
 import type { ReadPart } from '../api/chat';
 import { readLocally } from '../lib/readState';
@@ -248,12 +250,70 @@ export function useSetNotify() {
   const qc = useQueryClient();
   return useCallback(
     (c: Pick<Channel, 'id' | 'notify'>, notify: NotifyLevel) => {
-      const put = (n: NotifyLevel) => qc.setQueryData<Channel[]>(keys.channels, (l) => l?.map((x) => (x.id === c.id ? { ...x, notify: n } : x)));
+      const put = (n: NotifyLevel) => qc.setQueryData<Channel[]>(keys.channels, (l) => l?.map((x) => (x.id === c.id ? { ...x, notify: n, mutedUntil: null } : x)));
       put(notify);
       api.setNotify(c.id, notify).catch((e) => {
         put(c.notify);
         Alert.alert('Not changed', errorMessage(e));
       });
+    },
+    [qc],
+  );
+}
+
+/**
+ * "Mute notifications": asks for how long, or un-mutes. Shown at once, put back
+ * if refused. After un-muting the list is re-read, because an earlier choice
+ * ("@ only") applies again and only the server knows it.
+ */
+export function useMute() {
+  const qc = useQueryClient();
+  const setNotify = useSetNotify();
+  return useCallback(
+    (c: Pick<Channel, 'id' | 'notify' | 'mutedUntil'>) => {
+      const put = (x: Partial<Channel>) => qc.setQueryData<Channel[]>(keys.channels, (l) => l?.map((y) => (y.id === c.id ? { ...y, ...x } : y)));
+      const until = (at: string | null) => {
+        put(at ? { notify: 'off', mutedUntil: at } : { notify: 'all', mutedUntil: null });
+        api.mute(c.id, at)
+          .then(() => (at ? undefined : qc.invalidateQueries({ queryKey: keys.channels })))
+          .catch((e) => {
+            put({ notify: c.notify, mutedUntil: c.mutedUntil ?? null });
+            Alert.alert(at ? 'Not muted' : 'Not unmuted', errorMessage(e));
+          });
+      };
+      if (isMuted(c)) {
+        if (c.mutedUntil) until(null);
+        else setNotify(c, 'all');
+        return;
+      }
+      showMenu(MUTE_CHOICES.map((m) => ({
+        label: m.hours === null ? 'Mute always' : `Mute for ${m.label}`,
+        run: () => (m.hours === null ? setNotify(c, 'off') : until(muteUntil(m.hours))),
+      })));
+    },
+    [qc, setNotify],
+  );
+}
+
+/** "Delete for me": gone from this phone's lists once the server has it (nothing comes back on the live stream). */
+export function useHide() {
+  const qc = useQueryClient();
+  return useCallback(
+    async (list: Message[]) => {
+      const results = await Promise.allSettled(list.map((m) => api.hide(m.id)));
+      const gone = new Set(list.filter((_, i) => results[i].status === 'fulfilled').map((m) => m.id));
+      const keep = (m: Message) => !gone.has(m.id);
+      for (const channelId of new Set(list.map((m) => m.channelId))) {
+        qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: t.messages.filter(keep) } : t));
+        void qc.invalidateQueries({ queryKey: keys.pins(channelId) });
+        void qc.invalidateQueries({ queryKey: keys.files(channelId) });
+      }
+      for (const root of new Set(list.flatMap((m) => (m.threadRoot ? [m.threadRoot] : [])))) {
+        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(root), (t) => (t ? { ...t, replies: t.replies.filter(keep) } : t));
+      }
+      for (const key of [keys.channels, keys.starred, keys.mentions]) void qc.invalidateQueries({ queryKey: key });
+      const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (failed) Alert.alert(gone.size ? `${list.length - gone.size} not deleted` : 'Not deleted', errorMessage(failed.reason));
     },
     [qc],
   );

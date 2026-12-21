@@ -13,9 +13,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import type { Channel } from '../../src/api/types';
 import { ChannelRow } from '../../src/chat/ChannelRow';
-import { useChannels } from '../../src/chat/hooks';
+import { useChannels, useMute } from '../../src/chat/hooks';
 import { selectionHaptic } from '../../src/chat/haptics';
 import { showMenu } from '../../src/ui/menu';
+import { isMuted } from '../../src/lib/mute';
 import { useOnline } from '../../src/chat/presence';
 import { useMe } from '../../src/auth/session';
 import { draftKey, useDrafts } from '../../src/lib/drafts';
@@ -63,16 +64,11 @@ export default function Chats() {
     [updatesTab],
   );
 
+  const mute = useMute();
   const rowMenu = useCallback(
     (c: Channel) => {
       selectionHaptic();
       const isPinned = pinned.includes(c.id);
-      const muted = c.notify === 'off';
-      const setNotify = (n: 'all' | 'off') =>
-        void api
-          .setNotify(c.id, n)
-          .then(() => qc.invalidateQueries({ queryKey: keys.channels }))
-          .catch((e) => Alert.alert(n === 'off' ? 'Not muted' : 'Not unmuted', errorMessage(e)));
       showMenu([
         {
           label: isPinned ? 'Unpin chat' : 'Pin chat to top',
@@ -82,7 +78,7 @@ export default function Chats() {
             }
           },
         },
-        { label: muted ? 'Unmute notifications' : 'Mute notifications', run: () => setNotify(muted ? 'all' : 'off') },
+        { label: isMuted(c) ? 'Unmute notifications' : 'Mute notifications', run: () => mute(c) },
         ...(updatesTab ? [] : [{
           label: isArchived(c, archived) ? 'Unarchive chat' : 'Archive chat',
           run: () => setArchived(me.userId, c, !isArchived(c, archived)),
@@ -100,7 +96,7 @@ export default function Chats() {
         { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id: c.id } }) },
       ]);
     },
-    [pinned, archived, me.userId, qc, updatesTab],
+    [pinned, archived, me.userId, qc, updatesTab, mute],
   );
 
   if (q.isPending) return <ChatListSkeleton />;

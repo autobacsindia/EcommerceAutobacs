@@ -42,8 +42,13 @@ export type Channel = {
   unreadChat?: number;
   unreadUpdates?: number;
   lastReadUpdatesSeq?: number;
+  /** 'off' while muted for a time, too (then `mutedUntil` says when it ends by itself). */
   notify: NotifyLevel;
+  mutedUntil?: string | null;
   unreadMentions: number;
+  /** Custom groups: its photo (a chat file, so it needs the sign-in header), and whether I may leave. */
+  photoUrl?: string | null;
+  canLeave?: boolean;
 };
 
 export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | string; name: string; mime: string; size: number };

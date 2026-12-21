@@ -15,14 +15,15 @@ import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
-import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useSetNotify, useTimeline } from '../../src/chat/hooks';
+import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useMute, useSend, useTimeline } from '../../src/chat/hooks';
 import { PollSheet } from '../../src/chat/Poll';
 import { MessageList } from '../../src/chat/MessageList';
-import { chatUnread, isOrderUpdate, updatesUnread } from '../../src/lib/format';
+import { chatUnread, isOrderUpdate, lastSeenShort, updatesUnread } from '../../src/lib/format';
+import { isMuted } from '../../src/lib/mute';
 import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
-import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
-import { useOnline } from '../../src/chat/presence';
+import { channelPhoto, channelSubtitle, dmPartnerId } from '../../src/lib/channels';
+import { useLastSeen, useOnline } from '../../src/chat/presence';
 import { setOpenView } from '../../src/state/keys';
 import { clearChatNotifications } from '../../src/push/push';
 import { colors, font, spacing, useWallpaper } from '../../src/theme';
@@ -48,12 +49,13 @@ export default function ChatScreen() {
   const timeline = useTimeline(id);
   const { send, retry, discard } = useSend(id, meAsPerson);
   const react = useReact(me.userId);
-  const setNotify = useSetNotify();
+  const mute = useMute();
   const createPoll = useCreatePoll(id);
   const [pollOpen, setPollOpen] = useState(false);
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
   const online = useOnline();
+  const lastSeen = useLastSeen();
   // Where "N unread messages" goes: what was read when this chat opened (captured once —
   // opening marks it read, and the divider must not then vanish under the reader).
   const [unreadAfterSeq, setUnreadAfterSeq] = useState<number | null | undefined>(undefined);
@@ -113,11 +115,10 @@ export default function ChatScreen() {
   const wallpaper = useWallpaper();
   const menu = () => {
     if (!channel) return;
-    const muted = channel.notify === 'off';
     showMenu([
       { label: 'Search', run: () => router.push({ pathname: '/search-chat/[id]', params: { id } }) },
       { label: 'Media, links and docs', run: () => router.push({ pathname: '/media/[id]', params: { id } }) },
-      { label: muted ? 'Unmute notifications' : 'Mute notifications', run: () => setNotify(channel, muted ? 'all' : 'off') },
+      { label: isMuted(channel) ? 'Unmute notifications' : 'Mute notifications', run: () => mute(channel) },
       { label: 'Wallpaper', run: () => router.push('/settings') },
       { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id } }) },
     ]);
@@ -126,9 +127,7 @@ export default function ChatScreen() {
     ? typingLine(typing)
     : partner && online.has(partner)
       ? 'online'
-      : channel
-        ? channelSubtitle(channel)
-        : '';
+      : (partner && lastSeenShort(lastSeen[partner])) || (channel ? channelSubtitle(channel) : '');
 
   return (
     <View style={{ flex: 1, backgroundColor: wallpaper }}>
@@ -141,7 +140,7 @@ export default function ChatScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${title}. Chat info`}
             >
-              {channel ? <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={34} /> : null}
+              {channel ? <Avatar name={channel.name} url={channelPhoto(channel)} icon={channelIcon(channel)} size={34} /> : null}
               <View style={{ flexShrink: 1 }}>
                 <Text style={styles.title} numberOfLines={1}>{title}</Text>
                 {sub ? (
@@ -243,7 +242,7 @@ function ChatIntro({ channel, online, empty }: { channel: Channel; online: boole
     : channelSubtitle(channel);
   return (
     <View style={styles.intro}>
-      <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={72} />
+      <Avatar name={channel.name} url={channelPhoto(channel)} icon={channelIcon(channel)} size={72} />
       <Text style={styles.introName}>{channel.name}</Text>
       {who ? <Text style={styles.introSub}>{who}{online ? ' · online' : ''}</Text> : null}
       {oneToOne && channel.partner?.status?.text ? <Text style={styles.introStatus}>“{channel.partner.status.text}”</Text> : null}

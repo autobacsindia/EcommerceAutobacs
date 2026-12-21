@@ -12,6 +12,10 @@ import { reactionStage } from '../utils/reactions.js';
  */
 const SENDER_FIELDS = 'name role staff avatar.url';
 
+/** Leaves out what `user` deleted for themselves. Every per-person read uses it. */
+const notHidden = (user) => ({ hiddenFor: { $ne: user } });
+const CUSTOM_GROUP = { kind: 'space', audience: 'members', archived: false, system: { $ne: true } };
+
 const chatRepository = {
   // ── channels ──
   countByKeys: (keys) => ChatChannel.countDocuments({ key: { $in: keys } }),
@@ -38,6 +42,14 @@ const chatRepository = {
     { _id: id, kind: 'space', audience: 'members', archived: false },
     { $pull: { members: userId } },
     { new: true },
+  ).lean(),
+  /** Rename / describe a custom group. */
+  updateGroup: (id, fields) => ChatChannel.findOneAndUpdate({ _id: id, ...CUSTOM_GROUP }, { $set: fields }, { new: true }).lean(),
+  /** Set (or with null, remove) the group's photo. Returns the channel as it WAS, so the old file can be removed. */
+  setGroupPhoto: (id, photo) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...CUSTOM_GROUP },
+    photo ? { $set: { photo } } : { $unset: { photo: 1 } },
+    { new: false },
   ).lean(),
   /**
    * Atomically take the next message number in a channel. The Home-list
@@ -77,12 +89,12 @@ const chatRepository = {
   fileInUse: async (channel, publicIds) => !!(await ChatMessage.exists({
     channel, 'attachments.0': { $exists: true }, 'attachments.publicId': { $in: publicIds },
   })),
-  findMessagesAfter: (channel, after, limit) =>
-    ChatMessage.find({ channel, seq: { $gt: after } }).sort({ seq: 1 }).limit(limit)
+  findMessagesAfter: (channel, after, limit, user) =>
+    ChatMessage.find({ channel, seq: { $gt: after }, ...notHidden(user) }).sort({ seq: 1 }).limit(limit)
       .populate('sender', SENDER_FIELDS).lean(),
   /** The channel timeline: top-level messages, newest activity first (index chat_timeline). */
-  findTimelineBefore: (channel, before, limit) =>
-    ChatMessage.find({ channel, threadRoot: null, ...(before != null ? { activitySeq: { $lt: before } } : {}) })
+  findTimelineBefore: (channel, before, limit, user) =>
+    ChatMessage.find({ channel, threadRoot: null, ...notHidden(user), ...(before != null ? { activitySeq: { $lt: before } } : {}) })
       .sort({ activitySeq: -1 }).limit(limit).populate('sender', SENDER_FIELDS).lean(),
   /**
    * A thread's replies, oldest first (index chat_thread_replies).
@@ -90,9 +102,10 @@ const chatRepository = {
    * only uses a partial index when the query states the filter itself —
    * `{ threadRoot: id }` alone was measured as a full collection scan.
    */
-  findThreadReplies: (threadRoot, after, limit) =>
+  findThreadReplies: (threadRoot, after, limit, user) =>
     ChatMessage.find({
       threadRoot: { $eq: threadRoot, $type: 'objectId' },
+      ...notHidden(user),
       ...(after != null ? { seq: { $gt: after } } : {}),
     })
       .sort({ seq: 1 }).limit(limit).populate('sender', SENDER_FIELDS).lean(),
@@ -128,10 +141,11 @@ const chatRepository = {
    * text is withheld by the API, so a hit the reader cannot be shown is a hit
    * that should never have been counted toward the page.
    */
-  searchMessages: (channels, q, { before, limit }) =>
+  searchMessages: (channels, q, { before, limit, user }) =>
     ChatMessage.find({
       channel: { $in: channels },
       deletedAt: null,
+      ...notHidden(user),
       $text: { $search: q },
       ...(before ? { createdAt: { $lt: before } } : {}),
     })
@@ -144,9 +158,10 @@ const chatRepository = {
    * `includeDeleted` is for admins, who see every message: a file its author
    * deleted is still a file the company received.
    */
-  findMessagesWithFiles: (channel, before, limit, { includeDeleted = false } = {}) =>
+  findMessagesWithFiles: (channel, before, limit, { includeDeleted = false, user } = {}) =>
     ChatMessage.find({
       channel,
+      ...notHidden(user),
       ...(includeDeleted ? {} : { deletedAt: null }),
       'attachments.0': { $exists: true },
       ...(before ? { createdAt: { $lt: new Date(before) } } : {}),
@@ -284,8 +299,8 @@ const chatRepository = {
 
   // ── pins (shared per conversation) ──
   /** Live pinned messages in a channel, newest pin first (index chat_pins). */
-  findPins: (channel, limit) =>
-    ChatMessage.find({ channel, pinnedAt: { $type: 'date' }, deletedAt: null })
+  findPins: (channel, limit, user) =>
+    ChatMessage.find({ channel, pinnedAt: { $type: 'date' }, deletedAt: null, ...notHidden(user) })
       .sort({ pinnedAt: -1 }).limit(limit).populate('sender', SENDER_FIELDS).lean(),
   countPins: (channel) => ChatMessage.countDocuments({ channel, pinnedAt: { $type: 'date' }, deletedAt: null }),
   /** Pin (only if not already pinned — the first pin's time and author stand). */
@@ -309,6 +324,17 @@ const chatRepository = {
   setStatus: (user, { text, until }) =>
     ChatStatus.findOneAndUpdate({ user }, { $set: { text, until } }, { upsert: true, new: true }).lean(),
   clearStatus: (user) => ChatStatus.deleteOne({ user }),
+
+  // ── "delete for me" ──
+  /** Hide a message from one person (or bring it back). Idempotent both ways. */
+  setHidden: (id, user, on) =>
+    ChatMessage.updateOne({ _id: id }, on ? { $addToSet: { hiddenFor: user } } : { $pull: { hiddenFor: user } }),
+  /** Remember that this person hid the channel's newest message, so the chats list knows to look further back. */
+  setHiddenLatest: (user, channel, message) =>
+    ChatReadState.updateOne({ user, channel }, { $set: { hiddenLatest: message } }, { upsert: true }),
+  /** The newest message in a channel that `user` still sees (index { channel, seq }). */
+  findLatestVisible: (channel, user) =>
+    ChatMessage.findOne({ channel, ...notHidden(user) }).sort({ seq: -1 }).populate('sender', SENDER_FIELDS).lean(),
 
   // ── stars (private per person) ──
   /** Star a message. Upsert on the unique { user, message }, so a retry is one star. */
@@ -343,6 +369,7 @@ const chatRepository = {
       channel: { $in: channels },
       sender: { $ne: user },
       deletedAt: null,
+      ...notHidden(user),
     };
     const branches = [
       { mentions: user, 'mentions.0': { $exists: true }, ...rest },
@@ -406,21 +433,24 @@ const chatRepository = {
    * that partial index's condition, as findThreadReplies explains).
    * @param {{ root: ObjectId, readSeq: number }[]} rows
    */
-  countUnreadReplies: (rows) => {
+  countUnreadReplies: (rows, user) => {
     if (!rows.length) return Promise.resolve([]);
     return ChatMessage.aggregate([
       { $match: { $or: rows.map((r) => ({ threadRoot: { $eq: r.root, $type: 'objectId' }, seq: { $gt: r.readSeq || 0 } })) } },
-      { $match: { deletedAt: null } },
+      { $match: { deletedAt: null, ...notHidden(user) } },
       { $group: { _id: '$threadRoot', n: { $sum: 1 } } },
     ]);
   },
 
   // ── read positions ──
   findReadStates: (user, channelIds) =>
-    ChatReadState.find({ user, channel: { $in: channelIds } }).select('channel lastReadSeq lastReadUpdatesSeq notify').lean(),
+    ChatReadState.find({ user, channel: { $in: channelIds } }).select('channel lastReadSeq lastReadUpdatesSeq notify mutedUntil hiddenLatest').lean(),
   /** Set one person's notification setting for a channel. Leaves read positions alone. */
   setNotify: (user, channel, notify) =>
-    ChatReadState.updateOne({ user, channel }, { $set: { notify } }, { upsert: true }),
+    ChatReadState.updateOne({ user, channel }, { $set: { notify }, $unset: { mutedUntil: 1 } }, { upsert: true }),
+  /** Mute a channel for one person until a time (null = un-mute). Their `notify` choice is kept for afterwards. */
+  setMutedUntil: (user, channel, until) =>
+    ChatReadState.updateOne({ user, channel }, until ? { $set: { mutedUntil: until } } : { $unset: { mutedUntil: 1 } }, { upsert: true }),
   /**
    * Who among `users` has quietened `channel` ('mentions' or 'off'). Point
    * lookups on the { user, channel } index — one per person, and the people
@@ -446,9 +476,12 @@ const chatRepository = {
   },
   findReadPositions: (channel, users) =>
     ChatReadState.find({ user: { $in: users }, channel }).select('user lastReadSeq').lean(),
-  findQuietened: (channel, users) =>
-    ChatReadState.find({ user: { $in: users }, channel, notify: { $in: ['mentions', 'off'] } })
-      .select('user notify').lean(),
+  findQuietened: async (channel, users, now = new Date()) =>
+    (await ChatReadState.find({
+      user: { $in: users }, channel, $or: [{ notify: { $in: ['mentions', 'off'] } }, { mutedUntil: { $gt: now } }],
+    }).select('user notify mutedUntil').lean())
+      // Muted for now = off for now.
+      .map((r) => ({ user: r.user, notify: r.mutedUntil > now ? 'off' : r.notify })),
   /**
    * Move a read position forward only (never backwards). `part`: 'chat',
    * 'updates', or 'all' (both — what a client from before the split sends).
@@ -522,7 +555,7 @@ const chatRepository = {
    * @param {{ channel: ObjectId, chatFrom: number, updatesFrom: number }[]} positions
    * @returns {Promise<{ _id: { channel: ObjectId, updates: boolean }, n: number }[]>}
    */
-  countUnreadByLane: (positions) => {
+  countUnreadByLane: (positions, user) => {
     if (!positions.length) return Promise.resolve([]);
     const isUpdates = { $or: [{ kind: 'system' }, { lane: 'updates' }] };
     return ChatMessage.aggregate([
@@ -542,7 +575,7 @@ const chatRepository = {
       },
       // A deleted message is gone from both tabs. A second $match, so the first
       // keeps its { channel, seq } index ranges.
-      { $match: { deletedAt: null } },
+      { $match: { deletedAt: null, ...notHidden(user) } },
       {
         $group: {
           _id: { channel: '$channel', updates: { $or: [{ $eq: ['$kind', 'system'] }, { $eq: ['$lane', 'updates'] }] } },

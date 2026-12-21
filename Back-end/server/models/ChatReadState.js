@@ -25,6 +25,15 @@ const ChatReadStateSchema = new mongoose.Schema(
       there to see, but it does not ring, pop up or email).
     */
     notify: { type: String, enum: ['all', 'mentions', 'off'], default: undefined },
+    /*
+      "Mute for 8 hours / 1 week": nothing arrives until then, after which
+      `notify` applies again by itself. A read-time comparison, not a job — so
+      nothing has to run for the sound to come back. ("Always" is notify 'off'.)
+    */
+    mutedUntil: { type: Date, default: undefined },
+    // The channel's newest message, when this person deleted it for themselves
+    // (chatService.hideMessage): the chats list then shows the one before it.
+    hiddenLatest: { type: mongoose.Schema.Types.ObjectId, default: undefined },
   },
   { timestamps: true }
 );
