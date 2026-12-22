@@ -178,14 +178,14 @@ export default function SettingsScreen() {
         <Toggle
           icon="notifications-outline"
           label="Order and stock alerts"
-          hint={customer ? 'Order updates and back-in-stock alerts on this phone.' : 'Sign in to get order updates on this phone.'}
+          hint={customer ? 'Order updates, back-in-stock and saved-item price alerts on this phone.' : 'Sign in to get order updates on this phone.'}
           value={!!pushOn}
           disabled={pushBusy || pushOn === null}
           onChange={(on) => void togglePush(on)}
         />
         <LinkRow icon="settings-outline" label="Phone notification settings" onPress={() => void Linking.openSettings().catch(() => {})} last />
       </Section>
-      <Text style={s.footnote}>We only send alerts about your orders and the items you asked about, never ads.</Text>
+      <Text style={s.footnote}>We only send alerts about your orders, items you asked about and items you saved, never ads.</Text>
 
       <Section title="Your details">
         {customer && <LinkRow icon="location-outline" label="Saved addresses" onPress={() => router.push('/addresses')} />}

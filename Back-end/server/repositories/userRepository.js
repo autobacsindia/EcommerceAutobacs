@@ -307,6 +307,11 @@ class UserRepository extends BaseRepository {
     return User.findById(id).select('name email username role companyAccount staff.team staff.active staff.waplifyAgentId').lean();
   }
 
+  /** The account, only if it exists and was not deleted. */
+  async findNotDeletedId(id) {
+    return User.findOne({ _id: id, deletedAt: null }).select('_id').lean();
+  }
+
   /** Fresh role/staff/session state for re-checking a long-lived chat stream. */
   async findChatPrincipal(id) {
     return User.findById(id).select('name role staff sessionVersion').lean();

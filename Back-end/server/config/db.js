@@ -382,6 +382,10 @@ export async function ensureCriticalIndexes() {
     );
     console.log('✓ Review per-customer index confirmed');
 
+    // Who saved this product (price-drop alerts). Same spec as models/Wishlist.js.
+    await db.collection('wishlists').createIndex({ 'items.product': 1 }, { background: true });
+    console.log('✓ Wishlist product index confirmed');
+
     // Questions on the product page (answered, newest first) and the staff queue
     // per status. Same specs as models/ProductQuestion.js.
     await db.collection('productquestions').createIndex(
