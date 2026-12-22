@@ -1,5 +1,6 @@
 'use client';
 
+import { isGiftPath } from '@/lib/giftOffer';
 import { isSurveyPath } from '@/components/survey/surveyPath';
 import { usePathname } from 'next/navigation';
 import { MessageCircle, Phone } from 'lucide-react';
@@ -26,7 +27,8 @@ function isSuppressed(pathname: string | null): boolean {
     pathname.startsWith('/checkout') ||
     pathname === '/careers' || pathname.startsWith('/careers/') ||
     pathname.startsWith('/staff-invite') ||
-    isSurveyPath(pathname)
+    isSurveyPath(pathname) ||
+    isGiftPath(pathname)
   );
 }
 

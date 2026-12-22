@@ -1,0 +1,99 @@
+/* QR gift coupon page. Literal colours: it looks the same in the shop's light and dark
+   themes, and the card is also saved as a picture. */
+.page {
+  --night: #06170f; --enamel: #0a5c35; --gold: #d9b45a; --paper: #fbfaf5; --ink: #10201a; --soft: #55645d;
+  flex: 1; min-height: 100svh; color: var(--paper);
+  background: radial-gradient(60rem 34rem at 72% 8%, #0d4028 0%, transparent 70%), var(--night);
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+}
+.bar { max-width: 68rem; margin: 0 auto; padding: 1.1rem 1.25rem; }
+.bar img { height: 1.4rem; width: auto; aspect-ratio: 6 / 1; object-fit: cover; object-position: top; }
+.grid { max-width: 68rem; margin: 0 auto; padding: .5rem 1.25rem 4rem; display: grid; gap: 1.5rem; }
+.title { font-family: var(--font-montserrat), system-ui, sans-serif; font-weight: 800; font-size: clamp(1.75rem, 7.4vw, 3.4rem); line-height: 1.06; letter-spacing: -.025em; text-wrap: balance; }
+.lead { margin-top: .75rem; color: #c9d6cf; font-size: 1rem; line-height: 1.55; max-width: 34rem; }
+.stage { perspective: 1200px; }
+
+/* ── the card ── */
+.card {
+  position: relative; container-type: inline-size; overflow: hidden; width: 100%; max-width: 30rem; margin: 0 auto;
+  aspect-ratio: 1.586; border-radius: 1.15rem; padding: 6% 12.5% 6% 6.5%; display: flex; flex-direction: column; justify-content: space-between;
+  color: #fff; background: linear-gradient(140deg, #0e7043 0%, #0a5c35 45%, #063d23 100%);
+  box-shadow: 0 1.6rem 3.5rem -1rem rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(217, 180, 90, .55);
+  font-family: var(--font-montserrat), system-ui, sans-serif;
+}
+.arrive { animation: arrive .8s cubic-bezier(.16, 1, .3, 1) both; }
+.lift { animation: lift 1.9s cubic-bezier(.16, 1, .3, 1) both; }
+.expired { filter: grayscale(.85) brightness(.8); }
+.ribbon { position: absolute; inset: 0 4.6% 0 auto; width: 2.4%; background: linear-gradient(90deg, #b98f36, #f0d68c 45%, #c49a41); opacity: .95; }
+.sheen { position: absolute; inset: -20% auto -20% -45%; width: 35%; transform: rotate(14deg); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .34), transparent); animation: sheen 1.5s .55s ease-in-out both; z-index: 2; }
+.cardTop, .cardFoot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.logo { height: 6cqw; width: auto; aspect-ratio: 6 / 1; object-fit: cover; object-position: top; }
+.kind { font-size: 3.4cqw; font-weight: 700; color: #f0d68c; }
+.code { position: relative; z-index: 1; }
+.codeRow { display: flex; align-items: center; font-weight: 800; font-size: 11.4cqw; line-height: 1; font-variant-numeric: tabular-nums; }
+.slot { flex: 0 0 .86em; height: 1.3em; display: grid; place-items: center; }
+.dot { width: .24em; height: .24em; border-radius: 50%; background: rgba(255, 255, 255, .32); }
+.drums { display: flex; gap: .07em; margin-left: .16em; padding: .08em; border-radius: .18em; background: #03180e; box-shadow: 0 0 0 1px rgba(217, 180, 90, .7); }
+.drum { position: relative; width: .8em; height: 1.24em; overflow: hidden; display: grid; place-items: center; border-radius: .1em; color: #fff7df; background: linear-gradient(#0a0f0c, #26352d 50%, #0a0f0c); }
+.strip { position: absolute; inset: 0 0 auto; display: block; }
+.strip > span { display: grid; place-items: center; height: 1.24em; }
+.spinning { animation: spin .55s linear infinite; }
+.rolling { transform: translateY(calc(var(--stop) * -1.24em)); animation: roll 1.4s cubic-bezier(.12, .8, .2, 1) both; }
+.cardFoot small { display: block; font-size: 2.9cqw; font-weight: 500; color: #cfe3d7; }
+.cardFoot b { font-size: 4.1cqw; font-weight: 700; }
+.cardFoot > span:first-child { min-width: 0; }
+.cardFoot > span:first-child b { display: block; max-width: 32cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footRight { text-align: right; }
+
+/* ── the form and the result ── */
+/* Above the card's shadow. */
+.panel { position: relative; background: var(--paper); color: var(--ink); border-radius: 1.15rem; padding: 1.35rem 1.25rem; }
+.panel h2 { font-family: var(--font-montserrat), system-ui, sans-serif; font-weight: 700; font-size: 1.2rem; }
+.reveal { animation: rise .6s 1.5s cubic-bezier(.16, 1, .3, 1) both; }
+.now { animation: none; }
+.field { display: block; margin-top: 1rem; }
+.field > span { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .35rem; }
+.field input { width: 100%; min-height: 3rem; padding: 0 .9rem; font-size: 1rem; color: var(--ink); background: #fff; border: 1px solid #b9c4be; border-radius: .6rem; outline: none; }
+.field input:focus-visible { border-color: var(--enamel); box-shadow: 0 0 0 3px rgba(10, 92, 53, .22); }
+.field input[aria-invalid='true'] { border-color: #b42318; }
+.hint { font-size: .82rem; color: var(--soft); margin-top: .35rem; line-height: 1.45; }
+.problem { font-size: .88rem; color: #b42318; margin-top: .35rem; line-height: 1.45; }
+.check { display: flex; gap: .65rem; align-items: flex-start; margin-top: 1rem; font-size: .9rem; line-height: 1.4; cursor: pointer; }
+.check input { width: 1.25rem; height: 1.25rem; accent-color: var(--enamel); flex: none; }
+.main { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; min-height: 3.25rem; margin-top: 1.1rem; padding: 0 1rem; border-radius: .7rem; font-weight: 700; font-size: 1.02rem; color: #fff; background: var(--enamel); transition: background .2s, transform .1s; }
+.main:hover { background: #084a2b; }
+.main:active { transform: scale(.985); }
+.main:disabled { opacity: .75; cursor: progress; }
+.row { display: grid; grid-template-columns: 1.15fr 1.1fr .85fr; gap: .5rem; margin-top: 1rem; }
+.minor { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: 0 .3rem; border-radius: .6rem; border: 1px solid #b9c4be; background: #fff; color: var(--ink); font-weight: 600; font-size: .86rem; white-space: nowrap; }
+.minor:hover { border-color: var(--enamel); }
+.minor:disabled { opacity: .6; }
+.main:focus-visible, .minor:focus-visible, .link:focus-visible, .bar a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.clock { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.clock strong { font-family: var(--font-montserrat), system-ui, sans-serif; font-weight: 800; font-size: 1.9rem; font-variant-numeric: tabular-nums; color: var(--enamel); }
+.steps { margin-top: 1.1rem; display: grid; gap: .8rem; font-size: .96rem; line-height: 1.45; }
+.steps li { display: grid; grid-template-columns: 1.6rem 1fr; gap: .6rem; }
+.steps li > span:first-child { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #e3ede7; color: var(--enamel); font-weight: 700; font-size: .85rem; }
+.note { margin-top: 1rem; padding: .75rem .9rem; border-radius: .6rem; background: #fff3d6; color: #5c4300; font-size: .92rem; line-height: 1.45; }
+.link { color: var(--enamel); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.foot { margin-top: 1rem; font-size: .84rem; color: var(--soft); line-height: 1.5; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (min-width: 900px) {
+  .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); column-gap: 4rem; row-gap: 2rem; align-items: start; padding-top: 2.5rem; }
+  .intro { grid-column: 1; align-self: end; }
+  .stage { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 3rem; padding-top: 1rem; }
+  .panel { grid-column: 1; padding: 1.75rem; }
+}
+
+@keyframes arrive { from { opacity: 0; transform: translateY(1.5rem) rotateX(14deg); } }
+@keyframes lift { 35% { transform: translateY(-.5rem) rotateX(5deg) scale(1.025); } }
+@keyframes rise { from { opacity: 0; transform: translateY(1rem); } }
+@keyframes sheen { to { left: 120%; } }
+@keyframes spin { to { transform: translateY(-12.4em); } }
+@keyframes roll { from { transform: translateY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive, .lift, .reveal, .sheen, .spinning, .rolling { animation: none; }
+  .sheen { display: none; }
+}
