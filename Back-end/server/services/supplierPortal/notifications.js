@@ -9,6 +9,7 @@
  *   new enquiry          SupplierEnquiry.createdAt (sent to their linked Supplier)
  *   payment sent         PaymentRequest.payment.transactionAt|paidAt (status paid)
  *   price change checked SupplierPriceReview.decidedAt (applied / kept) — never our price
+ *   Carkart quote ready  SalesQuotation.partner.sharedAt (buyers; services/partnerQuotationService.js)
  *   stock running low    SupplierListing.stockAlertAt (set when a stock move crosses
  *                        into low / out; shown only while it is still low / out)
  *
@@ -26,6 +27,8 @@ import enquiriesRepo from '../../repositories/supplierEnquiryRepository.js';
 import paymentRequestRepository from '../../repositories/paymentRequestRepository.js';
 import priceReviewRepo from '../../repositories/supplierPriceReviewRepository.js';
 import { stockOf } from '../../utils/supplierPortalView.js';
+import { sharedSince as quotesSharedSince } from '../partnerQuotationService.js';
+import { hasPartnerRole } from '../../utils/partnerRoles.js';
 import { notFound } from './errors.js';
 
 export const FEED_DAYS = 30;
@@ -127,19 +130,34 @@ function stockEvents(rows) {
     }));
 }
 
+/** A quote sales shared with this buyer. While a newer version is being made it is not "ready". */
+function quoteEvents(rows) {
+  return rows.filter((q) => q.status === 'open' && q.partner.sharedVersion === q.version).map((q) => ({
+    id: `quote:${q._id}:${q.version}`,
+    // `enquiry`, not a new kind: apps already installed can only draw the kinds they know.
+    kind: 'enquiry',
+    at: iso(q.partner.sharedAt),
+    title: 'Your quote is ready',
+    body: `${q.number}: ${rupees(paiseOf(q.totalAmount))}. Open it to accept.`,
+    note: '',
+    target: { type: 'quote', id: String(q._id) },
+  }));
+}
+
 /** The feed, newest first, plus how many are newer than the last "seen". */
 export async function feed(supplierRef, now = new Date()) {
   const account = await accounts.findNotificationState(supplierRef._id);
   if (!account) throw notFound();
   const since = new Date(now.getTime() - FEED_DAYS * DAY);
   const sid = account.supplierId;
-  const [listingRows, enquiryRows, paymentRows, priceRows, stockRows] = await Promise.all([
+  const [listingRows, enquiryRows, paymentRows, priceRows, stockRows, quoteRows] = await Promise.all([
     listingsRepo.reviewedSince(account._id, since, PER_SOURCE),
     sid ? enquiriesRepo.sentSince(sid, since, PER_SOURCE) : [],
     // A payment raised before the window can be paid inside it: look back further on createdAt.
     sid ? paymentRequestRepository.paidForSupplierSince(sid, new Date(since.getTime() - 60 * DAY), PER_SOURCE) : [],
     priceReviewRepo.decidedForSupplierSince(account._id, since, PER_SOURCE),
     listingsRepo.stockAlertsSince(account._id, since, PER_SOURCE),
+    hasPartnerRole(account, 'buyer') ? quotesSharedSince(account._id, since, PER_SOURCE) : [],
   ]);
   const items = [
     ...accountEvents(account, since),
@@ -148,6 +166,7 @@ export async function feed(supplierRef, now = new Date()) {
     ...paymentEvents(paymentRows, since),
     ...priceReviewEvents(priceRows),
     ...stockEvents(stockRows),
+    ...quoteEvents(quoteRows),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id.localeCompare(b.id))).slice(0, FEED_MAX);
   const seenAt = account.notificationsSeenAt || null;
   return {

@@ -94,6 +94,9 @@ export default function NewSalesOrderForm({
   const queryClient = useQueryClient();
   const router = useRouter();
   const editing = !!quotation;
+  // A Carkart buyer orders in bulk; the server allows the larger quantity only on their quotations.
+  const bulk = !!quotation?.partner;
+  const maxQuantity = bulk ? 10000 : 100;
   const [customer, setCustomer] = useState(() => (quotation
     ? { name: quotation.customer.name, email: quotation.customer.email || '', phone: quotation.customer.phone, alternatePhone: quotation.customer.alternatePhone || '' }
     : EMPTY_CUSTOMER));
@@ -214,7 +217,7 @@ export default function NewSalesOrderForm({
     const key = `${p.id}:${v?.id || ''}`;
     setLines((prev) => {
       const existing = prev.find((l) => l.key === key);
-      if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(100, l.quantity + 1) } : l));
+      if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(maxQuantity, l.quantity + 1) } : l));
       return [...prev, {
         key,
         productId: p.id,
@@ -691,9 +694,13 @@ export default function NewSalesOrderForm({
                         disabled={l.quantity <= 1} onClick={() => update(l.key, { quantity: l.quantity - 1 })}>
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="w-8 text-center text-sm font-medium" aria-label="Quantity">{l.quantity}</span>
+                      {bulk
+                        ? <input type="number" inputMode="numeric" min={1} max={maxQuantity} aria-label={`Quantity for ${l.name}`} value={l.quantity}
+                            onChange={(e) => update(l.key, { quantity: Math.min(maxQuantity, Math.max(1, Math.floor(Number(e.target.value)) || 1)) })}
+                            className="w-20 border-0 bg-transparent p-1 text-center text-sm font-medium" />
+                        : <span className="w-8 text-center text-sm font-medium" aria-label="Quantity">{l.quantity}</span>}
                       <button type="button" aria-label="More" className="p-2 text-gray-600 hover:text-gray-900 disabled:opacity-30"
-                        disabled={l.quantity >= 100} onClick={() => update(l.key, { quantity: l.quantity + 1 })}>
+                        disabled={l.quantity >= maxQuantity} onClick={() => update(l.key, { quantity: l.quantity + 1 })}>
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                     </div>

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
+import CarkartRequestPanel from './CarkartRequestPanel';
 import CustomerBankCard from './CustomerBankCard';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
@@ -24,6 +25,14 @@ export const QUOTATION_STATUS: Record<Quotation['status'], { text: string; cls: 
   accepted: { text: 'Accepted — order created', cls: 'bg-green-100 text-green-800' },
   cancelled: { text: 'Cancelled', cls: 'bg-gray-200 text-gray-700' },
 };
+
+/** The badge. A Carkart quotation is "shared" only once the buyer can see it in their app. */
+export function quotationStatus(q: Pick<Quotation, 'status' | 'partner'>) {
+  if (q.partner && q.status === 'open' && !q.partner.shared) {
+    return { text: q.partner.unclaimed ? 'New request' : 'Not shared with the buyer yet', cls: 'bg-amber-100 text-amber-800' };
+  }
+  return QUOTATION_STATUS[q.status];
+}
 
 /** WhatsApp text for sharing a quotation (the PDF is attached by hand from the download). */
 export function quotationMessage(q: Quotation) {
@@ -69,7 +78,9 @@ export default function QuotationDetail({ id }: { id: string }) {
   if (q.isError || !q.data) return <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load this quotation.')}</p>;
 
   const quote = q.data.quotation;
-  const status = QUOTATION_STATUS[quote.status];
+  const status = quotationStatus(quote);
+  // A Carkart request nobody has taken: take it first, the server refuses everything else.
+  const unclaimed = !!quote.partner?.unclaimed;
   const open = quote.status === 'open';
   const editable = quote.status === 'open' || quote.status === 'expired';
   // Accepted but nothing paid yet: an edit re-opens it (old order + links cancelled).
@@ -103,8 +114,10 @@ export default function QuotationDetail({ id }: { id: string }) {
         <span className={`rounded-full px-3 py-1 text-sm font-medium ${status.cls}`}>{status.text}</span>
       </div>
 
+      {quote.partner && <CarkartRequestPanel quote={quote} onChanged={refresh} />}
+
       {/* What to do next */}
-      {quote.status !== 'cancelled' && (
+      {quote.status !== 'cancelled' && !unclaimed && (
         <section className="rounded-xl border border-gray-200 bg-white p-5">
           {open && quote.approval && quote.approval.state !== 'not_needed' && (
             <div className="mb-4"><DiscountApprovalPanel quote={quote} onChanged={refreshOne} /></div>
@@ -225,7 +238,7 @@ export default function QuotationDetail({ id }: { id: string }) {
         </div>
       </section>
 
-      {quote.status !== 'cancelled' && <CustomerBankCard kind="quotation" id={quote.id} />}
+      {quote.status !== 'cancelled' && !unclaimed && <CustomerBankCard kind="quotation" id={quote.id} />}
 
       {quote.notes && (
         <p className="rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700"><span className="font-medium">Note: </span>{quote.notes}</p>
