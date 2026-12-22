@@ -3,7 +3,7 @@
  *
  * What must never break:
  *   - the code format, short / non-Latin names, and a crowded prefix;
- *   - one coupon per email, EVER, across campaigns, also under a race; the phone rule;
+ *   - one coupon per email and per phone, EVER, across campaigns, also under a race;
  *   - only the signed-in account with the SAME, CONFIRMED email can use it;
  *   - 24 hours, ₹25,000 minimum, every band edge, server-computed money;
  *   - one use, also with two checkouts at once; a replayed webhook changes nothing;
@@ -149,16 +149,40 @@ describe('registering', () => {
     expect(await Coupon.countDocuments()).toBe(1);
   });
 
-  it('a phone number: once per campaign for now, without blaming the email; one setting changes it', async () => {
+  it('gives one coupon per phone number, ever: however it is typed, in any campaign', async () => {
     const c = await liveCampaign();
-    await qr.register(c.slug, form());
-    const err = await qr.register(c.slug, form({ email: 'new@example.com' })).catch((e) => e);
-    expect(err.statusCode).toBe(409);
-    expect(err.message).not.toMatch(/email has already|phone/);
-    await expect(qr.register((await liveCampaign()).slug, form({ email: 'new@example.com' }))).resolves.toBeTruthy();
+    const next = await liveCampaign();
+    const first = await qr.register(c.slug, form());
+    let n = 0;
+    for (const phone of ['9847012314', '98470 12314', '+91 98470-12314', '919847012314', '09847012314', '(98470) 12314']) {
+      for (const slug of [c.slug, next.slug]) {
+        const err = await qr.register(slug, form({ phone, email: `new${++n}@example.com` })).catch((e) => e);
+        expect(err).toMatchObject({ statusCode: 409 });
+        expect(err.message).toMatch(/^This phone number has already been used to get a coupon\./);
+        for (const secret of [first.code, 'Vyshnav', '98470', 'example.com']) expect(err.message).not.toContain(secret);
+      }
+    }
+    expect(await Coupon.countDocuments()).toBe(1);
+    await expect(qr.register(next.slug, form({ phone: '9847012315', email: 'friend@example.com' }))).resolves.toBeTruthy();
+  });
 
+  it('refuses the same phone after the coupon expired', async () => {
+    const c = await liveCampaign();
+    await qr.register(c.slug, form(), new Date(Date.now() - 3 * DAY));
+    await expect(qr.register((await liveCampaign()).slug, form({ email: 'late@example.com' }))).rejects.toThrow(/phone number has already been used/);
+  });
+
+  it('one phone in two campaigns at the same moment makes one coupon', async () => {
+    const [a, b] = [await liveCampaign(), await liveCampaign()];
+    const all = await Promise.allSettled([a, b, a, b].map((c, i) => qr.register(c.slug, form({ email: `p${i}@example.com` }))));
+    expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(all.filter((r) => /phone number has already been used/.test(r.reason?.message))).toHaveLength(3);
+    expect(await Coupon.countDocuments()).toBe(1);
+  });
+
+  it('the phone rule is one setting', () => {
     const key = (rule, campaignId, requestId) => phoneKeyOf({ phone: '9847012314', campaignId, requestId }, rule);
-    expect(key('ever', 'a', '1')).toBe(key('ever', 'b', '2'));
+    expect(phoneKeyOf({ phone: '9847012314', campaignId: 'a', requestId: '1' })).toBe(key('ever', 'b', '2'));
     expect(key('campaign', 'a', '1')).toBe(key('campaign', 'a', '2'));
     expect(key('campaign', 'a', '1')).not.toBe(key('campaign', 'b', '1'));
     expect(key('any', 'a', '1')).not.toBe(key('any', 'a', '2'));

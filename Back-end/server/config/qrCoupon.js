@@ -12,18 +12,17 @@
 import { TIER_RESOLUTION } from '../utils/campaignTiers.js';
 
 /**
- * One coupon per EMAIL, ever, across every campaign (owner, 2026-12-22): that is a unique
- * index and not a setting. How often one PHONE number can get a coupon is still the
- * owner's to decide; this is the one line that changes it:
+ * One coupon per EMAIL and one per PHONE number, ever, across every campaign (owner,
+ * 2026-12-22). The email rule is a plain unique index. The phone rule is this one line:
  *
- *   'campaign'  once in each campaign (the default until they answer)
  *   'ever'      once, like the email
+ *   'campaign'  once in each campaign
  *   'any'       no phone limit
  *
- * It is stored in QrRegistration.phoneKey, so no index changes with it. Rows already
- * saved keep the key they were made with: decide before the first campaign goes live.
+ * It decides the VALUE stored in QrRegistration.phoneKey, which has the unique index, so
+ * changing it needs no index work. Rows already saved keep the key they were made with.
  */
-export const QR_PHONE_RULE = 'campaign';
+export const QR_PHONE_RULE = 'ever';
 export const phoneKeyOf = ({ phone, campaignId, requestId }, rule = QR_PHONE_RULE) => ({
   ever: phone,
   campaign: `${campaignId}:${phone}`,

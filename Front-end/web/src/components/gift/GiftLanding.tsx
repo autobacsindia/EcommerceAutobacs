@@ -208,7 +208,7 @@ function GiftForm({ offer, source, fields, setFields, onBusy, onMade }: {
       <Field
         label="Email address" name="email" value={fields.email} onChange={set('email')} problem={bad.email}
         type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254}
-        hint="Use the email of your Autobacs India account. The coupon only works when you log in with it, and each email can get only one."
+        hint="Use the email of your Autobacs India account. The coupon only works when you log in with it, and each email and phone number can get only one."
       />
       <label className={s.check}>
         <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
@@ -292,7 +292,7 @@ function Result({ headingRef, offer, coupon, left, fresh, card, person, email, f
     return (
       <div className={s.panel}>
         <h2 ref={headingRef} tabIndex={-1}>This coupon has expired</h2>
-        <p className={s.hint}>Coupons work for {offer.validHours} hours, and each email can get only one.</p>
+        <p className={s.hint}>Coupons work for {offer.validHours} hours, and each email and phone number can get only one.</p>
         <Link href="/products" className={s.main}>Browse the shop</Link>
         <p className={s.foot}><button type="button" className={s.link} onClick={onForget}>Not {coupon.firstName}? Use your own details</button></p>
       </div>
