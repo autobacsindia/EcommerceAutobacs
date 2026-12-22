@@ -3,6 +3,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import cartRepository from '../repositories/cartRepository.js';
 import couponRepository from '../repositories/couponRepository.js';
 import couponRedemptionRepository from '../repositories/couponRedemptionRepository.js';
+import qrCouponRepository from '../repositories/qrCouponRepository.js';
 import couponUserUsageRepository from '../repositories/couponUserUsageRepository.js';
 import campaignRepository from '../repositories/campaignRepository.js';
 import campaignMemberRepository from '../repositories/campaignMemberRepository.js';
@@ -71,6 +72,9 @@ class OrderService {
       code: coupon.code,
       discountAmount: couponDiscount
     }, session);
+
+    // A QR coupon's registration remembers its order, for the staff panels.
+    if (coupon.qrCampaign) await qrCouponRepository.linkOrder(coupon._id, order._id, couponDiscount, session);
   }
 
   /**

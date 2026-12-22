@@ -1,3 +1,4 @@
+import { couponApplyRateLimit } from '../middleware/rateLimitMiddleware.js';
 import express from "express";
 import Cart from "../models/Cart.js";
 import Product from "../models/Product.js";
@@ -594,7 +595,7 @@ async function findCallerCart(req) {
 //          re-run by pricingService at quote time and again at order creation, so a code
 //          persisted here can never by itself change what the buyer is charged.
 // @access  Public (optional auth)
-router.put("/coupon", asyncHandler(async (req, res) => {
+router.put("/coupon", couponApplyRateLimit, asyncHandler(async (req, res) => {
   const code = String(req.body?.code || '').trim().toUpperCase();
   if (!code) {
     return res.status(400).json({ success: false, message: 'Coupon code is required' });

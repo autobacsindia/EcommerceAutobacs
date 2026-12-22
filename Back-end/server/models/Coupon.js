@@ -132,6 +132,14 @@ const CouponSchema = new mongoose.Schema({
     default: undefined,
   },
 
+  /*
+    Set when a customer got this coupon from a QR campaign (services/qrCouponService.js).
+    The rate comes from config/qrCoupon.js, not `value`, and pricingService accepts it
+    only from an account whose VERIFIED email is `qrEmail`.
+  */
+  qrCampaign: { type: mongoose.Schema.Types.ObjectId, ref: "QrCampaign", default: undefined },
+  qrEmail: { type: String, default: undefined },
+
   // ── Usage limits ────────────────────────────────────────────────────────────
   usageLimit: { type: Number, min: 0, default: null },        // global cap, null = unlimited
   usageLimitPerUser: { type: Number, min: 0, default: null }, // per-user cap, null = unlimited

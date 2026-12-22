@@ -138,6 +138,23 @@ export const surveySubmitRateLimit = rateLimit({
   keyGenerator: (req) => `rate_limit:survey:${getClientIp(req)}`
 });
 
+export const qrCouponCreateRateLimit = rateLimit({
+  // POST /qr-offers/:slug/coupons. Not tighter: phones on one mobile network or one event
+  // Wi-Fi share an address. One coupon per phone and per email is the real limit.
+  windowMs: 10 * 60 * 1000,
+  max: process.env.NODE_ENV === 'development' ? 1000 : 20,
+  message: 'Too many tries from this network. Please wait a few minutes.',
+  keyGenerator: (req) => `rate_limit:qr-coupon:${getClientIp(req)}`
+});
+
+// PUT /cart/coupon. QR codes are short, so slow down anyone trying many of them.
+export const couponApplyRateLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: process.env.NODE_ENV === 'development' ? 1000 : 60,
+  message: 'Too many coupon tries. Please wait a few minutes.',
+  keyGenerator: (req) => `rate_limit:coupon-apply:${getClientIp(req)}`
+});
+
 // POST /staff/sales-coupons — a GTM salesperson making a one-time coupon. The service
 // also caps 10 per person per 24 hours; this stops a burst from one device first.
 // Keyed on the REAL client IP (cf-connecting-ip), never req.ip (Cloudflare's edge).

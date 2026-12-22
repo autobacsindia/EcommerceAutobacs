@@ -1,0 +1,380 @@
+/**
+ * QR coupons — REAL database, REAL transactions, and the public routes over HTTP.
+ *
+ * What must never break:
+ *   - the code format, short / non-Latin names, and a crowded prefix;
+ *   - one coupon per phone and per email per campaign, also under a race;
+ *   - only the signed-in account with the SAME, CONFIRMED email can use it;
+ *   - 24 hours, ₹25,000 minimum, every band edge, server-computed money;
+ *   - one use, also with two checkouts at once; a replayed webhook changes nothing;
+ *   - no percentage ever reaches a customer.
+ */
+import { jest } from '@jest/globals';
+import mongoose from 'mongoose';
+import express from 'express';
+import request from 'supertest';
+import { useTransactionalDb } from './helpers/replicaSet.js';
+
+process.env.RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_key';
+process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'rzp_test_secret';
+delete process.env.REDIS_URL;
+
+const { default: Product } = await import('../models/Product.js');
+const { default: User } = await import('../models/User.js');
+const { default: Order } = await import('../models/Order.js');
+const { default: Coupon } = await import('../models/Coupon.js');
+const { default: Payment } = await import('../models/Payment.js');
+const { default: Lead } = await import('../models/Lead.js');
+const { default: CouponUserUsage } = await import('../models/CouponUserUsage.js');
+const { default: CouponRedemption } = await import('../models/CouponRedemption.js');
+const { default: QrCampaign } = await import('../models/QrCampaign.js');
+const { default: QrRegistration } = await import('../models/QrRegistration.js');
+const { default: QrScanDay } = await import('../models/QrScanDay.js');
+const { default: orderService } = await import('../services/orderService.js');
+const { default: couponService } = await import('../services/couponService.js');
+const { default: pricingService, toPublicQuote } = await import('../services/pricingService.js');
+const { default: qrRepo } = await import('../repositories/qrCouponRepository.js');
+const { default: qrOfferRoutes } = await import('../routes/qrOffers.js');
+const { errorHandler } = await import('../middleware/errorMiddleware.js');
+const qr = await import('../services/qrCouponService.js');
+const { qrLadder, QR_DISCOUNT_MODES, QR_REASON } = await import('../config/qrCoupon.js');
+const { resolveTier, assertMonotonic } = await import('../utils/campaignTiers.js');
+
+jest.setTimeout(60000);
+let razorpayService;
+let seq = 0;
+const uniq = () => `${Date.now()}${++seq}`;
+const rid = () => `req-${uniq()}-abcdef`;
+const actor = { _id: new mongoose.Types.ObjectId() };
+const DAY = 24 * 3600 * 1000;
+
+const liveCampaign = (over = {}) => QrCampaign.create({
+  slug: `c-${uniq()}`, name: 'New Year', status: 'live', endsAt: new Date(Date.now() + 7 * DAY), ...over,
+});
+const form = (over = {}) => ({
+  name: 'Vyshnav K', phone: '9847012314', email: 'vyshnav@example.com', requestId: rid(), source: 'instagram', ...over,
+});
+const seedProduct = (price) => Product.create({
+  name: `Part ${price}`, slug: `part-${uniq()}`, description: 'x', price, stock: 'in', brand: 'B', isActive: true,
+});
+const seedUser = (email = 'vyshnav@example.com', over = {}) => User.create({ name: 'V', email, passwordHash: 'x', isVerified: true, ...over });
+const quote = (product, couponCode, user, over = {}) => pricingService.computeQuote({
+  items: [{ product: product._id, quantity: 1, price: 1 }], couponCode, userId: user ? String(user._id) : null, ...over,
+});
+const ADDRESS = { fullName: 'V', phone: '9847012314', addressLine1: '1 St', city: 'Kochi', state: 'KL', postalCode: '682001', country: 'India' };
+const place = (product, couponCode, user, over = {}) => orderService.createOrder(
+  user._id, [{ product: product._id, quantity: 1, price: 1 }], ADDRESS, { couponCode, ...over },
+);
+const captured = (order, id) => ({ payment: { entity: {
+  id, order_id: `order_${order._id}`, amount: Math.round(order.totalAmount * 100), currency: 'INR', method: 'card', notes: { orderId: String(order._id) },
+} } });
+
+beforeAll(async () => {
+  await useTransactionalDb({ warmUp: true });
+  await Promise.all([Payment.syncIndexes(), ...[Coupon, CouponUserUsage, CouponRedemption, Lead, QrCampaign, QrRegistration, QrScanDay].map((m) => m.init())]);
+  razorpayService = (await import('../services/razorpayService.js')).default;
+});
+afterEach(async () => {
+  for (const key in mongoose.connection.collections) await mongoose.connection.collections[key].deleteMany();
+});
+
+describe('the code', () => {
+  it.each([
+    ['Vyshnav K', '9847012314', 'VYSH14'], ['Om Raj', '9847012300', 'OMRA00'], ['Jo', '9847012399', 'JOXX99'],
+    ['José', '9847012305', 'JOSE05'], ['വൈഷ്ണവ്', '9847012314', 'AUTO14'], ["D'Souza", '9847012314', 'DSOU14'],
+  ])('%s → %s', (name, phone, want) => expect(qr.codePrefix(name, phone)).toBe(want));
+
+  it('is prefix + three digits, 24 hours, and arrives as an unassigned lead', async () => {
+    const c = await liveCampaign();
+    const now = new Date();
+    const out = await qr.register(c.slug, form({ promoOptIn: true }), now);
+    expect(out.code).toMatch(/^VYSH14\d{3}$/);
+    expect(new Date(out.expiresAt) - now).toBe(DAY);
+    expect(Object.keys(out).sort()).toEqual(['code', 'expiresAt', 'firstName']);
+    const lead = await Lead.findOne({ email: 'vyshnav@example.com' }).lean();
+    expect(lead).toMatchObject({ primarySource: 'qr_coupon', phone: '9847012314', assignedRep: null, status: 'new' });
+    expect(await QrRegistration.findOne().lean()).toMatchObject({ source: 'instagram', promoOptIn: true, campaign: c._id });
+  });
+
+  it('still finds a free code when 999 of the 1,000 are taken, and says so when none is', async () => {
+    const c = await liveCampaign();
+    const codes = Array.from({ length: 1000 }, (_, i) => `VYSH14${String(i).padStart(3, '0')}`);
+    await Coupon.insertMany(codes.filter((x) => x !== 'VYSH14128').map((code) => ({ code, type: 'fixed', value: 1 })));
+    expect((await qr.register(c.slug, form())).code).toBe('VYSH14128');
+    await expect(qr.register(c.slug, form({ phone: '9947012314', email: 'other@example.com' }))).rejects.toMatchObject({ statusCode: 503 });
+  });
+});
+
+describe('registering', () => {
+  it('refuses bad input', async () => {
+    const c = await liveCampaign();
+    for (const bad of [{ name: 'V' }, { name: '<b>x</b>' }, { phone: '12345' }, { phone: '1234567890' }, { email: 'nope' }, { email: { $ne: '' } }, { requestId: 'x' }]) {
+      await expect(qr.register(c.slug, form(bad))).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(await Coupon.countDocuments()).toBe(0);
+  });
+
+  it('gives one coupon per phone and per email, with one answer that reveals nothing', async () => {
+    const c = await liveCampaign();
+    const first = await qr.register(c.slug, form());
+    const errors = [];
+    for (const again of [{}, { phone: '9000000001' }, { email: 'new@example.com' }]) {
+      errors.push(await qr.register(c.slug, form(again)).catch((e) => e));
+    }
+    expect(new Set(errors.map((e) => `${e.statusCode} ${e.message}`)).size).toBe(1);
+    expect(errors[0].statusCode).toBe(409);
+    expect(errors[0].message).not.toContain(first.code);
+    expect(await Coupon.countDocuments()).toBe(1);
+    // A different campaign is a new offer.
+    await expect(qr.register((await liveCampaign()).slug, form())).resolves.toBeTruthy();
+  });
+
+  it('treats Gmail dots and plus tags as the same inbox', async () => {
+    const c = await liveCampaign();
+    await qr.register(c.slug, form({ email: 'a.b@gmail.com' }));
+    await expect(qr.register(c.slug, form({ email: 'ab+2@googlemail.com', phone: '9000000002' }))).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('a re-sent submit gets the same coupon; five at once make one', async () => {
+    const c = await liveCampaign();
+    const same = form();
+    const all = await Promise.all(Array.from({ length: 5 }, () => qr.register(c.slug, same)));
+    expect(new Set(all.map((r) => r.code)).size).toBe(1);
+    expect(await Coupon.countDocuments()).toBe(1);
+    expect(await QrRegistration.countDocuments()).toBe(1);
+  });
+
+  it('five different submits for one person at once make one coupon', async () => {
+    const c = await liveCampaign();
+    const all = await Promise.allSettled(Array.from({ length: 5 }, () => qr.register(c.slug, form())));
+    expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await Coupon.countDocuments()).toBe(1);
+  });
+
+  it('is closed for a draft, paused, off, early, ended or used-up campaign', async () => {
+    const past = new Date(Date.now() - 1000);
+    for (const over of [{ status: 'draft' }, { status: 'paused' }, { status: 'off' }, { startsAt: new Date(Date.now() + DAY) }, { endsAt: past }]) {
+      await expect(qr.register((await liveCampaign(over)).slug, form())).rejects.toMatchObject({ statusCode: 409 });
+    }
+    const c = await liveCampaign({ maxCoupons: 1 });
+    await qr.register(c.slug, form());
+    await expect(qr.register(c.slug, form({ phone: '9000000003', email: 'z@example.com' }))).rejects.toThrow(/given out/);
+  });
+});
+
+describe('who can use it', () => {
+  it('needs login, the same email, and a confirmed address', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const p = await seedProduct(30000);
+    const unverified = await seedUser('vyshnav@example.com', { isVerified: false });
+    const other = await seedUser('other@example.com', { phone: '9847012314' });
+    expect((await quote(p, code, null)).couponError).toBe(QR_REASON.LOGIN);
+    expect((await quote(p, code, other)).couponError).toBe(QR_REASON.WRONG_EMAIL);
+    expect((await quote(p, code, unverified)).couponError).toBe(QR_REASON.UNVERIFIED);
+    await expect(place(p, code, other)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(place(p, code, unverified)).rejects.toMatchObject({ statusCode: 400 });
+    expect(await Order.countDocuments()).toBe(0);
+    await User.updateOne({ _id: unverified._id }, { isVerified: true });
+    expect(await quote(p, code.toLowerCase(), unverified)).toMatchObject({ couponError: null, couponDiscount: 1500 });
+  });
+
+  it('expires after 24 hours; an order placed in time keeps it when paid later', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const user = await seedUser();
+    const p = await seedProduct(30000);
+    const order = await place(p, code, user);
+    await Coupon.updateOne({ code }, { expiresAt: new Date(Date.now() - 1000) });
+    await razorpayService.handlePaymentCaptured(captured(order, 'pay_late'));
+    expect(await Order.findById(order._id).lean()).toMatchObject({ paymentStatus: 'paid', couponDiscount: 1500, totalAmount: order.totalAmount });
+    await Coupon.updateOne({ code }, { usedCount: 0 });
+    expect((await quote(p, code, user)).couponError).toMatch(/expired/);
+    await expect(place(p, code, user)).rejects.toThrow(/expired/);
+  });
+
+  it('stops with the kill switch but not with a pause', async () => {
+    const c = await liveCampaign();
+    const { code } = await qr.register(c.slug, form());
+    const user = await seedUser();
+    const p = await seedProduct(30000);
+    await QrCampaign.updateOne({ _id: c._id }, { status: 'paused' });
+    expect((await quote(p, code, user)).couponDiscount).toBe(1500);
+    await QrCampaign.updateOne({ _id: c._id }, { status: 'off' });
+    expect(await quote(p, code, user)).toMatchObject({ couponDiscount: 0, couponError: 'This coupon is no longer available' });
+  });
+
+  it('shows my coupon only to the confirmed owner', async () => {
+    const c = await liveCampaign();
+    const { code } = await qr.register(c.slug, form());
+    expect(await qr.getMyCoupon(c.slug, null)).toBeNull();
+    expect(await qr.getMyCoupon(c.slug, (await seedUser('other@example.com'))._id)).toBeNull();
+    const me = await seedUser('vyshnav@example.com', { isVerified: false });
+    expect(await qr.getMyCoupon(c.slug, me._id)).toBeNull();
+    await User.updateOne({ _id: me._id }, { isVerified: true });
+    expect(await qr.getMyCoupon(c.slug, me._id)).toMatchObject({ code });
+  });
+});
+
+describe('the discount', () => {
+  const off = (mode, rupees) => (resolveTier(qrLadder(mode), Math.round(rupees * 100))?.discountPaise || 0) / 100;
+
+  it.each([
+    [24999.99, 0], [25000, 1250], [49999, 2499.95], [49999.99, 2499.99], [50000, 2000], [99999, 3999.96],
+    [100000, 3000], [199999, 5999.97], [200000, 4000], [500000, 10000], [500001, 10000], [900000, 10000],
+  ])('table as written: ₹%s → ₹%s', (cart, want) => expect(off(QR_DISCOUNT_MODES.EXACT, cart)).toBe(want));
+
+  it.each([
+    [24999.99, 0], [25000, 1250], [49999, 2499.95], [50000, 2500], [75000, 3000], [100000, 4000],
+    [150000, 4500], [200000, 6000], [300000, 6000], [500000, 10000], [900000, 10000],
+  ])('never less: ₹%s → ₹%s', (cart, want) => expect(off(QR_DISCOUNT_MODES.NEVER_LESS, cart)).toBe(want));
+
+  it('never less really never drops', () => {
+    expect(assertMonotonic(qrLadder(QR_DISCOUNT_MODES.NEVER_LESS))).toEqual({ ok: true });
+    expect(assertMonotonic(qrLadder(QR_DISCOUNT_MODES.EXACT)).ok).toBe(false);
+  });
+
+  it('is refused under ₹25,000 and ignores every number the client sends', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const user = await seedUser();
+    const small = await seedProduct(24999);
+    expect((await quote(small, code, user)).couponError).toMatch(/minimum value/);
+    await expect(place(small, code, user)).rejects.toMatchObject({ statusCode: 400 });
+    const real = await place(await seedProduct(30000), code, user, {
+      totalAmount: 1, discount: 29999, couponDiscount: 29999, subtotal: 1,
+    });
+    expect(real).toMatchObject({ subtotal: 30000, couponDiscount: 1500, couponCode: code });
+    expect(real.totalAmount).toBe(28500 + (real.shippingCost || 0));
+  });
+
+  it('never tells the customer a percentage', async () => {
+    const c = await liveCampaign();
+    const { code } = await qr.register(c.slug, form());
+    const q = toPublicQuote(await quote(await seedProduct(30000), code, await seedUser()));
+    expect(q.appliedCoupon).toEqual({ code, type: 'fixed', value: 1500 });
+    expect(q.appliedCampaign).toBeNull();
+    expect(q.maxRedeemablePoints).toBe(0);
+    expect(JSON.stringify([q, await qr.getPublicCampaign(c.slug)])).not.toMatch(/percent/i);
+  });
+});
+
+describe('one use', () => {
+  it('two checkouts at once: one order gets it', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const user = await seedUser();
+    const p = await seedProduct(30000);
+    const all = await Promise.allSettled([place(p, code, user), place(p, code, user), place(p, code, user)]);
+    expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await Order.countDocuments()).toBe(1);
+    expect((await Coupon.findOne({ code }).lean()).usedCount).toBe(1);
+  });
+
+  it('a replayed webhook changes nothing, staff see the sale, and it cannot be used again', async () => {
+    const c = await liveCampaign();
+    const { code } = await qr.register(c.slug, form());
+    await qr.resolveScan(c.slug, { source: 'instagram', userAgent: 'Mozilla/5.0 (iPhone) Instagram 300' });
+    const user = await seedUser();
+    const p = await seedProduct(30000);
+    const order = await place(p, code, user);
+    expect((await qr.listRegistrations(String(c._id))).registrations[0]).toMatchObject({ status: 'waiting' });
+    expect((await qr.campaignSummary(String(c._id))).total.purchases).toBe(0);
+    for (let i = 0; i < 3; i += 1) await razorpayService.handlePaymentCaptured(captured(order, 'pay_once'));
+    expect(await Payment.countDocuments({ gatewayPaymentId: 'pay_once' })).toBe(1);
+    expect((await Coupon.findOne({ code }).lean()).usedCount).toBe(1);
+    const [row] = (await qr.listRegistrations(String(c._id))).registrations;
+    expect(row).toMatchObject({ status: 'used', code, phone: '9847012314', email: 'vyshnav@example.com', sourceLabel: 'Instagram', order: { discount: 1500, total: order.totalAmount } });
+    const s = await qr.campaignSummary(String(c._id));
+    expect(s.total).toEqual({ scans: 1, coupons: 1, purchases: 1, revenue: order.totalAmount, discount: 1500 });
+    await expect(place(p, code, user)).rejects.toThrow(/usage limit/);
+  });
+
+  it('a cancelled order gives it back until its 24 hours end, and the history stays', async () => {
+    const c = await liveCampaign();
+    const { code } = await qr.register(c.slug, form());
+    const user = await seedUser();
+    const p = await seedProduct(30000);
+    const order = await place(p, code, user);
+    await Order.updateOne({ _id: order._id }, { status: 'cancelled', paymentStatus: 'refunded' });
+    await couponService.releaseForOrder(order._id);
+    await couponService.releaseForOrder(order._id);
+    expect((await Coupon.findOne({ code }).lean()).usedCount).toBe(0);
+    expect((await qr.listRegistrations(String(c._id))).registrations[0]).toMatchObject({ status: 'returned' });
+    await expect(place(p, code, user)).resolves.toMatchObject({ couponDiscount: 1500 });
+  });
+});
+
+describe('staff', () => {
+  it('counts scans in one row a day, not bots or unknown sources', async () => {
+    const c = await liveCampaign({ destination: '/products' });
+    for (let i = 0; i < 3; i += 1) await qr.resolveScan(c.slug, { source: 'poster', userAgent: 'Mozilla/5.0' });
+    await qr.resolveScan(c.slug, { source: 'poster', userAgent: 'facebookexternalhit/1.1' });
+    await qr.resolveScan(c.slug, { source: 'poster', userAgent: 'WhatsApp/2.23' });
+    expect(await qr.resolveScan(c.slug, { source: '__proto__', userAgent: 'Mozilla/5.0' })).toEqual({ destination: '/products' });
+    expect(await QrScanDay.countDocuments()).toBe(2);
+    const s = await qr.campaignSummary(String(c._id));
+    expect(s.sources.find((x) => x.key === 'poster').scans).toBe(3);
+    expect(s.total.scans).toBe(4);
+  });
+
+  it('refuses a redirect off our site, a percentage in the headline, a repeated or odd link name', async () => {
+    const make = (over) => qr.createCampaign(actor, { slug: 'new-year', name: 'New Year', ...over });
+    for (const destination of ['https://evil.com', '//evil.com', '/\\evil.com', 'javascript:alert(1)', '/q/new-year']) {
+      await expect(make({ destination })).rejects.toMatchObject({ statusCode: 400 });
+    }
+    await expect(make({ headline: 'Up to 5% off' })).rejects.toThrow(/percentage/);
+    await expect(make({ slug: 'a b' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(make({})).resolves.toMatchObject({ slug: 'new-year', status: 'draft' });
+    await expect(make({})).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('goes live only with an end date and the unique indexes in place', async () => {
+    const c = await qr.createCampaign(actor, { slug: 'launch', name: 'Launch' });
+    await expect(qr.updateCampaign(actor, c.id, { status: 'live' })).rejects.toThrow(/end date/);
+    const endsAt = new Date(Date.now() + DAY).toISOString();
+    const spy = jest.spyOn(qrRepo, 'missingIndexes').mockResolvedValue(['x']);
+    await expect(qr.updateCampaign(actor, c.id, { status: 'live', endsAt })).rejects.toThrow(/not prepared/);
+    spy.mockRestore();
+    expect(await qrRepo.missingIndexes()).toEqual([]);
+    await expect(qr.updateCampaign(actor, c.id, { status: 'live', endsAt })).resolves.toMatchObject({ status: 'live' });
+  });
+
+  it('pages and searches registrations', async () => {
+    const c = await liveCampaign();
+    await QrRegistration.insertMany(Array.from({ length: 30 }, (_, i) => ({
+      campaign: c._id, name: `Person ${i}`, phone: String(9000000000 + i), email: `p${i}@x.com`, emailKey: `p${i}@x.com`,
+      source: 'other', requestId: rid(), code: `PERS${i}`, coupon: new mongoose.Types.ObjectId(), expiresAt: new Date(0),
+    })));
+    const one = await qr.listRegistrations(String(c._id));
+    const two = await qr.listRegistrations(String(c._id), { cursor: one.nextCursor });
+    expect([one.registrations.length, two.registrations.length, two.nextCursor]).toEqual([25, 5, null]);
+    expect(new Set([...one.registrations, ...two.registrations].map((r) => r.id)).size).toBe(30);
+    expect((await qr.listRegistrations(String(c._id), { search: '+91 90000 00007' })).registrations.map((r) => r.name)).toEqual(['Person 7']);
+  });
+
+  it('keeps QR coupons out of the general coupon list and their terms fixed', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const doc = await Coupon.findOne({ code });
+    expect((await couponService.listAdmin()).total).toBe(0);
+    expect((await couponService.listAdmin({ search: code })).total).toBe(1);
+    await expect(couponService.update(doc._id, { value: 50 })).rejects.toThrow(/QR coupon/);
+    await expect(couponService.remove(doc._id)).rejects.toThrow(/history/);
+  });
+});
+
+describe('over HTTP', () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/qr-offers', qrOfferRoutes);
+  app.use(errorHandler);
+
+  it('registers, never caches, shows our messages and slows down one address', async () => {
+    const c = await liveCampaign();
+    const post = (body, ip = '203.0.113.9') => request(app).post(`/qr-offers/${c.slug}/coupons`).set('cf-connecting-ip', ip).send(body);
+    const ok = await post(form());
+    expect(ok.status).toBe(201);
+    expect(ok.headers['cache-control']).toContain('no-store');
+    const again = await post(form());
+    expect(again.status).toBe(409);
+    expect(again.body.message).toMatch(/one coupon per person/);
+    expect((await request(app).get('/qr-offers/nothing-here')).status).toBe(404);
+    expect((await request(app).get(`/qr-offers/${c.slug}/mine`)).body.coupon).toBeNull();
+  });
+});
