@@ -8,7 +8,8 @@ import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContex
 import { safeMore } from './rexaApi';
 import { playRexaHello, pickRexaVoice, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
 import RexaText from './RexaText';
-import AssistantSlot, { whenIdleOrInteract } from './AssistantSlot';
+import AssistantSlot from './AssistantSlot';
+import { whenIdleOrInteract } from '@/lib/whenIdleOrInteract';
 import ContactFab from '@/components/layout/ContactFab';
 import { OPEN_HELP_BOT_EVENT } from '@/components/help/helpBotVisibility';
 import { _resetRexaAvailability, setRexaAvailability, getRexaAvailability } from './rexaAvailability';
