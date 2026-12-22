@@ -147,7 +147,7 @@ export function momentCopy(moment: OrderMomentData, { shipped = false }: { shipp
         const day = momentDay(moment.newDay);
         return {
           chip: 'Date updated', tone: 'care', title: 'Your delivery date has changed',
-          body: day ? `New expected date: ${day}. We’re sorry for the wait.` : 'We’ve updated your expected delivery date. We’re sorry for the wait.',
+          body: day ? `New expected date: ${day}. We apologise for the inconvenience caused.` : 'We’ve updated your expected delivery date. We apologise for the inconvenience caused.',
           updated,
         };
       }

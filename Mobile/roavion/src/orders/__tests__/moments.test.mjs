@@ -48,7 +48,8 @@ test('delivery updates: note as plain text, "Updated <day>" in India time, new d
   assert.equal(c.note, 'Customer not home');
   assert.equal(c.updated, 'Updated Thu 3 Dec'); // 20:00 UTC = 01:30 next day in India
   assert.equal(momentCopy({ key: 'in_transit', note: '   ' }).note, undefined);
-  assert.equal(momentCopy({ key: 'date_moved', newDay: '2026-12-04' }).body, 'New expected date: Fri 4 Dec. We’re sorry for the wait.');
+  assert.equal(momentCopy({ key: 'date_moved', newDay: '2026-12-04' }).body, 'New expected date: Fri 4 Dec. We apologise for the inconvenience caused.');
+  assert.equal(momentCopy({ key: 'date_moved' }).body, 'We’ve updated your expected delivery date. We apologise for the inconvenience caused.');
   assert.equal(momentCopy({ key: 'date_moved', note: 'x' }).note, undefined); // date_moved shows no note
 });
 
