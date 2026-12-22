@@ -113,7 +113,11 @@ router.get('/listings', me, stockRead, asyncHandler(async (req, res) => ok(res, 
 // POST /listings/import { csv, apply? }  preview (default) or apply a CSV of products (SKU = identity)
 router.post('/listings/import', limits.upload, me, stockWrite,
   asyncHandler(async (req, res) => ok(res, await importCsv(req.supplier, req.body || {}))));
-router.get('/lookup', me, stockRead, asyncHandler(async (req, res) => ok(res, await listings.lookupCode(sid(req), req.query.code))));
+// A scanned code: the products it is on, and the one unit whose serial / unit QR it is.
+router.get('/lookup', me, stockRead, asyncHandler(async (req, res) => {
+  const [found, acct] = await Promise.all([listings.lookupCode(sid(req), req.query.code), profileAccount(req)]);
+  ok(res, { ...found, unit: await serials.unitForCode(sid(req), req.query.code, (g) => godowns.godownName(acct, g)) });
+}));
 router.get('/listings/:id', me, stockRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
 router.post('/listings', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
 router.patch('/listings/:id', me, stockWrite, asyncHandler(async (req, res) => ok(res, { listing: await listings.update(sid(req), req.params.id, req.body || {}) })));

@@ -53,6 +53,8 @@ export const SERIAL_STATUSES = Object.freeze(['in_stock', 'sold', 'damaged', 'mi
 export const SERIAL_MAX_LEN = 40;
 export const SERIALS_PER_MOVE_MAX = 500;
 export const SERIALS_PAGE_MAX = 100;
+// Picked units per label link: their ids ride in the link's token, so keep it a sane URL.
+export const LABEL_MAX_UNIT_IDS = 100;
 
 // ── The supplier's private expenses ledger (owner, 2026-11-29) ────────────────
 export const EXPENSE_CATEGORIES = Object.freeze(['purchase', 'rent', 'salaries', 'transport', 'utilities', 'repairs', 'marketing', 'tax', 'other']);
