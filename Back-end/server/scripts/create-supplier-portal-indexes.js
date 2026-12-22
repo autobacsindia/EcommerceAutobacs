@@ -24,14 +24,16 @@ import PaymentRequest from '../models/PaymentRequest.js';
 import SupplierStockMove from '../models/SupplierStockMove.js';
 import SupplierExpense from '../models/SupplierExpense.js';
 import SupplierSerial from '../models/SupplierSerial.js';
+import SupplierStockTake from '../models/SupplierStockTake.js';
 
 const APPLY = process.argv.includes('--apply');
 const TAG = '[supplier-portal-indexes]';
 // SupplierEnquiry / PaymentRequest: their existing indexes report "already there"; only
 // supplier_enquiry_supplier and payment_request_supplier (2026-11-29, the app's enquiry and
 // payment lists) are new. 2026-12-10: SupplierSerial (new, empty) and
-// stock_move_serial on SupplierStockMove (godowns + serial numbers) are new. Run the dry run first: it lists exactly what would be built.
-export const MODELS = [SupplierAccount, SupplierListing, SupplierPriceReview, MarginRule, SupplierEnquiry, PaymentRequest, SupplierStockMove, SupplierExpense, SupplierSerial];
+// stock_move_serial on SupplierStockMove (godowns + serial numbers) are new.
+// 2026-12-22: SupplierStockTake (new, empty) and stock_move_take on SupplierStockMove are new. Run the dry run first: it lists exactly what would be built.
+export const MODELS = [SupplierAccount, SupplierListing, SupplierPriceReview, MarginRule, SupplierEnquiry, PaymentRequest, SupplierStockMove, SupplierExpense, SupplierSerial, SupplierStockTake];
 
 export async function buildIndexes({ apply = APPLY, log = console.log } = {}) {
   const out = [];

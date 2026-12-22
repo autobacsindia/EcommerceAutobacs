@@ -67,6 +67,15 @@ export const EXPENSE_REPORT_MAX_MONTHS = 12;
 export const STOCK_REPORT_MAX_ROWS = 2000;
 // Longest date range for "what moved" (one aggregation over the owner's moves).
 export const STOCK_REPORT_MAX_DAYS = 366;
+export const SALES_INSIGHT_DAYS = Object.freeze([7, 30, 90]);
+// Stock takes: a page of the list, and how many "not counted" products are kept / shown.
+export const STOCK_TAKES_PAGE_MAX = 50;
+export const STOCK_TAKE_NOT_COUNTED_MAX = 500;
+// Monthly payment statement: rows per section, and its 10-minute PDF / CSV link.
+export const STATEMENT_MAX_ROWS = 500;
+export const STATEMENT_LINK_TTL_SECONDS = 10 * 60;
+export const STATEMENT_LINK_AUDIENCE = 'autobacs-partner-statement';
+export const STATEMENT_KEY_LABEL = 'autobacs-partner-statement-v1';
 
 // ── Printed barcode labels (owner, 2026-12-10) ───────────────────────────────
 // The app asks for a short-lived link and opens the PDF in the phone's browser

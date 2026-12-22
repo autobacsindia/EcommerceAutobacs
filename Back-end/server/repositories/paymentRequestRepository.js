@@ -322,6 +322,19 @@ const paymentRequestRepository = {
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean(),
+  /**
+   * The monthly statement: one supplier's PAID payments whose money moved in [from, to),
+   * oldest first (transfer date, else when it was recorded). Owner prefix of
+   * payment_request_supplier: reads that supplier's own payments only.
+   */
+  paidToSupplierBetween: (supplier, from, to, limit) => PaymentRequest.aggregate([
+    { $match: { supplier: new mongoose.Types.ObjectId(String(supplier)), kind: { $in: ['supplier', 'expense'] }, status: 'paid' } },
+    { $addFields: { movedAt: { $ifNull: ['$payment.transactionAt', '$payment.paidAt'] } } },
+    { $match: { movedAt: { $gte: from, $lt: to } } },
+    { $sort: { movedAt: 1, _id: 1 } },
+    { $limit: limit },
+    { $project: { number: 1, status: 1, currency: 1, amount: 1, foreignAmount: 1, 'credit.amount': 1, 'payment.method': 1, 'payment.reference': 1, 'payment.paidAt': 1, 'payment.transactionAt': 1, 'payment.fromAccount': 1, orderNumber: 1, createdAt: 1 } },
+  ]),
   /** The Updates feed: one supplier's PAID payments raised since `since` (index payment_request_supplier). */
   paidForSupplierSince: (supplier, since, limit) => PaymentRequest.find({ supplier, kind: { $in: ['supplier', 'expense'] }, status: 'paid', createdAt: { $gte: since } })
     .select('number currency amount foreignAmount payment.method payment.paidAt payment.transactionAt createdAt')
