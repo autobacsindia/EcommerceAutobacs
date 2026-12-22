@@ -85,10 +85,12 @@ export function createMockShop({ fail, wait = async () => {}, clock = Date.now }
   const li = (productId: string, quantity: number, variantId: string | null = null): Item => ({ productId, variantId, quantity });
   quotes.push(
     quote('q2', 'QT-DEMO02', 'ready', [li('p1', 12), li('p2', 4, 'm1')], { sharedAt: iso(-1), validUntil: iso(24 * 6) }),
-    quote('q3', 'QT-DEMO03', 'ready', [li('p3', 2)], { sharedAt: iso(-3), validUntil: iso(24 * 5), next: { version: 2, number: 'QT-DEMO03-v2', totalPaise: 1200000 } }),
+    quote('q3', 'QT-DEMO03', 'ready', [li('p3', 2)], { sharedAt: iso(-3), validUntil: iso(24 * 5) }),
     quote('q4', 'QT-DEMO04', 'expired', [li('p1', 2)], { sharedAt: iso(-400), validUntil: iso(-60) }),
     quote('q5', 'QT-DEMO05', 'updating', [li('f1', 20)], { sharedAt: iso(-6) }),
   );
+  const cheaper = quotes[1].lines.map((l) => ({ ...l, unitPricePaise: 600000, linePaise: 600000 * l.quantity }));
+  quotes[1].next = { version: 2, number: 'QT-DEMO03-v2', lines: cheaper, totalPaise: total(cheaper) };
   const l1 = [line(li('p1', 20)), line(li('f2', 10))].map(asLine);
   const l2 = [line(li('p3', 3)), line(li('p5', 2))].map(asLine);
   orders.push(

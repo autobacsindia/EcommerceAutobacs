@@ -47,12 +47,6 @@ function Form({ d }: { d: SendDetails }) {
   const bill = (patch: Partial<Billing>) => { setForm((f) => ({ ...f, billing: { ...f.billing, ...patch } })); setErrors({}); };
 
   const send = () => once.current(async () => {
-    const wrong = checkForm(form);
-    setErrors(wrong);
-    if (Object.keys(wrong).length) {
-      setTrouble({ tone: 'error', title: 'Some details are missing', body: 'Fill in the boxes marked in red.' });
-      return;
-    }
     setTrouble(null);
     setSending(true);
     // The same key again after a lost answer or a restart; saved before anything is sent.
@@ -92,6 +86,12 @@ function Form({ d }: { d: SendDetails }) {
   });
 
   const ask = async () => {
+    const wrong = checkForm(form);
+    setErrors(wrong);
+    if (Object.keys(wrong).length) {
+      setTrouble({ tone: 'error', title: 'Some details are missing', body: 'Fill in the boxes marked in red.' });
+      return;
+    }
     if (await confirm({ title: 'Send this order?', message: 'Our sales team checks it and sends you a quote with the final prices. You pay nothing now.', ok: 'Send order' })) void send();
   };
 
@@ -104,6 +104,7 @@ function Form({ d }: { d: SendDetails }) {
     <Screen footer={
       <View style={{ gap: spacing.sm }}>
         {c?.lineCount ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T>{products(c.lineCount)}</T><T kind="bodyBold">{formatPaise(c.subtotalPaise)}</T></View> : null}
+        {trouble ? <T kind="small" style={{ color: trouble.tone === 'warn' ? colors.gold : colors.red }}>{`${trouble.title}. See the top of this page.`}</T> : null}
         <Button label={trouble?.tone === 'warn' ? 'Send order again' : 'Send order'} loading={sending} disabled={!canSend} onPress={() => void ask()} />
       </View>
     }>

@@ -49,7 +49,8 @@ export default function QuoteScreen() {
       router.replace({ pathname: '/order/[id]', params: { id: r.orderId } });
     } catch (e) {
       haptic.error();
-      setProblem(outcomeUnknown(e as Error) ? 'We did not get an answer, so we do not know yet if it was accepted. Try again: it will not be ordered twice.' : errorMessage(e));
+      const changed = (e as { code?: string }).code === 'QUOTE_CHANGED';
+      setProblem(outcomeUnknown(e as Error) ? 'We did not get an answer, so we do not know yet if it was accepted. Try again: it will not be ordered twice.' : changed ? 'Our sales team changed this quote. Check it again before you accept.' : errorMessage(e));
       // Show what the quote is now, not what it was.
       await q.refetch();
       void qc.invalidateQueries({ queryKey: shopKeys.quotes });
@@ -66,7 +67,7 @@ export default function QuoteScreen() {
         {label.hint ? <T>{label.hint}</T> : null}
         {problem ? <Banner tone="error">{problem}</Banner> : q.isError ? <Banner tone="warn">{`Could not refresh. ${errorMessage(q.error)}`}</Banner> : null}
         <Card>
-          <Line label="Sent on" value={dayLabel(x.requestedAt)} />
+          <Line label="Order sent on" value={dayLabel(x.requestedAt)} />
           {x.sharedAt ? <Line label="Quote sent on" value={dayLabel(x.sharedAt)} /> : null}
           {x.validUntil ? <Line label="Valid until" value={dayLabel(x.validUntil)} /> : null}
           {x.version > 1 ? <Line label="Version" value={String(x.version)} /> : null}
