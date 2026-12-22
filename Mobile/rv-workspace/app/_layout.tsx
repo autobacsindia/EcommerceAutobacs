@@ -28,7 +28,7 @@ import { colors, font, spacing, statusBarStyle } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
-import { canOpenOrders } from '../src/lib/roles';
+import { accessFor, canOpenOrders } from '../src/lib/roles';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -321,7 +321,8 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.websiteLeads}>
         <Stack.Screen name="leads/[id]" options={{ title: 'Website lead' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.metaLeads}>
+      <Stack.Protected guard={signedIn && accessFor(me).metaLeads}>
+        {/* The role alone, not the switch: a link from a notification then says it is switched off. */}
         <Stack.Screen name="meta-leads/[id]" options={{ title: 'Meta lead' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.hotSoup}>

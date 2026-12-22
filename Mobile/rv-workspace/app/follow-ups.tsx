@@ -15,7 +15,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type LeadView } from '../src/api';
-import { FOLLOW_UP_TABS, projectTabOf, subOf, tabOf } from '../src/lib/followUps';
+import { useAccess } from '../src/auth/session';
+import { projectTabOf, subOf, tabOf } from '../src/lib/followUps';
+import { followUpTabsFor } from '../src/lib/metaSwitch';
 import { MetaList, WebsiteList } from '../src/leads/LeadLists';
 import { CheckoutRescueList } from '../src/sales/CheckoutRescueList';
 import { DailyTargetCard } from '../src/sales/DailyTargetCard';
@@ -53,10 +55,11 @@ function ProjectMetaLeads({ view }: { view: LeadView }) {
 
 export default function FollowUps() {
   const qc = useQueryClient();
-  const [tabKey, setTabKey] = useState<string>(FOLLOW_UP_TABS[1].key);
+  const tabs = followUpTabsFor(useAccess().metaLeads);
+  const [tabKey, setTabKey] = useState<string>(tabs[1].key);
   const [subKey, setSubKey] = useState<string | null>(null);
   const [view, setView] = useState<LeadView>('mine');
-  const tab = tabOf(tabKey);
+  const tab = tabOf(tabKey, tabs);
   const sub = subOf(tab, subKey);
   const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: WA_KEY }));
   const pull = usePullRefresh(
@@ -73,7 +76,7 @@ export default function FollowUps() {
     <Screen {...pull}>
       <DailyTargetCard />
       <ChipRow>
-        {FOLLOW_UP_TABS.map((t) => <FilterChip key={t.key} label={t.label} on={t.key === tab.key} onPress={() => pick(t.key)} />)}
+        {tabs.map((t) => <FilterChip key={t.key} label={t.label} on={t.key === tab.key} onPress={() => pick(t.key)} />)}
       </ChipRow>
       <T kind="small">{tab.hint}</T>
       {tab.subs ? (
