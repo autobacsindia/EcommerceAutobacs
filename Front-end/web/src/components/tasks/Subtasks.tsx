@@ -12,10 +12,10 @@ import AssigneePicker from './AssigneePicker';
 import { useAssignees } from './TaskForm';
 import { CompleteButton } from './TaskList';
 import { AvatarStack, DuePill, StatusPill } from './ui';
-import { DueRuleHint } from './dueRules';
+import { DueRuleHint, PastDueWarning } from './dueRules';
 import { useAskDue } from './DuePrompt';
 import {
-  MAX_ASSIGNEES, SUBTASKS_MAX, isConflict, newClientId, peopleOf,
+  MAX_ASSIGNEES, SUBTASKS_MAX, isConflict, isPastDay, newClientId, peopleOf,
   type Subtask, type SubtaskList, type Task, type TaskStatus,
 } from './types';
 import { DateField } from '@/components/ui/DateField';
@@ -67,7 +67,8 @@ function QuickSubtask({ parent, onAdded }: { parent: Task; onAdded: () => void }
   const [title, setTitle] = useState('');
   const [who, setWho] = useState<string[]>([]);
   // A sub-task starts in To Do, so its date is optional; it starts with its parent's (moved or cleared if wanted).
-  const [dueOn, setDueOn] = useState(parent.dueOn ?? '');
+  // A parent already late would make every new sub-task late at birth: start blank then.
+  const [dueOn, setDueOn] = useState(parent.dueOn && !isPastDay(parent.dueOn) ? parent.dueOn : '');
   const [dating, setDating] = useState(false);
   const [error, setError] = useState('');
   const clientId = useRef(newClientId());
@@ -131,7 +132,7 @@ function QuickSubtask({ parent, onAdded }: { parent: Task; onAdded: () => void }
       <button type="submit" disabled={!title.trim() || add.isPending} className="h-7 rounded-md bg-gray-900 px-3 text-xs font-semibold text-white disabled:opacity-40">
         {add.isPending ? 'Adding…' : 'Add'}
       </button>
-      <div className="w-full empty:hidden"><DueRuleHint dueOn={dueOn} priority="normal" personal={!!parent.personal} /></div>
+      <div className="w-full space-y-1 empty:hidden">{dueOn && <PastDueWarning dueOn={dueOn} />}<DueRuleHint dueOn={dueOn} priority="normal" personal={!!parent.personal} /></div>
       {error && <p role="alert" className="w-full text-sm text-red-600">{error}</p>}
     </form>
   );

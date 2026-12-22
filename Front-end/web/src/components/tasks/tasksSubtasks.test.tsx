@@ -330,3 +330,27 @@ describe('rows and history', () => {
     expect(screen.getByText(/moved it to Trash with T-20/)).toBeInTheDocument();
   });
 });
+
+describe('a new sub-task\'s date (22 Dec 2026)', () => {
+  it('a late parent\'s date is not copied (the sub-task would be late at birth); a future one is', async () => {
+    serve({ tasks: { t1: task({ dueOn: '2020-01-10' }) } });
+    const { unmount } = wrap(<TaskDetail id="t1" base="/team/tasks" onClose={() => {}} />);
+    const box = await screen.findByRole('textbox', { name: 'New sub-task' });
+    expect(screen.queryByLabelText('Sub-task due date')).toBeNull();
+    expect(within(box.closest('form')!).getByRole('button', { name: /Due date/ })).toBeInTheDocument();
+    unmount();
+
+    serve({ tasks: { t1: task({ dueOn: '2099-01-10' }) } });
+    wrap(<TaskDetail id="t1" base="/team/tasks" onClose={() => {}} />);
+    expect(await screen.findByLabelText('Sub-task due date')).toHaveValue('10/01/2099');
+  });
+
+  it('picking a past day for a sub-task shows the "already passed" warning', async () => {
+    serve({ tasks: { t1: task({ dueOn: null }) } });
+    wrap(<TaskDetail id="t1" base="/team/tasks" onClose={() => {}} />);
+    const box = await screen.findByRole('textbox', { name: 'New sub-task' });
+    fireEvent.click(within(box.closest('form')!).getByRole('button', { name: /Due date/ }));
+    fireEvent.change(screen.getByLabelText('Sub-task due date'), { target: { value: '01/01/2020' } });
+    expect(within(box.closest('form')!).getByText(/already passed/)).toBeInTheDocument();
+  });
+});
