@@ -166,6 +166,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ title: 'Search' }} />
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />

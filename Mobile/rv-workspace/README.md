@@ -10,6 +10,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Screen | Who | Server endpoints (the panel's own) |
 |---|---|---|
 | Home (today's numbers + menu) | everyone | `/staff/tasks/summary` (+ accounts: first page of each approval queue) |
+| Search (from Home): orders, leads, customers, tasks and quotations in one box, one page of each, grouped; a group that fails says so on its own | everyone; only the groups their role and the feature switches allow (`src/lib/globalSearch.ts`) | the lists' own `q`: `/staff/orders/paid`, `/staff/sales/orders`, `/staff/leads`, `/staff/meta-leads`, `/staff/customers`, `/staff/tasks`, `/staff/sales/quotations`, `/orders/admin/all` (marketing) |
 | Notifications (bell) | everyone | `/staff/tasks/inbox` (read one / read all) |
 | Tasks (my tasks + jobs) | everyone | `/staff/tasks` |
 | Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |

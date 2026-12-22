@@ -137,8 +137,8 @@ export const salesPaths = {
   cancelQuotation: (id: string) => `${Q}/${enc(id)}/cancel`,
   holdQuotation: (id: string) => `${Q}/${enc(id)}/hold`,
   resumeQuotation: (id: string) => `${Q}/${enc(id)}/resume`,
-  customers: (o: { filter: CustomerFilter; q?: string; cursor?: string | null }) =>
-    withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor }),
+  customers: (o: { filter: CustomerFilter; q?: string; cursor?: string | null; limit?: number }) =>
+    withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor, limit: o.limit ? String(o.limit) : undefined }),
   customer: (id: string) => `/staff/customers/${enc(id)}`,
   accountType: (id: string) => `/staff/customers/${enc(id)}/account-type`,
   pastSales: (o: PastSaleFilters) => withQuery(PS, { q: o.q?.trim(), from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
@@ -162,7 +162,7 @@ export interface SalesApi {
   /** "On hold — customer thinking" until a follow-up day (YYYY-MM-DD). Prices stay as they are. */
   holdQuotation(id: string, body: { until: string; note: string }): Promise<void>;
   resumeQuotation(id: string): Promise<void>;
-  customers(o: { filter: CustomerFilter; q?: string; cursor?: string | null }): Promise<CustomerPage>;
+  customers(o: { filter: CustomerFilter; q?: string; cursor?: string | null; limit?: number }): Promise<CustomerPage>;
   customer(id: string): Promise<Customer>;
   setAccountType(id: string, body: AccountTypeBody): Promise<Customer>;
   pastSales(o: PastSaleFilters): Promise<PastSalePage>;
