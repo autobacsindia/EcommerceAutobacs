@@ -38,6 +38,7 @@ const SOURCE_LABEL = {
   consultation: 'consultation', payment_pending: 'left at payment', payment_failed: 'payment failed',
   payment_cancelled: 'payment cancelled', order_cancelled: 'cancelled order', cart_abandoned: 'cart left',
   backorder_waitlist: 'waiting list', partner_application: 'partner application', instagram_comment: 'Instagram comment',
+  qr_coupon: 'QR coupon',
 };
 
 /** Office minutes after an alert before its one reminder (owner, 2026-12-19). */

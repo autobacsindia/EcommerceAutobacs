@@ -16,6 +16,7 @@ export const SOURCE_TYPES = [
   'whatsapp_chat',      // Wrote to the business WhatsApp and the assistant handed the chat to a person
   'partner_application', // A garage / workshop / dealer applied on /partnership (B2B, config/partnership.js)
   'instagram_comment',  // Commented a keyword on our Instagram reel/post and got the auto-DM (services/instagram)
+  'qr_coupon',          // Scanned a campaign QR and got a personal coupon (services/qrCouponService.js)
 ];
 
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'];
@@ -100,6 +101,7 @@ export const SOURCE_PRIORITY = {
   partner_application: 4, // a business asking to partner — as warm as a consultation
   whatsapp_chat: 4,      // wrote to us and is waiting for a person — as warm as a consultation
   backorder_waitlist: 3, // named a specific product they want — warm, on par with a consultation
+  qr_coupon: 3,          // gave name, phone and email for a coupon — wants to buy, not yet in touch
   instagram_comment: 3,  // asked for details under a reel — interested, not yet talking to us
   cart_abandoned: 2,
   dormant_user: 1,
@@ -118,6 +120,7 @@ export const SOURCE_INTENT_SCORE = {
   partner_application: 30, // a business asked to partner — repeat B2B buyer, call back fast
   whatsapp_chat: 26,       // asked on WhatsApp and is waiting for a person
   backorder_waitlist: 24,  // wants a specific out-of-stock product — warm buy intent
+  qr_coupon: 25,           // holds a 24-hour coupon and left a phone number — call while it is valid
   instagram_comment: 20,   // commented a keyword for the link — interest, no contact number yet
   cart_abandoned: 16,      // items in cart, never checked out
   dormant_user: 4,       // passive: registered, never bought

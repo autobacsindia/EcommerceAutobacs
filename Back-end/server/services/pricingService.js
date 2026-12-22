@@ -33,13 +33,16 @@ import { getLoyaltyConfig } from './loyaltyConfigService.js';
 import { toPaise, fromPaise, subtotalBeforeTax } from '../utils/money.js';
 import { effectivePrice } from '../utils/productPrice.js';
 import { CAMPAIGN_REASON } from '../config/campaign.js';
+import { QR_REASON, QR_RULES, QR_STATUS, qrLadder } from '../config/qrCoupon.js';
+import qrCouponRepository from '../repositories/qrCouponRepository.js';
+import { resolveTier } from '../utils/campaignTiers.js';
 import { resolveLinePercent, lineDiscountPaise, apportionCap } from '../utils/productTiers.js';
 import { applyFestivalOffer, resolveFestivalSetting } from '../utils/festivalOffer.js';
 import { isOfferLiveForPricing } from './festivalOfferService.js';
 import { loadAccountType, B2B_NO_OFFERS_MESSAGE, B2B_OFFER_ERROR_CODE } from './customerTypeService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
 import { canSell } from '../config/staff.js';
-import { normalizePhone } from '../utils/identity.js';
+import { normalizeEmail, normalizePhone } from '../utils/identity.js';
 import deliveryFeeService, { OFFER_ERROR } from './deliveryFeeService.js';
 
 /** Shown when a delivery-dependent saving (free-delivery coupon) is tried before a PIN. */
@@ -388,6 +391,22 @@ class PricingService {
     if (coupon.expiresAt && now > coupon.expiresAt) throw new CouponRejected(REASON.EXPIRED);
     if (coupon.usageLimit != null && coupon.usedCount >= coupon.usageLimit) throw new CouponRejected(REASON.LIMIT);
 
+    /*
+      ── QR coupon gate ─────────────────────────────────────────────────────────
+      The code is guessable (name + phone digits + 3 digits), so the protection is the
+      person: signed in, email CONFIRMED (anyone can register someone else's address;
+      login does not check it), and exactly the email the coupon was made for. Before
+      the cart checks, so the customer hears the thing they must fix first.
+    */
+    if (coupon.qrCampaign) {
+      const campaign = await qrCouponRepository.campaignStatus(coupon.qrCampaign, session);
+      if (!campaign || campaign.status === QR_STATUS.OFF) throw new CouponRejected(REASON.INACTIVE);
+      const account = userId ? await userRepository.getCampaignIdentity(userId, session) : null;
+      if (!account) throw new CouponRejected(QR_REASON.LOGIN);
+      if (!coupon.qrEmail || normalizeEmail(account.email) !== coupon.qrEmail) throw new CouponRejected(QR_REASON.WRONG_EMAIL);
+      if (!account.isVerified) throw new CouponRejected(QR_REASON.UNVERIFIED);
+    }
+
     // Eligible subset (for scoped coupons the discount + cart thresholds use only matching lines).
     const eligible = orderItems.filter(i => this._itemInScope(i, coupon.appliesTo));
     if (eligible.length === 0) throw new CouponRejected(REASON.SCOPE);
@@ -551,6 +570,8 @@ class PricingService {
       // Already capped by the tier's own limit and the campaign ceiling, and clamped
       // to the eligible subtotal, inside resolveTier().
       goodsDiscountPaise = campaignTier.discountPaise;
+    } else if (coupon.qrCampaign) {
+      goodsDiscountPaise = resolveTier(qrLadder(), eligiblePaise)?.discountPaise || 0;
     } else if (coupon.type === 'percentage') {
       goodsDiscountPaise = Math.floor((eligiblePaise * coupon.value) / 100);
       if (coupon.maxDiscountAmount) goodsDiscountPaise = Math.min(goodsDiscountPaise, toPaise(coupon.maxDiscountAmount));
@@ -638,7 +659,11 @@ class PricingService {
         goodsCouponPaise = goodsDiscountPaise;
         // Resolved against the delivery fees once they are known (below).
         couponFreeShipping = Boolean(freeShipping);
-        appliedCoupon = { code: coupon.code, type: coupon.type, value: coupon.value };
+        // A QR coupon reports only the rupees: its rate is never shown to a customer.
+        appliedCoupon = coupon.qrCampaign
+          ? { code: coupon.code, type: 'fixed', value: fromPaise(goodsDiscountPaise) }
+          : { code: coupon.code, type: coupon.type, value: coupon.value };
+        if (coupon.qrCampaign && !QR_RULES.allowPoints) allowKarma = false;
         // A salesman coupon names its seller (attribution only — orderService snapshots it;
         // toPublicQuote keeps it off the browser).
         if (seller) salesSeller = { coupon: coupon._id, code: coupon.code, id: seller._id, name: seller.name || '' };
