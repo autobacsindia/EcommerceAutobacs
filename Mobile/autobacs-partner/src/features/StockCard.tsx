@@ -13,9 +13,11 @@ import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Listing, type StockMove, type StockMoveInput } from '../api';
 import { moveLabel } from '../lib/inventoryForm';
+import { newKey } from '../lib/moveKey';
 import { shortDate } from './enquiry';
 import { afterStockMove, serialsRoot, storeListing } from './listingCache';
-import { godownLabel, heldAt, MAIN, openGodowns, stockLines } from './godowns';
+import { unitsParam } from './labels';
+import { godownLabel, heldAt, MAIN, openGodowns, SERIALS_PER_MOVE, stockLines } from './godowns';
 import { GodownChips, hasGodowns, SerialList, useGodowns } from './StockPickers';
 import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, Chips, Field, T } from '../ui';
@@ -30,7 +32,6 @@ const STATE: Record<Listing['stock']['state'], { label: string; color: string; b
   out: { label: 'None left', get color() { return colors.red; }, get bg() { return colors.redSoft; } },
 };
 
-const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 type Kind = StockMoveInput['type'];
 const KIND: Record<Kind, { title: string; button: string; qtyLabel: string; serialLabel: string }> = {
   in: { title: 'Stock received', button: 'Add to stock', qtyLabel: 'How many came in', serialLabel: 'Serial number of each unit' },
@@ -41,6 +42,7 @@ const KIND: Record<Kind, { title: string; button: string; qtyLabel: string; seri
 
 export function StockCard({ listing }: { listing: Listing }) {
   const serialsOn = useFeature('serials');
+  const labelsOn = useFeature('labels');
   const qc = useQueryClient();
   const hasVariants = listing.variants.length > 0;
   const serial = listing.serialTracked;
@@ -56,6 +58,9 @@ export function StockCard({ listing }: { listing: Listing }) {
   const [outReason, setOutReason] = useState<'sold' | 'damaged'>('sold');
   const [inReason, setInReason] = useState<'received' | 'returned'>('received');
   const [key, setKey] = useState(newKey);
+  // Units that arrive without serial numbers: the server gives each one a code.
+  const [makeCodes, setMakeCodes] = useState(false);
+  const [made, setMade] = useState<StockMove | null>(null);
   const history = useQuery({ queryKey: [...stockMovesKey(listing.id), 'recent'], queryFn: () => api.listStockMoves({ listingId: listing.id, limit: 5 }) });
   // Serials in stock, to tap instead of typing when they leave or move.
   const inStock = useQuery({
@@ -70,6 +75,7 @@ export function StockCard({ listing }: { listing: Listing }) {
     onSuccess: (r) => {
       storeListing(qc, r.listing);
       afterStockMove(qc);
+      setMade(r.move.reason === 'received' && r.move.serials.length ? r.move : null);
       setKind(null);
       setQty('');
       setPicked([]);
@@ -84,6 +90,7 @@ export function StockCard({ listing }: { listing: Listing }) {
 
   const open = (k: Kind) => {
     save.reset();
+    setMade(null);
     setKind(k);
     setQty('');
     setPicked([]);
@@ -92,15 +99,17 @@ export function StockCard({ listing }: { listing: Listing }) {
     setToGodown(others[0]?.id ?? '');
   };
   const vid = hasVariants ? variantId : null;
-  const n = serial ? picked.length : Number(qty);
-  const valid = serial
+  const making = serial && makeCodes && kind === 'in' && inReason === 'received';
+  const bySerial = serial && !making;
+  const n = bySerial ? picked.length : Number(qty);
+  const valid = bySerial
     ? (kind === 'count' || picked.length > 0)
-    : /^\d{1,7}$/.test(qty) && (kind === 'count' || n > 0);
+    : /^\d{1,7}$/.test(qty) && (kind === 'count' || n > 0) && (!making || n <= SERIALS_PER_MOVE);
   const transferOk = kind !== 'transfer' || (toGodown && toGodown !== godown);
   const submit = () => {
     if (!kind || !valid || !transferOk) return;
     save.mutate({
-      type: kind, key, ...(serial ? { serials: picked } : { qty: n }), ...(note.trim() ? { note: note.trim() } : {}),
+      type: kind, key, ...(bySerial ? { serials: picked } : making ? { qty: n, makeCodes: true } : { qty: n }), ...(note.trim() ? { note: note.trim() } : {}),
       ...(kind === 'out' ? { reason: outReason } : kind === 'in' ? { reason: inReason } : {}),
       ...(hasVariants ? { variantId } : {}),
       ...(godown !== MAIN ? { godown } : {}),
@@ -159,7 +168,12 @@ export function StockCard({ listing }: { listing: Listing }) {
           {kind === 'transfer' ? <GodownChips label="To" value={toGodown} exclude={godown} onChange={setToGodown} /> : null}
           {kind === 'out' ? <Chips options={[{ value: 'sold' as const, label: 'Sold' }, { value: 'damaged' as const, label: 'Damaged / lost' }]} value={outReason} onChange={setOutReason} /> : null}
           {kind === 'in' ? <Chips options={[{ value: 'received' as const, label: 'New stock' }, { value: 'returned' as const, label: 'Returned to you' }]} value={inReason} onChange={setInReason} /> : null}
-          {serial ? (
+          {serial && kind === 'in' && inReason === 'received' ? (
+            <Chips options={[{ value: 'have' as const, label: 'They have serials' }, { value: 'make' as const, label: 'Make new codes' }]}
+              value={makeCodes ? 'make' : 'have'} onChange={(v) => setMakeCodes(v === 'make')} />
+          ) : null}
+          {making ? <T kind="caption">Each unit gets its own code. Print the QR labels after saving.</T> : null}
+          {bySerial ? (
             <SerialList label={KIND[kind].serialLabel} value={picked} onChange={setPicked} pick={kind === 'in' ? [] : pick}
               hint={kind === 'count' ? 'Serials you do not list are marked missing at this godown.' : undefined} />
           ) : (
@@ -182,6 +196,10 @@ export function StockCard({ listing }: { listing: Listing }) {
         </View>
       )}
 
+      {made && labelsOn ? (
+        <Button small variant="outline" icon="qr-code-outline" label={`Print QR labels for these ${made.serials.length}`}
+          onPress={() => router.push({ pathname: '/labels', params: { units: unitsParam({ moveId: made.id }), count: String(made.serials.length) } })} />
+      ) : null}
       {!kind ? (
         serial ? (
           <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>

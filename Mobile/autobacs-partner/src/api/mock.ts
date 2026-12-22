@@ -424,7 +424,16 @@ export const mockApi: PartnerApi = {
     await wait();
     me();
     const problems: LabelProblem[] = [];
-    for (const it of input.items) {
+    if (input.units) {
+      const u = input.units;
+      const n = 'ids' in u ? u.ids.length : 'moveId' in u ? stockMoves.find((x) => x.id === u.moveId)?.serials.length ?? 0
+        : [...serials.values()].filter((x) => x.listingId === u.listingId && x.status === 'in_stock').length;
+      if (!n) fail('No units with serial numbers were found to print.', 400, 'NO_ITEMS');
+      const each = input.format === 'a4-24' ? 24 : input.format === 'a4-65' ? 65 : 1;
+      return { url: null, expiresAt: new Date(Date.now() + 600_000).toISOString(), labels: n, pages: Math.ceil(((each > 1 ? input.skip : 0) + n) / each) };
+    }
+    const items = input.items ?? [];
+    for (const it of items) {
       const l = listings.get(it.listingId);
       const v = l && it.variantId ? l.variants.find((x) => x.id === it.variantId) : null;
       const code = v ? v.barcode || v.sku : l ? l.barcode || l.sku : '';
@@ -434,7 +443,7 @@ export const mockApi: PartnerApi = {
     if (problems.length) {
       throw new ApiError(problems.length === 1 ? problems[0].message : `${problems.length} products cannot be printed yet.`, 400, 'LABELS_NOT_READY', { problems });
     }
-    const labels = input.items.reduce((n, it) => n + it.copies, 0);
+    const labels = items.reduce((n, it) => n + it.copies, 0);
     const per = input.format === 'a4-24' ? 24 : input.format === 'a4-65' ? 65 : 1;
     return { url: null, expiresAt: new Date(Date.now() + 600_000).toISOString(), labels, pages: Math.ceil(((per > 1 ? input.skip : 0) + labels) / per) };
   },
@@ -535,6 +544,7 @@ export const mockApi: PartnerApi = {
     const to = input.type === 'transfer' ? godowns.find((x) => x.id === (input.toGodown ?? '')) : undefined;
     if (input.type === 'transfer' && (!to || !to.active)) fail('Choose an open godown to move it to.', 400, 'UNKNOWN_GODOWN');
     if (to && to.id === gid) fail('Choose two different godowns.', 400, 'SAME_GODOWN');
+    if (input.makeCodes) input = { ...input, serials: Array.from({ length: input.qty ?? 0 }, () => `U-${Math.random().toString(36).slice(2, 7)}-${Math.random().toString(36).slice(2, 7)}`.toUpperCase()) };
     if (l.serialTracked && !input.serials) fail('This product is tracked by serial number. Scan or type the serial of each unit.', 400, 'SERIALS_REQUIRED');
     if (!l.serialTracked && input.serials?.length) fail('This product does not track serial numbers.', 400, 'SERIALS_NOT_TRACKED');
     const qty = input.serials ? input.serials.length : input.qty ?? 0;
@@ -600,7 +610,7 @@ export const mockApi: PartnerApi = {
     const matches = [...listings.values()]
       .filter((l) => l.status !== 'withdrawn' && [l.barcode, l.sku, ...l.variants.flatMap((v) => [v.barcode, v.sku])].some(is))
       .map((l) => ({ listing: { ...l }, variantId: is(l.barcode) || is(l.sku) ? null : l.variants.find((v) => is(v.barcode) || is(v.sku))?.id ?? null }));
-    return { code: code.replace(/\s/g, ''), matches };
+    return { code: code.replace(/\s/g, ''), matches, unit: await this.findSerial(code) };
   },
   async listGodowns() {
     await wait(150);

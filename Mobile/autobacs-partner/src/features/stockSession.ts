@@ -84,14 +84,22 @@ export function moveFor(mode: SessionMode, qty: number, variantId: string | null
   };
 }
 
-/** One saved line in the session tally. */
-export type SessionLine = { key: string; listingId?: string; variantId?: string | null; title: string; variantName: string; delta: number; qtyAfter: number };
+/** Receiving units by serial: scanned / typed ones, or `qty` new codes made by the server. */
+export function serialMoveFor(mode: SessionMode, serials: string[] | null, qty: number, variantId: string | null, key: string, godown = 'main'): StockMoveInput {
+  const base = moveFor(mode, serials ? serials.length : qty, variantId, key, godown);
+  if (!serials) return { ...base, makeCodes: true };
+  const { qty: _qty, ...rest } = base;
+  return { ...rest, serials };
+}
 
-/** Received items as label requests: one label per unit that came in. */
+/** One saved line in the session tally. */
+export type SessionLine = { key: string; listingId?: string; variantId?: string | null; title: string; variantName: string; delta: number; qtyAfter: number; /** The stock change's id and how many serials it carried (unit labels). */ moveId?: string; units?: number };
+
+/** Received items as label requests: one label per unit that came in. Units with serials get their own QR instead. */
 export const receivedLabelItems = (lines: SessionLine[]) => {
   const out = new Map<string, { listingId: string; variantId: string | null; copies: number }>();
   for (const l of lines) {
-    if (!l.listingId || l.delta <= 0) continue;
+    if (!l.listingId || l.delta <= 0 || l.units) continue;
     const k = `${l.listingId}:${l.variantId ?? ''}`;
     const prev = out.get(k);
     out.set(k, { listingId: l.listingId, variantId: l.variantId ?? null, copies: (prev?.copies ?? 0) + l.delta });
