@@ -16,7 +16,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-        <Logo />
+        <Logo priority />
         <nav aria-label="Main" className="hidden items-center gap-7 md:flex">
           {NAV.map((item) => {
             const active = pathname === item.href;
