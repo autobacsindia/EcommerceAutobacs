@@ -8,6 +8,7 @@
  * So the entries those paths need are pinned rather than left to review.
  */
 import { buildStrictCsp, buildPublicCsp } from './csp';
+import { apiOrigin } from './live/apiOrigin';
 
 const directive = (csp: string, name: string) =>
   csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) || '';
@@ -31,6 +32,14 @@ describe('connect-src', () => {
 
   test('still allows Cloudinary while both stores hold live assets', async () => {
     expect(directive(await buildStrictCsp('n0nc3'), 'connect-src')).toContain('https://api.cloudinary.com');
+  });
+
+  test('allows the backend itself, which the live visitor count calls directly', async () => {
+    expect(apiOrigin(' https://api.example.com/ ')).toBe('https://api.example.com');
+    expect(apiOrigin('not a url')).toBe('');
+    for (const csp of [await buildStrictCsp('n0nc3'), buildPublicCsp()]) {
+      expect(directive(csp, 'connect-src').split(' ')).toContain(apiOrigin());
+    }
   });
 
   test('keeps the page itself as an allowed origin', async () => {
