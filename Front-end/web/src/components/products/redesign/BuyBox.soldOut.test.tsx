@@ -66,3 +66,18 @@ describe('BuyBox — sold-out product', () => {
     expect(screen.getByText(/Inclusive of all taxes/)).toBeInTheDocument();
   });
 });
+
+describe('BuyBox — short description', () => {
+  it('shows "&", not the stored "&amp;"', () => {
+    render(
+      <FestivalOfferProvider offer={null} initialLive={false}>
+        <BuyBox
+          product={{ ...product('in'), shortDescription: 'plug-&amp;-play fit' }}
+          selectedVariantId={null}
+          onSelectVariant={jest.fn()}
+        />
+      </FestivalOfferProvider>,
+    );
+    expect(screen.getByText('plug-&-play fit')).toBeInTheDocument();
+  });
+});

@@ -9,6 +9,7 @@ import { SITE_URL } from '@/lib/siteUrl';
 import { productBreadcrumbJsonLd } from '@/lib/productBreadcrumbs';
 import { buildProductJsonLd } from '@/lib/productJsonLd';
 import { serializeJsonLd } from '@/lib/jsonLd';
+import { decodeTextEntities } from '@/lib/plainText';
 import { resolveLegacyTarget } from '@/lib/legacyTargetServer';
 
 import { productSlugsForPrerender } from '@/lib/staticParams';
@@ -106,7 +107,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   // has not set a corresponding `seo.*` override — so a brand-new product is
   // fully SEO-complete with zero extra steps.
   const computedDescription = product.shortDescription
-    ? product.shortDescription.substring(0, 160).replace(/\n/g, ' ')
+    ? decodeTextEntities(product.shortDescription).substring(0, 160).replace(/\n/g, ' ')
     : product.description
       ? product.description.substring(0, 160).replace(/\n/g, ' ')
       : 'Shop premium automotive accessories, body kits, and performance parts.';
