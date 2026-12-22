@@ -96,8 +96,8 @@ class QrCouponRepository {
     const need = [
       [Coupon, { code: 1 }],
       [QrCampaign, { slug: 1 }],
-      [QrRegistration, { campaign: 1, emailKey: 1 }],
-      [QrRegistration, { campaign: 1, phone: 1 }],
+      [QrRegistration, { emailKey: 1 }],
+      [QrRegistration, { phoneKey: 1 }],
       [QrScanDay, { campaign: 1, day: 1, source: 1 }],
     ];
     const missing = [];

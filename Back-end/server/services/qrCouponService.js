@@ -31,7 +31,7 @@ import { orderNumber } from '../utils/invoiceFormat.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { isObjectId } from '../utils/listQuery.js';
 import {
-  QR_BANDS, QR_DISCOUNT_MODE, QR_RULES, QR_SOURCES, QR_STATUS, QR_STATUSES, qrSource,
+  QR_BANDS, QR_PHONE_RULE, QR_RULES, QR_SOURCES, QR_STATUS, QR_STATUSES, phoneKeyOf, qrLadder, qrSource,
 } from '../config/qrCoupon.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
@@ -130,11 +130,13 @@ export function readForm(body) {
 const publicCoupon = (r) => ({ code: r.code, firstName: r.name.split(' ')[0], expiresAt: r.expiresAt });
 
 /*
-  One message for "this phone was used", "this email was used" and "both": it never says
-  which, and never shows the existing coupon — the form proves nothing about who is
-  typing. Its owner sees it by logging in (getMyCoupon).
+  One coupon per email, ever (owner, 2026-12-22), and the person is told so plainly. That
+  does reveal the email was used, which the owner accepts; it never shows the coupon, name,
+  phone or dates, because the form proves nothing about who is typing. The coupon's owner
+  sees it by logging in (getMyCoupon). A repeated phone gets the vaguer line.
 */
-const ALREADY = 'We can’t make a new coupon with these details. It is one coupon per person. If you already have one, log in with the same email to see it.';
+const EMAIL_USED = 'This email has already been used to get a coupon. Each email can get only one. If it is yours, log in with it to see your coupon.';
+const NOT_AGAIN = 'We can’t make another coupon with these details. If you already have one, log in with the email you used to see it.';
 
 /**
  * Make this person's coupon. The coupon and the registration are written together, so
@@ -175,7 +177,7 @@ export async function register(slug, body, now = new Date()) {
       if (err.keyPattern?.code) continue; // code taken: draw another
       const mine = await same(); // our own twin request won the race
       if (mine) return publicCoupon(mine);
-      throw fail(ALREADY, 409);
+      throw fail(await qrCouponRepository.findRegistration({ emailKey: form.emailKey }) ? EMAIL_USED : NOT_AGAIN, 409);
     }
   }
   if (!registration) throw fail('We could not make your coupon. Please try again.', 503);
@@ -205,7 +207,7 @@ async function issue({ campaign, form, code, expiresAt }) {
         qrEmail: form.email,
       }, session);
       row = await qrCouponRepository.createRegistration({
-        ...form, campaign: campaign._id, code, coupon: coupon._id, expiresAt,
+        ...form, phoneKey: phoneKeyOf({ ...form, campaignId: campaign._id }), campaign: campaign._id, code, coupon: coupon._id, expiresAt,
       }, session);
     });
     return row;
@@ -214,13 +216,16 @@ async function issue({ campaign, form, code, expiresAt }) {
   }
 }
 
-/** The signed-in customer's own coupon, only once their email is confirmed. */
+/**
+ * The signed-in customer's own coupon, only once their email is confirmed. Whichever
+ * campaign it came from: an email has one coupon in all, and it works the same everywhere.
+ */
 export async function getMyCoupon(slug, userId) {
-  const campaign = await campaignOr404(slug);
+  await campaignOr404(slug);
   const user = userId ? await userRepository.getCampaignIdentity(userId) : null;
   if (!user?.isVerified) return null;
   const r = await qrCouponRepository.findRegistration({
-    campaign: campaign._id, emailKey: emailKeyOf(normalizeEmail(user.email) || '@'), email: normalizeEmail(user.email),
+    emailKey: emailKeyOf(normalizeEmail(user.email) || '@'), email: normalizeEmail(user.email),
   });
   return r ? publicCoupon(r) : null;
 }
@@ -322,7 +327,8 @@ export async function listCampaigns() {
     sources: Object.entries(QR_SOURCES).map(([key, label]) => ({ key, label })),
     rules: {
       minOrder: QR_RULES.minOrder, validHours: QR_RULES.validHours, topOrder: QR_RULES.topOrder,
-      mode: QR_DISCOUNT_MODE, bands: QR_BANDS, defaultMaxCoupons: QR_RULES.defaultMaxCoupons,
+      phoneRule: QR_PHONE_RULE, highestDiscount: Math.max(...qrLadder().tiers.map((t) => t.maxDiscount)),
+      bands: QR_BANDS, defaultMaxCoupons: QR_RULES.defaultMaxCoupons,
     },
   };
 }
