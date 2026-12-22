@@ -12,7 +12,9 @@ import {
   assignChoices, CATEGORIES, COLOUR_KEYS, COLOUR_NAMES, conflictOf, DETAILS_MAX, EVENT_CATEGORIES, formBody, formProblem,
   REMINDERS, startForm, TITLE_MAX, type CalendarPerson, type CalendarYou, type EventDetail, type EventForm as Form, type EventWrite, type LeadPick,
 } from '../lib/calendar';
+import { useAccess } from '../auth/session';
 import { newClientId } from '../lib/device';
+import { leadPicksFor } from '../lib/metaSwitch';
 import { calendarColors, colors, radius, spacing } from '../theme';
 import { Button, Card, Field, Row, T } from '../ui';
 import { DateField } from '../ui/DateField';
@@ -162,7 +164,11 @@ export function EventForm({ day, you, people, existing, moveOnly = false, onSave
 function LeadPicker({ onPick }: { onPick: (l: LeadPick) => void }) {
   const [text, setText] = useState('');
   const q = useDebounced(text.trim());
-  const found = useQuery({ queryKey: [...CALENDAR_KEY, 'search', q], queryFn: () => calendarApi.searchLeads(q), enabled: q.length >= 2 });
+  const metaOn = useAccess().metaLeads;
+  const found = useQuery({
+    queryKey: [...CALENDAR_KEY, 'search', q], queryFn: () => calendarApi.searchLeads(q), enabled: q.length >= 2,
+    select: (l) => leadPicksFor(l, metaOn),
+  });
   return (
     <View style={{ gap: spacing.sm }}>
       <T kind="label">Is this customer already a lead?</T>

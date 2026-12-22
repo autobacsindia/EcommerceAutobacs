@@ -166,6 +166,14 @@ const supplierStockRepository = {
 
   /** One serial by its key (the lookup: index supplier_serial_key). */
   findSerial: (ownerId, key) => SupplierSerial.findOne({ supplierAccount: ownerId, serialKey: key }).lean(),
+  // ── unit labels (always the owner's own; oldest first, bounded by the caller) ──
+  findMove: (ownerId, moveId) => SupplierStockMove.findOne({ supplierAccount: ownerId, _id: moveId }).select('listing serials').lean(),
+  unitsByKeys: (ownerId, keys) => SupplierSerial.find({ supplierAccount: ownerId, serialKey: { $in: keys } })
+    .select('serial listing variantId').sort({ _id: 1 }).lean(),
+  unitsByIds: (ownerId, ids) => SupplierSerial.find({ supplierAccount: ownerId, _id: { $in: ids } })
+    .select('serial listing variantId').sort({ _id: 1 }).lean(),
+  unitsInStock: (ownerId, listingId, limit) => SupplierSerial.find({ supplierAccount: ownerId, listing: listingId, status: 'in_stock' })
+    .select('serial listing variantId').sort({ _id: 1 }).limit(limit).lean(),
   /** The moves a serial was part of, newest first (index stock_move_serial). */
   serialHistory: (ownerId, key, limit) => SupplierStockMove.find({ supplierAccount: ownerId, serials: key })
     .sort({ createdAt: -1 }).limit(limit).select('reason delta godown toGodown createdAt note').lean(),

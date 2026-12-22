@@ -40,7 +40,8 @@ test('every GTM call goes to the RV web endpoint', async () => {
   await api.rescueQuote('L1');
   await api.rescueSend('L1', 25350);
   await api.coupons();
-  expect(await api.makeCoupon({ productIds: ['p1'], type: 'percentage', value: 5 })).toEqual({ id: 'sc1' });
+  expect(await api.makeCoupon({ name: 'Gift', customerPhone: '9847012345', customerName: '', type: 'percentage', value: 5, minOrder: 25000, expiresInMinutes: 30 })).toEqual({ id: 'sc1' });
+  await api.shareCoupon('sc/1', 'whatsapp');
   expect(calls).toEqual([
     { method: 'GET', path: '/staff/sales-activity/me' },
     { method: 'POST', path: '/staff/sales-activity/calls', body: { source: 'lead', id: 'L1' } },
@@ -56,7 +57,8 @@ test('every GTM call goes to the RV web endpoint', async () => {
     { method: 'GET', path: '/staff/checkout-rescue/L1/quote' },
     { method: 'POST', path: '/staff/checkout-rescue/L1/send', body: { expectedTotal: 25350 } },
     { method: 'GET', path: '/staff/sales-coupons' },
-    { method: 'POST', path: '/staff/sales-coupons', body: { productIds: ['p1'], type: 'percentage', value: 5 } },
+    { method: 'POST', path: '/staff/sales-coupons', body: { name: 'Gift', customerPhone: '9847012345', customerName: '', type: 'percentage', value: 5, minOrder: 25000, expiresInMinutes: 30 } },
+    { method: 'POST', path: '/staff/sales-coupons/sc%2F1/share', body: { channel: 'whatsapp' } },
   ]);
 });
 

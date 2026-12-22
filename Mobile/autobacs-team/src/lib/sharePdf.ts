@@ -8,10 +8,11 @@
  */
 import { Platform } from 'react-native';
 import * as Sharing from 'expo-sharing';
+import { onTrip } from '../settings/lockRules';
 
 export const SHARE_UNAVAILABLE = 'Sharing is not available on this phone.';
 
 export async function sharePdf(uri: string, title: string): Promise<void> {
   if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) throw new Error(SHARE_UNAVAILABLE);
-  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title });
+  await onTrip(() => Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title }));
 }

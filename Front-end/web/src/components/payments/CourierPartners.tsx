@@ -43,7 +43,8 @@ export function RecordCourierPayment({ partner, onDone, onCancel }: {
     setError('');
     const n = Number(amount);
     if (!Number.isFinite(n) || n <= 0) { setError('Enter the amount owed, in rupees.'); return; }
-    if (Math.round(n * 100) !== n * 100) { setError('Rupees with at most two decimals (paise).'); return; }
+    // Compare in rupees: n * 100 is often not whole in floating point (1100.1 * 100).
+    if (Math.round(n * 100) / 100 !== n) { setError('Rupees with at most two decimals (paise).'); return; }
     if (details.trim().length < 3) { setError('Say what it is for (e.g. pickups 1–7 December).'); return; }
     const form = new FormData();
     form.append('amount', String(n));

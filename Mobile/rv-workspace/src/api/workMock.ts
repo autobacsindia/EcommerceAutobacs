@@ -214,7 +214,7 @@ export function createMockWorkApi(): WorkApi {
       await wait();
       const word = q?.trim().toLowerCase();
       const rows = [...savedQuotations.values(), ...quotations.filter((x) => !savedQuotations.has(x.id))]
-        .filter((x) => (tab === 'approval' ? x.approval.state === 'pending' : tab === 'open' ? x.status === 'open' : x.status === tab))
+        .filter((x) => (!tab ? true : tab === 'approval' ? x.approval.state === 'pending' : tab === 'open' ? x.status === 'open' : x.status === tab))
         .filter((x) => !word || `${x.number} ${x.customer.name}`.toLowerCase().includes(word));
       return { quotations: rows, nextCursor: null };
     },

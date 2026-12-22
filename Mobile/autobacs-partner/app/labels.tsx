@@ -6,6 +6,9 @@
  *
  * The code on a label is the product's barcode, else its SKU: exactly what the
  * app's scanner looks for, so a printed label scans straight back in.
+ *
+ * With a `units` param it prints one QR per UNIT instead: the QR is the unit's
+ * serial number, so scanning it opens that exact unit.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
@@ -14,9 +17,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { api, errorMessage, ApiError } from '../src/api';
-import type { LabelFormat, LabelLink, LabelProblem } from '../src/api/types';
+import type { LabelCode, LabelFormat, LabelLink, LabelProblem } from '../src/api/types';
 import {
-  clampCopies, FORMATS, formatOf, LABEL_MAX_ITEMS, mergeRows, parseItemsParam, rowsFor, sameRow, sheetCount, type LabelRow,
+  clampCopies, FORMATS, formatOf, LABEL_MAX_ITEMS, mergeRows, parseItemsParam, parseUnitsParam, rowsFor, sameRow, sheetCount, type LabelRow,
 } from '../src/features/labels';
 import { listingKey } from '../src/features/listingCache';
 import { colors, radius, spacing, themed } from '../src/theme';
@@ -24,10 +27,14 @@ import { Banner, Button, Card, Chips, Field, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
 
 function LabelsScreenContent() {
-  const param = useLocalSearchParams<{ items?: string }>().items;
+  const params = useLocalSearchParams<{ items?: string; units?: string; count?: string }>();
+  const param = params.items;
+  const units = parseUnitsParam(params.units);
+  const unitCount = Number(params.count) > 0 ? Number(params.count) : null; // null = the server counts them
   const [wanted] = useState(() => parseItemsParam(param));
   const [rows, setRows] = useState<LabelRow[]>([]);
   const [format, setFormat] = useState<LabelFormat>('a4-24');
+  const [code, setCode] = useState<LabelCode>('bar');
   const [skip, setSkip] = useState(0);
   const [mrp, setMrp] = useState<'yes' | 'no'>('yes');
   const [q, setQ] = useState('');
@@ -58,7 +65,7 @@ function LabelsScreenContent() {
   });
 
   const per = formatOf(format).perSheet;
-  const count = sheetCount(rows, format, skip);
+  const count = sheetCount(units ? (unitCount ? [{ copies: unitCount }] : []) : rows, format, skip);
   const changed = () => { setReady(null); setProblems([]); };
   const update = (next: LabelRow[]) => { setRows(next); changed(); };
   const missing = rows.filter((r) => !r.code).length;
@@ -66,7 +73,7 @@ function LabelsScreenContent() {
   const make = useMutation({
     mutationFn: () => api.labelsLink({
       format, skip: per > 1 ? skip : 0, mrp: mrp === 'yes',
-      items: rows.map(({ listingId, variantId, copies }) => ({ listingId, variantId, copies })),
+      ...(units ? { units } : { code, items: rows.map(({ listingId, variantId, copies }) => ({ listingId, variantId, copies })) }),
     }),
     onMutate: changed,
     onSuccess: (link) => {
@@ -83,7 +90,18 @@ function LabelsScreenContent() {
 
   return (
     <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+      {units ? (
+        <Banner tone="info" title={unitCount === 1 ? 'QR label for 1 unit' : unitCount ? `QR labels for ${unitCount} units` : 'QR labels for every unit in stock'}>
+          One label per unit. Scan it later to open that exact unit.
+        </Banner>
+      ) : null}
       <Card style={{ gap: spacing.sm }}>
+        {!units ? (
+          <>
+            <T kind="label">Code on the label</T>
+            <Chips value={code} onChange={(v) => { setCode(v); changed(); }} options={[{ value: 'bar', label: 'Barcode' }, { value: 'qr', label: 'QR code' }]} />
+          </>
+        ) : null}
         <T kind="label">Label size</T>
         <Chips scroll value={format} onChange={(f) => { setFormat(f); setSkip(0); changed(); }} options={FORMATS.map(({ value, label }) => ({ value, label }))} />
         <T kind="small">{formatOf(format).hint}</T>
@@ -97,7 +115,7 @@ function LabelsScreenContent() {
         {mrp === 'yes' ? <T kind="caption">MRP prints only on products without sizes or colours, from the MRP on the product.</T> : null}
       </Card>
 
-      <Card style={{ gap: spacing.sm }}>
+      {!units ? <Card style={{ gap: spacing.sm }}>
         <T kind="label">Products{rows.length ? ` · ${rows.length}` : ''}</T>
         {!allLoaded ? <T kind="small">Loading the products…</T> : null}
         {rows.map((r) => {
@@ -137,7 +155,7 @@ function LabelsScreenContent() {
           )) : <T kind="small">No product matches “{term}”.</T>
         ) : null}
         {search.isError ? <Banner tone="error">{errorMessage(search.error)}</Banner> : null}
-      </Card>
+      </Card> : null}
 
       {make.isError && !problems.length ? <Banner tone="error">{errorMessage(make.error)}</Banner> : null}
       {problems.length > 1 ? <Banner tone="error">{`${problems.length} products cannot be printed yet. See the red notes above.`}</Banner> : null}
@@ -153,7 +171,7 @@ function LabelsScreenContent() {
       {ready?.url ? <Button label="Open labels PDF" icon="open-outline" variant="outline" onPress={() => void Linking.openURL(ready.url as string)} /> : null}
 
       <Button label={count.labels ? `Make ${count.labels} label${count.labels === 1 ? '' : 's'} · ${count.pages} ${per > 1 ? 'sheet' : 'page'}${count.pages === 1 ? '' : 's'}` : 'Make labels'}
-        icon="barcode-outline" loading={make.isPending} disabled={!rows.length || missing > 0 || count.labels > 1000} onPress={() => make.mutate()} />
+        icon="barcode-outline" loading={make.isPending} disabled={(!units && (!rows.length || missing > 0)) || count.labels > 1000} onPress={() => make.mutate()} />
       {count.labels > 1000 ? <T kind="small" style={{ color: colors.red }}>Up to 1,000 labels at a time.</T> : null}
     </KeyboardAwareScrollView>
   );

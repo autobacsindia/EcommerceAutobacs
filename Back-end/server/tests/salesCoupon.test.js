@@ -119,6 +119,19 @@ describe('making a coupon (GTM panel)', () => {
     expect((await Coupon.findOne({ code: pct.code }).lean()).maxDiscountAmount).toBe(2500);
   });
 
+  // 1.1 * 100 is 110.00000000000001 in floating point, so a naive "× 100 is whole"
+  // check refused honest percentages (22 Dec 2026).
+  it('accepts every % with up to two decimals, and refuses a third', async () => {
+    const seller = { _id: new mongoose.Types.ObjectId(), name: 'Asha' };
+    const pct = (value) => salesCoupons.buildSalesCoupon(seller, {
+      name: "Rahul's Gift", customerPhone: CUSTOMER_PHONE, type: 'percentage', value,
+    });
+    for (let hundredths = 1; hundredths <= 500; hundredths += 1) {
+      expect(pct(hundredths / 100).value).toBe(hundredths / 100);
+    }
+    for (const bad of [1.111, 2.005, 4.999]) expect(() => pct(bad)).toThrow(/two decimals/);
+  });
+
   it('holds the adjustable limits: minimum ≥ ₹10,000, 15 minutes to 24 hours', async () => {
     const seller = await seedSeller();
     await expect(make(seller, { minOrder: 9999, value: 900 })).rejects.toThrow(/below ₹10,000/);

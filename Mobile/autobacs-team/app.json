@@ -105,6 +105,12 @@
           "microphonePermission": false
         }
       ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "RV Team uses Face ID to open the app when you turn on App lock."
+        }
+      ],
       "expo-updates",
       "@react-native-community/datetimepicker",
       "expo-task-manager"

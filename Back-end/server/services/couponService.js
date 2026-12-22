@@ -58,10 +58,12 @@ class CouponService {
     const existing = await couponRepository.findById(id);
     if (!existing) throw new AppError('Coupon not found', 404);
     let data = pick(body);
-    if (existing.salesUser) {
+    if (existing.salesUser || existing.qrCampaign) {
       const keys = Object.keys(data).filter((k) => data[k] !== undefined);
       if (keys.some((k) => k !== 'isActive') || data.isActive !== false) {
-        throw new AppError("A salesperson's coupon can't be edited — only switched off.", 400, { expose: true });
+        throw new AppError(existing.qrCampaign
+          ? "A customer's QR coupon can't be edited — only switched off."
+          : "A salesperson's coupon can't be edited — only switched off.", 400, { expose: true });
       }
       data = { isActive: false };
     }
@@ -73,6 +75,9 @@ class CouponService {
 
   async remove(id) {
     const existing = await couponRepository.findById(id);
+    if (existing?.qrCampaign) {
+      throw new AppError("A customer's QR coupon is kept for the history — switch it off instead.", 400, { expose: true });
+    }
     if (existing?.salesUser) {
       // Kept for the history (who offered what, to whom, and the order it made).
       throw new AppError("A salesperson's coupon is kept for the history — switch it off instead.", 400, { expose: true });
@@ -92,6 +97,8 @@ class CouponService {
   async listAdmin({ page = 1, limit = 20, search } = {}) {
     const query = {};
     if (search) query.code = { $regex: String(search).trim().toUpperCase(), $options: 'i' };
+    // QR coupons (one per customer) have their own screen; here they would bury the rest.
+    else query.qrCampaign = null;
     const skip = (Math.max(1, page) - 1) * limit;
     const [coupons, total] = await Promise.all([
       couponRepository.find(query, { skip, limit }),

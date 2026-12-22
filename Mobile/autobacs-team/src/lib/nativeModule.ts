@@ -42,6 +42,7 @@ const USED = [
   'FileSystem',
   'ExpoSharing',
   'ExpoIntentLauncher',
+  'ExpoLocalAuthentication',
 ] as const;
 
 export function reportMissingNativeModules(): void {

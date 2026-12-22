@@ -5,7 +5,7 @@
  */
 import type {
   ApproveLinkInput, ApproveNewInput, PartnerAccountStatus, PartnerAvailability, PartnerInventory, PartnerListing, PartnerListingStatus,
-  PartnerProductForm, PartnerStockMove, PartnerStockState, PriceOverride,
+  PartnerAccount, PartnerProductForm, PartnerRoles, PartnerStockMove, PartnerStockState, PriceOverride,
 } from '../api/partners';
 import { rupees } from './format';
 
@@ -131,3 +131,8 @@ export function marginRuleProblem(targetPct: string, floorPct: string): string {
   }
   return '';
 }
+
+/** Which parts of the Partner app an account has. Accounts made before roles existed are warehouse only. */
+export const partnerRolesOf = (a: Pick<PartnerAccount, 'roles'>): PartnerRoles => ({
+  warehouse: a.roles?.warehouse !== false, buyer: a.roles?.buyer === true,
+});

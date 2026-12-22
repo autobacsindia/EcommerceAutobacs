@@ -3,7 +3,7 @@
  * checks every item again and draws the PDF; this only builds the request and
  * explains the choices.
  */
-import type { LabelFormat, LabelItem, Listing } from '../api/types';
+import type { LabelFormat, LabelItem, LabelUnits, Listing } from '../api/types';
 
 export const LABEL_MAX_COPIES = 200;
 export const LABEL_MAX_ITEMS = 50;
@@ -54,6 +54,25 @@ export function sheetCount(rows: Pick<LabelItem, 'copies'>[], format: LabelForma
   const labels = rows.reduce((n, r) => n + r.copies, 0);
   const used = per > 1 ? skip : 0;
   return { labels, pages: labels ? Math.ceil((used + labels) / per) : 0 };
+}
+
+// ── the screen's `units` param: "move:<id>", "listing:<id>" or "ids:a,b,…" ──
+export const LABEL_MAX_UNIT_IDS = 100;
+
+export const unitsParam = (u: LabelUnits) =>
+  'moveId' in u ? `move:${u.moveId}` : 'listingId' in u ? `listing:${u.listingId}` : `ids:${u.ids.slice(0, LABEL_MAX_UNIT_IDS).join(',')}`;
+
+/** null = not a unit request (or a damaged one): the screen prints products as usual. */
+export function parseUnitsParam(param: string | string[] | undefined): LabelUnits | null {
+  const text = Array.isArray(param) ? param[0] : param;
+  const at = text ? text.indexOf(':') : -1;
+  if (!text || at < 0) return null;
+  const kind = text.slice(0, at);
+  const rest = text.slice(at + 1).split(',').filter((s) => ID.test(s) || DEMO_ID.test(s));
+  if (!rest.length) return null;
+  if (kind === 'move') return { moveId: rest[0] };
+  if (kind === 'listing') return { listingId: rest[0] };
+  return kind === 'ids' ? { ids: rest.slice(0, LABEL_MAX_UNIT_IDS) } : null;
 }
 
 // ── the screen's `items` param: "listingId:variantId:copies,…" ──────────────

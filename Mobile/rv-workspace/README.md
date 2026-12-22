@@ -10,6 +10,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Screen | Who | Server endpoints (the panel's own) |
 |---|---|---|
 | Home (today's numbers + menu) | everyone | `/staff/tasks/summary` (+ accounts: first page of each approval queue) |
+| Search (from Home): orders, leads, customers, tasks and quotations in one box, one page of each, grouped; a group that fails says so on its own | everyone; only the groups their role and the feature switches allow (`src/lib/globalSearch.ts`) | the lists' own `q`: `/staff/orders/paid`, `/staff/sales/orders`, `/staff/leads`, `/staff/meta-leads`, `/staff/customers`, `/staff/tasks`, `/staff/sales/quotations`, `/orders/admin/all` (marketing) |
 | Notifications (bell) | everyone | `/staff/tasks/inbox` (read one / read all) |
 | Tasks (my tasks + jobs) | everyone | `/staff/tasks` |
 | Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |
@@ -17,6 +18,12 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
 | Parcel: tracking step / expected date / delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
 | Quotations (+ PDF, discount approve/reject) | sellers, admin; deciding only when the server's `canDecide` | `/staff/sales/quotations` |
+| Quotes to chase (top of Quotations) | sellers (own), GTM head and admin (team) | `/staff/sales/quotations-to-chase` |
+| Make a quote from a lead, and the lead's quotations | sellers; the server checks who may quote the lead | `/staff/sales/leads/:kind/:id/{quote-prefill,quotations}` |
+| Send review request on a delivered order (one WhatsApp per order, after a yes) | sales team, admin | `/staff/sales-inbox/reviews/:orderId/whatsapp` |
+| GTM team points (on My Roav Points) | sales team | `/incentives/team/points` |
+| Review asked / delivered, and who is on call after hours (Sales report) | GTM head, admin; on call: admin only | `/staff/sales-inbox/reviews/stats`, `/staff/sales-activity/on-call` |
+| What a partner can do in the Partner app (warehouse / Carkart buyer) | procurement, admin | `PATCH /procurement/partners/accounts/:id/roles` |
 | New / edit quotation (customer, B2B or B2C, address, catalogue or custom items, offer price, % discount + reason, notes) · Request approval · Share on WhatsApp (after a yes) | sellers (the server's `canSell`); edit while open / expired, or accepted with nothing paid (`editAfterAccept`) | `/staff/sales/products?q=`, `POST /staff/sales/quotations`, `PUT /staff/sales/quotations/:id`, `POST …/approval/request` |
 | After a quotation exists: Client accepted — create order · Cancel · On hold / Resume · Payment first · New quotation for this customer (each after a yes where it creates or cancels) | sellers; buttons follow RV web's rules on the server's status and approval state | `POST /staff/sales/quotations/:id/{accept,cancel,hold,resume}` |
 | A seller's unpaid order: the server's payment figures, create one Razorpay link for the server's `amountToRequest`, send a link / saved bank details on WhatsApp (after a yes), cancel a link, hold / resume, cancel the order. Nothing is ever marked paid from the phone. | sellers (My orders / On hold) | `/staff/sales/orders/:id`, `POST …/payment-parts { amounts }`, `…/payment-parts/:partId/cancel`, `…/hold`, `…/resume`, `…/cancel` |
@@ -66,6 +73,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Supplier partners: Suppliers (by status; approve as new / link to a supplier the server suggests; ask to fix, reject, disable / enable login) · Products (read, the server's pricing figures; ask to fix, reject) · Stock (read only) · Price reviews (set the website price — the typed price is checked by the server — or keep it; below-floor needs the server's reason rule) · Margin rules (read only). Every decision after a yes | procurement, admin (server `mayReviewPartners`) | `/procurement/partners/{counts,accounts,listings,stock,price-reviews,margin-rules}`, `POST …/accounts/:id/{approve,request-changes,reject,suspend,unsuspend}`, `POST …/listings/:id/{request-changes,reject}`, `POST …/price-reviews/:id/{apply,keep}` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
+| Settings: look, text size, sound, vibration, App lock (off by default: fingerprint, face or phone PIN at start and after a minute away; ten minutes for the camera, a file picker or the share sheet) | everyone | none (kept on the phone) |
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows

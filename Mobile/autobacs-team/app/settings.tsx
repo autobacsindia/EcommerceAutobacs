@@ -1,5 +1,5 @@
 /**
- * Settings (the gear in the header): look, text size, alarm sound, pop-ups,
+ * Settings (the gear in the header): look, text size, alarm sound, pop-ups, app lock,
  * cache, version, help and sign out. Everything is saved on this phone
  * (src/settings) and survives restarts; nothing here is sent to the server.
  */
@@ -33,6 +33,8 @@ import {
   type TextSize,
   type VolumeLevel,
 } from '../src/settings';
+import { confirmIdentity, lockSupport } from '../src/settings/AppLock';
+import { cannotTurnOn } from '../src/settings/lockRules';
 import { clearCacheFiles, formatBytes, openPhoneNotificationSettings } from '../src/settings/device';
 
 const VOLUME_TEXT: Record<VolumeLevel, string> = { 25: 'Soft', 50: 'Medium', 75: 'Loud', 100: 'Loudest' };
@@ -68,6 +70,17 @@ export default function SettingsScreen() {
     if (next.sound !== (key === 'sound' ? on : s.sound) || next.vibration !== (key === 'vibration' ? on : s.vibration)) {
       setMsg('Alarms always ring or vibrate, so the other one was turned back on.');
     }
+  };
+  /** On: only when this phone can lock, and only after one pass, so nobody shuts themselves out. Off asks too. */
+  const switchLock = async (on: boolean) => {
+    if (on) {
+      const why = cannotTurnOn(await lockSupport());
+      if (why) {
+        Alert.alert('App lock is not on', why);
+        return;
+      }
+    }
+    if (await confirmIdentity(on ? 'Turn on App lock' : 'Turn off App lock')) save({ appLock: on });
   };
   const test = async () => {
     const p = await alarmPermission();
@@ -171,6 +184,17 @@ export default function SettingsScreen() {
           <Button label="Phone notification settings" variant="ghost" icon="open-outline" onPress={() => void openPhoneNotificationSettings()} />
         ) : null}
       </Section>
+
+      {!web ? (
+        <Section icon="lock-closed-outline" title="Privacy">
+          <Toggle
+            label="App lock"
+            hint="Fingerprint, face or phone PIN to open the app. Locks after a minute away. Clocking in or out and alarms always work without it."
+            value={s.appLock}
+            onChange={(on) => void switchLock(on)}
+          />
+        </Section>
+      ) : null}
 
       <Section icon="information-circle-outline" title="App">
         <Li>

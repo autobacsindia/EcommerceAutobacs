@@ -5,11 +5,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../../../src/api';
 import type { SerialStatus } from '../../../src/api/types';
+import { unitsParam } from '../../../src/features/labels';
 import { serialsRoot } from '../../../src/features/listingCache';
 import { shortDate } from '../../../src/features/enquiry';
 import { colors, spacing } from '../../../src/theme';
-import { Card, Chips, EmptyState, ErrorState, Loading, T } from '../../../src/ui';
-import { FeatureScreen } from '../../../src/featureFlags';
+import { Button, Card, Chips, EmptyState, ErrorState, Loading, T } from '../../../src/ui';
+import { FeatureScreen, useFeature } from '../../../src/featureFlags';
 
 const TABS: { value: SerialStatus; label: string }[] = [
   { value: 'in_stock', label: 'In stock' }, { value: 'sold', label: 'Sold' }, { value: 'missing', label: 'Missing' }, { value: 'damaged', label: 'Damaged' },
@@ -17,6 +18,7 @@ const TABS: { value: SerialStatus; label: string }[] = [
 
 function ProductSerialsContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const labelsOn = useFeature('labels');
   const [status, setStatus] = useState<SerialStatus>('in_stock');
   const q = useInfiniteQuery({
     queryKey: [...serialsRoot, id, status, 'pages'],
@@ -29,7 +31,15 @@ function ProductSerialsContent() {
     <FlatList
       data={items}
       keyExtractor={(s) => s.id}
-      ListHeaderComponent={<View style={{ marginBottom: spacing.md }}><Chips scroll value={status} onChange={setStatus} options={TABS} /></View>}
+      ListHeaderComponent={(
+        <View style={{ marginBottom: spacing.md, gap: spacing.md }}>
+          <Chips scroll value={status} onChange={setStatus} options={TABS} />
+          {labelsOn && status === 'in_stock' && items.length ? (
+            <Button small variant="outline" icon="qr-code-outline" label="Print QR labels for all in stock" style={{ alignSelf: 'flex-start' }}
+              onPress={() => router.push({ pathname: '/labels', params: { units: unitsParam({ listingId: id }) } })} />
+          ) : null}
+        </View>
+      )}
       renderItem={({ item }) => (
         <Pressable style={styles.row} accessibilityRole="button" accessibilityLabel={`Serial ${item.serial}`}
           onPress={() => router.push({ pathname: '/serials', params: { q: item.serial } })}>

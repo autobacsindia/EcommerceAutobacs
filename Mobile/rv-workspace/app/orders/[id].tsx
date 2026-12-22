@@ -31,6 +31,7 @@ import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess } from '../../src/auth/session';
 import { gstInvoiceKey, orderPaymentsKey } from '../../src/work/keys';
+import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
@@ -225,6 +226,9 @@ export default function OrderScreen() {
       {kind === 'sales' && sales.data && access.newQuotation ? (
         <SalesPayment order={sales.data} onChanged={() => { void sales.refetch(); void qc.invalidateQueries({ queryKey: ['orders'] }); }} />
       ) : null}
+
+      {/* Sales and the admin; the server says whether it can still be sent. */}
+      {o.status === 'delivered' ? <ReviewWhatsApp orderId={o.id} /> : null}
 
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 

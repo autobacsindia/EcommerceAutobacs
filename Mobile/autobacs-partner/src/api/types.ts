@@ -110,11 +110,14 @@ export type StockMoveInput = {
   toGodown?: string;
   /** Required on a serial-tracked product; a count lists every serial on the shelf. */
   serials?: string[];
+  /** Receiving a serial-tracked product: the server gives each of `qty` units a new code. */
+  makeCodes?: boolean;
   /** Same key = same change: a retry after a lost reply is not counted twice. */
   key: string;
 };
 
-export type CodeLookup = { code: string; matches: { listing: Listing; variantId: string | null }[] };
+/** `unit`: the one unit whose serial / unit QR this is (absent from an older server). */
+export type CodeLookup = { code: string; matches: { listing: Listing; variantId: string | null }[]; unit?: SerialDetail | null };
 
 /** A place the supplier keeps stock. The main godown's id is 'main'. */
 export type Godown = { id: string; name: string; main: boolean; active: boolean; units?: number };
@@ -164,7 +167,10 @@ export type StockReport = {
 /** Printed barcode labels (sizes match the sheet makers' standard layouts). */
 export type LabelFormat = 'a4-24' | 'a4-65' | 'roll-50x25';
 export type LabelItem = { listingId: string; variantId: string | null; copies: number };
-export type LabelRequest = { format: LabelFormat; skip: number; mrp: boolean; items: LabelItem[] };
+/** Units to label, one QR each: a whole receive, everything in stock of a product, or picked units. */
+export type LabelUnits = { moveId: string } | { listingId: string } | { ids: string[] };
+export type LabelCode = 'bar' | 'qr';
+export type LabelRequest = { format: LabelFormat; skip: number; mrp: boolean; code?: LabelCode; items?: LabelItem[]; units?: LabelUnits };
 /** `url` opens the PDF in a browser for 10 minutes (null in the demo). */
 export type LabelLink = { url: string | null; expiresAt: string; labels: number; pages: number };
 /** Why an item cannot print yet (sent with error code LABELS_NOT_READY). */

@@ -30,7 +30,7 @@ export type FollowUpForm = {
 };
 
 export type FollowUpRules = {
-  /** Meta leads carry a deadline; website leads do not. */
+  /** An open lead gets a "next follow-up by" time. */
   hasDeadline: boolean;
   /** The current deadline passed with no reason given. */
   lateReasonNeeded: boolean;
@@ -71,9 +71,11 @@ export function nextChoices(now: Date = new Date()): NextChoice[] {
 }
 
 /** "Due 3 Dec, 4:30 pm" / "Overdue by 2 h" — the Meta lead's deadline in one line. */
-export function deadlineLine(n: { at: string; overdue: boolean; overdueMinutes: number } | null | undefined, fmt: (iso: string) => string): string {
+export function deadlineLine(n: { at: string; overdue: boolean; overdueMinutes?: number } | null | undefined, fmt: (iso: string) => string): string {
   if (!n) return '';
   if (n.overdue) {
+    // Website leads carry no minutes.
+    if (n.overdueMinutes == null) return `Overdue since ${fmt(n.at)}`;
     const m = Math.max(0, Math.round(n.overdueMinutes));
     const by = m >= 1440 ? `${Math.floor(m / 1440)} d` : m >= 60 ? `${Math.floor(m / 60)} h` : `${m} min`;
     return `Overdue by ${by}`;

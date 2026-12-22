@@ -19,7 +19,7 @@
  * refuses a second press, and the screen reads the quotation again after every answer.
  */
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, workApi } from '../../src/api';
@@ -109,6 +109,7 @@ export default function QuotationScreen() {
   const a = q.approval;
   const address = addressLine(q.shippingAddress ?? null);
   const seller = access.newQuotation;
+  const leadOpens = q.lead?.kind === 'meta' ? access.metaLeads : access.websiteLeads;
   const edit = editState(q);
   // RV web: an open quotation above the limit cannot be shared until it is approved.
   const act = quotationActions(q);
@@ -142,6 +143,12 @@ export default function QuotationScreen() {
           </T>
         ) : null}
         {q.salesPerson ? <T kind="caption">Sales person: {q.salesPerson}</T> : null}
+        {q.lead ? (
+          <Pressable disabled={!leadOpens} accessibilityRole={leadOpens ? 'link' : undefined}
+            onPress={() => router.push({ pathname: q.lead!.kind === 'meta' ? '/meta-leads/[id]' : '/leads/[id]', params: { id: q.lead!.id } })}>
+            <T kind="small" style={leadOpens ? { color: colors.green } : undefined}>From lead: {q.lead.name}</T>
+          </Pressable>
+        ) : null}
       </Card>
 
       {a.state === 'pending' ? (
