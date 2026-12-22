@@ -85,6 +85,7 @@ function serve({
 }
 const listCalls = () => get.mock.calls.map((c) => c[0] as string).filter((u) => u.startsWith('/staff/tasks?'));
 
+afterEach(() => { jest.useRealTimers(); });
 beforeEach(() => {
   localStorage.clear();
   [get, post, patch, remove, toastSuccess, toastError].forEach((f) => f.mockClear());
@@ -1237,6 +1238,12 @@ describe('shared tasks and followers (phase 4)', () => {
   });
 
   it('board draft: after typing a name, "Add dates" then the calendar icon opens the calendar and the day is saved (22 Dec 2026)', async () => {
+    // Noon in India: the calendar's "Today" is this computer's day, the task's is India's.
+    // On CI (UTC) they differ from midnight to 5:30 am IST, and this test failed nightly.
+    jest.useFakeTimers({
+      now: new Date('2026-12-22T06:30:00Z'),
+      doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'queueMicrotask', 'nextTick', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'],
+    });
     post.mockResolvedValue({ task: task(), tasks: [task()] });
     serve({ list: [task()] });
     localStorage.setItem('tasks-view-mode', 'board');
@@ -1252,7 +1259,7 @@ describe('shared tasks and followers (phase 4)', () => {
     expect(within(column).getByLabelText('Due date')).toHaveValue(formatDayFirst(todayIST()));
     fireEvent.click(within(column).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(post).toHaveBeenCalled());
-    expect(post.mock.calls[0][1].dueOn).toBe(todayIST());
+    expect(post.mock.calls[0][1].dueOn).toBe('2026-12-22');
   });
 
   describe('the board draft starts with the person adding it', () => {
