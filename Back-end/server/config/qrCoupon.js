@@ -12,18 +12,23 @@
 import { TIER_RESOLUTION } from '../utils/campaignTiers.js';
 
 /**
- * How the owner's table is applied. Changing this one line changes the rule.
+ * One coupon per EMAIL, ever, across every campaign (owner, 2026-12-22): that is a unique
+ * index and not a setting. How often one PHONE number can get a coupon is still the
+ * owner's to decide; this is the one line that changes it:
  *
- *   'exact'      the table as written: one rate per band, on the whole order. The rupee
- *                discount DROPS at each band edge (₹49,999 → ₹2,500, ₹50,000 → ₹2,000).
- *   'never_less' a bigger order never gets a smaller discount: each band's rupee discount
- *                is a floor for the bands above it (₹50,000 → ₹2,500).
+ *   'campaign'  once in each campaign (the default until they answer)
+ *   'ever'      once, like the email
+ *   'any'       no phone limit
  *
- * The owner has been asked (2026-12-22). 'exact' until they answer, because it is what
- * they wrote.
+ * It is stored in QrRegistration.phoneKey, so no index changes with it. Rows already
+ * saved keep the key they were made with: decide before the first campaign goes live.
  */
-export const QR_DISCOUNT_MODES = Object.freeze({ EXACT: 'exact', NEVER_LESS: 'never_less' });
-export const QR_DISCOUNT_MODE = QR_DISCOUNT_MODES.EXACT;
+export const QR_PHONE_RULE = 'campaign';
+export const phoneKeyOf = ({ phone, campaignId, requestId }, rule = QR_PHONE_RULE) => ({
+  ever: phone,
+  campaign: `${campaignId}:${phone}`,
+  any: `${campaignId}:${phone}:${requestId}`,
+})[rule];
 
 export const QR_RULES = Object.freeze({
   minOrder: 25000,
@@ -46,17 +51,22 @@ export const QR_BANDS = Object.freeze([
   Object.freeze({ id: 'b4', from: 200000, below: null, percent: 2 }),
 ]);
 
-/** The bands as a ladder for utils/campaignTiers.js resolveTier(). Pure. */
-export function qrLadder(mode = QR_DISCOUNT_MODE) {
-  const best = mode === QR_DISCOUNT_MODES.NEVER_LESS;
+/**
+ * The bands as a ladder for utils/campaignTiers.js resolveTier(). Pure.
+ *
+ * A bigger order never gets a smaller discount, and none gets more than ₹10,000 (owner,
+ * 2026-12-22). Each band is capped at its own rate at its top (5% of ₹50,000 = ₹2,500)
+ * and the best band the order has reached wins, so that cap is the floor of the next one:
+ * ₹50,000 → ₹2,500, ₹1,00,000 → ₹4,000, ₹2,00,000 → ₹6,000, ₹5,00,000 and up → ₹10,000.
+ */
+export function qrLadder() {
   return {
-    resolution: best ? TIER_RESOLUTION.BEST : TIER_RESOLUTION.WINDOW,
+    resolution: TIER_RESOLUTION.BEST,
     tiers: QR_BANDS.map((b) => ({
       id: b.id,
       minCartValue: b.from,
-      maxCartValue: best || b.below == null ? null : b.below - 0.01,
+      maxCartValue: null,
       percent: b.percent,
-      // The most this band can give: its rate at its top. Only bites past the band.
       maxDiscount: ((b.below ?? QR_RULES.topOrder) * b.percent) / 100,
     })),
   };

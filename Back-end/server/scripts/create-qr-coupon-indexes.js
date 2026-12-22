@@ -3,8 +3,8 @@
  * one). Read from the schemas, so this cannot drift from them:
  *
  *   qrcampaigns      qrcampaign_slug_unique        one link name, one campaign
- *   qrregistrations  qrreg_campaign_email_unique   one coupon per email per campaign
- *                    qrreg_campaign_phone_unique   one coupon per phone per campaign
+ *   qrregistrations  qrreg_email_unique            one coupon per email, ever, across campaigns
+ *                    qrreg_phone_unique            the phone rule (config/qrCoupon.js QR_PHONE_RULE)
  *                    qrreg_coupon_unique           coupon → its registration
  *                    qrreg_campaign_recent         the staff list, newest first
  *   qrscandays       qrscan_day_unique             one counter row per day and source
