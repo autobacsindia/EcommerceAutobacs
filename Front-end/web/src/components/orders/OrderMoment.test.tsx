@@ -88,7 +88,10 @@ describe('delivery updates from the team', () => {
 
   it('date moved names the new day, and draws it on the calendar', () => {
     const m = { key: 'date_moved' as const, newDay: '2026-12-04', at };
-    expect(momentCopy(m).body).toContain('New expected date: Fri 4 Dec');
+    expect(momentCopy(m).body).toBe('New expected date: Fri 4 Dec. We apologise for the inconvenience caused.');
+    // Tone rule (GTM, 2026-12-22): apologise for the inconvenience, never "sorry for the wait".
+    expect(momentCopy({ key: 'date_moved' }).body).toBe('We’ve updated your expected delivery date. We apologise for the inconvenience caused.');
+    expect(momentCopy(m).body).not.toMatch(/wait/i);
     expect(sceneMarkup('date_moved', { newDay: 'Fri 4' })).toContain('Fri 4');
     expect(sceneMarkup('date_moved', { newDay: '<b>' })).toContain('&#60;b&#62;');
     expect(momentCopy({ key: 'date_moved', newDay: 'junk' }).body).not.toContain('junk');
