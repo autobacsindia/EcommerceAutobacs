@@ -28,9 +28,13 @@ export function newShopBarcode(random: () => number = Math.random): string {
 /**
  * What a camera or a scanner gun gave us → the code to look up. Scanner guns
  * type the code and press Enter; some add a Tab, a prefix space or a GS1 group
- * separator. Keeps letters, digits and "-" (the server's barcode/SKU alphabet).
+ * separator. Drops those and keeps every printable symbol: a SKU can hold . _ /
+ * and a serial number (or the QR made from it) any of them.
  */
-export const cleanScan = (v: string) => v.replace(/[^0-9A-Za-z-]/g, '').slice(0, 60);
+export const cleanScan = (v: string) => v.replace(/[^\x21-\x7E]/g, '').slice(0, 60);
+
+/** Can this scanned code be a new product's barcode (the server's rule)? */
+export const canBeBarcode = (code: string) => /^[A-Za-z0-9-]{4,20}$/.test(code);
 
 // "I use a scanner gun": while on, the code box stays focused so each scan goes
 // straight in. Remembered while the app is open (not stored: a phone with no

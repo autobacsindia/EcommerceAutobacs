@@ -117,6 +117,8 @@ async function checkSkuFree(ownerId, sku, exceptId = null) {
 
 // ── barcodes: one product (or variant) per code, per supplier ───────────────
 const exact = (code) => new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+/** Like `exact`, for a code whose spaces were dropped: finds the SKU "WB 18" from "WB18". */
+const exactSpaceless = (code) => new RegExp(`^${[...code].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')}$`, 'i');
 const codesOf = (barcode, variants) => [barcode, ...(variants || []).map((v) => v.barcode)].filter(Boolean);
 
 /**
@@ -177,9 +179,9 @@ export async function list(ownerId, { cursor, status, limit, q, stock } = {}) {
 export async function lookupCode(ownerId, code) {
   const c = str(String(code ?? ''), 'code', { max: 60 }).replace(/\s/g, '');
   if (!c) throw fail(400, 'INVALID_FIELD', 'code is required.', { field: 'code' });
-  const rows = await listings.findByCode(ownerId, exact(c));
+  const rows = await listings.findByCode(ownerId, exactSpaceless(c));
   const k = c.toLowerCase();
-  const hit = (x) => [x.barcode, x.sku].some((v) => v && v.toLowerCase() === k);
+  const hit = (x) => [x.barcode, x.sku].some((v) => v && v.replace(/\s/g, '').toLowerCase() === k);
   const views = await viewsOf(rows);
   return {
     code: c,

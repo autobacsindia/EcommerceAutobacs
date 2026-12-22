@@ -10,6 +10,7 @@ import { api } from '../api';
 import type { Godown, SerialUnit } from '../api/types';
 import { addSerial, addSerials, MAIN, openGodowns } from './godowns';
 import { godownsKey } from './listingCache';
+import { SerialScanner } from './SerialScanner';
 import { colors, radius, spacing, themed } from '../theme';
 import { Chips, Field, T } from '../ui';
 
@@ -57,6 +58,7 @@ export function SerialList({ value, onChange, label, hint, pick = [] }: {
         placeholder="Type or scan, then press Enter" returnKeyType="done" blurOnSubmit={false}
         onSubmitEditing={() => add(text)} error={error || undefined} containerStyle={{ marginBottom: 0 }} />
       {text.trim() ? <Pressable onPress={() => add(text)} accessibilityRole="button"><T kind="caption" style={{ color: colors.green }}>Add “{text.trim()}”</T></Pressable> : null}
+      <SerialScanner value={value} onChange={onChange} />
       {value.length ? (
         <View style={styles.wrap}>
           {value.map((s) => (
