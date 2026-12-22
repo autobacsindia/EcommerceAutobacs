@@ -286,6 +286,13 @@ export async function ensureCriticalIndexes() {
       { name: 'apple_sub_unique', unique: true, partialFilterExpression: { appleSub: { $type: 'string' } }, background: true }
     );
 
+    // MONEY-CRITICAL: a Carkart "send order" retried by the app is ONE quotation
+    // (models/SalesQuotation.js partner.clientKey).
+    await db.collection('salesquotations').createIndex(
+      { 'partner.account': 1, 'partner.clientKey': 1 },
+      { name: 'quotation_partner_key', unique: true, partialFilterExpression: { 'partner.account': { $type: 'objectId' } }, background: true }
+    );
+
     // Product slug — prevents duplicate-content SEO disasters
     await db.collection('products').createIndex(
       { slug: 1 },

@@ -327,7 +327,7 @@ const salesListQueries = [
 ];
 
 export const validateQuotationList = [
-  query('status').optional().isIn(['open', 'on_hold', 'accepted', 'cancelled', 'approval']).withMessage('Unknown status'),
+  query('status').optional().isIn(['open', 'on_hold', 'accepted', 'cancelled', 'approval', 'carkart']).withMessage('Unknown status'),
   ...salesListQueries,
 ];
 
@@ -365,7 +365,7 @@ export const validatePaymentPartParam = [
   param('partId').custom(isObjectId).withMessage('Invalid payment part'),
 ];
 
-export const validateSalesOrder = [
+const salesOrderRules = (maxQuantity) => [
   body('customer.name').trim().isLength({ min: 2, max: 100 }).withMessage('Customer name must be 2–100 characters'),
   // Optional: a customer on the phone may have no email (utils/customerContact.js).
   body('customer.email').optional({ values: 'falsy' }).trim().isEmail().withMessage('Enter a valid customer email, or leave it empty').isLength({ max: 254 }),
@@ -398,7 +398,7 @@ export const validateSalesOrder = [
     .isString().trim().isLength({ min: 2, max: 150 }).withMessage('Name each custom item (2–150 characters)'),
   body('items.*.price').if((_v, { req, path }) => isCustomLine(req, path))
     .isFloat({ min: 1, max: 10000000 }).withMessage('Enter a price for each custom item (at least ₹1)').toFloat(),
-  body('items.*.quantity').isInt({ min: 1, max: 100 }).withMessage('Quantity must be between 1 and 100').toInt(),
+  body('items.*.quantity').isInt({ min: 1, max: maxQuantity }).withMessage(`Quantity must be between 1 and ${maxQuantity}`).toInt(),
   body('items.*.offerPrice').optional({ values: 'null' }).isFloat({ min: 0, max: 10000000 }).withMessage('Invalid offer price'),
   body('notes').optional().isString().isLength({ max: 1000 }),
   // Quotation discount: the percent and the reason only — the amount and the total
@@ -409,6 +409,9 @@ export const validateSalesOrder = [
   // Editing an accepted quotation whose customer has bank / QR details: "I checked they have not paid".
   body('confirmNotPaid').optional().isBoolean().withMessage('Invalid confirmation').toBoolean(),
 ];
+export const validateSalesOrder = salesOrderRules(100);
+// An edit may be of a Carkart bulk quotation; the service keeps every other one at 100.
+export const validateQuotationEdit = salesOrderRules(10000);
 
 // ── Team workflow ────────────────────────────────────────────────────────────
 

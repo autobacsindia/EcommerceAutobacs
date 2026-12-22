@@ -51,6 +51,7 @@ import {
   validateOrderIdParam,
   validateSalesOrder,
   validateQuotationIdParam,
+  validateQuotationEdit,
   validateApprovalRequest,
   validateApprovalDecision,
   validateQuotationHold,
@@ -174,6 +175,7 @@ import {
 } from '../services/salesQuotationService.js';
 import { requestApproval, decideApproval, canDecide } from '../services/quotationApprovalService.js';
 import { loadReadable, mayRead as mayReadQuotation } from '../services/salesQuotationService.js';
+import { claimQuotation, shareQuotation } from '../services/partnerQuotationService.js';
 import { requestPayment, cancelPart, getPaymentRequestPdf } from '../services/salesPaymentService.js';
 import { setPayDetails, readPayDetailsQr } from '../services/salesPayDetailsService.js';
 import { canSell, STAFF_TEAMS } from '../config/staff.js';
@@ -399,8 +401,18 @@ router.get('/sales/quotations/:id', validateQuotationIdParam, validateRequest, a
 
 // @route  PUT /staff/sales/quotations/:id — edit a quotation (new version); an accepted, unpaid one re-opens
 // { ...quotation body, discount?: { percent, reason }, confirmNotPaid? }
-router.put('/sales/quotations/:id', validateQuotationIdParam, validateSalesOrder, validateRequest, asyncHandler(async (req, res) => {
+router.put('/sales/quotations/:id', validateQuotationIdParam, validateQuotationEdit, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, quotation: await updateQuotation(req.user, req.params.id, req.body, req) });
+}));
+
+// @route  POST /staff/sales/quotations/:id/claim — take a Carkart request nobody has taken
+router.post('/sales/quotations/:id/claim', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, quotation: await claimQuotation(req.user, req.params.id, req) });
+}));
+
+// @route  POST /staff/sales/quotations/:id/share — show this version to the Carkart buyer in their app
+router.post('/sales/quotations/:id/share', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, quotation: await shareQuotation(req.user, req.params.id, req) });
 }));
 
 router.post('/sales/quotations/:id/cancel', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {

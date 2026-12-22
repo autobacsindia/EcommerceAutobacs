@@ -36,6 +36,7 @@ import {
   and, amountOf, isObjectId, istRange, keysetPage, plainQuery, searchClauses, searchWords,
 } from '../utils/listQuery.js';
 import { toPaise } from '../utils/money.js';
+import { MAX_BREAK_QTY } from '../utils/tradePrice.js';
 import orderRepository from '../repositories/orderRepository.js';
 import orderStatusService from './orderStatusService.js';
 import { retireAllParts } from './salesPaymentService.js';
@@ -43,6 +44,7 @@ import { retireCurrentLink } from './salesOrderService.js';
 import { voidForOrder as voidSpinForOrder } from './spinService.js';
 import { resolveBuyer } from './buyerService.js';
 import { b2bOfferProblem, isB2B, pendingCheckFor, shapeSalesType } from '../utils/salesType.js';
+import { ensureBuyerUser } from './supplierPortal/shop/buyerUser.js';
 import { recordQuoteOnLead, resolveQuoteLead, shapeQuoteLead } from './leadQuoteService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -56,11 +58,11 @@ const isSalesHead = (u) => u?.role === 'staff' && u.staff?.active === true
   && u.staff.team === STAFF_TEAMS.SALES && u.staff.isHead === true;
 
 /** "QT-7F3A91C2" — from the quotation's own id, like an order number. */
-const quotationNumberFor = (id) => `QT-${String(id).slice(-8).toUpperCase()}`;
+export const quotationNumberFor = (id) => `QT-${String(id).slice(-8).toUpperCase()}`;
 /** The number as printed: version 2 onwards carries "-v2". */
 export const printedNumber = (q) => (q.version > 1 ? `${q.number}-v${q.version}` : q.number);
 
-const totalOf = (lines) => round2(lines.reduce((s, l) => s + Number(l.price) * Number(l.quantity), 0));
+export const totalOf = (lines) => round2(lines.reduce((s, l) => s + Number(l.price) * Number(l.quantity), 0));
 
 function cleanCustomer(input = {}) {
   return {
@@ -74,7 +76,7 @@ function cleanCustomer(input = {}) {
   };
 }
 
-function cleanAddress(input = {}, customer) {
+export function cleanAddress(input = {}, customer) {
   return {
     fullName: String(input.fullName || customer.name).trim(),
     phone: String(input.phone || customer.phone).trim(),
@@ -90,7 +92,7 @@ function cleanAddress(input = {}, customer) {
 }
 
 /** The lines a quotation stores (no Mongo-only fields). */
-const storeLines = (lines) => lines.map((l) => ({
+export const storeLines = (lines) => lines.map((l) => ({
   ...(l.product ? { product: l.product } : {}),
   variantId: l.variantId || null,
   variantLabel: l.variantLabel || null,
@@ -116,7 +118,7 @@ function storedDiscount(actor, wanted, amount, previous) {
 }
 
 /** Lines + discount → everything a quotation stores about money. */
-async function priceQuotation(actor, input, previousDiscount = null) {
+export async function priceQuotation(actor, input, previousDiscount = null) {
   // B2B or B2C (utils/salesType.js). B2B = the enterprise buyer: company name +
   // a checksum-valid GSTIN, checked here before anything else is priced.
   const buyer = resolveBuyer(input.buyer);
@@ -236,6 +238,17 @@ export function shapeQuotation(q, { now = Date.now() } = {}) {
     // When the nightly expiry job recorded it (expireStaleQuotations); null while live.
     expiredAt: q.expiredAt || null,
     salesPerson: q.salesUser?.name || null,
+    // A bulk buyer's request from the Partner app (partnerQuotationService); null otherwise.
+    partner: q.partner?.account ? {
+      companyName: q.partner.companyName || '',
+      note: q.partner.note || '',
+      requestedAt: q.partner.requestedAt,
+      unclaimed: !q.salesUser,
+      // Whether the buyer can see the current version, and accept it.
+      shared: q.partner.sharedVersion === q.version,
+      sharedAt: q.partner.sharedAt || null,
+      sharedByName: q.partner.sharedByName || null,
+    } : null,
     orderId: q.order ? idOf(q.order) : null,
     // "From lead: …" (leadQuoteService) — null when made without a lead.
     lead: shapeQuoteLead(q.lead),
@@ -253,11 +266,15 @@ export function shapeQuotation(q, { now = Date.now() } = {}) {
   };
 }
 
+/** A Carkart request nobody has taken: every seller sees it, nobody works on it yet. */
+export const isUnclaimed = (q) => !!q?.partner?.account && !q.salesUser;
+
 export function mayRead(actor, q) {
+  if (isUnclaimed(q) && canSell(actor)) return true;
   return isAdmin(actor) || isSalesHead(actor) || (canSell(actor) && idOf(q.salesUser) === idOf(actor._id));
 }
 export function mayAct(actor, q) {
-  return canSell(actor) && (isSalesHead(actor) || idOf(q.salesUser) === idOf(actor._id));
+  return canSell(actor) && !isUnclaimed(q) && (isSalesHead(actor) || idOf(q.salesUser) === idOf(actor._id));
 }
 
 export async function loadReadable(actor, id) {
@@ -267,8 +284,9 @@ export async function loadReadable(actor, id) {
   return q;
 }
 
-async function loadActionable(actor, id, { allow = ['open'] } = {}) {
+export async function loadActionable(actor, id, { allow = ['open'] } = {}) {
   const q = await loadReadable(actor, id);
+  if (isUnclaimed(q) && canSell(actor)) throw fail('Take this request first, then work on it.', 409);
   if (!mayAct(actor, q)) throw fail('You can only change your own quotations.', 403);
   if (!allow.includes(q.status)) throw fail(`This quotation is already ${q.status}.`, 409);
   return q;
@@ -332,11 +350,16 @@ export async function createQuotation(actor, input, req) {
 
 /** The fields an edit writes, and the revision it keeps of the version it replaces. */
 function editChanges(actor, q, priced, input) {
-  const customer = cleanCustomer(input.customer);
+  // A Carkart buyer's name and number come from their account, not from the form.
+  const customer = q.partner?.account ? q.customer : cleanCustomer(input.customer);
   return {
     set: {
       customer,
-      shippingAddress: cleanAddress(input.shippingAddress, customer),
+      shippingAddress: cleanAddress({
+        ...input.shippingAddress,
+        // The person the buyer named for the delivery; the form does not show or change it.
+        ...(q.partner?.account && { fullName: q.shippingAddress?.fullName, phone: q.shippingAddress?.phone }),
+      }, customer),
       items: storeLines(priced.lines),
       subtotal: priced.subtotal,
       totalAmount: priced.totalAmount,
@@ -370,6 +393,20 @@ function editChanges(actor, q, priced, input) {
   };
 }
 
+/** The most units on one line: a Carkart buyer orders in bulk, everyone else as before. */
+const MAX_QTY = 100;
+/**
+ * An edit's input, checked against the quotation it edits. A Carkart quotation stays
+ * the same company's: legal name and GSTIN are kept, only the billing address may change.
+ */
+function editInput(q, input) {
+  const bulk = !!q.partner?.account;
+  const tooMany = (input.items || []).some((i) => Number(i.quantity) > MAX_QTY && !(bulk && Number(i.quantity) <= MAX_BREAK_QTY));
+  if (tooMany) throw fail(`Quantity must be between 1 and ${bulk ? MAX_BREAK_QTY : MAX_QTY}.`, 400);
+  if (!bulk) return input;
+  return { ...input, buyer: { ...q.buyer, billingAddress: input.buyer?.billingAddress || q.buyer?.billingAddress } };
+}
+
 const auditDiscount = (d) => (d ? { discountPercent: d.percent, discountAmount: d.amount, discountReason: d.reason } : { discountPercent: 0 });
 
 /**
@@ -377,8 +414,9 @@ const auditDiscount = (d) => (d ? { discountPercent: d.percent, discountAmount: 
  * Open → edited in place. Accepted (customer agreed, nothing paid yet) → see
  * reopenAccepted: the old order and its links are retired and it is open again.
  */
-export async function updateQuotation(actor, id, input, req) {
+export async function updateQuotation(actor, id, body, req) {
   const q = await loadActionable(actor, id, { allow: ['open', 'accepted'] });
+  const input = editInput(q, body);
   if (q.status === 'accepted') return reopenAccepted(actor, q, input, req);
 
   const priced = await priceQuotation(actor, input, q.discount);
@@ -534,7 +572,15 @@ export async function resumeQuotation(actor, id, req) {
  * or above the quoted price) — a quotation that no longer holds must be edited.
  */
 export async function acceptQuotation(actor, id, req) {
-  const q = await loadActionable(actor, id);
+  return acceptLoaded(actor, await loadActionable(actor, id), req);
+}
+
+/**
+ * Accept a quotation the caller has loaded and checked `actor` may accept: a seller
+ * (above) or the Carkart buyer it was shared with (partnerQuotationService).
+ * @param {string} [where]  said in the order's first history line
+ */
+export async function acceptLoaded(actor, q, req, { where = 'in the team panel' } = {}) {
   if (new Date(q.validUntil).getTime() < Date.now()) {
     throw fail('This quotation has expired. Edit it to re-check prices and stock, share the new version, then accept it.', 409);
   }
@@ -564,17 +610,22 @@ export async function acceptQuotation(actor, id, req) {
     if (problem) throw fail(`${problem} Edit the quotation, then accept it.`, 409);
   }
   const discountApproval = approvalForOrder(q);
+  // A Carkart buyer's orders all belong to one customer record, whoever accepts.
+  const partnerBuyer = q.partner?.account ? await ensureBuyerUser(q.partner.account) : null;
 
   // Claim first, so two "accept" clicks can never create two orders. An approved
   // quotation is claimed only at the version that was checked, so an edit landing
-  // meanwhile (new prices, approval voided) cannot ride on the old approval.
+  // meanwhile (new prices, approval voided) cannot ride on the old approval. A
+  // Carkart one likewise: the buyer agreed to that version and no other.
   const claim = { $set: { status: 'accepted', acceptedAt: new Date(), acceptedBy: actor._id } };
   const claimed = discountApproval
     ? await salesQuotationRepository.model.findOneAndUpdate(
       { _id: q._id, status: 'open', version: q.version, 'discountApproval.status': 'approved', 'discountApproval.priceKey': q.discountApproval.priceKey },
       claim, { new: true },
     ).lean()
-    : await salesQuotationRepository.updateIfOpen(q._id, claim);
+    : partnerBuyer
+      ? await salesQuotationRepository.model.findOneAndUpdate({ _id: q._id, status: 'open', version: q.version }, claim, { new: true }).lean()
+      : await salesQuotationRepository.updateIfOpen(q._id, claim);
   if (!claimed) throw fail('This quotation was changed just now — reload it.', 409);
 
   let order;
@@ -601,8 +652,9 @@ export async function acceptQuotation(actor, id, req) {
       salesUserId: q.salesUser._id ?? q.salesUser,
       actorId: actor._id,
       notes: q.notes || undefined,
-      defaultNote: `Order from quotation ${printedNumber(q)}, accepted in the team panel by ${actor.name}`,
+      defaultNote: `Order from quotation ${printedNumber(q)}, accepted ${where} by ${actor.name}`,
       whatsappOptIn: q.customer.whatsappOptIn,
+      ...(partnerBuyer && { customerUserId: partnerBuyer.userId, updatesEmail: partnerBuyer.updatesEmail }),
     }));
   } catch (err) {
     // Release the claim so the quotation can be accepted again.
@@ -662,9 +714,13 @@ const seesTeam = (actor) => isSalesHead(actor) || isAdmin(actor);
 
 /** The Mongo query for a viewer and a set of list filters (exported for tests). */
 export function quotationListQuery(actor, f = {}, now = new Date()) {
-  const visible = seesTeam(actor)
-    ? (isObjectId(f.seller) ? { salesUser: new mongoose.Types.ObjectId(f.seller) } : {})
-    : { salesUser: actor._id };
+  // "Carkart requests": sent by bulk buyers, not taken by anyone yet. Every seller sees them.
+  const unclaimed = f.status === 'carkart';
+  const visible = unclaimed
+    ? { status: 'open', 'partner.account': { $type: 'objectId' }, salesUser: null }
+    : seesTeam(actor)
+      ? (isObjectId(f.seller) ? { salesUser: new mongoose.Types.ObjectId(f.seller) } : {})
+      : { salesUser: actor._id };
   const range = istRange(f.from, f.to);
   // "Q-0042-v2" is how a revised quotation is printed; the number is stored without the version.
   const words = searchWords(String(f.q ?? '').replace(/^#/, '').replace(/-v\d+\b/gi, ''));
