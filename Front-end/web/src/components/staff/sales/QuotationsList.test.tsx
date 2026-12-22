@@ -100,3 +100,15 @@ it('"All" stays selected and lists every status (no status sent)', async () => {
   expect(addressBar.search).toBe('status=all');
   expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
 });
+
+it('Carkart requests: its own tab, showing the company and that it is new', async () => {
+  serve({ page: { quotations: [{
+    id: 'q9', number: 'QT-9', status: 'open', customer: { name: 'Ravi' }, totalAmount: 5000, discount: null, salesPerson: null, updatedAt: '2026-12-22T10:00:00Z',
+    partner: { companyName: 'Kerala Spares', note: '', requestedAt: '2026-12-22T10:00:00Z', unclaimed: true, shared: false, sharedAt: null, sharedByName: null },
+  }] } });
+  wrap();
+  fireEvent.click(screen.getByRole('tab', { name: 'Carkart requests' }));
+  await waitFor(() => expect(lastList()).toBe('/staff/sales/quotations?status=carkart'));
+  expect(await screen.findByText('Kerala Spares · Carkart')).toBeInTheDocument();
+  expect(screen.getByText('New request')).toBeInTheDocument();
+});
