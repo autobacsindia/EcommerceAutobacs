@@ -1,7 +1,7 @@
 /**
  * Customer-facing website errors.
  *
- *   POST  /client-errors              public: the storefront reports one error (always 204)
+ *   POST  /client-errors              public: the storefront or a phone app reports one error (always 204)
  *   GET   /client-errors              staff: the grouped list (cursor-paginated)
  *   GET   /client-errors/:id          staff: one error with its recent samples
  *   PATCH /client-errors/:id/status   admin + developer team: resolve / reopen
@@ -19,6 +19,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, optionalAuth } from '../middleware/authMiddleware.js';
 import { clientErrorReportRateLimit, adminRouteRateLimit } from '../middleware/rateLimitMiddleware.js';
 import { cleanReport, isBot } from '../utils/clientErrorScrub.js';
+import { CLIENT_ERROR_FEATURES } from '../config/clientErrors.js';
 import {
   clientErrorAccess,
   getClientError,
@@ -35,7 +36,9 @@ router.post('/', clientErrorReportRateLimit, optionalAuth, asyncHandler(async (r
   res.status(204).end();
 
   const userAgent = req.get('user-agent') || '';
-  if (isBot(userAgent)) return;
+  // A phone app may arrive as plain "okhttp/4", which reads as a script. The apps have
+  // no pages a crawler could trip over, so the bot check is for website reports only.
+  if (isBot(userAgent) && req.body?.feature !== CLIENT_ERROR_FEATURES.APP) return;
   // Customers only: staff and admins testing or working are not customer errors.
   if (req.user && req.user.role !== 'customer') return;
 

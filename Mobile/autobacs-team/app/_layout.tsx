@@ -25,10 +25,12 @@ import { useMarkRead } from '../src/notifications/useInbox';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { wireAppFocus } from '../src/lib/freshness';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
+import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
+installCrashReports('autobacs-team');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 reportMissingNativeModules();
 setForegroundHandler();
@@ -199,7 +201,8 @@ function Gate() {
  * screen throws while rendering; "Try again" re-mounts the route. It sits
  * outside the providers, so it uses only plain components.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useCrashReport(error);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: spacing.lg, gap: spacing.xl }}>
       <Logo />

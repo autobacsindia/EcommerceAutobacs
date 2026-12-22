@@ -621,3 +621,37 @@ describe('scripts/reclassify-client-errors', () => {
     expect(after[resolved._id].status).toBe('resolved');
   });
 });
+
+// ── Phone apps ────────────────────────────────────────────────────────────────
+
+describe('reports from the phone apps (Mobile/*/src/lib/crashReports.ts)', () => {
+  const appReport = (o = {}) => ({
+    feature: 'app', step: 'rv-chats: screen-crash', name: 'TypeError', message: 'undefined is not a function',
+    stack: 'at ChatRow (address at index.android.bundle:1:234567)', url: '/app/rv-chats', release: '1.6.0-ab12cd34',
+    context: { app: 'rv-chats', version: '1.6.0', os: 'android 34' }, ...o,
+  });
+
+  test('stored with app, version and phone, and no account', async () => {
+    await send(appReport(), { ua: 'rv-chats/1.6.0 (Linux; Android 14) Mobile' }).expect(204);
+    expect(await waitForCount(1)).toBe(1);
+    const e = await ClientError.findOne().lean();
+    expect(e).toMatchObject({ feature: 'app', step: 'rv-chats: screen-crash', status: 'open', lastRelease: '1.6.0-ab12cd34' });
+    expect(e.samples[0]).toMatchObject({ os: 'Android 14', device: 'mobile', user: null, context: { app: 'rv-chats', version: '1.6.0' } });
+  });
+
+  test('React Native\'s own "okhttp" user agent is accepted for an app, still refused for the website', async () => {
+    await send(appReport(), { ua: 'okhttp/4.12.0' }).expect(204);
+    expect(await waitForCount(1)).toBe(1);
+    await send(report(), { ua: 'okhttp/4.12.0' }).expect(204);
+    await settle();
+    expect(await ClientError.countDocuments()).toBe(1);
+  });
+
+  test('the same crash in two apps is two errors; marketing does not see app errors', async () => {
+    await send(appReport()).expect(204);
+    await send(appReport({ step: 'roavion: screen-crash', url: '/app/roavion' })).expect(204);
+    expect(await waitForCount(2)).toBe(2);
+    expect(clientErrorAccess({ role: 'staff', staff: { active: true, team: 'marketing' } }).features).not.toContain('app');
+    expect(clientErrorAccess({ role: 'staff', staff: { active: true, team: 'developer' } }).features).toContain('app');
+  });
+});

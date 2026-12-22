@@ -28,7 +28,9 @@ import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui'
 import { ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
 import { canOpenOrders } from '../src/lib/roles';
+import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 
+installCrashReports('rv-workspace');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**
@@ -86,7 +88,8 @@ export default function RootLayout() {
  * throws while rendering; "Try again" re-mounts the route. It sits outside the
  * providers, so it uses only plain components.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useCrashReport(error);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: spacing.lg, gap: spacing.xl }}>
       <Logo />
