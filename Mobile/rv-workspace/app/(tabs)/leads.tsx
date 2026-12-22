@@ -17,14 +17,16 @@ import { MetaList, WebsiteList, type MetaView } from '../../src/leads/LeadLists'
 import { spacing } from '../../src/theme';
 import { Field, Screen, Segmented, T } from '../../src/ui';
 import { ChipRow, FilterChip } from '../../src/ui/premium';
-import { FeatureScreen } from '../../src/featureFlags';
+import { FeatureOff, FeatureScreen } from '../../src/featureFlags';
 
 type Kind = 'website' | 'meta';
 
 function LeadsTabContent() {
   const access = useAccess();
   const kinds: Kind[] = [...(access.websiteLeads ? ['website' as const] : []), ...(access.metaLeads ? ['meta' as const] : [])];
-  const [kind, setKind] = useState<Kind>(kinds[0] ?? 'website');
+  const [picked, setKind] = useState<Kind>(kinds[0] ?? 'website');
+  // The Meta switch can go off while this tab is open.
+  const kind = kinds.includes(picked) ? picked : kinds[0] ?? 'website';
   // The admin follows up no leads, so “Mine” is always empty for them: open on All.
   const [view, setView] = useState<MetaView>(useMe().role === 'admin' ? 'all' : 'mine');
   const [text, setText] = useState('');
@@ -40,6 +42,7 @@ function LeadsTabContent() {
   ];
   const safeView: MetaView = kind === 'website' && (view === 'overdue' || view === 'today') ? 'mine' : view;
 
+  if (!kinds.length) return <FeatureOff name="Leads" />;
   return (
     <Screen
       refreshing={refreshing}

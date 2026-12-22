@@ -29,6 +29,8 @@ import { variantImageIndex } from '@/lib/variantImage';
 import BuyBox, { type ProductVariant } from '@/components/products/redesign/BuyBox';
 import ConsultSpecialistBanner from '@/components/products/ConsultSpecialistBanner';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
+import QuestionForm from '@/components/products/QuestionForm';
+import QuestionList from '@/components/products/QuestionList';
 import { useFeature } from '@/lib/features/useFeature';
 
 /**
@@ -108,6 +110,7 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
   */
   const [writeReviewSignal, setWriteReviewSignal] = useState(0);
   const reviewsOn = useFeature('storefront', 'reviews');
+  const questionsOn = useFeature('storefront', 'questions');
   const searchParams = useSearchParams();
 
   // Deep-link preselect: the back-in-stock email links to ?variant=<id> so the
@@ -385,6 +388,16 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
             isAuthenticated={isAuthenticated}
             openFormSignal={writeReviewSignal}
           />
+        </section>}
+
+        {/* Questions — feature switch "Product questions" (Developer head) */}
+        {questionsOn && <section id="questions" className={sectionCls}>
+          <Eyebrow className="mb-1">Ask us</Eyebrow>
+          <h2 className={`${headingCls} mb-8`}>Questions &amp; Answers</h2>
+          <div className="max-w-4xl space-y-6">
+            <QuestionList productId={product._id} />
+            <QuestionForm productId={product._id} />
+          </div>
         </section>}
 
         {/* Similar + complementary */}

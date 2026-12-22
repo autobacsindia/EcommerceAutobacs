@@ -20,6 +20,7 @@ import {
   MAX_QTY, addProduct, customLine, editState, formProblem, isDeepDiscount, lineProblem, moveLine, offerOf, quotationBody,
   type FormLine, type QuotationForm,
 } from '../lib/sales';
+import type { QuoteLeadRef } from '../lib/leadQuote';
 import { QUOTATIONS_KEY, quotationFormKey, quotationKey } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Field, Segmented, T } from '../ui';
@@ -131,10 +132,12 @@ function LineCard({ line, index, count, onChange, onMove, onRemove }: {
   );
 }
 
-export function QuotationFormView({ initial, quotation, payFirst = false }: {
+export function QuotationFormView({ initial, quotation, payFirst = false, lead }: {
   initial: QuotationForm; quotation?: SalesQuotation;
   /** RV web "Payment first": save the quotation, then create the order from it straight away. */
   payFirst?: boolean;
+  /** Made from this lead (RV web "Make a quote"): the server links the two. */
+  lead?: QuoteLeadRef;
 }) {
   const qc = useQueryClient();
   const [f, setF] = useState(initial);
@@ -152,7 +155,7 @@ export function QuotationFormView({ initial, quotation, payFirst = false }: {
     mutationFn: async (): Promise<{ q: SalesQuotation; orderId?: string; acceptError?: string }> => {
       const body = quotationBody(f, { needsNotPaidCheck: edit.needsNotPaidCheck });
       if (quotation) return { q: await salesApi.updateQuotation(quotation.id, body) };
-      const q = await salesApi.createQuotation(body);
+      const q = await salesApi.createQuotation(body, lead);
       if (!payFirst) return { q };
       try {
         return { q, orderId: (await salesApi.acceptQuotation(q.id)).orderId };
@@ -164,6 +167,8 @@ export function QuotationFormView({ initial, quotation, payFirst = false }: {
     onSuccess: ({ q, orderId, acceptError }) => {
       qc.removeQueries({ queryKey: quotationFormKey(q.id) });
       void qc.invalidateQueries({ queryKey: QUOTATIONS_KEY });
+      // The lead's history gets a "Quotation made" line.
+      if (lead) void qc.invalidateQueries({ queryKey: ['lead'] });
       if (orderId) {
         void qc.invalidateQueries({ queryKey: quotationKey(q.id) });
         void qc.invalidateQueries({ queryKey: ['orders'] });

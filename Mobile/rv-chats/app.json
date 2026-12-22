@@ -2,7 +2,7 @@
   "expo": {
     "name": "RV Chats",
     "slug": "rv-chats",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "rvchats",
@@ -51,6 +51,24 @@
     },
     "plugins": [
       "./plugins/withAndroidAbis",
+      "./plugins/withShareIn",
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": false
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "*/*"
+            ],
+            "multipleShareMimeTypes": [
+              "*/*"
+            ]
+          }
+        }
+      ],
       "expo-router",
       "expo-secure-store",
       "expo-font",

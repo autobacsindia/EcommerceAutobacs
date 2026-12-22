@@ -7,9 +7,10 @@
  */
 import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
+import type { TaskRules } from '../lib/makeTask';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, ThreadPage, ThreadSummary,
+  Channel, CrossPage, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, TaskPerson, NewTask, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -129,11 +130,12 @@ export function createChatApi(http: Http, toPart: ToPart) {
       return { root: first.root, replies };
     },
 
-    send: async (channelId: string, input: SendInput): Promise<{ message: Message; thread: Message | null }> => {
+    /** `onlyAs`: the person who wrote it; never sent as anyone else, even if the account is switched meanwhile. */
+    send: async (channelId: string, input: SendInput, onlyAs?: string): Promise<{ message: Message; thread: Message | null }> => {
       const path = `/chat/channels/${enc(channelId)}/messages`;
       if (input.files?.length) {
         const bytes = input.files.reduce((n, f) => n + (f.size ?? 0), 0);
-        return http.upload(path, await messageForm(input, toPart), uploadTimeoutMs(bytes));
+        return http.upload(path, await messageForm(input, toPart), uploadTimeoutMs(bytes), onlyAs);
       }
       return http.post(path, {
         text: input.text,
@@ -141,7 +143,7 @@ export function createChatApi(http: Http, toPart: ToPart) {
         ...(input.mentions?.length ? { mentions: input.mentions } : {}),
         ...(input.threadRoot ? { threadRoot: input.threadRoot } : {}),
         ...(input.quoteId ? { quoteId: input.quoteId } : {}),
-      });
+      }, onlyAs);
     },
     /** Who has read one of my messages, and who has not yet. */
     seenBy: (messageId: string) => http.get<SeenBy>(`/chat/messages/${enc(messageId)}/seen`),
@@ -217,6 +219,11 @@ export function createChatApi(http: Http, toPart: ToPart) {
     search: (q: string, before?: string | null, channelId?: string | null) =>
       http.get<CrossPage<string>>(`/chat/search${qs({ q, channelId, before, limit: 25 })}`),
     mentions: (before?: string | null) => http.get<CrossPage<string>>(`/chat/mentions${qs({ before, limit: 25 })}`),
+
+    // "Make a task" on a message: the staff Tasks API, with its own rules about who may give a task to whom.
+    makeTask: async (input: NewTask) => (await http.post<{ task: { id: string; code: string } }>('/staff/tasks', input)).task,
+    taskPeople: async () => (await http.get<{ people: TaskPerson[] }>('/staff/tasks/assignees')).people,
+    taskRules: async () => (await http.get<{ rules: TaskRules }>('/staff/tasks/rules')).rules,
 
     registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),
     unregisterPush: (token: string) => http.del('/chat/push-token', { token }),

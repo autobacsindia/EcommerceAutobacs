@@ -139,6 +139,27 @@ export function enqueueNotification(jobName, data) {
   }
 }
 
+/** How long a price change waits before saved-item alerts go out: time to correct a mistake. */
+export const PRICE_DROP_DELAY_MS = 15 * 60_000;
+
+/**
+ * Check a product for a price drop, 15 minutes after its first price change. One job
+ * per product: later changes in the window are ignored, so it keeps the price from
+ * before the first one. Removed when done, or the same jobId could never run again.
+ */
+export function enqueuePriceDropCheck(productId, before) {
+  if (!process.env.REDIS_URL && !process.env.QUEUE_REDIS_URL) return;
+  try {
+    getNotificationsQueue()
+      .add('check-price-drop', { productId, before }, {
+        jobId: `price-drop|${productId}`, delay: PRICE_DROP_DELAY_MS, removeOnComplete: true, removeOnFail: true,
+      })
+      .catch((err) => console.error('[Queue] Failed to enqueue check-price-drop:', err.message));
+  } catch (err) {
+    console.error('[Queue] Failed to enqueue check-price-drop:', err.message);
+  }
+}
+
 /**
  * One delayed flush job per window. Same jobId = BullMQ keeps one job, so a burst
  * of edits is one write. Returns the add() promise; a missing queue Redis is a

@@ -26,6 +26,7 @@ import { useDeliveryFeesPublic } from '@/hooks/queries/useDeliveryFeesPublic';
 import { useDeliveryEstimates } from '@/hooks/queries/useDeliveryEstimates';
 import DeliveryEstimate from '@/components/products/delivery/DeliveryEstimate';
 import { UNBOXING_VIDEO_NOTE } from '@/lib/constants';
+import ProductLiveViewers from '@/components/live/ProductLiveViewers';
 import Eyebrow from '@/components/ui/Eyebrow';
 import SaleCountdown, { useSaleCountdown } from '@/components/products/SaleCountdown';
 import EmiOptions from '@/components/products/redesign/EmiOptions';
@@ -262,7 +263,9 @@ export default function BuyBox({
       )}
 
       {/* Price — a range until a model is picked, then the exact variant price */}
-      <div className="mt-5 flex flex-wrap items-baseline gap-3 border-t border-hairline pt-5">
+      <div className="relative mt-5 flex flex-wrap items-baseline gap-3 border-t border-hairline pt-5">
+        {/* Sits on the divider line, in space that is already empty: no layout shift. */}
+        <ProductLiveViewers productId={product._id} className="absolute right-0 top-0 h-7 -translate-y-1/2 text-[13px] shadow-sm" />
         {needsSelection ? (
           <span className="text-[32px] font-bold leading-none text-ink">
             {rangeMin === rangeMax ? formatPrice(rangeMin) : `${formatPrice(rangeMin)} – ${formatPrice(rangeMax)}`}

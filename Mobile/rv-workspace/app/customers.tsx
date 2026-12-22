@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type AccountTypeBody, type Customer, type CustomerFilter } from '../src/api';
 import { formatWhen } from '../src/lib/dates';
@@ -147,8 +148,10 @@ function Row({ c, open, onToggle }: { c: Customer; open: boolean; onToggle: () =
 export default function Customers() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<CustomerFilter>('all');
-  const [typed, setTyped] = useState('');
-  const [q, setQ] = useState('');
+  // `q`: opened from the app-wide search with that customer filled in.
+  const asked = String(useLocalSearchParams<{ q?: string }>().q ?? '');
+  const [typed, setTyped] = useState(asked);
+  const [q, setQ] = useState(asked);
   const [openId, setOpenId] = useState<string | null>(null);
   // Search as you type, but not one request per key.
   useEffect(() => {

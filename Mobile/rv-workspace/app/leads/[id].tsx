@@ -10,8 +10,10 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
+import { deadlineLine } from '../../src/lib/leads';
 import { rupees } from '../../src/lib/format';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
@@ -44,6 +46,7 @@ function WebsiteLeadScreenContent() {
   if (v.kind === 'failed') return <Screen><ErrorState message={errorMessage(v.error)} onRetry={() => void q.refetch()} /></Screen>;
   const l = v.data;
   const d = l.detail;
+  const due = deadlineLine(l.nextFollowUp, formatWhen);
   const mine = !!l.followingUp?.mine;
   const closed = l.status === 'won' || l.status === 'lost';
   const msg = take.message ?? release.message;
@@ -81,6 +84,7 @@ function WebsiteLeadScreenContent() {
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Following up</T>
         <T>{l.followingUp ? (mine ? 'You are following up on this lead.' : `${l.followingUp.name} is following up.`) : 'Nobody yet.'}</T>
+        {due ? <T kind="bodyBold" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
         {l.quietDays > 0 ? <T kind="small" style={{ color: colors.warn }}>Nothing recorded for {l.quietDays} days.</T> : null}
         {!l.followingUp && !closed ? (
           <Button label="Follow up — make it mine" variant="primary" icon="hand-left-outline" loading={take.isPending} onPress={() => take.mutate(undefined)} />
@@ -96,8 +100,9 @@ function WebsiteLeadScreenContent() {
 
       {recording ? (
         <FollowUpForm
-          hasDeadline={false}
+          hasDeadline
           lateReasonNeeded={false}
+          dueAt={l.nextFollowUp?.at ?? null}
           saving={record.isPending}
           error={record.message?.bad ? record.message.text : null}
           onSave={(input) => record.mutate(input)}
@@ -107,6 +112,7 @@ function WebsiteLeadScreenContent() {
         <T style={{ color: colors.warn }}>{record.message.text}</T>
       ) : null}
 
+      <LeadQuotes kind="lead" id={id} />
       <LeadHistory lines={l.history ?? []} />
     </Screen>
   );

@@ -17,6 +17,7 @@ export const CLIENT_ERROR_FEATURES = Object.freeze({
   CHECKOUT: 'checkout',         // placing the order failed (before any payment)
   PAYMENT: 'payment',           // Razorpay: gateway load, open, failed, cancelled, verify
   CAREERS: 'careers',           // job application: upload signature, file upload, submit
+  APP: 'app',                   // a crash or script error in one of the phone apps (Mobile/*/src/lib/crashReports.ts)
 });
 export const CLIENT_ERROR_FEATURE_VALUES = Object.freeze(Object.values(CLIENT_ERROR_FEATURES));
 
@@ -26,6 +27,7 @@ export const CLIENT_ERROR_FEATURE_LABELS = Object.freeze({
   checkout: 'Checkout',
   payment: 'Payment',
   careers: 'Careers',
+  app: 'Phone app',
 });
 
 /** Features the marketing team may read (the money and hiring funnels they run). */

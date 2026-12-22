@@ -45,7 +45,7 @@ export const FOLLOW_UP_TABS: readonly FollowUpTab[] = [
   },
 ];
 
-export const tabOf = (key: string | null | undefined): FollowUpTab => FOLLOW_UP_TABS.find((t) => t.key === key) ?? FOLLOW_UP_TABS[0];
+export const tabOf = (key: string | null | undefined, tabs: readonly FollowUpTab[] = FOLLOW_UP_TABS): FollowUpTab => tabs.find((t) => t.key === key) ?? tabs[0];
 export const subOf = (tab: FollowUpTab, key: string | null | undefined): FollowUpSub | null =>
   (tab.subs ? tab.subs.find((s) => s.key === key) ?? tab.subs[0] : null);
 

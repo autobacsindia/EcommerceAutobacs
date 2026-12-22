@@ -11,7 +11,7 @@
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { marketingApi, type SiteOrderRow } from '../../src/api';
 import { nextPageOf } from '../../src/api/marketing';
@@ -50,7 +50,8 @@ function OrderCard({ o }: { o: SiteOrderRow }) {
 /** The list itself — also the marketing team's Orders tab ((tabs)/orders.tsx). */
 export function MarketingOrdersList() {
   const qc = useQueryClient();
-  const [text, setText] = useState('');
+  // `q`: opened from the app-wide search with that order filled in.
+  const [text, setText] = useState(String(useLocalSearchParams<{ q?: string }>().q ?? ''));
   const search = useDebounced(text.trim());
   const query = useInfiniteQuery({
     queryKey: [...MARKETING_ORDERS_KEY, search],

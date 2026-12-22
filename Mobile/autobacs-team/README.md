@@ -56,6 +56,8 @@ real employees' faces or data.
 | Leave | `src/lib/leaveForm.ts` | Phone checks obvious mistakes only; server counts days, balance and notice |
 | Attendance alarms | `src/alarms/*`, `app/alarm.tsx`, server `services/hr/attendance/reasonService.js` | See "Attendance alarms" below |
 
+**App lock** (Settings → Privacy, off by default): fingerprint, face or phone PIN after a minute away (ten for the camera, a file picker or the share sheet). Today, the face check and the alarm screen are never covered (`src/settings/lockRules.ts`), so nobody is stopped from clocking in or out. Needs a build that ships `expo-local-authentication`; older installs say so in Settings.
+
 ## Attendance alarms (1.1.0)
 
 The phone rings (12 s `assets/sounds/alarm.wav` + vibration, Android alarm stream so it rings on silent) and asks for a reason:

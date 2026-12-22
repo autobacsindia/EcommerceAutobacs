@@ -5,6 +5,8 @@
  *     call taps for a day or a range (GET /staff/sales-activity/team);
  *   - reply time and closing rate over 7/30/90 days (GET /staff/gtm-metrics);
  *   - the admin also sets the two daily targets (PUT /staff/sales-activity/target).
+ *   - review asked / delivered (GET /staff/sales-inbox/reviews/stats), and for the
+ *     admin who is on call after hours (GET/PUT /staff/sales-activity/on-call).
  * Every figure is the server's; the team row only adds up the counts shown.
  * The server answers 403 to anyone else (maySeeTeamActivity / maySeeGtmMetrics).
  */
@@ -20,6 +22,8 @@ import {
   COUNT_RULE, MAX_REPORT_DAYS, RANGE_PRESETS, TARGET_LABEL, minutesText, parseTarget, rangeOf, rangeProblem, sortPeople, teamTotals, weekdayOf,
   type PersonActivity, type RangePreset, type TargetField, type TeamActivity,
 } from '../src/lib/salesActivity';
+import { SALES_INBOX_KEY } from '../src/chats/keys';
+import { askedPercent } from '../src/lib/reviewWhatsApp';
 import { GTM_METRICS_KEY, SALES_ACTIVITY_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Li, Screen, Segmented, T } from '../src/ui';
@@ -116,6 +120,69 @@ function ReplyAndClosing() {
   );
 }
 
+/** Of the orders delivered lately, how many customers were asked for a review. */
+function ReviewAsks() {
+  const q = useQuery({ queryKey: [...SALES_INBOX_KEY, 'review-stats'], queryFn: () => gtmApi.reviewStats() });
+  const d = q.data;
+  const pct = d ? askedPercent(d) : null;
+  return (
+    <Card style={{ gap: 4 }}>
+      <T kind="bodyBold">Review asked / delivered (last {d?.days ?? 30} days)</T>
+      {q.error && !d ? <T kind="small" style={{ color: colors.bad }}>Could not load the review numbers: {errorMessage(q.error)}</T> : null}
+      {q.isPending ? <T kind="small">Loading…</T> : null}
+      {d ? (
+        <>
+          <T kind="h2">{d.asked} / {d.delivered}{d.capped ? '+' : ''}{pct !== null ? ` (${pct}%)` : ''}</T>
+          <T kind="caption">Counts the “Send review request” WhatsApp, or a Call / WhatsApp from the Reviews tab after delivery.</T>
+          {!d.googleLinkSet ? <T kind="caption" style={{ color: colors.warn }}>The Google review link is not set yet, so messages only link to our own review page.</T> : null}
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Admin only: who gets new leads after office hours while nobody has them. */
+function OnCallEditor() {
+  const qc = useQueryClient();
+  const key = [...SALES_ACTIVITY_KEY, 'on-call'];
+  const current = useQuery({ queryKey: key, queryFn: () => gtmApi.onCall() });
+  const [draft, setDraft] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const save = useMutation({
+    meta: { haptic: true },
+    mutationFn: (userId: string) => gtmApi.setOnCall(userId),
+    onSuccess: (r) => {
+      qc.setQueryData(key, r);
+      setDraft(null);
+      setMessage(r.userId ? `Saved. ${r.name} gets after-hours leads.` : 'Saved. The GTM head gets after-hours leads.');
+    },
+    onError: (e) => setMessage(errorMessage(e)),
+  });
+  const d = current.data;
+  const value = draft ?? d?.userId ?? '';
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="bodyBold">On call for new leads after 6 pm and on Sundays</T>
+      {current.error && !d ? <ErrorState message={errorMessage(current.error)} onRetry={() => void current.refetch()} /> : null}
+      {d ? (
+        <>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {[{ id: '', name: 'Nobody picked (the GTM head)' }, ...d.choices].map((c) => (
+              <FilterChip key={c.id || 'none'} label={c.name} on={value === c.id} onPress={() => { setDraft(c.id); setMessage(''); }} />
+            ))}
+          </View>
+          <Button label="Save" variant="primary" disabled={value === (d.userId ?? '')} loading={save.isPending} onPress={() => save.mutate(value)} />
+        </>
+      ) : null}
+      {message ? <T kind="small">{message}</T> : null}
+      <T kind="caption">
+        In office hours, new leads nobody has go to the GTM head and the GTM leads.
+        {d?.updatedByName ? ` Last changed by ${d.updatedByName}${d.updatedAt ? `, ${formatWhen(d.updatedAt)}` : ''}.` : ''}
+      </T>
+    </Card>
+  );
+}
+
 /** Admin only: a daily target (1–500) for everyone in GTM. */
 function TargetEditor({ field }: { field: TargetField }) {
   const qc = useQueryClient();
@@ -181,6 +248,7 @@ export default function SalesReport() {
       <T kind="small">What each person in GTM did: follow-ups against the daily target, WhatsApp messages and calls.</T>
       {isAdmin ? <TargetEditor field="dailyFollowUps" /> : null}
       {isAdmin ? <TargetEditor field="dailyNewLeads" /> : null}
+      {isAdmin ? <OnCallEditor /> : null}
 
       <ChipRow>
         {RANGE_PRESETS.map((p) => <FilterChip key={p.key} label={p.label} on={preset === p.key} onPress={() => setPreset(p.key)} />)}
@@ -204,6 +272,7 @@ export default function SalesReport() {
       {why ? <T kind="small">{COUNT_RULE} Call taps count presses of the Call button in the panel; calls made straight from a phone are not seen.</T> : null}
 
       <ReplyAndClosing />
+      <ReviewAsks />
     </Screen>
   );
 }

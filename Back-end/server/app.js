@@ -26,6 +26,7 @@ import apiRouter from './routes/index.js';
 
 // ── Import debug routes (development only) ──────────────────────────────────
 import debugRoutes from './routes/debug.js';
+import presenceRoutes from './routes/presence.js';
 
 // ── Import cron service setter ──────────────────────────────────────────────
 import { setCronService } from './routes/scheduledTasks.js';
@@ -111,6 +112,11 @@ app.use((req, res, next) => {
   res.setHeader('X-Request-ID', req.id);
   next();
 });
+
+// ── Live visitor counts ─────────────────────────────────────────────────────
+// Called directly by browsers every 20 s; why it sits this early: routes/presence.js.
+// `presenceCors` is defined with the CORS allowlist further down, so it is read per request.
+app.use('/api/v1/presence', (req, res, next) => presenceCors(req, res, next), presenceRoutes);
 
 // ── Timeout & Performance Monitoring ────────────────────────────────────────
 /**
@@ -761,6 +767,7 @@ const corsOptions = {
 };
 
 // Handle ALL preflight OPTIONS requests immediately before any other middleware
+const presenceCors = cors(corsOptions);
 app.options('*', cors(corsOptions));
 
 app.use(cors(corsOptions));

@@ -20,6 +20,7 @@ import { AppState, Platform, Text, View } from 'react-native';
 import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { wireAppFocus } from '../src/net/appFocus';
 import { AppLock } from '../src/settings/AppLock';
+import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 import { isLookSafeRoute } from '../src/settings/settings';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -31,6 +32,7 @@ import { colors, currentLook, font } from '../src/theme';
 import { getSettings, SettingsProvider, takeReturnPath, usePushSettingsChange, useSettings } from '../src/settings/SettingsProvider';
 import { Button, EmptyState, ErrorState, haptic, Logo, OfflineBanner, Screen } from '../src/ui';
 
+installCrashReports('autobacs-partner');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 // Phones: refetch on "focus" = the app coming back to the foreground (web already has window focus).
 if (Platform.OS !== 'web') wireAppFocus(focusManager, AppState);
@@ -232,7 +234,8 @@ function Gate() {
  * screen throws while rendering; "Try again" re-mounts the route. It lives
  * outside the providers' children, so it uses only plain components.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useCrashReport(error);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: 16 }}>
       <Logo size={36} />

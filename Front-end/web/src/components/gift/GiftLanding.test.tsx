@@ -1,0 +1,163 @@
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import GiftLanding from './GiftLanding';
+import apiClient from '@/lib/api-client';
+import { ApiError } from '@/lib/api-types';
+import { useAuth } from '@/context/AuthContext';
+import { capture } from '@/lib/analytics';
+import { readPendingCoupon } from '@/lib/pendingCoupon';
+import { saveGift } from '@/lib/giftOffer';
+
+jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
+jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
+jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
+
+const OFFER = { slug: 'new-year', headline: '', state: 'open' as const, minOrder: 25000, validHours: 24 };
+const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+const COUPON = () => ({ code: 'VYSH14128', firstName: 'Vyshnav', expiresAt: inHours(24) });
+const post = apiClient.post as jest.Mock;
+const get = apiClient.get as jest.Mock;
+const signedIn = (user: object | null) =>
+  (useAuth as jest.Mock).mockReturnValue({ user, isAuthenticated: !!user, isLoading: false });
+const customer = (over = {}) => ({ _id: 'u1', name: 'Vyshnav K', email: 'v@example.com', isVerified: true, accountType: 'individual', ...over });
+
+const show = (offer: object = {}, source = 'instagram') => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <GiftLanding offer={{ ...OFFER, ...offer }} source={source} />
+  </QueryClientProvider>,
+);
+const fill = (name = 'Vyshnav K', phone = '98470 12314', email = 'v@example.com') => {
+  fireEvent.change(screen.getByLabelText('Full name'), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: phone } });
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: email } });
+};
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Generate My Coupon' }));
+
+describe('GiftLanding', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.localStorage.clear();
+    signedIn(null);
+    get.mockResolvedValue({ coupon: null });
+  });
+
+  it('form → coupon: sends the details once and reveals the code', async () => {
+    post.mockResolvedValue({ coupon: COUPON() });
+    const { container } = show();
+    fill();
+    submit();
+    fireEvent.submit(screen.getByRole('form', { name: 'Get your coupon' }));
+    expect(await screen.findByText('Time left to use it')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/qr-offers/new-year/coupons', expect.objectContaining({
+      name: 'Vyshnav K', phone: '98470 12314', email: 'v@example.com', source: 'instagram', promoOptIn: false,
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    }));
+    await waitFor(() => expect(screen.getByText('Coupon code VYSH14128')).toBeInTheDocument(), { timeout: 4000 });
+    expect(readPendingCoupon()).toBe('VYSH14128');
+    expect(screen.getByRole('link', { name: 'Log in to use it' })).toHaveAttribute('href', '/login?redirect=%2Fgift%2Fnew-year');
+    expect(container.textContent).not.toContain('%');
+  });
+
+  it('puts no name, phone, email or code in analytics', async () => {
+    post.mockResolvedValue({ coupon: COUPON() });
+    show(); fill(); submit();
+    await screen.findByText('Time left to use it');
+    expect(capture).toHaveBeenCalledWith('qr_coupon_created', { campaign: 'new-year', source: 'instagram' });
+    expect(JSON.stringify((capture as jest.Mock).mock.calls)).not.toMatch(/vysh|98470|example/i);
+  });
+
+  it('the offers box starts unticked', () => {
+    show();
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('says what is wrong before asking the server', () => {
+    show();
+    fill('V', '12345', 'nope');
+    submit();
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByText('Please enter your full name.')).toBeInTheDocument();
+    expect(screen.getByText('Please enter a 10-digit Indian mobile number.')).toBeInTheDocument();
+    expect(screen.getByText('Please enter a valid email address.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Full name')).toHaveFocus();
+  });
+
+  it('a lost reply can be retried with the same request id, so it stays one coupon', async () => {
+    post.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ coupon: COUPON() });
+    show(); fill(); submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+    submit();
+    await screen.findByText('Time left to use it');
+    expect(post.mock.calls[0][1].requestId).toBe(post.mock.calls[1][1].requestId);
+  });
+
+  it('shows the server’s refusal and the way in for someone who already has one', async () => {
+    post.mockRejectedValue(new ApiError(409, 'This email has already been used to get a coupon.', '/x'));
+    show(); fill(); submit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('This email has already been used to get a coupon.');
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?redirect=%2Fgift%2Fnew-year');
+    expect(screen.getByRole('button', { name: 'Generate My Coupon' })).toBeEnabled();
+  });
+
+  it('back from login with the right email: shows their coupon and sends them shopping', async () => {
+    signedIn(customer());
+    get.mockResolvedValue({ coupon: COUPON() });
+    show();
+    expect(await screen.findByText(/That’s the right email/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start shopping' })).toHaveAttribute('href', '/products');
+  });
+
+  it('signed in with a different email: says so', async () => {
+    saveGift('new-year', COUPON());
+    signedIn(customer({ email: 'other@example.com' }));
+    show();
+    expect(await screen.findByText(/not the email this coupon was made for/)).toBeInTheDocument();
+  });
+
+  it('a failed check never accuses them of using the wrong email', async () => {
+    saveGift('new-year', COUPON());
+    signedIn(customer());
+    get.mockRejectedValue(new Error('down'));
+    show();
+    await screen.findByText('Time left to use it');
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(screen.queryByText(/not the email this coupon was made for/)).toBeNull();
+  });
+
+  it.each([
+    [{ isVerified: false }, 'Confirm your email address first'],
+    [{ accountType: 'enterprise' }, 'Gift coupons only work on personal accounts'],
+  ])('signed in as %j: explains what stops the coupon', async (over, text) => {
+    saveGift('new-year', COUPON());
+    signedIn(customer(over));
+    show();
+    expect(await screen.findByText(new RegExp(text))).toBeInTheDocument();
+  });
+
+  it('runs out in front of the visitor', async () => {
+    jest.useFakeTimers();
+    try {
+      saveGift('new-year', { ...COUPON(), expiresAt: new Date(Date.now() + 2000).toISOString() });
+      show();
+      expect(screen.getByText('Time left to use it')).toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(3000); });
+      expect(screen.getByText('This coupon has expired')).toBeInTheDocument();
+    } finally { jest.useRealTimers(); }
+  });
+
+  it.each([['soon', 'This offer has not started yet'], ['closed', 'This offer has ended']])('%s: no form', (state, text) => {
+    show({ state });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Full name')).toBeNull();
+  });
+
+  it('a shared phone: the next person can use their own details', () => {
+    saveGift('new-year', COUPON());
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Not Vyshnav?' }));
+    expect(screen.getByLabelText('Full name')).toHaveValue('');
+    expect(window.localStorage.getItem('autobacs:gift:new-year')).toBeNull();
+  });
+});

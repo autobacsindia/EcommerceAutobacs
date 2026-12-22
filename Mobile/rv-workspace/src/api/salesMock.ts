@@ -4,6 +4,7 @@
  * demo plays the SERVER here, so it is the one place that prices a quotation —
  * the screens never do.
  */
+import type { QuoteLeadRef } from '../lib/leadQuote';
 import { ApiError } from './http';
 import type { Customer, PastSale, PastSaleBody, SalesApi, SalesProduct, SalesQuotation, QuotationBody } from './sales';
 import type { Quotation, WorkApi } from './work';
@@ -88,7 +89,7 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
   let seq = 400;
 
   /** The demo server's pricing: catalogue price unless a lower offer; whole-rupee discount. */
-  function save(body: QuotationBody, was?: SalesQuotation): SalesQuotation {
+  function save(body: QuotationBody, was?: SalesQuotation, lead?: QuoteLeadRef): SalesQuotation {
     const items = body.items.map((i) => {
       if ('custom' in i) return { product: null, variantId: null, name: i.name, variantLabel: null, quantity: i.quantity, price: i.price, listPrice: null, custom: true };
       const p = PRODUCTS.find((x) => x.id === i.product);
@@ -115,6 +116,7 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
         state: percent > 10 ? 'needed' : 'not_needed', percent: percent || null, threshold: 10, priceKey: `k${Date.now()}`,
         reason: null, requestedByName: null, requestedAt: null, decidedByName: null, decidedAt: null,
       },
+      lead: was?.lead ?? (lead ? { ...lead, name: 'Demo lead' } : null),
       notes: body.notes ?? '', validUntil: new Date(Date.now() + 7 * 86_400_000).toISOString(), salesPerson: 'Demo Staff', orderId: null,
       createdAt: was?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
       buyer: body.buyer.type === 'enterprise'
@@ -150,9 +152,28 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
         ...(q.status === 'accepted' ? { editAfterAccept: { allowed: false, reason: 'A payment has been received on this order — it can no longer be edited.', payDetailsShared: false } } : {}),
       };
     },
-    async createQuotation(body) {
+    async createQuotation(body, lead) {
       await wait(400);
-      return save(body);
+      return save(body, undefined, lead);
+    },
+    async leadQuotations(kind, id) {
+      await wait();
+      return [...full.values()].filter((q) => q.lead?.kind === kind && q.lead.id === id)
+        .map((q) => ({ id: q.id, number: q.number, status: q.status, totalAmount: q.totalAmount, salesPerson: q.salesPerson, createdAt: q.createdAt }));
+    },
+    async leadPrefill(kind, id) {
+      await wait();
+      return {
+        lead: { kind, id, name: 'Demo lead' },
+        prefill: { customer: { name: 'Demo lead', phone: '9800000403', email: '' }, city: '', vehicle: 'Thar', notes: 'Vehicle: Thar', missing: ['city'] },
+      };
+    },
+    async quotesToChase() {
+      await wait();
+      return {
+        quotes: [{ id: 'q1', number: 'Q-2026-0391', customer: { name: 'Arun K' }, salesPerson: 'Demo Staff', totalAmount: 18400, daysSinceSent: 6, daysIdle: 4, validUntil: new Date(Date.now() + 3 * 86_400_000).toISOString() }],
+        nextCursor: null, chaseAfterDays: 3, scope: 'mine', summary: { count: 1 },
+      };
     },
     async updateQuotation(id, body) {
       await wait(400);

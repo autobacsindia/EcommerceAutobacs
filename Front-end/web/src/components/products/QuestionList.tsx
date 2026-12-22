@@ -20,12 +20,17 @@ interface QuestionListProps {
 export default function QuestionList({ productId, legacyQna = [] }: QuestionListProps) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
+  // The list is cursor-paginated (20 per page); null = no more to show.
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
-  const fetchQuestions = async () => {
+  const fetchQuestions = async (cursor: string | null = null) => {
     try {
-      const response: any = await apiClient.get(`/product-questions/product/${productId}`);
+      setLoading(true);
+      const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+      const response: any = await apiClient.get(`/product-questions/product/${productId}${qs}`);
       if (response.success) {
-        setQuestions(response.data);
+        setQuestions((prev) => (cursor ? [...prev, ...response.data] : response.data));
+        setNextCursor(response.nextCursor ?? null);
       }
     } catch (error) {
       console.error('Failed to fetch questions:', error);
@@ -97,6 +102,16 @@ export default function QuestionList({ productId, legacyQna = [] }: QuestionList
           )}
         </div>
       ))}
+      {nextCursor && (
+        <button
+          type="button"
+          onClick={() => fetchQuestions(nextCursor)}
+          disabled={loading}
+          className="text-sm font-semibold text-gold hover:underline disabled:opacity-50"
+        >
+          {loading ? 'Loading…' : 'Show more questions'}
+        </button>
+      )}
     </div>
   );
 }

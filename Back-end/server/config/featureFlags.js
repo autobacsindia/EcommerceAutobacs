@@ -48,9 +48,12 @@ export const FEATURE_FLAGS = Object.freeze({
     f('rexa-chat', 'Rexa chat bot', 'The AI chat that answers customers — on the website and in the customer app. Off = the FAQ help bot instead.'),
     f('installer-finder', 'Installer finder', 'The "find an installer near you" page and links.'),
     f('reviews', 'Reviews', 'Customer reviews on product pages.'),
+    f('questions', 'Product questions', 'Ask a question on a product page, and the answered ones.'),
     f('wishlist', 'Wishlist', 'Save products to a wishlist.'),
     f('consultation', 'Book a consultation', 'The consultation booking page and buttons.'),
     f('blog', 'Blog', 'Blog articles and links to them.'),
+    // Off until the owner says go. Smallest numbers shown: config/livePresence.js.
+    f('live-visitors', 'Live visitor count', 'How many people are on the website now, and viewing each product now. Real numbers only; small ones are hidden.', { defaultEnabled: false }),
   ],
   'team-panel': [
     f('sprocket', 'Sprocket AI', 'The staff AI assistant.'),
@@ -71,7 +74,9 @@ export const FEATURE_FLAGS = Object.freeze({
     f('reels', 'Reels', 'Short product videos.'),
     f('installers', 'Installers', 'Find an installer.'),
     f('reviews', 'Reviews', 'Product reviews.'),
+    f('questions', 'Product questions', 'Ask a question on a product page, and the answered ones.'),
     f('saved', 'Saved items', 'Save products for later.'),
+    f('price-drop-alerts', 'Price drop alerts', 'One notification when a saved product gets cheaper, at most one a day per customer.', { defaultEnabled: false }),
   ],
   'rv-team': [
     f('clock-in', 'Clock-in (face check)', 'Marking attendance with a face check. Off = attendance stops being recorded.', { risky: true }),
@@ -96,6 +101,7 @@ export const FEATURE_FLAGS = Object.freeze({
     f('calls', 'Calls', 'Voice calls.'),
     f('mentions', 'Mentions', 'The mentions tab.'),
     f('starred', 'Starred', 'Starred messages.'),
+    f('tasks', 'Make a task', 'Making a staff task from a chat message.'),
   ],
   'partner-app': [
     f('scan', 'Barcode scan', 'Scanning product barcodes.'),

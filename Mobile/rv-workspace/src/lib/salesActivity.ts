@@ -37,6 +37,11 @@ export type GtmMetricsPerson = {
   closing: { responded: number; chats: number; leads: number; metaLeads: number; closed: number; ratePercent: number | null };
 };
 /** GET /staff/gtm-metrics?days= */
+/** Who gets new leads on their phone after office hours. No userId = the GTM head. */
+export type OnCallSetting = {
+  userId: string | null; name: string; updatedAt: string | null; updatedByName: string;
+  choices: { id: string; name: string }[];
+};
 export type GtmMetrics = { days: number; definitions: { replyTime: string; closing: string }; people: GtmMetricsPerson[] };
 /** GET/PUT /staff/sales-activity/target */
 export type TargetSetting = { dailyFollowUps: number; dailyNewLeads: number; updatedAt: string | null; updatedByName: string };
