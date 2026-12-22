@@ -8,30 +8,43 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Dashboard } from '../../src/api';
 import { useSession } from '../../src/auth/session';
 import { MoveRow } from '../../src/features/StockCard';
 import { dashboardKey } from '../../src/features/listingCache';
-import { rolesOf, type PartnerRoles } from '../../src/features/roles';
+import { rolesOf } from '../../src/features/roles';
+import { BuyerHome } from '../../src/shop/BuyerHome';
+import { shopKeys, useSide } from '../../src/shop/hooks';
+import { useSettings } from '../../src/settings/SettingsProvider';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
-import { Button, Card, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
+import { Button, Card, Chips, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
+
+/** Accounts that sell to us and buy from us: which half the tabs show. */
+const SIDES = [{ value: 'stock' as const, label: 'My stock' }, { value: 'buy' as const, label: 'Buy from Carkart' }];
 
 export default function Home() {
   const { account } = useSession();
-  const q = useQuery({ queryKey: dashboardKey, queryFn: () => api.dashboard() });
+  const qc = useQueryClient();
+  const { update } = useSettings();
+  const roles = rolesOf(account);
+  const side = useSide();
+  const buying = side === 'buy';
+  const q = useQuery({ queryKey: dashboardKey, queryFn: () => api.dashboard(), enabled: !buying });
+  const shopLoading = useIsFetching({ queryKey: shopKeys.quotes }) > 0;
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl }}
         refreshControl={
           <RefreshControl
-            refreshing={q.isRefetching}
+            refreshing={buying ? shopLoading : q.isRefetching}
             onRefresh={() => {
               haptic.light();
-              void q.refetch();
+              if (buying) void qc.invalidateQueries({ queryKey: ['shop'] });
+              else void q.refetch();
             }}
             tintColor={colors.green}
           />
@@ -52,40 +65,21 @@ export default function Home() {
         <T kind="display" style={{ fontSize: 26, marginBottom: spacing.md }} numberOfLines={1}>
           {account?.companyName ?? 'Your business'}
         </T>
-        {q.isPending ? <SkeletonDashboard /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} roles={rolesOf(account)} />}
+        {roles.warehouse && roles.buyer ? (
+          <View style={{ marginBottom: spacing.md }}>
+            <Chips options={SIDES} value={side} onChange={(v) => update({ side: v })} />
+          </View>
+        ) : null}
+        {buying ? <BuyerHome /> : q.isPending ? <SkeletonDashboard /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} />}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-/** Carkart (our wholesale brand): bulk buying for buyer accounts. The shop itself comes next. */
-function CarkartCard() {
-  return (
-    <Card style={{ gap: spacing.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <View style={[styles.todoIcon, { backgroundColor: colors.greenSoft }]}>
-          <Ionicons name="cart-outline" size={18} color={colors.green} />
-        </View>
-        <T kind="label" style={{ flex: 1 }}>Buy from Carkart</T>
-      </View>
-      <T>Spare parts in bulk at trade prices, packed and shipped by Autobacs.</T>
-      <T kind="caption">The Carkart shop opens here soon. Until then, call or WhatsApp our sales team to order.</T>
-    </Card>
-  );
-}
-
-function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
+function Body({ d }: { d: Dashboard }) {
   // Feature switches (Developer head): a switched-off tool's button is hidden. Unknown → shown.
   const flags = useFeatureFlags();
   const on = (key: string) => flags?.[key] !== false;
-  if (!roles.warehouse) {
-    return (
-      <View style={{ gap: spacing.md }}>
-        <FadeIn index={0}><CarkartCard /></FadeIn>
-        {on('expenses') ? <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} /> : null}
-      </View>
-    );
-  }
   const todo: { icon: IconName; text: string; href: Href; tone: string }[] = [];
   if (d.enquiriesWaiting > 0) todo.push({ icon: 'chatbubbles-outline', text: `${d.enquiriesWaiting}${d.enquiriesWaitingMore ? '+' : ''} enquir${d.enquiriesWaiting === 1 ? 'y' : 'ies'} waiting for your price`, href: '/enquiries', tone: colors.green });
   if (d.products.needsFix > 0) todo.push({ icon: 'construct-outline', text: d.products.needsFix === 1 ? '1 product needs a fix' : `${d.products.needsFix} products need a fix`, href: '/products', tone: colors.gold });
@@ -94,7 +88,6 @@ function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
 
   return (
     <View style={{ gap: spacing.md }}>
-      {roles.buyer ? <CarkartCard /> : null}
       <FadeIn index={0}>
       {todo.length ? (
         <Card style={{ gap: 2, paddingVertical: spacing.sm }}>

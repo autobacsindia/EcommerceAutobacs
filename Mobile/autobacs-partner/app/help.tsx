@@ -25,6 +25,10 @@ const FAQ: { q: string; a: string }[] = [
     a: 'Our team asking "do you have this, and at what price?". Open it, answer each item (Have it / Some / Don\'t have), add your price and how many days to send it, and tap Send. You can change your reply until the enquiry is closed.',
   },
   {
+    q: 'How do I buy from Carkart?',
+    a: 'If buying is switched on for your account, choose Buy from Carkart on Home. Add products to the cart and tap Send order. Our sales team sends you a quote with the final prices. Open it under Orders and tap Accept. The order then shows how to pay and where your parcel is.',
+  },
+  {
     q: 'When do I get paid?',
     a: 'Payments shows what we owe you (your open bills, with due dates) and every payment we send, with the bank reference. "Approved — paying soon" means accounts has approved it and the transfer is on its way.',
   },

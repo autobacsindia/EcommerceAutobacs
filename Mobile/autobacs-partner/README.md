@@ -32,6 +32,10 @@ shows at the top). Sign in with:
 | Password | `demo1234` |
 | Email code (sign-up / reset) | `123456` |
 
+`buyer@partner.test` (same password) only buys from Carkart; the login above has both halves, switched
+on Home. In the demo shop, a note with the word `lost` makes the order without an answer (send again:
+it is not doubled), and quote `QT-DEMO03` changes at the moment it is accepted.
+
 On the "waiting for approval" screen the demo shows buttons to approve / ask for a fix / reject, so
 you can walk through every state.
 

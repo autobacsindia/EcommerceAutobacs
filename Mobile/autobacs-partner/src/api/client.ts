@@ -213,6 +213,28 @@ export async function pingApi(): Promise<boolean> {
   }
 }
 
+/**
+ * One of the website's public lists. Sent WITHOUT the supplier's token: those routes
+ * know customer tokens only, and a 401 there must never sign the supplier out.
+ */
+export async function publicGet<T>(path: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(`${API_URL}${path}`, { headers: { Accept: 'application/json' } }, READ_TIMEOUT_MS);
+  } catch (err) {
+    if (err instanceof TimeoutError) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
+    throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
+  }
+  if (!res.ok) throw new ApiError('Could not load this list. Please try again.', res.status);
+  return (await res.json()) as T;
+}
+
+/** For the phone's own file downloader, which cannot go through `http`. */
+export async function signedInHeaders(): Promise<Record<string, string>> {
+  const t = await loadToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
 /** Build a multipart body from a picked photo, on native and on web. */
 export async function fileForm(field: string, file: LocalFile): Promise<FormData> {
   const form = new FormData();

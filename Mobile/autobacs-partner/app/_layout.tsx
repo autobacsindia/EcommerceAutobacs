@@ -39,9 +39,10 @@ if (Platform.OS !== 'web') wireAppFocus(focusManager, AppState);
 setForegroundHandler(getSettings);
 
 // The server says "set your own password first" (e.g. procurement reset it while
-// the app was open): reload /me so the gate shows the set-password screen.
+// the app was open): reload /me so the gate shows the set-password screen. The same
+// when procurement switched buying or selling off: the tabs follow the new roles.
 const onApiError = (err: unknown) => {
-  if (err instanceof ApiError && err.code === 'PASSWORD_CHANGE_REQUIRED') void queryClient.invalidateQueries({ queryKey: ME_KEY });
+  if (err instanceof ApiError && (err.code === 'PASSWORD_CHANGE_REQUIRED' || err.code === 'SUPPLIER_ROLE')) void queryClient.invalidateQueries({ queryKey: ME_KEY });
 };
 
 const queryClient = new QueryClient({
@@ -213,6 +214,11 @@ function Gate() {
           <Stack.Screen name="labels" options={{ title: 'Print labels' }} />
           <Stack.Screen name="godowns" options={{ title: 'Godowns' }} />
           <Stack.Screen name="serials" options={{ title: 'Find a serial' }} />
+          <Stack.Screen name="shop-item/[id]" options={{ title: 'Product' }} />
+          <Stack.Screen name="shop-filter" options={{ title: 'Filter', presentation: 'modal' }} />
+          <Stack.Screen name="send-order" options={{ title: 'Send order' }} />
+          <Stack.Screen name="quote/[id]" options={{ title: 'Quote' }} />
+          <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
           <Stack.Screen name="expenses/edit" options={{ title: 'Expense', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>

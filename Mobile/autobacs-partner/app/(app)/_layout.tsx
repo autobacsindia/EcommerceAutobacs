@@ -7,8 +7,7 @@ import { updatesKey } from '../../src/features/updates';
 import { setAppBadge } from '../../src/push/push';
 import { haptic } from '../../src/ui/haptics';
 import { HIDDEN_TAB_BUTTON } from '../../src/features/tabs';
-import { rolesOf } from '../../src/features/roles';
-import { useSession } from '../../src/auth/session';
+import { useCart, useSide } from '../../src/shop/hooks';
 import { colors, font } from '../../src/theme';
 
 export default function AppTabs() {
@@ -17,10 +16,13 @@ export default function AppTabs() {
   const unread = updates.data?.unread ?? 0;
   // The app-icon number follows the tab badge (cleared when the Updates tab is read).
   const known = updates.data !== undefined;
-  // Warehouse tabs only for warehouse partners. Hide the button, never `href: null`
-  // (features/tabs.ts): a push or deep link to the screen must still land.
-  const { account } = useSession();
-  const warehouseOnly = rolesOf(account).warehouse ? {} : HIDDEN_TAB_BUTTON;
+  // Five tabs either way: their own stock, or buying from Carkart. An account with both
+  // switches on Home. Hide the button, never `href: null` (features/tabs.ts): a push or
+  // deep link to the other half's screen must still land.
+  const buying = useSide() === 'buy';
+  const stockTab = buying ? HIDDEN_TAB_BUTTON : {};
+  const buyTab = buying ? {} : HIDDEN_TAB_BUTTON;
+  const inCart = useCart(buying).data?.lineCount ?? 0;
   useEffect(() => {
     if (known) void setAppBadge(unread);
   }, [known, unread]);
@@ -44,15 +46,32 @@ export default function AppTabs() {
       />
       <Tabs.Screen
         name="products"
-        options={{ ...warehouseOnly, title: 'Products', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'cube' : 'cube-outline'} size={24} color={color as string} /> }}
+        options={{ ...stockTab, title: 'Products', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'cube' : 'cube-outline'} size={24} color={color as string} /> }}
       />
       <Tabs.Screen
         name="enquiries"
-        options={{ ...warehouseOnly, title: 'Enquiries', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={24} color={color as string} /> }}
+        options={{ ...stockTab, title: 'Enquiries', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={24} color={color as string} /> }}
       />
       <Tabs.Screen
         name="payments"
-        options={{ ...warehouseOnly, title: 'Payments', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'wallet' : 'wallet-outline'} size={24} color={color as string} /> }}
+        options={{ ...stockTab, title: 'Payments', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'wallet' : 'wallet-outline'} size={24} color={color as string} /> }}
+      />
+      <Tabs.Screen
+        name="shop"
+        options={{ ...buyTab, title: 'Shop', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'storefront' : 'storefront-outline'} size={24} color={color as string} /> }}
+      />
+      <Tabs.Screen
+        name="cart"
+        options={{
+          ...buyTab,
+          title: 'Cart',
+          tabBarBadge: inCart > 0 ? inCart : undefined,
+          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'cart' : 'cart-outline'} size={24} color={color as string} />,
+        }}
+      />
+      <Tabs.Screen
+        name="orders"
+        options={{ ...buyTab, title: 'Orders', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'receipt' : 'receipt-outline'} size={24} color={color as string} /> }}
       />
       <Tabs.Screen
         name="updates"

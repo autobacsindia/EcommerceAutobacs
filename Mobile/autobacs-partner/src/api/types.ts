@@ -357,7 +357,7 @@ export type SupplierPayment = {
 
 // ── Updates feed (derived on the server from the records themselves) ─────────
 
-export type UpdateTarget = { type: 'listing'; id: string } | { type: 'enquiry'; id: string } | { type: 'payments' } | { type: 'profile' } | { type: 'products' };
+export type UpdateTarget = { type: 'listing'; id: string } | { type: 'enquiry'; id: string } | { type: 'quote'; id: string } | { type: 'payments' } | { type: 'profile' } | { type: 'products' };
 
 export type Update = {
   id: string;
