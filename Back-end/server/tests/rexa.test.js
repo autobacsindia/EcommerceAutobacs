@@ -500,6 +500,16 @@ describe('a price or link is never made up', () => {
     expect(checkReply('Yes, still ₹4,499.', { earlierReplies: ['The mats are ₹4,499.'] })).toEqual({ ok: true });
   });
 
+  it('an amount in lakh or crore is a price too, with or without the ₹', () => {
+    expect([...amountsIn('₹2.6 lakh')]).toEqual([260000]);
+    expect([...amountsIn('about 2.6 lakhs, or 1 crore')].sort((a, b) => a - b)).toEqual([260000, 10000000]);
+    expect([...amountsIn('2.5 ലക്ഷം')]).toEqual([250000]);
+    expect(checkReply('The full project is around 10 lakh.', { toolResults: [] })).toMatchObject({ ok: false, problem: 'price' });
+    expect(checkReply('A kit is ₹1.5 to 2 lakh.', { toolResults: ['{"priceRupees":97000}'] })).toMatchObject({ ok: false, problem: 'price' });
+    expect(checkReply('It is ₹2.6 lakh.', { toolResults: ['{"priceRupees":260000}'] })).toEqual({ ok: true });
+    expect(checkReply('It takes 45 to 60 days. We have done 200+ conversions.', {})).toEqual({ ok: true });
+  });
+
   it('tidyReply strips markdown and keeps the reply short', () => {
     expect(tidyReply('**Hi** [mats](https://x.test/a)\n\n\n\nok')).not.toMatch(/\*\*|\]\(/);
     expect(tidyReply('a. '.repeat(2000)).length).toBeLessThanOrEqual(1400);

@@ -15,15 +15,21 @@ import { MAX_REPLY_CHARS } from '../../config/whatsappAssistant.js';
  *          Amazon"). A reply that talks about suppliers, vendors, distributors or
  *          sourcing goes to a person instead.
  *
+ * "2.6 lakh" / "₹2.6 lakh" / "1 crore" count as amounts too, with or without the ₹.
+ *
  * Known limit, stated on purpose: a price written with no currency mark at all
  * ("it is 4500") is not seen as a price. The persona requires the ₹ form.
  */
 
-// ₹12,499 · Rs. 12,499 · INR 12499 · 12,499/- · 12499 rupees · 12,499 രൂപ / रुपये
+// ₹12,499 · Rs. 12,499 · INR 12499 · 12,499/- · 12499 rupees · 12,499 രൂപ / रुपये · 2.6 lakh · 1 crore
+const LAKH_CRORE = '(lakhs?|lacs?|crores?|ലക്ഷം|കോടി|लाख|करोड़|லட்சம்|கோடி)(?![a-z])';
 const AMOUNT_PATTERNS = [
-  /(?:₹|\bRs\.?|\bINR)\s*([0-9][0-9,]*(?:\.[0-9]+)?)/gi,
+  new RegExp(`(?:₹|\\bRs\\.?|\\bINR)\\s*([0-9][0-9,]*(?:\\.[0-9]+)?)(?:\\s*${LAKH_CRORE})?`, 'gi'),
   /([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:\/-|rupees?\b|രൂപ|रुपये|रुपए|ரூபாய்)/gi,
+  new RegExp(`([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*${LAKH_CRORE}`, 'gi'),
 ];
+const CRORE = /^(?:crore|കോടി|करोड़|கோடி)/i;
+const unitOf = (word) => (!word ? 1 : CRORE.test(word) ? 10_000_000 : 100_000);
 const NUMBER = /[0-9][0-9,]*(?:\.[0-9]+)?/g;
 // supplier(s) · vendor(s) · distributor(s) · wholesaler(s) · "source it/them/parts" · sourcing
 const SELLER_TALK = /\b(?:suppliers?|vendors?|distributors?|wholesalers?|sourcing|source (?:it|them|this|that|parts?|products?|items?))\b/i;
@@ -40,7 +46,7 @@ export function amountsIn(text) {
   for (const re of AMOUNT_PATTERNS) {
     for (const m of String(text ?? '').matchAll(re)) {
       const n = toNumber(m[1]);
-      if (n !== null) out.add(n);
+      if (n !== null) out.add(Math.round(n * unitOf(m[2]) * 100) / 100);
     }
   }
   return out;
