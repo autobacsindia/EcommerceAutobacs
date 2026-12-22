@@ -97,6 +97,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     // ── team ──
     { id: 'team-summary', group: 'team', icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
     { id: 'delays', group: 'team', icon: 'alarm-outline', label: 'My delays', hint: 'What you own that is late, due today or coming up', href: '/delays', show: access.delays },
+    { id: 'scorecard', group: 'team', icon: 'clipboard-outline', label: 'Weekly scorecard', hint: access.teamSummary ? 'Each person’s week: work done, late items, sales' : 'Your week: work done, late items, sales', href: '/scorecard', show: access.delays },
     { id: 'roav-points', group: 'team', icon: 'trophy-outline', label: 'My Roav Points', hint: 'This month’s points, slab and payout', href: '/roav-points', show: access.roavPoints },
     { id: 'roav-points-all', group: 'team', icon: 'podium-outline', label: 'Roav Points', hint: 'Everyone’s points, each entry and the month totals — view only', href: '/roav-points-all', show: access.roavPointsAll },
     { id: 'members', group: 'team', icon: 'people-outline', label: 'My team', hint: head ? 'Members and invites; add or remove people' : 'Who is on your team', href: '/members', show: access.myTeam },

@@ -182,6 +182,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.delays}>
         <Stack.Screen name="delays" options={{ title: 'My delays' }} />
+        <Stack.Screen name="scorecard" options={{ title: 'Weekly scorecard' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.payments}>
         <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />

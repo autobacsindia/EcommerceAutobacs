@@ -80,3 +80,4 @@ export const CALLS_KEY = ['calls'] as const;
 export const RESCUE_KEY = ['checkout-rescue'] as const;
 export const SALES_COUPONS_KEY = ['sales-coupons'] as const;
 export const FEATURE_SWITCHES_KEY = ['features', 'manage'] as const;
+export const SCORECARD_KEY = ['scorecard'] as const;
