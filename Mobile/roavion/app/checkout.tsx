@@ -20,7 +20,7 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError } from '../src/api/client';
 import { fetchOrder } from '../src/api/account';
-import { afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, recallPending, rememberPending, type AttemptKey, type PendingOrder } from '../src/checkout/pendingOrder';
+import { afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, keyAfterRefusal, markPaid, nextPayAction, recallPending, rememberPending, type AttemptKey, type PendingOrder } from '../src/checkout/pendingOrder';
 import * as Crypto from 'expo-crypto';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
@@ -363,7 +363,10 @@ export default function CheckoutScreen() {
           return;
         }
         // Expired: the next tap must create a fresh order (the server says so).
-        if (outcome === 'expired') setPending(null);
+        if (outcome === 'expired') {
+          setPending(null);
+          attemptKeyRef.current = keyAfterRefusal(attemptKeyRef.current, outcome);
+        }
         throw err;
       }
       const d = rp.data;

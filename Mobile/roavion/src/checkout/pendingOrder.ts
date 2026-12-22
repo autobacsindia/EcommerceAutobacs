@@ -146,3 +146,13 @@ export interface AttemptKey {
 export function attemptKeyFor(prev: AttemptKey | null, fingerprint: string, makeKey: () => string): AttemptKey {
   return prev && prev.fingerprint === fingerprint ? prev : { fingerprint, key: makeKey() };
 }
+
+/**
+ * The key after the server refused to open payment. An expired order can never be
+ * paid, but its key would keep fetching that same order back (the server remembers
+ * keys for 24 hours), so only then is it dropped. In every other case it stays: the
+ * order may still be paid, or be paid already.
+ */
+export function keyAfterRefusal(prev: AttemptKey | null, outcome: CreatePaymentOutcome): AttemptKey | null {
+  return outcome === 'expired' ? null : prev;
+}
