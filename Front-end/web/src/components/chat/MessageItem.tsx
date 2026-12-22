@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import Link from 'next/link';
-import { ChevronRight, CornerUpRight, Download, Phone, Eye, EyeOff, Forward, History, MessageSquareReply, MoreVertical, Package, Pencil, Pin, PinOff, Quote, RotateCcw, SmilePlus, Star, StarOff, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Copy, CornerUpRight, Download, Phone, Eye, EyeOff, Forward, History, MessageSquareReply, MoreVertical, Package, Pencil, Pin, PinOff, Quote, RotateCcw, SmilePlus, Star, StarOff, Trash2 } from 'lucide-react';
 import type { ChatAttachment, ChatMessage, ChatPerson } from '@/hooks/queries/useTeamChat';
 import { meetLinkIn } from './meet';
 import { Avatar, TeamBadge, chatDownloadUrl, dayLabel, fileSize, timeOf, useOpenUpwardIfCut } from './chatUi';
@@ -12,7 +12,7 @@ import { useOpenChatPhoto } from './ChatPhotoViewer';
 import ReactionsDialog from './ReactionsDialog';
 import EmojiPicker from './EmojiPicker';
 import { PollCard } from './Poll';
-import { formatMessage } from './chatFormat';
+import { formatMessage, plainText } from './chatFormat';
 import { CallLine } from '@/components/calls/DmCallButtons';
 import { isOverLimit } from '@/lib/textLimit';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
@@ -415,6 +415,33 @@ function MoreMenu({ actions, onClose }: { actions: MoreAction[]; onClose: () => 
   );
 }
 
+/**
+ * Put text on the clipboard. The Clipboard API needs a secure page and focus;
+ * the hidden-textarea fallback covers older browsers. Resolves false on failure.
+ */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through to the old way */ }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 /** A phone or tablet: no hover, so a message's action bar opens on a tap instead. */
 const isTouchScreen = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -554,6 +581,7 @@ export default function MessageItem({
   onForward,
   onPin,
   onSeenBy,
+  onOpenPerson,
 }: {
   message: ChatMessage;
   previous?: ChatMessage;
@@ -588,6 +616,8 @@ export default function MessageItem({
   onSeenBy?: (m: ChatMessage) => void;
   /** Pin it to the top of the conversation (`on`) or unpin it — for everyone. */
   onPin?: (m: ChatMessage, on: boolean) => void;
+  /** Open (or start) my one-to-one chat with this person — a click on their photo or name. */
+  onOpenPerson?: (personId: string) => void;
 }) {
   const m = message;
   // The timeline is ordered by activity, so a thread that just moved sits under
@@ -624,14 +654,34 @@ export default function MessageItem({
       document.removeEventListener('touchstart', onDown);
     };
   }, [actionsOpen]);
+  // Right-click opens the same ⋮ menu — except on a link, photo or field, or
+  // over selected text, where the browser's own menu (Copy link…) is the useful one.
+  const onRowContextMenu = (e: React.MouseEvent) => {
+    if (!more.length || editing || (e.target as Element).closest('a,img,video,input,textarea')) return;
+    if (window.getSelection()?.toString()) return;
+    e.preventDefault();
+    setMoreOpen(true);
+  };
   const onRowTap = (e: React.MouseEvent) => {
     if (!isTouchScreen() || (e.target as Element).closest(INTERACTIVE)) return;
     // Long-press to select text ends in a click too — leave the selection alone.
     if (window.getSelection()?.toString()) return;
     setActionsOpen((open) => !open);
   };
+  // Copy: the words as plain text. A photo or file with no caption has nothing to copy.
+  const copyText = m.kind === 'user' ? plainText(m.text ?? '') : '';
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(''), 1500);
+    return () => clearTimeout(t);
+  }, [note]);
+  const copy = async () => {
+    setNote((await copyToClipboard(copyText)) ? 'Copied' : 'Could not copy — select the text instead');
+  };
   const more: MoreAction[] = live
     ? [
+        ...(copyText ? [{ label: 'Copy', icon: <Copy className="h-4 w-4" />, onSelect: () => void copy() }] : []),
         ...(onSeenBy && m.sender?.id === meId && m.kind === 'user' && !m.threadRoot
           ? [{ label: 'Seen by', icon: <Eye className="h-4 w-4" />, onSelect: () => onSeenBy(m) }]
           : []),
@@ -707,6 +757,15 @@ export default function MessageItem({
   const documents = m.attachments.filter((a) => a.kind !== 'image' && a.kind !== 'video');
   // Your own messages: a light-blue card on the right, no avatar (as in Google Chat).
   const card = mine && m.kind === 'user';
+  // A colleague's photo and name open your one-to-one chat with them. Someone
+  // who has left is no longer among chat people: a short note instead.
+  const sender = m.kind === 'user' && !mine ? m.sender : null;
+  const openSender = sender && onOpenPerson
+    ? () => {
+        if (peopleById.has(sender.id)) onOpenPerson(sender.id);
+        else setNote(`${sender.name || 'This person'} has left — you can't message them`);
+      }
+    : undefined;
   const sentAt = new Date(m.createdAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
   return (
@@ -715,6 +774,7 @@ export default function MessageItem({
       <div
         ref={row}
         onClick={onRowTap}
+        onContextMenu={onRowContextMenu}
         className={`group relative flex gap-3 rounded-2xl px-3 transition-colors ${grouped ? 'py-0.5' : newDay ? 'pb-1 pt-2' : 'mt-3 pb-1 pt-2'} ${
           mentionsMe ? 'bg-amber-50 ring-1 ring-amber-200' : card ? '' : actionsOpen ? 'bg-gray-50' : 'hover:bg-gray-50'
         }`}
@@ -724,13 +784,24 @@ export default function MessageItem({
           <span className="w-9 shrink-0 pt-1 text-right text-[10px] leading-4 text-gray-500 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" aria-hidden="true">
             {timeOf(m.createdAt)}
           </span>
+        ) : openSender ? (
+          <button type="button" onClick={openSender} className="h-9 shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            aria-label={`Message ${sender!.name} directly`} title={`Message ${sender!.name}`} data-testid="sender-photo">
+            <Avatar person={m.sender} />
+          </button>
         ) : <Avatar person={m.sender} system={m.kind === 'system'} />}
         <div className={card ? 'flex min-w-0 flex-1 flex-col items-end' : 'min-w-0 flex-1'}>
           {!grouped && (
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 ${card ? 'justify-end' : ''}`}>
-              <span className={card ? 'sr-only' : 'text-sm font-semibold text-gray-900'}>
-                {m.kind === 'system' ? 'Autobacs updates' : mine ? 'You' : m.sender?.name ?? 'Former member'}
-              </span>
+              {openSender ? (
+                <button type="button" onClick={openSender} className="text-sm font-semibold text-gray-900 hover:underline" title={`Message ${sender!.name}`}>
+                  {sender!.name}
+                </button>
+              ) : (
+                <span className={card ? 'sr-only' : 'text-sm font-semibold text-gray-900'}>
+                  {m.kind === 'system' ? 'Autobacs updates' : mine ? 'You' : m.sender?.name ?? 'Former member'}
+                </span>
+              )}
               {m.kind === 'system' ? (
                 <span className="text-xs text-gray-500">Automatic</span>
               ) : !card && (
@@ -889,6 +960,11 @@ export default function MessageItem({
             }}
             onClose={() => setPicking(false)}
           />
+        )}
+        {note && (
+          <span role="status" className="pointer-events-none absolute -top-3 left-12 z-30 inline-flex items-center gap-1 rounded-full bg-gray-900 px-2.5 py-1 text-xs font-medium text-white shadow">
+            {note === 'Copied' && <Check className="h-3.5 w-3.5" aria-hidden="true" />}{note}
+          </span>
         )}
         {moreOpen && more.length > 0 && <MoreMenu actions={more} onClose={() => setMoreOpen(false)} />}
         {(canQuote || canReply || canReact || more.length > 0 || (canChange && !editing && (onEdit || onDelete))) && (
