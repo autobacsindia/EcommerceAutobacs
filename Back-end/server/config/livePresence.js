@@ -34,8 +34,12 @@ const wholeNumber = (value, fallback) => {
   return value !== undefined && value !== '' && Number.isInteger(n) && n >= 1 ? n : fallback;
 };
 
-/** Smallest number shown. Below it the count is withheld — never rounded up or padded. */
+/**
+ * Smallest number shown. Below it the count is withheld — never rounded up or padded.
+ * 1 = always shown, even when the only person here is the shopper reading it
+ * (owner decision, 2026-12-22). Raise it with the env vars if that looks too quiet.
+ */
 export const minimumsToShow = () => ({
-  site: wholeNumber(process.env.LIVE_VISITORS_MIN_SITE, 5),
-  product: wholeNumber(process.env.LIVE_VISITORS_MIN_PRODUCT, 2),
+  site: wholeNumber(process.env.LIVE_VISITORS_MIN_SITE, 1),
+  product: wholeNumber(process.env.LIVE_VISITORS_MIN_PRODUCT, 1),
 });

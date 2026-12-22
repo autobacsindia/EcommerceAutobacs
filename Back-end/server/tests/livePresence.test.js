@@ -167,10 +167,13 @@ describe('what may be shown', () => {
     expect(await beat({ p: A })).toMatchObject({ site: 3, product: 3 });
   });
 
-  test('defaults are 5 and 2; a bad setting falls back to them', () => {
+  test('shown from 1 by default; a bad setting falls back to them', () => {
     process.env.LIVE_VISITORS_MIN_SITE = 'lots';
     process.env.LIVE_VISITORS_MIN_PRODUCT = '0';
-    expect(minimumsToShow()).toEqual({ site: 5, product: 2 });
+    expect(minimumsToShow()).toEqual({ site: 1, product: 1 });
+    delete process.env.LIVE_VISITORS_MIN_SITE;
+    delete process.env.LIVE_VISITORS_MIN_PRODUCT;
+    expect(minimumsToShow()).toEqual({ site: 1, product: 1 });
   });
 
   test('switched off: nothing is counted and no id is handed out', async () => {
