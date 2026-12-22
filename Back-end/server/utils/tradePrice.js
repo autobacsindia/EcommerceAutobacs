@@ -120,3 +120,29 @@ export function tradeEntryFor(product, variantId = null) {
     : t;
   return entry && Number(entry.price) >= 1 ? shapeEntry(entry) : null;
 }
+
+/**
+ * What a Carkart buyer pays for one line's product or model, in paise. The website
+ * price is the ceiling: if a sale takes it below the trade price, the buyer pays the
+ * lower one, and quantity prices that no longer save anything are dropped.
+ * @param {{ price, breaks }|null} entry  from tradeEntryFor
+ * @param {number} websitePrice  today's website price in rupees (effectivePrice)
+ * @returns {{ pricePaise: number, breaks: Array<{ minQty, pricePaise }> }|null}
+ */
+export function buyerTradePrice(entry, websitePrice) {
+  const ceiling = toPaise(websitePrice);
+  if (!entry || ceiling < 100) return null;
+  const pricePaise = Math.min(toPaise(entry.price), ceiling);
+  let last = pricePaise;
+  const breaks = [];
+  for (const b of entry.breaks) {
+    const p = toPaise(b.price);
+    if (p < last) { breaks.push({ minQty: b.minQty, pricePaise: p }); last = p; }
+  }
+  return { pricePaise, breaks };
+}
+
+/** The price of each unit when `quantity` are bought together. */
+export function unitPriceFor(trade, quantity) {
+  return trade.breaks.reduce((p, b) => (quantity >= b.minQty ? b.pricePaise : p), trade.pricePaise);
+}
