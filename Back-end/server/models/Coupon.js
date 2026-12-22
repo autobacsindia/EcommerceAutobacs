@@ -109,6 +109,28 @@ const CouponSchema = new mongoose.Schema({
    * GTM seller makes the coupon refuse (pricingService._evaluateCoupon).
    */
   salesUser: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  // The friendly name the salesperson typed ("Rahul's Diwali Gift"). Display only.
+  salesName: { type: String, trim: true, maxlength: 60, default: null },
+  /*
+    The ONE customer a salesman coupon is for (owner 2026-12-22: linked by phone).
+    pricingService refuses it on any other mobile number: the order's phone or the
+    signed-in account's phone must match these last 10 digits.
+  */
+  salesCustomer: {
+    type: new mongoose.Schema({
+      phone: { type: String, required: true },
+      name: { type: String, trim: true, maxlength: 80, default: '' },
+    }, { _id: false }),
+    default: undefined,
+  },
+  // Every time the salesperson shared it (history). Append-only, capped at 20.
+  salesShares: {
+    type: [new mongoose.Schema({
+      channel: { type: String, enum: ['whatsapp', 'email', 'download', 'copy'], required: true },
+      at: { type: Date, required: true },
+    }, { _id: false })],
+    default: undefined,
+  },
 
   // ── Usage limits ────────────────────────────────────────────────────────────
   usageLimit: { type: Number, min: 0, default: null },        // global cap, null = unlimited

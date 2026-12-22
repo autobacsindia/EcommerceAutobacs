@@ -154,7 +154,13 @@ class OrderService {
       items, couponCode, redeemKarmaPoints, userId, deliveryPin, applyDeliveryFeeOffer,
       // Self-referral keys for an affiliate coupon. A guest has no userId, so the
       // email/phone on the order are the only things that identify them.
-      buyer: { email: orderData.guestEmail || orderData.email, phone: orderData.phone },
+      buyer: {
+        email: orderData.guestEmail || orderData.email,
+        phone: orderData.phone || shippingAddress?.phone || null,
+        // The order itself: a salesman coupon tied to a customer's phone must match
+        // a KNOWN phone here (pricingService), not merely "none to compare".
+        placingOrder: true,
+      },
       // The resolved order buyer (controllers/orderController.js — a business
       // account's order is always enterprise). Enterprise → no offers.
       orderBuyerType: orderData.buyer?.type || null,
