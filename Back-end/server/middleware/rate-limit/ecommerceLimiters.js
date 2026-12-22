@@ -137,3 +137,13 @@ export const surveySubmitRateLimit = rateLimit({
   message: 'Too many survey replies from this network. Please try again in a while.',
   keyGenerator: (req) => `rate_limit:survey:${getClientIp(req)}`
 });
+
+// POST /staff/sales-coupons — a GTM salesperson making a one-time coupon. The service
+// also caps 10 per person per 24 hours; this stops a burst from one device first.
+// Keyed on the REAL client IP (cf-connecting-ip), never req.ip (Cloudflare's edge).
+export const salesCouponCreateRateLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  message: 'Too many coupons made from this device. Please wait a few minutes.',
+  keyGenerator: (req) => `rate_limit:sales-coupon:${getClientIp(req)}`
+});
