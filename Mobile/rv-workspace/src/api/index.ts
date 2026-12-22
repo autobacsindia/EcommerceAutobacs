@@ -51,6 +51,7 @@ import { createMockPayDeskApi } from './payDeskMock';
 import { createOpsApi, type OpsApi } from './ops';
 import { createMockOpsApi } from './opsMock';
 import { createCalendarApi, type CalendarApi } from './calendar';
+import { createMockScorecardApi, createScorecardApi, type ScorecardApi } from './scorecard';
 import { createMockCalendarApi } from './calendarMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -135,6 +136,9 @@ export const opsApi: OpsApi = IS_MOCK ? createMockOpsApi() : createOpsApi({ http
 /** GTM pages: daily target, team report, calls, checkout rescue, sales coupons. */
 export const gtmApi: GtmApi = IS_MOCK ? createMockGtmApi() : createGtmApi(real().http, { baseUrl: real().API_URL, isWeb: Platform.OS === 'web' });
 
+/** The weekly scorecard: own week, a head's team, the admin's every team. */
+export const scorecardApi: ScorecardApi = IS_MOCK ? createMockScorecardApi() : createScorecardApi(real().http);
+
 /** The sales calendar: follow-ups, dues, meetings and tasks by date (the same one as RV web). */
 export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendarApi() : createCalendarApi(real().http);
 
@@ -162,6 +166,7 @@ export type * from './partners';
 export type * from './incentives';
 export type * from './ops';
 export type * from './gtm';
+export type * from './scorecard';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {
