@@ -11,6 +11,7 @@ import { PostHogProvider } from "@/providers/PostHogProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalLoadingBar from "@/components/layout/GlobalLoadingBar";
+import LiveVisitorsLoader from "@/components/live/LiveVisitorsLoader";
 import ConditionalHeader from "@/components/layout/ConditionalHeader";
 import StorefrontFeatureGate from "@/components/features/StorefrontFeatureGate";
 import CampaignBanner from "@/components/campaign/CampaignBanner";
@@ -383,6 +384,8 @@ export default async function RootLayout({
                       {/* "Need help?" tab on the right edge (tablet/desktop), as the owner wants it. */}
                       <HelpWidget />
                       <ContactFab />
+                      {/* Live visitor count (switch "Live visitor count"): loads after idle, only when on. */}
+                      <LiveVisitorsLoader />
                       {/* Festival sparks/fireworks: loads its code only after the page is
                           idle, and only while a festival is live. Renders nothing. */}
                       <FestivalEffectsLoader />

@@ -240,6 +240,21 @@ describe('Conversation notification settings', () => {
       expect((await channelFor(pavan, procurement)).unreadMentions).toBe(1); // the order update still waits
     });
 
+    it('does not count a mention the person deleted for themselves, or one deleted for everyone', async () => {
+      await setNotify(pavan, procurement, 'mentions');
+      const mine = { mentions: [String(pavan.user._id)] };
+      const hidden = await say(priya, procurement, { text: '@Pavan one', ...mine });
+      const gone = await say(priya, procurement, { text: '@Pavan two', ...mine });
+      await say(priya, procurement, { text: '@Pavan three', ...mine });
+      await say(priya, procurement, { text: 'chatter' });
+      expect((await channelFor(pavan, procurement)).unreadMentions).toBe(3);
+
+      expect((await pavan.s.put(`/chat/messages/${hidden.id}/hide`, { on: true })).status).toBe(200);
+      expect((await channelFor(pavan, procurement)).unreadMentions).toBe(2);
+      expect((await priya.s.del(`/chat/messages/${gone.id}`)).status).toBe(200);
+      expect((await channelFor(pavan, procurement)).unreadMentions).toBe(1);
+    });
+
     it('is 0 for a conversation set to "all"', async () => {
       await say(priya, procurement, { text: '@Pavan look', mentions: [String(pavan.user._id)] });
       expect((await channelFor(pavan, procurement)).unreadMentions).toBe(0);

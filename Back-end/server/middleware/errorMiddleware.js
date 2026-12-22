@@ -4,6 +4,7 @@ import AppError from '../utils/AppError.js';
 import crypto from 'crypto';
 import { sendP1Alert } from '../utils/alerting.js';
 import { CAMPAIGN_REASON } from '../config/campaign.js';
+import { QR_REASON } from '../config/qrCoupon.js';
 
 /**
  * Safe error messages whitelist (prevent accidental data leakage)
@@ -56,6 +57,7 @@ const SAFE_ERROR_MESSAGES = new Set([
   // reaches the buyer as "Something went wrong" at checkout instead of telling them
   // which email to log in with — one support call per thank-you card.
   ...Object.values(CAMPAIGN_REASON),
+  ...Object.values(QR_REASON),
   
   // Payment errors
   'Payment failed',

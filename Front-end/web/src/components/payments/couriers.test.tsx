@@ -175,6 +175,17 @@ describe('recording a courier payment', () => {
     expect(await screen.findByText(/It waits for accounts to approve/)).toBeInTheDocument();
   });
 
+  // 1100.1 * 100 is not a whole number in floating point, so about 1 in 8 paise
+  // amounts were refused as "at most two decimals" (22 Dec 2026).
+  it.each(['1100.1', '1234.35', '1149.99', '850.50'])('accepts the paise amount %s', async (amount) => {
+    await open();
+    fireEvent.change(screen.getByLabelText('Amount owed (₹)'), { target: { value: amount } });
+    fireEvent.change(screen.getByLabelText('What it is for'), { target: { value: 'Pickups' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect((fetchMock.mock.calls[0][1].body as FormData).get('amount')).toBe(String(Number(amount)));
+  });
+
   it('refuses a zero, negative or over-precise amount before sending', async () => {
     await open();
     fireEvent.change(screen.getByLabelText('What it is for'), { target: { value: 'Pickups' } });

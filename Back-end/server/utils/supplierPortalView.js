@@ -120,6 +120,9 @@ export function toSupplierStockMoveView(m) {
     toGodownId: m.reason === 'transfer' ? (m.toGodown ? id(m.toGodown) : 'main') : null,
     qty: m.qty ?? Math.abs(m.delta),
     serials: m.serials || [],
+    // 'low' / 'out' when this very change crossed the reorder level (the same on a retry).
+    alert: m.alert || null,
+    takeId: m.take ? id(m.take) : null,
     at: date(m.createdAt),
   };
 }

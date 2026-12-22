@@ -244,3 +244,11 @@ test('a video recorded on Android is short enough to send (it ignores the qualit
   // 20 Mbit/s is a high full-HD rate.
   expect((recordVideoSeconds('android') * 20_000_000) / 8).toBeLessThan(MAX_VIDEO_BYTES);
 });
+
+test('re-reading a chat: a send whose answer was lost shows as sent, not "Not sent"', () => {
+  const lost = msg({ id: 'local-x', clientId: 'x', seq: 0, pending: 'failed' });
+  const waiting = msg({ id: 'local-y', clientId: 'y', seq: 0, pending: 'failed' });
+  const page = { messages: [msg({ id: 'srv-x', clientId: 'x', seq: 50 })], nextBefore: null };
+  const out = mergeRefetch({ messages: [lost, waiting], nextBefore: null }, page);
+  expect(out.messages.map((m) => m.id)).toEqual(['srv-x', 'local-y']);
+});

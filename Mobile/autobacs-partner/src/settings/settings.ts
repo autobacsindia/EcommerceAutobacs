@@ -109,7 +109,7 @@ export function resolveScheme(appearance: Appearance, phone: string | null | und
  * its stock form) a look change the PHONE makes (automatic dark mode at
  * sunset) waits until the supplier leaves, so half-typed work is never lost.
  */
-const LOOK_SAFE = new Set(['/', '/home', '/products', '/enquiries', '/payments', '/updates', '/profile', '/settings', '/help', '/welcome', '/stock-report', '/reorder', '/expenses']);
+const LOOK_SAFE = new Set(['/', '/home', '/products', '/enquiries', '/payments', '/updates', '/profile', '/settings', '/help', '/welcome', '/stock-report', '/sales', '/statement', '/stock-takes', '/reorder', '/expenses']);
 export function isLookSafeRoute(path: string | null | undefined): boolean {
   if (!path) return true;
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;

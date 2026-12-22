@@ -240,6 +240,8 @@ export type WebsiteLead = {
   lastUpdateAt: string | null;
   followingUp: { repId: string; name: string; at: string | null; mine: boolean } | null;
   quietDays: number;
+  /** When the next follow-up is due. Absent from an older server. */
+  nextFollowUp?: { at: string; overdue: boolean } | null;
   contact: { phone: string | null; email: string | null; name?: string } | null;
 };
 

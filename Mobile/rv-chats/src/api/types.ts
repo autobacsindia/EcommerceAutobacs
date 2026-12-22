@@ -166,3 +166,15 @@ export type CallHistoryItem = {
   durationSec: number;
   peer: { id: string; name: string; avatarUrl?: string | null } | null;
 };
+
+/** Someone a staff task can be given to. */
+export type TaskPerson = { id: string; name: string; teamLabel?: string | null };
+export type NewTask = {
+  title: string;
+  description: string;
+  priority: 'urgent' | 'high' | 'normal' | 'low';
+  /** An Indian calendar day, YYYY-MM-DD. */
+  dueOn: string | null;
+  assigneeIds: string[];
+  clientId: string;
+};

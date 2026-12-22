@@ -9,6 +9,7 @@ import { SHIPPING_CLASSES, SHIPPING_CLASS_SOURCES } from '../utils/shippingClass
 import { FESTIVAL_SETTING_MODE, FESTIVAL_CUSTOM_PERCENT_MIN, FESTIVAL_CUSTOM_PERCENT_MAX, VARIANT_SETTING_MODES } from '../utils/festivalOffer.js';
 import slugHistoryPlugin from './plugins/slugHistory.js';
 import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
+import priceChangeWatch from './plugins/priceChangeWatch.js';
 
 // One selectable model of a `variable` product (e.g. the car model a filter fits).
 // Each variant carries its OWN price + stock status, independent of its siblings —
@@ -721,5 +722,7 @@ ProductSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany'], function () {
 ProductSchema.plugin(slugHistoryPlugin);
 
 ProductSchema.plugin(noLegacyWpUrlsPlugin);
+// "A saved item got cheaper" alerts (services/priceDropService.js).
+ProductSchema.plugin(priceChangeWatch);
 
 export default mongoose.model("Product", ProductSchema);

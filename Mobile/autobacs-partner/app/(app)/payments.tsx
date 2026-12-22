@@ -5,15 +5,13 @@
  */
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, errorMessage, type OwedBill, type PaymentsSummary, type SupplierPayment } from '../../src/api';
 import { shortDate } from '../../src/features/enquiry';
-import { formatPaise } from '../../src/lib/money';
+import { formatMoney as money, formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Bone, Button, EmptyState, ErrorState, FadeIn, Logo, SkeletonList, T } from '../../src/ui';
-
-/** "₹1,800" for rupees; "THB 1,200" for another currency (paise-style hundredths). */
-const money = (paise: number, currency = 'INR') => (currency === 'INR' ? formatPaise(paise) : `${currency} ${formatPaise(paise).replace('₹', '')}`);
 
 const dayOf = (ymd: string) => (ymd ? shortDate(`${ymd}T00:00:00+05:30`) : '');
 
@@ -43,6 +41,7 @@ export default function Payments() {
       {summary.isPending ? <Bone h={110} r={16} /> : summary.isError ? <ErrorState message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} /> : <Summary s={summary.data} />}
       {list.isError && payments.length ? <Banner tone="warn">{`Could not refresh payments. ${errorMessage(list.error)}`}</Banner> : null}
       {summary.data?.linked !== false ? <T kind="label" style={{ marginTop: spacing.md }}>Payments from Autobacs</T> : null}
+      {summary.data?.linked ? <Button small variant="outline" icon="document-text-outline" label="Monthly statement" style={{ alignSelf: 'flex-start' }} onPress={() => router.push('/statement')} /> : null}
     </View>
   );
 

@@ -64,6 +64,9 @@ export function formatPaise(paise: number): string {
   return `${neg ? '−' : ''}₹${body}`;
 }
 
+/** "₹1,800" for rupees; "THB 1,200" for another currency (also in hundredths). */
+export const formatMoney = (paise: number, currency = 'INR') => (currency === 'INR' ? formatPaise(paise) : `${currency} ${formatPaise(paise).replace('₹', '')}`);
+
 /**
  * GST on the supplier's cost, rounded half-up to the paisa. Integer arithmetic:
  * costPaise * pct is exact for every allowed cost (≤ 1e8 × 28).

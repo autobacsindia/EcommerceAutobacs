@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { isGiftPath } from '@/lib/giftOffer';
 import PromoBanner from './PromoBanner';
 import FestivalCountdown from '@/components/festival/FestivalCountdown';
 import { useRewardRibbonClaimsSlot } from '@/hooks/useRewardRibbon';
@@ -45,6 +46,7 @@ export default function ConditionalPromoBanner({ banner }: { banner: PromoBanner
     path === '/login' ||
     path === '/register' ||
     path === '/cart' ||
+    isGiftPath(path) ||
     path.startsWith('/checkout') ||
     path.startsWith('/admin') ||
     path === '/team' || path.startsWith('/team/') || path === '/hr' || path.startsWith('/hr/');

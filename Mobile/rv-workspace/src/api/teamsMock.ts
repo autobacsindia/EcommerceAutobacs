@@ -90,6 +90,13 @@ export function createMockTeamsApi(): TeamsApi {
         },
       };
     },
+    async teamPoints(month) {
+      await wait();
+      return {
+        month: month ?? new Date().toISOString().slice(0, 7), status: 'open', totalPoints: 318,
+        people: [{ name: 'Divya', role: 'GTM head', points: 176, isMe: false }, { name: 'Demo Staff', role: 'GTM executive', points: 142, isMe: true }],
+      };
+    },
     async roavOrders() {
       await wait();
       return {

@@ -16,6 +16,8 @@ import { ME_KEY, useAccess, useMe, useSession } from '../src/auth/session';
 import { confirmSignOut } from '../src/auth/confirmSignOut';
 import { needsRestart, type Prefs, type TextSize, type ThemeChoice } from '../src/settings/prefs';
 import { getPrefs, setPrefs, usePrefs } from '../src/settings/store';
+import { confirmIdentity, lockSupport } from '../src/settings/AppLock';
+import { cannotTurnOn } from '../src/settings/lockRules';
 import { restartApp } from '../src/settings/restart';
 import { versionLabel } from '../src/updates/useOtaUpdate';
 import { colors, font, radius, spacing } from '../src/theme';
@@ -100,6 +102,15 @@ async function change(patch: Partial<Prefs>): Promise<void> {
   ]);
 }
 
+/** On: only when this phone can lock, and only after one pass, so nobody shuts themselves out. Off asks too. */
+async function switchLock(on: boolean): Promise<void> {
+  if (on) {
+    const why = cannotTurnOn(await lockSupport());
+    if (why) { Alert.alert('App lock is not on', why); return; }
+  }
+  if (await confirmIdentity(on ? 'Turn on App lock' : 'Turn off App lock')) await change({ appLock: on });
+}
+
 async function testSound(): Promise<void> {
   if (!native) return;
   const perm = await Notifications.getPermissionsAsync();
@@ -179,6 +190,14 @@ export default function Settings() {
           <NavRow icon="phone-portrait-outline" label="Phone notification settings" hint="Allow, sound and vibration per group" onPress={() => void Linking.openSettings()} last />
         </Card>
       </Block>
+
+      {native ? (
+        <Block title="Privacy">
+          <Card style={{ paddingVertical: 4 }}>
+            <Toggle label="App lock" hint="Fingerprint, face or phone PIN to open the app. Locks after a minute away." value={prefs.appLock} onChange={(on) => void switchLock(on)} last />
+          </Card>
+        </Block>
+      ) : null}
 
       <Block title="Storage">
         <Card style={{ gap: spacing.sm }}>

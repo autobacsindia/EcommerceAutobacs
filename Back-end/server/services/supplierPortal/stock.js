@@ -12,8 +12,9 @@
  * the app's `key`.
  */
 import stockRepo, { StockMoveRefused } from '../../repositories/supplierStockRepository.js';
+import takeRepo from '../../repositories/supplierStockTakeRepository.js';
 import { LISTING_STATUS as L } from '../../repositories/supplierListingRepository.js';
-import { MAX_STOCK_QTY, STOCK_IN_REASONS, STOCK_OUT_REASONS } from '../../config/supplierPortal.js';
+import { MAX_STOCK_QTY, SERIALS_PER_MOVE_MAX, STOCK_IN_REASONS, STOCK_OUT_REASONS } from '../../config/supplierPortal.js';
 import { toSupplierStockMoveView } from '../../utils/supplierPortalView.js';
 import { fail, notFound } from './errors.js';
 import { int, onlyKeys, oneOf, str } from './validate.js';
@@ -21,7 +22,7 @@ import { viewsOf } from './listings.js';
 import accounts from '../../repositories/supplierAccountRepository.js';
 import { resolveGodown } from './godowns.js';
 import { qtyAt, shift } from './godownStock.js';
-import { describe, normalizeSerials, planSerials } from './serials.js';
+import { describe, newUnitCodes, normalizeSerials, planSerials } from './serials.js';
 
 // A withdrawn product is finished; everything else is the supplier's stock.
 export const STOCKABLE = Object.freeze([L.DRAFT, L.SUBMITTED, L.CHANGES_REQUESTED, L.LIVE, L.REJECTED]);
@@ -31,16 +32,19 @@ const isId = (v) => /^[a-f0-9]{24}$/i.test(String(v || ''));
 
 /**
  * body: { type: 'in'|'out'|'count'|'transfer', qty, reason?, note?, variantId?, key?,
- *         godown?, toGodown?, serials? }
+ *         godown?, toGodown?, serials?, makeCodes?, take? }
  *   in       + qty at `godown` (reason received | returned | adjust; default received)
  *   out      − qty at `godown` (reason sold | damaged | adjust; default sold) — never below 0
  *   count    = qty at `godown` ("I counted: there are N here"), recorded as the difference
  *   transfer   qty from `godown` to `toGodown`; the total does not change
  * godown / toGodown: 'main' (default) or a godown id.
  * serials: required on a serial-tracked product (its length is the qty), refused otherwise.
+ * makeCodes: true on a "received" move instead of `serials`: the server gives each of
+ *   the `qty` units a new code. Needs `key`, so a retry returns the SAME codes.
+ * take: a count made in an open stock take of the same godown (stockTakes.js).
  */
 export function parseMove(body) {
-  onlyKeys(body, ['type', 'qty', 'reason', 'note', 'variantId', 'key', 'godown', 'toGodown', 'serials']);
+  onlyKeys(body, ['type', 'qty', 'reason', 'note', 'variantId', 'key', 'godown', 'toGodown', 'serials', 'makeCodes', 'take']);
   const type = oneOf(body.type, 'Type', ['in', 'out', 'count', 'transfer']);
   const serials = body.serials === undefined ? null : normalizeSerials(body.serials);
   const qtyValue = body.qty === undefined && serials ? serials.length : body.qty;
@@ -61,12 +65,24 @@ export function parseMove(body) {
   }
   const note = body.note === undefined ? '' : str(body.note, 'Note', { max: 200 });
   if (body.variantId !== undefined && body.variantId !== null && !isId(body.variantId)) throw notFound();
+  if (body.makeCodes !== undefined && typeof body.makeCodes !== 'boolean') throw fail(400, 'INVALID_FIELD', 'makeCodes must be true or false.', { field: 'makeCodes' });
+  const makeCodes = body.makeCodes === true;
+  if (makeCodes) {
+    if (reason !== 'received') throw fail(400, 'INVALID_FIELD', 'Unit codes are made only when stock is received.', { field: 'makeCodes' });
+    if (serials) throw fail(400, 'INVALID_FIELD', 'Send serial numbers or ask for new codes, not both.', { field: 'makeCodes' });
+    if (qty > SERIALS_PER_MOVE_MAX) throw fail(400, 'INVALID_FIELD', `Up to ${SERIALS_PER_MOVE_MAX} units at a time.`, { field: 'qty' });
+    if (!body.key) throw fail(400, 'INVALID_FIELD', 'key is required when asking for new codes.', { field: 'key' });
+  }
+  if (body.take !== undefined && body.take !== null) {
+    if (type !== 'count') throw fail(400, 'INVALID_FIELD', 'Only a count can be part of a stock take.', { field: 'take' });
+    if (!isId(body.take)) throw notFound();
+  }
   if (body.key !== undefined && (typeof body.key !== 'string' || !KEY_RE.test(body.key))) {
     throw fail(400, 'INVALID_FIELD', 'key must be 8 to 64 letters, digits, - or _.', { field: 'key' });
   }
   return {
     type, qty, reason, note, variantId: body.variantId || null, key: body.key || null,
-    godown: body.godown ?? null, toGodown: body.toGodown ?? null, serials,
+    godown: body.godown ?? null, toGodown: body.toGodown ?? null, serials, makeCodes, take: body.take || null,
   };
 }
 
@@ -109,9 +125,12 @@ export async function move(ownerId, listingId, body) {
       }
       const variantId = variants.length ? m.variantId : null;
       const tracked = listing.serialTracked === true;
-      if (tracked && !m.serials) throw new StockMoveRefused('SERIALS_REQUIRED');
+      if (!tracked && m.makeCodes) throw new StockMoveRefused('SERIALS_NOT_TRACKED');
+      const units = m.makeCodes ? newUnitCodes(m.qty) : m.serials;
+      if (tracked && !units) throw new StockMoveRefused('SERIALS_REQUIRED');
       if (!tracked && m.serials?.length) throw new StockMoveRefused('SERIALS_NOT_TRACKED');
 
+      if (m.take && !(await takeRepo.addCount(ownerId, m.take, godown, session))) throw new StockMoveRefused('TAKE_CLOSED');
       const here = qtyAt(listing, variantId, godown);
       if ((m.type === 'out' || m.type === 'transfer') && m.qty > here) throw new StockMoveRefused('NOT_ENOUGH', { have: here });
 
@@ -129,7 +148,7 @@ export async function move(ownerId, listingId, body) {
       if (tracked) {
         const kind = m.type;
         const planned = await planSerials({
-          ownerId, listing, variantId, kind, reason: m.reason, godown, toGodown, items: m.serials, session,
+          ownerId, listing, variantId, kind, reason: m.reason, godown, toGodown, items: units, session,
         });
         commit = planned.commit;
       }
@@ -137,7 +156,7 @@ export async function move(ownerId, listingId, body) {
       const alert = alertFor(total, total + delta, listing.lowStockAt || 0, listing.trackStock === true);
       return {
         variantId, variantName, delta, reason: m.reason, note: m.note, alert,
-        godownStock: rows, godown, toGodown, qty: m.qty, serials: m.serials?.map((x) => x.key), commit,
+        godownStock: rows, godown, toGodown, qty: m.qty, serials: units?.map((x) => x.key), commit, take: m.take,
       };
     });
   } catch (err) {
@@ -152,6 +171,7 @@ export async function move(ownerId, listingId, body) {
       case 'NOT_ENOUGH': throw fail(409, 'NOT_ENOUGH_STOCK', `Only ${err.extra.have} in stock${acct.godowns?.length ? ' at this godown' : ''}. Use "Count" if the number is wrong.`, err.extra);
       case 'VARIANT_REQUIRED': throw fail(400, 'INVALID_FIELD', 'Choose which variant.', { field: 'variantId' });
       case 'KEY_REUSED': throw fail(409, 'KEY_REUSED', 'That change was already used for another product. Please try again.');
+      case 'TAKE_CLOSED': throw fail(409, 'TAKE_CLOSED', 'This stock take is finished, or is for another godown. Open Stock takes and start a new one.');
       case 'SERIALS_REQUIRED': throw fail(400, 'SERIALS_REQUIRED', 'This product is tracked by serial number. Scan or type the serial of each unit.', { field: 'serials' });
       case 'SERIALS_NOT_TRACKED': throw fail(400, 'SERIALS_NOT_TRACKED', 'This product does not track serial numbers. Turn them on for it first.', { field: 'serials' });
       case 'SERIALS': {

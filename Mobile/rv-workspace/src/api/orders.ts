@@ -13,8 +13,11 @@ import type { OrderPage, SalesOrder, WorkOrder } from './types';
 
 export type OrderList = 'mine' | 'on_hold' | 'processing' | 'delivered';
 
+/** `anyStage`: paid orders of every stage in one list (the app-wide search). */
+export type OrderListOpts = { cursor?: string | null; q?: string; anyStage?: boolean };
+
 export interface OrdersApi {
-  list(list: OrderList, opts: { cursor?: string | null; q?: string }): Promise<OrderPage>;
+  list(list: OrderList, opts: OrderListOpts): Promise<OrderPage>;
   workOrder(id: string): Promise<WorkOrder>;
   salesOrder(id: string): Promise<SalesOrder>;
 }
@@ -22,9 +25,9 @@ export interface OrdersApi {
 const enc = encodeURIComponent;
 
 /** The path for one list page. Exported for tests. */
-export function orderListPath(list: OrderList, { cursor, q }: { cursor?: string | null; q?: string } = {}): string {
+export function orderListPath(list: OrderList, { cursor, q, anyStage }: OrderListOpts = {}): string {
   const qs = new URLSearchParams();
-  if (list === 'processing' || list === 'delivered') qs.set('stage', list);
+  if (!anyStage && (list === 'processing' || list === 'delivered')) qs.set('stage', list);
   if (list === 'on_hold') qs.set('view', 'on_hold');
   const word = q?.trim();
   if (word) qs.set('q', word.slice(0, 60));

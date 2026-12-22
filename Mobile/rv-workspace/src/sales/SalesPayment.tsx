@@ -27,6 +27,7 @@ import { PART_STATUS, QR_LIMIT, QR_LIMIT_NOTE, partOrderNumber, payDetailsMessag
 import { rupees, whatsappNumber } from '../lib/format';
 import { openPdf } from '../lib/openPdf';
 import { AuthImage } from '../tasks/AuthImage';
+import { onTrip } from '../settings/lockRules';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
 import { ConfirmButton } from '../ui/ConfirmButton';
@@ -72,7 +73,7 @@ export function SalesPayment({ order: o, onChanged }: { order: SalesOrder; onCha
 
   const send = (text: string) => {
     if (wa) void Linking.openURL(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`);
-    else void Share.share({ message: text });
+    else void onTrip(() => Share.share({ message: text }));
   };
 
   return (

@@ -33,6 +33,7 @@ import ProductCard from '../../src/components/ProductCard';
 import { Photo } from '../../src/components/ui';
 import { useReelFeed } from '../../src/reels/useReels';
 import { BackInStockButton } from '../../src/product/BackInStockButton';
+import { ProductQuestions } from '../../src/questions/ProductQuestions';
 import { ProductReviews } from '../../src/reviews/ProductReviews';
 import { alpha, colors, elevation, font, inr, palette, radius, spacing, type, fs } from '../../src/theme';
 import { useApp, type Garage } from '../../src/store';
@@ -145,6 +146,7 @@ export default function ProductScreen() {
   const flags = useFeatureFlags();
   const reelsOn = flags?.reels !== false;
   const reviewsOn = flags?.reviews !== false;
+  const questionsOn = flags?.questions !== false;
   const savedOn = flags?.saved !== false;
   // Display-only reads around the buy box; each hides itself if it fails.
   const festival = useFestivalOffer();
@@ -169,7 +171,7 @@ export default function ProductScreen() {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  if (product.isLoading || product.error || !p) {
+  if (product.isLoading || !p) {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
@@ -259,7 +261,7 @@ export default function ProductScreen() {
 
   const onHeart = async () => {
     const now = await heart.toggle();
-    toast.show({ message: now ? 'Saved on this phone' : 'Removed from saved', icon: now ? 'heart' : 'heart-outline', duration: 1600 });
+    toast.show({ message: now ? 'Saved' : 'Removed from saved', icon: now ? 'heart' : 'heart-outline', duration: 1600 });
   };
 
   /*
@@ -562,6 +564,8 @@ export default function ProductScreen() {
           </View>
 
           {reviewsOn ? <ProductReviews productId={p.id} productName={p.name} slug={p.slug} /> : null}
+
+          {questionsOn ? <ProductQuestions productId={p.id} productName={p.name} slug={p.slug} /> : null}
 
           <ComplementaryRail productId={p.id} />
 

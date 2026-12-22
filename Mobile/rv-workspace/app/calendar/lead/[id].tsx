@@ -110,5 +110,11 @@ function MoveForm({ start, time, saving, onSave, onCancel }: {
 }
 
 export default function CalendarLeadScreen() {
-  return <FeatureScreen feature="calendar" name="Sales calendar"><LeadContent /></FeatureScreen>;
+  const meta = useLocalSearchParams<{ kind?: string }>().kind === 'meta';
+  const lead = <LeadContent />;
+  return (
+    <FeatureScreen feature="calendar" name="Sales calendar">
+      {meta ? <FeatureScreen feature="meta-leads" name="Meta leads">{lead}</FeatureScreen> : lead}
+    </FeatureScreen>
+  );
 }

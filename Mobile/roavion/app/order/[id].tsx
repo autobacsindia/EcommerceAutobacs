@@ -118,7 +118,7 @@ export default function OrderScreen() {
     );
   }
 
-  if (order.error || !order.data) {
+  if (!order.data) {
     return (
       <View style={s.screen}>
         <ErrorState error={order.error} onRetry={() => order.refetch()} />
@@ -169,7 +169,7 @@ export default function OrderScreen() {
       const res = await cancelOrder(o.id, reason, notes);
       setCancelOpen(false);
       haptic.success();
-      toast.show({ message: cancelResultText(res), tone: 'success' });
+      toast.show({ message: cancelResultText(res, o.paymentStatus), tone: 'success' });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['inbox'] });
       await order.refetch();

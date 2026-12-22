@@ -44,6 +44,7 @@ import productRepository from '../repositories/productRepository.js';
 import { canSell } from '../config/staff.js';
 import { APPROVAL_THRESHOLD_PERCENT } from '../utils/discountApproval.js';
 import { normalizePhone } from '../utils/identity.js';
+import { roundRupees } from '../utils/money.js';
 import { orderNumber } from '../utils/invoiceFormat.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
@@ -132,7 +133,7 @@ export function buildSalesCoupon(actor, body, now = new Date()) {
   if (!Number.isFinite(value) || value <= 0) throw fail('Enter a discount above 0.');
   if (type === 'percentage') {
     if (value > R.maxPercent) throw fail(`A coupon can give at most ${R.maxPercent}% off.`);
-    if (Math.round(value * 100) !== value * 100) throw fail('Use at most two decimals in the %.');
+    if (roundRupees(value) !== value) throw fail('Use at most two decimals in the %.');
   } else {
     if (!Number.isInteger(value)) throw fail('Enter the discount in whole rupees.');
     const cap = maxFlatRupees(minOrder);

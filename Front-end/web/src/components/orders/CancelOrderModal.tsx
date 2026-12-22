@@ -145,7 +145,10 @@ export default function CancelOrderModal({
             {!success.refundInitiated && (
               <div className="bg-obsidian-deep border border-hairline rounded-lg p-4 mb-6">
                 <p className="text-sm text-ink/80">
-                  {success.partial
+                  {/* Paid, but this cancel started no new refund: never say nothing was charged. */}
+                  {hasPayment
+                    ? 'Any refund due will show on your order page.'
+                    : success.partial
                     ? 'Those items have been cancelled. No charges were made for them.'
                     : 'Your order has been cancelled. No charges were made.'}
                 </p>

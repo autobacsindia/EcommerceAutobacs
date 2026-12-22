@@ -47,11 +47,14 @@ export type PartnerAccountRow = {
   createdByStaffName?: string; mustChangePassword?: boolean;
 };
 export type PossibleSupplier = { id: string; name: string; gstin: string; phone: string; accountMasked: string; ifsc: string; upiId: string };
+export type PartnerRoles = { warehouse: boolean; buyer: boolean };
 export type PartnerAccount = PartnerAccountRow & {
   address: string; gstin: string; pan: string; reviewNote: string; createdAt: string | null;
   documents: { gstCertificate: { contentType: string } | null; cancelledCheque: { contentType: string } | null };
   bank: { accountName: string; accountNumber: string; accountLast4: string; ifsc: string; upiId: string };
   possibleSuppliers: PossibleSupplier[];
+  /** Which parts of the Partner app they have. Older accounts carry none = warehouse only. */
+  roles?: Partial<PartnerRoles> | null;
   linkedSupplier?: { id: string; name: string; bankChangedAt: string | null } | null;
 };
 export type ApproveAccountInput = { mode: 'new' } | { mode: 'link'; supplierId: string; copyBank: boolean };
@@ -140,6 +143,7 @@ export const partnerPaths = {
   accounts: (status: string, after = '') => list('accounts', { status, after }),
   account: (id: string) => `${BASE}/accounts/${enc(id)}`,
   approveAccount: (id: string) => `${BASE}/accounts/${enc(id)}/approve`,
+  accountRoles: (id: string) => `${BASE}/accounts/${enc(id)}/roles`,
   accountAction: (id: string, action: PartnerAccountAction) => `${BASE}/accounts/${enc(id)}/${action}`,
   listings: (status: string, after = '') => list('listings', { status, after }),
   listing: (id: string) => `${BASE}/listings/${enc(id)}`,
@@ -163,6 +167,7 @@ export interface PartnersApi {
   accounts(status: PartnerAccountStatus, after: string | null): Promise<PartnerPage<PartnerAccountRow>>;
   account(id: string): Promise<PartnerAccount>;
   approveAccount(id: string, body: ApproveAccountInput): Promise<{ account: PartnerAccount; bankChanged: boolean }>;
+  setAccountRoles(id: string, roles: PartnerRoles): Promise<PartnerAccount>;
   accountAction(id: string, action: PartnerAccountAction, note: string): Promise<PartnerAccount>;
   listings(status: PartnerListingStatus, after: string | null): Promise<PartnerPage<PartnerListingRow>>;
   listing(id: string): Promise<PartnerListing>;
@@ -203,6 +208,7 @@ export function createPartnersApi(http: Http): PartnersApi {
       const r = await http.post<{ account: PartnerAccount; bankChanged?: boolean }>(partnerPaths.approveAccount(id), body);
       return { account: r.account, bankChanged: r.bankChanged === true };
     },
+    setAccountRoles: async (id, roles) => (await http.patch<{ account: PartnerAccount }>(partnerPaths.accountRoles(id), roles)).account,
     accountAction: async (id, action, note) =>
       (await http.post<{ account: PartnerAccount }>(partnerPaths.accountAction(id, action), { note })).account,
     listings: async (status, after) => page(await http.get<RawPage<PartnerListingRow>>(partnerPaths.listings(status, after ?? ''))),

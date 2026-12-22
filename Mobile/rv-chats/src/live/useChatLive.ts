@@ -17,7 +17,8 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, API_URL, http } from '../api';
-import type { Channel, ChatEvent, Message } from '../api/types';
+import type { Channel, ChatEvent, Message, Person } from '../api/types';
+import { mentionsMe } from '../lib/mentions';
 import { applySeen, applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
 import { getOpenView, keys, type Timeline } from '../state/keys';
 import { backoffMs, openStream, type StreamHandle } from './sse';
@@ -31,6 +32,7 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
   switch (ev.type) {
     case 'message': {
       const m = ev.message;
+      const myTeam = qc.getQueryData<Person[]>(keys.people)?.find((p) => p.id === meId)?.team ?? null;
       if (m.sender) clearTyping(m.channelId, m.sender.id);
       qc.setQueryData<Timeline>(keys.timeline(ev.channelId), (t) => (t ? { ...t, messages: applyToTimeline(t.messages, ev) } : t));
       if (m.threadRoot) {
@@ -38,9 +40,9 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
           t ? { root: ev.thread ?? t.root, replies: applyToThread(m.threadRoot!, t.replies, ev) } : t,
         );
       }
-      qc.setQueryData<Channel[]>(keys.channels, (list) => (list ? bumpChannel(list, m, meId, getOpenView()) : list));
-      // Someone @mentioned me: the Mentions tab is out of date.
-      if (m.sender?.id !== meId && (m.mentions.includes(meId) || m.mentionAll)) void qc.invalidateQueries({ queryKey: keys.mentions });
+      qc.setQueryData<Channel[]>(keys.channels, (list) => (list ? bumpChannel(list, m, meId, getOpenView(), myTeam) : list));
+      // Someone @mentioned me (or my team, or everyone): the Mentions tab is out of date.
+      if (m.sender?.id !== meId && mentionsMe(m, meId, myTeam)) void qc.invalidateQueries({ queryKey: keys.mentions });
       return;
     }
     case 'message_edited':

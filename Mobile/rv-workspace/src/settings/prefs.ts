@@ -16,9 +16,11 @@ export type Prefs = {
   /** Vibrate for taps, saves and errors, and for alerts while the app is open. */
   vibrate: boolean;
   textSize: TextSize;
+  /** App lock: fingerprint, face or phone PIN to open the app. Off until the person turns it on. */
+  appLock: boolean;
 };
 
-export const DEFAULT_PREFS: Prefs = Object.freeze({ theme: 'light', sound: true, vibrate: true, textSize: 'normal' }) as Prefs;
+export const DEFAULT_PREFS: Prefs = Object.freeze({ theme: 'light', sound: true, vibrate: true, textSize: 'normal', appLock: false }) as Prefs;
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const SIZES: readonly TextSize[] = ['normal', 'large'];
@@ -35,11 +37,12 @@ export function parsePrefs(raw: string | null | undefined): Prefs {
     sound: typeof o.sound === 'boolean' ? o.sound : DEFAULT_PREFS.sound,
     vibrate: typeof o.vibrate === 'boolean' ? o.vibrate : DEFAULT_PREFS.vibrate,
     textSize: SIZES.includes(o.textSize as TextSize) ? (o.textSize as TextSize) : DEFAULT_PREFS.textSize,
+    appLock: typeof o.appLock === 'boolean' ? o.appLock : DEFAULT_PREFS.appLock,
   };
 }
 
 export function serializePrefs(p: Prefs): string {
-  return JSON.stringify({ theme: p.theme, sound: p.sound, vibrate: p.vibrate, textSize: p.textSize });
+  return JSON.stringify({ theme: p.theme, sound: p.sound, vibrate: p.vibrate, textSize: p.textSize, appLock: p.appLock });
 }
 
 /** Which colours to draw with. "Same as phone" follows the phone; an unknown phone setting means light. */

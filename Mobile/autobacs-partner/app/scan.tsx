@@ -1,8 +1,8 @@
 /**
  * Scan to check: scan a pack (phone camera, or a USB / Bluetooth scanner gun,
  * which types the code + Enter) and see that product at once: name, size or
- * colour, stock (per godown), price and MRP. Read-only: nothing changes from
- * here. An unknown code offers "Add as a new product" with the code filled in.
+ * colour, stock (per godown), price and MRP. A unit's own QR (its serial number)
+ * opens that exact unit, to sell, move or take back. An unknown code offers "Add as a new product" with the code filled in.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Switch, View } from 'react-native';
@@ -11,17 +11,20 @@ import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage, type Listing } from '../src/api';
-import { cleanScan, scannerGun } from '../src/features/barcodes';
-import { stockLines } from '../src/features/godowns';
+import { canBeBarcode, cleanScan, scannerGun } from '../src/features/barcodes';
+import { SERIAL_MAX, stockLines } from '../src/features/godowns';
 import { itemsParam } from '../src/features/labels';
+import { scanRoot } from '../src/features/listingCache';
 import { AVAILABILITY, StatusChip } from '../src/features/status';
 import { useGodowns } from '../src/features/StockPickers';
+import { UnitCard } from '../src/features/UnitCard';
 import { formatPaise } from '../src/lib/money';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
 import { FeatureScreen, useFeature } from '../src/featureFlags';
 
 function ScanContent() {
+  const serialsOn = useFeature('serials');
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState('');
@@ -46,9 +49,10 @@ function ScanContent() {
   const again = () => { lock.current = false; setCode(''); setTyped(''); if (gun) input.current?.focus(); };
   useEffect(() => { if (gun) input.current?.focus(); }, [gun]);
 
-  const found = useQuery({ queryKey: ['scan', code.toLowerCase()], queryFn: () => api.lookupCode(code), enabled: !!code });
+  const found = useQuery({ queryKey: [...scanRoot, code.toLowerCase()], queryFn: () => api.lookupCode(code), enabled: !!code });
   const cameraOk = Platform.OS !== 'web' && permission?.granted && !gun;
   const matches = found.data?.matches ?? [];
+  const unit = found.data?.unit ?? null;
 
   return (
     <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
@@ -94,10 +98,15 @@ function ScanContent() {
         found.isPending ? <Loading /> : found.isError ? <ErrorState message={errorMessage(found.error)} onRetry={() => void found.refetch()} /> : (
           <>
             <T kind="caption">Code {code}</T>
-            {matches.length ? matches.map((m) => <ProductFacts key={`${m.listing.id}:${m.variantId ?? ''}`} l={m.listing} variantId={m.variantId} />) : (
+            {unit ? <UnitCard key={unit.id} unit={unit} /> : null}
+            {matches.length ? matches.map((m) => <ProductFacts key={`${m.listing.id}:${m.variantId ?? ''}`} l={m.listing} variantId={m.variantId} />) : unit ? null : (
               <>
-                <Banner tone="info" title="Not in your products yet">Add it now — the barcode is filled in for you.</Banner>
-                <Button label="Add as a new product" icon="add" onPress={() => router.push({ pathname: '/listing/new', params: { barcode: code } })} />
+                <Banner tone="info" title="Not in your records yet">{canBeBarcode(code) ? 'A new product? Add it now, with the barcode filled in for you.' : 'This code is not on any of your products or units.'}</Banner>
+                {canBeBarcode(code) ? <Button label="Add as a new product" icon="add" onPress={() => router.push({ pathname: '/listing/new', params: { barcode: code } })} /> : null}
+                {serialsOn && code.length <= SERIAL_MAX ? (
+                  <Button label="It is one unit: receive it" icon="download-outline" variant="outline"
+                    onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'receive', serial: code } })} />
+                ) : null}
               </>
             )}
             {matches.length > 1 ? <T kind="caption">This code is on more than one of your products. Give each its own barcode.</T> : null}

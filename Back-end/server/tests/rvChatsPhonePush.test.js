@@ -91,6 +91,23 @@ beforeEach(() => { pushed.length = 0; goneTokens = new Set(); });
 afterEach(async () => { await dbHandler.clearDatabase(); });
 
 describe('RV Chats sign-in', () => {
+  test('"Make a task" on a message: the chat login works on the staff Tasks API, a retry is one task, and customers are refused', async () => {
+    const anu = await person('Anu', 'staff', staff('procurement'));
+    const ravi = await person('Ravi', 'staff', staff('sales'));
+    expect((await anu.get('/staff/tasks/rules')).body.rules.maxDays).toBeTruthy();
+    expect((await anu.get('/staff/tasks/assignees')).body.people.map((p) => p.id)).toContain(ravi.id);
+    const form = { title: 'Pack order 512', description: 'Pack order 512\n- lamps', priority: 'normal', dueOn: null, assigneeIds: [ravi.id], clientId: 'chat-task-0001' };
+    const first = await anu.post('/staff/tasks', form);
+    expect(first.status).toBe(201);
+    expect(first.body.task.code).toMatch(/^T-\d+$/);
+    const again = await anu.post('/staff/tasks', form); // the first answer was lost
+    expect(again.status).toBe(200);
+    expect(again.body.task.id).toBe(first.body.task.id);
+
+    const buyer = await person('Buyer', 'customer');
+    expect((await buyer.post('/staff/tasks', { ...form, clientId: 'chat-task-0002' })).status).toBe(403);
+  });
+
   test('X-Client: rv-chats → token pair in the body, no auth cookies, Bearer reads chat', async () => {
     const priya = await person('Priya', 'staff', staff('sales'));
     expect(priya.login.body).toMatchObject({ tokenType: 'Bearer', accessToken: expect.any(String), refreshToken: expect.any(String) });

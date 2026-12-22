@@ -17,6 +17,8 @@
  *                            (services/parcelDelayNoticeService.js), once per decision, ≤1 per parcel per day
  *   send-review-request      { orderId }          — delayed post-delivery review CTA (idempotent)
  *   send-magic-link-email    { email, token, orderId }
+ *   check-price-drop           { productId, before } — a price changed 15 min ago: tell who saved it, if it is cheaper
+ *   send-price-drop-push       { userId, productId, was, targetId, day } — one customer, at most one push a day
  *   notify-back-in-stock       { productId, variantId } — fan out to everyone waiting on a recovered item
  *   send-back-in-stock-email   { requestId }            — provider send for one claimed request
  *   send-back-in-stock-push    { requestId }            — app notification for one claimed request (once per request)
@@ -76,6 +78,7 @@ import { emailAffiliateApproved, emailAffiliatePayoutSent } from '../../services
 import { emailReviewRequest } from '../../services/reviewRequestService.js';
 import { fanOutRestock, emailBackInStock } from '../../services/restockNotificationService.js';
 import { sendOrderPush, ORDER_PUSH_JOB } from '../../services/appPush/orderPush.js';
+import { checkPriceDrop, sendPriceDropPush, PRICE_DROP_PUSH_JOB } from '../../services/priceDropService.js';
 import { sendBackInStockPush, checkReceipts, RESTOCK_PUSH_JOB, RECEIPTS_JOB } from '../../services/appPush/appPushService.js';
 import { emailCareersAcknowledgement, emailCareersRejection } from '../../services/careersApplicantEmailService.js';
 import {
@@ -279,6 +282,10 @@ const handlers = {
     const { requestId } = job.data;
     await emailBackInStock(requestId);
   },
+
+  // A saved item got cheaper (feature switch, off by default): find who saved it, then one job each.
+  'check-price-drop': async (job) => checkPriceDrop(job.data.productId, job.data.before),
+  [PRICE_DROP_PUSH_JOB]: async (job) => sendPriceDropPush(job.data),
 
   // App notifications (Expo push). Each throws only on a transient Expo failure
   // (claim given back first), so a retry sends once; everything else returns.

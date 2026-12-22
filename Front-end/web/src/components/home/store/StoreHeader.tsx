@@ -12,6 +12,7 @@ import { useCart } from '@/context/CartContext';
 import { loginHref } from '@/lib/utils';
 import { SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 import VehiclePicker from './VehiclePicker';
+import SiteLiveCount from '@/components/live/SiteLiveCount';
 import StoreSearch from './StoreSearch';
 import { useFestivalChrome } from '@/components/festival/FestivalThemeContext';
 import { PineCorner, SantaHat } from '@/components/festival/ChristmasArt';
@@ -103,7 +104,7 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
       </div>
 
       {/* Phones: vehicle chip on its own row, under the search */}
-      <div className="sh-mobile-vehicle"><VehiclePicker variant="bar" /></div>
+      <div className="sh-mobile-vehicle relative"><VehiclePicker variant="bar" /><SiteLiveCount place="header" /></div>
 
       <nav className="sh-bar" aria-label="Shop departments">
         <button type="button" className="sh-bar-all" onClick={() => setMenuOpen(true)}>
