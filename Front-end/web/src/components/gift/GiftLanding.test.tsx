@@ -94,9 +94,9 @@ describe('GiftLanding', () => {
   });
 
   it('shows the server’s refusal and the way in for someone who already has one', async () => {
-    post.mockRejectedValue(new ApiError(409, 'It is one coupon per person.', '/x'));
+    post.mockRejectedValue(new ApiError(409, 'This email has already been used to get a coupon.', '/x'));
     show(); fill(); submit();
-    expect(await screen.findByRole('alert')).toHaveTextContent('It is one coupon per person.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This email has already been used to get a coupon.');
     expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?redirect=%2Fgift%2Fnew-year');
     expect(screen.getByRole('button', { name: 'Generate My Coupon' })).toBeEnabled();
   });

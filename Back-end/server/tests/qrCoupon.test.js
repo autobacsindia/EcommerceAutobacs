@@ -3,7 +3,7 @@
  *
  * What must never break:
  *   - the code format, short / non-Latin names, and a crowded prefix;
- *   - one coupon per phone and per email per campaign, also under a race;
+ *   - one coupon per email, EVER, across campaigns, also under a race; the phone rule;
  *   - only the signed-in account with the SAME, CONFIRMED email can use it;
  *   - 24 hours, ₹25,000 minimum, every band edge, server-computed money;
  *   - one use, also with two checkouts at once; a replayed webhook changes nothing;
@@ -37,7 +37,7 @@ const { default: qrRepo } = await import('../repositories/qrCouponRepository.js'
 const { default: qrOfferRoutes } = await import('../routes/qrOffers.js');
 const { errorHandler } = await import('../middleware/errorMiddleware.js');
 const qr = await import('../services/qrCouponService.js');
-const { qrLadder, QR_DISCOUNT_MODES, QR_REASON } = await import('../config/qrCoupon.js');
+const { qrLadder, phoneKeyOf, QR_REASON } = await import('../config/qrCoupon.js');
 const { resolveTier, assertMonotonic } = await import('../utils/campaignTiers.js');
 
 jest.setTimeout(60000);
@@ -114,25 +114,54 @@ describe('registering', () => {
     expect(await Coupon.countDocuments()).toBe(0);
   });
 
-  it('gives one coupon per phone and per email, with one answer that reveals nothing', async () => {
+  it('gives one coupon per email, ever: other phone, letter case, spaces, Gmail spelling, other campaign', async () => {
     const c = await liveCampaign();
-    const first = await qr.register(c.slug, form());
-    const errors = [];
-    for (const again of [{}, { phone: '9000000001' }, { email: 'new@example.com' }]) {
-      errors.push(await qr.register(c.slug, form(again)).catch((e) => e));
+    const next = await liveCampaign();
+    const first = await qr.register(c.slug, form({ email: 'a.b@gmail.com' }));
+    let n = 0;
+    for (const email of ['a.b@gmail.com', 'A.B@GMAIL.com', '  a.b@gmail.com ', 'ab+2@googlemail.com']) {
+      for (const slug of [c.slug, next.slug]) {
+        const err = await qr.register(slug, form({ email, phone: String(9000000000 + ++n) })).catch((e) => e);
+        expect(err).toMatchObject({ statusCode: 409 });
+        expect(err.message).toMatch(/^This email has already been used to get a coupon\./);
+        for (const secret of [first.code, 'Vyshnav', '9847012314', 'a.b@']) expect(err.message).not.toContain(secret);
+      }
     }
-    expect(new Set(errors.map((e) => `${e.statusCode} ${e.message}`)).size).toBe(1);
-    expect(errors[0].statusCode).toBe(409);
-    expect(errors[0].message).not.toContain(first.code);
     expect(await Coupon.countDocuments()).toBe(1);
-    // A different campaign is a new offer.
-    await expect(qr.register((await liveCampaign()).slug, form())).resolves.toBeTruthy();
   });
 
-  it('treats Gmail dots and plus tags as the same inbox', async () => {
+  it('refuses the same email after the coupon expired, and after it was used', async () => {
     const c = await liveCampaign();
-    await qr.register(c.slug, form({ email: 'a.b@gmail.com' }));
-    await expect(qr.register(c.slug, form({ email: 'ab+2@googlemail.com', phone: '9000000002' }))).rejects.toMatchObject({ statusCode: 409 });
+    await qr.register(c.slug, form(), new Date(Date.now() - 3 * DAY));
+    await expect(qr.register(c.slug, form({ phone: '9000000001' }))).rejects.toThrow(/already been used/);
+
+    const { code } = await qr.register(c.slug, form({ email: 'used@example.com', phone: '9000000002' }));
+    const order = await place(await seedProduct(30000), code, await seedUser('used@example.com'));
+    await razorpayService.handlePaymentCaptured(captured(order, 'pay_used'));
+    await expect(qr.register((await liveCampaign()).slug, form({ email: 'used@example.com', phone: '9000000003' }))).rejects.toThrow(/already been used/);
+  });
+
+  it('one email in two campaigns at the same moment makes one coupon', async () => {
+    const [a, b] = [await liveCampaign(), await liveCampaign()];
+    const all = await Promise.allSettled([a, b, a, b].map((c, i) => qr.register(c.slug, form({ phone: String(9000000010 + i) }))));
+    expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(all.filter((r) => /already been used/.test(r.reason?.message))).toHaveLength(3);
+    expect(await Coupon.countDocuments()).toBe(1);
+  });
+
+  it('a phone number: once per campaign for now, without blaming the email; one setting changes it', async () => {
+    const c = await liveCampaign();
+    await qr.register(c.slug, form());
+    const err = await qr.register(c.slug, form({ email: 'new@example.com' })).catch((e) => e);
+    expect(err.statusCode).toBe(409);
+    expect(err.message).not.toMatch(/email has already|phone/);
+    await expect(qr.register((await liveCampaign()).slug, form({ email: 'new@example.com' }))).resolves.toBeTruthy();
+
+    const key = (rule, campaignId, requestId) => phoneKeyOf({ phone: '9847012314', campaignId, requestId }, rule);
+    expect(key('ever', 'a', '1')).toBe(key('ever', 'b', '2'));
+    expect(key('campaign', 'a', '1')).toBe(key('campaign', 'a', '2'));
+    expect(key('campaign', 'a', '1')).not.toBe(key('campaign', 'b', '1'));
+    expect(key('any', 'a', '1')).not.toBe(key('any', 'a', '2'));
   });
 
   it('a re-sent submit gets the same coupon; five at once make one', async () => {
@@ -211,25 +240,34 @@ describe('who can use it', () => {
     expect(await qr.getMyCoupon(c.slug, me._id)).toBeNull();
     await User.updateOne({ _id: me._id }, { isVerified: true });
     expect(await qr.getMyCoupon(c.slug, me._id)).toMatchObject({ code });
+    expect(await qr.getMyCoupon((await liveCampaign()).slug, me._id)).toMatchObject({ code }); // the same one, on any campaign's page
   });
 });
 
 describe('the discount', () => {
-  const off = (mode, rupees) => (resolveTier(qrLadder(mode), Math.round(rupees * 100))?.discountPaise || 0) / 100;
+  const off = (rupees) => (resolveTier(qrLadder(), Math.round(rupees * 100))?.discountPaise || 0) / 100;
 
   it.each([
-    [24999.99, 0], [25000, 1250], [49999, 2499.95], [49999.99, 2499.99], [50000, 2000], [99999, 3999.96],
-    [100000, 3000], [199999, 5999.97], [200000, 4000], [500000, 10000], [500001, 10000], [900000, 10000],
-  ])('table as written: ₹%s → ₹%s', (cart, want) => expect(off(QR_DISCOUNT_MODES.EXACT, cart)).toBe(want));
+    [24999, 0], [24999.99, 0], [25000, 1250], [25001, 1250.05],
+    [49999, 2499.95], [50000, 2500], [50001, 2500], [62500, 2500], [75000, 3000],
+    [99999, 3999.96], [100000, 4000], [100001, 4000], [150000, 4500],
+    [199999, 5999.97], [200000, 6000], [200001, 6000], [300000, 6000], [400000, 8000],
+    [499999, 9999.98], [500000, 10000], [500001, 10000], [5000000, 10000],
+  ])('₹%s → ₹%s', (cart, want) => expect(off(cart)).toBe(want));
 
-  it.each([
-    [24999.99, 0], [25000, 1250], [49999, 2499.95], [50000, 2500], [75000, 3000], [100000, 4000],
-    [150000, 4500], [200000, 6000], [300000, 6000], [500000, 10000], [900000, 10000],
-  ])('never less: ₹%s → ₹%s', (cart, want) => expect(off(QR_DISCOUNT_MODES.NEVER_LESS, cart)).toBe(want));
+  it('never drops as the order grows, and never passes ₹10,000', () => {
+    expect(assertMonotonic(qrLadder())).toEqual({ ok: true });
+    let last = 0;
+    for (let cart = 24000; cart <= 620000; cart += 500) {
+      expect(off(cart)).toBeGreaterThanOrEqual(last);
+      last = off(cart);
+    }
+    expect(last).toBe(10000);
+  });
 
-  it('never less really never drops', () => {
-    expect(assertMonotonic(qrLadder(QR_DISCOUNT_MODES.NEVER_LESS))).toEqual({ ok: true });
-    expect(assertMonotonic(qrLadder(QR_DISCOUNT_MODES.EXACT)).ok).toBe(false);
+  it('a real ₹50,000 cart gets ₹2,500', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    expect((await quote(await seedProduct(50000), code, await seedUser())).couponDiscount).toBe(2500);
   });
 
   it('is refused under ₹25,000 and ignores every number the client sends', async () => {
@@ -339,7 +377,7 @@ describe('staff', () => {
   it('pages and searches registrations', async () => {
     const c = await liveCampaign();
     await QrRegistration.insertMany(Array.from({ length: 30 }, (_, i) => ({
-      campaign: c._id, name: `Person ${i}`, phone: String(9000000000 + i), email: `p${i}@x.com`, emailKey: `p${i}@x.com`,
+      campaign: c._id, name: `Person ${i}`, phone: String(9000000000 + i), phoneKey: `p${i}`, email: `p${i}@x.com`, emailKey: `p${i}@x.com`,
       source: 'other', requestId: rid(), code: `PERS${i}`, coupon: new mongoose.Types.ObjectId(), expiresAt: new Date(0),
     })));
     const one = await qr.listRegistrations(String(c._id));
@@ -373,7 +411,7 @@ describe('over HTTP', () => {
     expect(ok.headers['cache-control']).toContain('no-store');
     const again = await post(form());
     expect(again.status).toBe(409);
-    expect(again.body.message).toMatch(/one coupon per person/);
+    expect(again.body.message).toMatch(/already been used/);
     expect((await request(app).get('/qr-offers/nothing-here')).status).toBe(404);
     expect((await request(app).get(`/qr-offers/${c.slug}/mine`)).body.coupon).toBeNull();
   });

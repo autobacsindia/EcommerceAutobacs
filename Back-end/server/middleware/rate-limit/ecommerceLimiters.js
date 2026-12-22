@@ -140,7 +140,8 @@ export const surveySubmitRateLimit = rateLimit({
 
 export const qrCouponCreateRateLimit = rateLimit({
   // POST /qr-offers/:slug/coupons. Not tighter: phones on one mobile network or one event
-  // Wi-Fi share an address. One coupon per phone and per email is the real limit.
+  // Wi-Fi share an address. One coupon per email is the real limit. A refusal says
+  // the email was used, so this also caps how many addresses one network can check.
   windowMs: 10 * 60 * 1000,
   max: process.env.NODE_ENV === 'development' ? 1000 : 20,
   message: 'Too many tries from this network. Please wait a few minutes.',
