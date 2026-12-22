@@ -66,6 +66,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Supplier partners: Suppliers (by status; approve as new / link to a supplier the server suggests; ask to fix, reject, disable / enable login) · Products (read, the server's pricing figures; ask to fix, reject) · Stock (read only) · Price reviews (set the website price — the typed price is checked by the server — or keep it; below-floor needs the server's reason rule) · Margin rules (read only). Every decision after a yes | procurement, admin (server `mayReviewPartners`) | `/procurement/partners/{counts,accounts,listings,stock,price-reviews,margin-rules}`, `POST …/accounts/:id/{approve,request-changes,reject,suspend,unsuspend}`, `POST …/listings/:id/{request-changes,reject}`, `POST …/price-reviews/:id/{apply,keep}` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
+| Settings: look, text size, sound, vibration, App lock (off by default: fingerprint, face or phone PIN at start and after a minute away; ten minutes for the camera, a file picker or the share sheet) | everyone | none (kept on the phone) |
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows

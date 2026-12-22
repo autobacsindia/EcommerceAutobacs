@@ -22,10 +22,11 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { AppLock } from '../src/settings/AppLock';
 import { usePush } from '../src/push/usePush';
 import { colors, font, spacing, statusBarStyle } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
-import { ToastHost } from '../src/ui/toast';
+import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
 import { canOpenOrders } from '../src/lib/roles';
 
@@ -72,6 +73,7 @@ export default function RootLayout() {
           <OfflineBanner />
           <UpdateBanner />
           <ToastHost />
+          <LockHost />
           {IS_MOCK ? <DemoRibbon /> : null}
         </SessionProvider>
       </QueryClientProvider>
@@ -80,6 +82,20 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+/** App lock (off unless turned on in Settings), over every screen. Signing out is the way past it. */
+function LockHost() {
+  const { phase, signOut } = useSession();
+  return (
+    <AppLock
+      appName="RV Workspace"
+      signedOut={phase === 'signedOut'}
+      onSignOut={() => void signOut()}
+      onTurnedOff={lockTurnedOff}
+    />
+  );
+}
+const lockTurnedOff = () => showToast({ text: 'App lock is off: this phone has no screen lock set up any more.', tone: 'bad' });
 
 /**
  * Branded crash screen (expo-router picks up this export) for when a screen
