@@ -26,20 +26,15 @@ pub=f'{root}/public'; app=f'{root}/src/app'
 def save_h(im,name,h):
     w=round(im.width*h/im.height); im.resize((w,h),Image.LANCZOS).save(f'{pub}/{name}',optimize=True); return w
 print('dark@2x',save_h(dark,'logo-on-dark.png',96), 'light@2x',save_h(light,'logo-on-light.png',96), dark.size)
-# square app icons: logo on black, like the original artwork
-def square(size,scale=0.86):
-    c=Image.new('RGBA',(size,size),(0,0,0,255)); w=round(size*scale); h=round(dark.height*w/dark.width)
-    l=dark.resize((w,h),Image.LANCZOS); c.alpha_composite(l,((size-w)//2,(size-h)//2)); return c.convert('RGB')
-square(512).save(f'{app}/icon.png',optimize=True)
-square(180).save(f'{app}/apple-icon.png',optimize=True)
-square(512).save(f'{pub}/logo.png',optimize=True)
-# 16/32: wordmark fills the tile (swoosh cropped by the tile edges) so it stays legible
-# 16/32/48: the full wordmark is unreadable that small, so use the logo's "R" (with its blue swoosh) on black
-src_rgba=Image.fromarray(np.concatenate([np.array(T)[best_i],best_a[:,None]*255],1).reshape(H,W,4).astype(np.uint8))
-r=src_rgba.crop((118,452,318,652))
-def tiny(size):
-    c=Image.new('RGBA',(size,size),(0,0,0,255)); c.alpha_composite(r.resize((size,size),Image.LANCZOS)); return c.convert('RGB')
-ico=[tiny(s) for s in (16,32,48)]
+# Icons (browser tab, phone home screen, search engines) use the CR monogram artwork,
+# brand/roavcorp-icon-original.png (1080x1080, black background, "ROAV CORP" under the mark).
+icon_src=Image.open(f'{root}/brand/roavcorp-icon-original.png').convert('RGB')
+mark=icon_src.crop((188,190,828,830))          # the CR mark alone, a little breathing room
+mark_tight=icon_src.crop((213,215,803,805))      # fills small tab icons
+mark.resize((512,512),Image.LANCZOS).save(f'{app}/icon.png',optimize=True)
+mark.resize((180,180),Image.LANCZOS).save(f'{app}/apple-icon.png',optimize=True)
+icon_src.resize((512,512),Image.LANCZOS).save(f'{pub}/logo.png',optimize=True)  # with the name, for Google
+ico=[mark_tight.resize((s,s),Image.LANCZOS) for s in (16,32,48)]
 ico[2].save(f'{app}/favicon.ico',sizes=[(16,16),(32,32),(48,48)],append_images=ico[:2])
 if len(sys.argv)>2:
     for s,im in zip((16,32),ico): im.save(f'{sys.argv[2]}/fav{s}.png')
