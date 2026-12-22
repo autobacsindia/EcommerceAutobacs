@@ -15,7 +15,7 @@ import { openPhotos } from '../../src/chat/PhotoViewer';
 import { fileIcon, prettySize } from '../../src/lib/files';
 import { listTime, senderName } from '../../src/lib/format';
 import { hostOf, isDocument, isMedia, linksIn } from '../../src/lib/media';
-import { messageParams } from '../../src/lib/openView';
+import { jumpParams } from '../../src/lib/openView';
 import { keys } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { ErrorState, Loading, Segmented } from '../../src/ui';
@@ -123,7 +123,7 @@ function Links({ channelId }: { channelId: string }) {
       renderItem={({ item }) => (
         <Pressable
           onPress={() => void Linking.openURL(item.url).catch(couldNotOpen)}
-          onLongPress={() => router.dismissTo({ pathname: '/chat/[id]', params: messageParams(item.m, channelId) })}
+          onLongPress={() => router.dismissTo({ pathname: '/chat/[id]', params: jumpParams(item.m, channelId) })}
           style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.greenSoft }]}
           accessibilityRole="link"
           accessibilityHint="Hold to see it in the chat"

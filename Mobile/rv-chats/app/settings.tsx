@@ -23,7 +23,7 @@ import {
 import { playSound } from '../src/settings/sounds';
 import { clearFileCache, prettyBytes, restartApp } from '../src/settings/device';
 import { draftFileUris } from '../src/lib/drafts';
-import { unsentFileUris } from '../src/chat/hooks';
+import { unsentFileUris, unsentWarning } from '../src/lib/outbox';
 import {
   myPushToken, NOTIFICATION_TYPES, notificationChannelStates, openNotificationSettings, pushPermission, type ChannelState, type PushPermission,
 } from '../src/push/push';
@@ -280,7 +280,7 @@ function NotificationsSection() {
 
 function StorageSection() {
   const qc = useQueryClient();
-  const { signOut, accounts } = useSession();
+  const { signOut, accounts, me } = useSession();
   const calls = useCalls();
   const [clearing, setClearing] = useState(false);
 
@@ -313,9 +313,9 @@ function StorageSection() {
       return;
     }
     const others = accounts.length > 1;
-    Alert.alert('Sign out?', others
+    Alert.alert('Sign out?', unsentWarning(me?.userId ?? '') + (others
       ? 'This account is removed from this phone. You will carry on as your other account.'
-      : 'You will stop getting chat notifications on this phone.', [
+      : 'You will stop getting chat notifications on this phone.'), [
       { text: 'Stay', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
     ]);

@@ -352,8 +352,8 @@ export async function cancelOrder(
   orderId: string,
   reason: string,
   notes: string,
-): Promise<{ refundInitiated: boolean; refundAmount: number; refundTimeline: string | null; message: string }> {
-  const res = await api.put<{ refundInitiated?: boolean; refundAmount?: number; refundTimeline?: string | null; message?: string }>(
+): Promise<{ refundInitiated: boolean; refundAmount: number; refundTimeline: string | null; message: string; partial: boolean }> {
+  const res = await api.put<{ refundInitiated?: boolean; refundAmount?: number; refundTimeline?: string | null; message?: string; partial?: boolean }>(
     `/orders/${encodeURIComponent(orderId)}/cancel`,
     { reason, ...(notes.trim() ? { notes: notes.trim() } : {}) },
   );
@@ -362,6 +362,7 @@ export async function cancelOrder(
     refundAmount: res.refundAmount ?? 0,
     refundTimeline: res.refundTimeline ?? null,
     message: res.message ?? '',
+    partial: res.partial === true,
   };
 }
 

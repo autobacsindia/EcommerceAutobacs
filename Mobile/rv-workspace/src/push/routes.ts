@@ -14,7 +14,7 @@ const ORDER = new RegExp(`^/orders/(${ID})$`);
 /** The notification centre: always there, and every line is listed in it. */
 export const FALLBACK = '/inbox';
 
-type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'> & Partial<Pick<Access, 'workQueues'>>;
+type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'> & Partial<Pick<Access, 'workQueues' | 'calendar'>>;
 
 export function routeFor(path: unknown, access: RouteAccess): string {
   if (typeof path !== 'string') return FALLBACK;
@@ -28,6 +28,7 @@ export function routeFor(path: unknown, access: RouteAccess): string {
   }
   if (p === '/delays') return access.delays ? p : FALLBACK;
   if (p === '/hot-soup') return access.hotSoup ? p : FALLBACK;
+  if (p === '/calendar') return access.calendar ? p : FALLBACK;
   if (p === '/tasks') return access.tasks ? p : FALLBACK;
   return FALLBACK;
 }

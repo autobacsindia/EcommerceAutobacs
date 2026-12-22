@@ -31,6 +31,8 @@ import { SectionMenu } from '../../src/ui/SectionMenu';
 import { Hero, HERO_OVERLAP } from '../../src/ui/Hero';
 import { Fab, Illustrated, PressScale, ProgressRing, SectionTitle } from '../../src/ui/premium';
 import { Ionicons } from '@expo/vector-icons';
+import { searchPlaceholder } from '../../src/lib/globalSearch';
+import { useSearchGroups } from '../../src/ui/useSearchGroups';
 import { useFeature } from '../../src/featureFlags';
 
 function SeeAll({ label = 'View all', onPress }: { label?: string; onPress: () => void }) {
@@ -102,6 +104,7 @@ export default function Home() {
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const unread = useUnread();
+  const searchable = useSearchGroups();
 
   const summary = useQuery({ queryKey: SUMMARY_KEY, queryFn: () => workApi.taskSummary() });
   const dueToday = useQuery({ queryKey: [...TODAY_KEY, 'today'], queryFn: () => tasksApi.myTasks(null, { due: 'today' }), enabled: showTasks });
@@ -185,6 +188,17 @@ export default function Home() {
           {access.hotSoup ? <Quick icon="flame-outline" label="Hot soup" tone={soupOpen ? 'bad' : 'green'} count={soupOpen || null} onPress={go('/hot-soup')} /> : <Quick icon="alarm-outline" label="Delays" onPress={go('/delays')} />}
           <Quick icon="chatbubble-ellipses-outline" label="Chat" onPress={() => void openTeamChat()} />
         </View>
+
+        {searchable.length ? (
+          <PressScale
+            onPress={go('/search')}
+            accessibilityLabel={searchPlaceholder(searchable)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: radius.lg, paddingHorizontal: 14, height: 48, ...shadow.card }}
+          >
+            <Ionicons name="search" size={18} color={colors.muted} />
+            <T kind="small" numberOfLines={1} style={{ flex: 1 }}>{searchPlaceholder(searchable)}</T>
+          </PressScale>
+        ) : null}
 
         {accept.length || dueDates || payCount || transferCount ? (
           <View style={{ gap: spacing.sm }}>

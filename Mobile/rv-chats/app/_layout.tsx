@@ -27,13 +27,19 @@ import { CallProvider, useCalls } from '../src/calls/CallProvider';
 import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
+import { useUnsentSender } from '../src/chat/deliver';
+import { useShareIn } from '../src/share/useShareIn';
 import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { useSaveDraftsInBackground } from '../src/lib/drafts';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
+import { installCrashReports } from '../src/lib/crashReports';
 import { colors, font, scheme, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
 
+export { CrashScreen as ErrorBoundary } from '../src/ui/CrashScreen';
+
+installCrashReports('rv-chats');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setForegroundHandler();
 reportMissingNativeModules();
@@ -102,6 +108,8 @@ function Gate() {
   usePushTaps(signedIn);
   usePushTokenRefresh(signedIn);
   const live = useChatLive(signedIn ? me!.userId : null);
+  useShareIn(signedIn);
+  useUnsentSender(signedIn ? me!.userId : null, live);
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
@@ -140,6 +148,7 @@ function Gate() {
           <Stack.Screen name="search-chat/[id]" options={{ title: 'Search' }} />
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
           <Stack.Screen name="forward" options={{ title: 'Forward to…', presentation: 'modal' }} />
+          <Stack.Screen name="share" options={{ title: 'Send to…', presentation: 'modal' }} />
           <Stack.Screen name="new-space" options={{ title: 'New space', presentation: 'modal' }} />
           <Stack.Screen name="edit-group/[id]" options={{ title: 'Edit group', presentation: 'modal' }} />
           <Stack.Screen name="add-members/[id]" options={{ title: 'Add people', presentation: 'modal' }} />

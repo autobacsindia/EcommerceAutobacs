@@ -23,12 +23,13 @@ import { addDays, formatDay, formatWhen, istDate } from '../../src/lib/dates';
 import { historyIcon, historyText } from '../../src/lib/history';
 import { insertMention, mentionIds, mentionQuery, type Picked } from '../../src/lib/mentions';
 import { followerCandidates, followerChange, followersLine, isImage } from '../../src/lib/tasks';
+import { DEFAULT_TASK_RULES, dueCheck, dueRequired } from '../../src/lib/taskDueRules';
 import { useMe } from '../../src/auth/session';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { PhotoTaker } from '../../src/tasks/PhotoTaker';
 import { ChoosePhotoButton } from '../../src/ui/Attachments';
 import { dueWords } from '../../src/tasks/TaskCard';
-import { commentsKey, PEOPLE_KEY, subtasksKey, TASKS_ROOT, taskKey } from '../../src/tasks/keys';
+import { commentsKey, PEOPLE_KEY, subtasksKey, TASK_RULES_KEY, TASKS_ROOT, taskKey } from '../../src/tasks/keys';
 import { SUMMARY_KEY } from '../../src/work/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, Segmented, T, type Tone } from '../../src/ui';
@@ -171,6 +172,10 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
   const today = istDate();
   const [tab, setTab] = useState<EditTab>(start);
   const [day, setDay] = useState(t.dueOn ?? '');
+  // Offer only what the server accepts: "No date" where a date may come off, and a day within the priority's limit.
+  const needsDate = dueRequired(t);
+  const rules = useQuery({ queryKey: TASK_RULES_KEY, queryFn: () => tasksApi.rules(), staleTime: 10 * 60_000, enabled: tab === 'date' });
+  const { tooLate, latest } = dueCheck(day || null, t.priority, today, rules.data ?? DEFAULT_TASK_RULES);
   const [find, setFind] = useState('');
   const [chosen, setChosen] = useState<Assignee[] | null>(null);
   const people = usePeople(tab === 'people' || tab === 'followers');
@@ -209,11 +214,13 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
               {[{ l: 'Today', v: today }, { l: 'Tomorrow', v: addDays(today, 1) }, { l: 'In 3 days', v: addDays(today, 3) }, { l: 'Next week', v: addDays(today, 7) }].map((o) => (
                 <FilterChip key={o.l} label={o.l} on={day === o.v} onPress={() => setDay(o.v)} />
               ))}
-              <FilterChip label="No date" on={!day} onPress={() => setDay('')} />
+              {needsDate ? null : <FilterChip label="No date" on={!day} onPress={() => setDay('')} />}
             </View>
-            <DateField label="Or pick a day" value={day} onChange={setDay} min={today} />
+            <DateField label="Or pick a day" value={day} onChange={setDay} min={today} max={latest} />
+            {tooLate ? <T kind="small" style={{ color: colors.bad }}>{tooLate}</T> : null}
+            {needsDate ? <T kind="caption">{t.repeat ? 'A repeating task' : 'A task that has started'} must keep a due date, so it can be moved but not removed.</T> : null}
             <T kind="caption">A date far away may need your head’s OK — the server will say.</T>
-            <Button label={day ? `Set due ${formatDay(day)}` : 'Remove the due date'} variant="primary" loading={save.isPending} disabled={(day || null) === t.dueOn} onPress={() => save.mutate({ dueOn: day || null, ...(day ? {} : { dueTime: null }) })} />
+            <Button label={day ? `Set due ${formatDay(day)}` : 'Remove the due date'} variant="primary" loading={save.isPending} disabled={(day || null) === t.dueOn || !!tooLate || (needsDate && !day)} onPress={() => save.mutate({ dueOn: day || null, ...(day ? {} : { dueTime: null }) })} />
           </View>
         ) : tab === 'priority' ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

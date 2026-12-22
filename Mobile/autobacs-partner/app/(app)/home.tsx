@@ -181,6 +181,14 @@ function Body({ d, roles }: { d: Dashboard; roles: PartnerRoles }) {
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button small label="Stock report" icon="bar-chart-outline" variant="ghost" style={{ flex: 1 }}
             onPress={() => router.push('/stock-report')} />
+          <Button small label="What sells" icon="trending-up-outline" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/sales')} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {on('stock-count') ? (
+            <Button small label="Stock takes" icon="clipboard-outline" variant="ghost" style={{ flex: 1 }}
+              onPress={() => router.push('/stock-takes')} />
+          ) : null}
           {on('labels') ? (
             <Button small label="Print labels" icon="barcode-outline" variant="ghost" style={{ flex: 1 }}
               onPress={() => router.push('/labels')} />

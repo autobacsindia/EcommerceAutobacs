@@ -2,7 +2,7 @@
   "expo": {
     "name": "Autobacs Partner",
     "slug": "autobacs-partner",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "autobacspartner",
@@ -84,6 +84,12 @@
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Autobacs Partner uses Face ID to open the app when you turn on App lock."
         }
       ]
     ],

@@ -12,6 +12,7 @@ import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
 import { deadlineLine, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
@@ -114,6 +115,7 @@ function MetaLeadScreenContent() {
         <T style={{ color: colors.warn }}>{record.message.text}</T>
       ) : null}
 
+      <LeadQuotes kind="meta" id={id} />
       <LeadHistory lines={l.history ?? []} />
     </Screen>
   );

@@ -187,7 +187,7 @@ export default function ReturnScreen() {
     );
   }
   if (order.isLoading || returns.isLoading) return <View style={s.screen}>{title}<ListSkeleton rows={4} thumb={52} /></View>;
-  if (order.error || !order.data) return <View style={s.screen}>{title}<ErrorState error={order.error} onRetry={() => order.refetch()} /></View>;
+  if (!order.data) return <View style={s.screen}>{title}<ErrorState error={order.error} onRetry={() => order.refetch()} /></View>;
 
   if (sent) {
     return (

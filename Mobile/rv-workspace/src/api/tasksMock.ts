@@ -3,6 +3,7 @@
  * data only, in memory; nothing is sent anywhere.
  */
 import { ApiError } from './http';
+import { DEFAULT_TASK_RULES } from '../lib/taskDueRules';
 import type { Assignee, Comment, Job, JobUpdate, Task, TaskFilter, TaskRow, TasksApi } from './tasks';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
@@ -127,6 +128,7 @@ export function createMockTasksApi(): TasksApi {
       return { subtasks: [sub], total: 1, done: 0 };
     },
     async people() { await wait(); return PEOPLE; },
+    async rules() { await wait(); return DEFAULT_TASK_RULES; },
     async task(id) { await wait(); return { ...find(id) }; },
     async setStatus(t, status) {
       await wait();

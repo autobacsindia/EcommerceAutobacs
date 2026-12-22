@@ -2,7 +2,7 @@
   "expo": {
     "name": "RV Team",
     "slug": "autobacs-team",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "autobacsteam",
@@ -103,6 +103,12 @@
           "photosPermission": "RV Team lets you choose a photo of your medical certificate. It goes only to Autobacs HR.",
           "cameraPermission": "RV Team uses the camera to check it is you when you clock in or out, and to photograph a medical certificate. Photos go only to Autobacs.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "RV Team uses Face ID to open the app when you turn on App lock."
         }
       ],
       "expo-updates",

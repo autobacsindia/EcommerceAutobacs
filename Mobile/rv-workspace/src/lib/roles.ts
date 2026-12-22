@@ -127,6 +127,8 @@ export type Access = {
   whatsappChats: boolean;
   /** Hide / unhide a chat and the "Hidden" list: the GTM head and the admin (the server's canHideChats). */
   whatsappHide: boolean;
+  /** Sales calendar (RV web /team/calendar, /admin/calendar): GTM, Marketing and the admin (server calendarRole). */
+  calendar: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -140,7 +142,7 @@ export const NO_ACCESS: Access = {
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false,
-  salesInbox: false, whatsappChats: false, whatsappHide: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -165,7 +167,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
-      salesInbox: false, whatsappChats: true, whatsappHide: true,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true,
     };
   }
   const s = me.staff;
@@ -265,6 +267,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     salesInbox: sales,
     whatsappChats: sales,
     whatsappHide: salesHead === true,
+    calendar: sales || team === 'marketing',
   };
 }
 
@@ -313,7 +316,7 @@ export const RETURN_QUEUE_LABELS: Record<ReturnQueue, string> = {
   inspect: 'Inspect',
   supplier_pickup: 'To supplier',
   refund: 'Refund due',
-  supplier: 'Supplier claims',
+  supplier: 'Supplier returns',
   mine: 'Mine',
   website: 'Website orders',
   all: 'All',

@@ -34,6 +34,8 @@ export type Settings = {
   vibration: boolean;
   /** All pop-ups for this phone. Off = this phone is removed from the server's list. */
   notifications: boolean;
+  /** Ask for the phone's fingerprint, face or PIN to open the app. */
+  appLock: boolean;
   /** Per kind; false = this phone is not sent that kind. */
   alerts: Record<AlertKind, boolean>;
 };
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   volume: 70,
   vibration: true,
   notifications: true,
+  appLock: false,
   alerts: Object.freeze({ enquiry: true, listing: true, payment: true, stock: true, account: true }),
 }) as Settings;
 
@@ -82,6 +85,7 @@ export function parseSettings(raw: string | null | undefined): Settings {
     volume: clampVolume(v.volume),
     vibration: bool(v.vibration, d.vibration),
     notifications: bool(v.notifications, d.notifications),
+    appLock: bool(v.appLock, d.appLock),
     alerts: Object.fromEntries(ALERT_KINDS.map((k) => [k, bool(a[k], d.alerts[k])])) as Settings['alerts'],
   };
 }
@@ -109,7 +113,7 @@ export function resolveScheme(appearance: Appearance, phone: string | null | und
  * its stock form) a look change the PHONE makes (automatic dark mode at
  * sunset) waits until the supplier leaves, so half-typed work is never lost.
  */
-const LOOK_SAFE = new Set(['/', '/home', '/products', '/enquiries', '/payments', '/updates', '/profile', '/settings', '/help', '/welcome', '/stock-report', '/reorder', '/expenses']);
+const LOOK_SAFE = new Set(['/', '/home', '/products', '/enquiries', '/payments', '/updates', '/profile', '/settings', '/help', '/welcome', '/stock-report', '/sales', '/statement', '/stock-takes', '/reorder', '/expenses']);
 export function isLookSafeRoute(path: string | null | undefined): boolean {
   if (!path) return true;
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;

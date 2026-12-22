@@ -96,6 +96,8 @@ export type StockMove = {
   godownId: string; toGodownId: string | null; qty: number;
   /** Serial-tracked products: the serials that moved (capitals, no spaces). */
   serials: string[];
+  /** This very change crossed the supplier's reorder level (or ran out). Absent from an older server. */
+  alert?: 'low' | 'out' | null;
 };
 export type StockMoveInput = {
   type: 'in' | 'out' | 'count' | 'transfer';
@@ -110,11 +112,16 @@ export type StockMoveInput = {
   toGodown?: string;
   /** Required on a serial-tracked product; a count lists every serial on the shelf. */
   serials?: string[];
+  /** A count made in this open stock take. */
+  take?: string;
+  /** Receiving a serial-tracked product: the server gives each of `qty` units a new code. */
+  makeCodes?: boolean;
   /** Same key = same change: a retry after a lost reply is not counted twice. */
   key: string;
 };
 
-export type CodeLookup = { code: string; matches: { listing: Listing; variantId: string | null }[] };
+/** `unit`: the one unit whose serial / unit QR this is (absent from an older server). */
+export type CodeLookup = { code: string; matches: { listing: Listing; variantId: string | null }[]; unit?: SerialDetail | null };
 
 /** A place the supplier keeps stock. The main godown's id is 'main'. */
 export type Godown = { id: string; name: string; main: boolean; active: boolean; units?: number };
@@ -164,7 +171,10 @@ export type StockReport = {
 /** Printed barcode labels (sizes match the sheet makers' standard layouts). */
 export type LabelFormat = 'a4-24' | 'a4-65' | 'roll-50x25';
 export type LabelItem = { listingId: string; variantId: string | null; copies: number };
-export type LabelRequest = { format: LabelFormat; skip: number; mrp: boolean; items: LabelItem[] };
+/** Units to label, one QR each: a whole receive, everything in stock of a product, or picked units. */
+export type LabelUnits = { moveId: string } | { listingId: string } | { ids: string[] };
+export type LabelCode = 'bar' | 'qr';
+export type LabelRequest = { format: LabelFormat; skip: number; mrp: boolean; code?: LabelCode; items?: LabelItem[]; units?: LabelUnits };
 /** `url` opens the PDF in a browser for 10 minutes (null in the demo). */
 export type LabelLink = { url: string | null; expiresAt: string; labels: number; pages: number };
 /** Why an item cannot print yet (sent with error code LABELS_NOT_READY). */
@@ -364,6 +374,48 @@ export type UpdatesFeed = { notifications: Update[]; unread: number; seenAt: str
 export type AuthResult = { token: string; account: SupplierAccount };
 
 /** Everything the screens may call. Implemented by the real API and the dev mock. */
+// ── stock takes: count a godown over time, then see what was short ──────────────
+export type StockTakeTotals = { products: number; counted: number; found: number; missing: number; foundPaise: number; missingPaise: number };
+export type StockTake = {
+  id: string; status: 'open' | 'finished'; godownId: string; godownName: string; counts: number;
+  startedAt: string | null; finishedAt: string | null; totals: StockTakeTotals | null;
+};
+export type StockTakeRow = {
+  listingId: string; variantId: string | null; title: string; variantName: string;
+  expected: number; counted: number; diff: number; diffPaise: number; countedAt: string | null;
+};
+export type StockTakeReport = {
+  take: StockTake; totals: StockTakeTotals; rows: StockTakeRow[]; more: boolean;
+  /** Has stock here but was not counted (at most 500 listed). */
+  notCounted: { listingId: string; title: string; variantName: string; qty: number }[]; notCountedTotal: number;
+};
+
+// ── sales insights: the supplier's own recorded sales ───────────────────────────
+export type SalesDays = 7 | 30 | 90;
+export type SalesProduct = { listingId: string; title: string; units: number; valuePaise: number; onHand: number };
+export type SalesInsights = {
+  days: SalesDays; from: string; to: string; units: number; valuePaise: number;
+  /** Some older sales had no price saved: today's price was used for them. */
+  estimated: boolean;
+  returned: number; previousUnits: number; daily: { day: string; units: number }[];
+  best: SalesProduct[]; slow: SalesProduct[];
+};
+
+// ── monthly payment statement (read only) ───────────────────────────────────────
+export type StatementPayment = {
+  id: string; number: string; paidAt: string | null; reference: string; orderNumber: string; currency: string;
+  /** null = the amount in that currency was never entered. */
+  amountPaise: number | null; creditUsedPaise: number; byCredit: boolean;
+};
+export type PaymentStatement = { linked: false; month: string } | {
+  linked: true; month: string; asOf: string; payments: StatementPayment[];
+  /** One per currency; never added together. */
+  totals: { currency: string; payments: number; paidPaise: number; creditUsedPaise: number; amountMissing: number }[];
+  bills: OwedBill[]; billsTotalPaise: number; billsAmountMissing: number; more: boolean;
+  owedNow: { totalPaise: number; more: boolean; amountMissing: number };
+  creditNow: { currency: string; owedToUsPaise: number }[];
+};
+
 export interface PartnerApi {
   /** Returns a token at once; the account starts as `email_unverified`. */
   signUp(input: SignUpInput): Promise<AuthResult>;
@@ -390,7 +442,8 @@ export interface PartnerApi {
   dashboard(): Promise<Dashboard>;
   getListing(id: string): Promise<Listing>;
   createListing(input: ListingInput): Promise<Listing>;
-  updateListing(id: string, rev: number, input: ListingInput): Promise<Listing>;
+  /** Only the fields sent are changed. */
+  updateListing(id: string, rev: number, input: Partial<ListingInput>): Promise<Listing>;
   uploadListingPhoto(id: string, file: LocalFile): Promise<Listing>;
   /** `key` is the image key from the listing view; the API takes its last segment. */
   deleteListingPhoto(id: string, key: string): Promise<Listing>;
@@ -411,6 +464,18 @@ export interface PartnerApi {
   expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
   /** What you hold now, and what moved between `from` and `to` (India days, inclusive). */
   stockReport(params: { from: string; to: string }): Promise<StockReport>;
+  /** What sold in the last 7 / 30 / 90 days: everything, or one product. */
+  salesInsights(params: { days: SalesDays; listingId?: string }): Promise<SalesInsights>;
+  listStockTakes(params: { cursor?: string | null }): Promise<Page<StockTake>>;
+  /** Starts one, or returns the one already open for that godown. */
+  startStockTake(godown: string): Promise<StockTake>;
+  stockTakeReport(id: string): Promise<StockTakeReport>;
+  /** Safe to repeat. */
+  finishStockTake(id: string): Promise<StockTake>;
+  /** `month` is YYYY-MM. */
+  paymentStatement(month: string): Promise<PaymentStatement>;
+  /** A 10-minute link to the PDF or CSV (null in the demo). */
+  statementLink(month: string, format: 'pdf' | 'csv'): Promise<{ url: string | null; expiresAt: string }>;
   /**
    * Scan lookup: your products whose barcode or SKU is exactly `code` (case and
    * spaces ignored), each with the variant it matched (null = the product).

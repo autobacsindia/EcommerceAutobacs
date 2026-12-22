@@ -22,13 +22,16 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { AppLock } from '../src/settings/AppLock';
 import { usePush } from '../src/push/usePush';
 import { colors, font, spacing, statusBarStyle } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
-import { ToastHost } from '../src/ui/toast';
+import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
-import { canOpenOrders } from '../src/lib/roles';
+import { accessFor, canOpenOrders } from '../src/lib/roles';
+import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 
+installCrashReports('rv-workspace');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**
@@ -72,6 +75,7 @@ export default function RootLayout() {
           <OfflineBanner />
           <UpdateBanner />
           <ToastHost />
+          <LockHost />
           {IS_MOCK ? <DemoRibbon /> : null}
         </SessionProvider>
       </QueryClientProvider>
@@ -81,12 +85,27 @@ export default function RootLayout() {
   );
 }
 
+/** App lock (off unless turned on in Settings), over every screen. Signing out is the way past it. */
+function LockHost() {
+  const { phase, signOut } = useSession();
+  return (
+    <AppLock
+      appName="RV Workspace"
+      signedOut={phase === 'signedOut'}
+      onSignOut={() => void signOut()}
+      onTurnedOff={lockTurnedOff}
+    />
+  );
+}
+const lockTurnedOff = () => showToast({ text: 'App lock is off: this phone has no screen lock set up any more.', tone: 'bad' });
+
 /**
  * Branded crash screen (expo-router picks up this export) for when a screen
  * throws while rendering; "Try again" re-mounts the route. It sits outside the
  * providers, so it uses only plain components.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useCrashReport(error);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: spacing.lg, gap: spacing.xl }}>
       <Logo />
@@ -150,6 +169,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ title: 'Search' }} />
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
@@ -202,6 +222,12 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.followUps}>
         <Stack.Screen name="follow-ups" options={{ title: 'Follow-ups' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.calendar}>
+        <Stack.Screen name="calendar/index" options={{ title: 'Sales calendar' }} />
+        <Stack.Screen name="calendar/new" options={{ title: 'New on the calendar', presentation: 'modal' }} />
+        <Stack.Screen name="calendar/event/[id]" options={{ title: 'Calendar event', presentation: 'modal' }} />
+        <Stack.Screen name="calendar/lead/[id]" options={{ title: 'Follow-up', presentation: 'modal' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesInbox}>
         <Stack.Screen name="sales-inbox" options={{ title: 'Sales inbox' }} />
       </Stack.Protected>
@@ -216,7 +242,7 @@ function Gate() {
         <Stack.Screen name="sales-report" options={{ title: 'Sales team report' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesCoupons}>
-        <Stack.Screen name="sales-coupons" options={{ title: 'Sales coupons' }} />
+        <Stack.Screen name="sales-coupons" options={{ title: 'Gift coupons' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesPlaybook}>
         <Stack.Screen name="sales-playbook" options={{ title: 'Sales playbook' }} />
@@ -299,7 +325,8 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.websiteLeads}>
         <Stack.Screen name="leads/[id]" options={{ title: 'Website lead' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.metaLeads}>
+      <Stack.Protected guard={signedIn && accessFor(me).metaLeads}>
+        {/* The role alone, not the switch: a link from a notification then says it is switched off. */}
         <Stack.Screen name="meta-leads/[id]" options={{ title: 'Meta lead' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.hotSoup}>

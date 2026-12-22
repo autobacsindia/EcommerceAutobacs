@@ -216,10 +216,11 @@ const logged = (input: FollowUpInput) => ({
 export function createMockLeadsApi(): LeadsApi {
   const filter = <L extends { followingUp: { mine: boolean } | null }>(rows: L[], view: string) =>
     rows.filter((l) => (view === 'mine' ? l.followingUp?.mine : view === 'free' ? !l.followingUp : true));
+  const named = (q?: string) => (l: { name: string }) => !q || l.name.toLowerCase().includes(q.toLowerCase());
   return {
-    async websiteList({ view }) {
+    async websiteList({ view, q }) {
       await wait();
-      return { leads: filter(web, view), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };
+      return { leads: filter(web, view).filter(named(q)), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };
     },
     async website(id) {
       await wait();
@@ -230,10 +231,11 @@ export function createMockLeadsApi(): LeadsApi {
     websiteTake: async (id) => write(web, id, (l) => ({ ...l, followingUp: mine })),
     websiteRelease: async (id) => write(web, id, (l) => ({ ...l, followingUp: null })),
     websiteFollowUp: async (id, input) => write(web, id, (l) => ({ ...l, ...logged(input) })),
+    websiteReschedule: async (id) => write(web, id, (l) => l),
 
-    async metaList({ view }) {
+    async metaList({ view, q }) {
       await wait();
-      return { leads: filter(meta, view) as MetaLead[], nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }] };
+      return { leads: (filter(meta, view) as MetaLead[]).filter(named(q)), nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }] };
     },
     async meta(id) {
       await wait();

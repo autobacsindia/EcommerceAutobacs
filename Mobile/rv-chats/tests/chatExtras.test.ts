@@ -3,7 +3,7 @@ import { fileUrl, isOurFile } from '../src/lib/files';
 import { holdMove } from '../src/lib/holdToTalk';
 import { hostOf, isDocument, isMedia, linksIn, photosOf } from '../src/lib/media';
 import { mentionsAhead } from '../src/lib/mentions';
-import { messageParams } from '../src/lib/openView';
+import { jumpParams, messageParams } from '../src/lib/openView';
 import { parseMessage, phoneDigits, plainText } from '../src/lib/richText';
 import { canDeleteAll, canForward, canPick, copyLines, forwardIds, MAX_PICKED, privateReplyText } from '../src/lib/select';
 import { lastSeenLabel, lastSeenShort } from '../src/lib/format';
@@ -41,7 +41,7 @@ describe('choosing several messages', () => {
   const mine = msg({ sender: me, editableUntil: '2026-12-01T07:10:00Z' });
   const late = msg({ sender: me, editableUntil: '2026-12-01T06:50:00Z' });
   test('one copies as its words, several say who and when, files are skipped', () => {
-    expect(copyLines([msg({ text: '*hi*' })])).toBe('*hi*');
+    expect(copyLines([msg({ text: '*hi*' })])).toBe('hi'); // plain text, as the website (owner, Dec 2026)
     const lines = copyLines([msg({ text: '*one*' }), msg({ text: '' }), msg({ text: 'two', sender: me })]).split('\n');
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^\[.+\] Priya Nair: one$/);
@@ -93,9 +93,24 @@ describe('media, documents and links', () => {
 
 test('the @ button walks through unread mentions of me, oldest first', () => {
   const list = [msg({ seq: 1, mentions: ['me'] }), msg({ seq: 5, mentions: ['me'] }), msg({ seq: 6 }), msg({ seq: 7, mentionAll: true }), msg({ seq: 8, mentions: ['me'], deleted: true }), msg({ seq: 9, mentionAll: true, sender: me })];
-  expect(mentionsAhead(list, 'me', 3, new Set()).map((m) => m.seq)).toEqual([5, 7]);
-  expect(mentionsAhead(list, 'me', 3, new Set([list[1].id])).map((m) => m.seq)).toEqual([7]);
-  expect(mentionsAhead(list, 'me', null, new Set())).toEqual([]);
+  expect(mentionsAhead(list, 'me', null, 3, new Set()).map((m) => m.seq)).toEqual([5, 7]);
+  expect(mentionsAhead(list, 'me', null, 3, new Set([list[1].id])).map((m) => m.seq)).toEqual([7]);
+  expect(mentionsAhead(list, 'me', null, null, new Set())).toEqual([]);
+});
+
+test('the @ button also stops at mentions of my whole team, not another team', () => {
+  const list = [msg({ seq: 5, mentionTeams: ['sales'] }), msg({ seq: 6, mentionTeams: ['accounts'] }), msg({ seq: 7, mentions: ['me'] })];
+  expect(mentionsAhead(list, 'me', 'sales', 3, new Set()).map((m) => m.seq)).toEqual([5, 7]);
+  expect(mentionsAhead(list, 'me', null, 3, new Set()).map((m) => m.seq)).toEqual([7]);
+  // An older server sends no mentionTeams at all.
+  expect(mentionsAhead([msg({ seq: 5, mentionTeams: undefined as never })], 'me', 'sales', 3, new Set())).toEqual([]);
+});
+
+test('the same search result opened twice gives the chat something new to react to', () => {
+  const m = msg({ id: 'a', seq: 4 });
+  const [one, two] = [jumpParams(m, 'c'), jumpParams(m, 'c')];
+  expect(one).toMatchObject({ id: 'c', msg: 'a', at: '4' });
+  expect(two.jump).not.toBe(one.jump);
 });
 
 test('a found message opens on itself, in its thread, or among the order updates', () => {
@@ -136,4 +151,30 @@ test('a chat’s picture: the person’s, else the group’s own, else none', ()
   expect(channelPhoto(chan({ partner: person('a', 'A', { avatarUrl: 'https://x/a.jpg' }) }))).toBe('https://x/a.jpg');
   expect(channelPhoto(chan({ kind: 'space', photoUrl: '/api/v1/chat/channels/c1/files/g.png' }))).toBe('/api/v1/chat/channels/c1/files/g.png');
   expect(channelPhoto(chan({ partner: person('a', 'A') }))).toBeNull();
+});
+
+describe('Copy and tapping a sender (Dec 2026)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { copyableText } = require('../src/lib/richText') as typeof import('../src/lib/richText');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { personTap } = require('../src/lib/select') as typeof import('../src/lib/select');
+
+  it('Copy gives plain words, line breaks and list marks kept', () => {
+    expect(copyableText('Supplier quote')).toBe('Supplier quote');
+    expect(copyableText('*Total* is _₹4,500_\n- pads\n- oil {c:red}today{/c}')).toBe('Total is ₹4,500\n- pads\n- oil today');
+    expect(copyableText('See [the sheet](https://x.example/s)')).toBe('See the sheet (https://x.example/s)');
+    expect(copyableText('```\nnpm ci\n```')).toBe('npm ci');
+  });
+
+  it('a photo with no caption has nothing to copy', () => {
+    expect(copyableText('')).toBe('');
+    expect(copyableText('  \n ')).toBe('');
+  });
+
+  it('tapping a sender opens their chat, not mine, and not someone who left', () => {
+    const people = [{ id: 'me' }, { id: 'anu' }];
+    expect(personTap('anu', 'me', people)).toBe('chat');
+    expect(personTap('me', 'me', people)).toBe('me');
+    expect(personTap('ravi', 'me', people)).toBe('left');
+  });
 });

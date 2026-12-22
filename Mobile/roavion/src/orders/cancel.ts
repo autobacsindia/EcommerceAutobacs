@@ -35,11 +35,20 @@ export function cancelResultText(res: {
   refundInitiated?: boolean;
   refundAmount?: number;
   refundTimeline?: string | null;
+  partial?: boolean;
   message?: string;
-}): string {
+}, paymentStatus?: string | null): string {
   if (res.refundInitiated && (res.refundAmount ?? 0) > 0) {
     const amount = `₹${Number(res.refundAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-    return `Order cancelled. Your refund of ${amount} will reach you in ${res.refundTimeline || '3-5 business days'}.`;
+    const done = res.partial ? 'The items that had not shipped are cancelled.' : 'Order cancelled.';
+    return `${done} Your refund of ${amount} will reach you in ${res.refundTimeline || '3-5 business days'}.`;
+  }
+  // Part of the order had already shipped: say what the server says it did.
+  if (res.partial) return res.message || 'The items that had not shipped are cancelled. The rest is still on its way.';
+  // Paid, but the server started no new refund here (it may already hold one).
+  // Never tell someone who paid that nothing was charged.
+  if (['paid', 'refunded'].includes((paymentStatus ?? '').toLowerCase())) {
+    return 'Order cancelled. Any refund due will show on this order.';
   }
   return 'Order cancelled. Nothing was charged, so there is nothing to refund.';
 }

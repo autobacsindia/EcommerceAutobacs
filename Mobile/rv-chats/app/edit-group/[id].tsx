@@ -1,4 +1,4 @@
-/** Edit a group (the admin, or a team head in it — the server checks again): its photo, name and description. */
+/** Edit a group (its admins, a team head in it, or everyone where the group allows it — the server checks again): its photo, name and description. */
 import { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -23,7 +23,7 @@ export default function EditGroup() {
   const [about, setAbout] = useState<string | null>(null);
   const [busy, setBusy] = useState<'photo' | 'save' | null>(null);
   if (!channel) return <Loading />;
-  if (!channel.canManageMembers) return <View style={{ padding: spacing.lg }}><T>Only the admin or a team head in this group can change it.</T></View>;
+  if (!(channel.canEditDetails ?? channel.canManageMembers)) return <View style={{ padding: spacing.lg }}><T>Only a group admin or a team head in this group can change it.</T></View>;
 
   const shownName = name ?? channel.name;
   const shownAbout = about ?? channel.description;
@@ -76,8 +76,8 @@ export default function EditGroup() {
         <Avatar name={channel.name} url={channel.photoUrl} icon={channelIcon(channel)} size={96} />
         <T kind="small" style={{ color: colors.greenText }}>{busy === 'photo' ? 'Saving…' : channel.photoUrl ? 'Change photo' : 'Add a photo'}</T>
       </Pressable>
-      <T kind="small">Name (saved in small letters with dashes, e.g. delhi-installs)</T>
-      <TextInput value={shownName} onChangeText={setName} style={styles.input} maxLength={60} autoCapitalize="none" accessibilityLabel="Group name" />
+      <T kind="small">Name</T>
+      <TextInput value={shownName} onChangeText={setName} style={styles.input} maxLength={60} autoCapitalize="words" accessibilityLabel="Group name" />
       {problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
       <T kind="small">Description</T>
       <TextInput
