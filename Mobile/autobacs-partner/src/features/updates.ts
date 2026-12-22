@@ -13,6 +13,9 @@ export function openTarget(t: PushTarget) {
     case 'enquiry':
       router.push({ pathname: '/enquiry/[id]', params: { id: t.id } });
       return;
+    case 'quote':
+      router.push({ pathname: '/quote/[id]', params: { id: t.id } });
+      return;
     case 'payments':
       router.navigate('/payments');
       return;
