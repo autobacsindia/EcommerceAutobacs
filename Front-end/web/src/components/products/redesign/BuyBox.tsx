@@ -17,6 +17,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import { savingsLabel } from '@/lib/savings';
+import { decodeTextEntities } from '@/lib/plainText';
 import CampaignRateBadge from '@/components/campaign/CampaignRateBadge';
 import { useCampaignProductRates } from '@/hooks/queries/useCampaignProductRates';
 import { useAddedToCartToast } from '@/hooks/useAddedToCartToast';
@@ -358,7 +359,7 @@ export default function BuyBox({
 
       {product.shortDescription && (
         <p className="mt-5 max-w-prose text-[15px] leading-[1.7] text-ink/80">
-          {product.shortDescription}
+          {decodeTextEntities(product.shortDescription)}
         </p>
       )}
 
