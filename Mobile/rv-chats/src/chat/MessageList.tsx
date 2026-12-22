@@ -41,6 +41,8 @@ import { copyText } from './clipboard';
 import { PersonSheet } from './PersonSheet';
 import { openPhotos } from './PhotoViewer';
 import { SeenSheet } from './SeenSheet';
+import { TaskSheet } from './TaskSheet';
+import { canMakeTask } from '../lib/makeTask';
 import { SwipeToReply } from './SwipeToReply';
 import { useFeature } from '../featureFlags';
 
@@ -98,6 +100,8 @@ export function MessageList({
 }) {
   // Feature switch "Starred" (Developer head): no Star in the menu while it is off.
   const starredOn = useFeature('starred');
+  const tasksOn = useFeature('tasks');
+  const [taskFor, setTaskFor] = useState<Message | null>(null);
   const people = usePeople().data ?? NO_PEOPLE;
   const myTeam = useMemo(() => people.find((p) => p.id === meId)?.team ?? null, [people, meId]);
   const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
@@ -332,6 +336,7 @@ export function MessageList({
       if (starredOn) items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
       items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
+      if (tasksOn && canMakeTask(m)) items.push({ key: 'task', label: 'Make a task', icon: 'checkbox-outline', run: () => setTaskFor(m) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
     if (canEditMessage(m, meId)) items.push({ key: 'edit', label: m.text ? 'Edit' : 'Add a caption', icon: 'create-outline', run: () => setEditing(m) });
@@ -547,6 +552,7 @@ export function MessageList({
         onClose={() => setSelected(null)}
       />
       {seenFor ? <SeenSheet m={seenFor} onClose={() => setSeenFor(null)} /> : null}
+      {taskFor ? <TaskSheet m={taskFor} meId={meId} onClose={() => setTaskFor(null)} /> : null}
       {person ? <PersonSheet person={person} meId={meId} onClose={() => setPerson(null)} /> : null}
     </>
   );

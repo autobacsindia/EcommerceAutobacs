@@ -7,9 +7,10 @@
  */
 import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
+import type { TaskRules } from '../lib/makeTask';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, ThreadPage, ThreadSummary,
+  Channel, CrossPage, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, TaskPerson, NewTask, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -218,6 +219,11 @@ export function createChatApi(http: Http, toPart: ToPart) {
     search: (q: string, before?: string | null, channelId?: string | null) =>
       http.get<CrossPage<string>>(`/chat/search${qs({ q, channelId, before, limit: 25 })}`),
     mentions: (before?: string | null) => http.get<CrossPage<string>>(`/chat/mentions${qs({ before, limit: 25 })}`),
+
+    // "Make a task" on a message: the staff Tasks API, with its own rules about who may give a task to whom.
+    makeTask: async (input: NewTask) => (await http.post<{ task: { id: string; code: string } }>('/staff/tasks', input)).task,
+    taskPeople: async () => (await http.get<{ people: TaskPerson[] }>('/staff/tasks/assignees')).people,
+    taskRules: async () => (await http.get<{ rules: TaskRules }>('/staff/tasks/rules')).rules,
 
     registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),
     unregisterPush: (token: string) => http.del('/chat/push-token', { token }),

@@ -96,6 +96,7 @@ export const FEATURE_FLAGS = Object.freeze({
     f('calls', 'Calls', 'Voice calls.'),
     f('mentions', 'Mentions', 'The mentions tab.'),
     f('starred', 'Starred', 'Starred messages.'),
+    f('tasks', 'Make a task', 'Making a staff task from a chat message.'),
   ],
   'partner-app': [
     f('scan', 'Barcode scan', 'Scanning product barcodes.'),
