@@ -40,6 +40,8 @@ const OLD_MENU = [
   '/admin/instagram-autodm',
   // Added Dec 2026: follow-ups, dues, meetings and tasks by date.
   '/admin/calendar',
+  // Added Dec 2026: customer questions on product pages.
+  '/admin/questions',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

@@ -545,6 +545,12 @@ export const trackingKeys = {
   carriers: () => ['tracking', 'carriers'] as const,
 };
 
+/** Customer product questions (`/product-questions/*`) — the admin answer queue. */
+export const productQuestionKeys = {
+  all: ['product-questions'] as const,
+  admin: (status: string) => ['product-questions', 'admin', status] as const,
+};
+
 /** Google review bonus (`/google-reviews/*`) — salesperson submissions and the review queue. */
 export const googleReviewKeys = {
   all: ['google-reviews'] as const,

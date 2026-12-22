@@ -209,10 +209,14 @@ export const validateProductQuestionAnswer = [
 ];
 
 export const validateProductQuestionQuery = [
-  query('pageNumber')
+  query('limit')
     .optional()
-    .isInt({ min: 1 })
-    .withMessage('Page number must be a positive integer'),
+    .isInt({ min: 1, max: 50 })
+    .withMessage('Limit must be between 1 and 50'),
+  query('cursor')
+    .optional()
+    .isString()
+    .isLength({ max: 300 }),
   query('status')
     .optional()
     .isIn(['pending', 'answered', 'rejected'])

@@ -382,6 +382,18 @@ export async function ensureCriticalIndexes() {
     );
     console.log('✓ Review per-customer index confirmed');
 
+    // Questions on the product page (answered, newest first) and the staff queue
+    // per status. Same specs as models/ProductQuestion.js.
+    await db.collection('productquestions').createIndex(
+      { product: 1, status: 1, isPublic: 1, createdAt: -1, _id: -1 },
+      { background: true }
+    );
+    await db.collection('productquestions').createIndex(
+      { status: 1, createdAt: -1, _id: -1 },
+      { background: true }
+    );
+    console.log('✓ Product question indexes confirmed');
+
     // Careers media retention sweep lookup: "rejected, rejected before X, media not
     // yet purged". The daily cron reads this every run; without it the sweep does a
     // full collection scan of jobapplications. Declared on the JobApplication schema
