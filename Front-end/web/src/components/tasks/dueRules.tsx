@@ -19,8 +19,18 @@ import { CalendarCheck, CalendarClock, CalendarX2, Loader2 } from 'lucide-react'
 import apiClient from '@/lib/api-client';
 import { taskKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
-import { formatDueDay, TASK_PRIORITIES, todayIST, waitingForText, type Assignee, type Task, type TaskPriority, type TaskRules } from './types';
+import { formatDueDay, isPastDue, TASK_PRIORITIES, todayIST, waitingForText, type Assignee, type Task, type TaskPriority, type TaskRules } from './types';
 import { useRefreshTasks } from './hooks';
+
+/** Shown under a due date that has already passed. */
+export function PastDueWarning({ dueOn, dueTime }: { dueOn: string; dueTime?: string | null }) {
+  if (!isPastDue(dueOn, dueTime)) return null;
+  return (
+    <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      This due date has already passed, so the task will show as <strong>late</strong> straight away. Pick a later date if that is not what you meant.
+    </p>
+  );
+}
 
 /** What the server ships with, used until the real numbers arrive. */
 export const DEFAULT_TASK_RULES: TaskRules = { approvalAfterDays: 9, maxDays: { urgent: 0, high: 1, normal: 30, low: 60 } };

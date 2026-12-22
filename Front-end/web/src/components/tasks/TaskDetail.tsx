@@ -234,8 +234,10 @@ function EstimateField({ task, saving, onSave }: { task: Task; saving: boolean; 
  * browser's date picker. The real date input is there, invisible, on top — so
  * it stays labelled and works with the keyboard.
  */
-function DateField({ value, label, min, max, onChange, extra, empty = 'Empty' }: {
+function DateField({ value, label, min, max, onChange, extra, empty = 'Empty', clearable = true }: {
   value: string | null; label: string; min?: string; max?: string; onChange: (v: string) => void; extra?: ReactNode;
+  /** Offer "Clear" in the calendar (false where the date is required). */
+  clearable?: boolean;
   /** What shows with no date. */
   empty?: string;
 }) {
@@ -248,7 +250,7 @@ function DateField({ value, label, min, max, onChange, extra, empty = 'Empty' }:
           min={min}
           max={max}
           onPick={onChange}
-          onClear={() => onChange('')}
+          onClear={clearable ? () => onChange('') : undefined}
           aria-label={label}
           wrapperClassName="absolute inset-0"
           className="h-full w-full cursor-pointer"
@@ -744,6 +746,7 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
                 label="Due date"
                 empty="No date"
                 min={task.startOn || undefined}
+                clearable={!(dueRequired(task.status, !!task.project) || task.repeat)}
                 onChange={setDue}
                 extra={(
                   <>
