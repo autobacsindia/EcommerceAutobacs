@@ -16,6 +16,10 @@ export const reorderKey = ['reorder'] as const;
 export const godownsKey = ['godowns'] as const;
 /** A product's serial list, and single-serial lookups. */
 export const serialsRoot = ['serials'] as const;
+/** Sales insights (any period, all or one product). */
+export const salesRoot = ['sales'] as const;
+/** The stock-take list and each take's report. */
+export const takesRoot = ['stock-takes'] as const;
 /** Barcode / SKU lookups (Scan to check, Receive / Count): ['scan', code]. */
 export const scanRoot = ['scan'] as const;
 
@@ -28,6 +32,8 @@ export function afterStockMove(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: reorderKey });
   void qc.invalidateQueries({ queryKey: godownsKey });
   void qc.invalidateQueries({ queryKey: serialsRoot });
+  void qc.invalidateQueries({ queryKey: salesRoot });
+  void qc.invalidateQueries({ queryKey: takesRoot });
   // Scan lookups ("You have N now", Scan to check) show quantities too.
   void qc.invalidateQueries({ queryKey: scanRoot });
 }

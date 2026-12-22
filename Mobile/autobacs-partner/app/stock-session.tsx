@@ -11,16 +11,17 @@ import { Platform, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { newKey } from '../src/lib/moveKey';
-import { afterStockMove, listingKey, scanRoot, serialsRoot, storeListing } from '../src/features/listingCache';
+import { listingKey, scanRoot, serialsRoot } from '../src/features/listingCache';
+import { useStockSaved } from '../src/features/useStockSaved';
 import { itemsParam, unitsParam } from '../src/features/labels';
 import { canBeBarcode, cleanScan as clean, scannerGun } from '../src/features/barcodes';
 import { godownLabel, MAIN, SERIALS_PER_MOVE } from '../src/features/godowns';
 import { GodownChips, hasGodowns, SerialList, useGodowns } from '../src/features/StockPickers';
 import {
-  deltaLabel, sessionQty, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, serialMoveFor, summarize,
+  deltaLabel, earlierCount, sessionQty, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, serialMoveFor, summarize,
   type Hit, type SessionLine,
 } from '../src/features/stockSession';
 import { colors, radius, spacing, themed } from '../src/theme';
@@ -29,10 +30,12 @@ import { FeatureScreen, useFeature } from '../src/featureFlags';
 
 function StockSessionContent() {
   const labelsOn = useFeature('labels');
-  const params = useLocalSearchParams<{ mode?: string; serial?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; serial?: string; take?: string; godown?: string }>();
+  // Counting inside a stock take: every count is tagged with it, at its own godown.
+  const take = params.mode === 'count' ? params.take : undefined;
   const mode = parseMode(params.mode);
   const m = MODE[mode];
-  const qc = useQueryClient();
+  const saved = useStockSaved();
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState('');
@@ -46,7 +49,9 @@ function StockSessionContent() {
   // Which godown this session books into; stays chosen from scan to scan.
   const godowns = useGodowns();
   const multi = hasGodowns(godowns.data);
-  const [godown, setGodown] = useState(MAIN);
+  const [godown, setGodown] = useState(take ? params.godown || MAIN : MAIN);
+  // Same product on a second shelf: add to what was counted earlier in this session.
+  const [addTo, setAddTo] = useState(true);
   const lock = useRef(false); // the camera reports the same code many times a second
   // Scanner gun (USB / Bluetooth): it types the code + Enter into the focused box.
   const [gun, setGun] = useState(scannerGun.get() || Platform.OS === 'web');
@@ -91,20 +96,20 @@ function StockSessionContent() {
   };
 
   const n = parseQty(mode, qty);
+  const earlier = take && listing && !bySerial ? earlierCount(lines, listing.id, hit?.variantId ?? null) : null;
+  const adding = !!earlier && addTo;
   const ready = bySerial ? mode === 'count' || listed.length > 0 : n !== null && (!making || n <= SERIALS_PER_MOVE);
 
   const save = useMutation({
     mutationFn: () => {
-      const n = parseQty(mode, qty);
       if (!listing || !ready) throw new Error('Enter how many.');
-      if (tracked) return api.moveStock(listing.id, serialMoveFor(mode, bySerial ? listed : null, n ?? 0, hit?.variantId ?? null, key, multi ? godown : MAIN));
-      return api.moveStock(listing.id, moveFor(mode, n ?? 0, hit?.variantId ?? null, key, multi ? godown : MAIN));
+      if (tracked) return api.moveStock(listing.id, serialMoveFor(mode, bySerial ? listed : null, n ?? 0, hit?.variantId ?? null, key, multi ? godown : MAIN, take));
+      return api.moveStock(listing.id, moveFor(mode, adding ? sessionQty(listing, hit?.variantId ?? null, godown, multi) + (n ?? 0) : n ?? 0, hit?.variantId ?? null, key, multi ? godown : MAIN, take));
     },
     meta: { haptic: true },
     onSuccess: (r) => {
-      storeListing(qc, r.listing);
-      afterStockMove(qc);
-      setLines((old) => [{ key, listingId: r.move.listingId, variantId: r.move.variantId, title: r.move.title, variantName: r.move.variantName, delta: r.move.delta, qtyAfter: r.move.qtyAfter, moveId: r.move.id, units: r.move.serials.length }, ...old.filter((l) => l.key !== key)]);
+      saved(r);
+      setLines((old) => [{ key, listingId: r.move.listingId, variantId: r.move.variantId, title: r.move.title, variantName: r.move.variantName, delta: r.move.delta, qtyAfter: r.move.qtyAfter, counted: mode === 'count' ? r.move.qty : undefined, moveId: r.move.id, units: r.move.serials.length }, ...old.filter((l) => l.key !== key)]);
       reset();
     },
   });
@@ -123,7 +128,7 @@ function StockSessionContent() {
 
   return (
     <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: m.title }} />
+      <Stack.Screen options={{ title: take ? 'Stock take' : m.title }} />
       {!code ? (
         <>
           <T kind="small">{m.hint}</T>
@@ -197,10 +202,16 @@ function StockSessionContent() {
           ) : null}
           {!needsVariant ? (
             <>
-              <GodownChips label={mode === 'receive' ? 'Into' : 'At'} value={godown} onChange={setGodown} />
+              {take ? null : <GodownChips label={mode === 'receive' ? 'Into' : 'At'} value={godown} onChange={setGodown} />}
               <T kind="small">
                 You have {sessionQty(listing, hit?.variantId ?? null, godown, multi)} now{multi ? ` at ${godownLabel(godowns.data, godown)}` : ''}.
               </T>
+              {earlier ? (
+                <>
+                  <T kind="small">You counted {earlier.counted} earlier in this stock take.</T>
+                  <Chips options={[{ value: 'add' as const, label: `Add to ${earlier.counted}` }, { value: 'all' as const, label: 'Count again' }]} value={addTo ? 'add' : 'all'} onChange={(v) => setAddTo(v === 'add')} />
+                </>
+              ) : null}
               {tracked && mode === 'receive' ? (
                 <Chips options={[{ value: 'make' as const, label: 'Make new codes' }, { value: 'have' as const, label: 'They have serials' }]}
                   value={makeCodes ? 'make' : 'have'} onChange={(v) => setMakeCodes(v === 'make')} />
@@ -210,7 +221,7 @@ function StockSessionContent() {
                 <SerialList label={mode === 'count' ? 'Every serial on the shelf' : 'Serial number of each unit'} value={listed} onChange={setSerials}
                   hint={mode === 'count' ? 'Serials you do not list are marked missing at this godown.' : undefined}
                   pick={(inStock.data?.items ?? []).filter((u) => (!multi || u.godownId === godown) && (u.variantId ?? null) === (hit?.variantId ?? null))} />
-              ) : <Field label={m.qtyLabel} value={qty} onChangeText={(v) => setQty(v.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" autoFocus
+              ) : <Field label={adding ? 'How many more on this shelf' : m.qtyLabel} value={qty} onChangeText={(v) => setQty(v.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" autoFocus
                 returnKeyType="done" onSubmitEditing={() => ready && !save.isPending && save.mutate()} />}
             </>
           ) : <T kind="small">Choose which one.</T>}

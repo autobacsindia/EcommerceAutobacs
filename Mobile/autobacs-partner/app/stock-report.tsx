@@ -4,10 +4,11 @@
  * number is the server's; this screen only lays it out.
  */
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
+import { shareCsv } from '../src/lib/shareCsv';
 import { formatPaise } from '../src/lib/money';
 import { stockReportRoot } from '../src/features/listingCache';
 import { csvFileName, RANGES, rangeDays, rangeLabel, stockCsv, type RangeKey } from '../src/features/stockReport';
@@ -16,20 +17,6 @@ import { Banner, Button, Card, Chips, ErrorState, T } from '../src/ui';
 import { Bone } from '../src/ui/Skeleton';
 
 const stockReportKey = (from: string, to: string) => [...stockReportRoot, from, to] as const;
-
-/** Phone: the share sheet (WhatsApp, email, Drive…). Web: a file download. */
-async function shareCsv(name: string, csv: string) {
-  if (Platform.OS === 'web') {
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-    return;
-  }
-  await Share.share({ title: name, message: csv });
-}
 
 export default function StockReportScreen() {
   const [range, setRange] = useState<RangeKey>('month');
@@ -93,6 +80,7 @@ export default function StockReportScreen() {
                 <T kind="bodyBold">{t.qty} sold</T>
               </Pressable>
             )) : <T kind="small">No sales recorded in these dates. Use Sold on a product when stock goes out.</T>}
+            <Button small variant="ghost" icon="trending-up-outline" label="What sells and what sits" style={{ alignSelf: 'flex-start' }} onPress={() => router.push('/sales')} />
           </Card>
 
           <Card style={{ gap: spacing.sm }}>

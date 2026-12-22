@@ -202,6 +202,11 @@ function Gate() {
           <Stack.Screen name="scan" options={{ title: 'Scan to check', presentation: 'modal' }} />
           <Stack.Screen name="stock-session" options={{ title: 'Stock', presentation: 'modal' }} />
           <Stack.Screen name="stock-report" options={{ title: 'Stock report' }} />
+          <Stack.Screen name="sales" options={{ title: 'What sells' }} />
+          <Stack.Screen name="statement" options={{ title: 'Monthly statement' }} />
+          <Stack.Screen name="quick-edit" options={{ title: 'Price and stock', presentation: 'modal' }} />
+          <Stack.Screen name="stock-takes/index" options={{ title: 'Stock takes' }} />
+          <Stack.Screen name="stock-takes/[id]" options={{ title: 'Stock take' }} />
           <Stack.Screen name="labels" options={{ title: 'Print labels' }} />
           <Stack.Screen name="godowns" options={{ title: 'Godowns' }} />
           <Stack.Screen name="serials" options={{ title: 'Find a serial' }} />

@@ -6,15 +6,15 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../api';
 import type { SerialDetail } from '../api/types';
 import { newKey } from '../lib/moveKey';
 import { shortDate } from './enquiry';
 import { MAIN, openGodowns, SERIAL_STATUS_TEXT, warrantyText } from './godowns';
 import { unitsParam } from './labels';
-import { afterStockMove, storeListing } from './listingCache';
 import { GodownChips, hasGodowns, useGodowns } from './StockPickers';
+import { useStockSaved } from './useStockSaved';
 import { UNIT_ACTION, unitActions, unitMove, type UnitAction } from './unitActions';
 import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, T } from '../ui';
@@ -26,7 +26,7 @@ const REASON: Record<string, string> = {
 
 export function UnitCard({ unit: s }: { unit: SerialDetail }) {
   const labelsOn = useFeature('labels');
-  const qc = useQueryClient();
+  const saved = useStockSaved();
   const godowns = useGodowns();
   const [action, setAction] = useState<UnitAction | null>(null);
   const [to, setTo] = useState(MAIN);
@@ -36,8 +36,7 @@ export function UnitCard({ unit: s }: { unit: SerialDetail }) {
     meta: { haptic: true },
     onSuccess: (r) => {
       setAction(null);
-      storeListing(qc, r.listing);
-      afterStockMove(qc); // re-reads this unit too
+      saved(r); // re-reads this unit too
     },
   });
   const open = (a: UnitAction) => {
