@@ -128,6 +128,9 @@ export type RoavPoints = {
   /** The rules the points follow, as RV web shows them. */
   policy?: PointsPolicy;
 };
+export type TeamPoints = {
+  month: string; status: RoavPoints['status']; people: { name: string; role: string; points: number; isMe: boolean }[]; totalPoints: number;
+};
 export type PointsPolicy = {
   rating: { minCount: number; highAvg: number; highMultiplier: number; lowAvg: number; lowMultiplier: number };
   returnRateThresholdPercent: number;
@@ -171,6 +174,7 @@ export const teamPaths = {
   expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
   payments: (tab: MyPaymentTab, cursor?: string | null) => withQuery('/payment-requests', { status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
+  teamPoints: (month?: string) => withQuery('/incentives/team/points', { month }),
   roavOrders: (month?: string, cursor?: string | null) => withQuery('/incentives/me/orders', { month, cursor }),
   reviews: (o: { mine: boolean; status: ReviewStatus; cursor?: string | null }) =>
     withQuery(o.mine ? '/google-reviews/mine' : '/google-reviews', { status: o.status === 'all' ? null : o.status, cursor: o.cursor }),
@@ -207,6 +211,8 @@ export interface TeamsApi {
   raiseExpense(input: ExpenseInput): Promise<{ id: string; number: string }>;
 
   roavPoints(month?: string): Promise<RoavPoints>;
+  /** Every active GTM member's points for the month, highest first. */
+  teamPoints(month?: string): Promise<TeamPoints>;
   roavOrders(month?: string, cursor?: string | null): Promise<RoavOrderPage>;
 
   reviewPolicy(): Promise<ReviewPolicy>;
@@ -233,6 +239,7 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
       return { id: r.request.id, number: r.request.number };
     },
 
+    teamPoints: (month) => http.get<TeamPoints>(teamPaths.teamPoints(month)),
     roavPoints: (month) => http.get<RoavPoints>(teamPaths.roavPoints(month)),
     roavOrders: (month, cursor) => http.get<RoavOrderPage>(teamPaths.roavOrders(month, cursor)),
 

@@ -13,6 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { kindOf, type PickedFile } from '../lib/attachments';
+import { onTrip } from '../settings/lockRules';
 
 export const PICK_FAILED = 'Could not open that file. Try again, or choose another one.';
 
@@ -50,13 +51,13 @@ async function shrink(uri: string, name?: string | null): Promise<PickedFile> {
 
 /** Photos from the phone's gallery (no permission needed: the system's own photo chooser). [] when cancelled. */
 export async function choosePhotos(max: number): Promise<PickedFile[]> {
-  const res = await ImagePicker.launchImageLibraryAsync({
+  const res = await onTrip(() => ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: max > 1,
     selectionLimit: max > 1 ? max : 1,
     quality: 1,
     exif: false,
-  });
+  }));
   if (res.canceled) return [];
   const out: PickedFile[] = [];
   for (const a of res.assets.slice(0, Math.max(1, max))) out.push(await shrink(a.uri, a.fileName));
@@ -69,11 +70,11 @@ export async function choosePhotos(max: number): Promise<PickedFile[]> {
  * untouched so the caller's check can say why it is refused. [] when cancelled.
  */
 export async function chooseFiles(max: number, opts: { pdf: boolean }): Promise<PickedFile[]> {
-  const res = await DocumentPicker.getDocumentAsync({
+  const res = await onTrip(() => DocumentPicker.getDocumentAsync({
     type: opts.pdf ? ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] : ['image/jpeg', 'image/png', 'image/webp'],
     multiple: max > 1,
     copyToCacheDirectory: true,
-  });
+  }));
   if (res.canceled) return [];
   const out: PickedFile[] = [];
   for (const a of res.assets) {
@@ -85,7 +86,7 @@ export async function chooseFiles(max: number, opts: { pdf: boolean }): Promise<
 
 /** One video from the gallery, untouched (it is uploaded straight from its file). null when cancelled. */
 export async function chooseVideo(): Promise<PickedFile | null> {
-  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsMultipleSelection: false, quality: 1 });
+  const res = await onTrip(() => ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsMultipleSelection: false, quality: 1 }));
   if (res.canceled || !res.assets[0]) return null;
   const a = res.assets[0];
   return {
