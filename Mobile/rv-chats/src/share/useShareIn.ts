@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { hasNativeModule } from '../lib/nativeModule';
-import { useAppLocked } from '../settings/AppLock';
+import { isAppLocked, useAppLocked } from '../settings/AppLock';
 import type { LocalFile } from '../api/types';
 import { isSharePath, isWords, sharedFile, sharedText } from './shared';
 
@@ -90,7 +90,8 @@ export function useShareIn(signedIn: boolean): void {
     };
   }, []);
   useEffect(() => {
-    if (!signedIn || locked || open || !hasShare()) return;
+    // isAppLocked too: on a cold start the lock goes up in the same pass, after `locked` was read.
+    if (!signedIn || locked || isAppLocked() || open || !hasShare()) return;
     open = true;
     router.push('/share');
   }, [look, signedIn, locked]);

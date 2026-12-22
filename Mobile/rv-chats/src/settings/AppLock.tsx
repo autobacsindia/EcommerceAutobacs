@@ -59,6 +59,8 @@ const watch = (w: () => void) => {
     watchers.delete(w);
   };
 };
+/** Right now, not as of the last draw. */
+export const isAppLocked = (): boolean => lockUp;
 export const useAppLocked = (): boolean => useSyncExternalStore(watch, () => lockUp, () => lockUp);
 
 export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean }) {
