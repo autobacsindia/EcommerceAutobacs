@@ -814,6 +814,12 @@ class ProductRepository {
       { $pull: { compatibleVehicles: vehicleId, vehicleFitYears: { vehicle: vehicleId } } }
     );
   }
+
+  /** Is this a product shoppers can open on the website? One read by `_id`. */
+  async isPublicProduct(id) {
+    return Boolean(await Product.exists({ _id: id, isActive: true, deletedAt: null })
+      .maxTimeMS(QUERY_TIMEOUTS.listing));
+  }
 }
 
 // Singleton instance
