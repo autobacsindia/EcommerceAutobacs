@@ -2,6 +2,7 @@
 
 import { isSurveyPath } from '@/components/survey/surveyPath';
 import { usePathname } from 'next/navigation';
+import { isGiftPath } from '@/lib/giftOffer';
 import StoreHeader from '@/components/home/store/StoreHeader';
 import type { NavCategory } from '@/lib/navCategories';
 import FestiveToran from '@/components/festival/FestiveToran';
@@ -34,6 +35,7 @@ export default function ConditionalHeader({ navCategories }: { navCategories: Na
     path === '/register' ||
     path === '/careers' ||
     isSurveyPath(path) ||
+    isGiftPath(path) ||
     path.startsWith('/admin') ||
     path === '/team' || path.startsWith('/team/') || path === '/hr' || path.startsWith('/hr/');
 

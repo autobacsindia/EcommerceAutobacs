@@ -1,5 +1,6 @@
 'use client';
 
+import { isGiftPath } from '@/lib/giftOffer';
 import { usePathname } from 'next/navigation';
 import { useCampaign } from '@/hooks/queries/useCampaign';
 
@@ -33,7 +34,7 @@ export function useRewardRibbonClaimsSlot(): boolean {
   const path = pathname?.replace(/\/+$/, '') || '/';
 
   const suppressed =
-    path.startsWith('/admin') || path === '/cart' || path === '/festive';
+    path.startsWith('/admin') || path === '/cart' || path === '/festive' || isGiftPath(path);
 
   return !suppressed && !!campaign?.eligible;
 }

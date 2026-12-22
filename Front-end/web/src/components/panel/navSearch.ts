@@ -80,6 +80,8 @@ const PAGE_KEYWORDS: Record<string, string> = {
   categories: 'catalogue groups',
   vehicles: 'cars models fitment',
   coupons: 'discount code offer promo',
+  'qr-campaigns': 'qr code scan gift card coupon leads social media poster',
+  'sales/qr-coupons': 'qr code scan gift card leads social media',
   campaigns: 'sale offer festive',
   spin: 'wheel game prizes goodies',
   'promo-banners': 'offer strip banner announcement',

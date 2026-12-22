@@ -395,6 +395,31 @@ class LeadSyncService {
   }
 
   /**
+   * Scanned a campaign QR and got a personal coupon (services/qrCouponService.js) → a
+   * lead with a phone number, left unassigned: GTM picks its own. One source per campaign
+   * registration. The email is what they TYPED, not a proven one.
+   */
+  async upsertFromQrCoupon({ registration: r, campaign }) {
+    return this._upsertSource(
+      { name: r.name, email: r.email, phone: r.phone },
+      {
+        type: 'qr_coupon',
+        ref: r._id,
+        refModel: 'QrRegistration',
+        snapshot: {
+          reason: 'qr_coupon',
+          summary: `Got coupon ${r.code} from "${campaign.name}"`,
+          code: r.code,
+          campaignName: campaign.name,
+          source: r.source,
+          expiresAt: r.expiresAt,
+          promoOptIn: r.promoOptIn,
+        },
+      },
+    );
+  }
+
+  /**
    * Joined the waiting list for an on-backorder product → warm lead. The signing
    * customer is always logged in (the button is login-only), so identity comes
    * from their account. `ref` is the StockNotificationRequest so the Stock

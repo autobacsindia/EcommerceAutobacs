@@ -1,4 +1,4 @@
-import { BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck, MessageSquareQuote } from 'lucide-react';
+import { QrCode, BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck, MessageSquareQuote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { MARKETING_BASE } from '@/lib/usePanel';
 
@@ -21,6 +21,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { href: `${MARKETING_BASE}/blog`, label: 'Blog & media', text: 'Write blog posts and news, manage the gallery and videos, approve comments.', icon: BookOpen },
   { href: `${MARKETING_BASE}/seo`, label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', icon: Globe },
   { href: `${MARKETING_BASE}/coupons`, label: 'Coupons', text: 'Create discount codes and switch them on or off.', icon: Ticket },
+  { href: `${MARKETING_BASE}/qr-campaigns`, label: 'QR coupons', text: 'QR codes for posts and posters: people scan, get a personal coupon, and you see who bought.', icon: QrCode },
   { href: `${MARKETING_BASE}/campaigns`, label: 'Campaigns', text: 'Festive and member campaigns: offers, product tiers and results.', icon: Megaphone },
   { href: `${MARKETING_BASE}/spin`, label: 'Spin to win', text: 'Spin campaigns, prizes and winners.', icon: Gift },
   { href: `${MARKETING_BASE}/promo-banners`, label: 'Promo banners', text: 'The offer strip across the top of the website.', icon: ImageIcon },

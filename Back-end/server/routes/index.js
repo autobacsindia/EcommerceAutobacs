@@ -72,6 +72,8 @@ import rexaWebRoutes from './rexaWeb.js';
 import whatsappChatsRoutes from './whatsappChats.js';
 import callsRoutes from './calls.js';
 import salesCouponRoutes from './salesCoupons.js';
+import qrOfferRoutes from './qrOffers.js';
+import qrCampaignRoutes from './qrCampaigns.js';
 import hrRoutes from './hr/index.js';
 import chatRoutes from './chat.js';
 import warehouseRoutes from './warehouses.js';
@@ -201,6 +203,8 @@ apiRouter.use('/checkout', checkoutRateLimit, optionalAuth, checkoutRoutes);
 apiRouter.use('/coupons', publicBrowsingRateLimit, optionalAuth, couponRoutes);
 // Loyalty/karma: storefront balance + admin config (guarded in-route).
 apiRouter.use('/loyalty', authenticatedUserRateLimit, loyaltyRoutes);
+// QR coupon offers: the page a scanned QR opens. Registration has its own limiter.
+apiRouter.use('/qr-offers', publicBrowsingRateLimit, optionalAuth, qrOfferRoutes);
 // Promotional campaigns: /:slug/me + /:slug/check-email are public (the printed QR
 // lands here); admin CRUD is guarded in-route. optionalAuth so eligibility can be
 // personalised for a signed-in customer while a logged-out visitor still gets told
@@ -243,6 +247,8 @@ apiRouter.use('/staff/whatsapp-chats', whatsappChatsRoutes);
 apiRouter.use('/staff/calls', callsRoutes);
 // GTM one-time salesman coupons: own gate (canSell) inside, before the /staff router.
 apiRouter.use('/staff/sales-coupons', salesCouponRoutes);
+// QR coupon campaigns: own gate inside (marketing runs them, sales sees results).
+apiRouter.use('/staff/qr-campaigns', qrCampaignRoutes);
 apiRouter.use('/staff', staffRoutes);
 // HR system (docs/ADR-hr-system.md): employee profiles, attendance, leave, payroll.
 // protect + per-user limiter inside; role checks on every route (middleware/hrAuth.js).

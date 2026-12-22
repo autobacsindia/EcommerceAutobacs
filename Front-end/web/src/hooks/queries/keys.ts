@@ -109,6 +109,12 @@ export const profileKeys = {
   myReviews: () => [...profileKeys.all, 'my-reviews'] as const,
 };
 
+/** QR gift coupons. `mine` is per account, so a second person on the phone never sees the first one's. */
+export const giftOfferKeys = {
+  all: ['gift-offer'] as const,
+  mine: (slug: string, userId?: string) => [...giftOfferKeys.all, slug, 'mine', userId] as const,
+};
+
 export const campaignKeys = {
   all: ['campaigns'] as const,
   lists: () => [...campaignKeys.all, 'list'] as const,
@@ -220,6 +226,10 @@ export const staffKeys = {
    */
   paidOrders: (stage?: 'processing' | 'delivered', filters: object = {}) =>
     [...staffKeys.orders(), 'paid', stage ?? 'all', filters] as const,
+  /** QR coupon campaigns (Marketing runs them, Sales sees the results). One prefix refreshes all three reads. */
+  qrCampaigns: () => [...staffKeys.all, 'qr-campaigns'] as const,
+  qrSummary: (id: string) => [...staffKeys.qrCampaigns(), id, 'summary'] as const,
+  qrRegistrations: (id: string, search: string) => [...staffKeys.qrCampaigns(), id, 'registrations', search] as const,
   /** The signed-in GTM seller's one-time coupons (GTM panel → Coupons). Invalidate after making one. */
   salesCoupons: () => [...staffKeys.all, 'sales-coupons'] as const,
   salesProducts: (q: string) => [...staffKeys.all, 'sales-products', q.trim().toLowerCase()] as const,
