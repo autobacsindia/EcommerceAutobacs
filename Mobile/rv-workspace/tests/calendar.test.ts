@@ -64,6 +64,11 @@ describe('the month', () => {
 });
 
 describe('the form', () => {
+  // startForm defaults the start to the next hour when the day is today, so the clock is
+  // pinned to the day before the form's day: these tests must not depend on when they run.
+  beforeAll(() => { jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-21T06:30:00Z')); });
+  afterAll(() => { jest.restoreAllMocks(); });
+
   const form = (you = member) => ({ ...startForm('2026-12-22', you), title: 'Call Arun' });
   const rules = { lead: null, moveOnly: false, canAssign: false };
 
