@@ -20,7 +20,7 @@ import { ListClear, ListDateRange, ListSearch, ListSelect } from '@/components/p
  * Filters live in the page address, so a link to a filtered list can be shared.
  */
 
-export type ClientErrorFeature = 'page-crash' | 'script' | 'checkout' | 'payment' | 'careers';
+export type ClientErrorFeature = 'page-crash' | 'script' | 'checkout' | 'payment' | 'careers' | 'app';
 
 interface Sample {
   at: string;
@@ -73,6 +73,7 @@ export const FEATURE_LABELS: Record<ClientErrorFeature, string> = {
   checkout: 'Checkout',
   payment: 'Payment',
   careers: 'Careers',
+  app: 'Phone app',
 };
 
 /** Plain words for each step the storefront reports. Unknown steps show as sent. */
@@ -178,7 +179,7 @@ function WebsiteErrors({ intro }: { intro?: string }) {
   return (
     <div className="space-y-4">
       <p className="max-w-3xl text-sm text-gray-600">
-        {intro || 'Problems customers hit on the website: crashed pages, failed payments, failed careers uploads. Each row is one kind of error, with how many times it happened. Staff pages and staff logins are not counted.'}
+        {intro || 'Problems customers hit on the website: crashed pages, failed payments, failed careers uploads. Crashes in our five phone apps are here too, under Phone app. Each row is one kind of error, with how many times it happened. Staff pages and staff logins on the website are not counted.'}
       </p>
 
       <div role="tablist" aria-label="Error status" className="flex flex-wrap gap-2">

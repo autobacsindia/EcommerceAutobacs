@@ -33,9 +33,13 @@ import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { useSaveDraftsInBackground } from '../src/lib/drafts';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
+import { installCrashReports } from '../src/lib/crashReports';
 import { colors, font, scheme, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
 
+export { CrashScreen as ErrorBoundary } from '../src/ui/CrashScreen';
+
+installCrashReports('rv-chats');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setForegroundHandler();
 reportMissingNativeModules();
