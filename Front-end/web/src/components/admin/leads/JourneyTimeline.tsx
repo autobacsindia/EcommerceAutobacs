@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import {
   Phone, Mail, StickyNote, GitBranch, UserCheck, UserCog, Check,
-  Package, XCircle, AlertTriangle, Clock, ShoppingCart, Moon, MessageCircle, Circle, ClipboardList, Handshake,
+  Package, XCircle, AlertTriangle, Clock, ShoppingCart, Moon, MessageCircle, QrCode, Circle, ClipboardList, Handshake,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -27,6 +27,7 @@ const SIGNAL_ICONS: Record<LeadSourceType, LucideIcon> = {
   whatsapp_chat: MessageCircle,
   partner_application: Handshake,
   instagram_comment: MessageCircle,
+  qr_coupon: QrCode,
   dormant_user: Moon,
 };
 

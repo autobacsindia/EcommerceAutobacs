@@ -18,6 +18,7 @@ import {
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
   BarChart3,
+  QrCode,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
@@ -95,6 +96,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     hint: 'Coupons, points, affiliates',
     items: [
       { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, keywords: 'discount code' },
+      { href: '/admin/qr-campaigns', label: 'QR coupons', icon: QrCode, keywords: 'scan gift card leads social media' },
       { href: '/admin/campaigns', label: 'Campaigns', icon: Gift, keywords: 'sale offer' },
       { href: '/admin/loyalty', label: 'Karma Points (customers)', icon: Sparkles, keywords: 'loyalty' },
       { href: '/admin/spin', label: 'Spin to Win', icon: FerrisWheel, keywords: 'goodies game' },
