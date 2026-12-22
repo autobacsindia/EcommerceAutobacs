@@ -27,7 +27,7 @@ import { mentionsAhead, mentionsMe } from '../lib/mentions';
 import { canAskSeen } from '../lib/quote';
 import { canDeleteAll, canForward, canPick, copyLines, MAX_PICKED, personTap, privateReplyText } from '../lib/select';
 import { copyableText } from '../lib/richText';
-import { draftKey, getDraft, loadDrafts, setDraft } from '../lib/drafts';
+import { draftKey, getDraft, loadDrafts, placeDraft } from '../lib/drafts';
 import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
@@ -287,7 +287,7 @@ export function MessageList({
       .then(async ([c]) => {
         const key = draftKey(meId, c.id);
         const had = getDraft(key);
-        setDraft(key, { text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
+        placeDraft(key, { text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
         await qc.invalidateQueries({ queryKey: keys.channels });
         router.push({ pathname: '/chat/[id]', params: { id: c.id } });
       })

@@ -14,7 +14,7 @@ import { MAX_TEXT, sendButton } from '../lib/sending';
 import { fileIcon, fileProblem, MAX_FILES, fitInMessage, recordVideoSeconds } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { toggleList, wrapSelection } from '../lib/richText';
-import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
+import { clearDraft, draftRev, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
 import { colors, font, radius, spacing, useWallpaper } from '../theme';
 import { COMPOSER_TEXT, useSettings } from '../settings/settings';
 import { Avatar } from '../ui/chat';
@@ -34,11 +34,12 @@ const VIDEO_SECONDS = recordVideoSeconds(Platform.OS);
 /**
  * The box appears once saved drafts have been read (a moment, on a cold start
  * only), so it starts with this chat's unsent words instead of catching up.
+ * The key starts it again when something is put in its draft from outside.
  */
 export function Composer(props: ComposerProps) {
   const { ready } = useDrafts();
   const wallpaper = useWallpaper();
-  return ready ? <ComposerBox {...props} /> : <View style={{ backgroundColor: wallpaper, minHeight: 60 }} />;
+  return ready ? <ComposerBox key={draftRev(props.draftKey ?? '')} {...props} /> : <View style={{ backgroundColor: wallpaper, minHeight: 60 }} />;
 }
 
 type ComposerProps = {
