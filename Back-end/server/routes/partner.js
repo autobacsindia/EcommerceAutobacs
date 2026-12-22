@@ -36,6 +36,9 @@ import * as expenses from '../services/supplierPortal/expenses.js';
 import * as reports from '../services/supplierPortal/reports.js';
 import * as labels from '../services/supplierPortal/labels.js';
 import * as godowns from '../services/supplierPortal/godowns.js';
+import * as stockTakes from '../services/supplierPortal/stockTakes.js';
+import * as statements from '../services/supplierPortal/statement.js';
+import { sales as salesInsights } from '../services/supplierPortal/salesInsights.js';
 import * as serials from '../services/supplierPortal/serials.js';
 import { importCsv } from '../services/supplierPortal/csvImport.js';
 
@@ -61,7 +64,7 @@ const limits = {
   forgot: rateLimit({ windowMs: 15 * MIN, max: 5, message: 'Too many code requests. Try again later.', keyGenerator: (req) => `partner:forgot:${ip(req)}` }),
   reset: rateLimit({ windowMs: 15 * MIN, max: 10, message: 'Too many tries. Try again later.', keyGenerator: (req) => `partner:reset:${ip(req)}` }),
   upload: rateLimit({ windowMs: 15 * MIN, max: 60, message: 'Too many uploads. Try again later.', keyGenerator: (req) => `partner:upload:${ip(req)}` }),
-  labels: rateLimit({ windowMs: 15 * MIN, max: 60, message: 'Too many label requests. Try again later.', keyGenerator: (req) => `partner:labels:${ip(req)}` }),
+  labels: rateLimit({ windowMs: 15 * MIN, max: 60, message: 'Too many files requested. Try again later.', keyGenerator: (req) => `partner:labels:${ip(req)}` }),
 };
 router.use(limits.general);
 
@@ -88,6 +91,18 @@ const stockWrite = [approved, warehouse];
 const sid = (req) => req.supplier._id;
 // The full account (godown names) — req.supplier holds only the auth fields.
 const profileAccount = async (req) => (await supplierAccounts.findById(sid(req))) || { godowns: [] };
+
+// A browser shows these pages, not the app: an error is a plain sentence, not JSON.
+const linkedFile = (load) => asyncHandler(async (req, res) => {
+  try {
+    const { body, type, name, disposition } = await load(req.query.t);
+    res.set({ 'Content-Type': type, 'Content-Disposition': `${disposition}; filename="${name}"`, 'Referrer-Policy': 'no-referrer' });
+    return res.send(body);
+  } catch (err) {
+    if (err instanceof PartnerError) return res.status(err.status).type('text/plain; charset=utf-8').send(err.message);
+    throw err;
+  }
+});
 
 // ── auth ─────────────────────────────────────────────────────────────────────
 router.post('/auth/signup', limits.signup, asyncHandler(async (req, res) => ok(res, await auth.signup(req.body || {}), 201)));
@@ -165,6 +180,11 @@ router.get('/payments', me, stockRead, asyncHandler(async (req, res) => ok(res, 
   cursor: req.query.cursor, limit: req.query.limit,
 }))));
 
+// The monthly statement, on screen or as a 10-minute PDF / CSV link (signed, like labels).
+router.get('/payments/statement', me, stockRead, asyncHandler(async (req, res) => ok(res, await statements.statement(req.supplier, { month: req.query.month }))));
+router.post('/payments/statement/link', limits.labels, me, stockRead, asyncHandler(async (req, res) => ok(res, await statements.link(req.supplier, req.body || {}))));
+router.get('/payments/statement/file', limits.labels, linkedFile(statements.file));
+
 // ── Updates feed (derived from the records themselves; read marker only) ────
 // The supplier's PRIVATE expenses ledger (no staff route reads it).
 router.get('/expenses', me, canRead, asyncHandler(async (req, res) => ok(res, await expenses.list(sid(req), {
@@ -180,19 +200,22 @@ router.delete('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok
 
 // The supplier's own stock report (read-only, their rows only).
 router.get('/reports/stock', me, stockRead, asyncHandler(async (req, res) => ok(res, await reports.stock(sid(req), { from: req.query.from, to: req.query.to }))));
+// What sells and what sits, from the supplier's own recorded sales.
+router.get('/reports/sales', me, stockRead, asyncHandler(async (req, res) => ok(res, await salesInsights(sid(req), { days: req.query.days, listingId: req.query.listingId }))));
+// Stock takes: count a godown over time, then see what was short (counts go through /listings/:id/stock).
+router.get('/stock-takes', me, stockRead, asyncHandler(async (req, res) => ok(res, await stockTakes.list(sid(req), { cursor: req.query.cursor, limit: req.query.limit }))));
+router.post('/stock-takes', me, stockWrite, asyncHandler(async (req, res) => {
+  const out = await stockTakes.start(sid(req), req.body || {});
+  ok(res, out, out.created ? 201 : 200);
+}));
+router.get('/stock-takes/:id', me, stockRead, asyncHandler(async (req, res) => ok(res, await stockTakes.report(sid(req), req.params.id))));
+router.post('/stock-takes/:id/finish', me, stockWrite, asyncHandler(async (req, res) => ok(res, await stockTakes.finish(sid(req), req.params.id))));
 // Printed barcode labels: a 10-minute link the app opens in the phone's browser.
 // The file route has no Bearer (a browser opens it); its signed token is the key.
 router.post('/labels', limits.labels, me, stockRead, asyncHandler(async (req, res) => ok(res, await labels.link(req.supplier, req.body || {}))));
-router.get('/labels/file', limits.labels, asyncHandler(async (req, res) => {
-  try {
-    const { pdf, name } = await labels.file(req.query.t);
-    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Referrer-Policy': 'no-referrer' });
-    return res.send(pdf);
-  } catch (err) {
-    // A browser shows this page, not the app: a plain sentence, not JSON.
-    if (err instanceof PartnerError) return res.status(err.status).type('text/plain; charset=utf-8').send(err.message);
-    throw err;
-  }
+router.get('/labels/file', limits.labels, linkedFile(async (t) => {
+  const { pdf, name } = await labels.file(t);
+  return { body: pdf, type: 'application/pdf', name, disposition: 'inline' };
 }));
 router.get('/dashboard', me, canRead, asyncHandler(async (req, res) => ok(res, await dashboard.get(req.supplier))));
 router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));

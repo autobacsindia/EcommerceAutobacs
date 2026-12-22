@@ -24,6 +24,9 @@ const keysetAfter = (after) => (after
   ? { $or: [{ createdAt: { $lt: after.createdAt } }, { createdAt: after.createdAt, _id: { $lt: after.id } }] }
   : {});
 
+/** What one unit costs from this supplier: the variant's own price, else the product's. */
+const unitCost = (l, variantId = null) => (variantId ? (l.variants || []).find((v) => String(v._id) === String(variantId))?.costPaise : null) ?? l.costPaise ?? 0;
+
 const supplierStockRepository = {
   /**
    * plan(listing, session) → { variantId|null, variantName, delta, reason, note, alert,
@@ -87,6 +90,9 @@ const supplierStockRepository = {
           godown: p.godown || null,
           toGodown: p.toGodown || null,
           qty: p.qty ?? null,
+          unitCostPaise: unitCost(listing, p.variantId),
+          ...(p.alert ? { alert: p.alert } : {}),
+          ...(p.take ? { take: p.take } : {}),
           ...(p.serials?.length ? { serials: p.serials } : {}),
           ...(key ? { key } : {}),
         }], { session });
@@ -106,7 +112,7 @@ const supplierStockRepository = {
       await session.withTransaction(async () => {
         const [row] = await SupplierListing.create([{ ...doc, qty: openingQty, trackStock: true, stockRev: 1 }], { session });
         await SupplierStockMove.create([{
-          supplierAccount: doc.supplierAccount, listing: row._id, title: doc.title, reason: 'opening', delta: openingQty, qtyAfter: openingQty,
+          supplierAccount: doc.supplierAccount, listing: row._id, title: doc.title, reason: 'opening', delta: openingQty, qtyAfter: openingQty, unitCostPaise: unitCost(doc),
         }], { session });
         created = row.toObject();
       });
@@ -147,6 +153,38 @@ const supplierStockRepository = {
       } },
     ]);
     return r || { byReason: [], topSold: [] };
+  },
+
+  /**
+   * Sales insights, in ONE aggregation on `stock_move_owner` (or `stock_move_listing`
+   * for one product): units per product/variant and per India day in [start, end), and
+   * the units sold in the period just before ([before, start)). `unpriced` = units on
+   * moves from before the unit price was kept.
+   */
+  async salesBetween(ownerId, { before, start, end, listingId = null }) {
+    const units = { $cond: [{ $eq: ['$reason', 'sold'] }, { $multiply: ['$delta', -1] }, 0] };
+    const inPeriod = { $match: { createdAt: { $gte: start } } };
+    const [r] = await SupplierStockMove.aggregate([
+      { $match: {
+        supplierAccount: new mongoose.Types.ObjectId(String(ownerId)),
+        ...(listingId ? { listing: new mongoose.Types.ObjectId(String(listingId)) } : {}),
+        createdAt: { $gte: before, $lt: end },
+        reason: { $in: ['sold', 'returned'] },
+      } },
+      { $facet: {
+        products: [inPeriod, { $group: {
+          _id: { listing: '$listing', variantId: '$variantId' },
+          title: { $last: '$title' },
+          units: { $sum: units },
+          returned: { $sum: { $cond: [{ $eq: ['$reason', 'returned'] }, '$delta', 0] } },
+          valuePaise: { $sum: { $multiply: [units, { $ifNull: ['$unitCostPaise', 0] }] } },
+          unpriced: { $sum: { $cond: [{ $eq: [{ $ifNull: ['$unitCostPaise', null] }, null] }, units, 0] } },
+        } }],
+        daily: [inPeriod, { $group: { _id: { $dateToString: { date: '$createdAt', format: '%Y-%m-%d', timezone: 'Asia/Kolkata' } }, units: { $sum: units } } }],
+        previous: [{ $match: { createdAt: { $lt: start } } }, { $group: { _id: null, units: { $sum: units } } }],
+      } },
+    ]);
+    return { products: r?.products || [], daily: r?.daily || [], previous: r?.previous?.[0]?.units || 0 };
   },
 
   // ── serial numbers (inside a move's transaction: pass its session) ─────────

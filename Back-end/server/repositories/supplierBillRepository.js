@@ -20,6 +20,12 @@ const supplierBillRepository = {
     .sort({ dueDate: 1, _id: 1 })
     .limit(limit)
     .lean(),
+  /** Autobacs Partner statement: one supplier's bills dated in [from, to) ('YYYY-MM-DD'), cancelled ones left out. */
+  datedForSupplier: (supplier, from, to, limit) => SupplierBill.find({ supplier, status: 'open', billDate: { $gte: from, $lt: to } })
+    .select('number billNumber billDate dueDate amountPaise paidPaise orderNumber')
+    .sort({ billDate: 1, _id: 1 })
+    .limit(limit)
+    .lean(),
   findOpenByKey: (supplier, billKey) => SupplierBill.findOne({ supplier, status: 'open', billKey }).lean(),
 
   /** A page of bills (keyset: the caller passes the cursor clause and sort). Served by supplier_bill_due / supplier_bill_supplier. */

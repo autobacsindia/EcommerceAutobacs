@@ -33,6 +33,13 @@ const SupplierStockMoveSchema = new mongoose.Schema(
     // matching keys (capitals, no spaces — SupplierSerial.serialKey).
     serials: { type: [String], default: undefined, validate: (v) => !v || v.length <= SERIALS_PER_MOVE_MAX },
     key: { type: String, default: undefined, maxlength: 64 },
+    // The supplier's own price of one unit at that moment (sales value, variance value).
+    // Absent on moves from before 2026-12-22.
+    unitCostPaise: { type: Number, default: undefined, min: 0 },
+    // 'low' / 'out' when this change crossed the reorder level: the app says it once.
+    alert: { type: String, enum: ['low', 'out'], default: undefined },
+    // The stock take this count belongs to (models/SupplierStockTake.js).
+    take: { type: mongoose.Schema.Types.ObjectId, ref: 'SupplierStockTake', default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
@@ -45,6 +52,11 @@ SupplierStockMoveSchema.index({ supplierAccount: 1, createdAt: -1, _id: -1 }, { 
 SupplierStockMoveSchema.index(
   { supplierAccount: 1, serials: 1, createdAt: -1 },
   { name: 'stock_move_serial', partialFilterExpression: { serials: { $type: 'string' } } }
+);
+// One stock take's counts, for its variance report.
+SupplierStockMoveSchema.index(
+  { supplierAccount: 1, take: 1, createdAt: 1, _id: 1 },
+  { name: 'stock_move_take', partialFilterExpression: { take: { $type: 'objectId' } } }
 );
 // Idempotency: one move per app key per supplier.
 SupplierStockMoveSchema.index(

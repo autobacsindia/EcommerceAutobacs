@@ -14,8 +14,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Listing, type StockMove, type StockMoveInput } from '../api';
 import { moveLabel } from '../lib/inventoryForm';
 import { newKey } from '../lib/moveKey';
+import { useStockSaved } from './useStockSaved';
 import { shortDate } from './enquiry';
-import { afterStockMove, serialsRoot, storeListing } from './listingCache';
+import { serialsRoot, storeListing } from './listingCache';
 import { unitsParam } from './labels';
 import { godownLabel, heldAt, MAIN, openGodowns, SERIALS_PER_MOVE, stockLines } from './godowns';
 import { GodownChips, hasGodowns, SerialList, useGodowns } from './StockPickers';
@@ -44,6 +45,7 @@ export function StockCard({ listing }: { listing: Listing }) {
   const serialsOn = useFeature('serials');
   const labelsOn = useFeature('labels');
   const qc = useQueryClient();
+  const saved = useStockSaved();
   const hasVariants = listing.variants.length > 0;
   const serial = listing.serialTracked;
   const godowns = useGodowns();
@@ -73,8 +75,7 @@ export function StockCard({ listing }: { listing: Listing }) {
     mutationFn: (input: StockMoveInput) => api.moveStock(listing.id, input),
     meta: { haptic: true },
     onSuccess: (r) => {
-      storeListing(qc, r.listing);
-      afterStockMove(qc);
+      saved(r);
       setMade(r.move.reason === 'received' && r.move.serials.length ? r.move : null);
       setKind(null);
       setQty('');

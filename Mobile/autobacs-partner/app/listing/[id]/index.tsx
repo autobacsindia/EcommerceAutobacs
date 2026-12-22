@@ -122,6 +122,7 @@ export default function ListingDetail() {
             </Card>
           ) : null}
           {l.status !== 'withdrawn' ? <StockCard key={l.id} listing={l} /> : null}
+          {l.stock.tracked ? <Button small variant="ghost" icon="trending-up-outline" label="How it sells" style={{ alignSelf: 'flex-start' }} onPress={() => router.push({ pathname: '/sales', params: { id } })} /> : null}
 
           <Card style={{ marginTop: spacing.md }}>
             <Detail label="SKU" value={l.sku} />

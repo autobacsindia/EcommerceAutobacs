@@ -175,9 +175,16 @@ function Row({ listing }: { listing: Listing }) {
           )}
         </View>
         <View style={{ flex: 1, marginLeft: spacing.md }}>
-          <T kind="bodyBold" numberOfLines={2}>
-            {listing.title}
-          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
+            <T kind="bodyBold" numberOfLines={2} style={{ flex: 1 }}>
+              {listing.title}
+            </T>
+            {listing.status !== 'withdrawn' ? (
+              <Pressable onPress={() => router.push({ pathname: '/quick-edit', params: { id: listing.id } })} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Change price or stock of ${listing.title}`}>
+                <Ionicons name="create-outline" size={20} color={colors.green} />
+              </Pressable>
+            ) : null}
+          </View>
           <T kind="small" numberOfLines={1}>
             {[listing.brand, listing.fits].filter(Boolean).join(' · ') || ' '}
           </T>

@@ -31,6 +31,10 @@ import type {
   ImportResult,
   ExpenseReport,
   StockReport,
+  StockTake,
+  StockTakeReport,
+  SalesInsights,
+  PaymentStatement,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -120,7 +124,7 @@ export const partnerApi: PartnerApi = {
   async createListing(input: ListingInput) {
     return listing(await http.post<Envelope>(`${P}/listings`, input));
   },
-  async updateListing(id, rev, input: ListingInput) {
+  async updateListing(id, rev, input: Partial<ListingInput>) {
     return listing(await http.patch<Envelope>(`${P}/listings/${encodeURIComponent(id)}`, { ...input, rev }));
   },
   async uploadListingPhoto(id, file: LocalFile) {
@@ -166,6 +170,29 @@ export const partnerApi: PartnerApi = {
   async stockReport({ from, to }) {
     const q = new URLSearchParams({ from, to });
     return (await http.get<Envelope>(`${P}/reports/stock?${q.toString()}`)) as unknown as StockReport;
+  },
+  async salesInsights({ days, listingId }) {
+    const q = new URLSearchParams({ days: String(days), ...(listingId ? { listingId } : {}) });
+    return (await http.get<Envelope>(`${P}/reports/sales?${q.toString()}`)) as unknown as SalesInsights;
+  },
+  async listStockTakes({ cursor }) {
+    return (await http.get<Envelope>(`${P}/stock-takes${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`)) as unknown as Page<StockTake>;
+  },
+  async startStockTake(godown) {
+    return pick<StockTake>(await http.post<Envelope>(`${P}/stock-takes`, { godown }), 'take');
+  },
+  async stockTakeReport(id) {
+    return (await http.get<Envelope>(`${P}/stock-takes/${encodeURIComponent(id)}`)) as unknown as StockTakeReport;
+  },
+  async finishStockTake(id) {
+    return pick<StockTake>(await http.post<Envelope>(`${P}/stock-takes/${encodeURIComponent(id)}/finish`, {}), 'take');
+  },
+  async paymentStatement(month) {
+    return (await http.get<Envelope>(`${P}/payments/statement?month=${encodeURIComponent(month)}`)) as unknown as PaymentStatement;
+  },
+  async statementLink(month, format) {
+    const r = (await http.post<Envelope>(`${P}/payments/statement/link`, { month, format })) as unknown as { path: string; expiresAt: string };
+    return { url: `${API_URL}${r.path}`, expiresAt: r.expiresAt };
   },
   async lookupCode(code) {
     return (await http.get<Envelope>(`${P}/lookup?${new URLSearchParams({ code }).toString()}`)) as unknown as CodeLookup;
