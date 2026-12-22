@@ -781,6 +781,35 @@ describe('the replies the owner approved (2026-12-21)', () => {
   });
 });
 
+describe('the CEO\'s sales guide (2026-12-22)', () => {
+  it('is in the salesman prompt only, after the rules that win over it', async () => {
+    const { personaFor, SALES_GUIDE, SALESMAN_PERSONA, APPROVED_REPLIES } = await import('../config/rexaPersona.js');
+    const prompt = personaFor('Rexa', 'salesman');
+    expect(prompt).toBe(`${SALESMAN_PERSONA}\n\n${APPROVED_REPLIES}\n\n${SALES_GUIDE}`);
+    expect(SALES_GUIDE).toMatch(/numbered rules, the approved replies and the hand-over list above always win/);
+    expect(personaFor('Rexa', 'every_message')).not.toContain('How we sell');
+  });
+
+  it('every example line would pass the price, link and seller check', async () => {
+    const { SALES_GUIDE } = await import('../config/rexaPersona.js');
+    const { checkReply } = await import('../services/rexa/guard.js');
+    const lines = [...SALES_GUIDE.matchAll(/"([^"]{12,})"/g)].map((m) => m[1]);
+    expect(lines.length).toBeGreaterThan(8);
+    for (const line of lines) expect([line, checkReply(line)]).toEqual([line, { ok: true }]);
+  });
+
+  it('holds no price, and nothing that contradicts an earlier rule or the site', async () => {
+    const { SALES_GUIDE } = await import('../config/rexaPersona.js');
+    const { MODEL_HANDOFF_REASONS } = await import('../config/whatsappAssistant.js');
+    expect(SALES_GUIDE).not.toMatch(/₹\s*[0-9]|[0-9]\s*(lakh|crore)/i);
+    expect(SALES_GUIDE).not.toMatch(/we import|partner installer|6 to 7 days/i);
+    expect(SALES_GUIDE).toMatch(/Never suggest dark sun film/);
+    expect(SALES_GUIDE).toMatch(/Never make up a customer, a story, a review/);
+    expect(SALES_GUIDE).toMatch(/If they ask us to lower the price, that is a discount: hand over/);
+    for (const [, r] of SALES_GUIDE.matchAll(/reason ([a-z]+_[a-z_]+)/g)) expect(MODEL_HANDOFF_REASONS).toContain(r);
+  });
+});
+
 describe('the AI comes back 2 hours after a discount chat (owner 2026-12-21)', () => {
   beforeEach(liveEnv);
   const HOUR = 60 * MIN;

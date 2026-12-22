@@ -24,6 +24,10 @@ describe('buildProductJsonLd', () => {
     expect(buildProductJsonLd({ product: { ...base, slug: '' }, siteUrl: SITE })).toBeNull();
   });
 
+  it('shows no HTML entities in a description built from the short description', () => {
+    expect(build({ shortDescription: 'HyCross &amp; Invicto' }).description).toBe('HyCross & Invicto');
+  });
+
   it('points seller and return policy at the site-wide graph', () => {
     const ld = build();
     expect(ld.offers.seller).toEqual({ '@id': ORGANISATION_ID });

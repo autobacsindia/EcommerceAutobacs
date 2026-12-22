@@ -17,6 +17,7 @@ import { getStockStatus, isOutOfStock } from './stock';
 import { primaryCategory } from './productBreadcrumbs';
 import { ORGANISATION_REF, RETURN_POLICY_REF, absoluteUrl } from './jsonLd';
 import { hasVehiclePath, vehiclePath } from './vehicleUrl';
+import { decodeTextEntities } from './plainText';
 
 
 export interface ProductJsonLdInput {
@@ -92,7 +93,7 @@ export function buildProductJsonLd({ product, siteUrl, offer, offerEndsAt, now =
     '@id': `${url}#product`, // Entity ID for deduplication
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     name: product.name,
-    description: product.seo?.metaDescription || product.shortDescription || product.description || '',
+    description: product.seo?.metaDescription || decodeTextEntities(product.shortDescription) || product.description || '',
     url, // Canonical URL (matches @id base)
 
     // Multiple images preferred by Google (≥ 1200px width)
