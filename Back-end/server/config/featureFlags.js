@@ -51,6 +51,8 @@ export const FEATURE_FLAGS = Object.freeze({
     f('wishlist', 'Wishlist', 'Save products to a wishlist.'),
     f('consultation', 'Book a consultation', 'The consultation booking page and buttons.'),
     f('blog', 'Blog', 'Blog articles and links to them.'),
+    // Off until the owner says go. Smallest numbers shown: config/livePresence.js.
+    f('live-visitors', 'Live visitor count', 'How many people are on the website now, and viewing each product now. Real numbers only; small ones are hidden.', { defaultEnabled: false }),
   ],
   'team-panel': [
     f('sprocket', 'Sprocket AI', 'The staff AI assistant.'),
