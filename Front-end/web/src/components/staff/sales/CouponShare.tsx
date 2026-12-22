@@ -86,7 +86,7 @@ export default function CouponShare({ coupon, couponId, seller }: { coupon: Coup
       <GiftCard ref={card} coupon={coupon} seller={seller} />
       <div className="flex flex-wrap gap-2">
         <a href={whatsappLink(coupon, seller)} target="_blank" rel="noopener noreferrer" onClick={() => note('whatsapp')}
-          className={`${btn} bg-[#128C4A] text-white hover:bg-[#0f7a40]`}>
+          className={`${btn} bg-[#128C4A] text-[#fff] hover:bg-[#0f7a40]`}>
           <MessageCircle className="h-4 w-4" /> WhatsApp
         </a>
         <a href={emailLink(coupon, seller)} onClick={() => note('email')}

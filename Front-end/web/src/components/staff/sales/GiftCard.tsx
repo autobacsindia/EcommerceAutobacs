@@ -4,13 +4,15 @@ import { offText, validTill, type CouponForMessage } from './couponMessages';
 
 /*
   The gift card a GTM salesperson sends (design from the coupon-gift-email work:
-  brand green, white code panel, Montserrat). Plain HTML so html-to-image can turn
+  brand green, white code panel, Montserrat). Literal colours on purpose: it is a
+  picture, so it must look the same in the panel's dark theme. Plain HTML so html-to-image can turn
   it into a PNG for download / sharing; no external images except our own logo.
 */
 
 const GREEN = '#0A5C35';
 const GREEN_DARK = '#084a2b';
 const GOLD = '#D9B45A';
+const PAPER = '#ffffff';
 
 const shopHost = () => {
   try { return new URL(SITE_URL).host.replace(/^www\./, ''); } catch { return 'autobacsindia.com'; }
@@ -29,8 +31,8 @@ const GiftCard = forwardRef<HTMLDivElement, Props>(function GiftCard({ coupon: c
     <div
       ref={ref}
       data-testid="gift-card"
-      className="relative w-full max-w-[420px] overflow-hidden rounded-[22px] bg-white shadow-xl ring-1 ring-black/5"
-      style={{ fontFamily: 'var(--font-montserrat), Montserrat, Arial, sans-serif' }}
+      className="relative w-full max-w-[420px] overflow-hidden rounded-[22px] shadow-xl ring-1 ring-black/5"
+      style={{ background: PAPER, fontFamily: 'var(--font-montserrat), Montserrat, Arial, sans-serif' }}
     >
       {/* Header: logo + "Gift card" */}
       <div className="flex items-center justify-between gap-3 px-6 pb-4 pt-5">
@@ -40,7 +42,7 @@ const GiftCard = forwardRef<HTMLDivElement, Props>(function GiftCard({ coupon: c
       </div>
 
       {/* Green body with a gold ribbon */}
-      <div className="relative px-6 pb-6 pt-7 text-white" style={{ background: `linear-gradient(150deg, ${GREEN} 0%, ${GREEN_DARK} 100%)` }}>
+      <div className="relative px-6 pb-6 pt-7 text-[#fff]" style={{ background: `linear-gradient(150deg, ${GREEN} 0%, ${GREEN_DARK} 100%)` }}>
         <div aria-hidden className="absolute inset-y-0 right-10 w-3" style={{ background: GOLD, opacity: 0.9 }} />
         <div aria-hidden className="absolute right-[26px] top-4 h-10 w-10 rotate-45 rounded-md border-4" style={{ borderColor: GOLD }} />
         <div className="relative pr-16">
@@ -51,18 +53,18 @@ const GiftCard = forwardRef<HTMLDivElement, Props>(function GiftCard({ coupon: c
           <p className="mt-2 text-[15px] font-semibold leading-snug opacity-95">on your order of {inr(c.minOrder)} or more</p>
         </div>
 
-        <div className="relative mt-5 rounded-xl bg-white px-4 py-3 text-center text-gray-900">
-          <p className="text-[12px] font-medium text-gray-500">Your coupon code</p>
+        <div className="relative mt-5 rounded-xl px-4 py-3 text-center text-[#111827]" style={{ background: PAPER }}>
+          <p className="text-[12px] font-medium text-[#6b7280]">Your coupon code</p>
           <p className="select-all text-[30px] font-extrabold tracking-[0.08em]" style={{ color: GREEN }}>{c.code}</p>
-          {c.expiresAt && <p className="text-[12px] font-semibold text-gray-600">Valid till {validTill(c.expiresAt)}</p>}
+          {c.expiresAt && <p className="text-[12px] font-semibold text-[#4b5563]">Valid till {validTill(c.expiresAt)}</p>}
         </div>
       </div>
 
       {/* Terms */}
-      <div className="space-y-1 px-6 py-4 text-[12px] leading-relaxed text-gray-600">
-        <p>Shop at <b className="text-gray-900">{shopHost()}</b>, enter the code at checkout and pay online.</p>
+      <div className="space-y-1 px-6 py-4 text-[12px] leading-relaxed text-[#4b5563]">
+        <p>Shop at <b className="text-[#111827]">{shopHost()}</b>, enter the code at checkout and pay online.</p>
         <p>{offText(c)} · one use, on an order placed with your mobile number.</p>
-        {seller && <p>Your Autobacs expert: <b className="text-gray-900">{seller}</b></p>}
+        {seller && <p>Your Autobacs expert: <b className="text-[#111827]">{seller}</b></p>}
       </div>
     </div>
   );
