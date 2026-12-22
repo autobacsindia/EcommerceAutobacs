@@ -20,7 +20,7 @@ const get = apiClient.get as jest.Mock;
 const patch = apiClient.patch as jest.Mock;
 const post = apiClient.post as jest.Mock;
 const C = { id: 'c1', slug: 'new-year', name: 'New Year 2027', headline: '', status: 'draft', startsAt: null, endsAt: '2027-01-10T18:29:59.000Z', maxCoupons: 1000, destination: '', createdAt: '2026-12-22T10:00:00Z' };
-const RULES = { minOrder: 25000, validHours: 24, topOrder: 500000, highestDiscount: 4200, phoneRule: 'campaign', defaultMaxCoupons: 1000, bands: [{ id: 'b1', from: 25000, below: 50000, percent: 7 }, { id: 'b2', from: 50000, below: null, percent: 6 }] };
+const RULES = { minOrder: 25000, validHours: 24, topOrder: 500000, highestDiscount: 4200, phoneRule: 'ever', defaultMaxCoupons: 1000, bands: [{ id: 'b1', from: 25000, below: 50000, percent: 7 }, { id: 'b2', from: 50000, below: null, percent: 6 }] };
 const SOURCES = [{ key: 'instagram', label: 'Instagram' }, { key: 'poster', label: 'Poster / print' }];
 const PERSON = {
   id: 'r1', name: 'Vyshnav K', phone: '9847012314', email: 'v@example.com', code: 'VYSH14128', createdAt: '2026-12-22T10:00:00Z', expiresAt: '2026-12-23T10:00:00Z',
@@ -111,7 +111,7 @@ describe('QrCampaigns', () => {
     expect(await screen.findByText(/7% of the order/)).toBeInTheDocument();
     expect(screen.getByText(/6% of the order, but never less than ₹3,500/)).toBeInTheDocument();
     expect(screen.getByText(/No order gets more than ₹4,200/)).toBeInTheDocument();
-    expect(screen.getByText(/One coupon per email, ever/)).toBeInTheDocument();
+    expect(screen.getByText(/One coupon per email, ever.*One per phone number, ever\./)).toBeInTheDocument();
     for (const f of fs.readdirSync(__dirname).filter((x) => !x.includes('.test.'))) {
       expect(fs.readFileSync(path.join(__dirname, f), 'utf8')).not.toMatch(/\d\s?%/);
     }
