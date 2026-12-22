@@ -9,24 +9,24 @@
  * reply can never post it twice.
  */
 import { useCallback, useEffect, useRef } from 'react';
-import { useLiveState } from '../live/LiveContext';
-import { playSound } from '../settings/sounds';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { api, errorMessage } from '../api';
 import { isMuted, MUTE_CHOICES, muteUntil } from '../lib/mute';
 import { showMenu } from '../ui/menu';
-import type { Channel, Message, NotifyLevel, Person, Poll, SendInput } from '../api/types';
+import type { Channel, Message, NotifyLevel, Person, Poll, ThreadPage } from '../api/types';
 import type { ReadPart } from '../api/chat';
 import { readLocally } from '../lib/readState';
 import { newClientId } from '../lib/ids';
-import { mergeRefetch, rememberHidden, setPoll, upsert, upsertReply } from '../lib/timeline';
+import { mergeRefetch, rememberHidden, setPoll, upsert } from '../lib/timeline';
 import { withVote } from '../lib/poll';
 import { withReaction } from '../lib/reactions';
 import { keys, type Timeline } from '../state/keys';
 import type { Outgoing } from './Composer';
 import { quoteOf } from '../lib/quote';
-import { refusalReason } from '../lib/sending';
+import { loadOutbox, removeUnsent } from '../lib/outbox';
+import { useMe } from '../auth/session';
+import { sendAgain, sendNew, withUnsent } from './deliver';
 
 /** Stable empty lists, so `?? NONE` does not change identity every render. */
 export const NO_PEOPLE: Person[] = [];
@@ -52,12 +52,15 @@ export function useChannel(id: string): Channel | undefined {
 
 export function useTimeline(channelId: string) {
   const qc = useQueryClient();
+  const { userId } = useMe();
   const q = useQuery({
     queryKey: keys.timeline(channelId),
     queryFn: async (): Promise<Timeline> => {
       const page = await api.messages(channelId);
-      // Keep older pages already on screen, and anything still sending (or failed).
-      return mergeRefetch(qc.getQueryData<Timeline>(keys.timeline(channelId)), page);
+      // Keep older pages already on screen, and anything not sent yet (from before the app was closed, too).
+      await loadOutbox();
+      const t = mergeRefetch(qc.getQueryData<Timeline>(keys.timeline(channelId)), page);
+      return { ...t, messages: withUnsent(t.messages, userId, channelId, null) };
     },
   });
   // The older page being fetched right now (one at a time); others wait on it.
@@ -104,101 +107,61 @@ export function useTimeline(channelId: string) {
 /** Tap-a-quote jumps load at most this many older pages (40 messages each). */
 export const MAX_JUMP_PAGES = 10;
 
-export const useThread = (rootId: string) => useQuery({ queryKey: keys.thread(rootId), queryFn: () => api.thread(rootId) });
+export function useThread(rootId: string) {
+  const { userId } = useMe();
+  return useQuery({
+    queryKey: keys.thread(rootId),
+    queryFn: async (): Promise<ThreadPage> => {
+      const t = await api.thread(rootId);
+      await loadOutbox();
+      return { ...t, replies: withUnsent(t.replies, userId, t.root.channelId, rootId) };
+    },
+  });
+}
 
 /**
- * What each unsent message needs to be sent again, by clientId. Kept for the
- * life of the app (not per screen), so "Tap to try again" still works after
- * leaving the chat and coming back.
+ * Shown at once, replaced by the server's copy; failures stay with "Tap to try
+ * again". The message is kept on the phone until the server has it
+ * (lib/outbox.ts), and chat/deliver.ts sends it, now and when back online.
  */
-const inputs = new Map<string, SendInput>();
-
-/** Local files of messages still sending or waiting for "Tap to try again" (Clear cache keeps them). */
-export const unsentFileUris = (): string[] => [...inputs.values()].flatMap((i) => (i.files ?? []).map((f) => f.uri));
-
-/** Shown at once, replaced by the server's copy; failures stay with "Tap to try again". */
 export function useSend(channelId: string, me: Person | null, threadRoot: string | null = null) {
   const qc = useQueryClient();
-
-  const put = useCallback(
-    (m: Message) => {
-      if (threadRoot) {
-        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot), (t) => (t ? { ...t, replies: upsertReply(t.replies, m) } : t));
-      } else {
-        qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, m) } : t));
-      }
-    },
-    [qc, channelId, threadRoot],
-  );
-
-  const deliver = useCallback(
-    async (draft: Message, input: SendInput) => {
-      put({ ...draft, pending: 'sending' });
-      try {
-        const { message, thread } = await api.send(channelId, input);
-        put(message);
-        playSound('sent');
-        if (thread) qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, thread) } : t));
-        void qc.invalidateQueries({ queryKey: keys.channels });
-        inputs.delete(input.clientId);
-      } catch (err) {
-        put({ ...draft, pending: 'failed', failReason: refusalReason(err) ?? undefined });
-      }
-    },
-    [put, qc, channelId],
-  );
+  const { userId } = useMe();
 
   const send = useCallback(
-    (out: Outgoing) => {
-      const clientId = newClientId();
-      const input: SendInput = { text: out.text, clientId, mentions: out.mentions, threadRoot, quoteId: out.quote?.id ?? null, files: out.files };
-      inputs.set(clientId, input);
-      const draft: Message = {
-        id: `local-${clientId}`, channelId, seq: 0, kind: 'user', text: out.text, deleted: false, sender: me, clientId,
-        // The photo itself shows while it is being sent, from this phone's own copy.
-        attachments: out.files.map((f) => ({ url: f.uri, kind: f.mime.startsWith('image/') ? 'image' : 'file', name: f.name, mime: f.mime, size: f.size ?? 0 })),
-        mentions: out.mentions, mentionTeams: [], mentionAll: false, quote: out.quote ? quoteOf(out.quote) : null, forwarded: null, reactions: [], pinned: null,
-        createdAt: new Date().toISOString(), edited: false, editableUntil: null, threadRoot, activitySeq: null, replyCount: 0, lastReply: null,
-      };
-      void deliver(draft, input);
-    },
-    [channelId, me, threadRoot, deliver],
+    (out: Outgoing) =>
+      sendNew(qc, {
+        userId,
+        channelId,
+        input: { text: out.text, clientId: newClientId(), mentions: out.mentions, threadRoot, quoteId: out.quote?.id ?? null, files: out.files },
+        sender: me,
+        quote: out.quote ? quoteOf(out.quote) : null,
+        createdAt: new Date().toISOString(),
+      }),
+    [qc, userId, channelId, me, threadRoot],
   );
 
   const retry = useCallback(
     (m: Message) => {
-      const input = m.clientId ? inputs.get(m.clientId) : undefined;
-      if (input) void deliver(m, input);
+      if (m.clientId) void sendAgain(qc, m.clientId);
     },
-    [deliver],
+    [qc],
   );
 
   /** Take a message that could not be sent off the screen for good. */
   const discard = useCallback(
     (m: Message) => {
       if (!m.pending) return;
-      if (m.clientId) inputs.delete(m.clientId);
+      if (m.clientId) void removeUnsent(m.clientId);
       const without = (list: Message[]) => list.filter((x) => x.id !== m.id);
       if (threadRoot) {
-        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot), (t) => (t ? { ...t, replies: without(t.replies) } : t));
+        qc.setQueryData<ThreadPage>(keys.thread(threadRoot), (t) => (t ? { ...t, replies: without(t.replies) } : t));
       } else {
         qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: without(t.messages) } : t));
       }
     },
     [qc, channelId, threadRoot],
   );
-
-  // Back online (the live feed reconnected): resend what failed, like WhatsApp.
-  // Safe to repeat — the server treats the same clientId as the same message.
-  const live = useLiveState();
-  useEffect(() => {
-    if (live !== 'live') return;
-    const list = threadRoot
-      ? qc.getQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot))?.replies
-      : qc.getQueryData<Timeline>(keys.timeline(channelId))?.messages;
-    // Not the ones the server refused: the same answer would come back every time.
-    for (const m of list ?? []) if (m.pending === 'failed' && !m.failReason) retry(m);
-  }, [live, qc, channelId, threadRoot, retry]);
 
   return { send, retry, discard };
 }

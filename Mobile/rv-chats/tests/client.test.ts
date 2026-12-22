@@ -1,4 +1,4 @@
-import { ApiError, createHttp, errorMessage, tokenExpiry, type TokenPair, type TokenStore } from '../src/api/http';
+import { ApiError, createHttp, errorMessage, tokenExpiry, tokenOwner, type TokenPair, type TokenStore } from '../src/api/http';
 
 /** The ApiError a call rejected with (fails the test if it resolved). */
 const failure = (p: Promise<unknown>): Promise<ApiError> =>
@@ -295,5 +295,44 @@ describe('switching account mid-refresh', () => {
     await expect(asA).resolves.toEqual({ who: 'Bearer b1' }); // retried as B
     expect(saved).toMatchObject({ accessToken: 'b1', refreshToken: 'rb1' }); // A's tokens never landed
     expect(signedOut).not.toHaveBeenCalled();
+  });
+});
+
+describe('a message goes out only as the person who wrote it (onlyAs)', () => {
+  const as = (id: string) => `h.${btoa(JSON.stringify({ id, exp: 4_000_000_000 }))}.s`;
+
+  test('someone else is signed in: nothing is sent, and it is worth trying later', async () => {
+    const h = harness({ '/send': [{ status: 200, body: {} }] }, { accessToken: as('ravi'), signedIn: true });
+    const err = await failure(h.http.post('/send', { text: 'hi' }, 'anu'));
+    expect(err).toMatchObject({ code: 'OTHER_ACCOUNT', transient: true });
+    expect(h.calls).toHaveLength(0);
+    await h.http.post('/send', { text: 'hi' }, 'ravi');
+    expect(h.calls).toHaveLength(1);
+  });
+
+  test('switched while the token was being renewed: the replay is not sent as the new person', async () => {
+    const h = harness({ '/send': [{ status: 401, body: {} }, { status: 200, body: {} }], '/auth/refresh': [{ status: 200, body: { accessToken: as('anu') } }] }, { accessToken: as('anu'), refreshToken: 'r', signedIn: true });
+    const p = failure(h.http.post('/send', { text: 'hi' }, 'anu'));
+    while (!h.calls.length) await Promise.resolve(); // the first try is on its way
+    await h.http.setTokens({ accessToken: as('ravi'), refreshToken: 'r2', signedIn: true });
+    expect((await p).code).toBe('OTHER_ACCOUNT');
+    expect(h.calls.filter((c) => c.path === '/send' && c.headers.Authorization?.includes(as('ravi')))).toHaveLength(0);
+  });
+
+  test('signed out: not sent, and it does not end a session', async () => {
+    const h = harness({ '/send': [{ status: 401, body: {} }] });
+    expect((await failure(h.http.post('/send', {}, 'anu'))).code).toBe('OTHER_ACCOUNT');
+    expect(h.signedOut).not.toHaveBeenCalled();
+  });
+
+  test('a normal renewal still sends it', async () => {
+    const h = harness({ '/send': [{ status: 401, body: {} }, { status: 200, body: { ok: 1 } }], '/auth/refresh': [{ status: 200, body: { accessToken: as('anu') } }] }, { accessToken: as('anu'), refreshToken: 'r', signedIn: true });
+    expect(await h.http.post('/send', {}, 'anu')).toEqual({ ok: 1 });
+  });
+
+  test('tokenOwner reads the id, null when it cannot', () => {
+    expect(tokenOwner(as('anu'))).toBe('anu');
+    expect(tokenOwner('nonsense')).toBeNull();
+    expect(tokenOwner(null)).toBeNull();
   });
 });

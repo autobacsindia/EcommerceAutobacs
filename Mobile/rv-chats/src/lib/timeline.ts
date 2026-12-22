@@ -111,7 +111,9 @@ export function mergeRefetch(
 ): { messages: Message[]; nextBefore: number | null } {
   // A page asked for just before "delete for me" may still hold the message.
   const page = fetched.messages.some((m) => hiddenIds.has(m.id)) ? { ...fetched, messages: fetched.messages.filter((m) => !hiddenIds.has(m.id)) } : fetched;
-  const pending = prev?.messages.filter((m) => m.pending) ?? [];
+  // A send whose answer was lost is in the page already: the server's copy wins, not our "Not sent" one.
+  const arrived = new Set(page.messages.map((m) => m.clientId).filter(Boolean));
+  const pending = prev?.messages.filter((m) => m.pending && !arrived.has(m.clientId)) ?? [];
   const kept = prev?.messages.filter((m) => !m.pending) ?? [];
   const fresh = new Set(page.messages.map((m) => m.id));
   const joins = page.nextBefore !== null && kept.some((m) => fresh.has(m.id));

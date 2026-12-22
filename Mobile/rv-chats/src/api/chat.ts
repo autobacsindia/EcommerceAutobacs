@@ -129,11 +129,12 @@ export function createChatApi(http: Http, toPart: ToPart) {
       return { root: first.root, replies };
     },
 
-    send: async (channelId: string, input: SendInput): Promise<{ message: Message; thread: Message | null }> => {
+    /** `onlyAs`: the person who wrote it; never sent as anyone else, even if the account is switched meanwhile. */
+    send: async (channelId: string, input: SendInput, onlyAs?: string): Promise<{ message: Message; thread: Message | null }> => {
       const path = `/chat/channels/${enc(channelId)}/messages`;
       if (input.files?.length) {
         const bytes = input.files.reduce((n, f) => n + (f.size ?? 0), 0);
-        return http.upload(path, await messageForm(input, toPart), uploadTimeoutMs(bytes));
+        return http.upload(path, await messageForm(input, toPart), uploadTimeoutMs(bytes), onlyAs);
       }
       return http.post(path, {
         text: input.text,
@@ -141,7 +142,7 @@ export function createChatApi(http: Http, toPart: ToPart) {
         ...(input.mentions?.length ? { mentions: input.mentions } : {}),
         ...(input.threadRoot ? { threadRoot: input.threadRoot } : {}),
         ...(input.quoteId ? { quoteId: input.quoteId } : {}),
-      });
+      }, onlyAs);
     },
     /** Who has read one of my messages, and who has not yet. */
     seenBy: (messageId: string) => http.get<SeenBy>(`/chat/messages/${enc(messageId)}/seen`),

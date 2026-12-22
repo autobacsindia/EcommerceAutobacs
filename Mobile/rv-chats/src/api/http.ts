@@ -51,6 +51,7 @@ export class ApiError extends Error {
 export const OFFLINE_MESSAGE = 'No internet connection. Your phone will try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
+export const OTHER_ACCOUNT_MESSAGE = 'Not sent: you switched to another account.';
 
 /**
  * `signedIn` is true for a cookie session too (no Bearer pair in the body), so
@@ -88,6 +89,12 @@ export type RequestOptions = {
   noAuthRetry?: boolean;
   /** Give up after this long instead of the default (big uploads need longer). */
   timeoutMs?: number;
+  /**
+   * Send this only as this person. A message waits (a big file, a token being
+   * renewed) while someone switches account; without this the replay would go
+   * out as whoever is signed in by then.
+   */
+  onlyAs?: string;
 };
 
 const AUTH_FREE = ['/auth/login', '/auth/refresh', '/csrf-token'];
@@ -243,8 +250,15 @@ export function createHttp(deps: HttpDeps) {
   async function request<T>(path: string, options: RequestOptions = {}, attempt = { csrf: false, auth: false }): Promise<T> {
     const { method = 'GET', body, form } = options;
     const writes = method !== 'GET';
-    const { accessToken } = await tokens();
+    const { accessToken, signedIn } = await tokens();
     const gen = generation;
+    if (options.onlyAs) {
+      // Checked on every pass, replays included. Status 0 = keep it and try later (when that person is back).
+      const owner = tokenOwner(accessToken);
+      if (accessToken ? owner !== null && owner !== options.onlyAs : !signedIn) {
+        throw new ApiError(OTHER_ACCOUNT_MESSAGE, 0, 'OTHER_ACCOUNT');
+      }
+    }
 
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -321,11 +335,11 @@ export function createHttp(deps: HttpDeps) {
       return accessToken ? { ...CLIENT_HEADERS, Authorization: `Bearer ${accessToken}` } : { ...CLIENT_HEADERS };
     },
     get: <T>(path: string) => request<T>(path),
-    post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
+    post: <T>(path: string, body?: unknown, onlyAs?: string) => request<T>(path, { method: 'POST', body, onlyAs }),
     put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
     patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
     del: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body }),
-    upload: <T>(path: string, form: FormData, timeoutMs?: number) => request<T>(path, { method: 'POST', form, timeoutMs }),
+    upload: <T>(path: string, form: FormData, timeoutMs?: number, onlyAs?: string) => request<T>(path, { method: 'POST', form, timeoutMs, onlyAs }),
   };
 }
 
@@ -336,14 +350,25 @@ export type Http = ReturnType<typeof createHttp>;
  * null when it is not that kind of token or cannot be read — then nothing is assumed.
  */
 export function tokenExpiry(token: string | null | undefined): number | null {
+  const { exp } = claimsOf(token);
+  return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
+}
+
+/** Whose token it is (the server puts the person's id in it); null when it cannot be read. */
+export function tokenOwner(token: string | null | undefined): string | null {
+  const { id } = claimsOf(token);
+  return typeof id === 'string' && id ? id : null;
+}
+
+function claimsOf(token: string | null | undefined): { exp?: unknown; id?: unknown } {
   const part = token?.split('.')[1];
-  if (!part || typeof globalThis.atob !== 'function') return null;
+  if (!part || typeof globalThis.atob !== 'function') return {};
   try {
     const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(globalThis.atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='))) as { exp?: unknown };
-    return typeof claims.exp === 'number' && Number.isFinite(claims.exp) ? claims.exp * 1000 : null;
+    const claims: unknown = JSON.parse(globalThis.atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '=')));
+    return claims && typeof claims === 'object' ? claims : {};
   } catch {
-    return null;
+    return {};
   }
 }
 

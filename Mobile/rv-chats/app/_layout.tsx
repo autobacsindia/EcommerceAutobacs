@@ -27,6 +27,7 @@ import { CallProvider, useCalls } from '../src/calls/CallProvider';
 import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
+import { useUnsentSender } from '../src/chat/deliver';
 import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { useSaveDraftsInBackground } from '../src/lib/drafts';
@@ -102,6 +103,7 @@ function Gate() {
   usePushTaps(signedIn);
   usePushTokenRefresh(signedIn);
   const live = useChatLive(signedIn ? me!.userId : null);
+  useUnsentSender(signedIn ? me!.userId : null, live);
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
