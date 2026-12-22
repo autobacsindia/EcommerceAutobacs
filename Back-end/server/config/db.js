@@ -382,6 +382,10 @@ export async function ensureCriticalIndexes() {
     );
     console.log('✓ Review per-customer index confirmed');
 
+    // Who saved this product (price-drop alerts). Same spec as models/Wishlist.js.
+    await db.collection('wishlists').createIndex({ 'items.product': 1 }, { background: true });
+    console.log('✓ Wishlist product index confirmed');
+
     // Careers media retention sweep lookup: "rejected, rejected before X, media not
     // yet purged". The daily cron reads this every run; without it the sweep does a
     // full collection scan of jobapplications. Declared on the JobApplication schema

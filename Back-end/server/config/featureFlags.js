@@ -74,6 +74,7 @@ export const FEATURE_FLAGS = Object.freeze({
     f('installers', 'Installers', 'Find an installer.'),
     f('reviews', 'Reviews', 'Product reviews.'),
     f('saved', 'Saved items', 'Save products for later.'),
+    f('price-drop-alerts', 'Price drop alerts', 'One notification when a saved product gets cheaper, at most one a day per customer.', { defaultEnabled: false }),
   ],
   'rv-team': [
     f('clock-in', 'Clock-in (face check)', 'Marking attendance with a face check. Off = attendance stops being recorded.', { risky: true }),

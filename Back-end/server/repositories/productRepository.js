@@ -391,6 +391,13 @@ class ProductRepository {
       .lean();
   }
 
+  /** Price and availability only, for the price-drop check. Lean. */
+  async findPriceView(productId) {
+    return Product.findById(productId)
+      .select('name slug isActive stock price originalPrice saleEndsAt variants._id variants.label variants.stock variants.price variants.originalPrice variants.saleEndsAt')
+      .lean();
+  }
+
   /**
    * Stock-view for a set of products (admin Stock Requests list). Lean.
    */
