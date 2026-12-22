@@ -37,7 +37,8 @@ import { useFeature } from '../../src/featureFlags';
 export default function ChatScreen() {
   // msg: show this message (a notification, a search result); at: its seq, to load back to it.
   // view=updates: this space's automatic order updates only (the Order updates tab); otherwise the chat without them.
-  const { id, thread, msg, at, view } = useLocalSearchParams<{ id: string; thread?: string; msg?: string; at?: string; view?: string }>();
+  // jump: new on every tap of a search result, so the same one can be opened twice.
+  const { id, thread, msg, at, view, jump } = useLocalSearchParams<{ id: string; thread?: string; msg?: string; at?: string; view?: string; jump?: string }>();
   const updatesView = view === 'updates';
   const me = useMe();
   // The header title shares its row with the back arrow; keep it clear of it on narrow phones.
@@ -93,7 +94,8 @@ export default function ChatScreen() {
   // A thread notification: open the chat, then the thread on top of it.
   useEffect(() => {
     if (thread) router.push({ pathname: '/thread/[id]', params: { id: thread, channel: id } });
-  }, [thread, id]);
+    // jump: the same thread chosen again opens it again.
+  }, [thread, id, jump]);
 
   const loaded = timeline.data?.messages ?? NO_MESSAGES;
   // One loaded timeline, two views of it (like the website): the chat, or its order updates.
@@ -198,6 +200,7 @@ export default function ChatScreen() {
             loadOlderUntil={timeline.loadOlderUntil}
             othersReadSeq={channel?.kind === 'dm' ? channel.othersReadSeq ?? null : null}
             focusMessageId={msg ?? null}
+            focusKey={jump ?? null}
             focusSeq={at && /^\d+$/.test(at) ? Number(at) : null}
             header={
               timeline.data?.nextBefore ? (

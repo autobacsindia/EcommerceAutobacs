@@ -3,7 +3,7 @@
  * Locks at start-up (if on) and after LOCK_AFTER_MS away. Rendered inside the
  * CallProvider before its call screen, so an incoming call still shows on top.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { hasNativeModule } from '../lib/nativeModule';
@@ -45,6 +45,24 @@ export async function confirmIdentity(prompt: string): Promise<boolean> {
   }
 }
 
+// Whether the lock is up, for things that must wait behind it (a share from another app).
+let lockUp = false;
+const watchers = new Set<() => void>();
+function setLockUp(v: boolean) {
+  if (lockUp === v) return;
+  lockUp = v;
+  watchers.forEach((w) => w());
+}
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => {
+    watchers.delete(w);
+  };
+};
+/** Right now, not as of the last draw. */
+export const isAppLocked = (): boolean => lockUp;
+export const useAppLocked = (): boolean => useSyncExternalStore(watch, () => lockUp, () => lockUp);
+
 export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean }) {
   const { appLock } = useSettings();
   const on = enabled && appLock && !!localAuth();
@@ -56,6 +74,11 @@ export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean
   useEffect(() => {
     inCallRef.current = inCall;
   }, [inCall]);
+
+  useEffect(() => {
+    setLockUp(locked && on);
+    return () => setLockUp(false);
+  }, [locked, on]);
 
   const unlock = useCallback(async () => {
     if (asking.current) return;
@@ -72,7 +95,11 @@ export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') leftAt.current = Date.now();
       if (st === 'active') {
-        if (shouldLock({ enabled: on, inCall: inCallRef.current, leftAt: leftAt.current, now: Date.now() })) setLocked(true);
+        if (shouldLock({ enabled: on, inCall: inCallRef.current, leftAt: leftAt.current, now: Date.now() })) {
+          // At once, not after the next draw: a share that arrives with this same event must wait.
+          setLockUp(true);
+          setLocked(true);
+        }
         leftAt.current = null;
       }
     });

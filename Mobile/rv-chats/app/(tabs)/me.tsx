@@ -6,6 +6,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useMe, useSession } from '../../src/auth/session';
 import { NO_PEOPLE, usePeople } from '../../src/chat/hooks';
+import { unsentWarning } from '../../src/lib/outbox';
 import { colors, font, spacing } from '../../src/theme';
 import { MAX_ACCOUNTS } from '../../src/auth/accounts';
 import { useCalls } from '../../src/calls/CallProvider';
@@ -82,9 +83,9 @@ export default function MeScreen() {
       Alert.alert('You are in a call', 'Finish the call first, then sign out.');
       return;
     }
-    Alert.alert('Sign out?', others.length
+    Alert.alert('Sign out?', unsentWarning(me.userId) + (others.length
       ? 'This account is removed from this phone. You will carry on as your other account.'
-      : 'You will stop getting chat notifications on this phone.', [
+      : 'You will stop getting chat notifications on this phone.'), [
       { text: 'Stay', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
     ]);

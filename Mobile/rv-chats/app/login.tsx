@@ -5,6 +5,7 @@ import { useSession } from '../src/auth/session';
 import { hasParked, type SavedAccount } from '../src/auth/accounts';
 import { askGoogle, GoogleSignInCancelled } from '../src/auth/googleSignIn';
 import { Avatar } from '../src/ui/chat';
+import { hasShare } from '../src/share/useShareIn';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Field, Logo, PasswordField, Screen, T } from '../src/ui';
 
@@ -12,6 +13,7 @@ export default function Login() {
   const { signIn, signInWithGoogle } = useSession();
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
+  const [sharing] = useState(hasShare);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export default function Login() {
         <T kind="h1">Sign in</T>
         <T kind="small">Use the same staff login you use for the RV web panel. Your chats are the same on both.</T>
       </View>
+      {sharing ? <T style={{ color: colors.greenText }}>Sign in, then choose who to send it to.</T> : null}
       <Card style={{ gap: spacing.md }}>
         <Field
           label="Email or username"

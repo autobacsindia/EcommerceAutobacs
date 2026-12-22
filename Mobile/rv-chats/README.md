@@ -18,6 +18,8 @@ One of three staff apps: RV Team (HR), **RV Chats** (this), RV Workspace.
 | Mentions | Every message that @mentions you, your team or @all |
 | Search | Search all your chats (same search as the web) |
 | Chat info | People, notifications for this chat (All / @ only / Off — the same setting as the web), pinned messages, shared files |
+| Make a task | Long-press a message: a short form makes a task in the staff Tasks list (`/staff/tasks`, same login and rules), for you or one other person. Switch: Feature switches → RV Chats → Make a task |
+| Send to… | Opens when something is shared into RV Chats from another app (Android): pick a chat, it waits in that chat's box until you tap Send |
 
 Not in this version: voice notes (the web chat has no audio yet) and voice/video
 calls.
@@ -45,6 +47,14 @@ calls.
   In the app: tapping a notification opens that exact chat (and message), the
   app icon shows the unread total, and the Mentions / Calls tabs carry badges
   for unread @mentions and calls missed since you last looked (`src/lib/activity.ts`).
+
+- Unsent messages are kept on the phone per account (`src/lib/outbox.ts`; files are
+  copied to the app's own folder by `src/lib/keptFiles.ts`) and sent with the same
+  `clientId` when the live feed connects (`src/chat/deliver.ts`). A refused one, or
+  one older than 3 days, waits for a tap. Signing out deletes that account's.
+- Sharing in uses `expo-sharing` (`src/share/`) plus `plugins/withShareIn.js`, which
+  patches MainActivity. It is a native change: version `1.7.0`, new APK needed.
+  Android only. A caption another app sends along with a photo is not carried over.
 
 ## Run it
 

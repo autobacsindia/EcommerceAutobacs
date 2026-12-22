@@ -2,10 +2,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import type { Message } from '../../src/api/types';
 import { MessageSearch } from '../../src/chat/MessageSearch';
-import { messageParams } from '../../src/lib/openView';
+import { jumpParams } from '../../src/lib/openView';
 
 export default function SearchChat() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const open = (m: Message) => router.dismissTo({ pathname: '/chat/[id]', params: messageParams(m, id) });
+  const open = (m: Message) => router.dismissTo({ pathname: '/chat/[id]', params: jumpParams(m, id) });
   return <MessageSearch channelId={id} onOpen={open} />;
 }

@@ -570,6 +570,9 @@ const chatRepository = {
           ]),
         },
       },
+      // Deleted, or deleted by this person for themselves: nothing left to open,
+      // so it must not hold a number on the badge. A second $match, as in countUnreadByLane.
+      { $match: { deletedAt: null, ...notHidden(user) } },
       { $group: { _id: '$channel', n: { $sum: 1 } } },
     ]);
   },
