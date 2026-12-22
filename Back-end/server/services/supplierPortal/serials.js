@@ -16,6 +16,7 @@
  *
  * Supplier-side only, never shown to customers.
  */
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import stockRepo, { StockMoveRefused } from '../../repositories/supplierStockRepository.js';
 import listingRepo from '../../repositories/supplierListingRepository.js';
@@ -31,6 +32,21 @@ const SERIAL_RE = /^[\x21-\x7E](?:[\x20-\x7E]*[\x21-\x7E])?$/;
 
 /** The matching key: capitals, no spaces ("ab 12-3" and "AB12-3" are one serial). */
 export const serialKey = (s) => s.replace(/\s+/g, '').toUpperCase();
+
+// No 0/O, 1/I/L or U: a code read aloud or typed from a scuffed label stays right.
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+const block = () => Array.from({ length: 5 }, () => CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]).join('');
+
+/**
+ * `n` new unit codes ("U-7K3M9-QX2AB") for units that carry no serial of their own.
+ * They are ordinary serials from then on. Random, so nothing is reserved when a
+ * receive fails; the unique index has the last word on a clash.
+ */
+export function newUnitCodes(n) {
+  const codes = new Set();
+  while (codes.size < n) codes.add(`U-${block()}-${block()}`);
+  return [...codes].map((serial) => ({ serial, key: serialKey(serial) }));
+}
 
 /** Check the list the app sent. Returns [{ serial, key }]. */
 export function normalizeSerials(value) {
@@ -177,6 +193,13 @@ export async function lookup(ownerId, q, godownName) {
       })),
     },
   };
+}
+
+/** The unit a scanned code names, or null (also for a code no serial could be). */
+export async function unitForCode(ownerId, code, godownName) {
+  const text = typeof code === 'string' ? code.trim() : '';
+  if (!text || text.length > SERIAL_MAX_LEN) return null;
+  return (await lookup(ownerId, text, godownName)).serial;
 }
 
 /** GET /partner/listings/:id/serials?status=in_stock&cursor= — keyset on _id. */

@@ -1,25 +1,21 @@
 /**
  * Find a serial: type or scan one to see whose it is, where it is, whether it
- * was sold and until when its warranty runs, and every move it was part of.
+ * was sold and until when its warranty runs, every move it was part of, and to
+ * sell, move or take back that one unit.
  * Answers only for this supplier's own serials.
  */
 import { useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { serialsRoot } from '../src/features/listingCache';
-import { shortDate } from '../src/features/enquiry';
-import { SERIAL_STATUS_TEXT, warrantyText } from '../src/features/godowns';
+import { UnitCard } from '../src/features/UnitCard';
 import { colors, radius, spacing, themed } from '../src/theme';
-import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T } from '../src/ui';
+import { Banner, Button, ErrorState, Field, haptic, Loading, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
-
-const REASON: Record<string, string> = {
-  opening: 'Opening stock', received: 'Received', returned: 'Returned to you', sold: 'Sold', damaged: 'Damaged', adjust: 'Adjusted', count: 'Counted', transfer: 'Moved',
-};
 
 function FindSerialContent() {
   const start = useLocalSearchParams<{ q?: string }>().q ?? '';
@@ -63,36 +59,12 @@ function FindSerialContent() {
         : found.isPending ? <Loading />
         : found.isError ? <ErrorState message={errorMessage(found.error)} onRetry={() => void found.refetch()} />
         : !s ? <Banner tone="warn" title="Not found">{`No serial "${q}" in your stock records.`}</Banner>
-        : (
-          <>
-            <Card style={{ gap: spacing.xs }}>
-              <T kind="h2">{s.serial}</T>
-              <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/listing/[id]', params: { id: s.listingId } })}>
-                <T style={{ color: colors.green }}>{s.title}{s.variantName ? ` · ${s.variantName}` : ''}</T>
-              </Pressable>
-              <View style={styles.row}><T style={{ flex: 1 }}>Status</T><T kind="bodyBold">{SERIAL_STATUS_TEXT[s.status] ?? s.status}</T></View>
-              <View style={styles.row}><T style={{ flex: 1 }}>{s.status === 'in_stock' ? 'Godown' : 'Last at'}</T><T kind="bodyBold">{s.godownName}</T></View>
-              {s.receivedAt ? <View style={styles.row}><T style={{ flex: 1 }}>First received</T><T>{shortDate(s.receivedAt)}</T></View> : null}
-              {s.soldAt ? <View style={styles.row}><T style={{ flex: 1 }}>Sold</T><T>{shortDate(s.soldAt)}</T></View> : null}
-              {s.status === 'sold' ? <Banner tone={s.warrantyUntil && s.warrantyUntil >= new Date().toISOString().slice(0, 10) ? 'info' : 'warn'}>{warrantyText(s.warrantyUntil, s.warrantyMonths)}</Banner> : null}
-            </Card>
-            <Card style={{ gap: 4 }}>
-              <T kind="label">History</T>
-              {s.history.map((h, i) => (
-                <View key={`${h.at}-${i}`} style={styles.row}>
-                  <T style={{ flex: 1 }}>{REASON[h.reason] ?? h.reason}{h.toGodownName ? ` · ${h.godownName} → ${h.toGodownName}` : ` · ${h.godownName}`}</T>
-                  <T kind="caption">{shortDate(h.at)}</T>
-                </View>
-              ))}
-            </Card>
-          </>
-        )}
+        : <UnitCard key={s.id} unit={s} />}
     </KeyboardAwareScrollView>
   );
 }
 
 const styles = themed(() => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
   camera: { height: 260, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
 }));
 

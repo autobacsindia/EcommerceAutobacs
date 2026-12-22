@@ -6,6 +6,7 @@
 import { Alert } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { onTrip } from '../settings/lockRules';
 import { normaliseFile, type PickedFile } from '../lib/certificate';
 
 export type CertSource = 'camera' | 'files';
@@ -14,12 +15,12 @@ export async function pickCertificate(source: CertSource): Promise<PickedFile | 
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) throw new Error('The camera is not allowed. Allow it in Settings, or choose a photo or PDF instead.');
-    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 });
+    const res = await onTrip(() => ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 }));
     const a = res.canceled ? null : res.assets[0];
     if (!a) return null;
     return normaliseFile({ uri: a.uri, name: a.fileName || 'certificate.jpg', mimeType: a.mimeType || 'image/jpeg', size: a.fileSize ?? null });
   }
-  const res = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true, multiple: false });
+  const res = await onTrip(() => DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true, multiple: false }));
   const a = res.canceled ? null : res.assets[0];
   if (!a) return null;
   return normaliseFile({ uri: a.uri, name: a.name, mimeType: a.mimeType || '', size: a.size ?? null });

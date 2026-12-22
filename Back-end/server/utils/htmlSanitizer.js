@@ -86,3 +86,18 @@ function sanitizeProductDescriptions(products) {
 
 export { removeHtmlTags, sanitizeProductDescriptions };
 export default { removeHtmlTags, sanitizeProductDescriptions };
+
+/**
+ * cleanText - plain text from user input: every tag goes, and `&`, `<`, quotes
+ * stay as typed. For text the clients print as text (React escapes it there);
+ * cleanHTML would store "Creta &amp; Venue" and that is what people would read.
+ */
+export function cleanText(dirty) {
+  if (typeof dirty !== 'string') return '';
+  return sanitizeHtml(dirty, { allowedTags: [], allowedAttributes: {} })
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .trim();
+}

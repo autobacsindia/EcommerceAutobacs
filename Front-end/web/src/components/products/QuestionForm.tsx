@@ -1,40 +1,51 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/api';
 
-interface QuestionFormProps {
-  productId: string;
-  onSuccess?: () => void;
-}
+/** The server's limits (validateProductQuestion). */
+const MIN_LENGTH = 10;
+const MAX_LENGTH = 500;
 
-export default function QuestionForm({ productId, onSuccess }: QuestionFormProps) {
-  const { user, isAuthenticated } = useAuth();
+/** Ask about a product. Signed-in customers only; shown on the page once our team answers. */
+export default function QuestionForm({ productId }: { productId: string }) {
+  const { isAuthenticated } = useAuth();
+  const pathname = usePathname();
   const [question, setQuestion] = useState('');
-  const [userName, setUserName] = useState('');
-  const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
+  if (!isAuthenticated) {
+    return (
+      <Link
+        href={`/login?redirect=${encodeURIComponent(`${pathname ?? ''}#questions`)}`}
+        className="inline-block rounded-lg border border-hairline px-6 py-2 font-medium text-ink hover:border-gold"
+      >
+        Sign in to ask a question
+      </Link>
+    );
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+    const text = question.trim();
+    if (text.length < MIN_LENGTH) {
+      setError(`Please write at least ${MIN_LENGTH} characters.`);
+      return;
+    }
     setLoading(true);
     setError('');
-
     try {
-      await apiClient.post('/product-questions', {
-        productId,
-        question,
-        userName: isAuthenticated ? user?.name : userName,
-        email: isAuthenticated ? user?.email : email
-      });
+      await apiClient.post('/product-questions', { productId, question: text });
       setSuccess(true);
       setQuestion('');
-      if (onSuccess) onSuccess();
-    } catch (err: any) {
-      setError(err.message || 'Failed to submit question');
+    } catch (err) {
+      setError((err as { message?: string } | null)?.message || 'Could not send your question. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -42,15 +53,9 @@ export default function QuestionForm({ productId, onSuccess }: QuestionFormProps
 
   if (success) {
     return (
-      <div className="bg-green-50 border border-green-200 rounded-xl p-6 text-center">
-        <h3 className="text-green-800 font-medium text-lg mb-2">Question Submitted!</h3>
-        <p className="text-green-600 mb-4">
-          Thank you for your question. Our team will answer it shortly.
-        </p>
-        <button 
-          onClick={() => setSuccess(false)}
-          className="text-green-700 font-medium hover:underline"
-        >
+      <div className="rounded-xl border border-green-200 bg-green-50 p-6" role="status">
+        <p className="mb-2 font-medium text-green-800">Question sent. It will show here once our team has answered.</p>
+        <button type="button" onClick={() => setSuccess(false)} className="font-medium text-green-700 hover:underline">
           Ask another question
         </button>
       </div>
@@ -58,69 +63,27 @@ export default function QuestionForm({ productId, onSuccess }: QuestionFormProps
   }
 
   return (
-    <div className="bg-obsidian border border-hairline rounded-xl p-6">
-      <h3 className="text-lg font-bold text-ink mb-4">Ask a Question</h3>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {!isAuthenticated && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="userName" className="block text-sm font-medium text-ink/80 mb-1">
-                Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="userName"
-                required
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                className="w-full rounded-lg border-hairline shadow-sm focus:border-gold focus:ring-gold"
-              />
-            </div>
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-ink/80 mb-1">
-                Email <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="email"
-                id="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border-hairline shadow-sm focus:border-gold focus:ring-gold"
-              />
-            </div>
-          </div>
-        )}
-
-        <div>
-          <label htmlFor="question" className="block text-sm font-medium text-ink/80 mb-1">
-            Your Question <span className="text-red-500">*</span>
-          </label>
-          <textarea
-            id="question"
-            required
-            rows={4}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            className="w-full rounded-lg border-hairline shadow-sm focus:border-gold focus:ring-gold"
-            placeholder="Type your question here..."
-          />
-        </div>
-
-        {error && (
-          <div className="text-red-600 text-sm bg-red-50 p-3 rounded-lg">
-            {error}
-          </div>
-        )}
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full sm:w-auto px-6 py-2 bg-gold text-white rounded-lg font-medium hover:bg-gold focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gold disabled:bg-obsidian-deep disabled:text-ink-muted transition-colors"
-        >
-          {loading ? 'Submitting...' : 'Submit Question'}
-        </button>
-      </form>
-    </div>
+    <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-hairline bg-obsidian p-6">
+      <label htmlFor="question" className="block font-semibold text-ink">
+        Ask a question about this product
+      </label>
+      <textarea
+        id="question"
+        rows={3}
+        maxLength={MAX_LENGTH}
+        value={question}
+        onChange={(e) => { setQuestion(e.target.value); setError(''); }}
+        className="w-full rounded-lg border border-hairline bg-transparent p-3 text-ink focus:border-gold focus:ring-gold"
+        placeholder="e.g. Does this fit a 2022 Hyundai Creta?"
+      />
+      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+      <button
+        type="submit"
+        disabled={loading}
+        className="rounded-lg bg-gold px-6 py-2 font-medium text-white disabled:opacity-60"
+      >
+        {loading ? 'Sending…' : 'Send question'}
+      </button>
+    </form>
   );
 }

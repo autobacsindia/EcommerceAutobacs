@@ -94,6 +94,15 @@ export function useFeature(key: string, fallback = true): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+/**
+ * The last remembered answer for one switch, without asking the server: for code that
+ * also runs signed out (the session). The screens above keep it fresh. Unknown → on.
+ */
+export function useRememberedFeature(key: string): boolean {
+  useEffect(() => { void loadRemembered(); }, []);
+  return useSyncExternalStore(subscribe, () => remembered, () => remembered)?.[key] !== false;
+}
+
 /** What a screen shows while its feature is switched off. */
 export function FeatureOff({ name }: { name?: string }) {
   return (

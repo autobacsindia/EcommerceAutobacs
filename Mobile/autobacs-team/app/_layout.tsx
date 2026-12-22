@@ -27,6 +27,7 @@ import { wireAppFocus } from '../src/lib/freshness';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
+import { AppLock } from '../src/settings/AppLock';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -76,6 +77,8 @@ export default function RootLayout() {
               <UpdateBanner />
               {IS_MOCK ? <DemoRibbon /> : null}
             </View>
+            {/* Outside the keyed View: changing the theme must not lock the app again. */}
+            <AppLock />
           </SessionProvider>
         </QueryClientProvider>
       </KeyboardProvider>

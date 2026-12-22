@@ -87,6 +87,8 @@ export type Quotation = {
   number: string;
   version: number;
   status: QuotationStatus;
+  /** The lead it was made from. Absent from an older server. */
+  lead?: { kind: 'lead' | 'meta'; id: string; name: string } | null;
   hold: { until: string; note: string; by: string; due: boolean } | null;
   customer: { name?: string; phone?: string; email?: string; city?: string };
   shippingAddress?: {
@@ -194,7 +196,7 @@ export const paths = {
     withQuery('/staff/tasks/inbox', { state: o.unread ? 'unread' : 'all', cursor: o.cursor }),
   problems: (o: { tab: ProblemTab; cursor?: string | null; q?: string }) =>
     withQuery('/staff/problems', { tab: o.tab, q: word(o.q), cursor: o.cursor }),
-  quotations: (o: { tab: QuotationTab; cursor?: string | null; q?: string }) =>
+  quotations: (o: { tab?: QuotationTab; cursor?: string | null; q?: string }) =>
     withQuery('/staff/sales/quotations', { status: o.tab, q: word(o.q), cursor: o.cursor }),
   payments: (cursor?: string | null) => withQuery('/payment-requests', { status: 'submitted', cursor }),
   bankTransfers: (cursor?: string | null, status: TransferStatus = 'pending') => withQuery('/staff/bank-transfers', { status, cursor }),
@@ -231,7 +233,8 @@ export interface WorkApi {
   /** Attach one photo (multipart `files`, same limits as tasks); returns the updated problem. */
   addProblemPhoto(id: string, photo: Frame): Promise<Problem>;
 
-  quotations(o: { tab: QuotationTab; cursor?: string | null; q?: string }): Promise<QuotationPage>;
+  /** No `tab` = every status (the app-wide search). */
+  quotations(o: { tab?: QuotationTab; cursor?: string | null; q?: string }): Promise<QuotationPage>;
   quotation(id: string): Promise<Quotation>;
   decideDiscount(id: string, input: { decision: 'approve' | 'reject'; note: string; priceKey: string | null }): Promise<Quotation>;
   /** The quotation PDF the customer gets, downloaded to the phone; returns its local uri. */

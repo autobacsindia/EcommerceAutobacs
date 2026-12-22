@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, IS_MOCK, staffApi, type Me } from '../api';
+import { useRememberedFeature } from '../featureFlags';
 import { accessFor, type Access } from '../lib/roles';
 
 type Phase = 'loading' | 'signedOut' | 'signedIn';
@@ -25,6 +26,8 @@ type SessionValue = {
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
+
+const withMeta = (a: Access, on: boolean): Access => (on || !a.metaLeads ? a : { ...a, metaLeads: false });
 
 type Backend = { isSignedIn: () => Promise<boolean>; onSignedOut: (fn: (() => void) | null) => void };
 
@@ -106,18 +109,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const phase: Phase = signedIn === null ? 'loading' : signedIn ? (meQ.isPending && !meQ.isError ? 'loading' : 'signedIn') : 'signedOut';
 
+  // Feature switch "Meta leads": off drops the whole area (menu, Leads tab, links).
+  const metaOn = useRememberedFeature('meta-leads');
+
   const value = useMemo<SessionValue>(
     () => ({
       phase,
       me: meQ.data ?? null,
-      access: accessFor(meQ.data),
+      access: withMeta(accessFor(meQ.data), metaOn),
       meError: meQ.data ? null : meQ.error,
       retry: () => void meQ.refetch(),
       signIn,
       signInWithGoogle,
       signOut,
     }),
-    [phase, meQ, signIn, signInWithGoogle, signOut],
+    [phase, meQ, metaOn, signIn, signInWithGoogle, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

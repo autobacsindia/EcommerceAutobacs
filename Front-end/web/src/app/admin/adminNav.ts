@@ -14,7 +14,7 @@ import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, CalendarDays, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
-  MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
+  MailCheck, Megaphone, MessageCircleQuestion, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
   BarChart3,
@@ -73,6 +73,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/users', label: 'Customer accounts', icon: Users, keywords: 'users people' },
       { href: '/admin/customer-types', label: 'Customer types · B2B / B2C', icon: Building2, keywords: 'business' },
       { href: '/admin/reviews', label: 'Product reviews', icon: Star, keywords: 'ratings' },
+      // Customer questions on product pages: held until staff publish an answer.
+      { href: '/admin/questions', label: 'Product questions', icon: MessageCircleQuestion, keywords: 'ask answer q&a' },
       { href: '/admin/consultation', label: 'Consultation requests', icon: Target, keywords: 'consultancy' },
     ],
   },

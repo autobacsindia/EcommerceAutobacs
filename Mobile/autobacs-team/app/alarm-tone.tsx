@@ -15,6 +15,7 @@ import AlarmTone from '../modules/alarm-tone';
 import { useAlarms } from '../src/alarms/AlarmProvider';
 import { ALARM_VIBRATION, testRing } from '../src/alarms/native';
 import { applyBuiltIn, applySong, clampStart, CLIP_MS, maxStart, mmss, savedTone, toneSupported, type SavedTone } from '../src/alarms/tone';
+import { onTrip } from '../src/settings/lockRules';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
@@ -64,7 +65,7 @@ function AlarmToneScreenContent() {
     await stopPreview();
     setBusy('pick');
     try {
-      const res = await DocumentPicker.getDocumentAsync({ type: ['audio/*', 'video/*'], copyToCacheDirectory: true, multiple: false });
+      const res = await onTrip(() => DocumentPicker.getDocumentAsync({ type: ['audio/*', 'video/*'], copyToCacheDirectory: true, multiple: false }));
       if (res.canceled || !res.assets?.[0]) return;
       const a = res.assets[0];
       const durationMs = await AlarmTone!.durationMs(a.uri);
