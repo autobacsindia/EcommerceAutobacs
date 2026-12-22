@@ -250,6 +250,9 @@ const parseProductFields = (body) => {
   // change gets the same validation, cache purge and audit row.
   delete fields.festivalOfferSetting;
   delete fields.festivalOfferVariantSettings;
+  // Only PUT /products/:id/trade-price (admin) may write the Carkart trade price.
+  // Dotted keys too: the body goes to findByIdAndUpdate, where 'tradePricing.price' is a path.
+  for (const key of Object.keys(fields)) if (/^tradePricing(\.|$)/.test(key)) delete fields[key];
 
   ['categories', 'features', 'whyChoose', 'packageContents', 'tags',
    'specifications', 'compatibleVehicles', 'vehicleFitYears', 'seo', 'variants', 'uploadedImages',

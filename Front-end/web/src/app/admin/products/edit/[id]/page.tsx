@@ -21,6 +21,7 @@ import SeoScorePanel from '@/components/ui/SeoScorePanel';
 import SeoReviewControl from '@/components/admin/SeoReviewControl';
 import type { SeoReview } from '@/lib/seoReview';
 import FestivalOfferSettingPanel from '@/components/admin/FestivalOfferSettingPanel';
+import TradePricePanel from '@/components/admin/TradePricePanel';
 import type { FestivalOfferSetting, FestivalVariantSetting } from '@/lib/festival/festivalOffer';
 import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
 import SeoPanel, { EMPTY_SEO, toSeoFormValue, type SeoFormValue } from '@/components/admin/SeoPanel';
@@ -1609,6 +1610,15 @@ export default function EditProductPage() {
               ? variants.filter((v) => v._id && v.label.trim()).map((v) => ({ _id: v._id!, label: v.label.trim(), price: Number(v.price) || 0 }))
               : []}
             hasUnsavedModels={productType === 'variable' && variants.some((v) => !v._id && v.label.trim())}
+          />
+
+          <TradePricePanel
+            productId={productId}
+            // Only SAVED models (they have an id) can carry a trade price.
+            models={productType === 'variable'
+              ? variants.filter((v) => v._id && v.label.trim()).map((v) => ({ _id: v._id!, label: v.label.trim(), price: Number(v.price) || 0 }))
+              : []}
+            hasModels={productType === 'variable'}
           />
         </div>
         
