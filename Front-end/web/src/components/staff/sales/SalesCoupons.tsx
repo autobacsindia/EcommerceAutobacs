@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Check, Copy, Gift, Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage, rupees } from './types';
 import { mobileProblem, normalizeMobile } from './phone';
 import { offText, validTill, whatsappMessage, type CouponForMessage } from './couponMessages';
+import CouponShare from './CouponShare';
 
 /*
   GTM coupons (backend: services/salesCouponService.js).
@@ -261,12 +262,22 @@ function CouponRow({ c, actions }: { c: SalesCoupon; actions?: React.ReactNode }
   );
 }
 
-/** Things to do with a coupon that can still be used. PR 2 adds the gift card and sharing. */
-function ShareActions({ c, seller }: { c: SalesCoupon; seller: string }) {
+/** Things to do with a coupon that can still be used: copy, or open the gift card to send it. */
+function ShareActions({ c, seller, open: startOpen = false }: { c: SalesCoupon; seller: string; open?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   return (
-    <div className="mt-3 flex flex-wrap gap-2">
-      <CopyButton text={c.code} label="Copy code" />
-      <CopyButton text={whatsappMessage(c, seller)} label="Copy message for customer" />
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-2">
+        <CopyButton text={c.code} label="Copy code" />
+        <CopyButton text={whatsappMessage(c, seller)} label="Copy message" />
+        {!startOpen && (
+          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
+            <Gift className="h-3.5 w-3.5" /> {open ? 'Hide gift card' : 'Send gift card'}
+          </button>
+        )}
+      </div>
+      {open && <CouponShare coupon={c} couponId={c.id} seller={seller} />}
     </div>
   );
 }
@@ -299,9 +310,8 @@ export default function SalesCoupons() {
       {made && (
         <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
           <p className="text-sm text-emerald-900">Coupon ready — valid till {validTill(made.expiresAt)}. Send it to the customer now:</p>
-          <p className="mt-1 font-mono text-2xl font-bold tracking-wider text-emerald-900">{made.code}</p>
           <p className="text-sm text-emerald-900">{made.name} · {offText(made)} on orders of {rupees(made.minOrder)}+</p>
-          <ShareActions c={made} seller={seller} />
+          <ShareActions c={made} seller={seller} open />
         </div>
       )}
 
