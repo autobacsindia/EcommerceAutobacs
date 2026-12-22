@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DateField, DateTimeField, DatePickerButton } from './DateField';
+import { pressLikeABrowser } from '@/test-utils/pickDay';
 import { autoSlash, dateInWords, formatDayFirst, parseDayFirst, rangeProblem } from '@/lib/dayFirstDate';
 
 /** Types like a person: one character at a time, onto what the box shows now. */
@@ -161,6 +162,47 @@ describe('DateField', () => {
     const hidden = container.querySelector('input[type="hidden"][name="paidAt"]') as HTMLInputElement;
     expect(hidden.value).toBe('2026-12-08');
     expect(screen.getByLabelText('d')).toHaveValue('08/12/2026');
+  });
+});
+
+describe('DateField calendar icon (22 Dec 2026: could not be clicked in Tasks)', () => {
+  /** The Tasks quick-add / sub-task pattern: the box shows while focused or filled. */
+  function ChipThenBox() {
+    const [dating, setDating] = useState(false);
+    const [day, setDay] = useState('');
+    return dating || day
+      ? <DateField aria-label="Due date" value={day} onChange={setDay} onBlur={() => setDating(false)} autoFocus={!day} />
+      : <button type="button" onClick={() => setDating(true)}>Add dates</button>;
+  }
+
+  it('pressing the icon keeps the focus in the box, opens the calendar, and the picked day sticks', () => {
+    render(<><ChipThenBox /><button type="button">Elsewhere</button></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Add dates' }));
+    const box = screen.getByLabelText('Due date');
+    expect(box).toHaveFocus();
+    pressLikeABrowser(screen.getByRole('button', { name: 'Open calendar' }));
+    expect(screen.getByLabelText('Due date')).toBeInTheDocument();
+    const calendar = screen.getByRole('dialog', { name: 'Choose a date' });
+    fireEvent.change(within(calendar).getByLabelText('Year'), { target: { value: '2030' } });
+    fireEvent.change(within(calendar).getByLabelText('Month'), { target: { value: '3' } });
+    // Focus moves into the calendar: still inside the field, so the box stays.
+    const day = within(calendar).getByRole('button', { name: dateInWords('2030-03-15') });
+    day.focus();
+    expect(screen.getByLabelText('Due date')).toBeInTheDocument();
+    pressLikeABrowser(day);
+    expect(screen.getByLabelText('Due date')).toHaveValue('15/03/2030');
+    expect(screen.queryByRole('dialog', { name: 'Choose a date' })).toBeNull();
+  });
+
+  it('leaving the field for something else still tells the parent', () => {
+    const onBlur = jest.fn();
+    render(<><DateField aria-label="Due" value="" onChange={() => {}} onBlur={onBlur} /><button type="button">Elsewhere</button></>);
+    const box = screen.getByLabelText('Due');
+    box.focus();
+    fireEvent.blur(box, { relatedTarget: screen.getByRole('button', { name: 'Open calendar' }) });
+    expect(onBlur).not.toHaveBeenCalled();
+    fireEvent.blur(box, { relatedTarget: screen.getByRole('button', { name: 'Elsewhere' }) });
+    expect(onBlur).toHaveBeenCalledTimes(1);
   });
 });
 
