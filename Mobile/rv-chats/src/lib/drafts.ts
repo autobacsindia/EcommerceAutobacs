@@ -137,6 +137,19 @@ export function setDraft(key: string, d: Omit<Draft, 'savedAt'>, now = Date.now(
   emit();
 }
 
+const placed = new Map<string, number>();
+/**
+ * Put words or files in a chat's box from OUTSIDE it (shared from another app,
+ * "Reply privately"). The box may already be open under this screen with its own
+ * copy, so `draftRev` changes and it starts again from the draft.
+ */
+export function placeDraft(key: string, d: Omit<Draft, 'savedAt'>, now = Date.now()): void {
+  if (!key) return;
+  placed.set(key, (placed.get(key) ?? 0) + 1);
+  setDraft(key, d, now);
+}
+export const draftRev = (key: string): number => placed.get(key) ?? 0;
+
 export function clearDraft(key: string): void {
   if (!key || !all[key]) return;
   const { [key]: _gone, ...rest } = all;

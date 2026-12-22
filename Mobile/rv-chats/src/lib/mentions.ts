@@ -68,13 +68,25 @@ export function splitMentions(text: string, names: string[]): { text: string; me
   return out;
 }
 
+/** Does this message address me: by name, through my team, or @all? The server counts the same three. */
+export function mentionsMe(m: Pick<Message, 'mentions' | 'mentionTeams' | 'mentionAll'>, meId: string, myTeam: string | null | undefined): boolean {
+  // `mentionTeams` is absent from an older server.
+  return m.mentionAll || m.mentions.includes(meId) || (!!myTeam && !!m.mentionTeams?.includes(myTeam));
+}
+
 /**
- * Messages that name me (or everyone) and were unread when the chat opened,
+ * Messages that name me (my team, or everyone) and were unread when the chat opened,
  * oldest first, without the ones already on screen since — the "@" button (WhatsApp).
  */
-export function mentionsAhead(messages: Message[], meId: string, unreadAfterSeq: number | null, seen: ReadonlySet<string>): Message[] {
+export function mentionsAhead(
+  messages: Message[],
+  meId: string,
+  myTeam: string | null | undefined,
+  unreadAfterSeq: number | null,
+  seen: ReadonlySet<string>,
+): Message[] {
   if (unreadAfterSeq === null) return [];
   return messages
-    .filter((m) => m.seq > unreadAfterSeq && !seen.has(m.id) && !m.pending && !m.deleted && m.sender?.id !== meId && (m.mentionAll || m.mentions.includes(meId)))
+    .filter((m) => m.seq > unreadAfterSeq && !seen.has(m.id) && !m.pending && !m.deleted && m.sender?.id !== meId && mentionsMe(m, meId, myTeam))
     .sort((a, b) => a.seq - b.seq);
 }

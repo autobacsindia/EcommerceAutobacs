@@ -83,12 +83,14 @@ describe('the switch list', () => {
     }
   });
 
-  test('every app is listed, keys are unique; all default on except the unfinished 3D garage', () => {
+  test('every app is listed, keys are unique; all default on except the few that wait for a go-ahead', () => {
+    // The unfinished 3D garage; price drop alerts and the live visitor count until the owner says go.
+    const startOff = ['customer-app:garage-3d', 'customer-app:price-drop-alerts', 'storefront:live-visitors'];
     expect(Object.keys(FEATURE_FLAGS).sort()).toEqual(Object.keys(FEATURE_APPS).sort());
     for (const [appKey, defs] of Object.entries(FEATURE_FLAGS)) {
       const keys = defs.map((d) => d.key);
       expect(new Set(keys).size).toBe(keys.length);
-      for (const d of defs) expect({ appKey, key: d.key, on: d.defaultEnabled }).toEqual({ appKey, key: d.key, on: !(appKey === 'customer-app' && d.key === 'garage-3d') });
+      for (const d of defs) expect({ appKey, key: d.key, on: d.defaultEnabled }).toEqual({ appKey, key: d.key, on: !startOff.includes(`${appKey}:${d.key}`) });
     }
   });
 

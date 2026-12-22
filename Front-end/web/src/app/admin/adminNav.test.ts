@@ -11,7 +11,7 @@ import { ADMIN_NAV, activeAdminHref, allAdminNavItems, readOpenGroups, writeOpen
 const OLD_MENU = [
   '/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/tasks', '/admin/problems', '/admin/lessons',
   '/admin/training', '/admin/handover', '/admin/past-members', '/admin/analytics', '/admin/revenue', '/admin/margins',
-  '/admin/products', '/admin/brands', '/admin/categories', '/admin/vehicles', '/admin/coupons', '/admin/campaigns',
+  '/admin/products', '/admin/brands', '/admin/categories', '/admin/vehicles', '/admin/coupons', '/admin/qr-campaigns', '/admin/campaigns',
   '/admin/loyalty', '/admin/stock-requests', '/admin/orders', '/admin/returns', '/admin/returns-workflow',
   '/admin/refunds', '/admin/spin', '/admin/support', '/admin/leads', '/admin/meta-leads', '/admin/sales-reps', '/admin/scorecard',
   '/admin/incentives', '/admin/google-reviews', '/admin/past-sales', '/admin/affiliates',
@@ -40,6 +40,8 @@ const OLD_MENU = [
   '/admin/instagram-autodm',
   // Added Dec 2026: follow-ups, dues, meetings and tasks by date.
   '/admin/calendar',
+  // Added Dec 2026: customer questions on product pages.
+  '/admin/questions',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

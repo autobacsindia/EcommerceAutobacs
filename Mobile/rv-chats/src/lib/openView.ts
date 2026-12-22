@@ -20,6 +20,17 @@ export function messageParams(m: Pick<Message, 'id' | 'seq' | 'kind' | 'threadRo
   return { id: channelId, msg: m.id, at: String(m.seq), ...(isOrderUpdate(m) ? { view: 'updates' } : {}) };
 }
 
+let taps = 0;
+/**
+ * The same, for going BACK to a chat that is already open under this screen
+ * (dismissTo). `jump` differs on every tap: without it, choosing the same
+ * result twice leaves the chat's params unchanged and nothing moves.
+ */
+export function jumpParams(m: Pick<Message, 'id' | 'seq' | 'kind' | 'threadRoot'>, channelId: string): ReturnType<typeof messageParams> & { jump: string } {
+  taps += 1;
+  return { ...messageParams(m, channelId), jump: String(taps) };
+}
+
 /** A notification for exactly what is on screen: no banner, no ding. */
 export function isPushOnScreen(open: OpenView | null, data: unknown): boolean {
   const to = pushTarget(data);

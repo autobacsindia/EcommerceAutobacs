@@ -802,11 +802,19 @@ describe('the CEO\'s sales guide (2026-12-22)', () => {
     const { SALES_GUIDE } = await import('../config/rexaPersona.js');
     const { MODEL_HANDOFF_REASONS } = await import('../config/whatsappAssistant.js');
     expect(SALES_GUIDE).not.toMatch(/₹\s*[0-9]|[0-9]\s*(lakh|crore)/i);
-    expect(SALES_GUIDE).not.toMatch(/we import|partner installer|6 to 7 days/i);
+    expect(SALES_GUIDE).not.toMatch(/we import|6 to 7 days/i);
     expect(SALES_GUIDE).toMatch(/Never suggest dark sun film/);
     expect(SALES_GUIDE).toMatch(/Never make up a customer, a story, a review/);
     expect(SALES_GUIDE).toMatch(/If they ask us to lower the price, that is a discount: hand over/);
     for (const [, r] of SALES_GUIDE.matchAll(/reason ([a-z]+_[a-z_]+)/g)) expect(MODEL_HANDOFF_REASONS).toContain(r);
+  });
+});
+
+describe('who fits the accessories (owner 2026-12-22: "we have both, our own team and partner installers")', () => {
+  it('the store facts and the approved reply both say own team or partner installer, and promise no city', async () => {
+    const { STORE_FACTS, APPROVED_REPLIES } = await import('../config/rexaPersona.js');
+    for (const text of [STORE_FACTS, APPROVED_REPLIES]) expect(text).toMatch(/through our own team or a partner installer/);
+    expect(STORE_FACTS).toMatch(/you do not promise a city, a date, a place or a fitting price/);
   });
 });
 

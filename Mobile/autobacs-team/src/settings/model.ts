@@ -29,6 +29,8 @@ export type Settings = {
   volume: VolumeLevel;
   vibration: boolean;
   popups: Record<PopupGroup, boolean>;
+  /** Ask for fingerprint, face or phone PIN to open the app's private screens. Never for clocking in or an alarm. */
+  appLock: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 100,
   vibration: true,
   popups: { leave: true, pay: true, team: true, tasks: true },
+  appLock: false,
 };
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
@@ -74,6 +77,7 @@ export function parseSettings(raw: unknown): Settings {
       volume: snapVolume(r.volume ?? DEFAULT_SETTINGS.volume),
       vibration: bool(r.vibration, true),
       popups,
+      appLock: bool(r.appLock, false),
     },
     'sound',
   );

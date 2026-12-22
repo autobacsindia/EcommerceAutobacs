@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe('reading what was saved', () => {
   it('starts light, with sound, vibration and normal text, when nothing was saved', () => {
-    expect(parsePrefs(null)).toEqual({ theme: 'light', sound: true, vibrate: true, textSize: 'normal' });
+    expect(parsePrefs(null)).toEqual({ theme: 'light', sound: true, vibrate: true, textSize: 'normal', appLock: false });
   });
 
   it('falls back to the defaults on broken or foreign data instead of crashing', () => {
@@ -34,11 +34,11 @@ describe('reading what was saved', () => {
 
   it('keeps every valid choice and replaces only the bad ones', () => {
     expect(parsePrefs(JSON.stringify({ theme: 'dark', sound: false, vibrate: 'yes', textSize: 'huge' })))
-      .toEqual({ theme: 'dark', sound: false, vibrate: true, textSize: 'normal' });
+      .toEqual({ theme: 'dark', sound: false, vibrate: true, textSize: 'normal', appLock: false });
   });
 
   it('round-trips through what is written', () => {
-    const p = { theme: 'system', sound: false, vibrate: false, textSize: 'large' } as const;
+    const p = { theme: 'system', sound: false, vibrate: false, textSize: 'large', appLock: true } as const;
     expect(parsePrefs(serializePrefs(p))).toEqual(p);
   });
 });

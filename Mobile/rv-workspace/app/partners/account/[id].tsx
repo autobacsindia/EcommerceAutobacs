@@ -3,6 +3,7 @@
  *   GET  /procurement/partners/accounts/:id
  *   POST …/approve            { mode:'new' } | { mode:'link', supplierId, copyBank }   only while "Waiting for review"
  *   POST …/request-changes | reject | suspend { note }      POST …/unsuspend { note:'' }
+ *   PATCH …/roles            { warehouse, buyer }
  * Buttons follow the account's server status exactly as RV web's do. Every
  * step asks first; the screen is replaced only by the server's answer; a
  * refusal (409: someone else decided) shows the server's words and re-reads.
@@ -19,9 +20,9 @@ import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, partnersApi, type ApproveAccountInput, type PartnerAccount, type PartnerAccountAction } from '../../../src/api';
+import { errorMessage, partnersApi, type ApproveAccountInput, type PartnerAccount, type PartnerAccountAction, type PartnerRoles } from '../../../src/api';
 import { formatWhen } from '../../../src/lib/dates';
-import { ACCOUNT_STATUS_LABEL } from '../../../src/lib/partners';
+import { ACCOUNT_STATUS_LABEL, partnerRolesOf } from '../../../src/lib/partners';
 import { PARTNERS_KEY, SUPPLIERS_KEY, partnerAccountKey } from '../../../src/work/keys';
 import { colors, spacing } from '../../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, Segmented, T } from '../../../src/ui';
@@ -33,6 +34,42 @@ import { usePullRefresh } from '../../../src/ui/usePullRefresh';
 function Line({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return <T kind="small"><T kind="caption">{label}  </T>{value}</T>;
+}
+
+const ROLE_TEXT = {
+  warehouse: { label: 'Warehouse partner', hint: 'Keeps their own spare-parts stock in the app: products, QR / barcode labels, scanning, godowns, our enquiries and payments.' },
+  buyer: { label: 'Carkart buyer', hint: 'Buys in bulk from Carkart at trade prices: shop, cart, orders.' },
+};
+
+/** Which parts of the Partner app this account has. Saved only when changed; at least one stays on. */
+function Roles({ a, onSaved }: { a: PartnerAccount; onSaved: (next: PartnerAccount) => void }) {
+  const saved = partnerRolesOf(a);
+  const [draft, setDraft] = useState<PartnerRoles | null>(null);
+  const roles = draft ?? saved;
+  const save = useMutation({
+    meta: { haptic: true },
+    mutationFn: (r: PartnerRoles) => partnersApi.setAccountRoles(a.id, r),
+    onSuccess: (next) => { setDraft(null); onSaved(next); },
+  });
+  const none = !roles.warehouse && !roles.buyer;
+  const changed = roles.warehouse !== saved.warehouse || roles.buyer !== saved.buyer;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="bodyBold">What they can do in the app</T>
+      {(['warehouse', 'buyer'] as const).map((r) => (
+        <View key={r} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T>{ROLE_TEXT[r].label}</T>
+            <T kind="caption">{ROLE_TEXT[r].hint}</T>
+          </View>
+          <Switch value={roles[r]} disabled={save.isPending} accessibilityLabel={ROLE_TEXT[r].label} onValueChange={(on) => { save.reset(); setDraft({ ...roles, [r]: on }); }} />
+        </View>
+      ))}
+      {none ? <T kind="small" style={{ color: colors.bad }}>Keep at least one switched on.</T> : null}
+      {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null}
+      {changed ? <Button label="Save" variant="primary" disabled={none} loading={save.isPending} onPress={() => save.mutate(roles)} /> : null}
+    </Card>
+  );
 }
 
 function Approve({ a, busy, onApprove }: { a: PartnerAccount; busy: boolean; onApprove: (body: ApproveAccountInput) => void }) {
@@ -167,6 +204,7 @@ export default function PartnerAccountScreen() {
           </Card>
           {notice ? <T kind="small" style={{ color: colors.green }}>{notice}</T> : null}
           {err ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(err)}</T> : null}
+          {a.status !== 'rejected' ? <Roles a={a} onSaved={(next) => done({ ...a, ...next }, 'Saved. Their app shows this the next time it refreshes.')} /> : null}
           {a.status === 'in_review' ? (
             <>
               {/* Keyed by the server's suggestions so a re-read starts the choice again. */}

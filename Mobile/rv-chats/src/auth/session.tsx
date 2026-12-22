@@ -16,6 +16,7 @@ import { api, ApiError, http, type Me } from '../api';
 import { setSignedOutHandler } from '../api/client';
 import { unregisterPush } from '../push/push';
 import { forgetPrefs } from '../lib/chatPrefs';
+import { clearOutbox } from '../lib/outbox';
 import { forgetHidden } from '../lib/timeline';
 import {
   forgetAccount, listAccounts, MAX_ACCOUNTS, park, rememberAccount, unpark, type SavedAccount,
@@ -172,6 +173,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const cur = meIdRef.current;
+    // First: nothing this person wrote may be left waiting on the phone.
+    if (cur) await clearOutbox(cur);
     try {
       // Stop this phone's notifications BEFORE the token is revoked (the call needs the session).
       await unregisterPush();

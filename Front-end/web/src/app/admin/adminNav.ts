@@ -14,10 +14,11 @@ import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, CalendarDays, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
-  MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
+  MailCheck, Megaphone, MessageCircleQuestion, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
   BarChart3,
+  QrCode,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
@@ -72,6 +73,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/users', label: 'Customer accounts', icon: Users, keywords: 'users people' },
       { href: '/admin/customer-types', label: 'Customer types · B2B / B2C', icon: Building2, keywords: 'business' },
       { href: '/admin/reviews', label: 'Product reviews', icon: Star, keywords: 'ratings' },
+      // Customer questions on product pages: held until staff publish an answer.
+      { href: '/admin/questions', label: 'Product questions', icon: MessageCircleQuestion, keywords: 'ask answer q&a' },
       { href: '/admin/consultation', label: 'Consultation requests', icon: Target, keywords: 'consultancy' },
     ],
   },
@@ -95,6 +98,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     hint: 'Coupons, points, affiliates',
     items: [
       { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, keywords: 'discount code' },
+      { href: '/admin/qr-campaigns', label: 'QR coupons', icon: QrCode, keywords: 'scan gift card leads social media' },
       { href: '/admin/campaigns', label: 'Campaigns', icon: Gift, keywords: 'sale offer' },
       { href: '/admin/loyalty', label: 'Karma Points (customers)', icon: Sparkles, keywords: 'loyalty' },
       { href: '/admin/spin', label: 'Spin to Win', icon: FerrisWheel, keywords: 'goodies game' },

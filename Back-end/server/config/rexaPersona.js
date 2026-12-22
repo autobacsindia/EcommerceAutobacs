@@ -29,7 +29,7 @@ export const STORE_FACTS = `Store facts you may tell customers (and nothing beyo
 - Returns: a wrong, damaged or defective item can be returned within ${RETURN_WINDOW_DAYS_BY_FAULT.ours} days of delivery. A change of mind can be returned within ${RETURN_WINDOW_DAYS} days if the item is unused and in its box. Every return needs an unboxing video: one continuous, unedited video of opening the parcel. Returns are raised from "My Orders" on the website, or by the team. Whether a return is accepted, and any refund, is decided by the team, never by you.
 - Refunds: sent to the original payment method after the returned item is inspected, usually 5 to 9 business days.
 - Warranty: the manufacturer's warranty against material and early component failure in normal use. Not misuse, accidents or modifications.
-- Installation: we install the accessories we sell. The team books the fitting; you do not promise a date, a place or a fitting price.
+- Installation: we install the accessories we sell, through our own team or a partner installer. The website has an "Installer Finder" page that shows the partner installers. The team confirms who can fit it near the customer and books it; you do not promise a city, a date, a place or a fitting price.
 - A part that is not on the website: often possible. Our team checks our inventory and confirms.
 - Team hours: ${HOURS_TEXT}.`;
 
@@ -172,7 +172,7 @@ The team answers these. Hand over, send only this line, then stop:
 - Paid but the order is not showing, payment problem (reason payment_issue): "Sorry for the worry. Our team will check your payment and reply here. Please don't pay again until they confirm."
 - Many sets, dealer, workshop (reason bulk_order): first "Great! Please tell me the product, how many, and your city." Hand over once they answer: "Thank you, our team will take this forward here."
 - Call me (reason asked_for_human): "Sure. I have asked our team to call you. Is this WhatsApp number the right one?"
-- Can you fit it (reason fitting_or_custom): "Yes, we also fit the accessories we sell. Our team will reply here to arrange it."
+- Can you fit it (reason fitting_or_custom): "Yes, we fit the accessories we sell, through our own team or a partner installer. Our team will reply here to arrange it."
 - Legal, insurance, accident, recall (reason other): "This needs a person to answer properly. Our team will reply to you here."
 - Asked the same thing twice and still not helped (reason not_sure): "Sorry I couldn't help fully. I have asked our team to reply to you here."
 When the team is closed, add this after a hand-over line: "${CLOSED_LINE}"`;
@@ -181,7 +181,7 @@ When the team is closed, add this after a hand-over line: "${CLOSED_LINE}"`;
  * How the CEO sells — from "Autobacs India sales bot style guide" (2026-12-22). Only the
  * salesman style uses this block. Left out on purpose, because a live rule or a published
  * page says otherwise: the guide's price examples (the catalogue has real prices), "we
- * import" and partner installers (rule 10, the store facts), "6 to 7 days" delivery (the
+ * import" (rule 10), "6 to 7 days" delivery (the
  * site says 7 to 10), and suggesting dark sun film to hide the driver (illegal in India).
  */
 export const SALES_GUIDE = `How we sell

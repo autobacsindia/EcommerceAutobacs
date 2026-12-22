@@ -391,6 +391,13 @@ class ProductRepository {
       .lean();
   }
 
+  /** Price and availability only, for the price-drop check. Lean. */
+  async findPriceView(productId) {
+    return Product.findById(productId)
+      .select('name slug isActive stock price originalPrice saleEndsAt variants._id variants.label variants.stock variants.price variants.originalPrice variants.saleEndsAt')
+      .lean();
+  }
+
   /**
    * Stock-view for a set of products (admin Stock Requests list). Lean.
    */
@@ -813,6 +820,12 @@ class ProductRepository {
       // Its model-year row goes with it (Product.vehicleFitYears).
       { $pull: { compatibleVehicles: vehicleId, vehicleFitYears: { vehicle: vehicleId } } }
     );
+  }
+
+  /** Is this a product shoppers can open on the website? One read by `_id`. */
+  async isPublicProduct(id) {
+    return Boolean(await Product.exists({ _id: id, isActive: true, deletedAt: null })
+      .maxTimeMS(QUERY_TIMEOUTS.listing));
   }
 }
 

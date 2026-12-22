@@ -316,7 +316,7 @@ export const RETURN_QUEUE_LABELS: Record<ReturnQueue, string> = {
   inspect: 'Inspect',
   supplier_pickup: 'To supplier',
   refund: 'Refund due',
-  supplier: 'Supplier claims',
+  supplier: 'Supplier returns',
   mine: 'Mine',
   website: 'Website orders',
   all: 'All',

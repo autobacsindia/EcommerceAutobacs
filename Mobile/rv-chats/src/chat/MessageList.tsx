@@ -23,11 +23,11 @@ import { canEditMessage, dayLabel, editSavable, reminderChoices, senderName } fr
 import { remindAbout } from '../push/push';
 import { buildRows, rowIndexOf, type Row } from '../lib/rows';
 import { photosOf } from '../lib/media';
-import { mentionsAhead } from '../lib/mentions';
+import { mentionsAhead, mentionsMe } from '../lib/mentions';
 import { canAskSeen } from '../lib/quote';
 import { canDeleteAll, canForward, canPick, copyLines, MAX_PICKED, personTap, privateReplyText } from '../lib/select';
 import { copyableText } from '../lib/richText';
-import { draftKey, getDraft, loadDrafts, setDraft } from '../lib/drafts';
+import { draftKey, getDraft, loadDrafts, placeDraft } from '../lib/drafts';
 import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
@@ -41,6 +41,8 @@ import { copyText } from './clipboard';
 import { PersonSheet } from './PersonSheet';
 import { openPhotos } from './PhotoViewer';
 import { SeenSheet } from './SeenSheet';
+import { TaskSheet } from './TaskSheet';
+import { canMakeTask } from '../lib/makeTask';
 import { SwipeToReply } from './SwipeToReply';
 import { useFeature } from '../featureFlags';
 
@@ -69,6 +71,7 @@ export function MessageList({
   othersReadSeq,
   focusMessageId,
   focusSeq,
+  focusKey,
 }: {
   messages: Message[];
   meId: string;
@@ -92,9 +95,15 @@ export function MessageList({
   focusMessageId?: string | null;
   /** Its seq, when known: older pages are loaded back to it (bounded, like a quote jump). */
   focusSeq?: number | null;
+  /** Changes with every tap, so opening the same search result again jumps again. */
+  focusKey?: string | null;
 }) {
   // Feature switch "Starred" (Developer head): no Star in the menu while it is off.
   const starredOn = useFeature('starred');
+  const tasksOn = useFeature('tasks');
+  const [taskFor, setTaskFor] = useState<Message | null>(null);
+  const people = usePeople().data ?? NO_PEOPLE;
+  const myTeam = useMemo(() => people.find((p) => p.id === meId)?.team ?? null, [people, meId]);
   const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
   const { bubbleMax, tablet, columnWidth } = useLayout();
   const [editing, setEditing] = useState<Message | null>(null);
@@ -118,11 +127,11 @@ export function MessageList({
     let top: (typeof viewableItems)[number] | null = null;
     for (const v of viewableItems) if (v.isViewable && (v.index ?? -1) > (top?.index ?? -1)) top = v;
     // A mention that has been on screen needs no "@" button any more.
-    const mentions = viewableItems.flatMap((v) => (v.item.kind === 'msg' && (v.item.m.mentionAll || v.item.m.mentions.includes(meId)) ? [v.item.m.id] : []));
+    const mentions = viewableItems.flatMap((v) => (v.item.kind === 'msg' && mentionsMe(v.item.m, meId, myTeam) ? [v.item.m.id] : []));
     if (mentions.length) setSeenIds((cur) => (mentions.every((id) => cur.has(id)) ? cur : new Set([...cur, ...mentions])));
     // The day's own divider at the top already says it.
     date.current?.day(top?.item.kind === 'msg' ? dayLabel(top.item.m.createdAt) : null);
-  }, [meId]);
+  }, [meId, myTeam]);
   const arrivedSince = scrolledUp
     ? messages.filter((m) => !m.pending && m.seq > newestAtScroll && m.sender?.id !== meId).length
     : 0;
@@ -143,8 +152,9 @@ export function MessageList({
   // A notification named a message: tint it once it is in the list (it usually
   // is — a new message is the newest one).
   const [focused, setFocused] = useState<string | null>(null);
-  if (focusMessageId && focused !== focusMessageId) {
-    setFocused(focusMessageId);
+  const focusTap = focusMessageId ? `${focusMessageId}:${focusKey ?? ''}` : null;
+  if (focusMessageId && focused !== focusTap) {
+    setFocused(focusTap);
     if (rowIndexOf(rows, focusMessageId) >= 0) setHighlightId(focusMessageId);
     // Only wait for it when it can be fetched (by its seq); otherwise the list
     // would jump to it later, whenever the person happened to scroll that far.
@@ -152,10 +162,10 @@ export function MessageList({
   }
   // Not loaded yet: fetch older pages back to it (bounded in loadOlderUntil).
   useEffect(() => {
-    if (focused && focusSeq && loadOlderUntil && rowIndexOf(rows, focused) < 0) {
+    if (focused && focusMessageId && focusSeq && loadOlderUntil && rowIndexOf(rows, focusMessageId) < 0) {
       void loadOlderUntil(focusSeq).catch(() => setJumpTarget(null));
     }
-    // Once per target, not on every new message.
+    // Once per tap, not on every new message.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focused]);
   // Scroll to the tinted message, then let the tint fade.
@@ -186,7 +196,7 @@ export function MessageList({
   };
 
   // The "@" button: messages that mention me and were unread when the chat opened, oldest first.
-  const ahead = useMemo(() => mentionsAhead(messages, meId, unreadAfterSeq ?? null, seenIds), [messages, meId, unreadAfterSeq, seenIds]);
+  const ahead = useMemo(() => mentionsAhead(messages, meId, myTeam, unreadAfterSeq ?? null, seenIds), [messages, meId, myTeam, unreadAfterSeq, seenIds]);
   const nextMention = () => {
     const m = ahead[0];
     if (!m) return;
@@ -197,7 +207,6 @@ export function MessageList({
   const [person, setPerson] = useState<Person | null>(null);
   // A tap on someone's photo or name goes straight to my chat with them (the
   // server opens it, or starts it the first time); a long-press shows their card.
-  const people = usePeople().data ?? NO_PEOPLE;
   const [opening, setOpening] = useState(false);
   const openChatWith = (p: Person) => {
     const what = personTap(p.id, meId, people);
@@ -282,7 +291,7 @@ export function MessageList({
       .then(async ([c]) => {
         const key = draftKey(meId, c.id);
         const had = getDraft(key);
-        setDraft(key, { text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
+        placeDraft(key, { text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
         await qc.invalidateQueries({ queryKey: keys.channels });
         router.push({ pathname: '/chat/[id]', params: { id: c.id } });
       })
@@ -327,6 +336,7 @@ export function MessageList({
       if (starredOn) items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
       items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
+      if (tasksOn && canMakeTask(m)) items.push({ key: 'task', label: 'Make a task', icon: 'checkbox-outline', run: () => setTaskFor(m) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
     if (canEditMessage(m, meId)) items.push({ key: 'edit', label: m.text ? 'Edit' : 'Add a caption', icon: 'create-outline', run: () => setEditing(m) });
@@ -542,6 +552,7 @@ export function MessageList({
         onClose={() => setSelected(null)}
       />
       {seenFor ? <SeenSheet m={seenFor} onClose={() => setSeenFor(null)} /> : null}
+      {taskFor ? <TaskSheet m={taskFor} meId={meId} onClose={() => setTaskFor(null)} /> : null}
       {person ? <PersonSheet person={person} meId={meId} onClose={() => setPerson(null)} /> : null}
     </>
   );

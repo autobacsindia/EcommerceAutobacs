@@ -136,6 +136,13 @@ export function createMockPartnersApi(): PartnersApi {
       a.linkedSupplier = { id: a.supplierId, name: body.mode === 'link' ? (a.possibleSuppliers.find((s) => s.id === body.supplierId)?.name ?? a.companyName) : a.companyName, bankChangedAt: null };
       return { account: { ...a }, bankChanged: body.mode === 'link' && body.copyBank };
     },
+    async setAccountRoles(id, roles) {
+      await wait();
+      if (!roles.warehouse && !roles.buyer) throw new ApiError('Keep at least one switched on.', 400);
+      const a = one(accounts, id, 'supplier');
+      a.roles = { ...roles };
+      return { ...a };
+    },
     async accountAction(id, action, note) {
       await wait();
       const a = one(accounts, id, 'supplier');

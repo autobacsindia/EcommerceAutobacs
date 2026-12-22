@@ -22,6 +22,7 @@
  * quotation endpoints take no version or idempotency key (RV web sends none):
  * a save answers with the quotation as it now is, and the screens show only that.
  */
+import { leadQuotePaths, type LeadPrefill, type LeadQuote, type QuoteChasePage, type QuoteLeadKind, type QuoteLeadRef } from '../lib/leadQuote';
 import type { Http } from './http';
 import type { Quotation } from './work';
 import type { quotationBody, accountTypeBody } from '../lib/sales';
@@ -137,8 +138,8 @@ export const salesPaths = {
   cancelQuotation: (id: string) => `${Q}/${enc(id)}/cancel`,
   holdQuotation: (id: string) => `${Q}/${enc(id)}/hold`,
   resumeQuotation: (id: string) => `${Q}/${enc(id)}/resume`,
-  customers: (o: { filter: CustomerFilter; q?: string; cursor?: string | null }) =>
-    withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor }),
+  customers: (o: { filter: CustomerFilter; q?: string; cursor?: string | null; limit?: number }) =>
+    withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor, limit: o.limit ? String(o.limit) : undefined }),
   customer: (id: string) => `/staff/customers/${enc(id)}`,
   accountType: (id: string) => `/staff/customers/${enc(id)}/account-type`,
   pastSales: (o: PastSaleFilters) => withQuery(PS, { q: o.q?.trim(), from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
@@ -153,7 +154,11 @@ export interface SalesApi {
   products(q: string): Promise<SalesProduct[]>;
   /** The quotation with the form's fields (buyer, product ids, editAfterAccept). */
   quotation(id: string): Promise<SalesQuotation>;
-  createQuotation(body: QuotationBody): Promise<SalesQuotation>;
+  /** `lead`: the lead it is made from; the server links the two and checks this person may quote it. */
+  createQuotation(body: QuotationBody, lead?: QuoteLeadRef): Promise<SalesQuotation>;
+  leadQuotations(kind: QuoteLeadKind, id: string): Promise<LeadQuote[]>;
+  leadPrefill(kind: QuoteLeadKind, id: string): Promise<LeadPrefill>;
+  quotesToChase(cursor?: string | null): Promise<QuoteChasePage>;
   updateQuotation(id: string, body: QuotationBody): Promise<SalesQuotation>;
   requestApproval(id: string, reason: string): Promise<SalesQuotation>;
   /** The client agreed: the server re-checks prices and stock and creates the order. Answers with its id only. */
@@ -162,7 +167,7 @@ export interface SalesApi {
   /** "On hold — customer thinking" until a follow-up day (YYYY-MM-DD). Prices stay as they are. */
   holdQuotation(id: string, body: { until: string; note: string }): Promise<void>;
   resumeQuotation(id: string): Promise<void>;
-  customers(o: { filter: CustomerFilter; q?: string; cursor?: string | null }): Promise<CustomerPage>;
+  customers(o: { filter: CustomerFilter; q?: string; cursor?: string | null; limit?: number }): Promise<CustomerPage>;
   customer(id: string): Promise<Customer>;
   setAccountType(id: string, body: AccountTypeBody): Promise<Customer>;
   pastSales(o: PastSaleFilters): Promise<PastSalePage>;
@@ -180,7 +185,11 @@ export function createSalesApi(http: Http): SalesApi {
   return {
     products: async (q) => (q.trim().length < 2 ? [] : (await http.get<{ products: SalesProduct[] }>(salesPaths.products(q))).products),
     quotation: async (id) => (await http.get<{ quotation: SalesQuotation }>(salesPaths.quotation(id))).quotation,
-    createQuotation: async (body) => (await http.post<{ quotation: SalesQuotation }>(salesPaths.quotations(), body)).quotation,
+    createQuotation: async (body, lead) =>
+      (await http.post<{ quotation: SalesQuotation }>(salesPaths.quotations(), lead ? { ...body, lead: { kind: lead.kind, id: lead.id } } : body)).quotation,
+    leadQuotations: async (kind, id) => (await http.get<{ quotations: LeadQuote[] }>(leadQuotePaths.list(kind, id))).quotations,
+    leadPrefill: (kind, id) => http.get<LeadPrefill>(leadQuotePaths.prefill(kind, id)),
+    quotesToChase: (cursor) => http.get<QuoteChasePage>(leadQuotePaths.chase(cursor)),
     updateQuotation: async (id, body) => (await http.put<{ quotation: SalesQuotation }>(salesPaths.quotation(id), body)).quotation,
     requestApproval: async (id, reason) =>
       (await http.post<{ quotation: SalesQuotation }>(salesPaths.requestApproval(id), { reason: reason.trim() })).quotation,

@@ -2,6 +2,7 @@
 
 import { isSurveyPath } from '@/components/survey/surveyPath';
 import { usePathname } from 'next/navigation';
+import { isGiftPath } from '@/lib/giftOffer';
 import StoreFooter from '@/components/home/store/StoreFooter';
 
 /**
@@ -20,6 +21,7 @@ export default function ConditionalFooter() {
     path === '/login' ||
     path === '/register' ||
     isSurveyPath(path) ||
+    isGiftPath(path) ||
     path.startsWith('/admin') ||
     path === '/team' || path.startsWith('/team/') || path === '/hr' || path.startsWith('/hr/');
 

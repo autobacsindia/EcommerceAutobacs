@@ -33,6 +33,7 @@ const ALLOWED = {
   '/staff/sales/orders': ['sales'],
   '/staff/sales/quotations': ['sales'],
   '/staff/sales-coupons': ['sales'],
+  '/staff/qr-campaigns': ['marketing', 'sales'],
   '/staff/leads': ['sales'],
   '/staff/meta-leads': ['sales'],
   '/staff/sales-inbox': ['sales'],

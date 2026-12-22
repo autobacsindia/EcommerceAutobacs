@@ -23,13 +23,15 @@ import { useAccess } from '../src/auth/session';
 import { SALES_INBOX_KEY } from '../src/chats/keys';
 import { formatDay, formatWhen, istDate } from '../src/lib/dates';
 import {
-  askedText, badgeText, INBOX_REFRESH_MS, INBOX_TABS, inboxTarget, KIND_ICON, KIND_LABEL, ownerLine, reviewChatPhone, rowTime, STATUS_CHIP,
+  askedText, badgeText, INBOX_REFRESH_MS, inboxTarget, KIND_ICON, KIND_LABEL, ownerLine, reviewChatPhone, rowTime, STATUS_CHIP,
   type InboxTab, type InboxView,
 } from '../src/lib/salesInbox';
+import { inboxRowsFor, inboxTabCountsFor, inboxTabsFor } from '../src/lib/metaSwitch';
 import { SALES_ACTIVITY_KEY } from '../src/work/keys';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T, type IconName } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { ReviewWhatsApp } from '../src/orders/ReviewWhatsApp';
 import { Avatar, ChipRow, FilterChip, SearchBar } from '../src/ui/premium';
 import { useDebounced } from '../src/ui/useDebounced';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
@@ -122,6 +124,7 @@ function ReviewLine({ row }: { row: InboxReviewRow }) {
             ) : null}
             {access.googleReviews ? <Button label="Upload the review screenshot" icon="cloud-upload-outline" onPress={() => router.push('/google-reviews')} /> : null}
           </View>
+          <ReviewWhatsApp orderId={row.id} />
           {asked.error ? <T kind="small" style={{ color: colors.bad }}>Could not save that you asked: {errorMessage(asked.error)} The call itself is fine.</T> : null}
           <T kind="caption">Anyone in sales can call. “Last asked” only tells the next person. The customer leaves this list once their review screenshot is uploaded, or after 2 asks.</T>
         </View>
@@ -152,7 +155,10 @@ function Reviews({ focused }: { focused: boolean }) {
 export default function SalesInbox() {
   const qc = useQueryClient();
   const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: SALES_INBOX_KEY }));
-  const [tab, setTab] = useState<InboxTab>('all');
+  const metaOn = useAccess().metaLeads;
+  const shownTabs = inboxTabsFor(metaOn);
+  const [picked, setTab] = useState<InboxTab>('all');
+  const tab = picked === 'meta' && !metaOn ? 'all' : picked;
   const [view, setView] = useState<InboxView>('all');
   const [text, setText] = useState('');
   const search = useDebounced(text.trim(), 300);
@@ -173,15 +179,15 @@ export default function SalesInbox() {
   });
 
   const cap = counts.data?.cap ?? 100;
-  const tabs = counts.data?.tabs ?? {};
+  const tabs = inboxTabCountsFor(counts.data, metaOn);
   const overdue = counts.data?.overdue ?? {};
-  const hint = INBOX_TABS.find((t) => t.key === tab)?.hint;
+  const hint = shownTabs.find((t) => t.key === tab)?.hint;
   const first = list.data?.pages[0];
 
   return (
     <Screen {...pull}>
       <ChipRow>
-        {INBOX_TABS.map((t) => {
+        {shownTabs.map((t) => {
           const badge = badgeText(tabs[t.key], cap);
           const late = t.key === 'website' || t.key === 'meta' ? overdue[t.key] ?? 0 : 0;
           const label = `${t.label}${badge ? ` · ${badge}` : ''}${late ? ` · ${late} late` : ''}`;
@@ -204,8 +210,8 @@ export default function SalesInbox() {
           <PagedList
             query={list}
             what="Sales inbox"
-            rowsOf={(p) => p.rows}
-            empty={<Empty icon="chatbubbles-outline" title={search ? 'No lead matches that search.' : 'No leads here yet.'} />}
+            rowsOf={(p) => inboxRowsFor(p.rows, metaOn)}
+            empty={<Empty icon="chatbubbles-outline" title={list.hasNextPage ? 'Nothing here yet. Show more looks further back.' : search ? 'No lead matches that search.' : 'No leads here yet.'} />}
             render={(rows) => <Card style={{ paddingVertical: 0 }}>{rows.map((r) => <LeadLine key={r.key} row={r} />)}</Card>}
           />
         )}

@@ -31,7 +31,9 @@ import { View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useNotificationTaps } from '../src/notifications/useNotificationTaps';
 import { useInboxBadgeSync, useRefreshOnNotification } from '../src/notifications/useInbox';
+import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 
+installCrashReports('roavion');
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Catalogue data changes slowly; one minute of freshness keeps screens instant
@@ -148,7 +150,8 @@ function NotificationTaps() {
  * release build, the app closing). expo-router renders this in place of the
  * route that crashed; `retry` re-mounts it.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useCrashReport(error);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ErrorState message="This screen hit a problem. Please try again." onRetry={retry} />
