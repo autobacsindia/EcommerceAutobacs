@@ -10,7 +10,7 @@ import { errorMessage, rupees } from '../sales/types';
 import QrCampaignForm from './QrCampaignForm';
 import QrDownload from './QrDownload';
 import { QrNumbers, QrPeople } from './QrResults';
-import { box, btn, primary, type QrCampaign, type QrList, type QrRules, type QrStatus } from './types';
+import { box, btn, primary, type QrBand, type QrCampaign, type QrList, type QrRules, type QrStatus } from './types';
 
 /*
   QR coupons for staff (backend: services/qrCouponService.js). Marketing and the admin run
@@ -121,20 +121,23 @@ function Header({ c, canEdit, onEdit }: { c: QrCampaign; canEdit: boolean; onEdi
   );
 }
 
+/** What a band gives at its very top, which is the least the next band can give. */
+const topOf = (b: QrBand) => ((b.below ?? 0) * b.percent) / 100;
+const PHONE_RULE = { campaign: 'One per phone number in each campaign.', ever: 'One per phone number, ever.', any: '' };
+
 function Rules({ rules: r }: { rules: QrRules }) {
   return (
     <details className={box}>
       <summary className="cursor-pointer text-sm font-semibold text-gray-900">How the discount works (staff only, never tell customers the rate)</summary>
       <ul className="mt-3 space-y-1 text-sm text-gray-700">
-        {r.bands.map((b) => (
-          <li key={b.id}>{rupees(b.from)} to {rupees(b.below ? b.below - 1 : r.topOrder)}: {b.percent}% of the order</li>
+        {r.bands.map((b, i) => (
+          <li key={b.id}>{rupees(b.from)} to {rupees(b.below ? b.below - 1 : r.topOrder)}: {b.percent}% of the order{i > 0 ? `, but never less than ${rupees(topOf(r.bands[i - 1]))}` : ''}</li>
         ))}
-        <li>Above {rupees(r.topOrder)}: the same rupees as an order of {rupees(r.topOrder)}.</li>
-        {r.mode === 'never_less' && <li>A bigger order never gets fewer rupees off than the top of the band below it.</li>}
+        <li>No order gets more than {rupees(r.highestDiscount)}. A bigger order never gets a smaller discount.</li>
       </ul>
       <p className="mt-3 text-sm text-gray-700">
         One use, within {r.validHours} hours, on goods of {rupees(r.minOrder)} or more, only on the account with the same confirmed email.
-        One coupon per phone and email in each campaign. Not combined with other coupons or ROAV points, and not for business accounts.
+        One coupon per email, ever, across all campaigns. {PHONE_RULE[r.phoneRule]} Not combined with other coupons or ROAV points, and not for business accounts.
       </p>
     </details>
   );
