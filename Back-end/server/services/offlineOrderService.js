@@ -64,6 +64,9 @@ const saveBusinessProfile = (userId, buyer) =>
  * @param {string} [p.defaultNote]
  * @param {Object} [p.buyerTypeCheck]  GTM order: accounts' B2B/B2C check, created `pending`
  *   (utils/salesType.js pendingCheckFor)
+ * @param {string|null} [p.customerUserId]  the customer the order belongs to, when the
+ *   caller already knows it (a Carkart buyer): no lookup by email, nothing backfilled
+ * @param {string} [p.updatesEmail]  where order updates go when that customer has no mailbox
  * @param {boolean} [p.whatsappOptIn]  staff confirmed the customer wants WhatsApp order
  *   updates (defaults to body.whatsappOptIn); not a boolean → nothing stored, no messages
  * @returns {Promise<{order: Object, customer: {id, email, isNewUser}, paymentLink: {id, shortUrl}|null}>}
@@ -93,6 +96,8 @@ export async function createOfflineOrderRecord({
   // Quotation accept only: a staff quotation may have no landmark (owner,
   // 2026-12-10). Admin offline / sales-panel orders keep it required.
   landmarkOptional = false,
+  customerUserId = null,
+  updatesEmail = '',
 }) {
   // The one door every staff order goes through (admin offline, sales panel,
   // quotation accept), so the house-number / street rule is enforced here even
@@ -125,8 +130,9 @@ export async function createOfflineOrderRecord({
   if (altPhone === String(phone || '').trim() || altPhone === deliveryPhone) altPhone = '';
 
   // ── Find or create the customer ──────────────────────────────────────────
-  const normEmail = email.toLowerCase();
-  let user = await userRepository.findByEmail(normEmail);
+  let user = customerUserId ? await userRepository.findById(customerUserId) : await userRepository.findByEmail(email.toLowerCase());
+  if (customerUserId && !user) throw new AppError('The customer record for this order could not be found.', 409, { expose: true });
+  const normEmail = customerUserId ? user.email : email.toLowerCase();
   let isNewUser = false;
 
   if (!user) {
@@ -143,7 +149,7 @@ export async function createOfflineOrderRecord({
       mustResetPassword: true,
     });
     isNewUser = true;
-  } else {
+  } else if (!customerUserId) {
     let changed = false;
     if (!user.phone && phone) {
       // Existing customer with no phone on file → backfill (never overwrite).
@@ -196,6 +202,7 @@ export async function createOfflineOrderRecord({
     totalAmount,
     status: 'awaiting_payment',
     guestEmail: normEmail,
+    ...(updatesEmail && { emailUpdatesOptIn: true, updatesEmail }),
     // Staff ticked "order updates on WhatsApp" after asking the customer.
     ...whatsappConsentFields(whatsappOptIn, 'staff'),
     statusHistory: [

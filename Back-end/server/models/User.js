@@ -216,6 +216,10 @@ const UserSchema = new mongoose.Schema({
   // Sign in with Apple (services/auth/appleSignIn.js): Apple's stable account id
   // ("sub"). Unique among accounts that have one (partial index below).
   appleSub: { type: String, default: undefined },
+  // Set only on the customer record a Carkart buyer's orders belong to
+  // (services/supplierPortal/shop/buyerUser.js). Written once by the server; it is
+  // how that record is told apart from a real person's account.
+  partnerAccount: { type: mongoose.Schema.Types.ObjectId, ref: "SupplierAccount", default: undefined },
   // Set when the customer deleted their account from the app
   // (services/account/accountDeletionService.js). The row stays, anonymised, so
   // orders keep pointing at something; it can never sign in again.

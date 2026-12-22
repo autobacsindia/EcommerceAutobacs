@@ -9,10 +9,15 @@ import { IS_MOCK } from '../api';
 import { notify } from './dialog';
 import * as ImagePicker from 'expo-image-picker';
 import type { LocalFile } from '../api';
+import { whilePicking } from '../settings/lockRules';
 
 export type PhotoSource = 'camera' | 'library';
 
-export async function pickPhoto(source: PhotoSource, opts: { multiple?: number } = {}): Promise<LocalFile[]> {
+export function pickPhoto(source: PhotoSource, opts: { multiple?: number } = {}): Promise<LocalFile[]> {
+  return whilePicking(() => pick(source, opts));
+}
+
+async function pick(source: PhotoSource, opts: { multiple?: number }): Promise<LocalFile[]> {
   // Dev mock on web only: the browser preview cannot drive a file dialog, so
   // hand back a bundled sample so the upload flow can be exercised end to end.
   if (IS_MOCK && Platform.OS === 'web') {

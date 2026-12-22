@@ -123,6 +123,10 @@ const SupplierAccountSchema = new mongoose.Schema(
     // The procurement supplier record this login acts for (set on approval).
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
 
+    // The enterprise customer their Carkart orders belong to, made with the first
+    // order (services/supplierPortal/shop/buyerUser.js). Never a person's own login.
+    buyerUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
     // Instant revocation: every supplier token carries this; a mismatch is 401.
     // Bumped by logout-everywhere, password change, suspension and rejection.
     sessionVersion: { type: Number, default: 0 },

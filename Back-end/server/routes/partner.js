@@ -41,6 +41,7 @@ import * as statements from '../services/supplierPortal/statement.js';
 import { sales as salesInsights } from '../services/supplierPortal/salesInsights.js';
 import * as serials from '../services/supplierPortal/serials.js';
 import { importCsv } from '../services/supplierPortal/csvImport.js';
+import partnerShop from './partnerShop.js';
 
 const router = express.Router();
 
@@ -224,6 +225,9 @@ router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) =>
 // is told on the phone when procurement approves or asks for a fix.
 router.put('/me/push-token', me, asyncHandler(async (req, res) => ok(res, await push.registerDevice(req.supplier, req.body || {}))));
 router.delete('/me/push-token', me, asyncHandler(async (req, res) => ok(res, await push.unregisterDevice(req.supplier, req.body || {}))));
+
+// Carkart (our wholesale shop): bulk buyers only.
+router.use('/shop', partnerShop);
 
 // Unknown partner path → JSON 404 (not the site's HTML/notFound handler).
 router.use((req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Not found.' }));

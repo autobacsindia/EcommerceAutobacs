@@ -290,6 +290,22 @@ export type Quotation = {
   editAfterAccept?: EditAfterAccept;
   /** "Above 10%: prior approval mandatory" (server: utils/discountApproval.js). */
   approval?: QuotationApproval;
+  /** Sent by a Carkart bulk buyer from the Partner app; null / absent otherwise. */
+  partner?: CarkartRequest | null;
+};
+
+/** Back-end services/partnerQuotationService.js. */
+export type CarkartRequest = {
+  companyName: string;
+  /** The buyer's own note. */
+  note: string;
+  requestedAt: string;
+  /** No seller has taken it yet. */
+  unclaimed: boolean;
+  /** The buyer can see and accept the current version. */
+  shared: boolean;
+  sharedAt: string | null;
+  sharedByName: string | null;
 };
 
 /**

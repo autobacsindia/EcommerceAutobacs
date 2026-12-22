@@ -86,6 +86,12 @@ const VariantSchema = new mongoose.Schema({
   imageKey: { type: String, trim: true }
 }, { _id: true });
 
+/** "minQty or more: price each" on a trade price (ProductSchema.tradePricing). */
+const TradeBreakSchema = new mongoose.Schema({
+  minQty: { type: Number, required: true, min: 2 },
+  price: { type: Number, required: true, min: 1 },
+}, { _id: false });
+
 const ProductSchema = new mongoose.Schema({
   name: { 
     type: String, 
@@ -438,6 +444,34 @@ const ProductSchema = new mongoose.Schema({
       },
     }, { _id: false })],
     default: undefined,
+  },
+
+  /*
+    Carkart (wholesale) trade price + quantity breaks: utils/tradePrice.js. Simple
+    products use `price`/`breaks`; products with models use `variants` (keyed by model
+    id, on the product, because a normal save rebuilds `variants`). Absent = "ask for
+    price". Written ONLY by services/tradePriceService.js.
+
+    ⚠ SECRET from the website: `select: false` keeps it out of every find, populate
+    and update result unless a caller names the field. A raw driver read or
+    an aggregation bypasses that and must drop it itself (atlasSearchService does).
+    Do not put it inside `variants[]`: `.select('variants')` would then return it.
+  */
+  tradePricing: {
+    type: new mongoose.Schema({
+      price: { type: Number, min: 1 },
+      breaks: { type: [TradeBreakSchema], default: undefined },
+      variants: {
+        type: [new mongoose.Schema({
+          variantId: { type: mongoose.Schema.Types.ObjectId, required: true },
+          price: { type: Number, required: true, min: 1 },
+          breaks: { type: [TradeBreakSchema], default: undefined },
+        }, { _id: false })],
+        default: undefined,
+      },
+    }, { _id: false }),
+    default: undefined,
+    select: false,
   },
 
   externalId: {

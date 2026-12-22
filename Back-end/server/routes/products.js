@@ -69,6 +69,7 @@ import {
   getCleanupStatus,
 } from "../controllers/productAdminController.js";
 import Product from "../models/Product.js";
+import { getTradePrice, setTradePrice } from "../services/tradePriceService.js";
 import { validateRedirectTarget, setProductRedirect, getProductRedirect } from "../services/productRedirectService.js";
 import {
   importWordPressProducts,
@@ -471,6 +472,21 @@ router.put(
   validateRequest,
   asyncHandler(setProductFestivalOffer)
 );
+
+// @route   GET|PUT /products/:id/trade-price
+//          { price, breaks: [{ minQty, price }], variants: [{ variantId, price, breaks }] }
+// @desc    The Carkart (wholesale) trade price. Admin only: marketing edits products
+//          but does not see trade prices. Never part of any other product response.
+// @access  Private/Admin
+router.get("/:id/trade-price", protect, admin, validateProductIdParam, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, tradePrice: await getTradePrice(req.params.id) });
+}));
+router.put("/:id/trade-price", protect, admin, validateProductIdParam, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const { price, breaks, variants } = req.body || {};
+  res.json({ success: true, ...(await setTradePrice(req, req.params.id, { price, breaks, variants })) });
+}));
 
 // @route   PATCH /products/:id/seo-review  { status: todo|in_progress|done }
 // @desc    SEO team's work status for a product (admin "SEO work" column).

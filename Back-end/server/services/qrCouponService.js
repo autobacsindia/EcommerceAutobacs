@@ -130,13 +130,13 @@ export function readForm(body) {
 const publicCoupon = (r) => ({ code: r.code, firstName: r.name.split(' ')[0], expiresAt: r.expiresAt });
 
 /*
-  One coupon per email, ever (owner, 2026-12-22), and the person is told so plainly. That
-  does reveal the email was used, which the owner accepts; it never shows the coupon, name,
-  phone or dates, because the form proves nothing about who is typing. The coupon's owner
-  sees it by logging in (getMyCoupon). A repeated phone gets the vaguer line.
+  One coupon per email and per phone, ever (owner, 2026-12-22), and the person is told
+  plainly which one was used. That does reveal it was used, which the owner accepts; it
+  never shows the coupon, name, other contact or dates, because the form proves nothing
+  about who is typing. The coupon's owner sees it by logging in (getMyCoupon).
 */
 const EMAIL_USED = 'This email has already been used to get a coupon. Each email can get only one. If it is yours, log in with it to see your coupon.';
-const NOT_AGAIN = 'We can’t make another coupon with these details. If you already have one, log in with the email you used to see it.';
+const PHONE_USED = 'This phone number has already been used to get a coupon. Each number can get only one. If it is yours, log in with the email you used to see your coupon.';
 
 /**
  * Make this person's coupon. The coupon and the registration are written together, so
@@ -177,7 +177,7 @@ export async function register(slug, body, now = new Date()) {
       if (err.keyPattern?.code) continue; // code taken: draw another
       const mine = await same(); // our own twin request won the race
       if (mine) return publicCoupon(mine);
-      throw fail(await qrCouponRepository.findRegistration({ emailKey: form.emailKey }) ? EMAIL_USED : NOT_AGAIN, 409);
+      throw fail(await qrCouponRepository.findRegistration({ emailKey: form.emailKey }) ? EMAIL_USED : PHONE_USED, 409);
     }
   }
   if (!registration) throw fail('We could not make your coupon. Please try again.', 503);

@@ -11,11 +11,13 @@ import { useListParams } from '@/lib/hooks/useListParams';
 import {
   ListClear, ListDateRange, ListResultLine, ListSearch, ListSelect, listField,
 } from '@/components/panel/ListControls';
-import { QUOTATION_STATUS } from './QuotationDetail';
+import { quotationStatus } from './QuotationDetail';
 import { errorMessage, percentText, rupees, type QuotationPage, type SalesFilterOptions } from './types';
 
 const FILTERS = [
   { key: 'open', label: 'Open' },
+  // Sent by bulk buyers from the Partner app; every seller sees them until one takes it.
+  { key: 'carkart', label: 'Carkart requests' },
   { key: 'on_hold', label: 'On hold' },
   // Discounts above 10% waiting for the GTM head / an admin.
   { key: 'approval', label: 'Needs approval' },
@@ -129,7 +131,7 @@ export default function QuotationsList() {
       {q.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load quotations.')}</p>}
       {!q.isPending && !q.isError && rows.length === 0 && (
         <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
-          {filtered ? 'No quotations match — try fewer words or clear the filters.' : status === 'approval' ? 'No discount requests waiting.' : status === 'on_hold' ? 'Nothing on hold. Use “On hold – customer thinking” on a quotation when a customer needs time.' : 'No quotations here. Create one from “New quotation”.'}
+          {filtered ? 'No quotations match — try fewer words or clear the filters.' : status === 'carkart' ? 'No new Carkart requests.' : status === 'approval' ? 'No discount requests waiting.' : status === 'on_hold' ? 'Nothing on hold. Use “On hold – customer thinking” on a quotation when a customer needs time.' : 'No quotations here. Create one from “New quotation”.'}
         </p>
       )}
 
@@ -139,7 +141,7 @@ export default function QuotationsList() {
             <Link href={`/team/sales/quotations/${r.id}`}
               className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-white p-4 hover:border-blue-400">
               <span className="font-semibold text-gray-900">{r.number}</span>
-              <span className="min-w-0 flex-1 truncate text-sm text-gray-700">{r.customer.name}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-gray-700">{r.partner ? `${r.partner.companyName} · Carkart` : r.customer.name}</span>
               {team && r.salesPerson && <span className="text-xs text-gray-500">{r.salesPerson}</span>}
               <span className="text-sm font-semibold text-gray-900">
                 {rupees(r.totalAmount)}
@@ -154,7 +156,7 @@ export default function QuotationsList() {
                 ? <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${r.hold.due ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}`}>
                     {r.hold.due ? 'Follow up now' : `On hold · follow up ${formatDateIST(r.hold.until)}`}
                   </span>
-                : <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${QUOTATION_STATUS[r.status].cls}`}>{QUOTATION_STATUS[r.status].text}</span>}
+                : <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${quotationStatus(r).cls}`}>{quotationStatus(r).text}</span>}
               <span className="w-full text-xs text-gray-500">Updated {formatDateTimeIST(r.updatedAt)}{r.hold?.note ? ` · ${r.hold.note}` : ''}</span>
             </Link>
           </li>

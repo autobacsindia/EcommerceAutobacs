@@ -146,7 +146,11 @@ const SalesQuotationSchema = new mongoose.Schema(
     buyer: { type: BuyerSchema, default: undefined },
     notes: { type: String, default: '' },
 
-    salesUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    // Null only on a Carkart request nobody has taken yet (`partner` below).
+    salesUser: {
+      type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null,
+      required: [function needsSeller() { return !this.partner?.account; }, 'A quotation needs a seller'],
+    },
     salesRep: { type: mongoose.Schema.Types.ObjectId, ref: 'SalesRep', default: null },
     validUntil: { type: Date, required: true },
     // Stamped by the nightly expiry job (salesQuotationService.expireStaleQuotations)
@@ -196,6 +200,26 @@ const SalesQuotationSchema = new mongoose.Schema(
       default: undefined,
     },
 
+    // Sent by a bulk buyer from the Partner app's Carkart shop
+    // (services/partnerQuotationService.js). The buyer sees a version only once a
+    // seller has shared it: `sharedVersion`. Absent on every other quotation.
+    partner: {
+      type: new mongoose.Schema({
+        account: { type: mongoose.Schema.Types.ObjectId, ref: 'SupplierAccount', required: true },
+        // The app's own id for this "send order" tap: the same key is one quotation.
+        clientKey: { type: String, required: true, maxlength: 64 },
+        companyName: { type: String, default: '', maxlength: 120 },
+        note: { type: String, default: '', maxlength: 1000 }, // the buyer's own words, never edited
+        cartRev: { type: Number, default: null },
+        requestedAt: { type: Date, required: true },
+        sharedVersion: { type: Number, default: null },
+        sharedAt: { type: Date, default: null },
+        sharedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        sharedByName: { type: String, default: '' },
+      }, { _id: false }),
+      default: undefined,
+    },
+
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
     acceptedAt: { type: Date, default: null },
     acceptedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
@@ -219,6 +243,13 @@ SalesQuotationSchema.index(
 SalesQuotationSchema.index(
   { order: 1 },
   { unique: true, name: 'quotation_order', partialFilterExpression: { order: { $type: 'objectId' } } }
+);
+
+// One quotation per "send order" tap, and a buyer's own list. Also built by
+// config/db.js ensureCriticalIndexes, because the double-send guard depends on it.
+SalesQuotationSchema.index(
+  { 'partner.account': 1, 'partner.clientKey': 1 },
+  { unique: true, name: 'quotation_partner_key', partialFilterExpression: { 'partner.account': { $type: 'objectId' } } }
 );
 
 export default mongoose.models.SalesQuotation || mongoose.model('SalesQuotation', SalesQuotationSchema);
