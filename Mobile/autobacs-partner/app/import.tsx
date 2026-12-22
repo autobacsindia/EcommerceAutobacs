@@ -8,6 +8,7 @@ import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { whilePicking } from '../src/settings/lockRules';
 import { api, errorMessage, type ImportResult, type ImportRow } from '../src/api';
 import { refreshLists } from '../src/features/listingCache';
 import { colors, radius, spacing, themed } from '../src/theme';
@@ -32,10 +33,10 @@ function ImportScreenContent() {
 
   const pick = async () => {
     setPickError('');
-    const res = await DocumentPicker.getDocumentAsync({
+    const res = await whilePicking(() => DocumentPicker.getDocumentAsync({
       type: ['text/csv', 'text/comma-separated-values', 'application/vnd.ms-excel', 'text/plain'],
       copyToCacheDirectory: true,
-    });
+    }));
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
     if (a.size && a.size > MAX_BYTES) { setPickError('This file is too big. Split it into files of up to 500 products.'); return; }

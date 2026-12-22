@@ -85,6 +85,12 @@
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Autobacs Partner uses Face ID to open the app when you turn on App lock."
+        }
       ]
     ],
     "experiments": {

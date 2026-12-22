@@ -5,7 +5,7 @@
  * sign-in screens too); notification and log-out rows need a signed-in supplier.
  */
 import { useEffect, useState } from 'react';
-import { BackHandler, Linking, Pressable, Switch, View } from 'react-native';
+import { BackHandler, Linking, Platform, Pressable, Switch, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ME_KEY, useSession } from '../src/auth/session';
 import { confirm } from '../src/lib/dialog';
 import { SUPPORT } from '../src/lib/support';
+import { confirmIdentity, phoneHasLock } from '../src/settings/AppLock';
 import { ALERT_KINDS, ALERT_LABELS, clampVolume, VOLUME_STEP, type Appearance, type SettingsPatch } from '../src/settings/settings';
 import { returnAfterLookChange, useSettings } from '../src/settings/SettingsProvider';
 import { playAlert } from '../src/sound/alertSound';
@@ -56,6 +57,18 @@ export default function SettingsScreen() {
     const played = playAlert(s.volume);
     if (s.vibration) haptic.success();
     setNote(played ? null : { tone: 'warn', text: 'This phone or app version cannot play the sound.' });
+  };
+
+  const setAppLock = async (on: boolean) => {
+    if (!on) return update({ appLock: false });
+    if (!(await phoneHasLock())) {
+      setNote({ tone: 'warn', text: 'Set up a fingerprint, face or PIN in your phone settings first. If you already have one, update the app.' });
+      return;
+    }
+    // Prove it works now, so nobody locks themselves out.
+    if (!(await confirmIdentity('Turn on app lock'))) return;
+    setNote(null);
+    update({ appLock: true });
   };
 
   const clearCache = async () => {
@@ -123,6 +136,12 @@ export default function SettingsScreen() {
             />
           ))}
           <Button label="Phone notification settings" variant="ghost" icon="open-outline" onPress={() => void Linking.openSettings()} />
+        </Section>
+      ) : null}
+
+      {signedIn && Platform.OS !== 'web' ? (
+        <Section title="App lock" hint="Asks when you open the app, and after a minute away. It does not ask when you come back from taking a photo or choosing a file.">
+          <Toggle label="Lock with fingerprint, face or PIN" value={s.appLock} onChange={(on) => void setAppLock(on)} />
         </Section>
       ) : null}
 

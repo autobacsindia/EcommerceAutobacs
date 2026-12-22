@@ -19,6 +19,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { AppState, Platform, Text, View } from 'react-native';
 import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { wireAppFocus } from '../src/net/appFocus';
+import { AppLock } from '../src/settings/AppLock';
 import { isLookSafeRoute } from '../src/settings/settings';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -214,6 +215,7 @@ function Gate() {
         </Stack.Protected>
       </Stack>
       <OfflineBanner />
+      <AppLock signedIn={phase === 'signedIn'} onSignOut={() => void signOut()} />
       {IS_MOCK ? <MockRibbon /> : null}
     </>
   );
