@@ -2,26 +2,29 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 /**
- * The RoavCorp logo (artwork: brand/roavcorp-logo-original.png, files built by
- * scripts/make-logo-assets.py). `dark` = the logo sits on a dark background, so the
- * letters stay white; otherwise they turn ink-black for the white header.
- * Fixed width/height reserve the space, so the header never jumps while it loads.
+ * The RoavCorp logo: the CR monogram (artwork: brand/roavcorp-icon-original.png,
+ * files built by scripts/make-logo-assets.py) beside the "ROAV CORP" name.
+ * `dark` = it sits on a dark background, so the C stays white; on the white header
+ * the C turns ink-black. Fixed size, so the header never jumps while it loads.
  */
-const LOGO = { width: 276, height: 96 }; // 2x files, shown at 40px tall
+const MARK = { width: 82, height: 96 }; // 2x file, shown 36px tall
 
 export function Logo({ dark = false, priority = false }: { dark?: boolean; priority?: boolean }) {
-  const height = 40;
-  const width = Math.round((LOGO.width * height) / LOGO.height);
+  const height = 36;
+  const width = Math.round((MARK.width * height) / MARK.height);
   return (
-    <Link href="/" aria-label="RoavCorp home" className="inline-flex shrink-0 items-center">
+    <Link href="/" aria-label="RoavCorp home" className="inline-flex shrink-0 items-center gap-2.5">
       <Image
-        src={dark ? '/logo-on-dark.png' : '/logo-on-light.png'}
-        alt="RoavCorp"
+        src={dark ? '/mark-on-dark.png' : '/mark-on-light.png'}
+        alt=""
         width={width}
         height={height}
         priority={priority}
         style={{ width, height }}
       />
+      <span className={`font-display text-[15px] font-semibold tracking-[0.22em] ${dark ? 'text-white' : 'text-ink-950'}`}>
+        ROAV <span className="text-azure-500">CORP</span>
+      </span>
     </Link>
   );
 }

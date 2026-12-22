@@ -23,9 +23,6 @@ def build(colors):
 dark=build(T)                      # for dark backgrounds: original colours
 light=build([[10,11,13],T[1],T[2]])# for light backgrounds: white letters -> ink
 pub=f'{root}/public'; app=f'{root}/src/app'
-def save_h(im,name,h):
-    w=round(im.width*h/im.height); im.resize((w,h),Image.LANCZOS).save(f'{pub}/{name}',optimize=True); return w
-print('dark@2x',save_h(dark,'logo-on-dark.png',96), 'light@2x',save_h(light,'logo-on-light.png',96), dark.size)
 # Icons (browser tab, phone home screen, search engines) use the CR monogram artwork,
 # brand/roavcorp-icon-original.png (1080x1080, black background, "ROAV CORP" under the mark).
 icon_src=Image.open(f'{root}/brand/roavcorp-icon-original.png').convert('RGB')
@@ -38,6 +35,21 @@ ico=[mark_tight.resize((s,s),Image.LANCZOS) for s in (16,32,48)]
 ico[2].save(f'{app}/favicon.ico',sizes=[(16,16),(32,32),(48,48)],append_images=ico[:2])
 if len(sys.argv)>2:
     for s,im in zip((16,32),ico): im.save(f'{sys.argv[2]}/fav{s}.png')
+# CR mark cut-outs for the header (white bar: the white C turns ink) and the footer (dark).
+ia=np.asarray(icon_src.crop((240,200,780,820))).astype(float); ih,iw,_=ia.shape; ip=ia.reshape(-1,3)
+ib_a=np.zeros(len(ip)); ib_i=np.zeros(len(ip),int); ib_r=np.full(len(ip),1e18)
+for i,t in enumerate(T):
+    a_=np.clip(ip@t/(t@t),0,1); r_=((ip-a_[:,None]*t)**2).sum(1)
+    m_=r_<ib_r; ib_r[m_]=r_[m_]; ib_a[m_]=a_[m_]; ib_i[m_]=i
+ib_a[ib_a<0.03]=0
+def mark_cut(colors):
+    rgb=np.array(colors,float)[ib_i]
+    im=Image.fromarray(np.concatenate([rgb,ib_a[:,None]*255],1).reshape(ih,iw,4).astype(np.uint8))
+    bb=im.getbbox(); im=im.crop(bb); h=96; return im.resize((round(im.width*h/im.height),h),Image.LANCZOS)
+mark_cut(T).save(f'{pub}/mark-on-dark.png',optimize=True)
+mark_cut([[10,11,13],T[1],T[2]]).save(f'{pub}/mark-on-light.png',optimize=True)
+print('mark', Image.open(f'{pub}/mark-on-dark.png').size)
+
 # share image: keep the existing card, swap the old wordmark (top-left) for the logo
 og=Image.open(f'{root}/brand/og-base.png').convert('RGBA'); a=np.asarray(og).copy()
 a=a.astype(float); x0,x1,y0,y1=50,540,50,185   # paint over the old wordmark with the card's own gradient (blend of all four edges)

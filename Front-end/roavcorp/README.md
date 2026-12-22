@@ -45,7 +45,7 @@ A GitHub Action could upload over FTP or SSH after each merge. It's only worth a
 
 ## Logo
 
-The artwork is `brand/roavcorp-logo-original.png`. `python3 scripts/make-logo-assets.py .` (needs `pip install pillow numpy`) builds every logo file from it (icons come from the CR monogram, `brand/roavcorp-icon-original.png`): `public/logo-on-light.png` (white header), `public/logo-on-dark.png` (footer), `public/logo.png` (search engines), `src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png` and the share card `public/og.png` (made from `brand/og-base.png`). Re-run it if the logo changes, and bump `?v=` in `src/lib/meta.ts`.
+The artwork is `brand/roavcorp-logo-original.png`. `python3 scripts/make-logo-assets.py .` (needs `pip install pillow numpy`) builds every logo file from it (icons come from the CR monogram, `brand/roavcorp-icon-original.png`): `public/mark-on-light.png` (white header), `public/mark-on-dark.png` (footer), `public/logo.png` (search engines), `src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png` and the share card `public/og.png` (made from `brand/og-base.png`). Re-run it if the logo changes, and bump `?v=` in `src/lib/meta.ts`.
 
 ## Known gaps
 - No `@roavcorp.com` mailboxes yet: contact addresses use `@roavion.com`.
