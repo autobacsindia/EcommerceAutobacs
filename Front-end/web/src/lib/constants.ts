@@ -230,6 +230,8 @@ export const API_ENDPOINTS = {
   PRODUCT_SHIPPING_CLASS_BOXES: '/products/admin/shipping-class-boxes',   // GET/PUT standard boxes
   /** PUT /products/:id/festival-offer — product + per-model Diwali choices together. */
   PRODUCT_FESTIVAL_OFFER: (id: string) => `/products/${id}/festival-offer`,
+  /** GET|PUT /products/:id/trade-price — Carkart trade price + quantity prices. Admin only. */
+  PRODUCT_TRADE_PRICE: (id: string) => `/products/${id}/trade-price`,
   PRODUCT_FESTIVAL_OFFER_EXCEPTIONS: '/products/admin/festival-offer-exceptions',
   DELIVERY_FEES_PUBLIC: '/delivery-fees/public',          // public: fees on? + Black Friday offer (display only)
   DELIVERY_FEES_CARD_WAIVERS: '/delivery-fees/card-waivers',  // public: per-product fees the Black Friday offer waives (cards, display only)

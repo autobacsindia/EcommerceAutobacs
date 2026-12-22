@@ -217,6 +217,29 @@ class ProductRepository {
     return res.matchedCount > 0;
   }
 
+  /** A product with its Carkart trade price, for the admin editor (services/tradePriceService.js). */
+  async findForTradePrice(id) {
+    return Product.findOne({ _id: id, deletedAt: null })
+      .select('tradePricing name slug productType price originalPrice variants._id variants.label variants.price variants.originalPrice')
+      .lean();
+  }
+
+  /**
+   * Write or clear the trade price. The filter requires every priced model to still
+   * exist, as setFestivalOfferFull does. `updatedAt` is left alone: it is public
+   * (sitemap, feeds) and nothing public changed.
+   * @returns {Promise<boolean>} whether the product matched
+   */
+  async setTradePricing({ _id, productType }, stored) {
+    const ids = (stored?.variants || []).map((v) => v.variantId);
+    const res = await Product.updateOne(
+      { _id, deletedAt: null, productType: productType || 'simple', ...(ids.length && { 'variants._id': { $all: ids } }) },
+      stored ? { $set: { tradePricing: stored } } : { $unset: { tradePricing: 1 } },
+      { timestamps: false, runValidators: true },
+    );
+    return res.matchedCount > 0;
+  }
+
   /**
    * One keyset page of products that are not on Automatic. `mode` narrows to
    * none/custom. The `$type` must stay in BOTH cases: it is what proves to the planner

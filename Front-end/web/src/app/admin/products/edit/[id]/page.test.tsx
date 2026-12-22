@@ -145,7 +145,7 @@ describe('EditProductPage', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Product Name/i)).toHaveValue('Existing Product');
-      expect(screen.getByLabelText(/Price/i)).toHaveValue(150);
+      expect(screen.getByLabelText(/^Price/i)).toHaveValue(150);
       // Categories are a multi-select; each selected one renders as a removable chip.
       expect(screen.getByRole('button', { name: 'Remove Category 1' })).toBeInTheDocument();
     });
@@ -171,7 +171,7 @@ describe('EditProductPage', () => {
 
     // Update some fields
     fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Updated Product' } });
-    fireEvent.change(screen.getByLabelText(/Price/i), { target: { value: '180' } });
+    fireEvent.change(screen.getByLabelText(/^Price/i), { target: { value: '180' } });
 
     // Find submit button (usually "Save Changes" or similar, but let's check code or guess "Update Product" or "Save")
     // In Create it was "Create Product", here it might be "Update Product" or just "Save".

@@ -1533,7 +1533,9 @@ class AtlasSearchService {
       ({ productDocs, facetResult, total } = await execute(relaxLevel));
     }
 
-    const products = productDocs.map((doc) => {
+    // Read with the raw driver, so the schema's `select: false` does not apply:
+    // the Carkart trade price must be dropped by hand (this list is public and cached).
+    const products = productDocs.map(({ tradePricing: _secret, ...doc }) => {
       // Atlas returns the REAL MongoDB document, so `images` is authoritative
       // rather than a copy that may predate the field — the reason the
       // Elasticsearch path needed a primaryImage fallback here. Normalization is
