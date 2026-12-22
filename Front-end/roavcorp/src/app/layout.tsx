@@ -21,6 +21,7 @@ const orgJsonLd = {
   '@type': 'Organization',
   name: SITE.name,
   url: SITE.url,
+  logo: `${SITE.url}/logo.png`,
   description: SITE.description,
   email: SITE.emails.general,
   telephone: SITE.phone.tel,
