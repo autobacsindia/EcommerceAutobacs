@@ -25,6 +25,7 @@ import {
   logout as apiLogout, register as apiRegister, type Customer,
 } from './api/account';
 import { getRefreshToken, setSessionEndedListener } from './api/client';
+import { createCartGuard } from './cart/cartGuard';
 import { askGoogle } from './auth/googleSignIn';
 import { askApple } from './auth/appleSignIn';
 import { disablePushForThisPhone, ensurePushRegistered } from './notifications/push';
@@ -135,16 +136,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   /** Nothing is written back before the saved list has been read (it would wipe it). */
   const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
 
+  /** Answers can land out of order; the guard says which one may be shown. */
+  const guard = useRef(createCartGuard()).current;
+
   const refreshCart = useCallback(async () => {
+    const mayShow = guard.startRead();
     try {
-      setCart(await fetchCart());
+      const next = await fetchCart();
+      if (!mayShow()) return;
+      setCart(next);
       setCartError(false);
     } catch {
+      if (!mayShow()) return;
       // Offline or a blip: keep showing the last known cart rather than emptying it,
       // and let the cart screen say so (with a retry) instead of looking empty.
       setCartError(true);
     }
-  }, []);
+  }, [guard]);
 
   // On launch: restore the session, the cart and the saved vehicle together.
   useEffect(() => {
@@ -229,16 +237,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await apiLogout();
     setMeUnknown(false);
     setCustomer(null);
+    guard.reset();
     setCart(EMPTY_CART);
-  }, []);
+  }, [guard]);
 
   const deleteAccount = useCallback(async (appleAuthorizationCode?: string | null) => {
     // The server removes this customer's push devices itself; locally we only forget the session.
     await deleteMyAccount(appleAuthorizationCode);
     setMeUnknown(false);
     setCustomer(null);
+    guard.reset();
     setCart(EMPTY_CART);
-  }, []);
+  }, [guard]);
 
   const patchCustomer = useCallback((patch: Partial<Omit<Customer, 'id' | 'email' | 'role'>>) => {
     setCustomer((c) => (c ? { ...c, ...patch } : c));
@@ -281,12 +291,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   /** Every cart write returns the new server cart, so state is never guessed. */
   const run = useCallback(async (action: () => Promise<Cart>) => {
     setCartBusy(true);
+    const write = guard.startWrite();
     try {
-      setCart(await action());
+      const next = await action();
+      if (write.accept()) { setCart(next); setCartError(false); }
     } finally {
+      write.done();
       setCartBusy(false);
     }
-  }, []);
+  }, [guard]);
 
   const addItem = useCallback(
     (productId: string, quantity = 1, variantId?: string | null) => run(() => apiAdd(productId, quantity, variantId)),
@@ -306,14 +319,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const applyCoupon = useCallback(async (code: string) => {
     setCartBusy(true);
+    const write = guard.startWrite();
     try {
       const res = await apiApplyCoupon(code);
-      setCart(res.cart);
+      if (write.accept()) { setCart(res.cart); setCartError(false); }
       return { discountApplied: res.discountApplied, message: res.message };
     } finally {
+      write.done();
       setCartBusy(false);
     }
-  }, []);
+  }, [guard]);
 
   const removeCoupon = useCallback(() => run(() => apiRemoveCoupon()), [run]);
 

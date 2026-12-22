@@ -10,10 +10,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { fetchOrders, ORDERS_PAGE_SIZE, type Order } from '../src/api/account';
-import { joinPages, nextPageParam } from '../src/net/pages';
+import { blockingError, joinPages, nextPageParam } from '../src/net/pages';
 import { Photo } from '../src/components/ui';
 import { colors, font, inr, radius, spacing, type, fs } from '../src/theme';
-import { EmptyState, ErrorState, ListSkeleton, StaggerIn } from '../src/ui';
+import { EmptyState, ErrorState, ListSkeleton, StaggerIn, PremiumButton } from '../src/ui';
 import { useApp } from '../src/store';
 import { orderStatus, paymentLabel } from '../src/orders/orderStatus';
 import { ORDER_STATUS_FILTERS, filterOrders, isFiltering } from '../src/orders/orderSearch';
@@ -113,7 +113,7 @@ export default function OrdersScreen() {
     );
   }
 
-  if (orders.error) {
+  if (blockingError(pages)) {
     return (
       <View style={s.screen}>
         <ErrorState error={orders.error} onRetry={() => orders.refetch()} />
@@ -196,7 +196,7 @@ export default function OrdersScreen() {
       onEndReached={() => {
         if (pages.hasNextPage && !pages.isFetchingNextPage) void pages.fetchNextPage();
       }}
-      ListFooterComponent={pages.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} /> : undefined}
+      ListFooterComponent={pages.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} /> : pages.isFetchNextPageError ? <PremiumButton label="Could not load more. Try again" variant="ghost" onPress={() => pages.fetchNextPage()} /> : undefined}
       refreshControl={
         <RefreshControl refreshing={orders.isRefetching && !pages.isFetchingNextPage} onRefresh={() => { orders.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
       }

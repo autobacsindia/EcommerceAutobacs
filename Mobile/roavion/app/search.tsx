@@ -14,7 +14,7 @@ import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, Text, Te
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { joinPages, nextPageParam } from '../src/net/pages';
+import { blockingError, joinPages, nextPageParam } from '../src/net/pages';
 import { Ionicons } from '@expo/vector-icons';
 import { SizedImage } from '../src/media/SizedImage';
 import { fetchCategories, fetchFacets, fetchProducts, fetchSuggestions } from '../src/api/catalogue';
@@ -31,7 +31,7 @@ import { GridSkeleton, useGrid } from '../src/components/ProductListing';
 import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
 import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
-import { EmptyState, ErrorState, IconButton, Overline, PressScale } from '../src/ui';
+import { EmptyState, ErrorState, IconButton, Overline, PressScale, PremiumButton } from '../src/ui';
 
 /** Results per search page. */
 const SEARCH_PAGE_SIZE = 40;
@@ -218,7 +218,7 @@ export default function SearchScreen() {
           <ScrollView scrollEnabled={false} contentContainerStyle={{ paddingTop: spacing.lg }}>
             <GridSkeleton />
           </ScrollView>
-        ) : results.error ? (
+        ) : blockingError(results) ? (
           <ErrorState error={results.error} onRetry={() => results.refetch()} />
         ) : !searching ? (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.idle}>
@@ -270,7 +270,7 @@ export default function SearchScreen() {
             onEndReached={() => {
               if (results.hasNextPage && !results.isFetchingNextPage) void results.fetchNextPage();
             }}
-            ListFooterComponent={results.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} /> : undefined}
+            ListFooterComponent={results.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} /> : results.isFetchNextPageError ? <PremiumButton label="Could not load more. Try again" variant="ghost" onPress={() => results.fetchNextPage()} /> : undefined}
           />
         )}
 
