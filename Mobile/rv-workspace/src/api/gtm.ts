@@ -22,11 +22,13 @@
  *                  GET  /:phone/messages/:id/media   (photos, with the Bearer header)
  *   Sales inbox    GET  /staff/sales-inbox?tab=&view=&q=&cursor= · /counts · /reviews?cursor=
  *                  POST /staff/sales-inbox/reviews/:orderId/asked { via }
+ *                  GET/POST /staff/sales-inbox/reviews/:orderId/whatsapp · GET …/reviews/stats
  *
  * The server decides who may see and do each (salesActivityService, gtmMetricsService,
  * callLogService, checkoutRescueService, salesCouponService). Money shown is the
  * server's; the phone never prices anything.
  */
+import { REVIEW_STATS_PATH, reviewWhatsAppPath, type ReviewAskStats, type ReviewSendResult, type ReviewWhatsApp } from '../lib/reviewWhatsApp';
 import type { Http } from './http';
 import type { Frame } from './types';
 import { fileUrl, withPhoto } from './tasks';
@@ -40,7 +42,7 @@ import {
 } from '../lib/salesInbox';
 import type { CallListOpts, CallPage, CallPersonChoice, CallRow, CallSummary } from '../lib/calls';
 import { callListPath } from '../lib/calls';
-import type { GtmMetrics, MyDay, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
+import type { GtmMetrics, OnCallSetting, MyDay, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
 import type { RescuePage, RescueQuote, RescueSendResult } from '../lib/followUps';
 import type { NewSalesCoupon, SalesCoupon, SalesCouponPage, ShareChannel } from '../lib/salesCoupons';
 
@@ -61,6 +63,9 @@ export interface GtmApi {
   target(): Promise<TargetSetting>;
   setTarget(field: TargetField, value: number): Promise<TargetSetting>;
   metrics(days: 7 | 30 | 90): Promise<GtmMetrics>;
+  onCall(): Promise<OnCallSetting>;
+  /** '' = nobody picked: the GTM head gets after-hours leads. */
+  setOnCall(userId: string): Promise<OnCallSetting>;
 
   callSummary(): Promise<CallSummary>;
   callPeople(): Promise<CallPersonChoice[]>;
@@ -98,6 +103,10 @@ export interface GtmApi {
   inbox(o: { tab: InboxTab; view: InboxView; q: string; cursor?: string | null }): Promise<InboxPage>;
   reviews(cursor?: string | null): Promise<ReviewPage>;
   reviewAsked(orderId: string, via: 'call' | 'whatsapp'): Promise<{ lastAsk: LastAsk | null; counted: boolean }>;
+  reviewStats(): Promise<ReviewAskStats>;
+  reviewWhatsApp(orderId: string): Promise<ReviewWhatsApp>;
+  /** A REAL WhatsApp message to the customer, once per order: the server answers 'already' to a second press. */
+  sendReviewWhatsApp(orderId: string): Promise<ReviewSendResult>;
 }
 
 const enc = encodeURIComponent;
@@ -114,6 +123,9 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
     target: async () => (await http.get<{ target: TargetSetting }>(`${A}/target`)).target,
     setTarget: async (field, value) => (await http.put<{ target: TargetSetting }>(`${A}/target`, { [field]: value })).target,
     metrics: (days) => http.get<GtmMetrics>(`/staff/gtm-metrics?days=${days}`),
+
+    onCall: async () => (await http.get<{ onCall: OnCallSetting }>(`${A}/on-call`)).onCall,
+    setOnCall: async (userId) => (await http.put<{ onCall: OnCallSetting }>(`${A}/on-call`, { userId })).onCall,
 
     callSummary: () => http.get<CallSummary>('/staff/calls/summary'),
     callPeople: async () => (await http.get<{ people: CallPersonChoice[] }>('/staff/calls/people')).people,
@@ -152,5 +164,8 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
     inbox: (o) => http.get<InboxPage>(inboxListPath(o)),
     reviews: (cursor) => http.get<ReviewPage>(reviewListPath(cursor)),
     reviewAsked: (orderId, via) => http.post<{ lastAsk: LastAsk | null; counted: boolean }>(reviewAskedPath(orderId), { via }),
+    reviewStats: () => http.get<ReviewAskStats>(REVIEW_STATS_PATH),
+    reviewWhatsApp: (orderId) => http.get<ReviewWhatsApp>(reviewWhatsAppPath(orderId)),
+    sendReviewWhatsApp: (orderId) => http.post<ReviewSendResult>(reviewWhatsAppPath(orderId), {}),
   };
 }

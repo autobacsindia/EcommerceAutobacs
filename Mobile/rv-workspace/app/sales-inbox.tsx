@@ -31,6 +31,7 @@ import { SALES_ACTIVITY_KEY } from '../src/work/keys';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T, type IconName } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { ReviewWhatsApp } from '../src/orders/ReviewWhatsApp';
 import { Avatar, ChipRow, FilterChip, SearchBar } from '../src/ui/premium';
 import { useDebounced } from '../src/ui/useDebounced';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
@@ -123,6 +124,7 @@ function ReviewLine({ row }: { row: InboxReviewRow }) {
             ) : null}
             {access.googleReviews ? <Button label="Upload the review screenshot" icon="cloud-upload-outline" onPress={() => router.push('/google-reviews')} /> : null}
           </View>
+          <ReviewWhatsApp orderId={row.id} />
           {asked.error ? <T kind="small" style={{ color: colors.bad }}>Could not save that you asked: {errorMessage(asked.error)} The call itself is fine.</T> : null}
           <T kind="caption">Anyone in sales can call. “Last asked” only tells the next person. The customer leaves this list once their review screenshot is uploaded, or after 2 asks.</T>
         </View>

@@ -87,6 +87,8 @@ export type Quotation = {
   number: string;
   version: number;
   status: QuotationStatus;
+  /** The lead it was made from. Absent from an older server. */
+  lead?: { kind: 'lead' | 'meta'; id: string; name: string } | null;
   hold: { until: string; note: string; by: string; due: boolean } | null;
   customer: { name?: string; phone?: string; email?: string; city?: string };
   shippingAddress?: {

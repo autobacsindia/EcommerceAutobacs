@@ -18,6 +18,7 @@ import { QUOTATION_TONE } from '../../src/work/tones';
 import { colors } from '../../src/theme';
 import { Button, Card, Chip, Field, Li, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
+import { QuotesToChase } from '../../src/sales/QuotesToChase';
 
 const TABS: { value: QuotationTab; label: string }[] = [
   { value: 'open', label: 'Open' },
@@ -74,6 +75,7 @@ export default function Quotations() {
     >
       <Stack.Screen options={{ title: 'Quotations' }} />
       {access.newQuotation ? <Button label="New quotation" icon="add-outline" variant="primary" onPress={() => router.push('/quotations/new')} /> : null}
+      <QuotesToChase />
       <Segmented value={tab} onChange={setTab} options={TABS} />
       <Field
         label="Search"

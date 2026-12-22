@@ -25,6 +25,7 @@ function Following({ f }: { f: { name: string; mine: boolean } | null }) {
 
 function WebsiteLine({ l, last }: { l: WebsiteLead; last: boolean }) {
   const d = l.detail;
+  const due = deadlineLine(l.nextFollowUp, formatWhen);
   const what = [d.productName, d.makeModel, d.total != null ? rupees(d.total) : null, d.city].filter(Boolean).join(' · ');
   return (
     <Pressable onPress={() => router.push({ pathname: '/leads/[id]', params: { id: l.id } })} accessibilityRole="button" accessibilityLabel={`Lead ${l.name}`}>
@@ -35,6 +36,7 @@ function WebsiteLine({ l, last }: { l: WebsiteLead; last: boolean }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <Following f={l.followingUp} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
+            {due ? <T kind="caption" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
             {l.quietDays > 0 ? <Chip label={`Quiet ${l.quietDays} d`} tone="warn" /> : null}
             <T kind="caption">{formatWhen(l.lastUpdateAt || l.createdAt)}</T>
           </View>

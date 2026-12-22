@@ -2,10 +2,11 @@
  * Demo data for the GTM pages (EXPO_PUBLIC_WS_MOCK=1), in memory. Nothing is sent
  * anywhere. Totals and quotes are fixed demo figures, the way the server's are its own.
  */
+import type { ReviewSent } from '../lib/reviewWhatsApp';
 import { ApiError } from './http';
 import type { GtmApi } from './gtm';
 import type { CallRow } from '../lib/calls';
-import type { PersonActivity } from '../lib/salesActivity';
+import type { OnCallSetting, PersonActivity } from '../lib/salesActivity';
 import type { RescueRow } from '../lib/followUps';
 import { DEFAULT_RULES, type SalesCoupon } from '../lib/salesCoupons';
 import { addDays, istDate } from '../lib/dates';
@@ -127,6 +128,9 @@ const reviews: ReviewRow[] = [
 
 let target = { dailyFollowUps: 15, dailyNewLeads: 5, updatedAt: ago(200), updatedByName: 'Admin' };
 
+let onCall: OnCallSetting = { userId: null, name: '', updatedAt: null, updatedByName: '', choices: [{ id: 'u2', name: 'Divya' }, { id: 'u3', name: 'Rahul' }] };
+const reviewSent = new Map<string, ReviewSent>();
+
 export function createMockGtmApi(): GtmApi {
   return {
     async myDay() {
@@ -147,6 +151,14 @@ export function createMockGtmApi(): GtmApi {
       await wait();
       target = { ...target, [field]: value, updatedAt: new Date().toISOString(), updatedByName: 'You' };
       return target;
+    },
+    async onCall() { await wait(); return onCall; },
+    async setOnCall(userId) {
+      await wait();
+      const who = onCall.choices.find((c) => c.id === userId);
+      if (userId && !who) throw new ApiError('Pick someone in the GTM team.', 400);
+      onCall = { ...onCall, userId: who?.id ?? null, name: who?.name ?? '', updatedAt: new Date().toISOString(), updatedByName: 'You' };
+      return onCall;
     },
     async metrics(days) {
       await wait();
@@ -293,6 +305,16 @@ export function createMockGtmApi(): GtmApi {
       if (!r) throw new ApiError('Not found', 404);
       r.lastAsk = { byName: 'You', at: new Date().toISOString(), via, count: (r.lastAsk?.count ?? 0) + 1 };
       return { lastAsk: r.lastAsk, counted: true };
+    },
+    async reviewStats() { await wait(); return { days: 30, delivered: 40, asked: 22, capped: false, googleLinkSet: false }; },
+    async reviewWhatsApp(orderId) { await wait(); return { delivered: true, sent: reviewSent.get(orderId) ?? null, blocked: null, googleIncluded: false }; },
+    async sendReviewWhatsApp(orderId) {
+      await wait();
+      const was = reviewSent.get(orderId);
+      if (was) return { outcome: 'already', message: 'Already sent.', sent: was };
+      const sent: ReviewSent = { at: new Date().toISOString(), byName: 'You', status: 'sent' };
+      reviewSent.set(orderId, sent);
+      return { outcome: 'sent', message: 'Review request sent on WhatsApp.', sent };
     },
   };
 }

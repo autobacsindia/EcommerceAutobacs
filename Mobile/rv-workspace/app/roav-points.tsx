@@ -1,7 +1,7 @@
 /**
  * My Roav Points (GET /incentives/me, /incentives/me/orders) — GTM, read only,
  * the same as RV web's "My Roav Points": this month's points, slab, payout and
- * how far the next slab is, then the orders that earned them. Every number is
+ * how far the next slab is, the team's points (/incentives/team/points), then the orders that earned them. Every number is
  * the server's; months step back and forward.
  */
 import { useState } from 'react';
@@ -18,6 +18,36 @@ import { Bone, Empty, PagedList } from '../src/ui/kit';
 import { FeatureScreen } from '../src/featureFlags';
 
 const STATUS: Record<string, string> = { open: 'Month open — can still change', locked: 'Locked — being checked', approved: 'Approved' };
+
+/** The whole team's points for the month. The server sends names, roles and points only. */
+function TeamPoints({ month }: { month: string }) {
+  const q = useQuery({ queryKey: [...ROAV_KEY, 'team', month], queryFn: () => teamsApi.teamPoints(month) });
+  const d = q.data;
+  if (q.error && !d) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  if (!d) return <Card><Bone width="60%" /></Card>;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      {d.people.length === 0 ? <T kind="small">No active GTM members.</T> : (
+        <View>
+          {d.people.map((p, i) => (
+            <Li key={`${p.name}-${i}`} last={false}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T kind="bodyBold">{p.name}{p.isMe ? ' (you)' : ''}</T>
+                <T kind="caption">{p.role}</T>
+              </View>
+              <T kind="bodyBold" style={p.isMe ? { color: colors.green } : undefined}>{p.points}</T>
+            </Li>
+          ))}
+          <Li last>
+            <T kind="bodyBold" style={{ flex: 1 }}>Team total</T>
+            <T kind="bodyBold">{d.totalPoints}</T>
+          </Li>
+        </View>
+      )}
+      <T kind="caption">Points after return and rating multipliers{d.status === 'open' ? '. They can still change until the month closes' : ''}. People who have left the team are not in this list.</T>
+    </Card>
+  );
+}
 
 function RoavPointsContent() {
   const qc = useQueryClient();
@@ -86,6 +116,9 @@ function RoavPointsContent() {
           )}
         </Card>
       )}
+
+      <T kind="label">GTM team points</T>
+      <TeamPoints month={month} />
 
       <T kind="label">Orders this month</T>
       <PagedList
