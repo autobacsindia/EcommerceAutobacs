@@ -282,4 +282,12 @@ describe('no new unprotected read of products', () => {
       'utils/tradePrice.js',
     ]);
   });
+
+  it('only the buyer shop reads live products with their trade price', () => {
+    expect(matching(/findLiveWithTradePrice/)).toEqual([
+      'repositories/productRepository.js',
+      'services/supplierPortal/shop/cart.js',
+      'services/supplierPortal/shop/catalogue.js',
+    ]);
+  });
 });

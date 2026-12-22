@@ -225,6 +225,20 @@ class ProductRepository {
   }
 
   /**
+   * Live products with their trade price, for the Carkart buyer API only
+   * (services/supplierPortal/shop). Never call this for a public response.
+   */
+  async findLiveWithTradePrice(ids, { detail = false } = {}) {
+    const q = Product.find({ _id: { $in: ids }, isActive: true, deletedAt: null })
+      .select('tradePricing name brand sku images productType stock price originalPrice saleEndsAt '
+        + 'variants._id variants.label variants.sku variants.stock variants.price variants.originalPrice variants.saleEndsAt variants.imageKey'
+        + (detail ? ' shortDescription specifications packageContents compatibleVehicles vehicleFitYears' : ''))
+      .limit(ids.length);
+    if (detail) q.populate({ path: 'compatibleVehicles', select: 'make model', options: { limit: 200 } });
+    return q.lean();
+  }
+
+  /**
    * Write or clear the trade price. The filter requires every priced model to still
    * exist, as setFestivalOfferFull does. `updatedAt` is left alone: it is public
    * (sitemap, feeds) and nothing public changed.
