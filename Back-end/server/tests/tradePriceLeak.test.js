@@ -32,9 +32,13 @@ const { default: atlas } = await import('../services/atlasSearchService.js');
 const { default: productRepository } = await import('../repositories/productRepository.js');
 const { signSupplierToken } = await import('../middleware/supplierAuth.js');
 const dbHandler = await import('./db-handler.js');
+const { amountLeak } = await import('./helpers/amountLeak.js');
 
 const BASE = '/api/v1';
-const LEAK = /7313|tradePric/i;
+// The field name anywhere, or a seeded price standing alone as a number: rupees
+// (7313, 7313.11, "7,313.1") or whole paise (731311). Not 7313 inside a longer run:
+// ObjectIds, cookies, request ids and timestamps contain it by chance.
+const LEAK = amountLeak([7313], ['tradePric']);
 const password = 'SecurePass123!';
 let seq = 0;
 
@@ -73,7 +77,9 @@ async function seed() {
 }
 
 const clean = (label, res) => {
-  const text = `${res.text ?? ''}${JSON.stringify(res.body ?? {})}${JSON.stringify(res.headers)}`;
+  // A body can happen to be 7313 bytes long; every other header is searched.
+  const { 'content-length': _bytes, ...headers } = res.headers;
+  const text = [res.text ?? '', JSON.stringify(res.body ?? {}), JSON.stringify(headers)].join('\n');
   expect({ label, leak: text.match(LEAK)?.[0] ?? null }).toEqual({ label, leak: null });
 };
 
@@ -84,6 +90,26 @@ afterAll(async () => {
   await dbHandler.closeDatabase();
   cronService?.shutdown?.();
   adaptiveThrottlingService?.shutdown?.();
+});
+
+describe('what counts as a leak', () => {
+  it.each([
+    '{"price":7313.11}', '{"price":"7313.1"}', '{"price":7313}', '[7313.22,7313.2]', '{"pricePaise":731311}', '{"pricePaise":731320}',
+    '{\\"price\\":7313.11}', 'only ₹7,313.10 each', 'Rs.7313', 'costs 7313.', '7313', '{"tradePricing":null}', 'X-TradePrice',
+  ])('caught: %s', (text) => {
+    expect(text).toMatch(LEAK);
+    for (const res of [{ text, headers: {} }, { body: { a: text }, headers: {} }, { headers: { 'x-any': text } }]) {
+      expect(() => clean('planted', res)).toThrow();
+    }
+  });
+
+  it.each([
+    'XSRF-TOKEN=9af7313bc02e; Path=/', '{"_id":"67697313aa01bc22de45f731"}', '{"_id":"7313aa01bc22de45f7310001"}', '{"_id":"aa01bc22de45f73100017313"}',
+    'x-request-id: 1b9d6bcd-7313-4bed-8b2d-9b1deb4d7313', 'leakpad-3x1766427313111', '{"at":1766427313}', '{"score":0.7313}', 'W/"7313-Zk1"', '{"n":73130}',
+  ])('chance digits, not caught: %s', (text) => {
+    expect(text).not.toMatch(LEAK);
+    clean('chance', { text, body: { a: text }, headers: { 'set-cookie': [text], 'content-length': '7313' } });
+  });
 });
 
 describe('the seed really carries trade prices', () => {

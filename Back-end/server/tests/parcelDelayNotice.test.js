@@ -57,6 +57,24 @@ const { buildTemplateParams, WHATSAPP_JOB } = await import('../services/whatsapp
 const { buildOrderPushMessage, ORDER_PUSH_JOB } = await import('../services/appPush/orderPush.js');
 const { istDay, addDays } = await import('../utils/parcelEta.js');
 
+/*
+  Pin this file's clock to 12:00 IST on today's India date, still ticking.
+  The service decides by India calendar day, and run() looks SETTLE_MS (2 min)
+  ahead: on a real clock just before midnight IST that crosses into tomorrow,
+  while the expectations say today() — the test failed in CI at 23:59:45 IST.
+  Only Date is faked; timers stay real, so Mongo and the queue behave as usual.
+*/
+const IST_MS = 5.5 * 60 * 60 * 1000;
+const middayIst = Date.parse(`${new Date(Date.now() + IST_MS).toISOString().slice(0, 10)}T06:30:00Z`);
+jest.useFakeTimers({
+  now: middayIst,
+  advanceTimers: true,
+  doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+    'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+    'setTimeout', 'clearTimeout'],
+});
+afterAll(() => jest.useRealTimers());
+
 const ENV_KEYS = ['REDIS_URL', 'FRONTEND_URL', 'WHATSAPP_MODE', 'WHATSAPP_TEMPLATE_ORDER_DELAYED'];
 const ORIGINAL = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 beforeAll(() => {
