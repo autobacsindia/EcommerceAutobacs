@@ -181,6 +181,23 @@ export function plainText(text: string): string {
   return out.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * The words for the clipboard ("Copy"): markers removed, but line breaks and
+ * list dashes/numbers kept. A named link keeps its address so a paste still works.
+ */
+export function copyableText(text: string): string {
+  let out = text.replace(/```\n?/g, '').replace(/^> ?/gm, '');
+  for (const r of RULES) {
+    if (r.kind === 'link') continue;
+    out = out.replace(new RegExp(r.re.source, 'g'), (_m, a: string, b: string) => {
+      if (r.kind === 'colour' || r.kind === 'highlight') return b;
+      if (r.kind === 'named') return a === b ? a : `${a} (${b})`;
+      return a;
+    });
+  }
+  return out.replace(/[ \t]+$/gm, '').trim();
+}
+
 // ---- the editor's buttons (pure) ----
 
 /** Wrap the selection in a marker ("*" bold), or put an empty pair at the caret. */

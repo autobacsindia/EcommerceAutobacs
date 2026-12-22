@@ -25,13 +25,14 @@ import { buildRows, rowIndexOf, type Row } from '../lib/rows';
 import { photosOf } from '../lib/media';
 import { mentionsAhead } from '../lib/mentions';
 import { canAskSeen } from '../lib/quote';
-import { canDeleteAll, canForward, canPick, copyLines, MAX_PICKED, privateReplyText } from '../lib/select';
+import { canDeleteAll, canForward, canPick, copyLines, MAX_PICKED, personTap, privateReplyText } from '../lib/select';
+import { copyableText } from '../lib/richText';
 import { draftKey, getDraft, loadDrafts, setDraft } from '../lib/drafts';
 import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { FloatingDate, type FloatingDateHandle } from './FloatingDate';
-import { useHide } from './hooks';
+import { NO_PEOPLE, useHide, usePeople } from './hooks';
 import { GUTTER, MessageBubble } from './MessageBubble';
 import { MessageActions, type MessageAction } from './MessageActions';
 import { pressHaptic, selectionHaptic, successHaptic } from './haptics';
@@ -194,6 +195,26 @@ export function MessageList({
   };
 
   const [person, setPerson] = useState<Person | null>(null);
+  // A tap on someone's photo or name goes straight to my chat with them (the
+  // server opens it, or starts it the first time); a long-press shows their card.
+  const people = usePeople().data ?? NO_PEOPLE;
+  const [opening, setOpening] = useState(false);
+  const openChatWith = (p: Person) => {
+    const what = personTap(p.id, meId, people);
+    if (what === 'me' || opening) return;
+    if (what === 'left') {
+      Alert.alert(p.name, 'No longer on the team — you can’t message them.');
+      return;
+    }
+    setOpening(true);
+    api.openDm([p.id])
+      .then(async (c) => {
+        await qc.invalidateQueries({ queryKey: keys.channels });
+        router.push({ pathname: '/chat/[id]', params: { id: c.id } });
+      })
+      .catch((e) => Alert.alert('Could not open the chat', errorMessage(e)))
+      .finally(() => setOpening(false));
+  };
   const [seenFor, setSeenFor] = useState<Message | null>(null);
   const showPhoto = (m: Message, a: Attachment) => {
     const photos = photosOf(messages);
@@ -285,8 +306,8 @@ export function MessageList({
       items.push({ key: 'private', label: 'Reply privately', icon: 'lock-closed-outline', run: () => replyPrivately(m) });
     }
     if (canPick(m)) items.push({ key: 'select', label: 'Select', icon: 'checkmark-circle-outline', run: () => setPicked([m.id]) });
-    if (m.kind === 'user' && !m.deleted && !m.pending && m.text) {
-      items.push({ key: 'copy', label: 'Copy', icon: 'copy-outline', run: () => void copyText(m.text) });
+    if (m.kind === 'user' && !m.deleted && !m.pending && copyableText(m.text)) {
+      items.push({ key: 'copy', label: 'Copy', icon: 'copy-outline', run: () => void copyText(copyableText(m.text)) });
       items.push({ key: 'share', label: 'Share', icon: 'share-outline', run: () => void Share.share({ message: m.text }).catch(() => {}) });
     }
     const media = m.deleted || m.pending ? [] : m.attachments.filter((a) => canSaveToGallery(a.mime));
@@ -405,7 +426,8 @@ export function MessageList({
                 onOpenQuote={openQuote}
                 highlight={highlightId === item.m.id}
                 othersReadSeq={othersReadSeq}
-                onPerson={groupChat ? setPerson : undefined}
+                onPerson={groupChat ? openChatWith : undefined}
+                onPersonCard={groupChat ? setPerson : undefined}
                 onPhoto={showPhoto}
               />
             </SwipeToReply>
