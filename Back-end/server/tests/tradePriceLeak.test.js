@@ -32,12 +32,13 @@ const { default: atlas } = await import('../services/atlasSearchService.js');
 const { default: productRepository } = await import('../repositories/productRepository.js');
 const { signSupplierToken } = await import('../middleware/supplierAuth.js');
 const dbHandler = await import('./db-handler.js');
+const { amountLeak } = await import('./helpers/amountLeak.js');
 
 const BASE = '/api/v1';
 // The field name anywhere, or a seeded price standing alone as a number: rupees
 // (7313, 7313.11, "7,313.1") or whole paise (731311). Not 7313 inside a longer run:
 // ObjectIds, cookies, request ids and timestamps contain it by chance.
-const LEAK = /tradePric|(?<![\w-])(?<!\d\.)7,?313(?:\.\d+|[12]\d)?(?![\w-])/i;
+const LEAK = amountLeak([7313], ['tradePric']);
 const password = 'SecurePass123!';
 let seq = 0;
 

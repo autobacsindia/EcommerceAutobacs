@@ -54,6 +54,7 @@ jest.unstable_mockModule('../services/frontendRevalidator.js', () => ({ revalida
 
 const request = (await import('supertest')).default;
 const { app, cronService, adaptiveThrottlingService } = await import('../app.js');
+const { amountLeak } = await import('./helpers/amountLeak.js');
 const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: Supplier } = await import('../models/Supplier.js');
@@ -359,7 +360,7 @@ describe('procurement partners', () => {
       expect(product.images).toHaveLength(2);
       expect(product.images[0].isPrimary).toBe(true);
       const json = JSON.stringify(product);
-      expect(json).not.toMatch(/cost|margin|180000|supplier/i);
+      expect(json).not.toMatch(amountLeak([1800], ['cost', 'margin', 'supplier']));
 
       const listing = await SupplierListing.findById(l._id).lean();
       expect(listing).toMatchObject({ status: 'live', drivesStock: true });
@@ -371,7 +372,7 @@ describe('procurement partners', () => {
 
       const pub = await request(app).get(`${BASE}/products/slug/${product.slug}`);
       expect(pub.status).toBe(200);
-      expect(JSON.stringify(pub.body)).not.toMatch(/cost|margin|180000|1800\b/i);
+      expect(JSON.stringify(pub.body)).not.toMatch(amountLeak([1800], ['cost', 'margin']));
       invalidateTags.mockRestore();
     });
 
@@ -402,7 +403,7 @@ describe('procurement partners', () => {
       expect(r.status).toBe(200);
       const p = await Product.findById(existing._id).lean();
       expect(p).toMatchObject({ price: 3500, stock: 'in' });
-      expect(JSON.stringify(p)).not.toMatch(/cost|180000/i);
+      expect(JSON.stringify(p)).not.toMatch(amountLeak([1800], ['cost']));
       expect((await SupplierListing.findById(l._id).lean()).drivesStock).toBe(true);
       expect(revalidateFrontendTags).toHaveBeenCalledWith(expect.arrayContaining(['product:wiper-24']));
 

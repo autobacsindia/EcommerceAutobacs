@@ -22,6 +22,7 @@ jest.unstable_mockModule('../queue/queues.js', () => ({
 const request = (await import('supertest')).default;
 const { app } = await import('../app.js');
 const dbHandler = await import('./db-handler.js');
+const { amountLeak } = await import('./helpers/amountLeak.js');
 const { default: SupplierAccount } = await import('../models/SupplierAccount.js');
 const { default: Product } = await import('../models/Product.js');
 const { default: User } = await import('../models/User.js');
@@ -223,7 +224,7 @@ describe('sales picks it up', () => {
     expect((await SalesQuotation.findById(r.quote.id).lean()).shippingAddress).toMatchObject({ fullName: 'Unni', phone: '9812345678' });
     const seen = (await r.api.get(`/quotes/${r.quote.id}`)).body.quote;
     expect(seen).toMatchObject({ state: 'updating', version: 1, canAccept: false, totalPaise: 190000 });
-    expect(JSON.stringify(seen)).not.toMatch(/457500|915/);
+    expect(JSON.stringify(seen)).not.toMatch(amountLeak([457500, 915]));
     for (const v of [1, 2]) expect((await accept(r, v)).body.code).toBe('QUOTE_CHANGED');
     await partner.shareQuotation(r.seller, r.quote.id, req);
     expect((await accept(r, 1)).body.code).toBe('QUOTE_CHANGED');

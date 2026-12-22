@@ -25,6 +25,7 @@ jest.unstable_mockModule('../queue/queues.js', () => ({
 const request = (await import('supertest')).default;
 const { app } = await import('../app.js');
 const dbHandler = await import('./db-handler.js');
+const { amountLeak } = await import('./helpers/amountLeak.js');
 const mongoose = (await import('mongoose')).default;
 const { default: SupplierAccount } = await import('../models/SupplierAccount.js');
 const { default: Supplier } = await import('../models/Supplier.js');
@@ -202,7 +203,7 @@ describe('Updates: stock and price checks', () => {
     const feed = (await api.get('/notifications')).body.notifications.filter((n) => n.title === 'Price change checked');
     expect(feed).toHaveLength(1);
     expect(feed[0].body).toBe('Pads: your new cost ₹2,000 + GST is checked.');
-    expect(JSON.stringify(feed)).not.toMatch(/3,?399|3,?372|3,?035/);
+    expect(JSON.stringify(feed)).not.toMatch(amountLeak([3399, 3372, 3035]));
   });
 
   test('busy stock cannot crowd a product review out of the feed', async () => {
