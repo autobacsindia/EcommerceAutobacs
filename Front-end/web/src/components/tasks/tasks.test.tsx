@@ -14,7 +14,8 @@ import { groupTasks } from './grouping';
 import { PeopleMenu, placePopover } from './AssigneePicker';
 import { addressBar } from '@/test-utils/addressBarMock';
 import AuthContext from '@/context/AuthContext';
-import { pickDay } from '@/test-utils/pickDay';
+import { formatDayFirst } from '@/lib/dayFirstDate';
+import { pickDay, pressLikeABrowser } from '@/test-utils/pickDay';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -1235,6 +1236,25 @@ describe('shared tasks and followers (phase 4)', () => {
     expect(within(column).queryByLabelText('New task in In progress')).toBeNull();
   });
 
+  it('board draft: after typing a name, "Add dates" then the calendar icon opens the calendar and the day is saved (22 Dec 2026)', async () => {
+    post.mockResolvedValue({ task: task(), tasks: [task()] });
+    serve({ list: [task()] });
+    localStorage.setItem('tasks-view-mode', 'board');
+    workspace();
+    const column = await screen.findByRole('region', { name: 'In progress' });
+    fireEvent.click(within(column).getByRole('button', { name: /Add task/ }));
+    fireEvent.change(within(column).getByLabelText('New task in In progress'), { target: { value: 'Ring Bosch' } });
+    fireEvent.click(within(column).getByRole('button', { name: /Add dates/ }));
+    // The icon used to vanish on mousedown: the box hid itself when it lost focus.
+    pressLikeABrowser(within(column).getByRole('button', { name: 'Open calendar' }));
+    const calendar = screen.getByRole('dialog', { name: 'Choose a date' });
+    pressLikeABrowser(within(calendar).getByRole('button', { name: 'Today' }));
+    expect(within(column).getByLabelText('Due date')).toHaveValue(formatDayFirst(todayIST()));
+    fireEvent.click(within(column).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1].dueOn).toBe(todayIST());
+  });
+
   describe('the board draft starts with the person adding it', () => {
     const openDraft = async () => {
       post.mockResolvedValue({ task: task(), tasks: [task()] });
@@ -1433,5 +1453,107 @@ describe('estimate, empty fields and the Personal list', () => {
     fireEvent.keyDown(box, { key: 'n' });
     expect(screen.queryByRole('dialog', { name: 'New task' })).toBeNull();
     box.remove();
+  });
+});
+
+describe('task panel sweep, 22 Dec 2026', () => {
+  const openForm = async () => {
+    workspace();
+    await screen.findByText(/Nothing on your plate|Call Bosch/);
+    fireEvent.keyDown(window, { key: 'n' });
+    return screen.findByRole('dialog', { name: 'New task' });
+  };
+  const yesterday = () => {
+    const d = new Date(`${todayIST()}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const tomorrow = () => {
+    const d = new Date(`${todayIST()}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it('new task: clicking the "Tags" caption does not delete the first tag', async () => {
+    serve({ list: [] });
+    const dialog = await openForm();
+    const box = within(dialog).getByPlaceholderText('e.g. supplier, kochi');
+    fireEvent.change(box, { target: { value: 'supplier' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(within(dialog).getByText('supplier')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByText(/Tags \(optional\)/));
+    expect(within(dialog).getByText('supplier')).toBeInTheDocument();
+  });
+
+  it('new task: Enter in "Link an order" picks the first order and does not create the task', async () => {
+    serve({ list: [] });
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((url: string) => (url.startsWith('/chat/orders/recent')
+      ? Promise.resolve({ orders: [{ id: 'o1', code: '51234', customer: 'Anu' }] })
+      : base(url)));
+    const dialog = await openForm();
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Pack it' } });
+    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: tomorrow() } });
+    const order = within(dialog).getByLabelText('Link an order');
+    fireEvent.focus(order);
+    fireEvent.change(order, { target: { value: '51234' } });
+    await within(dialog).findByText('Anu');
+    fireEvent.keyDown(order, { key: 'Enter' });
+    expect(await within(dialog).findByText(/Order 51234/)).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('new task: "Repeat every" can be emptied and retyped (backspace the 1, type 3 → 3, not 13)', async () => {
+    serve({ list: [] });
+    const dialog = await openForm();
+    fireEvent.change(within(dialog).getByLabelText('Repeats'), { target: { value: 'week' } });
+    const every = within(dialog).getByLabelText('Repeat every');
+    fireEvent.change(every, { target: { value: '' } });
+    expect(every).toHaveValue(null);
+    fireEvent.change(every, { target: { value: '3' } });
+    expect(every).toHaveValue(3);
+    expect(within(dialog).getByText('weeks')).toBeInTheDocument();
+  });
+
+  it('new task: Monthly picked before the due date follows the due date\'s day (not stuck on the 1st)', async () => {
+    serve({ list: [] });
+    post.mockResolvedValue({ task: task(), tasks: [task()] });
+    const dialog = await openForm();
+    fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'Pay rent' } });
+    fireEvent.change(within(dialog).getByLabelText('Repeats'), { target: { value: 'month' } });
+    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2099-01-15' } });
+    expect(within(dialog).getByLabelText('Day of the month')).toHaveValue('15');
+    // Moving the due date moves the day too, until someone picks a day on purpose.
+    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2099-01-20' } });
+    expect(within(dialog).getByLabelText('Day of the month')).toHaveValue('20');
+    fireEvent.change(within(dialog).getByLabelText('Day of the month'), { target: { value: '5' } });
+    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2099-01-25' } });
+    expect(within(dialog).getByLabelText('Day of the month')).toHaveValue('5');
+  });
+
+  it('board card: picking a past day asks first, and "No" saves nothing', async () => {
+    serve({ list: [task({ dueOn: tomorrow(), dueToday: false })] });
+    localStorage.setItem('tasks-view-mode', 'board');
+    workspace();
+    const card = await screen.findByRole('button', { name: 'Open T-7: Call Bosch' });
+    (window.confirm as jest.Mock).mockReturnValue(false);
+    pickDay(within(card).getByLabelText('Due date for T-7'), yesterday());
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/already passed/));
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('task page: a required due date offers no "Clear" (it would silently do nothing)', async () => {
+    serve({ one: task({ status: 'in_progress', statusLabel: 'In progress', dueOn: tomorrow() }) });
+    wrap(<TaskDetail id="t1" base="/team/tasks" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Due date' }));
+    expect(screen.getByRole('dialog', { name: 'Choose a date' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  });
+
+  it('task page: an optional (To Do) due date still offers "Clear"', async () => {
+    serve({ one: task({ status: 'todo', dueOn: tomorrow() }) });
+    wrap(<TaskDetail id="t1" base="/team/tasks" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Due date' }));
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
   });
 });

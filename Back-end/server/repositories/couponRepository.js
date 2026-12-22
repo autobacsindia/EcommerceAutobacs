@@ -32,6 +32,12 @@ class CouponRepository extends BaseRepository {
     );
   }
 
+  /** Update one coupon matching `filter`; true when one matched. */
+  async updateOne(filter, update) {
+    const r = await Coupon.updateOne(filter, update);
+    return r.matchedCount > 0;
+  }
+
   async decrementUsage(couponId, session = null) {
     return Coupon.updateOne(
       { _id: couponId, usedCount: { $gt: 0 } },

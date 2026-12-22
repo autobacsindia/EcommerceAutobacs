@@ -808,6 +808,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
           orderHref={orderHref}
           onBack={() => select(null)}
           onOpenChannel={select}
+          onOpenPerson={(id) => void openPerson(id)}
           online={online}
           onSearch={() => setSearching(selected.id)}
           initialTab={initialTab}

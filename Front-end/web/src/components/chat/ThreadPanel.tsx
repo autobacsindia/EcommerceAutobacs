@@ -37,6 +37,7 @@ export default function ThreadPanel({
   onMarkUnread,
   onForward,
   onPin,
+  onOpenPerson,
 }: {
   channel: ChatChannel;
   rootId: string;
@@ -52,6 +53,7 @@ export default function ThreadPanel({
   /** Forward a message (the conversation owns the dialog). */
   onForward?: (m: ChatMessage) => void;
   onPin?: (m: ChatMessage, on: boolean) => void;
+  onOpenPerson?: (personId: string) => void;
 }) {
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useThread(rootId);
@@ -137,6 +139,7 @@ export default function ThreadPanel({
       onMarkUnread={m.threadRoot ? undefined : onMarkUnread}
       onForward={onForward}
       onPin={onPin}
+      onOpenPerson={onOpenPerson}
     />
   );
 

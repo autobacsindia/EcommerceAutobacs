@@ -140,6 +140,13 @@ class UserRepository extends BaseRepository {
     return q;
   }
 
+  /** The account's own phone (salesman coupon customer check). */
+  async getPhone(userId, session = null) {
+    let q = User.findById(userId).select('phone').lean();
+    if (session) q = q.session(session);
+    return q;
+  }
+
   async getCampaignIdentity(userId, session = null) {
     let q = User.findById(userId).select('email isVerified').lean();
     if (session) q = q.session(session);

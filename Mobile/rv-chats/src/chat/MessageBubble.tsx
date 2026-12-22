@@ -48,6 +48,8 @@ type Props = {
   othersReadSeq?: number | null;
   /** Group chats: the sender's photo sits beside their messages, and it (or their name) opens their card. */
   onPerson?: (p: Person) => void;
+  /** Long-press on the photo or name: the person's card (Message / Voice / Video). */
+  onPersonCard?: (p: Person) => void;
   /** Tap a photo: full screen, swiping through the chat's other photos. */
   onPhoto?: (m: Message, a: Attachment) => void;
 };
@@ -57,7 +59,7 @@ export const GUTTER = 34;
 
 function Bubble({
   m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onDiscard, onOpenQuote, highlight, othersReadSeq,
-  onPerson, onPhoto,
+  onPerson, onPersonCard, onPhoto,
 }: Props) {
   const size = useSettings().textSize;
   const textSize = CHAT_TEXT[size];
@@ -90,7 +92,7 @@ function Bubble({
   return (
     <View style={[styles.row, mine ? styles.right : styles.left, first && styles.runStart, highlight && styles.highlight, gutter && { paddingLeft: 10 + GUTTER }]}>
       {gutter && first && sender ? (
-        <Pressable onPress={() => onPerson?.(sender)} style={styles.face} hitSlop={4} accessibilityRole="button" accessibilityLabel={`About ${sender.name}`}>
+        <Pressable onPress={() => onPerson?.(sender)} onLongPress={() => onPersonCard?.(sender)} style={styles.face} hitSlop={4} accessibilityRole="button" accessibilityLabel={`Message ${sender.name}`} accessibilityHint="Long-press for their card">
           <Avatar name={sender.name} url={sender.avatarUrl} size={28} />
         </Pressable>
       ) : null}
@@ -111,6 +113,7 @@ function Bubble({
           <Text
             style={[styles.name, { color: nameColor(senderName(m), scheme === 'dark') }]}
             onPress={onPerson && sender ? () => onPerson(sender) : undefined}
+            onLongPress={onPersonCard && sender ? () => onPersonCard(sender) : undefined}
             suppressHighlighting
           >
             {senderName(m)}

@@ -36,12 +36,19 @@ export function RepeatPicker({ value, onChange, dueOn, disabled = false, idPrefi
   const pickUnit = (next: string) => {
     if (next === 'never') { onChange(null); return; }
     const u = next as RepeatUnit;
-    onChange({ unit: u, every, ...(u === 'month' ? { day: value?.day ?? dayOf(dueOn) } : {}) });
+    // With no due date yet, leave the day open: it follows the due date once one is
+    // picked (the server takes the due date's day), instead of being stuck on the 1st.
+    const day = value?.day ?? (dueOn && /^\d{4}-\d{2}-\d{2}$/.test(dueOn) ? dayOf(dueOn) : undefined);
+    onChange({ unit: u, every, ...(u === 'month' && day ? { day } : {}) });
   };
+  // The box may be empty while typing (backspace the 1, type 3); it settles on leaving.
+  const [everyText, setEveryText] = useState<string | null>(null);
   const pickEvery = (raw: string) => {
-    const n = Math.round(Number(raw));
     if (!value) return;
-    onChange({ ...value, every: Number.isFinite(n) ? Math.min(REPEAT_EVERY_MAX, Math.max(1, n)) : 1 });
+    setEveryText(raw);
+    const n = Math.round(Number(raw));
+    if (raw.trim() === '' || !Number.isFinite(n)) return;
+    onChange({ ...value, every: Math.min(REPEAT_EVERY_MAX, Math.max(1, n)) });
   };
   const selectCls = 'rounded-md border border-gray-200 bg-white px-2 py-1 text-sm text-gray-900 disabled:opacity-60';
   return (
@@ -57,9 +64,10 @@ export function RepeatPicker({ value, onChange, dueOn, disabled = false, idPrefi
             aria-label="Repeat every"
             min={1}
             max={REPEAT_EVERY_MAX}
-            value={every}
+            value={everyText ?? every}
             disabled={disabled}
             onChange={(e) => pickEvery(e.target.value)}
+            onBlur={() => setEveryText(null)}
             className="w-14 rounded-md border border-gray-200 px-2 py-1 text-sm text-gray-900"
           />
           <span>{UNIT_WORD[value.unit][every === 1 ? 0 : 1]}</span>

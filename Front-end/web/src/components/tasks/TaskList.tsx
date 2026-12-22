@@ -9,7 +9,7 @@ import AssigneePicker from './AssigneePicker';
 import { useAssignees } from './TaskForm';
 import { groupTasks, type TaskGroup } from './grouping';
 import BulkBar from './BulkBar';
-import { DueApprovalBadge, DueRuleHint } from './dueRules';
+import { DueApprovalBadge, DueRuleHint, PastDueWarning } from './dueRules';
 import { LateMark } from './lateDates';
 import { dueRequired, useAskDue } from './DuePrompt';
 import TaskMenu from './TaskMenu';
@@ -385,6 +385,7 @@ export function QuickAdd({ status, assigneeId, listId, projectId, projectListId,
       </div>
       <div className="basis-full space-y-1 empty:hidden">
         {title.trim() && needsDue && <p className="text-xs text-gray-500">Pick a due date — a task in {STATUS_STYLE[status].label} needs one.</p>}
+        {extras.dueOn && <PastDueWarning dueOn={extras.dueOn} />}
         <DueRuleHint dueOn={extras.dueOn} priority={extras.priority ?? 'normal'} personal={personal} />
       </div>
       {board && (

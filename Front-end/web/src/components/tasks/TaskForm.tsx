@@ -18,15 +18,9 @@ import { errorMessage } from '@/components/staff/sales/types';
 import { FOLLOWERS_MAX, LONG_TEXT_MAX, MAX_ASSIGNEES, TASK_PRIORITIES, estimateProblem, isPastDue, newClientId, parseDuration, type Assignee, type RepeatInput, type Task, type TaskPriority } from './types';
 import { DateField } from '@/components/ui/DateField';
 
-/** Shown under a due date that has already passed. */
-export function PastDueWarning({ dueOn, dueTime }: { dueOn: string; dueTime?: string | null }) {
-  if (!isPastDue(dueOn, dueTime)) return null;
-  return (
-    <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-      This due date has already passed, so the task will show as <strong>late</strong> straight away. Pick a later date if that is not what you meant.
-    </p>
-  );
-}
+import { PastDueWarning } from './dueRules';
+
+export { PastDueWarning };
 
 type PickedOrder = { id: string; code: string };
 type OrderOption = { id: string; code: string; customer: string };
@@ -61,6 +55,13 @@ export function OrderPicker({ value, onChange, quiet = false }: { value: PickedO
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
+        // Enter here picks the first match; it never submits the task form underneath.
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const first = open ? orders.data?.orders?.[0] : undefined;
+          if (first) { onChange({ id: first.id, code: first.code }); setQ(''); setOpen(false); }
+        }}
         placeholder={quiet ? 'Empty' : "Link an order — type its number or the customer's name (optional)"}
         aria-label="Link an order"
         className={quiet
@@ -323,10 +324,12 @@ export default function TaskForm({ onDone, onCancel, listTeam, defaultListId, de
         <PastDueWarning dueOn={form.dueOn} dueTime={form.dueTime} />
         <DueRuleHint dueOn={form.dueOn} priority={form.priority} manager={manager} personal={personal} />
         {datesBackwards && <p role="alert" className="text-xs font-medium text-red-700">The start date is after the due date.</p>}
-        <label className="block text-xs font-medium text-gray-500">
+        {/* A <div>, not a <label>: a label sends clicks on its text to its first control,
+            which is the first tag's "Remove" button — clicking the caption deleted a tag. */}
+        <div className="block text-xs font-medium text-gray-500">
           <span className="mb-1 flex items-center gap-1"><Tag aria-hidden className="h-3.5 w-3.5" /> Tags (optional)</span>
           <TagInput value={form.tags} onChange={(tags) => set({ tags })} />
-        </label>
+        </div>
         <label className="block text-xs font-medium text-gray-500">
           <span className="mb-1 flex items-center gap-1"><Timer aria-hidden className="h-3.5 w-3.5" /> Time estimate (optional)</span>
           <input value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={12} placeholder="e.g. 45, 2h or 1h 30m" className="w-40 rounded-lg border border-gray-200 px-2 py-1 text-sm text-gray-900" />
