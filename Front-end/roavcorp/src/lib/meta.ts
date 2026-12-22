@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { SITE } from '@/content/site';
 
-/** Share card for every page (1200×630, public/og.png). */
-const OG_IMAGE = { url: '/og.png', width: 1200, height: 630, alt: `${SITE.name}: ${SITE.tagline}` };
+/** Share card for every page (1200×630, public/og.png; ?v=2 makes share caches fetch the new-logo card). */
+const OG_IMAGE = { url: '/og.png?v=2', width: 1200, height: 630, alt: `${SITE.name}: ${SITE.tagline}` };
 
 /** One place builds every page's <head>: title, description, canonical URL and share card. */
 export function pageMeta(path: string, title: string | null, description: string = SITE.description): Metadata {
