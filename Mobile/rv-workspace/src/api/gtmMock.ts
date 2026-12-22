@@ -7,7 +7,7 @@ import type { GtmApi } from './gtm';
 import type { CallRow } from '../lib/calls';
 import type { PersonActivity } from '../lib/salesActivity';
 import type { RescueRow } from '../lib/followUps';
-import type { SalesCoupon } from '../lib/salesCoupons';
+import { DEFAULT_RULES, type SalesCoupon } from '../lib/salesCoupons';
 import { addDays, istDate } from '../lib/dates';
 import type { ChatDetail, ChatMessage, ChatRow } from '../lib/whatsapp';
 import type { InboxRow, ReviewRow } from '../lib/salesInbox';
@@ -65,13 +65,13 @@ const rescue: RescueRow[] = [
 
 let coupons: SalesCoupon[] = [
   {
-    id: 'sc1', code: 'GTM-ANU-7Q2K', type: 'percentage', value: 8, expiresAt: ago(-24 * 10), createdAt: ago(26), status: 'unused', order: null,
-    products: [{ id: 'p1', name: 'Bushranger roof rack', slug: 'bushranger-roof-rack' }],
+    id: 'sc1', code: 'GIFT-ANU-7Q2K', name: 'Rahul’s Diwali Gift', customer: { name: 'Rahul', phone: '9847012345' }, type: 'fixed', value: 2000, minOrder: 25000,
+    maxDiscount: null, expiresAt: ago(-1), createdAt: ago(0.5), status: 'unused', order: null, shares: [], products: [],
   },
   {
-    id: 'sc2', code: 'GTM-ANU-3MZ8', type: 'fixed', value: 500, expiresAt: null, createdAt: ago(120), status: 'used',
-    order: { id: 'o1', number: 'AB-10422', total: 18400, paymentStatus: 'paid' },
-    products: [{ id: 'p2', name: 'LED light bar', slug: 'led-light-bar' }, { id: 'p3', name: 'Seat cover set', slug: 'seat-cover-set' }],
+    id: 'sc2', code: 'GTM-ANU-3MZ8', name: '', customer: null, type: 'percentage', value: 5, minOrder: 0, maxDiscount: 2500, expiresAt: null, createdAt: ago(120), status: 'used',
+    order: { id: 'o1', number: 'AB-10422', total: 18400, paymentStatus: 'paid' }, shares: [{ channel: 'whatsapp', at: ago(119) }],
+    products: [{ id: 'p2', name: 'LED light bar', slug: 'led-light-bar' }],
   },
 ];
 
@@ -197,16 +197,20 @@ export function createMockGtmApi(): GtmApi {
       return { outcome: 'sent', message: 'Sent on WhatsApp (demo).', total: expectedTotal };
     },
 
-    async coupons() { await wait(); return { coupons, nextCursor: null, rules: { maxPercent: 10, maxProducts: 20, maxExpiryDays: 180 } }; },
+    async coupons() { await wait(); return { coupons, nextCursor: null, rules: DEFAULT_RULES, sellerName: 'Anu' }; },
     async makeCoupon(body) {
       await wait(400);
       const c: SalesCoupon = {
-        id: `sc${coupons.length + 1}`, code: `GTM-DEMO-${coupons.length + 1}X`, type: body.type, value: body.value,
-        expiresAt: body.expiresAt ?? null, createdAt: new Date().toISOString(), status: 'unused', order: null,
-        products: body.productIds.map((id) => ({ id, name: `Product ${id}`, slug: id })),
+        id: `sc${coupons.length + 1}`, code: `GIFT-DEMO-${coupons.length + 1}X`, name: body.name, customer: { name: body.customerName, phone: body.customerPhone },
+        type: body.type, value: body.value, minOrder: body.minOrder, maxDiscount: body.type === 'percentage' ? DEFAULT_RULES.maxDiscountRupees : null,
+        expiresAt: ago(-body.expiresInMinutes / 60), createdAt: new Date().toISOString(), status: 'unused', order: null, shares: [], products: [],
       };
       coupons = [c, ...coupons];
       return c;
+    },
+    async shareCoupon(id, channel) {
+      await wait();
+      coupons = coupons.map((c) => (c.id === id ? { ...c, shares: [...c.shares, { channel, at: new Date().toISOString() }] } : c));
     },
 
     async chatSummary() { await wait(); return { mode: 'off', style: 'first_reply', assistantName: 'Sprocket', needsHuman: chats.filter((c) => c.needsHuman).length }; },

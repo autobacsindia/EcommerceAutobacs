@@ -12,7 +12,7 @@
  *   Rescue         GET  /staff/checkout-rescue?cursor=
  *                  GET  /staff/checkout-rescue/:leadId/quote        today's price (the server's)
  *                  POST /staff/checkout-rescue/:leadId/send { expectedTotal }   refused if the price moved
- *   Coupons        GET  /staff/sales-coupons?cursor=  ·  POST /staff/sales-coupons
+ *   Coupons        GET  /staff/sales-coupons?cursor=  ·  POST /staff/sales-coupons  ·  POST /:id/share { channel }
  *   WhatsApp chats GET  /staff/whatsapp-chats/summary · /staff/whatsapp-chats?filter=&q=&cursor= · /:phone
  *                  GET  /staff/whatsapp-chats/people · /templates[?fresh=1]
  *                  POST /:phone/pause|resume · /:phone/hide|unhide · /:phone/owner { userId }
@@ -42,7 +42,7 @@ import type { CallListOpts, CallPage, CallPersonChoice, CallRow, CallSummary } f
 import { callListPath } from '../lib/calls';
 import type { GtmMetrics, MyDay, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
 import type { RescuePage, RescueQuote, RescueSendResult } from '../lib/followUps';
-import type { NewSalesCoupon, SalesCoupon, SalesCouponPage } from '../lib/salesCoupons';
+import type { NewSalesCoupon, SalesCoupon, SalesCouponPage, ShareChannel } from '../lib/salesCoupons';
 
 export type { CallPage, CallRow, CallSummary, CallPersonChoice } from '../lib/calls';
 export type { GtmMetrics, MyDay, TargetSetting, TeamActivity } from '../lib/salesActivity';
@@ -73,6 +73,8 @@ export interface GtmApi {
 
   coupons(cursor?: string | null): Promise<SalesCouponPage>;
   makeCoupon(body: NewSalesCoupon): Promise<SalesCoupon>;
+  /** A note in the coupon's history: how it was sent. */
+  shareCoupon(id: string, channel: ShareChannel): Promise<void>;
 
   chatSummary(): Promise<ChatSummary>;
   chats(o: { filter: ChatFilter; q: string; cursor?: string | null }): Promise<ChatPage>;
@@ -124,6 +126,7 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
 
     coupons: (cursor) => http.get<SalesCouponPage>(`/staff/sales-coupons${cursor ? `?cursor=${enc(cursor)}` : ''}`),
     makeCoupon: async (body) => (await http.post<{ coupon: SalesCoupon }>('/staff/sales-coupons', body)).coupon,
+    shareCoupon: async (id, channel) => { await http.post(`/staff/sales-coupons/${enc(id)}/share`, { channel }); },
 
     chatSummary: () => http.get<ChatSummary>(`${CHATS}/summary`),
     chats: (o) => http.get<ChatPage>(chatListPath(o)),
