@@ -3,7 +3,7 @@ import { fileUrl, isOurFile } from '../src/lib/files';
 import { holdMove } from '../src/lib/holdToTalk';
 import { hostOf, isDocument, isMedia, linksIn, photosOf } from '../src/lib/media';
 import { mentionsAhead } from '../src/lib/mentions';
-import { messageParams } from '../src/lib/openView';
+import { jumpParams, messageParams } from '../src/lib/openView';
 import { parseMessage, phoneDigits, plainText } from '../src/lib/richText';
 import { canDeleteAll, canForward, canPick, copyLines, forwardIds, MAX_PICKED, privateReplyText } from '../src/lib/select';
 import { lastSeenLabel, lastSeenShort } from '../src/lib/format';
@@ -93,9 +93,24 @@ describe('media, documents and links', () => {
 
 test('the @ button walks through unread mentions of me, oldest first', () => {
   const list = [msg({ seq: 1, mentions: ['me'] }), msg({ seq: 5, mentions: ['me'] }), msg({ seq: 6 }), msg({ seq: 7, mentionAll: true }), msg({ seq: 8, mentions: ['me'], deleted: true }), msg({ seq: 9, mentionAll: true, sender: me })];
-  expect(mentionsAhead(list, 'me', 3, new Set()).map((m) => m.seq)).toEqual([5, 7]);
-  expect(mentionsAhead(list, 'me', 3, new Set([list[1].id])).map((m) => m.seq)).toEqual([7]);
-  expect(mentionsAhead(list, 'me', null, new Set())).toEqual([]);
+  expect(mentionsAhead(list, 'me', null, 3, new Set()).map((m) => m.seq)).toEqual([5, 7]);
+  expect(mentionsAhead(list, 'me', null, 3, new Set([list[1].id])).map((m) => m.seq)).toEqual([7]);
+  expect(mentionsAhead(list, 'me', null, null, new Set())).toEqual([]);
+});
+
+test('the @ button also stops at mentions of my whole team, not another team', () => {
+  const list = [msg({ seq: 5, mentionTeams: ['sales'] }), msg({ seq: 6, mentionTeams: ['accounts'] }), msg({ seq: 7, mentions: ['me'] })];
+  expect(mentionsAhead(list, 'me', 'sales', 3, new Set()).map((m) => m.seq)).toEqual([5, 7]);
+  expect(mentionsAhead(list, 'me', null, 3, new Set()).map((m) => m.seq)).toEqual([7]);
+  // An older server sends no mentionTeams at all.
+  expect(mentionsAhead([msg({ seq: 5, mentionTeams: undefined as never })], 'me', 'sales', 3, new Set())).toEqual([]);
+});
+
+test('the same search result opened twice gives the chat something new to react to', () => {
+  const m = msg({ id: 'a', seq: 4 });
+  const [one, two] = [jumpParams(m, 'c'), jumpParams(m, 'c')];
+  expect(one).toMatchObject({ id: 'c', msg: 'a', at: '4' });
+  expect(two.jump).not.toBe(one.jump);
 });
 
 test('a found message opens on itself, in its thread, or among the order updates', () => {

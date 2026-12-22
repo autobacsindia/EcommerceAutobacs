@@ -12,6 +12,7 @@ import type { Channel, ChatEvent, Message, Poll, Reaction } from '../api/types';
 import type { OpenView } from '../state/keys';
 import { chatUnread, isOrderUpdate, updatesUnread } from './format';
 import { isOnScreen } from './openView';
+import { mentionsMe } from './mentions';
 
 const order = (m: Message) => m.activitySeq ?? m.seq ?? Number.MAX_SAFE_INTEGER;
 
@@ -157,14 +158,14 @@ export { upsertBySeq as upsertReply };
  * The badges read `unreadChat` first, so that is the number that must move.
  * The server's next list refresh corrects anything this guesses.
  */
-export function bumpChannel(channels: Channel[], m: Message, meId: string, open: OpenView | null): Channel[] {
+export function bumpChannel(channels: Channel[], m: Message, meId: string, open: OpenView | null, myTeam: string | null = null): Channel[] {
   const i = channels.findIndex((c) => c.id === m.channelId);
   if (i === -1) return channels;
   const c = channels[i];
   if (m.seq <= c.lastMessageSeq) return channels; // already counted (replayed event)
   const mine = m.sender?.id === meId;
   const seen = mine || isOnScreen(open, m);
-  const mentionsMe = m.mentions.includes(meId) || m.mentionAll;
+  const addressed = mentionsMe(m, meId, myTeam);
   const lane = isOrderUpdate(m) ? 'updates' : m.threadRoot ? 'thread' : 'chat';
   let chat = chatUnread(c);
   let updates = updatesUnread(c);
@@ -173,10 +174,10 @@ export function bumpChannel(channels: Channel[], m: Message, meId: string, open:
     updates = seen ? 0 : updates + 1;
     counts = seen ? { lastReadUpdatesSeq: m.seq } : {};
   } else if (lane === 'thread') {
-    counts = { unreadMentions: c.unreadMentions + (!seen && mentionsMe ? 1 : 0) };
+    counts = { unreadMentions: c.unreadMentions + (!seen && addressed ? 1 : 0) };
   } else {
     chat = seen ? 0 : chat + 1;
-    counts = seen ? { lastReadSeq: m.seq, unreadMentions: 0 } : { unreadMentions: c.unreadMentions + (mentionsMe ? 1 : 0) };
+    counts = seen ? { lastReadSeq: m.seq, unreadMentions: 0 } : { unreadMentions: c.unreadMentions + (addressed ? 1 : 0) };
   }
   const next: Channel = {
     ...c,
