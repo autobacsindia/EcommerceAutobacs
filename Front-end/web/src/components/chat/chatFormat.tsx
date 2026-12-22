@@ -250,6 +250,24 @@ export function plainLine(text: string): string {
   return out.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * A message as plain text for the clipboard ("Copy"): markers removed, line
+ * breaks, list dashes and numbers kept. A named link keeps its address
+ * ("[site](https://x)" → "site (https://x)") so pasting it elsewhere still works.
+ */
+export function plainText(text: string): string {
+  let out = text.replace(/```\n?/g, '').replace(/^> ?/gm, '');
+  for (const r of MARK_RULES) {
+    if (r.kind === 'link') continue;
+    out = out.replace(new RegExp(r.re.source, 'g'), (_m, a: string, b: string) => {
+      if (r.kind === 'colour' || r.kind === 'highlight') return b;
+      if (r.kind === 'named') return a === b ? a : `${a} (${b})`;
+      return a;
+    });
+  }
+  return out.replace(/[ \t]+$/gm, '').trim();
+}
+
 /** Does this text use any formatting (so a preview is worth showing)? */
 export function hasFormatting(text: string): boolean {
   if (/```|^> |^\s*[-*•]\s|^\s*\d{1,3}[.)]\s/m.test(text)) return true;
