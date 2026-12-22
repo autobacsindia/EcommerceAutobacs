@@ -49,11 +49,15 @@ export function ProductQuestions({ productId, productName, slug }: { productId: 
         {!questions.length ? (
           <Text style={s.empty}>
             {list.isLoading ? 'Loading questions…'
-              : list.isError ? 'Could not load the questions. Please try again later.'
+              : list.isError ? 'Could not load the questions.'
                 : 'No questions yet. Ask us about fit, finish or fitting.'}
           </Text>
         ) : null}
-        {list.hasNextPage ? (
+        {list.isError ? (
+          <PremiumButton label="Try again" icon="refresh" variant="ghost" loading={list.isFetching} disabled={list.isFetching}
+            onPress={() => { if (questions.length) void list.fetchNextPage(); else void list.refetch(); }} full />
+        ) : null}
+        {list.hasNextPage && !list.isError ? (
           <PremiumButton label="Show more questions" variant="ghost" loading={list.isFetchingNextPage} disabled={list.isFetchingNextPage} onPress={() => list.fetchNextPage()} full />
         ) : null}
         <PremiumButton label={customer ? 'Ask a question' : 'Sign in to ask a question'} icon="help-circle-outline" variant="outline" onPress={ask} full />
