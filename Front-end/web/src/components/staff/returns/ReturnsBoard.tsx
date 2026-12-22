@@ -69,8 +69,11 @@ function Row({ r, showRefund }: { r: ReturnRow; showRefund: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="rounded-xl border border-gray-200 bg-white">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4 text-left">
+      {/* The row is clickable, but not a <button>: it holds the order link, its copy button and
+          the product links, and a button may not contain another button or a link. The arrow
+          is the real button, for the keyboard and screen readers. */}
+      <div onClick={() => setOpen(!open)}
+        className="flex w-full cursor-pointer flex-wrap items-center gap-x-4 gap-y-2 p-4 text-left">
         <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
           <p className="text-sm font-semibold text-gray-900">
             {r.customer || 'Customer'} <span className="font-normal text-gray-500">· return {r.ref}{r.orderNumber && <> · order <EntityLink type="order" id={r.orderId} value={r.orderNumber} label="Order number" /></>}</span>
@@ -91,8 +94,11 @@ function Row({ r, showRefund }: { r: ReturnRow; showRefund: boolean }) {
         {r.refund.amount > 0 && ['processing', 'completed'].includes(r.refund.status) && (
           <span className="text-sm font-bold text-gray-900">{rupees(r.refund.amount)}</span>
         )}
-        <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(!open); }} aria-expanded={open}
+          aria-label={`${open ? 'Hide' : 'Show'} return ${r.ref}`} className="rounded p-1 hover:bg-gray-100">
+          <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
       {open && <div className="border-t border-gray-100 p-4"><ReturnPanel id={r.id} showRefund={showRefund} /></div>}
     </li>
   );

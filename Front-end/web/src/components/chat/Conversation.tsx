@@ -143,6 +143,7 @@ export default function Conversation({
   orderHref,
   onBack,
   onOpenChannel,
+  onOpenPerson,
   online,
   onSearch,
   initialTab,
@@ -157,6 +158,8 @@ export default function Conversation({
   onBack: () => void;
   /** Open another conversation (after forwarding into it). */
   onOpenChannel?: (id: string) => void;
+  /** Open (or start) my one-to-one chat with a person (their photo in a message). */
+  onOpenPerson?: (personId: string) => void;
   /** Who has team chat open (the green dot). */
   online?: Set<string>;
   /** Opens search already narrowed to this channel. */
@@ -638,6 +641,7 @@ export default function Conversation({
                     onPin={(msg, on) => pin.mutate({ id: msg.id, on })}
                     onMarkUnread={markUnread}
                     onSeenBy={setSeenFor}
+                    onOpenPerson={onOpenPerson}
                     showDay={false}
                   />
                   </div>
@@ -732,6 +736,7 @@ export default function Conversation({
           onMarkUnread={markUnread}
           onForward={setForwarding}
           onPin={(msg, on) => pin.mutate({ id: msg.id, on })}
+          onOpenPerson={onOpenPerson}
         />
       )}
     </div>

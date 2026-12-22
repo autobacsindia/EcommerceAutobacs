@@ -1,10 +1,11 @@
 /**
  * GTM salesman coupons: a one-time code a salesperson makes for one customer.
  *
- *   Salesperson picks "Bumper guard (₹12,000)", 5% off, expires in 7 days
- *     → code GTM7KQ2PX, sent to the customer on WhatsApp
- *   Customer adds the bumper guard on the website, types GTM7KQ2PX at checkout
- *     → ₹600 off that product only, pays on the website
+ *   Salesperson types "Rahul's Diwali Gift", customer 98470 12345, ₹2,000 off,
+ *   minimum order ₹25,000, valid 30 minutes
+ *     → code GTM7KQ2PX, shared as a gift card on WhatsApp / email
+ *   That customer orders ₹31,000 on the website within the 30 minutes
+ *     → ₹2,000 off the order, pays on the website
  *   Verified payment → the order is credited to that salesperson (salesUser), so it
  *     earns their Roav Points and counts in their sales, like any assisted order.
  *
@@ -17,10 +18,20 @@
  *   - an abandoned or cancelled order gives it back (couponService.releaseForOrder);
  *   - utils/salesCouponCredit.js credits the seller on the verified payment.
  *
+ * Owner rules (2026-12-22):
+ *   - whole order; minimum order ₹25,000 by default, may be raised, never below ₹10,000;
+ *   - valid 30 minutes by default, 15 minutes to 24 hours (an order PLACED before
+ *     expiry keeps it; the payment may land after);
+ *   - % up to 5% (capped at ₹2,500) or a flat ₹ up to ₹2,500;
+ *   - one customer, by mobile number; 10 coupons per salesperson per 24 hours.
+ *
  * Discount ceiling: the GTM rule "above 10% needs prior approval"
  * (utils/discountApproval.js APPROVAL_THRESHOLD_PERCENT). A coupon has no approval
- * step, so it may not go above it: % ≤ 10, and ₹ ≤ 10% of the CHEAPEST chosen product
- * (or variant) — so the code is within 10% on any cart it can apply to.
+ * step, so it may never go above it: a flat ₹ is also capped at 10% of the minimum
+ * order (₹1,000 on a ₹10,000 minimum), so it is within 10% on any cart it applies to.
+ *
+ * Older coupons made for chosen products (before 2026-12-22) keep working:
+ * the evaluator still honours their appliesTo.products.
  */
 import crypto from 'crypto';
 import mongoose from 'mongoose';
@@ -31,19 +42,26 @@ import couponRedemptionRepository from '../repositories/couponRedemptionReposito
 import orderRepository from '../repositories/orderRepository.js';
 import productRepository from '../repositories/productRepository.js';
 import { canSell } from '../config/staff.js';
-import { effectivePrice } from '../utils/productPrice.js';
-import { toPaise, fromPaise } from '../utils/money.js';
 import { APPROVAL_THRESHOLD_PERCENT } from '../utils/discountApproval.js';
+import { normalizePhone } from '../utils/identity.js';
 import { orderNumber } from '../utils/invoiceFormat.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
 
 export const SALES_COUPON_RULES = Object.freeze({
-  maxPercent: APPROVAL_THRESHOLD_PERCENT,
-  maxProducts: 20,
-  maxExpiryDays: 180,
-  perDay: 30,
+  approvalPercent: APPROVAL_THRESHOLD_PERCENT,
+  maxPercent: 5,
+  maxDiscountRupees: 2500,
+  defaultMinOrder: 25000,
+  lowestMinOrder: 10000,
+  highestMinOrder: 1000000,
+  defaultExpiryMinutes: 30,
+  shortestExpiryMinutes: 15,
+  longestExpiryMinutes: 24 * 60,
+  perDay: 10,
+  nameMax: 40,
   pageSize: 25,
+  sharesKept: 20,
 });
 
 // No 0/O, 1/I/L: the customer copies it from a WhatsApp message.
@@ -64,69 +82,83 @@ function assertSeller(actor) {
   if (!canSell(actor)) throw fail('Only GTM salespeople can make coupons.', 403);
 }
 
-/** Lowest price the coupon could ever apply to, in paise: the product and each variant. */
-function lowestPricePaise(product, now) {
-  const prices = [toPaise(effectivePrice(product, now))];
-  for (const v of product.variants || []) prices.push(toPaise(effectivePrice(v, now)));
-  return Math.min(...prices.filter((p) => Number.isFinite(p) && p > 0));
+
+const MINUTE = 60 * 1000;
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
+// Letters (any script), digits, spaces and a little punctuation. No < > or links.
+const NAME_OK = /^[\p{L}\p{N} '&.,!-]+$/u;
+
+/** Indian mobile → its 10 digits, or null. */
+export function customerPhoneKey(phone) {
+  const digits = normalizePhone(phone == null ? null : String(phone));
+  return digits && /^[6-9]\d{9}$/.test(digits) ? digits : null;
+}
+
+/** Largest flat ₹ allowed for a given minimum order: ₹2,500, and never above 10% of it. */
+export function maxFlatRupees(minOrder) {
+  return Math.min(SALES_COUPON_RULES.maxDiscountRupees, Math.floor((minOrder * SALES_COUPON_RULES.approvalPercent) / 100));
 }
 
 /**
- * Check the input and turn it into a coupon document. Pure apart from the product read.
- * @returns {Promise<object>} the fields for Coupon.create (no code yet)
+ * Check the input and turn it into a coupon document. Pure (no database).
+ * @returns {object} the fields for Coupon.create (no code yet)
  */
-export async function buildSalesCoupon(actor, body, now = new Date()) {
-  const ids = [...new Set((Array.isArray(body?.productIds) ? body.productIds : []).map(String))];
-  if (ids.length === 0) throw fail('Pick at least one product.');
-  if (ids.length > SALES_COUPON_RULES.maxProducts) throw fail(`A coupon can name at most ${SALES_COUPON_RULES.maxProducts} products.`);
-  if (!ids.every((id) => mongoose.isValidObjectId(id))) throw fail('One of the products is not valid.');
+export function buildSalesCoupon(actor, body, now = new Date()) {
+  const R = SALES_COUPON_RULES;
+  const name = String(body?.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name.length < 3) throw fail('Give the coupon a name the customer will see (at least 3 letters).');
+  if (name.length > R.nameMax) throw fail(`Keep the name to ${R.nameMax} characters.`);
+  if (!NAME_OK.test(name)) throw fail('Use only letters, numbers, spaces and simple punctuation in the name.');
+
+  const phone = customerPhoneKey(body?.customerPhone);
+  if (!phone) throw fail("Enter the customer's 10-digit mobile number.");
+  const customerName = String(body?.customerName ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (customerName && !NAME_OK.test(customerName)) throw fail("Use only letters and spaces in the customer's name.");
+
+  const minOrder = body?.minOrder == null || body.minOrder === '' ? R.defaultMinOrder : Number(body.minOrder);
+  if (!Number.isInteger(minOrder)) throw fail('Enter the minimum order in whole rupees.');
+  if (minOrder < R.lowestMinOrder) throw fail(`The minimum order cannot be below ${rupees(R.lowestMinOrder)}.`);
+  if (minOrder > R.highestMinOrder) throw fail(`The minimum order can be at most ${rupees(R.highestMinOrder)}.`);
+
+  const minutes = body?.expiresInMinutes == null || body.expiresInMinutes === '' ? R.defaultExpiryMinutes : Number(body.expiresInMinutes);
+  if (!Number.isInteger(minutes)) throw fail('Choose how long the coupon lasts.');
+  if (minutes < R.shortestExpiryMinutes || minutes > R.longestExpiryMinutes) {
+    throw fail(`A coupon can last ${R.shortestExpiryMinutes} minutes to 24 hours.`);
+  }
 
   const type = body?.type;
   if (type !== 'percentage' && type !== 'fixed') throw fail('Choose a % or ₹ discount.');
   const value = Number(body?.value);
   if (!Number.isFinite(value) || value <= 0) throw fail('Enter a discount above 0.');
-  if (type === 'percentage' && value > SALES_COUPON_RULES.maxPercent) {
-    throw fail(`A coupon can give at most ${SALES_COUPON_RULES.maxPercent}% off. Above that needs approval — make a quotation instead.`);
-  }
-  if (type === 'fixed' && Math.round(value * 100) !== value * 100) throw fail('Enter the amount in rupees and paise (two decimals at most).');
-
-  let expiresAt = null;
-  if (body?.expiresAt != null && body.expiresAt !== '') {
-    expiresAt = new Date(body.expiresAt);
-    if (Number.isNaN(expiresAt.getTime())) throw fail('The expiry date is not valid.');
-    if (expiresAt <= now) throw fail('The expiry must be in the future.');
-    if (expiresAt.getTime() - now.getTime() > SALES_COUPON_RULES.maxExpiryDays * DAY) {
-      throw fail(`The expiry can be at most ${SALES_COUPON_RULES.maxExpiryDays} days away.`);
-    }
-  }
-
-  // The server reads the products itself: active ones only, current prices.
-  const products = await productRepository.find(
-    { _id: { $in: ids }, isActive: true },
-    { limit: ids.length, select: 'name price originalPrice saleEndsAt variants isActive' },
-  );
-  if (products.length !== ids.length) throw fail('One of the products is no longer on the website.');
-
-  if (type === 'fixed') {
-    const lowest = Math.min(...products.map((p) => lowestPricePaise(p, now)));
-    const capPaise = Math.floor((lowest * SALES_COUPON_RULES.maxPercent) / 100);
-    if (toPaise(value) > capPaise) {
-      throw fail(`At most ₹${fromPaise(capPaise)} off: ${SALES_COUPON_RULES.maxPercent}% of the cheapest product picked. Above that needs approval — make a quotation instead.`);
+  if (type === 'percentage') {
+    if (value > R.maxPercent) throw fail(`A coupon can give at most ${R.maxPercent}% off.`);
+    if (Math.round(value * 100) !== value * 100) throw fail('Use at most two decimals in the %.');
+  } else {
+    if (!Number.isInteger(value)) throw fail('Enter the discount in whole rupees.');
+    const cap = maxFlatRupees(minOrder);
+    if (value > cap) {
+      throw fail(`At most ${rupees(cap)} off on a ${rupees(minOrder)} minimum order. Above that needs approval — make a quotation instead.`);
     }
   }
 
   const sellerName = actor.name || '';
-  const names = products.map((p) => p.name).join(', ');
+  const off = type === 'percentage' ? `${value}% (up to ${rupees(R.maxDiscountRupees)})` : rupees(value);
   return {
-    description: `One-time coupon from ${sellerName || 'GTM'}: ${type === 'percentage' ? `${value}%` : `₹${value}`} off ${names}`.slice(0, 500),
+    description: `${name} — ${off} off orders of ${rupees(minOrder)}+, from ${sellerName || 'GTM'}`.slice(0, 500),
     type,
     value,
+    maxDiscountAmount: type === 'percentage' ? R.maxDiscountRupees : null,
+    minCartValue: minOrder,
     visibility: 'hidden',
-    appliesTo: { products: products.map((p) => p._id), categories: [], brandSlugs: [], vehicles: [] },
-    expiresAt,
+    appliesTo: { products: [], categories: [], brandSlugs: [], vehicles: [] },
+    expiresAt: new Date(now.getTime() + minutes * MINUTE),
+    // One use in all, enforced by the guarded $inc at order creation. No per-user
+    // limit: that would force a login; the phone check is what makes it one customer.
     usageLimit: 1,
-    usageLimitPerUser: 1,
+    usageLimitPerUser: null,
     salesUser: actor._id,
+    salesName: name,
+    salesCustomer: { phone, name: customerName },
     isActive: true,
   };
 }
@@ -134,9 +166,10 @@ export async function buildSalesCoupon(actor, body, now = new Date()) {
 /** Make a one-time coupon for the signed-in salesperson. */
 export async function createSalesCoupon(actor, body, req = null, now = new Date()) {
   assertSeller(actor);
-  const doc = await buildSalesCoupon(actor, body, now);
+  const doc = buildSalesCoupon(actor, body, now);
 
-  // A soft daily cap: a slip of the hand, not a fraud control (each coupon is one use, ≤10%).
+  // Daily cap (owner: 10). Soft under a burst of simultaneous requests — each coupon is
+  // still one use, one customer, ≤10% — and the route limiter caps bursts per IP.
   const today = await couponRepository.count({ salesUser: actor._id, createdAt: { $gte: new Date(now.getTime() - DAY) } });
   if (today >= SALES_COUPON_RULES.perDay) throw fail(`You have made ${SALES_COUPON_RULES.perDay} coupons in the last 24 hours. Try again later.`, 429);
 
@@ -152,8 +185,8 @@ export async function createSalesCoupon(actor, body, req = null, now = new Date(
 
   if (req) {
     auditLogger.logAction(req, 'CREATE', 'Coupon', idOf(coupon._id), {
-      kind: 'sales_coupon', code: coupon.code, type: coupon.type, value: coupon.value,
-      products: doc.appliesTo.products.map(String), expiresAt: coupon.expiresAt,
+      kind: 'sales_coupon', code: coupon.code, name: doc.salesName, type: coupon.type, value: coupon.value,
+      minOrder: doc.minCartValue, customerPhone: doc.salesCustomer.phone, expiresAt: coupon.expiresAt,
     });
   }
   const [shaped] = await shapeCoupons([typeof coupon.toObject === 'function' ? coupon.toObject() : coupon], now);
@@ -197,6 +230,11 @@ export async function shapeCoupons(coupons, now = new Date()) {
     return {
       id: String(c._id),
       code: c.code,
+      name: c.salesName || '',
+      customer: c.salesCustomer ? { phone: c.salesCustomer.phone, name: c.salesCustomer.name || '' } : null,
+      minOrder: c.minCartValue || 0,
+      maxDiscount: c.maxDiscountAmount || null,
+      shares: (c.salesShares || []).map((x) => ({ channel: x.channel, at: x.at })),
       type: c.type,
       value: c.value,
       expiresAt: c.expiresAt || null,
@@ -225,12 +263,49 @@ export async function listMySalesCoupons(actor, { cursor = null } = {}, now = ne
   const query = { salesUser: actor._id, ...(after && { _id: { $lt: after } }) };
   const size = SALES_COUPON_RULES.pageSize;
   const rows = await couponRepository.find(query, {
-    select: 'code type value expiresAt createdAt isActive appliesTo.products', sort: { _id: -1 }, limit: size + 1,
+    select: 'code type value maxDiscountAmount minCartValue expiresAt createdAt isActive appliesTo.products salesName salesCustomer salesShares', sort: { _id: -1 }, limit: size + 1,
   });
   const page = rows.slice(0, size);
   return {
     coupons: await shapeCoupons(page, now),
     nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]) : null,
-    rules: { maxPercent: SALES_COUPON_RULES.maxPercent, maxProducts: SALES_COUPON_RULES.maxProducts, maxExpiryDays: SALES_COUPON_RULES.maxExpiryDays },
+    rules: publicRules(),
+    // Signs the customer message ("— Asha, Autobacs India").
+    sellerName: actor.name || '',
   };
+}
+
+/** The limits the GTM form shows (the server enforces them all again). */
+export function publicRules() {
+  const R = SALES_COUPON_RULES;
+  return {
+    maxPercent: R.maxPercent,
+    maxDiscountRupees: R.maxDiscountRupees,
+    approvalPercent: R.approvalPercent,
+    defaultMinOrder: R.defaultMinOrder,
+    lowestMinOrder: R.lowestMinOrder,
+    defaultExpiryMinutes: R.defaultExpiryMinutes,
+    shortestExpiryMinutes: R.shortestExpiryMinutes,
+    longestExpiryMinutes: R.longestExpiryMinutes,
+    perDay: R.perDay,
+    nameMax: R.nameMax,
+  };
+}
+
+const SHARE_CHANNELS = new Set(['whatsapp', 'email', 'download', 'copy']);
+
+/**
+ * Note in the history that the salesperson shared their coupon. Only the coupon's
+ * own maker can; nothing about the money changes. Append-only, the last 20 kept.
+ */
+export async function recordSalesCouponShare(actor, couponId, channel, now = new Date()) {
+  assertSeller(actor);
+  if (!SHARE_CHANNELS.has(channel)) throw fail('Unknown way of sharing.');
+  if (!mongoose.isValidObjectId(couponId)) throw fail('Coupon not found.', 404);
+  const updated = await couponRepository.updateOne(
+    { _id: couponId, salesUser: actor._id },
+    { $push: { salesShares: { $each: [{ channel, at: now }], $slice: -SALES_COUPON_RULES.sharesKept } } },
+  );
+  if (!updated) throw fail('Coupon not found.', 404);
+  return { ok: true };
 }

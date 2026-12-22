@@ -43,8 +43,10 @@ SSL: in hPanel → **Security** → **SSL**, make sure the free certificate is a
 
 A GitHub Action could upload over FTP or SSH after each merge. It's only worth adding if the site changes often, since a manual upload takes 5 minutes. It needs the owner to save the Hostinger FTP/SSH login as GitHub repository secrets himself; never paste those in chat or commit them.
 
+## Logo
+
+The artwork is `brand/roavcorp-logo-original.png`. `python3 scripts/make-logo-assets.py .` (needs `pip install pillow numpy`) builds every logo file from it (icons come from the CR monogram, `brand/roavcorp-icon-original.png`): `public/logo-on-light.png` (white header), `public/logo-on-dark.png` (footer), `public/logo.png` (search engines), `src/app/favicon.ico`, `src/app/icon.png`, `src/app/apple-icon.png` and the share card `public/og.png` (made from `brand/og-base.png`). Re-run it if the logo changes, and bump `?v=` in `src/lib/meta.ts`.
+
 ## Known gaps
-- Share picture is `public/og.png` (1200×630); the home-screen icon is `src/app/apple-icon.png`. Regenerate both if a real logo arrives.
-- No Roavcorp logo yet: `src/components/Logo.tsx` draws a text wordmark.
 - No `@roavcorp.com` mailboxes yet: contact addresses use `@roavion.com`.
 - No contact form, by design: contact is by email, phone or WhatsApp.

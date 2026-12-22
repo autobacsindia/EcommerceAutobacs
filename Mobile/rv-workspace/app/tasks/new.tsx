@@ -16,7 +16,8 @@ import { newClientId } from '../../src/lib/device';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
 import { parseQuickAdd, type Priority } from '../../src/lib/quickAdd';
 import { followerCandidates } from '../../src/lib/tasks';
-import { PEOPLE_KEY, TASKS_ROOT } from '../../src/tasks/keys';
+import { DEFAULT_TASK_RULES, dueCheck } from '../../src/lib/taskDueRules';
+import { PEOPLE_KEY, TASK_RULES_KEY, TASKS_ROOT } from '../../src/tasks/keys';
 import { SUMMARY_KEY } from '../../src/work/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
 import { Button, Card, Screen, T } from '../../src/ui';
@@ -100,7 +101,10 @@ function NewTaskContent() {
     { label: 'Next week', value: addDays(today, ((8 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7) || 7) },
     { label: 'No date', value: false },
   ];
-  const ok = title.length >= 2 && !create.isPending;
+  // The priority's date limit, checked here so the server's refusal is not the first word.
+  const rules = useQuery({ queryKey: TASK_RULES_KEY, queryFn: () => tasksApi.rules(), staleTime: 10 * 60_000 });
+  const { tooLate } = dueCheck(dueOn, priority, today, rules.data ?? DEFAULT_TASK_RULES);
+  const ok = title.length >= 2 && !create.isPending && !tooLate;
 
   return (
     <Screen>
@@ -134,6 +138,7 @@ function NewTaskContent() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {PRIORITIES.map((p) => <FilterChip key={p.value} label={p.label} on={priority === p.value} onPress={() => setPickedPriority(p.value)} icon="flag-outline" />)}
       </View>
+      {tooLate ? <Card style={{ borderColor: colors.bad }}><T style={{ color: colors.bad }}>{tooLate}</T></Card> : null}
 
       <T kind="label">Who does it</T>
       <Card style={{ gap: spacing.sm }}>

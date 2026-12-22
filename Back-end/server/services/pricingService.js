@@ -39,6 +39,7 @@ import { isOfferLiveForPricing } from './festivalOfferService.js';
 import { loadAccountType, B2B_NO_OFFERS_MESSAGE, B2B_OFFER_ERROR_CODE } from './customerTypeService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
 import { canSell } from '../config/staff.js';
+import { normalizePhone } from '../utils/identity.js';
 import deliveryFeeService, { OFFER_ERROR } from './deliveryFeeService.js';
 
 /** Shown when a delivery-dependent saving (free-delivery coupon) is tried before a PIN. */
@@ -56,7 +57,8 @@ const REASON = {
   LOGIN: 'Please log in to use this coupon',
   SCOPE: 'This coupon does not apply to the items in your cart',
   MIN: 'Your cart does not meet this coupon’s minimum value',
-  MAX: 'Your cart exceeds this coupon’s maximum value'
+  MAX: 'Your cart exceeds this coupon’s maximum value',
+  WRONG_CUSTOMER: 'This coupon was made for a different mobile number',
 };
 
 class CouponRejected extends Error {
@@ -470,6 +472,26 @@ class PricingService {
     if (coupon.salesUser) {
       seller = await userRepository.getSellerIdentity(coupon.salesUser, session);
       if (!seller || !canSell(seller)) throw new CouponRejected(REASON.INACTIVE);
+    }
+
+    /*
+      ── One customer only (salesman coupon tied to a phone) ─────────────────────
+      The order's phone OR the signed-in account's phone must be the number the
+      salesperson made it for. While the cart is being priced we may know neither
+      yet (a guest before the address step) — then it passes for now; when the
+      ORDER is placed (buyer.placingOrder) a match is required, so "no phone to
+      compare" can never slip through.
+    */
+    if (coupon.salesCustomer?.phone) {
+      const known = [normalizePhone(buyer?.phone ? String(buyer.phone) : null)];
+      if (userId) {
+        const account = await userRepository.getPhone(userId, session);
+        known.push(normalizePhone(account?.phone ? String(account.phone) : null));
+      }
+      const have = known.filter(Boolean);
+      if (!have.includes(coupon.salesCustomer.phone) && (have.length > 0 || buyer?.placingOrder)) {
+        throw new CouponRejected(REASON.WRONG_CUSTOMER);
+      }
     }
 
     if (coupon.affiliate) {

@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays } from 'lucide-react';
 import { Dialog } from './Overlays';
-import { DEFAULT_TASK_RULES, DueRuleHint, dueCheck, useTaskRules } from './dueRules';
+import { DEFAULT_TASK_RULES, DueRuleHint, PastDueWarning, dueCheck, useTaskRules } from './dueRules';
 import type { TaskPriority, TaskStatus } from './types';
 import { DateField } from '@/components/ui/DateField';
 
@@ -84,6 +84,7 @@ function DueForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         onChange={(v) => setDueOn(v)}
         className="w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
       />
+      <PastDueWarning dueOn={dueOn} />
       <DueRuleHint dueOn={dueOn} priority={priority} personal={!!ask.t.personal} />
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="rounded-md px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100">Cancel</button>

@@ -16,7 +16,7 @@ import { ArrowRightLeft, CalendarDays, Check, Flag, UserPlus } from 'lucide-reac
 import AssigneePicker, { placePopover } from './AssigneePicker';
 import { useAssignees } from './TaskForm';
 import { AvatarStack, DuePill, PRIORITY_STYLE, StatusDot } from './ui';
-import { MAX_ASSIGNEES, TASK_PRIORITIES, TASK_STATUSES, formatDue, formatDueTime, peopleOf, type Task, type TaskPriority, type TaskStatus } from './types';
+import { MAX_ASSIGNEES, TASK_PRIORITIES, TASK_STATUSES, formatDue, formatDueTime, isPastDue, peopleOf, type Task, type TaskPriority, type TaskStatus } from './types';
 import type { QuickEdit } from './hooks';
 import { DatePickerButton } from '@/components/ui/DateField';
 
@@ -135,7 +135,11 @@ export function QuickDate({ t, onSave, busy, variant = 'card' }: { t: Task; onSa
       wrapperClassName="absolute inset-0"
       className="h-full w-full cursor-pointer"
       // The quick button only sets or moves a date; taking one off is on the task page (where the rules allow it).
-      onPick={(v) => { if (v && v !== t.dueOn) onSave({ dueOn: v }); }}
+      onPick={(v) => {
+        if (!v || v === t.dueOn) return;
+        if (isPastDue(v, t.dueTime) && !window.confirm('This date has already passed, so the task will show as late. Use it anyway?')) return;
+        onSave({ dueOn: v });
+      }}
     >{null}</DatePickerButton>
   );
   // Someone else's date: a click opens the task (the row's own click), where its doer can ask for a new one.

@@ -50,13 +50,33 @@ class CouponService {
   }
 
   async update(id, body) {
-    const coupon = await couponRepository.update(id, pick(body));
+    /*
+      A GTM salesman coupon is a record of what one salesperson offered one customer
+      (and what their sale was credited on). Its money terms never change after it is
+      made; admin may only switch it off.
+    */
+    const existing = await couponRepository.findById(id);
+    if (!existing) throw new AppError('Coupon not found', 404);
+    let data = pick(body);
+    if (existing.salesUser) {
+      const keys = Object.keys(data).filter((k) => data[k] !== undefined);
+      if (keys.some((k) => k !== 'isActive') || data.isActive !== false) {
+        throw new AppError("A salesperson's coupon can't be edited — only switched off.", 400, { expose: true });
+      }
+      data = { isActive: false };
+    }
+    const coupon = await couponRepository.update(id, data);
     if (!coupon) throw new AppError('Coupon not found', 404);
     invalidateAvailable();
     return coupon;
   }
 
   async remove(id) {
+    const existing = await couponRepository.findById(id);
+    if (existing?.salesUser) {
+      // Kept for the history (who offered what, to whom, and the order it made).
+      throw new AppError("A salesperson's coupon is kept for the history — switch it off instead.", 400, { expose: true });
+    }
     const coupon = await couponRepository.delete(id);
     if (!coupon) throw new AppError('Coupon not found', 404);
     invalidateAvailable();
