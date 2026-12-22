@@ -9,6 +9,7 @@
  * its updates carry the before/after photos, and its printable Job card is the
  * project's `job_card` slip.
  */
+import type { TaskRules } from '../lib/taskDueRules';
 import type { Http } from './http';
 import { uploadName, uploadType } from '../lib/attachments';
 import type { Frame } from './types';
@@ -42,6 +43,8 @@ export type TaskRow = {
   assignees: Person[];
   createdBy: Person;
   project: string | null;
+  /** Set when the task repeats (then it must keep a due date). Absent on older servers. */
+  repeat?: { unit: string; every: number; day?: number } | null;
   checklist: { done: number; total: number };
   commentCount: number;
   bucket: 'open' | 'done' | 'archived';
@@ -159,6 +162,8 @@ export interface TasksApi {
   addStep(taskId: string, text: string): Promise<Task>;
   subtasks(taskId: string): Promise<SubtaskList>;
   people(): Promise<Assignee[]>;
+  /** The due-date limits per priority (GET /staff/tasks/rules). */
+  rules(): Promise<TaskRules>;
   task(id: string): Promise<Task>;
   setStatus(task: Pick<Task, 'id' | 'rev'>, status: Exclude<TaskStatus, 'waiting'>): Promise<Task>;
   accept(task: Pick<Task, 'id' | 'rev'>): Promise<Task>;
@@ -266,6 +271,7 @@ export function createTasksApi({ http, isWeb, baseUrl, downloadPdf }: Deps): Tas
     addStep: async (taskId, text) => (await http.post<{ task: Task }>(`${BASE}/${enc(taskId)}/checklist`, { text })).task,
     subtasks: (taskId) => http.get<SubtaskList>(`${BASE}/${enc(taskId)}/subtasks`),
     people: async () => (await http.get<{ people: Assignee[] }>(`${BASE}/assignees`)).people,
+    rules: async () => (await http.get<{ rules: TaskRules }>(`${BASE}/rules`)).rules,
     task: async (id) => (await http.get<{ task: Task }>(`${BASE}/${enc(id)}`)).task,
     setStatus: async (t, status) => (await http.patch<{ task: Task }>(`${BASE}/${enc(t.id)}`, { rev: t.rev, status })).task,
     accept: async (t) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/accept`, { rev: t.rev })).task,
