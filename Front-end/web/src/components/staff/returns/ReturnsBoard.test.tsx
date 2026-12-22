@@ -48,6 +48,20 @@ beforeEach(() => {
 describe('a returns queue', () => {
   beforeEach(() => addressBar.reset('/team/returns'));
 
+  it('a row holds no button inside another button, and its arrow opens and closes it', async () => {
+    const { container } = wrap(<ReturnsBoard {...OPS} />);
+    await screen.findByRole('link', { name: /Wiper blade/ });
+    // A button inside a button (the order number's copy button inside the row) is invalid HTML:
+    // React reports it as a hydration error and screen readers cannot reach the inner one.
+    expect(container.querySelectorAll('button button, button a, a button')).toHaveLength(0);
+    const arrow = screen.getByRole('button', { name: 'Show return AB12CD34' });
+    expect(arrow).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(arrow);
+    expect(screen.getByRole('button', { name: 'Hide return AB12CD34' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByText('Anil Thomas', { exact: false }));
+    expect(screen.getByRole('button', { name: 'Show return AB12CD34' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it("opens on the person's first tab, newest first, and says how many", async () => {
     wrap(<ReturnsBoard {...OPS} />);
     expect(await screen.findByRole('status')).toHaveTextContent('1 return found');
