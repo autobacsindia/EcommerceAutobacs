@@ -24,6 +24,7 @@ export function pushTarget(data: unknown): PushTarget | null {
   switch (t.type) {
     case 'listing':
     case 'enquiry':
+    case 'quote':
       return typeof t.id === 'string' && OBJECT_ID.test(t.id) ? { type: t.type, id: t.id } : { type: 'updates' };
     case 'payments':
     case 'products':
