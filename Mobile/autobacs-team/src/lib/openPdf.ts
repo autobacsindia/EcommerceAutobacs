@@ -7,6 +7,7 @@
  */
 import { Platform } from 'react-native';
 import * as Sharing from 'expo-sharing';
+import { onTrip } from '../settings/lockRules';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import { hasNativeModule } from './nativeModule';
 
@@ -19,17 +20,17 @@ export async function openPdf(uri: string, title: string): Promise<void> {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const IntentLauncher = require('expo-intent-launcher') as typeof import('expo-intent-launcher');
       const data = await getContentUriAsync(uri);
-      await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      await onTrip(() => IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
         data,
         type: 'application/pdf',
         flags: FLAG_GRANT_READ_URI_PERMISSION,
-      });
+      }));
       return;
     } catch {
       // No PDF app installed: fall back to "open with / share".
     }
   }
   if (Platform.OS !== 'web' && (await Sharing.isAvailableAsync())) {
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title });
+    await onTrip(() => Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: title }));
   }
 }
