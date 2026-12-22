@@ -144,7 +144,17 @@ export function DateField({
           aria-invalid={showError || undefined}
           aria-describedby={[rest['aria-describedby'], hideWords && !showError ? '' : wordsId].filter(Boolean).join(' ') || undefined}
           onChange={(e) => onType(e.target.value)}
-          onBlur={(e) => { setTouched(true); onBlur?.(e); }}
+          onBlur={(e) => {
+            setTouched(true);
+            // `onBlur` means "the person left this date field", like a native date box,
+            // whose own picker never blurs it. Focus moving to the calendar button or
+            // into the open calendar is still inside the field. (22 Dec 2026: a quick-add
+            // chip hid the box on blur, so the box vanished on mousedown and the
+            // calendar icon could never be clicked.)
+            const to = e.relatedTarget as Element | null;
+            if (to && (wrapRef.current?.contains(to) || to.closest('[data-date-calendar]'))) return;
+            onBlur?.(e);
+          }}
           className={`${className} pr-9`}
         />
         <button
@@ -155,6 +165,10 @@ export function DateField({
           aria-haspopup="dialog"
           aria-expanded={open}
           title="Open calendar"
+          // Keep the focus (and the caret) in the text box: pressing the icon must not
+          // blur it. Safari never focuses a clicked button, so this also makes every
+          // browser behave the same.
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => setOpen((o) => !o)}
           className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-gray-500 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-current disabled:opacity-40"
         >
@@ -295,6 +309,10 @@ function CalendarPopup({ anchorRef, selected, min, max, onPick, onClose, onClear
       ref={popRef}
       role="dialog"
       aria-label="Choose a date"
+      // Marks the calendar as part of its field (DateField's blur) and of any form
+      // that treats its pop-overs as its own (the Tasks quick add).
+      data-date-calendar
+      data-popover
       onKeyDown={onKey}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}

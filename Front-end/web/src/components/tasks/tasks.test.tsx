@@ -14,7 +14,8 @@ import { groupTasks } from './grouping';
 import { PeopleMenu, placePopover } from './AssigneePicker';
 import { addressBar } from '@/test-utils/addressBarMock';
 import AuthContext from '@/context/AuthContext';
-import { pickDay } from '@/test-utils/pickDay';
+import { formatDayFirst } from '@/lib/dayFirstDate';
+import { pickDay, pressLikeABrowser } from '@/test-utils/pickDay';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -1233,6 +1234,25 @@ describe('shared tasks and followers (phase 4)', () => {
     expect(within(column).getByLabelText('New task in In progress')).toBeInTheDocument();
     fireEvent.blur(name, { relatedTarget: document.body });
     expect(within(column).queryByLabelText('New task in In progress')).toBeNull();
+  });
+
+  it('board draft: after typing a name, "Add dates" then the calendar icon opens the calendar and the day is saved (22 Dec 2026)', async () => {
+    post.mockResolvedValue({ task: task(), tasks: [task()] });
+    serve({ list: [task()] });
+    localStorage.setItem('tasks-view-mode', 'board');
+    workspace();
+    const column = await screen.findByRole('region', { name: 'In progress' });
+    fireEvent.click(within(column).getByRole('button', { name: /Add task/ }));
+    fireEvent.change(within(column).getByLabelText('New task in In progress'), { target: { value: 'Ring Bosch' } });
+    fireEvent.click(within(column).getByRole('button', { name: /Add dates/ }));
+    // The icon used to vanish on mousedown: the box hid itself when it lost focus.
+    pressLikeABrowser(within(column).getByRole('button', { name: 'Open calendar' }));
+    const calendar = screen.getByRole('dialog', { name: 'Choose a date' });
+    pressLikeABrowser(within(calendar).getByRole('button', { name: 'Today' }));
+    expect(within(column).getByLabelText('Due date')).toHaveValue(formatDayFirst(todayIST()));
+    fireEvent.click(within(column).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(post).toHaveBeenCalled());
+    expect(post.mock.calls[0][1].dueOn).toBe(todayIST());
   });
 
   describe('the board draft starts with the person adding it', () => {
