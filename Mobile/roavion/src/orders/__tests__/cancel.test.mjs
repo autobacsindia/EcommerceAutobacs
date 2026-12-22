@@ -25,6 +25,23 @@ test('result text: an unpaid order promises no refund', () => {
   }
 });
 
+test('result text: someone who paid is never told nothing was charged', () => {
+  for (const status of ['paid', 'PAID', 'refunded']) {
+    const text = cancelResultText({ refundInitiated: false, refundAmount: 0 }, status);
+    assert.doesNotMatch(text, /Nothing was charged/);
+    assert.match(text, /Any refund due/);
+  }
+  for (const status of ['pending', 'failed', 'expired', 'cancelled', undefined, null]) assert.match(cancelResultText({}, status), /Nothing was charged/);
+});
+
+test('result text: when part had already shipped it does not say the order is cancelled', () => {
+  assert.equal(cancelResultText({ partial: true, message: 'Cancelled 1 item(s). The rest is on its way.' }, 'paid'), 'Cancelled 1 item(s). The rest is on its way.');
+  assert.equal(
+    cancelResultText({ partial: true, refundInitiated: true, refundAmount: 500 }, 'paid'),
+    'The items that had not shipped are cancelled. Your refund of ₹500 will reach you in 3-5 business days.',
+  );
+});
+
 test('the form needs one of the known reasons and short notes', () => {
   assert.equal(cancelFormProblem('', ''), 'Please choose a reason.');
   assert.equal(cancelFormProblem('made_up', ''), 'Please choose a reason.');

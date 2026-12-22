@@ -49,7 +49,7 @@ import { useHeaderScroll, useScrollToTop } from './useHeaderScroll';
 import { useApp } from '../store';
 import { colors, font, spacing, type, fs } from '../theme';
 import { EmptyState, ErrorState, Overline, PressScale, ProductCardSkeleton, Shimmer, StripeLoader } from '../ui';
-import { joinPages } from '../net/pages';
+import { blockingError, joinPages } from '../net/pages';
 import { useZeroDelivery } from '../product/useProductExtras';
 
 const PAGE_SIZE = 20;
@@ -283,7 +283,7 @@ export default function ProductListing({
   // Only the FIRST load shows skeletons. A filter change keeps the grid on
   // screen and swaps it when the new page lands, so the screen never flashes
   // empty under the customer's thumb.
-  if (listing.isPending || listing.error) {
+  if (listing.isPending || blockingError(listing)) {
     return (
       <View style={s.screen}>
         {stickyTop}

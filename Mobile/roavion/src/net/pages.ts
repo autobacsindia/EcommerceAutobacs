@@ -27,3 +27,14 @@ export function nextPageParam(page: number, hasNext: boolean | undefined, got: n
   if (hasNext === true) return page + 1;
   return got >= pageSize ? page + 1 : undefined;
 }
+
+/**
+ * The error that should replace the screen: only when there is nothing to show.
+ *
+ * React Query sets `error` while KEEPING `data` when a refresh or a "load more"
+ * fails. Testing `error` alone threw away the products or orders already on screen
+ * because page 3 did not load.
+ */
+export function blockingError(q: { error: unknown; data: unknown }): unknown {
+  return q.error && q.data === undefined ? q.error : null;
+}

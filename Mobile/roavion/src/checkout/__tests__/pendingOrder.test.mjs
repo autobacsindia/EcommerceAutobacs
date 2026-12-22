@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, recallPending,
+  afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, keyAfterRefusal, markPaid, nextPayAction, recallPending,
   rememberPending, reusableOrderId,
 } from '../pendingOrder.ts';
 
@@ -103,6 +103,20 @@ test('same cart+address keeps its key across retries; a change gets a new key', 
   const changed = attemptKeyFor(retry, 'fp2', make);
   assert.notEqual(changed.key, a.key);
   assert.equal(changed.fingerprint, 'fp2');
+});
+
+test('an expired order gives up its key, so trying again makes a new order; no other refusal does', () => {
+  let n = 0;
+  const make = () => `key-${++n}`;
+  const first = attemptKeyFor(null, 'fp1', make);
+  const after = (err) => attemptKeyFor(keyAfterRefusal(first, classifyCreatePaymentError(err)), 'fp1', make).key;
+  assert.notEqual(after({ status: 409 }), first.key);
+  assert.notEqual(after({ status: 409, code: 'ORDER_CANCELLED' }), first.key);
+  // Paid, being confirmed, or no answer: a new order here could charge twice.
+  assert.equal(after({ status: 409, code: 'ORDER_ALREADY_PAID' }), first.key);
+  assert.equal(after({ status: 409, code: 'PAYMENT_CONFIRMING' }), first.key);
+  assert.equal(after({ status: 500 }), first.key);
+  assert.equal(after(null), first.key);
 });
 
 // ── Payment page closed after paying, then the cart changed (2026-12-21) ─────

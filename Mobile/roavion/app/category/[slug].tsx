@@ -18,6 +18,7 @@ import ProductCard from '../../src/components/ProductCard';
 import ProductListing, { GridSkeleton, useGrid } from '../../src/components/ProductListing';
 import { colors, spacing, type } from '../../src/theme';
 import { EmptyState, ErrorState, Overline } from '../../src/ui';
+import { blockingError } from '../../src/net/pages';
 
 /** Heading for the deals page, in the same shape as a department's. */
 function DealsHead({ count }: { count?: number }) {
@@ -63,7 +64,7 @@ export default function CategoryScreen() {
             <DealsHead />
             <GridSkeleton />
           </ScrollView>
-        ) : offers.error ? (
+        ) : blockingError(offers) ? (
           <ErrorState error={offers.error} onRetry={() => offers.refetch()} style={s.screen} />
         ) : products.length === 0 ? (
           <EmptyState

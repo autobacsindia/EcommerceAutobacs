@@ -134,3 +134,23 @@ describe('CancelOrderModal — refund wording', () => {
     expect(screen.getByText(/the price of the cancelled items/)).toBeInTheDocument();
   });
 });
+
+describe('CancelOrderModal: result wording', () => {
+  const cancel = async (hasPayment: boolean) => {
+    renderModal({ hasPayment });
+    fireEvent.click(screen.getByLabelText('Changed my mind'));
+    confirmAndSubmit();
+    await screen.findByText(/Order Cancelled Successfully/);
+  };
+
+  it('someone who paid is never told no charges were made', async () => {
+    await cancel(true);
+    expect(screen.getByText(/Any refund due will show/)).toBeInTheDocument();
+    expect(screen.queryByText(/No charges were made/)).not.toBeInTheDocument();
+  });
+
+  it('an unpaid order still says no charges were made', async () => {
+    await cancel(false);
+    expect(screen.getByText(/No charges were made/)).toBeInTheDocument();
+  });
+});

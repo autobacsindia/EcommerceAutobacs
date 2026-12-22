@@ -171,7 +171,7 @@ export default function ProductScreen() {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  if (product.isLoading || product.error || !p) {
+  if (product.isLoading || !p) {
     return (
       <>
         <Stack.Screen options={{ headerShown: false }} />
@@ -261,7 +261,7 @@ export default function ProductScreen() {
 
   const onHeart = async () => {
     const now = await heart.toggle();
-    toast.show({ message: now ? 'Saved on this phone' : 'Removed from saved', icon: now ? 'heart' : 'heart-outline', duration: 1600 });
+    toast.show({ message: now ? 'Saved' : 'Removed from saved', icon: now ? 'heart' : 'heart-outline', duration: 1600 });
   };
 
   /*
