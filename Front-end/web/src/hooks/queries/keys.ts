@@ -109,6 +109,12 @@ export const profileKeys = {
   myReviews: () => [...profileKeys.all, 'my-reviews'] as const,
 };
 
+/** QR gift coupons. `mine` is per account, so a second person on the phone never sees the first one's. */
+export const giftOfferKeys = {
+  all: ['gift-offer'] as const,
+  mine: (slug: string, userId?: string) => [...giftOfferKeys.all, slug, 'mine', userId] as const,
+};
+
 export const campaignKeys = {
   all: ['campaigns'] as const,
   lists: () => [...campaignKeys.all, 'list'] as const,

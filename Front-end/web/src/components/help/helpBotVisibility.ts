@@ -1,3 +1,4 @@
+import { isGiftPath } from '@/lib/giftOffer';
 import { isSurveyPath } from '@/components/survey/surveyPath';
 /** Which pages have no help bot, and how another button asks it to open. */
 
@@ -14,6 +15,7 @@ export function isHelpBotSuppressed(pathname: string | null): boolean {
     p.startsWith('/checkout') ||      // nothing competes with Pay
     p.startsWith('/staff-invite') ||
     isSurveyPath(p) ||
+    isGiftPath(p) ||
     p === '/careers' ||
     p === '/login' || p === '/register'
   );
