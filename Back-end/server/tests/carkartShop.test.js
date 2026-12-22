@@ -22,6 +22,7 @@ jest.unstable_mockModule('../queue/queues.js', () => ({
 const request = (await import('supertest')).default;
 const { app } = await import('../app.js');
 const dbHandler = await import('./db-handler.js');
+const { amountLeak } = await import('./helpers/amountLeak.js');
 const { default: SupplierAccount } = await import('../models/SupplierAccount.js');
 const { default: Product } = await import('../models/Product.js');
 const { default: PartnerCart } = await import('../models/PartnerCart.js');
@@ -49,6 +50,8 @@ async function account(over = {}) {
   return { account: doc, api: as(signSupplierToken(doc)) };
 }
 // 8817 appears in no price a buyer may see: it is the website price.
+const WEBSITE_PRICE = amountLeak([8817], ['Hidden', 'tradePric']);
+const ANY_PRICE = amountLeak([600, 550, 500, 8817], ['pricePaise', 'tradePric']);
 const product = (over = {}) => {
   seq += 1;
   return Product.create({
@@ -83,7 +86,7 @@ describe('who may open the shop', () => {
     for (const [who, code] of [[warehouse, 'SUPPLIER_ROLE'], [legacy, 'SUPPLIER_ROLE'], [waiting, 'SUPPLIER_STATUS'], [paused, 'SUPPLIER_STATUS'], [newPassword, 'PASSWORD_CHANGE_REQUIRED']]) {
       for (const res of await Promise.all(calls(who.api))) {
         expect([res.status, res.body.code]).toEqual([403, code]);
-        expect(res.text).not.toMatch(/600|55050|pricePaise/);
+        expect(res.text).not.toMatch(ANY_PRICE);
       }
     }
     expect((await request(app).get(`${S}/products`)).status).toBe(401);
@@ -109,7 +112,7 @@ describe('catalogue', () => {
     await product({ isActive: false, name: 'Hidden' });
     const res = await api.get('/products?sort=name');
     expect(res.status).toBe(200);
-    expect(res.text).not.toMatch(/8817|Hidden|tradePric/);
+    expect(res.text).not.toMatch(WEBSITE_PRICE);
     const by = (p) => res.body.products.find((x) => x.id === String(p._id));
     expect(by(priced)).toEqual({
       id: String(priced._id), name: priced.name, brand: '', sku: priced.sku, image: null, availability: 'in',
@@ -129,7 +132,7 @@ describe('catalogue', () => {
     await Product.updateOne({ _id: p._id }, { $set: { compatibleVehicles: [vehicle._id], specifications: [{ key: 'Colour', value: 'Any' }] } });
     const res = await api.get(`/products/${p._id}`);
     expect(res.status).toBe(200);
-    expect(res.text).not.toMatch(/8817/);
+    expect(res.text).not.toMatch(WEBSITE_PRICE);
     expect(res.body.product).toMatchObject({ pricePaise: null, fromPricePaise: 70000, askForPrice: false, availability: 'in', specifications: [{ name: 'Colour', value: 'Any' }] });
     expect(res.body.product.fits).toEqual([{ id: String(vehicle._id), make: 'Toyota', model: 'Fortuner', years: '' }]);
     expect(res.body.product.models.map((m) => [m.name, m.pricePaise, m.askForPrice, m.availability])).toEqual([
@@ -192,7 +195,7 @@ describe('cart', () => {
     ({ body } = await api.put('/cart/items', line(p, 10)));
     ({ body } = await api.put('/cart/items', line(p, 10))); // a retried tap
     expect(body.cart).toMatchObject({ lineCount: 1, subtotalPaise: 550500 });
-    expect(JSON.stringify(await PartnerCart.findById(a._id).lean())).not.toMatch(/price|600|550/i);
+    expect(JSON.stringify(await PartnerCart.findById(a._id).lean())).not.toMatch(amountLeak([600, 550], ['price']));
     ({ body } = await api.put('/cart/items', line(p, 0)));
     expect(body.cart.lineCount).toBe(0);
   });
@@ -215,7 +218,7 @@ describe('cart', () => {
     for (const [body, status, code] of refusals) {
       const res = await api.put('/cart/items', body);
       expect([body.quantity, res.status, res.body.code]).toEqual([body.quantity, status, code]);
-      expect(res.text).not.toMatch(/8817/);
+      expect(res.text).not.toMatch(WEBSITE_PRICE);
     }
     expect((await api.put('/cart/items', line(models, 2, red._id))).body.cart.subtotalPaise).toBe(140000);
   });
