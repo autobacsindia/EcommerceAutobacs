@@ -62,6 +62,8 @@ const DEFAULT_DAILY_LIMIT = 2000;
  *   delayed         {{1}} name, {{2}} order ref, {{3}} expected delivery (a date, or
  *                   "to be confirmed — we will update you soon"), {{4}} contact link
  *                   (services/parcelDelayNoticeService.js; text in the PR / owner notes)
+ *   ships_from      {{1}} name, {{2}} order ref, {{3}} ships from, {{4}} ships to, {{5}} order link
+ *                   (services/shipsFromService.js; draft text in docs/whatsapp-templates.md)
  */
 export const OPTIONAL_TEMPLATE_ENV = {
   preparing: 'WHATSAPP_TEMPLATE_ORDER_PREPARING',
@@ -69,6 +71,7 @@ export const OPTIONAL_TEMPLATE_ENV = {
   courier_booked: 'WHATSAPP_TEMPLATE_COURIER_BOOKED',
   still_on_it: 'WHATSAPP_TEMPLATE_STILL_ON_IT',
   delayed: 'WHATSAPP_TEMPLATE_ORDER_DELAYED',
+  ships_from: 'WHATSAPP_TEMPLATE_SHIPS_FROM',
   // Checkout rescue (services/checkoutRescueService.js): a salesperson sends a fresh
   // payment link to a customer whose website payment failed / expired / was cancelled.
   //   {{1}} name, {{2}} amount (the template prints the ₹), {{3}} payment link

@@ -42,6 +42,7 @@ const { confirmShipsFrom } = await import('../services/shipsFromService.js');
 const { shipsFromForCustomer } = await import('../services/shipsFromView.js');
 const { emailOrderProgress, runCustomerProgressSweep, PROGRESS_EMAIL_JOB, SHIPS_FROM_DELAY_MS } = await import('../services/orderProgressService.js');
 const { sendOrderPush, buildOrderPushMessage, ORDER_PUSH_JOB } = await import('../services/appPush/orderPush.js');
+const { sendOrderWhatsApp, WHATSAPP_JOB } = await import('../services/whatsapp/orderWhatsAppService.js');
 const { orderConfirmationEmail } = await import('../utils/emailTemplates.js');
 
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
@@ -49,7 +50,8 @@ const flag = async (enabled) => {
   await FeatureFlag.updateOne({ app: 'storefront', key: 'ships-from' }, { $set: { enabled } }, { upsert: true });
   await cacheService.delete(featureCacheKey('storefront'));
 };
-const saved = { REDIS_URL: process.env.REDIS_URL, FRONTEND_URL: process.env.FRONTEND_URL };
+const WA_ENV = { WHATSAPP_MODE: 'live', WHATSAPP_PROVIDER: 'meta', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_ACCESS_TOKEN: 'test-token' };
+const saved = Object.fromEntries(['REDIS_URL', 'FRONTEND_URL', 'WHATSAPP_TEMPLATE_SHIPS_FROM', 'WHATSAPP_TEST_RECIPIENTS', ...Object.keys(WA_ENV)].map((k) => [k, process.env[k]]));
 afterAll(() => Object.entries(saved).forEach(([k, v]) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; }));
 
 let n = 0;
@@ -57,6 +59,9 @@ let proc;
 beforeEach(async () => {
   process.env.REDIS_URL = 'redis://localhost:6379';
   process.env.FRONTEND_URL = 'https://shop.example';
+  Object.assign(process.env, WA_ENV);
+  delete process.env.WHATSAPP_TEMPLATE_SHIPS_FROM;
+  delete process.env.WHATSAPP_TEST_RECIPIENTS;
   providerFails = false;
   for (const m of ['warn', 'log', 'error']) jest.spyOn(console, m).mockImplementation(() => {});
   await flag(true);
@@ -79,6 +84,7 @@ async function paidOrder(names = ['Seat cover']) {
     items: names.map((name) => ({ product: new mongoose.Types.ObjectId(), name, price: 5000, quantity: 1 })),
     shippingAddress: { fullName: 'Asha K', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
     subtotal: 5000 * names.length, totalAmount: 5000 * names.length, status: 'awaiting_payment', paymentStatus: 'pending',
+    whatsappOptIn: true, whatsappOptInBy: 'customer', whatsappOptInAt: new Date(),
   });
   const res = await orderStatusService.updateOrderStatus(String(order._id), 'processing', {
     isAdmin: true, reason: 'payment_verified', paymentVerification: { source: 'razorpay', reference: 'pay_test' },
@@ -226,4 +232,45 @@ test('the order-confirmed email says it too, and is unchanged while switched off
   await flag(false);
   expect(await build()).toEqual(orderConfirmationEmail({ order: o }));
   expect((await build()).text).not.toMatch(/ships from/i);
+});
+
+describe('WhatsApp', () => {
+  const whatsapp = (o, rev, send) => sendOrderWhatsApp(String(o._id), 'ships_from', { occurrence: String(rev) }, { send });
+
+  test('silent until its template is approved and named', async () => {
+    const o = await paidOrder();
+    await buy(o, 'Sharma Traders');
+    await confirm(o, 'Sharma Traders', 'Delhi');
+    const send = jest.fn();
+    expect(jobs(WHATSAPP_JOB)).toEqual([]);
+    expect(await whatsapp(o, 1, send)).toEqual({ status: 'no-template' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test('then once per real change, in the words of docs/whatsapp-templates.md; nothing stale or switched off', async () => {
+    process.env.WHATSAPP_TEMPLATE_SHIPS_FROM = 'order_ships_from';
+    const o = await paidOrder(['Seat cover', 'Light bar']);
+    await buy(o, 'Sharma Traders');
+    await buy(o, 'Gupta Motors', 1);
+    await confirm(o, 'Sharma Traders', 'Delhi');
+    expect(jobs(WHATSAPP_JOB)).toHaveLength(1);
+    const send = jest.fn(async () => ({ messageId: 'wamid.1' }));
+    const both = await Promise.all([whatsapp(o, 1, send), whatsapp(o, 1, send)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['sent', 'skipped']);
+    expect(send.mock.calls[0][0].params).toEqual([
+      'Asha K', expect.stringMatching(/^AB-/), 'Partner warehouse, Delhi (other items through our nationwide warehouse network)', 'Kochi, Kerala',
+      `https://shop.example/orders/${o._id}`,
+    ]);
+
+    await confirm(o, 'Gupta Motors', 'Mumbai', 1, 1);
+    expect(await whatsapp(o, 1, send)).toEqual({ status: 'skipped' });
+    await flag(false);
+    expect(await whatsapp(o, 2, send)).toEqual({ status: 'off' });
+    await flag(true);
+    await whatsapp(o, 2, send);
+    expect(send.mock.calls[1][0].params[2]).toBe('Partner warehouse, Delhi and Partner warehouse, Mumbai');
+    await Order.updateOne({ _id: o._id }, { $set: { status: 'cancelled' }, $unset: { whatsappNotified: 1 } });
+    expect(await whatsapp(o, 2, send)).toEqual({ status: 'stale' });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
 });
