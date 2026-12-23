@@ -12,9 +12,10 @@ import { formatDateIST, formatTimeIST } from '@/lib/datetime';
 import { savePendingCoupon } from '@/lib/pendingCoupon';
 import { SITE_URL } from '@/lib/siteUrl';
 import {
-  codeStart, forgetGift, giftPath, readGift, saveGift, timeLeft, validFor, type GiftCoupon, type GiftOffer,
+  codeStart, forgetGift, giftPath, readGift, saveGift, stillOpen, type GiftCoupon, type GiftOffer,
 } from '@/lib/giftOffer';
 import GiftCard, { type DrumState } from './GiftCard';
+import GiftCountdown from './GiftCountdown';
 import s from './gift.module.css';
 
 /*
@@ -57,7 +58,7 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
     setCoupon(c); setNow(Date.now()); setDrums(how);
     saveGift(offer.slug, c);
     // The cart picks it up by itself once they are signed in.
-    if (timeLeft(c.expiresAt, Date.now())) savePendingCoupon(c.code);
+    if (stillOpen(c.expiresAt, Date.now())) savePendingCoupon(c.code);
   }, [offer.slug]);
 
   // Back from the login page, or a reload: the card is still theirs.
@@ -95,7 +96,7 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
     return () => clearTimeout(t);
   }, [drums]);
 
-  const left = coupon ? timeLeft(coupon.expiresAt, now) : null;
+  const alive = !!coupon && stillOpen(coupon.expiresAt, now);
   const typed = codeStart(fields.name, fields.phone);
   const arrived = (c: GiftCoupon) => {
     show(c, 'rolling');
@@ -114,12 +115,15 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
       <div className={s.grid}>
         <div className={s.intro}>
           <h1 className={`${s.title} ph-no-capture`} data-private>
-            {coupon ? `${coupon.firstName}, this one is yours.` : offer.headline || 'There’s a gift card with your name on it.'}
+            {coupon ? `${coupon.firstName}, this one is yours.` : offer.headline || 'There’s a surprise waiting for you.'}
           </h1>
           {!coupon && offer.state === 'open' && (
-            <p className={s.lead}>
-              Fill in three details and we’ll make a coupon just for you. Use it within {validFor(offer.validHours)} on an order of {inr(offer.minOrder)} or more.
-            </p>
+            <>
+              <p className={s.lead}>
+                Fill in three details to open it. It’s for orders of {inr(offer.minOrder)} or more{offer.endsAt ? `, until ${till(offer.endsAt)}` : ''}.
+              </p>
+              {offer.endsAt && <GiftCountdown endsAt={offer.endsAt} label="Offer ends in" />}
+            </>
           )}
         </div>
         <div className={s.stage}>
@@ -133,13 +137,13 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
               name={coupon?.firstName ?? fields.name.trim().split(/\s+/)[0] ?? ''}
               validTill={coupon ? till(coupon.expiresAt) : ''}
               minOrder={inr(offer.minOrder)}
-              expired={!!coupon && !left}
+              expired={!!coupon && !alive}
             />
           </div>
         </div>
         {coupon ? (
           <Result
-            headingRef={result} offer={offer} coupon={coupon} left={left} fresh={drums !== 'still'} card={card}
+            headingRef={result} offer={offer} coupon={coupon} alive={alive} fresh={drums !== 'still'} card={card}
             person={isLoading ? 'checking'
               : !isAuthenticated ? 'guest'
                 : user?.accountType === 'enterprise' ? 'business'
@@ -239,8 +243,8 @@ function Field({ label, problem, hint, ...input }: { label: string; problem?: st
 
 type Person = 'checking' | 'guest' | 'unconfirmed' | 'business' | 'owner' | 'other';
 
-function Result({ headingRef, offer, coupon, left, fresh, card, person, email, formEmail, onForget }: {
-  headingRef: React.RefObject<HTMLHeadingElement | null>; offer: GiftOffer; coupon: GiftCoupon; left: string | null; fresh: boolean;
+function Result({ headingRef, offer, coupon, alive, fresh, card, person, email, formEmail, onForget }: {
+  headingRef: React.RefObject<HTMLHeadingElement | null>; offer: GiftOffer; coupon: GiftCoupon; alive: boolean; fresh: boolean;
   card: React.RefObject<HTMLDivElement | null>; person: Person; email: string; formEmail: string; onForget: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -288,11 +292,11 @@ function Result({ headingRef, offer, coupon, left, fresh, card, person, email, f
     }
   };
 
-  if (!left) {
+  if (!alive) {
     return (
       <div className={s.panel}>
         <h2 ref={headingRef} tabIndex={-1}>This coupon has expired</h2>
-        <p className={s.hint}>Coupons work for {validFor(offer.validHours)}, and each email and phone number can get only one.</p>
+        <p className={s.hint}>It could be used until {till(coupon.expiresAt)}. Each email and phone number can get only one.</p>
         <Link href="/products" className={s.main}>Browse the shop</Link>
         <p className={s.foot}><button type="button" className={s.link} onClick={onForget}>Not {coupon.firstName}? Use your own details</button></p>
       </div>
@@ -301,10 +305,8 @@ function Result({ headingRef, offer, coupon, left, fresh, card, person, email, f
 
   return (
     <div className={`${s.panel} ${s.reveal} ${animate ? '' : s.now}`}>
-      <div className={s.clock}>
-        <h2 ref={headingRef} tabIndex={-1} style={{ outline: 'none' }}>Time left to use it</h2>
-        <strong role="timer" aria-label={`Valid until ${till(coupon.expiresAt)}`}>{left}</strong>
-      </div>
+      <h2 ref={headingRef} tabIndex={-1} style={{ outline: 'none' }}>Your coupon is ready</h2>
+      <GiftCountdown endsAt={coupon.expiresAt} label="Your coupon ends in" />
       <div className={s.row}>
         <button type="button" className={s.minor} onClick={copy}>
           {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}<span aria-live="polite">{copied ? 'Copied' : 'Copy code'}</span>
