@@ -2209,6 +2209,24 @@ class OrderRepository extends BaseRepository {
     ).lean();
   }
 
+  /**
+   * Save the confirmed ships-from places if nobody changed them since `rev` (null: never
+   * confirmed) and the order is still being prepared. null when either is no longer true.
+   */
+  async saveShipsFromIf(orderId, rev, shipsFrom, event) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId, status: 'processing', paymentStatus: { $ne: 'refunded' },
+        'workflow.enteredAt': { $type: 'date' }, 'workflow.shipsFrom.rev': rev,
+      },
+      {
+        $set: { 'workflow.shipsFrom': shipsFrom },
+        $push: { 'workflow.history': { $each: [event], $slice: -300 } },
+      },
+      { new: true },
+    ).lean();
+  }
+
   /** Append a workflow history event (actions not tied to one line: shipped, delivered). */
   async pushWorkflowEvent(orderId, event) {
     return Order.updateOne(
