@@ -7,7 +7,12 @@
  * payroll: no leave balance is used and the covered half has no late/early mark
  * (attendance/dayRules.js computeDay `onDuty`).
  *
- * Invariants (tests/hrOnDuty.test.js):
+ * The same request with kind 'work_from_home' is a day worked at home. Approved, it
+ * lets the employee clock in and out away from the site that day; it NEVER counts as
+ * present on its own (no punches = absent) and late / early / half-day rules are
+ * unchanged. HR adding it for someone else is itself the approval.
+ *
+ * Invariants (tests/hrOnDuty.test.js, tests/hrWorkFromHome.test.js):
  *   - one request per (employee, clientRequestId): a double submit, even in
  *     parallel, returns the first request.
  *   - the covered days are SERVER-computed (weekly offs + site holidays left out).
@@ -27,7 +32,7 @@ import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import userRepository from '../../../repositories/userRepository.js';
 import counterRepository from '../../../repositories/counterRepository.js';
 import { STAFF_TEAMS } from '../../../config/staff.js';
-import { ON_DUTY_SESSIONS } from '../../../config/hr.js';
+import { ON_DUTY_SESSIONS, AWAY_KINDS } from '../../../config/hr.js';
 import {
   canAccessEmployee, isHrOrAdmin, isActiveStaffUser,
 } from '../../../middleware/hrAuth.js';
@@ -55,11 +60,18 @@ export const OD_AHEAD_DAYS = 60;
 
 const CLIENT_ID_RE = /^[\w-]{8,64}$/;
 const NEWEST = Object.freeze({ field: 'createdAt', dir: -1, type: 'date' });
-const LIST_SELECT = 'number employee from to session days place reason status approver decisions requestedBy cancelledAt rev createdAt';
+const LIST_SELECT = 'kind number employee from to session days place reason status approver decisions requestedBy cancelledAt rev createdAt';
 const SESSION_LABEL = Object.freeze({ full: 'Full day', first_half: 'First half', second_half: 'Second half' });
 
+// The words and the number series of each kind.
+const KIND = Object.freeze({
+  on_duty: { name: 'on-duty', title: 'On-duty', prefix: 'OD', counter: 'on_duty_request', audit: 'on_duty' },
+  work_from_home: { name: 'work from home', title: 'Work from home', prefix: 'WFH', counter: 'work_from_home_request', audit: 'work_from_home' },
+});
+const kindOf = (r) => (r?.kind === 'work_from_home' ? 'work_from_home' : 'on_duty'); // old rows have no kind
+
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
-const notFound = () => fail('On-duty request not found', 404);
+const notFound = () => fail('Request not found', 404);
 const halvesOf = (session) => (session === 'full' ? 2 : 1);
 
 export function shapeOnDuty(r, { employees = new Map() } = {}) {
@@ -67,7 +79,7 @@ export function shapeOnDuty(r, { employees = new Map() } = {}) {
   const days = r.days || [];
   return {
     id: String(r._id),
-    kind: 'on_duty',
+    kind: kindOf(r),
     number: r.number,
     employee: String(r.employee),
     employeeName: e?.name || undefined,
@@ -102,21 +114,24 @@ async function employeeMap(rows) {
 export function validateOnDuty(input = {}) {
   const clientRequestId = String(input.clientRequestId ?? '');
   if (!CLIENT_ID_RE.test(clientRequestId)) throw fail('clientRequestId must be 8–64 letters, digits, - or _', 400);
+  const kind = input.kind === undefined ? 'on_duty' : String(input.kind);
+  if (!AWAY_KINDS.includes(kind)) throw fail("kind must be 'on_duty' or 'work_from_home'", 400);
+  const k = KIND[kind];
   const { from } = input;
   const to = input.to === undefined || input.to === '' ? from : input.to;
   if (!isValidDate(from) || !isValidDate(to)) throw fail('from and to must be real days, YYYY-MM-DD', 400);
-  if (to < from) throw fail('The on-duty must end on or after the day it starts', 400);
+  if (to < from) throw fail(`The ${k.name} must end on or after the day it starts`, 400);
   if (daysBetween(from, to) + 1 > OD_MAX_SPAN_DAYS) throw fail(`One request can cover at most ${OD_MAX_SPAN_DAYS} days`, 400);
   const session = input.session === undefined ? 'full' : String(input.session);
   if (!ON_DUTY_SESSIONS.includes(session)) throw fail("session must be 'full', 'first_half' or 'second_half'", 400);
-  if (session !== 'full' && from !== to) throw fail('A half-day on-duty is for one date only', 400);
+  if (session !== 'full' && from !== to) throw fail(`A half-day ${k.name} is for one date only`, 400);
   const reason = String(input.reason ?? '').trim();
-  if (reason.length < 3) throw fail('Say where you are working and why (at least 3 characters)', 400);
+  if (reason.length < 3) throw fail(kind === 'on_duty' ? 'Say where you are working and why (at least 3 characters)' : 'Say what you will work on (at least 3 characters)', 400);
   if (reason.length > 1000) throw fail('Keep the reason under 1000 characters', 400);
   const place = String(input.place ?? '').trim();
   if (place.length > 200) throw fail('Keep the place under 200 characters', 400);
   return {
-    clientRequestId, from, to, session, reason, place,
+    kind, clientRequestId, from, to, session, reason, place,
   };
 }
 
@@ -136,24 +151,33 @@ async function coveredDays(employee, v) {
  */
 export async function applyOnDuty(actor, employee, input = {}, { onBehalf = false, req = null, now = new Date() } = {}) {
   const v = validateOnDuty(input);
+  const k = KIND[v.kind];
   const existing = await onDutyRequestRepository.findByClientId(employee._id, v.clientRequestId);
   if (existing) return { request: shapeOnDuty(existing), replay: true };
 
-  if (employee.status === 'exited') throw fail('On-duty cannot be asked for someone who has left', 422);
+  if (employee.status === 'exited') throw fail(`${k.title} cannot be asked for someone who has left`, 422);
   if (!onBehalf) {
     const today = istToday(now);
+    // Home days are for clocking in from home, so a past one would change nothing.
+    if (v.kind === 'work_from_home' && v.from < today) {
+      throw fail('Add work from home for today or a day ahead. For a past day, ask HR to fix your attendance.', 422);
+    }
     if (v.from < addDays(today, -OD_BACKDATE_DAYS)) {
       throw fail(`On-duty can be asked for at most ${OD_BACKDATE_DAYS} days after the day. Ask HR for older dates.`, 422);
     }
-    if (v.to > addDays(today, OD_AHEAD_DAYS)) throw fail(`On-duty can be asked for at most ${OD_AHEAD_DAYS} days ahead`, 422);
+    if (v.to > addDays(today, OD_AHEAD_DAYS)) throw fail(`${k.title} can be asked for at most ${OD_AHEAD_DAYS} days ahead`, 422);
   }
 
   const [days, settings] = await Promise.all([coveredDays(employee, v), getHrSettings()]);
   if (!days.length) {
-    throw fail('Those dates are all weekly offs or holidays. Working on a day off is not on-duty — ask HR about a comp-off.', 422);
+    throw fail(`Those dates are all weekly offs or holidays. Working on a day off is not ${k.name} — ask HR about a comp-off.`, 422);
   }
   const approver = onBehalf ? null : await firstApprover(employee, settings);
-  const number = `OD-${String(await counterRepository.next('on_duty_request')).padStart(4, '0')}`;
+  // HR adding a home day for someone else has already decided it. Their own still
+  // needs another HR person (an admin may decide their own, as in decideOnDuty).
+  const autoApprove = onBehalf && v.kind === 'work_from_home' && isHrOrAdmin(actor)
+    && (!sameId(employee.user, actor._id) || actor.role === 'admin');
+  const number = `${k.prefix}-${String(await counterRepository.next(k.counter)).padStart(4, '0')}`;
 
   try {
     const created = await inTransaction(async (session) => {
@@ -164,13 +188,14 @@ export async function applyOnDuty(actor, employee, input = {}, { onBehalf = fals
       if (twin) return { row: twin, replay: true };
       const odClash = await onDutyRequestRepository.findOverlapping(employee._id, v.from, v.to, {}, session);
       if (odClash.length) {
-        throw fail(`These dates overlap on-duty ${odClash[0].number} (${odClash[0].from} – ${odClash[0].to}). Cancel that one first.`, 409);
+        throw fail(`These dates overlap ${KIND[kindOf(odClash[0])].name} ${odClash[0].number} (${odClash[0].from} – ${odClash[0].to}). Cancel that one first.`, 409);
       }
       const leaveClash = await leaveRequestRepository.findOverlapping(employee._id, v.from, v.to, {}, session);
       if (leaveClash.length) {
         throw fail(`These dates overlap leave ${leaveClash[0].number} (${leaveClash[0].from} – ${leaveClash[0].to}). Cancel that one first.`, 409);
       }
       const row = await onDutyRequestRepository.create({
+        kind: v.kind,
         number,
         employee: employee._id,
         from: v.from,
@@ -180,12 +205,17 @@ export async function applyOnDuty(actor, employee, input = {}, { onBehalf = fals
         place: v.place,
         reason: v.reason,
         clientRequestId: v.clientRequestId,
-        status: approver ? 'pending_head' : 'pending_hr',
+        status: autoApprove ? 'approved' : (approver ? 'pending_head' : 'pending_hr'),
         approver,
+        ...(autoApprove ? {
+          decisions: [{
+            step: 'hr', decision: 'approved', by: actor._id, byName: String(actor.name || actor.email || '').slice(0, 120), at: new Date(), note: 'Added by HR',
+          }],
+        } : {}),
         requestedBy: actor._id,
       }, session);
       await recordHrAudit({
-        action: onBehalf ? 'on_duty.applied_on_behalf' : 'on_duty.applied',
+        action: `${k.audit}.${autoApprove ? 'added' : onBehalf ? 'applied_on_behalf' : 'applied'}`,
         entity: 'OnDutyRequest',
         entityId: row._id,
         subject: employee._id,
@@ -196,6 +226,12 @@ export async function applyOnDuty(actor, employee, input = {}, { onBehalf = fals
       });
       return { row, replay: false };
     });
+    if (autoApprove && !created.replay) {
+      await notifyAttendance(employee._id, v.from, v.to);
+      await notifyOnDutyDecided({
+        employeeId: employee._id, requestId: created.row._id, from: v.from, to: v.to, decision: 'approved', kind: v.kind,
+      });
+    }
     return { request: shapeOnDuty(created.row), replay: created.replay };
   } catch (err) {
     if (!isDup(err)) throw err;
@@ -217,7 +253,7 @@ export async function decideOnDuty(actor, requestId, { decision, note = '', rev 
   if (!['approved', 'rejected'].includes(decision)) throw fail("decision must be 'approved' or 'rejected'", 400);
   if (!Number.isInteger(rev)) throw fail('rev is required', 400);
   const cleanNote = String(note ?? '').trim().slice(0, 500);
-  if (decision === 'rejected' && cleanNote.length < 3) throw fail('Say why the on-duty is not approved', 400);
+  if (decision === 'rejected' && cleanNote.length < 3) throw fail('Say why this is not approved', 400);
 
   const request = await onDutyRequestRepository.findById(requestId);
   if (!request) throw notFound();
@@ -232,7 +268,7 @@ export async function decideOnDuty(actor, requestId, { decision, note = '', rev 
   }
 
   const step = await deciderStep(actor, request, employee);
-  if (step === 'self') throw fail('Someone else in HR (or an admin) must decide your own on-duty', 403);
+  if (step === 'self') throw fail(`Someone else in HR (or an admin) must decide your own ${KIND[kindOf(request)].name}`, 403);
   if (!step) throw notFound();
 
   const decisionRow = {
@@ -247,14 +283,14 @@ export async function decideOnDuty(actor, requestId, { decision, note = '', rev 
       // day both leave and present.
       await leaveLedgerRepository.lockEmployee(employee._id, session);
       const leave = await leaveRequestRepository.findOverlapping(employee._id, request.from, request.to, { statuses: ['approved'] }, session);
-      if (leave.length) throw fail(`These dates overlap approved leave ${leave[0].number}. Cancel the leave or reject this on-duty.`, 409);
+      if (leave.length) throw fail(`These dates overlap approved leave ${leave[0].number}. Cancel the leave or reject this ${KIND[kindOf(request)].name}.`, 409);
     }
     const row = await onDutyRequestRepository.transition(
       request._id, { rev, fromStatus: request.status }, { status: nextStatus, approver: null }, { decisions: decisionRow }, session,
     );
     if (!row) return null; // lost the CAS: someone else decided first
     await recordHrAudit({
-      action: `on_duty.${step}_${decision}`,
+      action: `${KIND[kindOf(request)].audit}.${step}_${decision}`,
       entity: 'OnDutyRequest',
       entityId: request._id,
       subject: employee._id,
@@ -276,7 +312,7 @@ export async function decideOnDuty(actor, requestId, { decision, note = '', rev 
   // Phone push on the FINAL outcome only (a head's approval just moves it to HR).
   if (finalApprove || decision === 'rejected') {
     await notifyOnDutyDecided({
-      employeeId: employee._id, requestId: request._id, from: request.from, to: request.to, decision,
+      employeeId: employee._id, requestId: request._id, from: request.from, to: request.to, decision, kind: kindOf(request),
     });
   }
   return { request: shapeOnDuty(updated), replay: false };
@@ -298,7 +334,7 @@ export async function cancelOnDuty(actor, requestId, { asHr = false, reason = ''
   if (request.status === 'cancelled') return { request: shapeOnDuty(request), replay: true };
   if (!LIVE_STATUSES.includes(request.status)) throw fail(`This request is already ${request.status}`, 409);
   if (request.status === 'approved' && !asHr && request.from <= istToday(now)) {
-    throw fail('This on-duty is already approved for a day that has started. Ask HR to cancel it.', 422);
+    throw fail(`This ${KIND[kindOf(request)].name} is already approved for a day that has started. Ask HR to cancel it.`, 422);
   }
 
   const wasApproved = request.status === 'approved';
@@ -309,7 +345,7 @@ export async function cancelOnDuty(actor, requestId, { asHr = false, reason = ''
     );
     if (!row) return null;
     await recordHrAudit({
-      action: 'on_duty.cancelled',
+      action: `${KIND[kindOf(request)].audit}.cancelled`,
       entity: 'OnDutyRequest',
       entityId: request._id,
       subject: employee._id,
@@ -373,17 +409,27 @@ export async function getOnDutyRequest(actor, requestId) {
 }
 
 /**
- * Approved on-duty per date for attendance/payroll (docs/ADR-hr-system.md §4):
- * [{ date, session ('full'|'first_half'|'second_half'), requestId }], sorted by date.
+ * Approved away days for attendance, both kinds from ONE read:
+ * { onDuty, workFromHome }, each [{ date, session ('full'|'first_half'|'second_half'), requestId }] by date.
  */
-export async function onDutyDaysInRange(employeeId, from, to) {
+export async function awayDaysInRange(employeeId, from, to) {
   if (!isValidDate(from) || !isValidDate(to) || to < from) throw fail('from/to must be YYYY-MM-DD with from ≤ to', 400);
   const rows = await onDutyRequestRepository.findApprovedInRange([employeeId], from, to);
-  const out = [];
+  const out = { onDuty: [], workFromHome: [] };
   for (const r of rows) {
+    const list = kindOf(r) === 'work_from_home' ? out.workFromHome : out.onDuty;
     for (const d of r.days || []) {
-      if (d.date >= from && d.date <= to) out.push({ date: d.date, session: d.session, requestId: String(r._id) });
+      if (d.date >= from && d.date <= to) list.push({ date: d.date, session: d.session, requestId: String(r._id) });
     }
   }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  out.onDuty.sort(byDate);
+  out.workFromHome.sort(byDate);
+  return out;
 }
+
+/**
+ * Approved ON-DUTY per date for attendance/payroll (docs/ADR-hr-system.md §4).
+ * Work from home is deliberately not here: it never counts as present by itself.
+ */
+export const onDutyDaysInRange = async (employeeId, from, to) => (await awayDaysInRange(employeeId, from, to)).onDuty;

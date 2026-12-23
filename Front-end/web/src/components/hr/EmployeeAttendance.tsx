@@ -24,7 +24,11 @@ const DAY_LABEL: Record<string, { label: string; tone: ChipTone }> = {
 
 export function dayChip(d: AttendanceDay): { label: string; tone: ChipTone } {
   if (d.needsReview) return { label: 'Needs review', tone: 'warn' };
-  return DAY_LABEL[d.status] ?? { label: d.status, tone: 'muted' };
+  const base = DAY_LABEL[d.status] ?? { label: d.status, tone: 'muted' as ChipTone };
+  const worked = d.status === 'present' || d.status === 'half_day';
+  if (worked && d.workFromHome) return { ...base, label: `${base.label} · from home` };
+  if (worked && d.onDuty) return { ...base, label: `${base.label} · on-duty` };
+  return base;
 }
 
 const PUNCH_OPTIONS: { value: ManualPunchType; label: string }[] = [

@@ -41,6 +41,7 @@ const { default: FaceProfile } = await import('../models/hr/FaceProfile.js');
 const { default: FaceReviewPhoto } = await import('../models/hr/FaceReviewPhoto.js');
 const { default: EmployeeDevice } = await import('../models/hr/EmployeeDevice.js');
 const { default: HrAuditLog } = await import('../models/hr/HrAuditLog.js');
+const { default: HrShift } = await import('../models/hr/HrShift.js');
 const { default: HrSettings } = await import('../models/hr/HrSettings.js');
 const { loadHrModels } = await import('../scripts/create-hr-indexes.js');
 const { setFaceEngine } = await import('../services/hr/face/engine.js');
@@ -52,6 +53,7 @@ const {
   monthSummary, markMonthLocked, changedAfterLock, revokeDevices,
 } = await import('../services/hr/attendance/index.js');
 const { eraseFaceData } = await import('../services/hr/face/index.js');
+const { recomputeDays } = await import('../services/hr/attendance/dayService.js');
 const { autoCloseOpenDays } = await import('../services/hr/attendance/autoClose.js');
 const {
   istDate, istInstant, addDays, weekday, monthOf,
@@ -554,6 +556,114 @@ describe('punch', () => {
     const r = await punchReq(alice.agent, { lat: 19.07, lng: 72.87 });
     expect(r.res.status).toBe(201);
     expect(r.res.body.punch.geo.verdict).toBe('anywhere_allowed');
+  });
+
+  describe('work from home', () => {
+    const FAR = { lat: 13.5, lng: 78.2 };
+    const today = () => istDate(new Date());
+    const askHome = (agent, body = {}) => agent.post(`${API}/me/on-duty`).send({
+      clientRequestId: uid(), kind: 'work_from_home', from: today(), session: 'full', reason: 'Quotation work', ...body,
+    });
+    const decide = (agent, r, decision = 'approved', note = '') => agent.post(`${API}/on-duty/${r.id}/decide`).send({ decision, rev: r.rev, note });
+
+    beforeEach(async () => {
+      // No weekly off, so the suite does not depend on the weekday it runs on.
+      await HrShift.create({
+        name: 'Every day', start: '10:00', end: '18:00', weeklyOff: [], isDefault: true, active: true, createdBy: hr.user._id,
+      });
+    });
+
+    test('clock-in from home is refused until the day is APPROVED as work from home, then in and out both work', async () => {
+      expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
+      const asked = await askHome(alice.agent);
+      expect(asked.status).toBe(201);
+      expect(asked.body.request).toMatchObject({ kind: 'work_from_home', status: 'pending_head' });
+      expect(asked.body.request.number).toMatch(/^WFH-/);
+      // Asking is not enough.
+      expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
+      const afterHead = (await decide(head.agent, asked.body.request)).body.request;
+      expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
+      expect((await decide(hr.agent, afterHead)).body.request.status).toBe('approved');
+
+      const status = await alice.agent.get(`${API}/me/attendance/status`);
+      expect(status.body).toMatchObject({ anywhereAllowed: true, workFromHome: 'full' });
+      // Still expected to clock in: the reminder is not silenced as it is for on-duty.
+      expect(status.body.alarms.quietDays[today()]).toBeUndefined();
+
+      const a = await punchReq(alice.agent, FAR);
+      expect(a.res.status).toBe(201);
+      expect(a.res.body.punch.geo.verdict).toBe('anywhere_allowed');
+      expect(a.res.body.day).toMatchObject({ workFromHome: 'full', onDuty: null });
+      const out = await punchReq(alice.agent, { ...FAR, type: 'out' });
+      expect(out.res.status).toBe(201);
+      expect(out.res.body.day.lastOut).toBeTruthy();
+      // The rest of the checks are unchanged at home.
+      expect((await punchReq(alice.agent, { ...FAR, emb: BOB_FACE })).res.body.code).toBe('face_no_match');
+      expect((await punchReq(alice.agent, { ...FAR, mocked: true })).res.body.code).toBe('mocked_location');
+    });
+
+    test("it opens only that employee's fence, only for that day; a rejected or cancelled one opens nothing", async () => {
+      await enrolFace(bob.agent, BOB_FACE);
+      const add = await hr.agent.post(`${API}/employees/${aliceP._id}/on-duty`).send({
+        clientRequestId: uid(), kind: 'work_from_home', from: today(), reason: 'Working from home',
+      });
+      expect(add.body.request.status).toBe('approved'); // HR adding it is the approval
+      expect((await punchReq(bob.agent, { ...FAR, emb: BOB_FACE, deviceId: 'dev-b' })).res.body.code).toBe('outside_fence');
+      expect((await hr.agent.post(`${API}/on-duty/${add.body.request.id}/cancel`).send({ reason: 'Came to office' })).status).toBe(200);
+      expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
+
+      const tomorrow = await hr.agent.post(`${API}/employees/${aliceP._id}/on-duty`).send({
+        clientRequestId: uid(), kind: 'work_from_home', from: addDays(today(), 1), reason: 'Working from home',
+      });
+      expect(tomorrow.body.request.status).toBe('approved');
+      expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
+      const mine = (await askHome(alice.agent)).body.request;
+      expect((await decide(hr.agent, mine, 'rejected', 'Needed at the counter')).status).toBe(200);
+      expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
+    });
+
+    test('same timing rules: no clock-in = absent, a late clock-in is a late mark, and the month counts it', async () => {
+      const date = pastWorkday(2);
+      const add = await hr.agent.post(`${API}/employees/${aliceP._id}/on-duty`).send({
+        clientRequestId: uid(), kind: 'work_from_home', from: date, reason: 'Working from home',
+      });
+      expect(add.status).toBe(201);
+      expect(await AttendanceDay.findOne({ employee: aliceP._id, date }).lean()).toMatchObject({ status: 'absent', onDuty: null, workFromHome: 'full' });
+      const row = (type, hhmm) => ({
+        employee: aliceP._id, clientPunchId: uid(), type, at: istInstant(date, hhmm), receivedAt: new Date(), date, status: 'accepted',
+      });
+      await AttendancePunch.create([row('in', '10:45'), row('out', '18:00')]);
+      await recomputeDays(aliceP._id, date, date);
+      expect(await AttendanceDay.findOne({ employee: aliceP._id, date }).lean()).toMatchObject({
+        status: 'present', lateMark: true, lateMinutes: 45, workFromHome: 'full',
+      });
+      const view = await alice.agent.get(`${API}/me/attendance?month=${monthOf(date)}`);
+      expect(view.body.summary).toMatchObject({ workFromHomeDays: 1, onDutyDays: 0 });
+    });
+
+    test('asks once per form, not for the past, and never overlaps on-duty or leave days', async () => {
+      const id = uid();
+      const first = await askHome(alice.agent, { clientRequestId: id });
+      const second = await askHome(alice.agent, { clientRequestId: id });
+      expect(second.body.request.id).toBe(first.body.request.id);
+      expect((await askHome(alice.agent, { from: addDays(today(), -1) })).status).toBe(422);
+      expect((await askHome(alice.agent, { kind: 'holiday' })).status).toBe(400);
+      const clash = await askHome(alice.agent, { kind: 'on_duty' });
+      expect(clash.status).toBe(409);
+      expect(clash.body.message).toMatch(/work from home WFH-/);
+    });
+
+    test('HR adding their OWN home day still needs someone else to approve it', async () => {
+      const own = await EmployeeProfile.create({
+        name: 'Hema HR', user: hr.user._id, team: 'hr', status: 'active', employeeCode: `EMP-H${n}`, createdBy: admin.user._id, workSites: [site.id], joinDate: '2020-01-01',
+      });
+      const r = await hr.agent.post(`${API}/employees/${own._id}/on-duty`).send({
+        clientRequestId: uid(), kind: 'work_from_home', from: today(), reason: 'Working from home',
+      });
+      expect(r.body.request.status).toBe('pending_hr');
+      expect((await decide(hr.agent, r.body.request)).status).toBe(403);
+      expect((await decide(admin.agent, r.body.request)).body.request.status).toBe('approved');
+    });
   });
 
   test('manual-attendance and exited employees cannot punch from the app', async () => {

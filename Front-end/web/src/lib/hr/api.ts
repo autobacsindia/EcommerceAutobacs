@@ -11,6 +11,7 @@ import apiClient from '@/lib/api-client';
 import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
+  AwayInput,
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
@@ -231,6 +232,13 @@ export const hrApi = {
     apiClient.get<Page<OnDutyRequest>>(`/hr/on-duty/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   decideOnDuty: (id: string, decision: LeaveDecision, rev: number, note = '') =>
     apiClient.post<{ request: OnDutyRequest; replay?: boolean }>(`/hr/on-duty/${seg(id)}/decide`, { decision, note, rev }, WRITE),
+  /** One employee's work-from-home and on-duty requests, newest first. */
+  employeeAway: (id: string, cursor?: string | null) =>
+    apiClient.get<Page<OnDutyRequest>>(`/hr/employees/${seg(id)}/on-duty${qs({ cursor, limit: 20 })}`),
+  addAwayFor: (id: string, input: AwayInput) =>
+    apiClient.post<{ request: OnDutyRequest; replay: boolean }>(`/hr/employees/${seg(id)}/on-duty`, input, WRITE),
+  cancelAwayAsHr: (requestId: string, reason: string) =>
+    apiClient.post<{ request: OnDutyRequest }>(`/hr/on-duty/${seg(requestId)}/cancel`, { reason }, WRITE),
   employeeBalances: (id: string, year: number) =>
     apiClient.get<Page<LeaveBalance>>(`/hr/employees/${seg(id)}/leave/balances${qs({ year })}`),
 
