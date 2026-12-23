@@ -88,6 +88,13 @@ describe('WorkOrderPanel', () => {
     expect(screen.getByRole('button', { name: 'Copy SKU SNK-HLX-01' })).toBeInTheDocument();
   });
 
+  it('an unpaid order never reads as paid', async () => {
+    get.mockResolvedValue({ success: true, order: { ...base, paymentStatus: 'pending' } });
+    renderPanel();
+    expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === '₹6,000 · not paid yet')).toBeInTheDocument();
+    expect(screen.queryByText(/₹6,000 paid/)).not.toBeInTheDocument();
+  });
+
   it('offers "Download summary" on a paid order only', async () => {
     get.mockResolvedValue({ success: true, order: base });
     const { unmount } = renderPanel();

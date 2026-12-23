@@ -13,6 +13,7 @@ import { isCommonPassword, COMMON_PASSWORD_MESSAGE } from '../config/commonPassw
 import { PARCEL_STEP_VALUES, MAX_STEP_NOTE } from '../utils/parcelSteps.js';
 import { OVERDUE_REASON_CODES, MAX_OVERDUE_NOTE } from '../utils/parcelEta.js';
 import { CARRIERS, MAX_CUSTOM_CARRIER_URL } from '../services/orderTrackingService.js';
+import { ORDER_PAYMENTS } from '../utils/teamOrderPayment.js';
 import { addressFieldRules } from '../utils/deliveryAddress.js';
 
 /**
@@ -139,7 +140,18 @@ const listFilterQueries = [
 export const validatePaidOrdersQuery = [
   query('cursor').optional().isString().isLength({ max: 200 }).withMessage('Invalid page cursor'),
   query('stage').optional().isIn(['processing', 'delivered']).withMessage('Invalid stage'),
+  query('payment').optional().isIn(ORDER_PAYMENTS).withMessage('Invalid payment filter'),
   ...listFilterQueries,
+];
+
+/** The export: `match=list` takes the paid-order list's own filters; its dates are checked by the service. */
+export const validateOrderExport = [
+  query('match').optional().isIn(['list']).withMessage('Invalid export'),
+  query('stage').optional().isIn(['processing', 'delivered']).withMessage('Invalid stage'),
+  query('payment').optional().isIn(ORDER_PAYMENTS).withMessage('Invalid payment filter'),
+  query('source').optional().isIn(['website', 'sales']).withMessage('Invalid source'),
+  query('q').optional().isString().isLength({ max: 60 }).withMessage('Search is too long'),
+  ...['min', 'max'].map((n) => query(n).optional().isString().isLength({ max: 12 }).withMessage(`Invalid ${n}`)),
 ];
 
 export const validateAttributionList = [

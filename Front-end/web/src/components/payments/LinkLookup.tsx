@@ -247,7 +247,7 @@ function PaymentList({ q, first, totals }: { q: string; first: Page<PaymentRow>;
             <span className="text-gray-900">{paymentMoney(p)}</span>
             <span className="min-w-0 flex-1 truncate text-gray-600">
               {p.kind === 'supplier' ? 'Supplier' : 'Expense'} · {p.payee} · {p.requestedBy} · {formatDateIST(p.createdAt)}
-              {p.order ? ` · ${p.order.number}` : ''}{p.project ? ` · ${p.project.code}` : ''}{p.reference ? ` · ${p.reference}` : ''}
+              {p.order && <> · <EntityLink type="order" id={p.order.id} value={p.order.number} label="Order number" copy={false} /></>}{p.project ? ` · ${p.project.code}` : ''}{p.reference ? ` · ${p.reference}` : ''}
             </span>
           </li>
         ))}</ul>

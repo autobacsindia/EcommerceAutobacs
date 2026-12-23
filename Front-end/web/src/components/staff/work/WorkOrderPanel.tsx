@@ -296,7 +296,10 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
               {' · '}{o.collection.balanceDue > 0 ? <span className="text-red-700">{rupees(o.collection.balanceDue)} still due</span> : 'all paid'}
             </p>
           ) : (
-            <p className="text-gray-700">{rupees(o.totalAmount)} paid</p>
+            // Shipped before payment, or not paid for yet: never call it paid.
+            o.paymentStatus === 'paid' || o.paymentStatus === 'refunded'
+              ? <p className="text-gray-700">{rupees(o.totalAmount)} paid</p>
+              : <p className="text-gray-700">{rupees(o.totalAmount)} · <span className="font-semibold text-red-700">not paid yet</span></p>
           )}
           {o.net && (
             <div className="mt-1 text-sm">

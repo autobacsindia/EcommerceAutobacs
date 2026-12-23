@@ -30,6 +30,11 @@ import { istStartOfDay, istEndOfDay } from '../utils/datetime.js';
 import { customerOrderRef } from '../utils/invoiceFormat.js';
 import { publicEmail } from '../utils/customerContact.js';
 import { isB2B } from '../utils/salesType.js';
+import { payLaterLabel } from '../utils/payLater.js';
+import { paidOrdersFilter, payLaterOrdersFilter, paymentGroupFor } from '../utils/teamOrderPayment.js';
+import { readListFilters, orderQueryFor, withCustomerIds } from '../utils/orderListFilters.js';
+import { and, plainQuery } from '../utils/listQuery.js';
+import { PAID_ORDER_STAGES } from './salesOrderService.js';
 import { CSV_BOM, csvHeader, csvLine } from '../utils/spreadsheetCells.js';
 import { createXlsxStream } from '../utils/xlsxStreamWriter.js';
 
@@ -138,8 +143,39 @@ export function exportQuery(scope, range) {
   return scope.branches.map((b) => ({ filter: { ...b.filter, createdAt }, hint: b.hint }));
 }
 
+/**
+ * "The orders on this list": the same orders Order processing / Delivered shows with
+ * these filters (salesOrderService.listPaidSalesOrders), in this date range. The dates
+ * mean what they mean on that list — the day the order was paid, or placed while it is
+ * still unpaid — so the file and the screen agree.
+ */
+export async function exportListQuery(actor, scope, range, params = {}) {
+  if (scope.name === 'own' || (scope.name === 'all' && actor?.role !== 'admin')) {
+    throw fail('Your panel does not have this list.', 403);
+  }
+  const { stage, payment, q, source, min, max } = plainQuery(params);
+  const f = await withCustomerIds(readListFilters({ q, source, min, max }), repo.customerIds);
+  const statuses = PAID_ORDER_STAGES[stage];
+  const narrowed = [
+    { listDate: { $gte: range.start, $lte: range.end } },
+    statuses ? { status: { $in: statuses } } : null,
+    orderQueryFor(f),
+  ];
+  const group = paymentGroupFor(actor, payment);
+  const read = (filter, hint) => ({ filter: and(filter, ...narrowed), hint, sortBy: 'listDate' });
+  return [
+    // Disjoint, like PAID_TEAM_ORDERS: an order is written once.
+    ...(group === 'pay_later' ? [] : [
+      read(and({ salesUser: { $type: 'objectId' } }, paidOrdersFilter()), 'staff_sales_by_payment_list_date'),
+      read(and({ 'workflow.enteredAt': { $type: 'date' }, salesUser: { $not: { $type: 'objectId' } } }, paidOrdersFilter()), 'team_workflow_paid_list_date'),
+    ]),
+    ...(group === 'paid' ? [] : [read(payLaterOrdersFilter(), 'order_pay_later')]),
+  ];
+}
+
 const ORDER_FIELDS = [
-  'user', 'guestEmail', 'source', 'wpId', 'salesUser', 'createdAt', 'paidAt', 'status', 'paymentStatus',
+  'user', 'guestEmail', 'source', 'wpId', 'salesUser', 'createdAt', 'paidAt', 'listDate', 'status', 'paymentStatus',
+  'payLater.approvedAt', 'payLater.dispatchedAt', 'payLater.dueAt',
   'items._id', 'items.name', 'items.variantLabel', 'items.quantity', 'items.price', 'items.listPrice', 'items.custom',
   'shippingAddress.fullName', 'shippingAddress.phone', 'shippingAddress.city', 'shippingAddress.state', 'shippingAddress.postalCode',
   'buyer.type', 'buyer.legalName', 'buyer.gstin',
@@ -246,6 +282,8 @@ export function orderRow(o, rel, { seesGst }) {
     correctionsTotal: corrections.length ? corrections.reduce((s, c) => s + paise(c.amountPaise), 0) : null,
     paymentMethod: payment?.paymentMethod || (o.offlinePayment?.method ? o.offlinePayment.method.replace('_', ' ') : (o.paymentVerification?.source === 'bank_transfer' ? 'bank transfer' : '')),
     paymentStatus: o.paymentStatus,
+    payLater: payLaterLabel(o),
+    payLaterDueAt: o.payLater?.dueAt || null,
     status: o.status,
     razorpayOrderId: o.razorpayOrderId || '',
     paymentRef: o.paymentVerification?.reference || payment?.gatewayPaymentId || o.offlinePayment?.reference || '',
@@ -316,6 +354,8 @@ export function orderColumns({ seesGst }) {
     col('Price corrections detail', 'corrections', 'text', 40),
     col('Payment method', 'paymentMethod', 'text', 14),
     col('Payment status', 'paymentStatus', 'text', 12),
+    col('Ship before payment', 'payLater', 'text', 28),
+    col('Payment due (IST)', 'payLaterDueAt', 'date', 17),
     col('Order status', 'status', 'text', 14),
     col('Razorpay order ID', 'razorpayOrderId', 'text', 22),
     col('Payment ID / UTR', 'paymentRef', 'text', 22),
@@ -388,8 +428,8 @@ export async function hasOrders(queries) {
  * this cluster (prod builds indexes by migration, not on deploy) the read goes
  * ahead unhinted — slower, never wrong — and says so in the log.
  */
-async function* branchDocs({ filter, hint }, batchSize) {
-  let cursor = repo.cursor(filter, ORDER_FIELDS, batchSize, hint);
+async function* branchDocs({ filter, hint, sortBy = 'createdAt' }, batchSize) {
+  let cursor = repo.cursor(filter, ORDER_FIELDS, batchSize, hint, sortBy);
   let first;
   try {
     first = await cursor.next();
@@ -397,7 +437,7 @@ async function* branchDocs({ filter, hint }, batchSize) {
     await cursor.close().catch(() => {});
     if (!/hint/i.test(String(err?.message))) throw err;
     console.warn(`[order-export] index ${hint} missing — reading without it (check npm run audit-index-drift)`);
-    cursor = repo.cursor(filter, ORDER_FIELDS, batchSize, null);
+    cursor = repo.cursor(filter, ORDER_FIELDS, batchSize, null, sortBy);
     first = await cursor.next();
   }
   try {
@@ -407,20 +447,21 @@ async function* branchDocs({ filter, hint }, batchSize) {
   }
 }
 
-const before = (a, b) => {
-  const d = new Date(a.createdAt) - new Date(b.createdAt);
+const before = (a, b, sortBy) => {
+  const d = new Date(a[sortBy]) - new Date(b[sortBy]);
   return d !== 0 ? d < 0 : String(a._id) < String(b._id);
 };
 
 /** Merge already date-sorted branch streams (one or two) into one date-sorted stream. */
 async function* mergedDocs(queries, batchSize) {
   const streams = queries.map((q) => branchDocs(q, batchSize));
+  const sortBy = queries[0]?.sortBy || 'createdAt'; // the same on every branch
   try {
     const heads = await Promise.all(streams.map((s) => s.next()));
     for (;;) {
       let pick = -1;
       for (let i = 0; i < heads.length; i += 1) {
-        if (!heads[i].done && (pick < 0 || before(heads[i].value, heads[pick].value))) pick = i;
+        if (!heads[i].done && (pick < 0 || before(heads[i].value, heads[pick].value, sortBy))) pick = i;
       }
       if (pick < 0) return;
       yield heads[pick].value;

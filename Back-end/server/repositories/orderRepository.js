@@ -2227,6 +2227,8 @@ class OrderRepository extends BaseRepository {
 
   /** The fields every team view of an order needs — one projection, one place. */
   static WORKFLOW_SELECT = 'orderNumber createdAt paidAt listDate status paymentStatus totalAmount subtotal items '
+    // Whether accounts may open an unpaid GTM order (its B2B / B2C check), and "ship before payment".
+    + 'buyerTypeCheck.status payLater.approvedAt '
     + 'shippingCost tax discount couponDiscount karmaDiscount couponCode gatewayOffer '
     + 'shippingAddress user salesUser guestEmail shipments cancellations workflow payment spinReward '
     // Money sent back, for the row's final amount (utils/orderNet.js).

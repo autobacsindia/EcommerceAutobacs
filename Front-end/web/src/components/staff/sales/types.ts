@@ -369,7 +369,11 @@ export function previewDiscount(subtotal: number, percent: number): { amount: nu
 }
 
 /** How many rows a list's search matches and what they add up to (first page only; counting stops at 1,000). */
-export type ListSummary = { count: number; total: number | null; capped: boolean };
+export type ListSummary = {
+  count: number; total: number | null; capped: boolean;
+  /** Order processing with pay-later orders in it: `total` is money that arrived, this is still owed. */
+  notPaid?: { count: number; total: number | null };
+};
 export type QuotationPage = { quotations: Quotation[]; nextCursor: string | null; scope: 'mine' | 'team'; summary?: ListSummary };
 /** "Quotes to chase": an open quotation nobody has touched for `chaseAfterDays`. */
 export type QuoteToChase = {

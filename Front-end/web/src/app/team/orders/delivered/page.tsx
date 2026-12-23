@@ -11,7 +11,7 @@ export default function DeliveredOrdersPage() {
     <div className="max-w-4xl">
       <h1 className="text-2xl font-bold text-gray-900">Delivered</h1>
       <p className="mb-6 text-sm text-gray-500">
-        Orders that reached the customer. They stay here for the record — nothing further is needed.
+        Orders that reached the customer. They stay here for the record. One marked “Pay later · not paid” still owes its money.
       </p>
       <SalesOrdersList mode="paid" stage="delivered" />
     </div>

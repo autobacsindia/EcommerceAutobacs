@@ -28,7 +28,7 @@ import {
   validatePasswordReset,
   validateOwnPasswordChange,
   validateSalesProductSearch,
-  validatePaidOrdersQuery,
+  validatePaidOrdersQuery, validateOrderExport,
   validateAttributionList,
   validateBankTransferList,
   validateBankTransferId,
@@ -523,7 +523,7 @@ router.post('/sales/orders/:id/cancel', validateOrderIdParam, validateRequest, a
   res.json({ success: true, order: await cancelUnpaidSalesOrder(req.user, req.params.id, req) });
 }));
 
-// @route  GET /staff/orders/paid?cursor=&stage=processing|delivered — paid sales
+// @route  GET /staff/orders/paid?cursor=&stage=processing|delivered&payment=all|paid|pay_later — paid sales
 //         orders (accounts, procurement, operations, sales head). No stage = all.
 router.get('/orders/paid', validatePaidOrdersQuery, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listPaidSalesOrders(req.user, req.query)) });
@@ -533,11 +533,15 @@ router.get('/orders/paid', validatePaidOrdersQuery, validateRequest, asyncHandle
 //         Every order created in the IST date range that this person's orders list
 //         shows (services/orderExportService.js decides the scope and the GSTIN), one
 //         row each, streamed. Range capped at a year; 404 NO_ORDERS when it is empty.
-router.get('/orders/export', orderExportRateLimit, asyncHandler(async (req, res) => {
+//         &match=list&stage=&payment=&q=&source=&min=&max= — only the orders the paid list
+//         shows with those filters, dated the way that list is.
+router.get('/orders/export', orderExportRateLimit, validateOrderExport, validateRequest, asyncHandler(async (req, res) => {
   const scope = orderExport.exportScopeFor(req.user); // 403 first: never say what exists to someone who can't see it
   const range = orderExport.parseExportRange(req.query);
   const format = orderExport.parseExportFormat(req.query.format);
-  const queries = orderExport.exportQuery(scope, range);
+  const queries = req.query.match === 'list'
+    ? await orderExport.exportListQuery(req.user, scope, range, req.query)
+    : orderExport.exportQuery(scope, range);
   if (!(await orderExport.hasOrders(queries))) {
     return res.status(404).json({ success: false, code: 'NO_ORDERS', message: 'No orders in this date range.' });
   }
@@ -552,7 +556,7 @@ router.get('/orders/export', orderExportRateLimit, asyncHandler(async (req, res)
   try {
     const counts = await orderExport.writeOrderExport(res, { queries, scope, format });
     auditLogger.logAction(req, 'EXPORT', 'Order', null, {
-      format, from: range.from, to: range.to, scope: scope.name, ...counts, ms: Date.now() - started,
+      format, from: range.from, to: range.to, scope: scope.name, ...(req.query.match === 'list' ? { list: req.query.stage || 'paid', payment: req.query.payment || 'paid' } : {}), ...counts, ms: Date.now() - started,
     });
   } catch (err) {
     // Headers are gone, so no JSON error is possible: cut the connection so the
