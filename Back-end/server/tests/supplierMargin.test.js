@@ -333,6 +333,46 @@ describe('Minimum margin on supplier payments', () => {
     expect(res.body.request.margin).toMatchObject({ pct: 25, minPct: 25, below: false });
   });
 
+  it('ship before payment: "will pay" until the money arrives, and never counted as received', async () => {
+    const later = await Order.create({
+      user: new mongoose.Types.ObjectId(), items: [{ product: new mongoose.Types.ObjectId(), name: 'Snorkel', price: 40000, quantity: 1 }],
+      shippingAddress: { fullName: 'Dealer', phone: '9812345678', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
+      subtotal: 40000, totalAmount: 40000, status: 'processing', paymentStatus: 'pending',
+      payLater: { approvedAt: new Date(), approvedByName: 'Anu', reason: 'Regular dealer' },
+      workflow: { enteredAt: new Date(), open: true, lines: [], history: [{ at: new Date(), action: 'entered', note: 'Ship before payment approved — waiting for a stock check' }] },
+    });
+    await Order.updateOne({ _id: later._id }, { $set: { 'workflow.lines': later.items.map((i) => ({ itemId: i._id, stock: 'pending' })) } });
+    const send = (amount, extra = {}) => procurement.session.form('/payment-requests/supplier', {
+      orderId: String(later._id), itemIds: [String(later.items[0]._id)], payee: bank('Light House'), amount, ...extra,
+    });
+    await raise({ amount: 70000 }); // the paid ₹1,00,000 order
+    const refused = await send(30000);
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toMatch(/customer will pay ₹40,000/);
+    const made = await send(30000, { marginReason: 'Only supplier with stock now' });
+    expect(made.status).toBe(201);
+
+    const see = async () => ({
+      margin: (await accounts.session.get(`/payment-requests/${made.body.request.id}`)).body.request.margin,
+      totals: (await admin.session.get('/admin/margins/totals')).body.totals,
+      products: (await admin.session.get('/admin/margins/products')).body.rows.map((r) => r.name),
+      lines: (await admin.session.get('/admin/margins/lines')).body.rows.map((r) => [r.name, r.customerPaid]),
+      exceptions: (await admin.session.get('/admin/margins/exceptions')).body.rows.map((r) => r.customerPaid),
+    });
+    const before = await see();
+    expect(before.margin).toMatchObject({ sale: 40000, customerPaid: false });
+    expect(before.totals).toMatchObject({ sale: 100000, cost: 70000, lines: 1, belowLines: 0, notPaid: { sale: 40000, cost: 30000, margin: 10000, lines: 1 } });
+    expect(before.products).toEqual(['Roof Tent']);
+    expect(Object.fromEntries(before.lines)).toEqual({ Snorkel: false, 'Roof Tent': true });
+    expect(before.exceptions).toEqual([false]);
+
+    await Order.updateOne({ _id: later._id }, { $set: { paymentStatus: 'paid', paidAt: new Date() } });
+    const after = await see();
+    expect(after.margin.customerPaid).toBe(true);
+    expect(after.totals).toMatchObject({ sale: 140000, cost: 100000, lines: 2, notPaid: null });
+    expect(after.products).toHaveLength(2);
+  });
+
   it('the admin Margins panel: lines (newest / lowest, paged), products, totals — admin only', async () => {
     const two = await paidOrder({ items: [{ name: 'Snorkel', price: 10000, quantity: 2 }, { name: 'Light bar', price: 5000, quantity: 1 }] });
     const [s, l] = two.items.map((i) => String(i._id));

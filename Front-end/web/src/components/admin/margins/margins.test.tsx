@@ -27,7 +27,17 @@ beforeEach(() => { get.mockReset(); put.mockReset(); });
 describe('MarginBox', () => {
   it('a margin at or above the minimum reads green, with the figures', () => {
     render(<MarginBox m={{ sale: 100000, cost: 70000, pct: 30, minPct: 30, below: false, reason: '', acceptedByName: '', acceptedAt: null }} />);
-    expect(screen.getByLabelText('Margin')).toHaveTextContent('Margin 30% (₹30,000) — customer paid ₹1,00,000, supplier cost ₹70,000');
+    expect(screen.getByLabelText('Margin')).toHaveTextContent('Margin 30% (₹30,000) — customer price ₹1,00,000, supplier cost ₹70,000');
+  });
+
+  it('says "paid" only when the money arrived', () => {
+    const m = { sale: 42400, cost: 29640, pct: 30.09, minPct: 30, below: false, reason: '', acceptedByName: '', acceptedAt: null };
+    const { rerender } = render(<MarginBox m={{ ...m, customerPaid: false }} />);
+    expect(screen.getByLabelText('Margin')).toHaveTextContent('customer will pay ₹42,400 (not paid yet), supplier cost ₹29,640');
+    rerender(<MarginBox m={{ ...m, customerPaid: true }} />);
+    expect(screen.getByLabelText('Margin')).toHaveTextContent('customer paid ₹42,400, supplier cost ₹29,640');
+    rerender(<MarginBox m={{ ...m, below: true, customerPaid: false }} />);
+    expect(screen.getByLabelText('Below minimum margin')).toHaveTextContent('customer will pay ₹42,400 (not paid yet)');
   });
 
   it('below the minimum: red, with procurement’s reason and who accepted it', () => {
@@ -69,6 +79,16 @@ describe('Admin → Margins', () => {
     expect(table).toHaveTextContent('Light bar');
     expect(table).toHaveTextContent('20%');
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/admin\/margins\/lines\?.*sort=lowest/));
+  });
+
+  it('money still owed on ship-before-payment orders is shown apart, not as paid', async () => {
+    const lines = routes.lines as { rows: object[]; nextCursor: null };
+    get.mockImplementation((url: string) => Promise.resolve(
+      url.includes('/totals') ? { totals: { sale: 125000, cost: 76000, margin: 49000, marginPct: 39.2, lines: 3, belowLines: 1, minPct: 30, notPaid: { sale: 42400, cost: 29640, margin: 12760, lines: 1 } } }
+        : url.includes('/lines') ? { ...lines, rows: [{ ...lines.rows[0], customerPaid: false }] } : routes.settings));
+    wrap(<MarginsPage />);
+    expect(await screen.findByText(/customer has not paid yet: ₹42,400 to come, supplier cost ₹29,640 \(1 line\)/)).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Margin by order line' })).toHaveTextContent('not paid yet');
   });
 
   it('a date range goes to the server', async () => {

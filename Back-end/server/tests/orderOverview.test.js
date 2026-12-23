@@ -127,7 +127,7 @@ describe('buildOrderTimeline', () => {
   it('does not repeat parcels when the team log already covers them', () => {
     const shipments = [{ sequence: 1, shippedAt: at(2) }];
     expect(buildOrderTimeline({ order: { shipments } }).map((e) => e.what)).toEqual(['Parcel 1 shipped']);
-    expect(buildOrderTimeline({ order: { shipments, workflow: { history: [{ at: at(2), action: 'shipped' }] } }, workflowLabels: { shipped: 'Shipped by team' } }).map((e) => e.what)).toEqual(['Shipped by team']);
+    expect(buildOrderTimeline({ order: { shipments, workflow: { history: [{ at: at(2), action: 'shipped' }] } }, workflowLabel: () => 'Shipped by team' }).map((e) => e.what)).toEqual(['Shipped by team']);
   });
   it('a return copied onto the order is not a second refund line', () => {
     expect(buildOrderTimeline({ order: { refundDetails: { status: 'completed', amount: 5, notes: 'Return x', processedAt: at(1) } } })).toEqual([]);

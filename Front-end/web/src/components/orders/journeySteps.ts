@@ -134,7 +134,23 @@ function isWarehouseLine(stage: LineStage, stock: string | null | undefined, his
   return last ? ROUTE_CODES.get(last.code!) === true : false;
 }
 
-export function buildJourney(order: Pick<WorkOrder, 'inWorkflow' | 'lines' | 'history'>): JourneyLine[] {
+/**
+ * The first step, from the PAYMENT, not from the order having reached the teams: an
+ * order let ship before payment gets there unpaid. A part-shipped, even delivered,
+ * order still reads "Not paid yet" until the money is confirmed; then "Paid", when it was.
+ */
+function paidStep(order: JourneyOrder, s: JourneyStep): JourneyStep {
+  if (order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded') {
+    return { ...s, label: 'Not paid yet', state: 'upcoming', at: null, by: null, team: null, note: 'Ship before payment' };
+  }
+  return s.note?.startsWith('Ship before payment')
+    ? { ...s, at: order.paidAt ?? null, by: null, team: null, note: 'Shipped before payment' }
+    : s;
+}
+
+type JourneyOrder = Pick<WorkOrder, 'inWorkflow' | 'lines' | 'history' | 'paymentStatus' | 'paidAt'>;
+
+export function buildJourney(order: JourneyOrder): JourneyLine[] {
   if (!order.inWorkflow) return [];
   const history = order.history || [];
 
@@ -155,11 +171,13 @@ export function buildJourney(order: Pick<WorkOrder, 'inWorkflow' | 'lines' | 'hi
     const steps = path.map((key, i) => {
       if (inBranch) return step(history, line.itemId, key, i <= at ? 'done' : 'upcoming', viaWarehouse);
       // A stage this path does not know (a newer server stage): the line is in the
-      // workflow, so it was paid — never draw a blank track.
+      // workflow — never draw a blank track.
       if (at < 0) return step(history, line.itemId, key, key === 'paid' ? 'done' : 'upcoming', viaWarehouse);
       if (i < at || (i === at && finished)) return step(history, line.itemId, key, 'done', viaWarehouse);
       return step(history, line.itemId, key, i === at ? 'current' : 'upcoming', viaWarehouse);
     });
+
+    steps[0] = paidStep(order, steps[0]);
 
     let branch: JourneyStep[] | null = null;
     if (inBranch) {

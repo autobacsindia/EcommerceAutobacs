@@ -2557,6 +2557,8 @@ async function withDeals(rows, toRow) {
 export async function get(actor, id) {
   const r = await loadVisible(actor, id);
   const out = shape(r, actor);
+  // "Customer paid" or "customer will pay" beside the margin: ship before payment is not paid yet.
+  if (out.margin && r.order) out.margin.customerPaid = (await orderRepository.paidIds([r.order])).has(idOf(r.order));
   // Its order (or every item it pays for) was cancelled: say so, and offer decline, not pay.
   if (OPEN_STATUSES.includes(r.status) && await orderGone(r)) {
     out.orderCancelled = true;

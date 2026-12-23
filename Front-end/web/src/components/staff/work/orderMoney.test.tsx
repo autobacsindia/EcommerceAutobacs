@@ -83,7 +83,7 @@ describe('item prices on the order (accounts)', () => {
     const amounts = await screen.findAllByTestId('journey-amount');
     expect(amounts.map((a) => a.textContent)).toEqual([' · ₹69,588.24', ' · ₹99,411.74']);
     const splits = screen.getAllByTestId('line-split');
-    expect(splits[0]).toHaveTextContent('Discount share −₹411.76 → paid ₹69,588.24');
+    expect(splits[0]).toHaveTextContent('Discount share −₹411.76 → after discount ₹69,588.24');
     expect(screen.getAllByTestId('line-gst')[1]).toHaveTextContent('Includes GST of ₹15,164.49');
     const summary = screen.getByLabelText('Order amount');
     expect(within(summary).getByText('Items after discount').nextSibling).toHaveTextContent('₹1,68,999.98');

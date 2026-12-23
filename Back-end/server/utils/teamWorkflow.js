@@ -177,6 +177,11 @@ const FINISHED_ORDER_STATUSES = new Set(['cancelled', 'returned', 'delivered']);
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 
+/** How the first history entry starts when the order was let ship before payment (older entries too). */
+export const SHIP_BEFORE_PAYMENT_NOTE = 'Ship before payment';
+/** Did this order reach the teams unpaid? Its first entry must then never read "Paid". */
+export const enteredUnpaid = (entry) => entry?.action === 'entered' && String(entry.note || '').startsWith(SHIP_BEFORE_PAYMENT_NOTE);
+
 /** A fresh workflow for an order that has just been paid: every line awaits a stock check. */
 export const initialWorkflow = (order, now = new Date()) => ({
   enteredAt: now,
