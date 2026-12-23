@@ -31,7 +31,7 @@ import { alert as playAlert } from '@/lib/notificationChime';
 
 export const SEEN_KEY = 'roavion-work-alerts-seen';
 const SEEN_MAX = 200;
-/** Cards on screen at once; the rest wait their turn (and are all in the Inbox). */
+/** Cards open at once; the rest wait their turn (and are all in the Inbox). */
 export const SHOWN_MAX = 3;
 
 function readSeen(): string[] {
@@ -52,11 +52,14 @@ function writeSeen(list: string[]) {
   }
 }
 
+/** Hot-soup reminders use the follow-up kinds for every sort of work, not only orders. */
+const isOrder = (a: WorkAlert) => /\/(orders|decisions)(?=$|[/?#])/.test(a.href);
+
 function headline(a: WorkAlert) {
   switch (a.kind) {
     case 'project_added': return `${a.by || 'Someone'} added you to a project`;
-    case 'followup_due': return 'Order follow-up due';
-    case 'followup_escalated': return 'Late order follow-up';
+    case 'followup_due': return isOrder(a) ? 'Order follow-up due' : 'Work due';
+    case 'followup_escalated': return isOrder(a) ? 'Late order follow-up' : 'Late work';
     case 'soup_summary': return 'Before you leave: your hot soup';
     default: return `New task from ${a.by || 'your team'}`;
   }
@@ -97,6 +100,8 @@ export default function NewWorkPopup() {
   // null until mounted: the server render never shows a card (no hydration mismatch).
   const [seen, setSeen] = useState<string[] | null>(null);
   const rang = useRef(new Set<string>());
+  // Folded to the newest card, so the stack does not cover the amounts on the page behind it.
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     setSeen(readSeen());
@@ -117,8 +122,8 @@ export default function NewWorkPopup() {
     if (document.visibilityState === 'visible') playAlert();
   }, [showing]);
 
-  const close = (id: string) => {
-    const next = [...readSeen().filter((x) => x !== id), id];
+  const close = (...ids: string[]) => {
+    const next = [...readSeen().filter((x) => !ids.includes(x)), ...ids];
     writeSeen(next);
     setSeen(next);
   };
@@ -130,7 +135,7 @@ export default function NewWorkPopup() {
       aria-label="New work"
       className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"
     >
-      {showing.map((a) => {
+      {(open ? showing : showing.slice(0, 1)).map((a) => {
         const { Icon, card, badge, button, action } = look(a.kind);
         return (
           <div key={a.id} role="status" className={`pointer-events-auto rounded-xl border ${card} bg-white p-3 shadow-lg`}>
@@ -147,7 +152,7 @@ export default function NewWorkPopup() {
                   onClick={() => close(a.id)}
                   className={`mt-2 inline-flex rounded-lg px-3 py-1 text-sm font-semibold text-white ${button}`}
                 >
-                  {action}
+                  {a.kind.startsWith('followup') && !isOrder(a) ? 'Open' : action}
                 </Link>
               </div>
               <button
@@ -162,6 +167,14 @@ export default function NewWorkPopup() {
           </div>
         );
       })}
+      {showing.length > 1 && (
+        <div className="pointer-events-auto flex justify-between rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold shadow-lg">
+          <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-blue-700 hover:underline">
+            {open ? 'Show less' : `${showing.length - 1} more`}
+          </button>
+          <button type="button" onClick={() => close(...showing.map((a) => a.id))} className="text-gray-600 hover:underline">Close all</button>
+        </div>
+      )}
     </div>
   );
 }

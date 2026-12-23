@@ -36,7 +36,7 @@ import { addOfficeMinutes, isOfficeTime } from './officeClock.js';
 import { orderSource } from './orderSource.js';
 import { loadPeople, resolveOwner, recipientsFor, effectiveOwner, holderName } from './people.js';
 import { rowSeed } from './rowSeed.js';
-import { dispatchAlert, clearAlertsFor } from './channels.js';
+import { dispatchAlert, clearAlertsFor, clearEarlierAlerts } from './channels.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const time = (d) => (d ? new Date(d).getTime() : 0);
@@ -106,6 +106,7 @@ async function fireLevel({ row, level, cycle, people, mode, now, alerted, out, d
     // "Admins" / admin owner is re-read through the fallback chain.
     const named = owner?.user && owner.source !== 'admins' && people.byId.get(idOf(owner.user))?.role !== 'admin';
     await deps.dispatch(buildAlert(level, row, cycle, recipients, now, named ? owner : effectiveOwner(owner, row.team, people, row.stage)));
+    await clearEarlierAlerts(row, recipients).catch((err) => console.error('[FollowUp] clearing older pop-ups failed:', err.message));
     out.sent += recipients.length;
   }
   out.levels[level] += 1;
