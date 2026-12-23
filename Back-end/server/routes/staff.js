@@ -3,6 +3,7 @@ import * as extraReceived from '../services/extraReceivedService.js';
 import * as payLater from '../services/payLaterService.js';
 import * as salesType from '../services/salesTypeService.js';
 import * as supplierParts from '../services/supplierPartsService.js';
+import { confirmShipsFrom } from '../services/shipsFromService.js';
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
@@ -71,7 +72,7 @@ import {
   validateWorkLineOnly,
   validateAddSupplierPart,
   validateEditSupplierPart,
-  validateChangeSupplier, validateReviewSupplierChange,
+  validateChangeSupplier, validateReviewSupplierChange, validateShipsFrom,
   validateRemoveSupplierPart,
   validateEditParcel,
   validateParcelStep,
@@ -948,6 +949,11 @@ router.post('/work/orders/:id/lines/:itemId/stock', validateStockUpdate, validat
 // @route  POST /staff/work/orders/:id/lines/:itemId/payment  { initiated: boolean } — procurement
 router.post('/work/orders/:id/lines/:itemId/payment', validatePaymentInitiated, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, order: await setPaymentInitiated(req.user, req.params.id, req.params.itemId, req.body, req) });
+}));
+
+// @route  POST /staff/work/orders/:id/ships-from  { rev, places: [{ itemId, own? | supplierName, city }] } — procurement confirms the city the customer reads
+router.post('/work/orders/:id/ships-from', validateShipsFrom, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, order: await confirmShipsFrom(req.user, req.params.id, req.body, req) });
 }));
 
 // @route  PUT /staff/work/orders/:id/parcels/:shipmentId  multipart: courierCode?, courierName?, courierUrl?, trackingNumber?, photo[]?, removePhotoIds(JSON)? — correct dispatch details (30 min)

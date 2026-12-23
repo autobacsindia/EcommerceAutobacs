@@ -473,6 +473,17 @@ const partSupplier = (required) => (required ? body('supplierName') : body('supp
   .isString().withMessage('Enter the supplier').bail().trim().isLength({ min: required ? 1 : 0, max: 120 }).withMessage('Supplier name: up to 120 characters');
 const partWhat = body('what').optional({ values: 'null' }).isString().trim().isLength({ max: 120 }).withMessage('What is bought: up to 120 characters');
 
+// Where each item ships from (services/shipsFromService.js re-checks every rule).
+export const validateShipsFrom = [
+  param('id').custom(isObjectId).withMessage('Invalid order id'),
+  body('rev').optional({ values: 'null' }).isInt({ min: 0 }).withMessage('Refresh and try again').toInt(),
+  body('places').isArray({ min: 1, max: 200 }).withMessage('Choose a city for at least one item'),
+  body('places.*.itemId').custom(isObjectId).withMessage('Invalid item'),
+  body('places.*.own').optional().isBoolean().withMessage('Invalid place').toBoolean(),
+  body('places.*.supplierName').optional({ values: 'null' }).isString().isLength({ max: 120 }).withMessage('Invalid supplier'),
+  body('places.*.city').isString().trim().isLength({ min: 1, max: 60 }).withMessage('Choose the city'),
+];
+
 export const validateAddSupplierPart = [...validateWorkLine, partSupplier(true), partWhat];
 export const validateEditSupplierPart = [...validateWorkLine, partParam, partSupplier(false), partWhat];
 export const validateChangeSupplier = [

@@ -87,6 +87,7 @@ import { toPaise, fromPaise } from '../utils/money.js';
 import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 import { refundableValuePaise } from '../utils/orderTransfer.js';
+import { staffShipsFrom } from './shipsFromView.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -306,6 +307,7 @@ const HISTORY_LABELS = {
   part_edited: 'Supplier part corrected',
   part_removed: 'Supplier part removed',
   supplier_changed: 'Supplier changed',
+  ships_from_confirmed: 'Ships-from city confirmed',
 };
 
 /** One history entry in words: "Paid — …" only when the order had been paid as it reached the teams. */
@@ -646,14 +648,15 @@ const netWithPriceChange = (o, extras = []) => orderNet(o, { priceChange: produc
 export async function getOrder(actor, orderId) {
   const o = await orderRepository.findForWorkflow(orderId, { withSaleHistory: can.accounts(actor) });
   if (!o || !canView(actor, o)) throw fail('Order not found.', 404);
-  const [extras, refunds] = await Promise.all([
+  const [extras, refunds, shipsFrom] = await Promise.all([
     orderExtraChargeRepository.findMoneyForOrders([o._id]), // money fields only
     returnRefundByOrder([o]), // a returned order: has its refund gone out?
+    staffShipsFrom(o, { canConfirm: can.procurement(actor) }), // null while the switch is off
   ]);
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
   return withSkus({
     ...detail(actor, o, refunds, extras), extras: rowExtras(o, extras), collection: orderCollection(o, extras),
-    net: netWithPriceChange(o, extras),
+    net: netWithPriceChange(o, extras), shipsFrom,
   });
 }
 

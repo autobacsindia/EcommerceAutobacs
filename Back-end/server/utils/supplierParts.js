@@ -55,6 +55,8 @@ export const NOTE_MAX = 300;
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 // eslint-disable-next-line no-control-regex -- stripping control characters is the point
 const clean = (v, max) => String(v ?? '').normalize('NFKC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+/** A supplier's name as a key: trimmed, single-spaced, lower case (the directory's unique nameKey). */
+export const nameKeyOf = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const sameName = (a, b) => clean(a, NAME_MAX).toLowerCase() === clean(b, NAME_MAX).toLowerCase();
 
 export class PartError extends Error {

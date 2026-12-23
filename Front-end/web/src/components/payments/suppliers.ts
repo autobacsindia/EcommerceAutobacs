@@ -34,6 +34,8 @@ export type Supplier = {
   email: string;
   gstin: string;
   address: string;
+  /** The city their parcels leave from, '' when not set: customers read "Partner warehouse, <city>". */
+  shipsFromCity?: string;
   notes: string;
   payment: SupplierPayment;
   active: boolean;
@@ -69,6 +71,7 @@ export type PayGroup = {
 export const supplierKeys = {
   all: ['suppliers'] as const,
   list: (params: Record<string, string>) => [...supplierKeys.all, 'list', params] as const,
+  cities: ['suppliers', 'ships-from-cities'] as const,
   one: (id: string) => [...supplierKeys.all, 'one', id] as const,
 };
 
@@ -94,6 +97,8 @@ export const listSuppliers = (params: Record<string, string>, after = '') => {
   const qs = new URLSearchParams({ status: 'active', ...params, ...(after ? { after } : {}) });
   return apiClient.get<SupplierPage>(`/suppliers?${qs}`);
 };
+/** The fixed list a ships-from city is picked from (Back-end config/shipsFromCities.js). */
+export const listShipsFromCities = () => apiClient.get<{ cities: string[] }>('/suppliers/ships-from-cities');
 export const createSupplier = (body: SupplierInput) => apiClient.post<{ supplier: Supplier }>('/suppliers', body);
 export const updateSupplier = (id: string, body: SupplierInput) => apiClient.put<{ supplier: Supplier }>(`/suppliers/${encodeURIComponent(id)}`, body);
 export const setSupplierActive = (id: string, active: boolean) =>

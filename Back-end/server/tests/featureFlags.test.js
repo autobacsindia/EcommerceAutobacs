@@ -85,7 +85,7 @@ describe('the switch list', () => {
 
   test('every app is listed, keys are unique; all default on except the few that wait for a go-ahead', () => {
     // The unfinished 3D garage; price drop alerts and the live visitor count until the owner says go.
-    const startOff = ['customer-app:garage-3d', 'customer-app:price-drop-alerts', 'storefront:live-visitors'];
+    const startOff = ['customer-app:garage-3d', 'customer-app:price-drop-alerts', 'storefront:live-visitors', 'storefront:ships-from'];
     expect(Object.keys(FEATURE_FLAGS).sort()).toEqual(Object.keys(FEATURE_APPS).sort());
     for (const [appKey, defs] of Object.entries(FEATURE_FLAGS)) {
       const keys = defs.map((d) => d.key);

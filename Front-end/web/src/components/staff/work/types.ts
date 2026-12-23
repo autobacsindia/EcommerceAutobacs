@@ -121,6 +121,26 @@ export type WorkRow = {
   }[];
 };
 
+/**
+ * Where the order ships from (Back-end services/shipsFromView.js). `customer` is exactly
+ * what the customer reads; supplier names here are for staff only.
+ */
+export type WorkShipsFrom = {
+  /** Compare-and-set token: sent back with a confirm. null: never confirmed. */
+  rev: number | null;
+  canConfirm: boolean;
+  reason: string;
+  confirmedAt: string | null;
+  confirmedBy: string;
+  customer: { confirmed: boolean; from: string; to: string; note: string } | null;
+  lines: {
+    itemId: string;
+    settable: boolean;
+    stageLabel: string;
+    places: { own: boolean; supplierName: string; confirmedCity: string; suggestedCity: string; label: string }[];
+  }[];
+};
+
 export type WorkOrder = Omit<WorkRow, 'lines'> & {
   inWorkflow: boolean;
   owesGoodie: boolean;
@@ -212,6 +232,8 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
     /** Raw action ('stock_in_stock', 'delivered'…) and its line, for the journey tracker. */
     code?: string; itemId?: string | null;
   }[];
+  /** null while the feature is switched off; absent from an older server. */
+  shipsFrom?: WorkShipsFrom | null;
   canShip: boolean;
   /** Procurement may dispatch "Our Warehouse" items (courier + tracking, no supplier). */
   canDispatchOwn: boolean;
