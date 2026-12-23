@@ -10,7 +10,8 @@ export type GiftOffer = {
   headline: string;
   state: 'open' | 'soon' | 'closed';
   minOrder: number;
-  validHours: number;
+  /** When the offer, and every coupon made from it, runs out. */
+  endsAt?: string | null;
 };
 export type GiftCoupon = { code: string; firstName: string; expiresAt: string };
 
@@ -36,17 +37,8 @@ export function codeStart(name: string, phone: string): { letters: string; digit
   return { letters, digits: digits.length >= 10 ? digits.slice(-2) : '' };
 }
 
-/** How long a coupon works, in words: 168 → "7 days", 24 → "24 hours". */
-export const validFor = (hours: number) => (hours > 24 && hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`);
-
-/** "6d 07:04:09" (or "07:04:09" on the last day) until `expiresAt`, or null once it has passed. */
-export function timeLeft(expiresAt: string, now: number): string | null {
-  const s = Math.floor((new Date(expiresAt).getTime() - now) / 1000);
-  if (!(s > 0)) return null;
-  const days = Math.floor(s / 86400);
-  const clock = [Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
-  return days ? `${days}d ${clock}` : clock;
-}
+/** Has this time not come yet? */
+export const stillOpen = (expiresAt: string, now: number) => new Date(expiresAt).getTime() > now;
 
 /*
   The card is remembered on this device, so a reload or the trip to the login page does

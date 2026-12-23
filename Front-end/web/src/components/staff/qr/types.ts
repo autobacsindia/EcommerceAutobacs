@@ -5,7 +5,7 @@ export type QrCampaign = {
 };
 export type QrBand = { id: string; from: number; below: number | null; percent: number };
 export type QrRules = {
-  minOrder: number; validHours: number; topOrder: number; highestDiscount: number; phoneRule: 'campaign' | 'ever' | 'any'; bands: QrBand[]; defaultMaxCoupons: number;
+  minOrder: number; topOrder: number; highestDiscount: number; phoneRule: 'campaign' | 'ever' | 'any'; bands: QrBand[]; defaultMaxCoupons: number;
 };
 export type QrList = { campaigns: QrCampaign[]; sources: { key: string; label: string }[]; rules: QrRules };
 export type QrCounts = { scans: number; coupons: number; purchases: number; revenue: number; discount: number };

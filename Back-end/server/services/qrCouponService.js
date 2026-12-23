@@ -1,7 +1,7 @@
 /**
  * QR coupons: scan → short form → a personal one-use code.
  *
- *   Vyshnav, 98470 12314, vyshnav@example.com → VYSH14128, valid 7 days
+ *   Vyshnav, 98470 12314, vyshnav@example.com → VYSH14128, valid until the campaign ends
  *   Logs in with that same (verified) email, cart of ₹31,000 → the server takes the
  *   discount off; the customer sees rupees, never a percentage.
  *
@@ -11,7 +11,7 @@
  *   - orderService._applyCoupon spends it with the guarded usageLimit of 1 inside the
  *     order transaction, so two checkouts cannot both use it;
  *   - an unpaid (2 h), cancelled or refunded order gives it back; it still expires at
- *     its original 7 days. An order PLACED before expiry keeps the discount when the payment
+ *     its original time. An order PLACED before expiry keeps the discount when the payment
  *     lands later (same rule as GTM gift coupons).
  *
  * The code is guessable by design (owner's format), so it is not the protection: the
@@ -35,7 +35,6 @@ import {
 } from '../config/qrCoupon.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
-const HOUR = 60 * 60 * 1000;
 
 const NAME_OK = /^[\p{L}\p{M} .'’-]+$/u;
 const EMAIL_OK = /^[^\s@<>()",;:\\]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
@@ -78,9 +77,10 @@ async function campaignOr404(slug) {
 }
 
 function openState(c, now) {
-  if (c.status !== QR_STATUS.LIVE) return 'closed';
+  // No end date: a coupon would have no expiry, so none may be made (going live requires one).
+  if (c.status !== QR_STATUS.LIVE || !c.endsAt) return 'closed';
   if (c.startsAt && now < c.startsAt) return 'soon';
-  if (c.endsAt && now >= c.endsAt) return 'closed';
+  if (now >= c.endsAt) return 'closed';
   return 'open';
 }
 
@@ -92,7 +92,7 @@ export async function getPublicCampaign(slug, now = new Date()) {
     headline: c.headline || '',
     state: openState(c, now),
     minOrder: QR_RULES.minOrder,
-    validHours: QR_RULES.validHours,
+    endsAt: c.endsAt,
   };
 }
 
@@ -158,7 +158,9 @@ export async function register(slug, body, now = new Date()) {
     throw fail('All coupons for this offer have been given out.', 409);
   }
 
-  const expiresAt = new Date(now.getTime() + QR_RULES.validHours * HOUR);
+  // Every coupon runs out when the campaign does (owner, 2026-12-23: 31 Dec, 11:59 PM). It
+  // keeps this time: moving the campaign's end later does not change coupons already given.
+  const expiresAt = campaign.endsAt;
   const prefix = codePrefix(form.name, form.phone);
   let registration = null;
   for (let attempt = 0; attempt <= QR_RULES.codeAttempts && !registration; attempt += 1) {
@@ -326,7 +328,7 @@ export async function listCampaigns() {
     campaigns: (await qrCouponRepository.findCampaigns()).map(shapeCampaign),
     sources: Object.entries(QR_SOURCES).map(([key, label]) => ({ key, label })),
     rules: {
-      minOrder: QR_RULES.minOrder, validHours: QR_RULES.validHours, topOrder: QR_RULES.topOrder,
+      minOrder: QR_RULES.minOrder, topOrder: QR_RULES.topOrder,
       phoneRule: QR_PHONE_RULE, highestDiscount: Math.max(...qrLadder().tiers.map((t) => t.maxDiscount)),
       bands: QR_BANDS, defaultMaxCoupons: QR_RULES.defaultMaxCoupons,
     },
