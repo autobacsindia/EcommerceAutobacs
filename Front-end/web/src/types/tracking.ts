@@ -1,5 +1,6 @@
 // Types for order tracking functionality
 
+import type { ShipsFromInfo } from '@/components/orders/ShipsFromCard';
 import type { OrderMomentData } from '@/components/orders/orderMomentCopy';
 
 export interface TrackingEvent {
@@ -62,6 +63,8 @@ export interface TrackingData {
    * Public payload: key, refundDue, returnStep, late.dueDay only — never an amount.
    */
   moment?: OrderMomentData | null;
+  /** Ships from / to, city only (server's words). Absent while switched off. */
+  shipsFrom?: ShipsFromInfo | null;
 }
 
 export interface CarrierInfo {
@@ -81,6 +84,8 @@ export interface TrackingAPIResponse {
   destination?: TrackingDestination;
   events?: TrackingEvent[];
   moment?: OrderMomentData | null;
+  /** Ships from / to, city only (server's words). Absent while switched off. */
+  shipsFrom?: ShipsFromInfo | null;
   orderNumber?: string;
   message?: string;
 }

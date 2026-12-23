@@ -628,6 +628,7 @@ function CartPageContent() {
                   requested={offerRequested}
                   onRequestChange={setOfferRequested}
                   savings={quote?.savings ?? null}
+                  shipsFrom={quote?.shipsFrom}
                   pinInput={{ value: deliveryPin, onChange: setDeliveryPin }}
                   format={(n) => formatPrice(n, { exact: true })}
                   christmasScratch

@@ -8,6 +8,7 @@ import trackingService from '@/services/trackingService';
 import { TrackingData } from '@/types/tracking';
 import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { getStatusBadgeColor } from '@/utils/trackingHelpers';
+import ShipsFromCard from '@/components/orders/ShipsFromCard';
 import OrderMoment from '@/components/orders/OrderMoment';
 import { momentSignature } from '@/components/orders/orderMomentCopy';
 import { estimatedDeliveryText } from '@/components/tracking/TrackingTimeline';
@@ -68,6 +69,7 @@ function TrackOrderPageInner() {
           destination: response.destination!,
           events: response.events || [],
           moment: response.moment ?? null,
+          shipsFrom: response.shipsFrom ?? null,
           orderNumber: response.orderNumber || undefined
         });
         
@@ -258,6 +260,7 @@ function TrackOrderPageInner() {
                 <p className="text-base text-ink">
                   {[trackingData.destination?.city, trackingData.destination?.state, trackingData.destination?.postalCode].filter(Boolean).join(', ') || '—'}
                 </p>
+                <ShipsFromCard info={trackingData.shipsFrom} className="mt-3" />
               </div>
 
               {trackingData.carrier.trackingUrl && (

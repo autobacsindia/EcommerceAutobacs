@@ -12,13 +12,29 @@ import supplierRepository from '../repositories/supplierRepository.js';
 import { companyInfo } from '../config/company.js';
 import { canonicalCity } from '../config/shipsFromCities.js';
 import { STAGE, STAGE_LABELS, workflowView } from '../utils/teamWorkflow.js';
-import { confirmedPlace, customerShipsFrom, lineSources, placeLabel } from '../utils/shipsFrom.js';
+import { getRateCard, normalizePin } from './deliveryFeeService.js';
+import { confirmedPlace, customerShipsFrom, lineSources, placeLabel, quoteShipsFrom } from '../utils/shipsFrom.js';
 import { nameKeyOf } from '../utils/supplierParts.js';
 
 export const shipsFromOn = () => isFeatureOn('storefront', 'ships-from');
 
 /** The customer's block, or null (switched off, or nothing true to say). */
 export const shipsFromForCustomer = async (order) => ((await shipsFromOn()) ? customerShipsFrom(order) : null);
+
+/**
+ * Cart / checkout, once the PIN is known: the words beside the delivery charge, or null.
+ * Words only, so a failure here must never cost the customer their price.
+ */
+export async function shipsFromForQuote(quote, deliveryPin) {
+  try {
+    const pin = normalizePin(deliveryPin);
+    if (!pin || !(await shipsFromOn())) return null;
+    return quoteShipsFrom(quote, { pin, card: quote.deliveryFees ? await getRateCard() : null });
+  } catch (err) {
+    console.error('[ShipsFrom] quote wording failed:', err.message);
+    return null;
+  }
+}
 
 /** Stages where an item has not left yet, so its city can still be set or corrected. */
 const SETTABLE = new Set([STAGE.STOCK_CHECK, STAGE.TO_SHIP, STAGE.PAYMENT_PENDING, STAGE.WITH_SUPPLIER, STAGE.OWN_STOCK]);

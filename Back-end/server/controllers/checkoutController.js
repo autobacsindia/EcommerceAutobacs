@@ -1,5 +1,6 @@
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import pricingService, { toPublicQuote } from '../services/pricingService.js';
+import { shipsFromForQuote } from '../services/shipsFromView.js';
 import { offerChoice } from '../services/deliveryFeeService.js';
 import { extractAffiliateRef } from '../utils/affiliateAttribution.js';
 
@@ -34,6 +35,10 @@ export const getCheckoutQuote = asyncHandler(async (req, res) => {
     orderBuyerType: typeof req.body?.buyer?.type === 'string' ? req.body.buyer.type : null,
   });
 
+  // Where it ships from and why delivery costs what it does: words, never a figure.
+  // Absent while switched off or before a PIN.
+  const shipsFrom = await shipsFromForQuote(quote, deliveryPin);
+
   // orderItems + the raw fee block are internal — not for the client.
-  res.json({ success: true, quote: toPublicQuote(quote) });
+  res.json({ success: true, quote: { ...toPublicQuote(quote), ...(shipsFrom ? { shipsFrom } : {}) } });
 });

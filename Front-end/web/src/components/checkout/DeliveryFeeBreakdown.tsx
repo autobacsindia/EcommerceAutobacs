@@ -10,6 +10,7 @@ import { hasCelebratedOffer, markOfferCelebrated } from '@/hooks/useDeliveryFeeO
 import { saleEventName } from '@/lib/festival/themes';
 import { useFestival, useFestivalWindowTokens } from '@/components/festival/FestivalThemeContext';
 import ScratchCardSlot from '@/components/festival/christmas/ScratchCardSlot';
+import ShipsFromCard, { type ShipsFromInfo } from '@/components/orders/ShipsFromCard';
 import { hasOnce, markOnce, SCRATCH_REVEALED_KEY } from '@/lib/festival/christmasOnce';
 import SantaGiftCelebration from '@/components/festival/SantaGiftCelebration';
 
@@ -37,6 +38,8 @@ interface Props {
   format?: (n: number) => string;
   /** The quote's server-computed savings: drives the "Total savings" breakdown. */
   savings?: SavingsBreakdown | null;
+  /** Where it ships from and why delivery costs what it does — the server's words (`quote.shipsFrom`); absent while switched off. */
+  shipsFrom?: ShipsFromInfo | null;
   /** Test seam — forces the no-motion rendering. */
   reducedMotionOverride?: boolean;
   /**
@@ -80,7 +83,7 @@ function focusPinField() {
 
 export default function DeliveryFeeBreakdown({
   fees, loading = false, requested, onRequestChange, pinInput, format = defaultFormat, savings, reducedMotionOverride,
-  christmasScratch = false,
+  christmasScratch = false, shipsFrom,
 }: Props) {
   // "Apply" tapped before a PIN: the fees are unknown, so the offer waits for one.
   const [pinHint, setPinHint] = useState(false);
@@ -107,6 +110,7 @@ export default function DeliveryFeeBreakdown({
           <span className="text-ink-muted font-display">Shipping</span>
           <span className="text-ink-muted font-display text-xs">₹0 (no delivery fee)</span>
         </div>
+        <ShipsFromCard info={shipsFrom} className="pt-1" />
       </div>
     );
   }
@@ -134,7 +138,10 @@ export default function DeliveryFeeBreakdown({
         </p>
       ) : (
         <>
-          {(placeName || km) && (
+          {/* "~2,000 km from Delhi" is the distance the fee is priced on, not where this order
+              leaves from. Beside "Ships from" it would read as a promise, so it goes. */}
+          <ShipsFromCard info={shipsFrom} />
+          {!shipsFrom && (placeName || km) && (
             <p className="text-xs text-ink-muted font-display" data-testid="delivery-place">
               {placeName || `PIN ${fees.pin}`}{km ? ` · ~${km} km from ${fees.origin || 'Delhi'}` : ''}
             </p>

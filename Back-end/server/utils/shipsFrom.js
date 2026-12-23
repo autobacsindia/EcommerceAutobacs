@@ -21,6 +21,7 @@
 import { canonicalCity } from '../config/shipsFromCities.js';
 import { activeParts, partsOf, nameKeyOf } from './supplierParts.js';
 import { cancelledQuantityByItem } from './orderCancellation.js';
+import { slabRateFor } from './deliveryFees.js';
 
 export const NETWORK = 'our nationwide warehouse network';
 export const GENERAL_FROM = 'Our nationwide warehouse network';
@@ -129,4 +130,49 @@ export function customerShipsFrom(order) {
     // Which item leaves from where — only when it is not the same for every item.
     ...(several || pending ? { items: items.map((i) => ({ itemId: i.itemId, from: joinPlaces(i.places) || GENERAL_FROM })) } : {}),
   };
+}
+
+/**
+ * Does the distance to the PIN change what THIS basket is charged for shipping? Only when
+ * the rate card's bands really differ for it: the bands exist but may all hold one rate.
+ */
+export function distanceChangesCharge(fees, card) {
+  const bands = card?.distanceBands || [];
+  if (!fees?.mode || !bands.length) return false;
+  const charge = (band) => (fees.mode === 'courier'
+    ? slabRateFor(band, card)
+    : Math.max(card.freight.minimum, fees.chargedKg * band.ratePerKg));
+  return new Set(bands.map(charge)).size > 1;
+}
+
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/**
+ * Before the order is placed, once the PIN is known: ships from / ships to, and why
+ * delivery costs what it does. Words only — every figure is the quote's own, and each
+ * sentence is said only when it is true of this basket:
+ *   ₹0 (fees off, or waived by an offer) → no explanation of a charge that is not there;
+ *   "distance"        → only when the distance changes this basket's charge;
+ *   remote-area fee   → only when it is charged; "can be higher" only when one exists.
+ *
+ * @param {{ deliveryFees: object|null, shippingCost: number }} quote
+ * @param {{ pin: string|null, card?: object }} ctx
+ */
+export function quoteShipsFrom(quote, { pin, card } = {}) {
+  if (!pin) return null;
+  const fees = quote?.deliveryFees && !quote.deliveryFees.needsPin ? quote.deliveryFees : null;
+  const to = [fees?.place?.district, fees?.place?.state].map(words).filter(Boolean).join(', ') || `PIN ${pin}`;
+  const said = [`Your order ships through ${NETWORK}. You will see the city on your order once our team confirms it.`];
+  if (!(quote?.shippingCost > 0) || !fees) {
+    said.push('There is no delivery charge on this order.');
+  } else {
+    const line = (code) => fees.lines.find((l) => l.code === code)?.amount || 0;
+    const parts = ['size', 'weight', ...(line('payment') > 0 ? ['value'] : [])];
+    const distance = distanceChangesCharge(fees, card);
+    said.push(`The delivery charge depends on the ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} of your items${distance ? ', and on how far your PIN code is' : ''}.`);
+    if (line('remote') > 0) said.push(`It includes a ${rupees(line('remote'))} remote area fee for your PIN code.`);
+    else if (card?.remoteAreaFee > 0) said.push('Some remote PIN codes cost more.');
+    said.push('The charge stays the same whichever of our warehouses your order ships from.');
+  }
+  return { from: GENERAL_FROM, to, note: said.join(' ') };
 }

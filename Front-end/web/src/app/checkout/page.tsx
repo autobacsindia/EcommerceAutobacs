@@ -1191,6 +1191,7 @@ function CheckoutPageContent() {
                   requested={offerRequested}
                   onRequestChange={setOfferRequested}
                   savings={reviewQuote?.savings ?? null}
+                  shipsFrom={reviewQuote?.shipsFrom}
                   pinInput={{ value: deliveryPin, onChange: setDeliveryPin }}
                 />
                 {/* "Expected delivery: …" once the PIN is known; nothing before. */}
