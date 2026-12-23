@@ -48,7 +48,6 @@ export function waitedFor(iso: string | null, now = Date.now()): string | null {
  * with no embeddable list (its screen is a full page) gets the link instead.
  */
 function embedFor(key: string, isAdmin: boolean, focus: string | null): ReactNode | null {
-  const orderHref = (id: string) => (isAdmin ? `/admin/orders/${encodeURIComponent(id)}` : `/team/orders/${encodeURIComponent(id)}`);
   switch (key) {
     case 'payments': return <PaymentApprovalsList focus={focus} />;
     case 'supplier_credit': return <SupplierCreditApprovalsList />;
@@ -56,8 +55,8 @@ function embedFor(key: string, isAdmin: boolean, focus: string | null): ReactNod
     case 'discounts': return <DiscountApprovalsList adminDecides={isAdmin} />;
     case 'extra_charges': return <ExtraChargesList fixedTab="awaiting_accounts" />;
     case 'price_corrections': return <PriceCorrectionQueue />;
-    case 'ship_before_payment': return <SalesTypeChecks view="b2b_unpaid" orderHref={orderHref} />;
-    case 'sales_type': return <SalesTypeChecks view="check" orderHref={orderHref} />;
+    case 'ship_before_payment': return <SalesTypeChecks view="b2b_unpaid" />;
+    case 'sales_type': return <SalesTypeChecks view="check" />;
     case 'customer_decisions': return <WorkQueueList queue="decisions" />;
     case 'out_of_stock_refunds': return <WorkQueueList queue="refunds" />;
     case 'return_refunds': return <ReturnList queue="refund" showRefund />;

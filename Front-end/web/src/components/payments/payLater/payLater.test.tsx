@@ -9,10 +9,14 @@ import OrderPayLater from './OrderPayLater';
 import PayLaterList from './PayLaterList';
 import PayLaterBadge from './PayLaterBadge';
 import type { PayLaterRow, PayLaterState } from './api';
+import AuthContext from '@/context/AuthContext';
+import { addressBar } from '@/test-utils/addressBarMock';
 
 const get = jest.fn();
 const post = jest.fn();
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
+
+jest.mock('next/navigation', () => jest.requireActual('@/test-utils/addressBarMock').nextNavigation);
 
 const STATE = (over: Partial<PayLaterState> = {}): PayLaterState => ({
   label: 'Shipped – payment due', due: true, approvedAt: '2026-11-20T10:00:00.000Z', approvedBy: 'Admin', reason: 'Regular dealer',
@@ -25,7 +29,7 @@ const ROW = (over: Partial<PayLaterRow> = {}): PayLaterRow => ({
 });
 const show = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
-beforeEach(() => { get.mockReset(); post.mockReset(); });
+beforeEach(() => { get.mockReset(); post.mockReset(); addressBar.reset('/team/pay-later'); });
 
 describe('OrderPayLater', () => {
   it('admin can turn it on with a reason; sends only the reason', async () => {
@@ -99,6 +103,25 @@ describe('PayLaterList', () => {
     show(<PayLaterList />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Paid after dispatch' }));
     await waitFor(() => expect(get).toHaveBeenCalledWith('/staff/pay-later?view=paid'));
+    // In the address, so Back from an order returns to this tab.
+    expect(addressBar.search).toBe('view=paid');
+  });
+
+  const as = (user: object) => show(
+    <AuthContext.Provider value={{ user } as unknown as React.ContextType<typeof AuthContext>}><PayLaterList /></AuthContext.Provider>,
+  );
+  const TYPE_ROW = { ...ROW(), createdAt: '2026-11-20T10:00:00.000Z', salesType: { type: 'b2b', label: 'B2B', reason: '', check: null } };
+  it.each([
+    ['accounts', { role: 'staff', staff: { team: 'accounts', isHead: false } }, '/team/orders/o1'],
+    ['the GTM head', { role: 'staff', staff: { team: 'sales', isHead: true } }, '/team/orders/o1'],
+    ['the admin', { role: 'admin' }, '/admin/orders/o1'],
+  ])('%s: the order number opens that order, on every tab', async (_who, user, href) => {
+    get.mockResolvedValue({ orders: [TYPE_ROW], nextCursor: null });
+    as(user);
+    for (const tab of await screen.findAllByRole('tab')) {
+      fireEvent.click(tab);
+      expect(await screen.findByRole('link', { name: '#AB12' })).toHaveAttribute('href', href);
+    }
   });
 });
 

@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { formatDateIST } from '@/lib/datetime';
 import { rupees } from '@/components/staff/sales/types';
+import EntityLink from '@/components/ui/EntityLink';
 import SalesTypeBadge from '@/components/staff/sales/SalesTypeBadge';
 import { salesTypeKeys, type SalesTypeRow } from './api';
 import SalesTypeApprove from './SalesTypeApprove';
@@ -23,7 +23,7 @@ type Page = { orders: SalesTypeRow[]; nextCursor?: string | null; canCheck?: boo
  */
 export type SalesTypeView = 'check' | 'b2b_unpaid' | 'approved';
 
-export default function SalesTypeChecks({ view, orderHref }: { view: SalesTypeView; orderHref?: (id: string) => string }) {
+export default function SalesTypeChecks({ view }: { view: SalesTypeView }) {
   const list = useInfiniteQuery({
     queryKey: salesTypeKeys.list(view),
     initialPageParam: '',
@@ -44,21 +44,21 @@ export default function SalesTypeChecks({ view, orderHref }: { view: SalesTypeVi
       {list.isError && <p role="alert" className="text-sm text-red-700">Could not load the list.</p>}
       {!list.isLoading && !list.isError && !rows.length && <p className="text-sm text-gray-500">Nothing here.</p>}
       <ul className="space-y-2">
-        {rows.map((o) => <Row key={o.id} o={o} view={view} canCheck={canCheck} orderHref={orderHref} />)}
+        {rows.map((o) => <Row key={o.id} o={o} view={view} canCheck={canCheck} />)}
       </ul>
       {list.hasNextPage && <button type="button" onClick={() => list.fetchNextPage()} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold">Load more</button>}
     </div>
   );
 }
 
-function Row({ o, view, canCheck, orderHref }: { o: SalesTypeRow; view: string; canCheck: boolean; orderHref?: (id: string) => string }) {
+function Row({ o, view, canCheck }: { o: SalesTypeRow; view: string; canCheck: boolean }) {
   const [shipOpen, setShipOpen] = useState(false);
   return (
     <li className="space-y-2 rounded-lg bg-white p-3 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-gray-900">
-            {orderHref ? <Link className="text-blue-700 hover:underline" href={orderHref(o.id)}>{o.orderNumber}</Link> : o.orderNumber}
+            <EntityLink type="order" id={o.id} value={o.orderNumber} label="Order number" />
             {' · '}{o.customer.name}{o.customer.city ? `, ${o.customer.city}` : ''}
           </p>
           <p className="text-xs text-gray-600">

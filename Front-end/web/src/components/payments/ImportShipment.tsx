@@ -4,6 +4,7 @@ import { useContext, useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, FileText, Loader2, Plane, Ship, Undo2 } from 'lucide-react';
 import AuthContext from '@/context/AuthContext';
+import EntityLink from '@/components/ui/EntityLink';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { ListSelect } from '@/components/panel/ListControls';
 import { useListParams } from '@/lib/hooks/useListParams';
@@ -354,6 +355,9 @@ export function ImportList() {
                 </span>
                 <span className="text-xs text-gray-500">since {formatDateIST(s.stageAt)}</span>
               </button>
+              {v.openImport === s.id && s.order && (
+                <p className="mt-2 text-xs text-gray-600">Order <EntityLink type="order" id={s.order.id} value={s.order.number} label="Order number" /></p>
+              )}
               {v.openImport === s.id && <div className="mt-2"><ImportTimeline id={s.id} /></div>}
             </li>
           ))}

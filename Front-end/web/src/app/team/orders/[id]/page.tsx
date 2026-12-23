@@ -8,7 +8,9 @@ import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
+import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
 import WorkOrderPanel from '@/components/staff/work/WorkOrderPanel';
+import type { WorkOrder } from '@/components/staff/work/types';
 import { entityHref, viewerOf } from '@/lib/entityLinks';
 
 /**
@@ -25,11 +27,12 @@ export default function TeamOrderPage() {
   const { user } = useAuth();
   const viewer = viewerOf(user);
   const allowed = !!id && entityHref('order', { id }, viewer) === `/team/orders/${encodeURIComponent(id)}`;
+  const isAccounts = viewer?.role === 'staff' && viewer.team === 'accounts';
   const back = viewer?.role === 'staff' && viewer.team === 'procurement' ? '/team/procurement' : '/team/orders';
   // Same query (and cache entry) as WorkOrderPanel, so this costs no extra request.
   const order = useQuery({
     queryKey: staffKeys.workOrder(id),
-    queryFn: () => apiClient.get(`/staff/work/orders/${id}`),
+    queryFn: () => apiClient.get<{ order: WorkOrder }>(`/staff/work/orders/${id}`),
     enabled: allowed,
     retry: false,
   });
@@ -46,12 +49,18 @@ export default function TeamOrderPage() {
         order.isError ? (
           <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             {errorMessage(order.error, 'Could not load this order.')} An order shows here once it is on your team&rsquo;s
-            lists — for example, a GTM order reaches accounts and procurement after it is paid.
+            lists — for example, a GTM order reaches procurement after it is paid or let ship before payment.
           </p>
         ) : (
-          <div className="rounded-xl border border-gray-200 bg-white p-4">
-            <WorkOrderPanel orderId={id} />
-          </div>
+          <>
+            {/* A GTM order's B2B / B2C check and "Ship before payment", as on the Pay later page. */}
+            {isAccounts && order.data?.order.source === 'sales' && (
+              <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4"><OrderPayLater orderId={id} /></div>
+            )}
+            <div className="rounded-xl border border-gray-200 bg-white p-4">
+              <WorkOrderPanel orderId={id} />
+            </div>
+          </>
         )
       ) : (
         <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">

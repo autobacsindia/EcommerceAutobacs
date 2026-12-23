@@ -46,6 +46,7 @@ import { orderNet } from '../utils/orderNet.js';
 import { shapePayDetails } from '../utils/salesPayDetails.js';
 import { isPayLaterDue } from '../config/payLater.js';
 import { shapePayLater } from '../utils/payLater.js';
+import { paidOrdersFilter, payLaterOrdersFilter, paymentGroupFor } from '../utils/teamOrderPayment.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -86,7 +87,7 @@ const SUMMARY_CAP = 1000;
   first, read with the list's own query so a pin never shows what the list would
   not. Every page leaves them out of the keyset read, so none repeats further down.
 */
-async function page(query, { cursor, sortName = 'newest', includePayment = false, actor = null, hints = [] }) {
+async function page(query, { cursor, sortName = 'newest', includePayment = false, actor = null, hints = [], summary = null }) {
   const pins = await pinnedIds(actor);
   const populate = [
     { path: 'user', select: 'name email phone' },
@@ -107,7 +108,7 @@ async function page(query, { cursor, sortName = 'newest', includePayment = false
       select: LIST_SELECT,
       populate,
     }, ORDER_LIST_SORTS[sortName]?.field === 'listDate' ? hints[branch] : null)),
-    count: (q) => orderRepository.listSummary(q, SUMMARY_CAP),
+    count: summary || ((q) => orderRepository.listSummary(q, SUMMARY_CAP)),
   });
   if (cursor || !pins.length) return result;
   const pinnedRows = await orderRepository.find(and(query, { _id: { $in: pins } }), {
@@ -127,6 +128,8 @@ const LIST_DATE_INDEX = Object.freeze({
   sales: 'staff_sales_by_list_date',
   salesPaid: 'staff_sales_by_payment_list_date',
   workflowPaid: 'team_workflow_paid_list_date',
+  // Not in list-date order, but it holds only the few pay-later orders: a tiny sort.
+  payLater: 'order_pay_later',
 });
 
 async function findHinted(query, options, hint) {
@@ -483,7 +486,8 @@ export async function salesListFilterOptions(actor) {
 /**
  * Every paid order the teams handle: sales-panel orders, plus every order (website
  * included) paid since the team workflow started. Accounts, Procurement, Operations,
- * the sales head — and admin, who can see everything anyway.
+ * the sales head — and admin, who can see everything anyway. `payment` (all / paid /
+ * pay_later) adds unpaid ship-before-payment orders for the people who follow them.
  */
 /**
  * Fulfilment stages the paid-order list can be split by.
@@ -502,7 +506,7 @@ export const PAID_ORDER_STAGES = Object.freeze({
 });
 
 export async function listPaidSalesOrders(actor, params = {}) {
-  const { cursor, stage, ...filters } = plainQuery(params);
+  const { cursor, stage, payment, ...filters } = plainQuery(params);
   const allowed = actor?.role === 'admin'
     || onTeam(actor, STAFF_TEAMS.ACCOUNTS)
     || onTeam(actor, STAFF_TEAMS.PROCUREMENT)
@@ -513,12 +517,11 @@ export async function listPaidSalesOrders(actor, params = {}) {
   const stageStatuses = PAID_ORDER_STAGES[stage];
   // A search also matches the customer's account (email on the user, not the order).
   const f = await withCustomerIds(readListFilters(filters), findCustomerIds);
-  const common = and(
-    // `refunded` stays listed so Accounts can still see an order after its refund.
-    { paymentStatus: { $in: ['paid', 'refunded'] } },
-    stageStatuses ? { status: { $in: stageStatuses } } : null,
-    orderQueryFor(f),
-  );
+  const narrowed = [stageStatuses ? { status: { $in: stageStatuses } } : null, orderQueryFor(f)];
+  // Which orders by payment, and what each group means: utils/teamOrderPayment.js.
+  const group = paymentGroupFor(actor, payment);
+  const common = and(paidOrdersFilter(), ...narrowed);
+  const later = and(payLaterOrdersFilter(), ...narrowed);
   // Date sorts put the $or at the top, each branch carrying every condition, and
   // page() reads each branch on its own partial index, in date order, merging the
   // two. With the $or nested under the other conditions MongoDB can use neither,
@@ -530,16 +533,43 @@ export async function listPaidSalesOrders(actor, params = {}) {
   // Amount sorts have no index either way and sort in memory; for them the nested
   // shape measured about twice as fast (one index read, no merging of branches).
   const byAmount = ORDER_LIST_SORTS[f.sort]?.field === 'totalAmount';
+  const paidBranches = byAmount ? [and(common, { $or: branches })] : branches.map((b) => and(b, common));
+  const paidQuery = byAmount ? paidBranches[0] : { $or: paidBranches };
+  // Hints follow the branches: sales-panel orders, workflow orders, pay later.
+  const paidHints = [LIST_DATE_INDEX.salesPaid, LIST_DATE_INDEX.workflowPaid];
+  const { query, hints } = {
+    paid: { query: paidQuery, hints: paidHints },
+    pay_later: { query: later, hints: [LIST_DATE_INDEX.payLater] },
+    all: { query: { $or: [...paidBranches, later] }, hints: [...paidHints, LIST_DATE_INDEX.payLater] },
+  }[group];
   const { items, pinned = [], ...rest } = await page(
-    byAmount ? and(common, { $or: branches }) : { $or: branches.map((b) => and(b, common)) },
-    // Hints follow `branches`: sales-panel orders, then workflow orders.
-    { cursor, sortName: f.sort, includePayment: true, actor, hints: [LIST_DATE_INDEX.salesPaid, LIST_DATE_INDEX.workflowPaid] },
+    query,
+    { cursor, sortName: f.sort, includePayment: true, actor, hints, summary: () => paymentSummaryOf(group, paidQuery, later) },
   );
   const rows = await listRows(items, pinned);
   // The GSTIN on this list goes to the people who already see it on the order:
   // Accounts (GST invoices), the GTM head (their team's B2B orders) and the admin.
   const seesGst = actor?.role === 'admin' || onTeam(actor, STAFF_TEAMS.ACCOUNTS) || isSalesHead(actor);
   return { ...rest, orders: seesGst ? rows : rows.map((r) => ({ ...r, gstNumber: null })) };
+}
+
+/**
+ * The first page's count and money. `total` is ONLY orders whose money arrived;
+ * what pay-later customers still owe is `notPaid`, never added into it.
+ */
+async function paymentSummaryOf(group, paidQuery, laterQuery) {
+  const none = { count: 0, capped: false, total: 0 };
+  const [paid, later] = await Promise.all([
+    group === 'pay_later' ? none : orderRepository.listSummary(paidQuery, SUMMARY_CAP),
+    group === 'paid' ? none : orderRepository.listSummary(laterQuery, SUMMARY_CAP),
+  ]);
+  if (group === 'paid') return paid;
+  return {
+    count: paid.count + later.count,
+    capped: paid.capped || later.capped,
+    total: paid.total,
+    notPaid: { count: later.count, total: later.total },
+  };
 }
 
 /**

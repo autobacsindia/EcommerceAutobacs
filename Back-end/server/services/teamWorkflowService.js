@@ -140,8 +140,12 @@ export function canView(u, order) {
   if (!isActiveStaff(u)) return false;
   const inWorkflow = !!order.workflow?.enteredAt;
   switch (u.staff.team) {
-    case STAFF_TEAMS.PROCUREMENT:
     case STAFF_TEAMS.ACCOUNTS:
+      // An unpaid GTM order whose B2B / B2C type accounts checks: it is on their Pay
+      // later page, so its number opens. Nothing to act on here — it has no workflow yet.
+      if (order.salesUser && order.buyerTypeCheck?.status) return true;
+      return inWorkflow || (!!order.salesUser && order.paymentStatus === 'paid');
+    case STAFF_TEAMS.PROCUREMENT:
     case STAFF_TEAMS.OPERATIONS:
       return inWorkflow || (!!order.salesUser && order.paymentStatus === 'paid');
     case STAFF_TEAMS.MARKETING:
