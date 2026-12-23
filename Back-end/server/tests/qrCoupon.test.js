@@ -5,7 +5,7 @@
  *   - the code format, short / non-Latin names, and a crowded prefix;
  *   - one coupon per email and per phone, EVER, across campaigns, also under a race;
  *   - only the signed-in account with the SAME, CONFIRMED email can use it;
- *   - 7 days, ₹25,000 minimum, every band edge, server-computed money;
+ *   - valid until the campaign ends, ₹25,000 minimum, every band edge, server-computed money;
  *   - one use, also with two checkouts at once; a replayed webhook changes nothing;
  *   - no percentage ever reaches a customer.
  */
@@ -51,6 +51,7 @@ const DAY = 24 * 3600 * 1000;
 const liveCampaign = (over = {}) => QrCampaign.create({
   slug: `c-${uniq()}`, name: 'New Year', status: 'live', endsAt: new Date(Date.now() + 7 * DAY), ...over,
 });
+const runOut = (code) => Promise.all([Coupon, QrRegistration].map((m) => m.updateOne({ code }, { expiresAt: new Date(Date.now() - 1000) })));
 const form = (over = {}) => ({
   name: 'Vyshnav K', phone: '9847012314', email: 'vyshnav@example.com', requestId: rid(), source: 'instagram', ...over,
 });
@@ -84,12 +85,13 @@ describe('the code', () => {
     ['José', '9847012305', 'JOSE05'], ['വൈഷ്ണവ്', '9847012314', 'AUTO14'], ["D'Souza", '9847012314', 'DSOU14'],
   ])('%s → %s', (name, phone, want) => expect(qr.codePrefix(name, phone)).toBe(want));
 
-  it('is prefix + three digits, 7 days, and arrives as an unassigned lead', async () => {
+  it('is prefix + three digits, ends with the campaign, and arrives as an unassigned lead', async () => {
     const c = await liveCampaign();
-    const now = new Date();
-    const out = await qr.register(c.slug, form({ promoOptIn: true }), now);
+    const out = await qr.register(c.slug, form({ promoOptIn: true }));
     expect(out.code).toMatch(/^VYSH14\d{3}$/);
-    expect(new Date(out.expiresAt) - now).toBe(7 * DAY);
+    expect(out.expiresAt).toEqual(c.endsAt);
+    expect((await Coupon.findOne({ code: out.code }).lean()).expiresAt).toEqual(c.endsAt);
+    expect((await qr.getPublicCampaign(c.slug)).endsAt).toEqual(c.endsAt);
     expect(Object.keys(out).sort()).toEqual(['code', 'expiresAt', 'firstName']);
     const lead = await Lead.findOne({ email: 'vyshnav@example.com' }).lean();
     expect(lead).toMatchObject({ primarySource: 'qr_coupon', phone: '9847012314', assignedRep: null, status: 'new' });
@@ -132,7 +134,7 @@ describe('registering', () => {
 
   it('refuses the same email after the coupon expired, and after it was used', async () => {
     const c = await liveCampaign();
-    await qr.register(c.slug, form(), new Date(Date.now() - 8 * DAY));
+    await runOut((await qr.register(c.slug, form())).code);
     await expect(qr.register(c.slug, form({ phone: '9000000001' }))).rejects.toThrow(/already been used/);
 
     const { code } = await qr.register(c.slug, form({ email: 'used@example.com', phone: '9000000002' }));
@@ -166,9 +168,20 @@ describe('registering', () => {
     await expect(qr.register(next.slug, form({ phone: '9847012315', email: 'friend@example.com' }))).resolves.toBeTruthy();
   });
 
+  it('on the last day every coupon ends at the same moment, and a later end date leaves given ones alone', async () => {
+    const endsAt = new Date('2026-12-31T18:29:59.000Z'); // 31 Dec, 11:59 PM in India
+    const c = await liveCampaign({ endsAt });
+    const early = await qr.register(c.slug, form(), new Date('2026-12-23T06:00:00Z'));
+    const late = await qr.register(c.slug, form({ phone: '9947012377', email: 'late@example.com' }), new Date('2026-12-31T18:28:00Z'));
+    expect([early.expiresAt, late.expiresAt]).toEqual([endsAt, endsAt]);
+    await QrCampaign.updateOne({ _id: c._id }, { endsAt: new Date('2027-01-31T18:29:59Z') });
+    expect((await Coupon.findOne({ code: early.code }).lean()).expiresAt).toEqual(endsAt);
+    await expect(qr.register((await liveCampaign({ endsAt: null })).slug, form({ phone: '9947012388', email: 'x@example.com' }))).rejects.toMatchObject({ statusCode: 409 });
+  });
+
   it('refuses the same phone after the coupon expired', async () => {
     const c = await liveCampaign();
-    await qr.register(c.slug, form(), new Date(Date.now() - 8 * DAY));
+    await runOut((await qr.register(c.slug, form())).code);
     await expect(qr.register((await liveCampaign()).slug, form({ email: 'late@example.com' }))).rejects.toThrow(/phone number has already been used/);
   });
 
@@ -231,7 +244,7 @@ describe('who can use it', () => {
     expect(await quote(p, code.toLowerCase(), unverified)).toMatchObject({ couponError: null, couponDiscount: 1500 });
   });
 
-  it('expires after 7 days; an order placed in time keeps it when paid later', async () => {
+  it('expires; an order placed in time keeps it when paid later', async () => {
     const { code } = await qr.register((await liveCampaign()).slug, form());
     const user = await seedUser();
     const p = await seedProduct(30000);
@@ -348,7 +361,7 @@ describe('one use', () => {
     await expect(place(p, code, user)).rejects.toThrow(/usage limit/);
   });
 
-  it('a cancelled order gives it back until its 7 days end, and the history stays', async () => {
+  it('a cancelled order gives it back until it expires, and the history stays', async () => {
     const c = await liveCampaign();
     const { code } = await qr.register(c.slug, form());
     const user = await seedUser();

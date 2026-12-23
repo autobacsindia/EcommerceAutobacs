@@ -5,7 +5,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
-import { validFor } from '@/lib/giftOffer';
 import { errorMessage } from '../sales/types';
 import { box, btn, input, primary, type QrCampaign, type QrRules } from './types';
 
@@ -55,9 +54,9 @@ export default function QrCampaignForm({ campaign, rules, onDone, onCancel }: {
             onChange={(e) => { setSlugTouched(true); set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }); }} />
         </L>
         <L label="First day (optional)" hint="Empty means as soon as it is live."><input type="date" className={input} value={d.start} onChange={(e) => set({ start: e.target.value })} /></L>
-        <L label="Last day" hint={`Coupons made on the last day still work for ${validFor(rules.validHours)}.`}><input type="date" className={input} value={d.end} onChange={(e) => set({ end: e.target.value })} /></L>
+        <L label="Last day" hint="Every coupon ends at 11:59 PM on this day. Changing it later does not change coupons already given."><input type="date" className={input} value={d.end} onChange={(e) => set({ end: e.target.value })} /></L>
         <L label="Coupons to give out" hint="It stops by itself at about this number."><input inputMode="numeric" className={input} required value={d.max} onChange={(e) => set({ max: e.target.value.replace(/\D/g, '') })} /></L>
-        <L label="Headline (optional)" hint="The big line customers see. No percentages."><input className={input} maxLength={90} value={d.headline} placeholder="There’s a gift card with your name on it." onChange={(e) => set({ headline: e.target.value })} /></L>
+        <L label="Headline (optional)" hint="The big line customers see. No percentages."><input className={input} maxLength={90} value={d.headline} placeholder="There’s a surprise waiting for you." onChange={(e) => set({ headline: e.target.value })} /></L>
         <L label="Send the QR somewhere else (optional)" hint="A page on our own site, like /products. Leave empty for the coupon page."><input className={input} value={d.destination} placeholder="/products" onChange={(e) => set({ destination: e.target.value })} /></L>
       </div>
       {save.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(save.error, 'Could not save. Please try again.')}</p>}
