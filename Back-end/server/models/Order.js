@@ -1024,6 +1024,23 @@ const OrderSchema = new mongoose.Schema({
     default: []
   },
   /*
+    "On the road" emails sent after dispatch (utils/onTheRoad.js decides, the once-only
+    keys are in notifiedStatuses). `parcel` is a shipment id, or 'order' for an order
+    shipped without parcels; `n` its running number; `last` = no more for this parcel.
+    Written only by orderRepository.claimRoadUpdate / releaseRoadUpdate. No default:
+    absent on every order that never had one.
+  */
+  roadUpdates: {
+    type: [{
+      parcel: { type: String, required: true },
+      n: { type: Number, required: true },
+      at: { type: Date, required: true },
+      last: { type: Boolean, default: undefined },
+      _id: false
+    }],
+    default: undefined
+  },
+  /*
     WhatsApp order updates (services/whatsapp/orderWhatsAppService.js).
 
     whatsappOptIn is the customer's consent for THIS order: the checkout box, or the

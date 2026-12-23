@@ -88,6 +88,7 @@ const notificationLogSchema = new mongoose.Schema({
       'order_packed',
       'order_courier_booked',
       'order_still_on_it',
+      'order_on_the_road', // email only
       // After the order: extra payment receipt, GST invoice emailed
       'order_extra_payment_received',
       'gst_invoice_sent',

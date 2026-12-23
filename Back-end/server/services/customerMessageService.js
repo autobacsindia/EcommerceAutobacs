@@ -29,6 +29,7 @@ export const MESSAGE_TYPE_LABELS = Object.freeze({
   ...WHATSAPP_EVENT_LABELS,
   order_placed: 'Order placed',
   order_confirmed: 'Order confirmed',
+  order_on_the_road: 'On the road',
   return_received: 'Return received',
   item_received: 'Return received',
   tracking_update: 'Tracking update',
