@@ -30,6 +30,9 @@ const isFeatureOn = jest.fn();
 jest.unstable_mockModule('../services/featureFlagService.js', () => ({ isFeatureOn, default: { isFeatureOn } }));
 const isPublicProduct = jest.fn();
 jest.unstable_mockModule('../repositories/productRepository.js', () => ({ default: { isPublicProduct } }));
+// The 28-day figures: one document, or whatever a test makes the read do.
+const readViewers = jest.fn();
+jest.unstable_mockModule('../repositories/productViewersRepository.js', () => ({ readProductViewers: readViewers }));
 // The limiter's own Redis: one counter per key.
 const counters = new Map();
 jest.unstable_mockModule('../middleware/rate-limit/redisClient.js', () => ({
@@ -70,6 +73,7 @@ beforeEach(async () => {
   counters.clear();
   isFeatureOn.mockReset().mockResolvedValue(true);
   isPublicProduct.mockReset().mockImplementation(async (id) => [A, B].includes(id));
+  readViewers.mockReset().mockResolvedValue(null);
   forgetCached();
   await store.flushdb();
 });
@@ -78,6 +82,7 @@ afterEach(() => {
   delete process.env.LIVE_VISITORS_MIN_SITE;
   delete process.env.LIVE_VISITORS_MIN_PRODUCT;
   delete process.env.WEEKLY_VISITORS;
+  delete process.env.PRODUCT_VIEWERS_MIN;
 });
 afterAll(async () => { if (REAL_URL) await store.quit(); });
 
@@ -168,13 +173,13 @@ describe('what may be shown', () => {
     expect(await beat({ p: A })).toMatchObject({ site: 3, product: 3 });
   });
 
-  test('product from 1 and site from 25 by default; a bad setting falls back to them', () => {
+  test('site from 25, product from 10 and 28-day viewers from 25 by default; a bad setting falls back to them', () => {
     process.env.LIVE_VISITORS_MIN_SITE = 'lots';
     process.env.LIVE_VISITORS_MIN_PRODUCT = '0';
-    expect(minimumsToShow()).toEqual({ site: 25, product: 1 });
+    expect(minimumsToShow()).toEqual({ site: 25, product: 10, viewers: 25 });
     delete process.env.LIVE_VISITORS_MIN_SITE;
     delete process.env.LIVE_VISITORS_MIN_PRODUCT;
-    expect(minimumsToShow()).toEqual({ site: 25, product: 1 });
+    expect(minimumsToShow()).toEqual({ site: 25, product: 10, viewers: 25 });
   });
 
   test('the weekly figure: shown exactly as set, only while it is still "the last 7 days"', () => {
@@ -196,6 +201,36 @@ describe('what may be shown', () => {
     expect(await beat({})).toMatchObject({ site: null, week: null });
     process.env.WEEKLY_VISITORS = `12912@${new Date(now + 330 * 60_000).toISOString().slice(0, 10)}`;
     expect(await beat({})).toMatchObject({ site: null, week: 12912 });
+  });
+
+  describe('people who viewed a product in the last 28 days', () => {
+    const india = (days) => new Date(now + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
+
+    test('its own figure, for a product on sale only, from the minimum up', async () => {
+      const hidden = 'c'.repeat(24);
+      readViewers.mockResolvedValue({ throughDay: india(-1), people: { [A]: 268, [B]: 24, [hidden]: 900 } });
+      expect(await beat({ p: A })).toMatchObject({ viewers: 268 });
+      expect(await beat({ p: B })).toMatchObject({ viewers: null });
+      expect(await beat({ p: hidden })).toMatchObject({ viewers: null });
+      expect(await beat({})).toMatchObject({ viewers: null });
+      process.env.PRODUCT_VIEWERS_MIN = '24';
+      expect(await beat({ p: B })).toMatchObject({ viewers: 24 });
+      expect(readViewers).toHaveBeenCalledTimes(1); // from memory, not a read per beat
+    });
+
+    test('gone once too old to be "the last 28 days"; a new import shows within 10 minutes', async () => {
+      readViewers.mockResolvedValue({ throughDay: india(-9), people: { [A]: 268 } });
+      expect(await beat({ p: A })).toMatchObject({ viewers: null });
+      readViewers.mockResolvedValue({ throughDay: india(-1), people: { [A]: 300 } });
+      wait(601);
+      expect(await beat({ p: A })).toMatchObject({ viewers: 300 });
+    });
+
+    test('figures that cannot be read leave the live count working', async () => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      readViewers.mockRejectedValue(new Error('mongo down'));
+      expect(await beat({ p: A })).toMatchObject({ on: true, product: 1, viewers: null });
+    });
   });
 
   test('switched off: nothing is counted and no id is handed out', async () => {
