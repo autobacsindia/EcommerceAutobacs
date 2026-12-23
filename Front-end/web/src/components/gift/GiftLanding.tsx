@@ -76,8 +76,9 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
   });
   const owned = mine.data?.coupon ?? null;
   useEffect(() => {
-    if (owned && owned.code !== coupon?.code) show(owned, 'still');
-  }, [owned, coupon?.code, show]);
+    // Also when only the end time differs: staff can move it after the card was saved here.
+    if (owned && (owned.code !== coupon?.code || owned.expiresAt !== coupon?.expiresAt)) show(owned, 'still');
+  }, [owned, coupon?.code, coupon?.expiresAt, show]);
 
   // Saves typing the email twice, and typing a different one by mistake.
   useEffect(() => {
@@ -297,7 +298,13 @@ function Result({ headingRef, offer, coupon, alive, fresh, card, person, email, 
       <div className={s.panel}>
         <h2 ref={headingRef} tabIndex={-1}>This coupon has expired</h2>
         <p className={s.hint}>It could be used until {till(coupon.expiresAt)}. Each email and phone number can get only one.</p>
-        <Link href="/products" className={s.main}>Browse the shop</Link>
+        {person === 'guest' && offer.state === 'open' ? (
+          // This is only what the phone remembers; the server may have a later end time.
+          <>
+            <p className={s.note}>The end time may have changed since. Log in with the same email to check.</p>
+            <Link href={`/login?redirect=${back}`} className={s.main}>Log in to check</Link>
+          </>
+        ) : <Link href="/products" className={s.main}>Browse the shop</Link>}
         <p className={s.foot}><button type="button" className={s.link} onClick={onForget}>Not {coupon.firstName}? Use your own details</button></p>
       </div>
     );
