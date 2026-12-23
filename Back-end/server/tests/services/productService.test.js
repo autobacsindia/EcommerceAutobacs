@@ -48,6 +48,11 @@ jest.unstable_mockModule('../../services/cacheService.js', () => ({
   TTL: { PRODUCT_FEATURED: 3600, PRODUCT_OFFERS: 1800, BRANDS: 7200 },
 }));
 
+// Only the category lookup is used; the real module pulls in models and Redis.
+jest.unstable_mockModule('../../services/searchService.js', () => ({
+  default: { resolveCategorySubtree: jest.fn() },
+}));
+
 // Dynamic imports AFTER the mocks are registered — this is the part `jest.mock()`
 // cannot express in ESM.
 const { default: productService } = await import('../../services/productService.js');
