@@ -167,8 +167,9 @@ function StatementRow({ s, rank, month, open, onToggle }: { s: Statement; rank: 
 function StatementOrders({ earnerKey, month }: { earnerKey: string; month: string }) {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const cursor = cursors[cursors.length - 1];
-  const { data, isLoading } = useIncentiveRows(earnerKey, month, cursor);
+  const { data, isLoading, isError } = useIncentiveRows(earnerKey, month, cursor);
   if (isLoading) return <p className="text-gray-400">Loading orders…</p>;
+  if (isError) return <p role="alert" className="text-red-700">Could not load the orders. Close this and open it again.</p>;
   if (!data?.rows.length) return <p className="text-gray-400">No rows.</p>;
   return (
     <div className="space-y-2">

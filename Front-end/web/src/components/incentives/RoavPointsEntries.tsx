@@ -108,7 +108,7 @@ function Totals({ totals, byPerson, onPick }: {
         <Card label="Entries" value={totals.entries.toLocaleString('en-IN')} />
       </div>
       <p className="text-xs text-gray-500">
-        Points are before each month&apos;s return and rating multipliers. The rupee incentive is worked out per month from the slab — see Month &amp; statements.
+        Points are before each month&apos;s return and rating multipliers. The rupee incentive is worked out per month from the slab — see the month tab.
       </p>
       {byPerson.length > 1 && (
         <ul className="flex flex-wrap gap-2 text-xs" aria-label="Totals by person">
