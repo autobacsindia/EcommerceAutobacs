@@ -574,10 +574,10 @@ class EmailHandler {
    * and the "still on it" note — provider-only; the idempotency and relevance checks
    * live in orderProgressService.
    */
-  async sendOrderProgress({ to, order, user = null, kind, shipment = null, stage = null, logKey = '' }) {
+  async sendOrderProgress({ to, order, user = null, kind, shipment = null, shipments = [], stage = null, now = Date.now(), logKey = '' }) {
     const { orderProgressEmail } = await import('../utils/orderProgressEmail.js');
     const { companyInfo } = await import('../config/company.js');
-    const { subject, text, html } = orderProgressEmail({ order, user, kind, shipment, stage, company: companyInfo });
+    const { subject, text, html } = orderProgressEmail({ order, user, kind, shipment, shipments, stage, now, company: companyInfo });
     const track = emailTrack(PROGRESS_EVENT[kind] || 'other', { order, user, key: logKey });
     return this.sendEmail({ to, subject, text, html, track });
   }

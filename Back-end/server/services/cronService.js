@@ -648,7 +648,7 @@ class CronService {
       name: 'customerProgress',
       task,
       schedule,
-      description: 'Customers: preparing / packed / courier booked, and one "still on it" note per slow step (office time)',
+      description: 'Customers: preparing / packed / courier booked, one "still on it" note per slow step, and "on the road" notes after dispatch (office time)',
     });
   }
 

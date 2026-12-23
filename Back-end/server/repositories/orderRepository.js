@@ -46,6 +46,14 @@ export const refundFence = (seen) => {
   return n === 0 ? { refundSeq: { $in: [0, null] } } : { refundSeq: n };
 };
 
+/** What utils/onTheRoad.js reads, on top of the status and dispatch fields each query selects. */
+const ROAD_FIELDS = 'paymentStatus emailUpdatesOptIn roadUpdates estimatedDelivery deliveryNotice.sentAt '
+  + 'fulfillmentMetrics.shippedAt trackingEvents.status refundDetails.status refundDetails.refundType '
+  + 'returnRequest.status returnRequest.requestedAt shipments.estimatedDelivery shipments.eta.day '
+  + 'shipments.etaHistory.from shipments.etaHistory.to shipments.delayNotice.key shipments.delayNotice.day '
+  + 'shipments.delayNotice.kind shipments.deliveryNotice.sentAt shipments.trackingSteps.status '
+  + 'shipments.courierSync.lastStatus';
+
 class OrderRepository extends BaseRepository {
   constructor() {
     super(Order);
@@ -648,6 +656,37 @@ class OrderRepository extends BaseRepository {
   async addNotifiedStatus(orderId, key) {
     const res = await Order.updateOne({ _id: orderId }, { $addToSet: { notifiedStatuses: key } });
     return res.modifiedCount === 1;
+  }
+
+  /**
+   * Claim one "on the road" email BEFORE sending, so a crash or a second worker can never
+   * send it twice. Lands only when none of `keys` was used AND `roadUpdates` still has
+   * the `seen` entries the caller decided from (its next slot is empty).
+   * @param {{ entries: Array<{parcel: string, n: number, last?: boolean}>, keys: string[], at: Date, seen: number }} claim
+   * @returns {Promise<boolean>} true when this caller claimed it
+   */
+  async claimRoadUpdate(orderId, { entries, keys, at, seen }) {
+    const rows = entries.map(({ parcel, n, last }) => ({ parcel, n, at, ...(last ? { last: true } : {}) }));
+    const res = await Order.updateOne(
+      {
+        _id: orderId,
+        status: { $in: ['processing', 'shipped'] },
+        notifiedStatuses: { $nin: keys },
+        [`roadUpdates.${seen}`]: { $exists: false },
+      },
+      { $addToSet: { notifiedStatuses: { $each: keys } }, $push: { roadUpdates: { $each: rows } } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** Give a claim back after the provider refused, so a retry can send it. */
+  async releaseRoadUpdate(orderId, { entries, keys, at }) {
+    await Order.updateOne({ _id: orderId }, {
+      $pull: {
+        notifiedStatuses: { $in: keys },
+        roadUpdates: { at, parcel: { $in: entries.map((e) => e.parcel) } },
+      },
+    });
   }
 
   /**
@@ -2215,7 +2254,36 @@ class OrderRepository extends BaseRepository {
     return Order.find(query)
       .select('status createdAt paidAt deliveredAt notifiedStatuses shipments.status shipments._id '
         + 'shipments.trackingNumber shipments.shippedAt shipments.deliveredAt '
-        + 'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock')
+        + 'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock '
+        + ROAD_FIELDS)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .lean();
+  }
+
+  /**
+   * One page of fully shipped orders the "on the road" check reads (utils/onTheRoad.js):
+   * placed on/after `since`, with something dispatched on/after `shippedSince`, newest
+   * first, keyset-paged. Same `{ status: 1, createdAt: -1 }` index; a part-shipped order
+   * is still `processing` and comes from findProgressCandidatesPage.
+   */
+  async findRoadCandidatesPage({ since, shippedSince, after = null, limit = 100 } = {}) {
+    const query = {
+      status: 'shipped',
+      createdAt: { $gte: since },
+      $and: [{ $or: [
+        { shipments: { $elemMatch: { status: 'shipped', shippedAt: { $gte: shippedSince } } } },
+        { 'shipments.0': { $exists: false }, 'fulfillmentMetrics.shippedAt': { $gte: shippedSince } },
+      ] }],
+    };
+    if (after) {
+      query.$and.push({ $or: [
+        { createdAt: { $lt: after.createdAt } },
+        { createdAt: after.createdAt, _id: { $lt: after.id } },
+      ] });
+    }
+    return Order.find(query)
+      .select(`status createdAt shipments._id shipments.status shipments.shippedAt ${ROAD_FIELDS}`)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .lean();
