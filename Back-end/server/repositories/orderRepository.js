@@ -2225,6 +2225,24 @@ class OrderRepository extends BaseRepository {
     );
   }
 
+  /** Of these orders, the ones whose customer has paid (a refunded order was paid too): Set of ids. */
+  async paidIds(ids) {
+    const rows = await this.model.find({ _id: { $in: ids }, paymentStatus: { $in: ['paid', 'refunded'] } }).select('_id').lean();
+    return new Set(rows.map((o) => String(o._id)));
+  }
+
+  /**
+   * Every order let ship before payment and still unpaid, whatever its status.
+   * Served by order_pay_later, which holds only the few such orders.
+   */
+  async unpaidPayLaterIds() {
+    const rows = await this.model.find({
+      'payLater.approvedAt': { $type: 'date' },
+      paymentStatus: { $in: ['pending', 'failed', 'cancelled', 'expired'] },
+    }).select('_id').lean();
+    return rows.map((o) => o._id);
+  }
+
   /** The fields every team view of an order needs — one projection, one place. */
   static WORKFLOW_SELECT = 'orderNumber createdAt paidAt listDate status paymentStatus totalAmount subtotal items '
     + 'shippingCost tax discount couponDiscount karmaDiscount couponCode gatewayOffer '

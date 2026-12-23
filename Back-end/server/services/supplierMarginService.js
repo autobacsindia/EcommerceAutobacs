@@ -43,6 +43,9 @@ export const MARGIN_BELOW = 'MARGIN_BELOW';
 const extraSaleOf = async (orderId) => productReceivedByLine(await orderExtraChargeRepository.receivedForOrder(orderId));
 const PAGE_MAX = 100;
 
+/** Has the customer's money arrived? No for an order let ship before payment, until it is paid. */
+export const customerPaid = (order) => ['paid', 'refunded'].includes(order?.paymentStatus);
+
 // ── The minimum ────────────────────────────────────────────────────────────────
 
 /** The minimum margin in basis points: the admin's setting, else 30%. */
@@ -112,7 +115,7 @@ export async function checkRequest({ order, request, exceptId = null, reason = '
     const most = maxCostPaise(g.salePaise, min);
     throw fail(
       `Margin is ${pctText(g.bp)} — below the ${pctText(min)} minimum. `
-      + `The customer paid ${rupees(g.salePaise)} for this; supplier cost is ${rupees(g.costPaise)}. `
+      + `The customer ${customerPaid(order) ? 'paid' : 'will pay'} ${rupees(g.salePaise)} for this; supplier cost is ${rupees(g.costPaise)}. `
       + `To keep ${pctText(min)}, the supplier cost must be ${rupees(most)} or less (${rupees(Math.max(0, g.costPaise - most))} less). `
       + 'Get a better price, or write why we should buy at this price — accounts will be asked to approve it.',
       422, MARGIN_BELOW,
@@ -272,18 +275,31 @@ export async function lines(actor, q = {}) {
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {
-    rows: page.map(lineRow),
+    rows: await withCustomerPaid(page.map(lineRow)),
     nextCursor: more && last ? encode(sort === 'newest' ? { d: last.orderDate, id: idOf(last._id) } : { bp: last.bp, id: idOf(last._id) }) : null,
   };
 }
 
-/** Totals over a date range: sale, cost, margin ₹ and %, lines, below-minimum lines. */
+/** Rows for the screen, each saying whether its customer has paid (one read for the page). */
+async function withCustomerPaid(rows) {
+  const paid = await orderRepository.paidIds([...new Set(rows.map((r) => r.orderId).filter(Boolean))]);
+  return rows.map((r) => (r.orderId ? { ...r, customerPaid: paid.has(r.orderId) } : r));
+}
+
+/**
+ * Totals over a date range: sale, cost, margin ₹ and %, lines, below-minimum lines.
+ * Only orders whose customer has paid; ship-before-payment orders still owing are
+ * `notPaid`, apart, never money received.
+ */
 export async function totals(actor, q = {}) {
   mustBeAdmin(actor);
-  const [t] = await orderLineMarginRepository.aggregate([
+  const unpaid = await orderRepository.unpaidPayLaterIds();
+  const groups = await orderLineMarginRepository.aggregate([
     { $match: { ...dateRange(q), bp: { $type: 'number' } } },
-    { $group: { _id: null, sale: { $sum: '$salePaise' }, cost: { $sum: '$costPaise' }, lines: { $sum: 1 }, below: { $sum: { $cond: ['$below', 1, 0] } } } },
+    { $group: { _id: { $in: ['$order', unpaid] }, sale: { $sum: '$salePaise' }, cost: { $sum: '$costPaise' }, lines: { $sum: 1 }, below: { $sum: { $cond: ['$below', 1, 0] } } } },
   ]);
+  const t = groups.find((g) => !g._id);
+  const later = groups.find((g) => g._id);
   const sale = t?.sale || 0;
   const cost = t?.cost || 0;
   const bp = marginBp(sale, cost);
@@ -291,11 +307,12 @@ export async function totals(actor, q = {}) {
     sale: fromPaise(sale), cost: fromPaise(cost), margin: fromPaise(sale - cost),
     marginPct: bp == null ? null : bp / 100, lines: t?.lines || 0, belowLines: t?.below || 0,
     minPct: (await minBp()) / 100,
+    notPaid: later ? { sale: fromPaise(later.sale), cost: fromPaise(later.cost), margin: fromPaise(later.sale - later.cost), lines: later.lines } : null,
   };
 }
 
 /**
- * Per product over a date range: units, sale, cost, margin ₹ and %, lowest margin first
+ * Per product over a date range (orders whose customer has paid only): units, sale, cost, margin ₹ and %, lowest margin first
  * (or `sort=sale` for the biggest sellers). Bounded: at most PAGE_MAX products per page,
  * keyset on (margin, productId) / (sale, productId) applied after the group.
  */
@@ -305,7 +322,7 @@ export async function products(actor, q = {}) {
   const bySale = q.sort === 'sale';
   const after = decode(q.cursor);
   const pipeline = [
-    { $match: { ...dateRange(q), bp: { $type: 'number' }, product: { $type: 'objectId' } } },
+    { $match: { ...dateRange(q), bp: { $type: 'number' }, product: { $type: 'objectId' }, order: { $nin: await orderRepository.unpaidPayLaterIds() } } },
     { $group: { _id: '$product', name: { $last: '$name' }, units: { $sum: '$quantity' }, lines: { $sum: 1 }, sale: { $sum: '$salePaise' }, cost: { $sum: '$costPaise' }, below: { $sum: { $cond: ['$below', 1, 0] } } } },
     { $match: { sale: { $gt: 0 } } },
     { $addFields: { bp: { $floor: { $divide: [{ $multiply: [{ $subtract: ['$sale', '$cost'] }, 10000] }, '$sale'] } } } },
@@ -342,7 +359,7 @@ export async function exceptions(actor, q = {}) {
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return {
-    rows: page.map((r) => ({
+    rows: await withCustomerPaid(page.map((r) => ({
       id: idOf(r._id),
       number: r.number,
       status: r.status,
@@ -363,7 +380,7 @@ export async function exceptions(actor, q = {}) {
       acceptedByName: r.margin.acceptedByName || '',
       acceptedAt: r.margin.acceptedAt || null,
       decisionNote: r.status === 'declined' ? r.decisionNote || '' : '',
-    })),
+    }))),
     nextCursor: more && last ? encode({ d: last.createdAt, id: idOf(last._id) }) : null,
   };
 }

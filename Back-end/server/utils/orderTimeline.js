@@ -26,8 +26,8 @@ const humanize = (text) => {
 export const orderStatusLabel = (status) => ORDER_STATUS[status] || humanize(status);
 const rupee = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
-/** @param sources { order, extras, transfers, returns, requests, workflowLabels, nameOf } */
-export function buildOrderTimeline({ order, extras = [], transfers = [], returns = [], requests = [], workflowLabels = {}, nameOf = () => '' }) {
+/** @param sources { order, extras, transfers, returns, requests, workflowLabel(entry), nameOf } */
+export function buildOrderTimeline({ order, extras = [], transfers = [], returns = [], requests = [], workflowLabel = null, nameOf = () => '' }) {
   const events = [];
   const add = (at, kind, what, who = '', note = '') => {
     const when = at ? new Date(at) : null;
@@ -45,7 +45,7 @@ export function buildOrderTimeline({ order, extras = [], transfers = [], returns
   for (const t of transfers) for (const h of t.history || []) add(h.at, 'money', `${t.extraCharge ? 'Extra charge: ' : ''}${TRANSFER_ACTION[h.action] || humanize(h.action)} (${rupee(t.amount)})`, h.byName, h.note);
   for (const e of extras) for (const h of e.history || []) add(h.at, 'extra', `${EXTRA_ACTION[h.action] || humanize(h.action)} (${rupee(e.amount)})`, h.byName, h.note);
 
-  for (const h of order.workflow?.history || []) add(h.at, 'work', workflowLabels[h.action] || humanize(h.action), h.byName, h.note);
+  for (const h of order.workflow?.history || []) add(h.at, 'work', workflowLabel ? workflowLabel(h) : humanize(h.action), h.byName, h.note);
   // The team's own log already covers parcels on orders that went through it.
   const hasWorkLog = (order.workflow?.history || []).length > 0;
   for (const s of order.shipments || []) {

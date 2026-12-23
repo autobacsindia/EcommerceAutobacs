@@ -99,11 +99,13 @@ export default function OrderJourney({ order, showFacts = true }: { order: WorkO
   const amountOf = new Map((order.money?.lines ?? []).map((m) => [m.itemId, lineAmount(m)]));
   const dispatched = order.parcels.filter((p) => p.status !== 'packed').length;
   const delivered = order.parcels.filter((p) => p.status === 'delivered').length;
+  const paid = order.paymentStatus === 'paid' || order.paymentStatus === 'refunded';
+  const paidOn = order.paidAt ?? order.enteredAt;
   const facts: [string, string][] = [
     ['Customer', order.customer.name || '—'],
     ['Sold by', order.soldBy || '—'],
     ['Total', rupees(order.totalAmount)],
-    ['Paid', order.enteredAt ? formatDateTimeIST(order.enteredAt) : 'Not yet'],
+    ['Paid', paid && paidOn ? formatDateTimeIST(paidOn) : 'Not yet'],
     ['Parcels', order.parcels.length ? `${dispatched} dispatched · ${delivered} delivered` : 'None yet'],
   ];
   // The soonest expected delivery among parcels still on their way (set by operations).

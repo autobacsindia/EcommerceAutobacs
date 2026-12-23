@@ -173,6 +173,14 @@ describe('approve', () => {
     expect(saved.paidAt).toBeUndefined();
     expect(saved.payment).toBeFalsy();
     expect(saved.workflow.enteredAt).toBeInstanceOf(Date);
+    // The order page's history: never "Paid" for an order the customer still owes.
+    const { getOrder } = await import('../services/teamWorkflowService.js');
+    const view = await getOrder(admin, String(o._id));
+    expect(view.history.map((h) => h.action)).toEqual(['Ship before payment — waiting for a stock check']);
+    // The admin's "What happened" list says the same.
+    const { getOrderOverview } = await import('../services/orderOverviewService.js');
+    const { timeline } = await getOrderOverview(admin, String(o._id));
+    expect(timeline.filter((e) => /^Paid/.test(e.what))).toEqual([]);
     expect(saved.payLater).toMatchObject({ approvedByName: 'Admin', reason: 'Regular dealer, pays after tracking' });
     expect(saved.paymentLinkId).toBeUndefined();
     expect(razorpayService.cancelPaymentLink).toHaveBeenCalledWith(oldLink);

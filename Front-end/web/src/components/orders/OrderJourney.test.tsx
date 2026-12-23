@@ -38,6 +38,20 @@ describe('buildJourney', () => {
     ]);
   });
 
+  it('ship before payment: never "Paid" until the money is confirmed, even once sent', () => {
+    const entered = { ...ENTERED, note: 'Ship before payment (approved by the admin) — waiting for a stock check' };
+    const owing = order([line({ stage: 'shipped', stock: 'in_stock' })], [entered], { paymentStatus: 'pending', paidAt: null });
+    const [first, second] = buildJourney(owing)[0].steps;
+    expect(first).toMatchObject({ label: 'Not paid yet', state: 'upcoming', at: null, note: 'Ship before payment' });
+    expect(second).toMatchObject({ label: 'New Order', state: 'done' });
+    const { container, unmount } = render(<OrderJourney order={owing} />);
+    expect(container.querySelector('dl')).toHaveTextContent('PaidNot yet');
+    unmount();
+
+    const paid = { ...owing, paymentStatus: 'paid', paidAt: '2026-10-09T06:00:00Z' };
+    expect(buildJourney(paid)[0].steps[0]).toMatchObject({ label: 'Paid', state: 'done', at: '2026-10-09T06:00:00Z' });
+  });
+
   it('pins who and when onto each step from the history', () => {
     const o = order([line({ stage: 'payment_pending', stock: 'in_stock' })], [
       ENTERED,

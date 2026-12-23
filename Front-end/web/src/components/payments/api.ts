@@ -11,6 +11,8 @@ import { tokenManager } from '@/lib/http/tokenManager';
 export type PaymentMargin = {
   sale: number; cost: number; pct: number | null; minPct: number; below: boolean; reason: string;
   acceptedByName: string; acceptedAt: string | null;
+  /** Has the customer's money arrived? Absent when the answer did not check (just after an action). */
+  customerPaid?: boolean;
 };
 export type PaymentStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled';
 
