@@ -1,5 +1,5 @@
 /**
- * Autobacs Partner sign-up / sign-in. Separate from customer & staff auth: the
+ * RV Partner sign-up / sign-in. Separate from customer & staff auth: the
  * account is a SupplierAccount and the token comes from middleware/supplierAuth.js.
  *
  * Leak rules:
@@ -53,7 +53,7 @@ export async function signup(body) {
     phone: phoneOf(body.phone),
     status: S.EMAIL_UNVERIFIED,
   };
-  const taken = () => fail(409, 'EMAIL_TAKEN', 'This email already has an Autobacs Partner account. Sign in, or reset the password.');
+  const taken = () => fail(409, 'EMAIL_TAKEN', 'This email already has an RV Partner account. Sign in, or reset the password.');
   if (await accounts.findByEmail(data.emailKey)) throw taken();
   let account;
   try {
@@ -120,7 +120,7 @@ export async function login(body) {
 
 export async function forgot(body) {
   onlyKeys(body, ['email']);
-  const generic = { message: 'If this email has an Autobacs Partner account, we have sent a code to it.' };
+  const generic = { message: 'If this email has an RV Partner account, we have sent a code to it.' };
   if (typeof body.email !== 'string' || !body.email.trim()) throw fail(400, 'INVALID_FIELD', 'Enter your email.');
   const account = await accounts.findByEmail(emailKeyOf(body.email));
   if (!account || account.status === S.REJECTED) return generic;

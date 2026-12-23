@@ -1,5 +1,5 @@
 /**
- * Autobacs Partner phone notifications (Expo push).
+ * RV Partner phone notifications (Expo push).
  *
  *   registerDevice / unregisterDevice   PUT / DELETE /partner/me/push-token
  *   sweep()                             every PARTNER_PUSH_CRON (2 min), under the
@@ -87,7 +87,7 @@ const dataOf = (item) => ({ type: 'partner', kind: item.kind, target: item.targe
 
 export function messagesFor(items, unread) {
   if (items.length > MAX_PER_SWEEP) {
-    return [{ title: 'Autobacs Partner', body: `You have ${items.length} new updates.`, data: { type: 'partner', kind: 'many', target: { type: 'updates' } }, badge: unread }];
+    return [{ title: 'RV Partner', body: `You have ${items.length} new updates.`, data: { type: 'partner', kind: 'many', target: { type: 'updates' } }, badge: unread }];
   }
   // iOS app-icon badge = what the Updates tab would show as unread.
   return items.map((i) => ({ title: i.title, body: i.body, data: dataOf(i), badge: unread }));

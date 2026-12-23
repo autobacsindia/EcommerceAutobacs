@@ -20,10 +20,10 @@ function resolveApiUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   const fromConfig = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl;
   const url = (fromEnv || fromConfig || '').replace(/\/+$/, '');
-  if (!url) throw new Error('RV Chats: set EXPO_PUBLIC_API_URL or expo.extra.apiUrl');
+  if (!url) throw new Error('RV Chat: set EXPO_PUBLIC_API_URL or expo.extra.apiUrl');
   const allowHttp = (Constants.expoConfig?.extra as { allowHttp?: boolean } | undefined)?.allowHttp === true;
   if (!url.startsWith('https://') && !__DEV__ && !allowHttp) {
-    throw new Error(`RV Chats: the API URL must be https (got ${url})`);
+    throw new Error(`RV Chat: the API URL must be https (got ${url})`);
   }
   return url;
 }

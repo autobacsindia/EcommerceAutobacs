@@ -15,7 +15,7 @@ const TABS = [
   ['approved', 'Active'], ['in_review', 'Waiting'], ['changes_requested', 'Asked to fix'], ['suspended', 'Disabled'], ['rejected', 'Rejected'],
 ] as const;
 
-/** Supplier sign-ups from the Autobacs Partner app: the queue, then one at a time. */
+/** Supplier sign-ups from the RV Partner app: the queue, then one at a time. */
 export default function Accounts({ openId, onOpen }: { openId: string; onOpen: (id: string) => void }) {
   if (openId) return <AccountView id={openId} onBack={() => onOpen('')} />;
   return <AccountQueue onOpen={onOpen} />;
@@ -311,7 +311,7 @@ export function AddLogin({ onCancel, onDone }: { onCancel: () => void; onDone: (
   return (
     <section aria-label="Add supplier login" className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
       <h3 className="flex items-center gap-2 font-semibold text-gray-900"><UserPlus className="h-4 w-4" /> Add supplier login</h3>
-      <p className="text-xs text-gray-600">The supplier signs in to the Autobacs Partner app with this email. You will see a temporary password once — send it to them yourself. They must choose their own password the first time they sign in.</p>
+      <p className="text-xs text-gray-600">The supplier signs in to the RV Partner app with this email. You will see a temporary password once — send it to them yourself. They must choose their own password the first time they sign in.</p>
       <div className="flex flex-col gap-2 text-sm sm:flex-row sm:gap-4">
         <label className="flex items-center gap-2"><input type="radio" name="login-mode" checked={mode === 'link'} onChange={() => setMode('link')} /> A supplier we already buy from</label>
         <label className="flex items-center gap-2"><input type="radio" name="login-mode" checked={mode === 'new'} onChange={() => { setMode('new'); setPicked(null); }} /> A new supplier</label>

@@ -13,7 +13,7 @@
  */
 const { withMainActivity } = require('expo/config-plugins');
 
-const MARK = '// RV Chats share-in';
+const MARK = '// RV Chat share-in';
 
 const CODE = `
   ${MARK} (plugins/withShareIn.js)

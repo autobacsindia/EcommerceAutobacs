@@ -64,7 +64,7 @@ export function shareText(items: ReorderItem[], { company = '', more = false, da
     for (const v of lowVariants(it)) lines.push(`   - ${v.name}${v.sku ? ` (${v.sku})` : ''}: ${v.qty <= 0 ? 'none' : `${v.qty} left`}`);
   });
   if (more) lines.push('', `Showing the first ${items.length}. Open the app for the rest.`);
-  lines.push('', `${items.length} product${items.length === 1 ? '' : 's'} · from Autobacs Partner`);
+  lines.push('', `${items.length} product${items.length === 1 ? '' : 's'} · from RV Partner`);
   return lines.join('\n');
 }
 

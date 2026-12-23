@@ -1,4 +1,4 @@
-/** Something shared into RV Chats from another app (src/share, plugins/withShareIn.js). */
+/** Something shared into RV Chat from another app (src/share, plugins/withShareIn.js). */
 import type { LocalFile } from '../src/api/types';
 import { MAX_FILES, MAX_VIDEO_BYTES } from '../src/lib/files';
 import { draftKey, draftRev, getDraft, loadDrafts, placeDraft, setDraft } from '../src/lib/drafts';

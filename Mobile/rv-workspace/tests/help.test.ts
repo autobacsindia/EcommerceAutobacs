@@ -38,7 +38,7 @@ describe('Help', () => {
     expect(helpTarget('/team/password', a, own)).toEqual({ kind: 'screen', route: '/password' });
     expect(helpTarget('/team/password', a, { companyLogin: true })).toBeNull();
   });
-  test('Team chat opens RV Chats; pages not in the app are marked RV web only; unknown links are dropped', () => {
+  test('Team chat opens RV Chat; pages not in the app are marked RV web only; unknown links are dropped', () => {
     const a = accessFor(staff({ team: 'sales', canSell: true }));
     expect(helpTarget('/team/chat', a, own)).toEqual({ kind: 'chat' });
     for (const h of HELP_WEB_ONLY) expect(helpTarget(h, a, own)).toEqual({ kind: 'web' });

@@ -1,5 +1,5 @@
 /**
- * RV Chats design tokens. Light is the default and matches the website (the
+ * RV Chat design tokens. Light is the default and matches the website (the
  * owner rejected dark-only designs); Dark is an opt-in from Settings, and
  * "Same as phone" follows the phone when the app starts.
  *

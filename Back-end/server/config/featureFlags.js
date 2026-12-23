@@ -34,7 +34,7 @@ export const FEATURE_APPS = Object.freeze({
   'customer-app': { label: 'Autobacs customer app', audience: 'public' },
   'rv-team': { label: 'RV Team (employee app)', audience: 'staff' },
   'rv-workspace': { label: 'RV Workspace', audience: 'staff' },
-  'rv-chats': { label: 'RV Chats', audience: 'staff' },
+  'rv-chats': { label: 'RV Chat', audience: 'staff' },
   'partner-app': { label: 'Partner app', audience: 'public' },
 });
 

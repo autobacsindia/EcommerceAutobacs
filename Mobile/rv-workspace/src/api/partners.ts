@@ -1,5 +1,5 @@
 /**
- * Supplier partners — procurement's review of the Autobacs Partner app (RV web:
+ * Supplier partners — procurement's review of the RV Partner app (RV web:
  * /team/partners, components/procurement/partners/api.ts), the same endpoints
  * under /procurement/partners (procurement staff or the admin; the services' guard):
  *

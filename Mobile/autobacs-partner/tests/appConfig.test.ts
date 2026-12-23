@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { withPush } = require('../app.config.js');
-const base = { name: 'Autobacs Partner', android: { package: 'in.autobacs.partner' }, extra: {} };
+const base = { name: 'RV Partner', android: { package: 'in.autobacs.partner' }, extra: {} };
 const only = (...paths: string[]) => (p: string) => paths.includes(p);
 
 test('reads GOOGLE_SERVICES_JSON, the name the APK workflow sets', () => {
