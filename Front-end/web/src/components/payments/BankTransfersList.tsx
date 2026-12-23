@@ -148,7 +148,7 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
 
       {t.can.withdraw && !editing && (
         <button type="button" disabled={busy}
-          onClick={() => { if (window.confirm(`Withdraw this bank transfer on ${t.orderNumber}? Use this only if it was recorded by mistake — the order becomes unpaid again.`)) withdraw.mutate(); }}
+          onClick={() => { if (window.confirm(`Withdraw this bank transfer on ${t.orderNumber}? Use this only if it was recorded by mistake — ${t.extraChargeId ? 'the extra charge' : 'the order'} becomes unpaid again.`)) withdraw.mutate(); }}
           className="mr-2 mt-3 inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
           <X className="h-4 w-4" /> Withdraw
         </button>
@@ -206,7 +206,7 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" disabled={busy}
             onClick={() => {
-              if (window.confirm(`Is ${(t.payments?.length ?? 0) > 1 ? `every payment (${t.payments!.map((p) => `${rupees(p.amount)} UTR ${p.reference}`).join(' + ')})` : `${rupees(t.amount)} with reference ${t.reference}`} in the company bank account? Confirming marks ${t.orderNumber} as paid and sends it to Procurement.`)) confirm.mutate();
+              if (window.confirm(`Is ${(t.payments?.length ?? 0) > 1 ? `every payment (${t.payments!.map((p) => `${rupees(p.amount)} UTR ${p.reference}`).join(' + ')})` : `${rupees(t.amount)} with reference ${t.reference}`} in the company bank account? ${t.extraChargeId ? `Confirming marks the extra charge on ${t.orderNumber} as paid.` : `Confirming marks ${t.orderNumber} as paid. If it was waiting for payment, it goes to Procurement.`}`)) confirm.mutate();
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
             {confirm.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Money is in the bank — confirm

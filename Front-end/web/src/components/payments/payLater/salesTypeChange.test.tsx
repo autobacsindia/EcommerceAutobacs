@@ -113,4 +113,13 @@ describe('change B2B ↔ B2C', () => {
     await screen.findByText(/#AB12/);
     expect(screen.queryByRole('button', { name: /Change to/ })).toBeNull();
   });
+
+  it('a bank transfer waiting: links to it instead of offering "Ship before payment"', async () => {
+    const row = { id: 'o1', orderNumber: '#AB12', createdAt: '2026-11-25T06:00:00.000Z', status: 'awaiting_payment', paymentStatus: 'pending', amount: 9000,
+      customer: { name: 'Ravi', phone: '98200', city: 'Pune' }, salesPerson: 'Asha', bankTransferPending: true, salesType: B2B, payLater: null, typeChange: null };
+    get.mockResolvedValue({ canCheck: true, nextCursor: null, orders: [row, { ...row, id: 'o2', orderNumber: '#CD34', bankTransferPending: false }] });
+    wrap(<SalesTypeChecks view="b2b_unpaid" />);
+    expect(await screen.findByRole('link', { name: /bank transfer is waiting/ })).toHaveAttribute('href', '/team/bank-transfers?q=%23AB12');
+    expect(screen.getAllByRole('button', { name: /Ship before payment/ })).toHaveLength(1);
+  });
 });

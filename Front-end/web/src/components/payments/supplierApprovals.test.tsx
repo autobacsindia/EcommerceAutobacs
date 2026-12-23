@@ -180,6 +180,16 @@ describe('Waiting for your approval', () => {
     post.mockResolvedValue({});
   });
 
+  it('warns beside Approve when the supplier\'s bank details were changed', async () => {
+    get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/payment-requests')
+      ? { requests: [{ ...request, bankNotice: { at: '2026-12-20T05:00:00Z', byName: 'Aromal S' } }], nextCursor: null, summary: { count: 1, total: 4280, capped: false } }
+      : { entries: [], changes: [], nextAfter: null }));
+    wrap(<ApprovalsInbox />);
+    const row = (await screen.findByText(/PR-0128 · Supplier payment/)).closest('li') as HTMLElement;
+    expect(row).toHaveTextContent(/bank details were changed on .* by Aromal S/);
+    expect(within(row).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+  });
+
   it('lists all three kinds; each button goes to the server; reject needs a reason', async () => {
     const prompt = jest.spyOn(window, 'prompt');
     wrap(<ApprovalsInbox />);

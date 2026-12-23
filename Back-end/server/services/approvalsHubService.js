@@ -86,7 +86,7 @@ export const SECTIONS = Object.freeze([
     key: 'ship_before_payment', group: 'orders', label: 'Ship before payment',
     hint: 'Approved B2B and B2C orders not paid yet. Let one ship before payment, with a reason.',
     model: 'order', may: mayCheckSalesType, filter: () => SALES_TYPE_VIEWS.b2b_unpaid(),
-    href: (u) => panel(u, 'pay-later'),
+    href: (u) => panel(u, 'pay-later?view=b2b_unpaid'),
   },
   {
     key: 'sales_type', group: 'orders', label: 'B2B / B2C check',
@@ -112,7 +112,8 @@ export const SECTIONS = Object.freeze([
     key: 'payments', group: 'money', label: 'Payments & expenses',
     hint: 'Supplier payments and team expenses. Approve, and the admin pays. Declining needs a reason.',
     model: 'paymentRequest', may: mayDecidePayment, filter: () => ({ status: 'submitted' }),
-    href: (u) => panel(u, 'approvals'),
+    // The searchable list, on what is waiting for approval.
+    href: (u) => (isAdmin(u) ? '/admin/payments?view=all&status=to_approve' : '/team/payments?status=to_approve'),
   },
   {
     key: 'extra_charges', group: 'money', label: 'Extra charges',
@@ -147,7 +148,7 @@ export const SECTIONS = Object.freeze([
     key: 'supplier_credit', group: 'suppliers', label: 'Supplier refunds & credit',
     hint: '“Supplier must refund” claims, money suppliers gave back, and corrections.',
     model: 'supplierLedgerEntry', may: mayDecideSupplierCredit, filter: () => ({ status: 'pending' }),
-    href: (u) => panel(u, 'approvals'),
+    href: (u) => (isAdmin(u) ? '/admin/approvals' : '/team/payments?tab=credit'),
   },
   {
     key: 'supplier_changes', group: 'suppliers', label: 'Supplier changes',

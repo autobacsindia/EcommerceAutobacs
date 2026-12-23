@@ -11,6 +11,7 @@ import { salesTypeKeys, type SalesTypeRow } from './api';
 import SalesTypeApprove from './SalesTypeApprove';
 import SalesTypeChange from './SalesTypeChange';
 import OrderPayLater from './OrderPayLater';
+import BankTransferWaiting from './BankTransferWaiting';
 
 type Page = { orders: SalesTypeRow[]; nextCursor?: string | null; canCheck?: boolean };
 
@@ -71,7 +72,9 @@ function Row({ o, view, canCheck, orderHref }: { o: SalesTypeRow; view: string; 
       <SalesTypeBadge info={o.salesType} detail={view !== 'check'} />
       {view === 'check' && canCheck && <SalesTypeApprove orderId={o.id} label={o.salesType.label} />}
       {canCheck && o.typeChange && (view === 'approved' || view === 'check') && <SalesTypeChange orderId={o.id} option={o.typeChange} />}
-      {view === 'b2b_unpaid' && canCheck && (
+      {/* Check the transfer first: the server refuses "ship before payment" meanwhile. */}
+      {o.bankTransferPending && <BankTransferWaiting orderNumber={o.orderNumber} />}
+      {view === 'b2b_unpaid' && canCheck && !o.bankTransferPending && (
         shipOpen
           ? <OrderPayLater orderId={o.id} hideType />
           : <button type="button" onClick={() => setShipOpen(true)} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-gray-50">Ship before payment…</button>

@@ -132,7 +132,7 @@ export async function summaryFor(user) {
       key: 'pay_later_overdue',
       label: 'Shipped – payment overdue',
       count: payLaterOverdue,
-      href: isAdmin(user) ? '/admin/pay-later' : '/team/pay-later',
+      href: `${isAdmin(user) ? '/admin' : '/team'}/pay-later?view=due`,
     });
   }
 
