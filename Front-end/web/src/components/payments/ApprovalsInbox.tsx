@@ -118,6 +118,12 @@ function PaymentRow({ r, onOpen, focused = false }: { r: PaymentRequest; onOpen:
           </p>
           {r.description && <p className="text-sm text-gray-700">{r.description}</p>}
           {r.orderCancelled && <p className="text-xs font-semibold text-red-700">Its order was cancelled — decline it.</p>}
+          {/* Shown here too: Approve is on this row, so the warning must be as well. */}
+          {r.bankNotice && (
+            <p className="mt-1 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+              ⚠️ This supplier&apos;s bank details were changed on {formatDateIST(r.bankNotice.at)} by {r.bankNotice.byName || 'someone'}. Confirm them with the supplier by phone first.
+            </p>
+          )}
           {r.margin?.below && <div className="mt-2"><MarginBox m={r.margin} compact /></div>}
         </div>
         <div className="flex flex-wrap gap-2">

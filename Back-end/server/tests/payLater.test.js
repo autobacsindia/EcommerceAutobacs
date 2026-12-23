@@ -487,7 +487,7 @@ describe('overdue', () => {
     await shippedUnpaid({ totalAmount: 5000, user: other._id });
     expect(await svc.countOverdue(NOON_IST)).toBe(1);
     const bell = await summaryFor(accounts);
-    expect(bell.items.find((i) => i.key === 'pay_later_overdue')).toMatchObject({ count: 1, href: '/team/pay-later' });
+    expect(bell.items.find((i) => i.key === 'pay_later_overdue')).toMatchObject({ count: 1, href: '/team/pay-later?view=due' });
 
     const list = await svc.listPayLater(accounts, { view: 'due' });
     expect(list.orders).toHaveLength(2);

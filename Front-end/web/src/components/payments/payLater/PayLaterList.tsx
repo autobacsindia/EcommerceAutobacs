@@ -17,7 +17,7 @@ const TABS = [
   { value: 'check', label: 'B2B / B2C to approve' },
   { value: 'b2b_unpaid', label: 'Not paid — ship before payment' },
   { value: 'approved', label: 'Approved B2B / B2C — change type' },
-  { value: 'due', label: 'Shipped – not paid yet' },
+  { value: 'due', label: 'Pay later – not paid yet' },
   { value: 'paid', label: 'Paid after dispatch' },
 ];
 type Page = { orders: PayLaterRow[]; nextCursor?: string | null; summary?: PayLaterSummary };
@@ -96,7 +96,7 @@ function PayLaterTabs() {
                 </Link>
               </p>
             )}
-            {o.payLater?.reason && <p className="mt-1 text-xs text-gray-500">Why: {o.payLater.reason} ({o.payLater.approvedBy || 'admin'})</p>}
+            {o.payLater?.reason && <p className="mt-1 text-xs text-gray-500">Why: {o.payLater.reason} ({o.payLater.approvedBy || 'approver not recorded'})</p>}
           </li>
         ))}
       </ul>

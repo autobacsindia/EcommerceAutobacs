@@ -95,9 +95,12 @@ function Section({ s, isAdmin, focus }: { s: ApprovalSection; isAdmin: boolean; 
           {waited && <span className="text-xs text-gray-500">oldest waiting {waited}</span>}
           {s.failed && <span className="text-xs text-red-700">could not count</span>}
         </button>
-        <Link href={s.href} className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900">
-          Open page <ExternalLink className="h-3 w-3" aria-hidden />
-        </Link>
+        {/* A kind decided only here has no other page to open. */}
+        {!/^\/(admin|team)\/approvals$/.test(s.href) && (
+          <Link href={s.href} className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900">
+            Open page <ExternalLink className="h-3 w-3" aria-hidden />
+          </Link>
+        )}
       </div>
       {open && (
         <div id={bodyId} className="space-y-2 border-t border-gray-100 p-3">
