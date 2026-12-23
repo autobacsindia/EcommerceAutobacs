@@ -238,7 +238,7 @@ const OrderSchema = new mongoose.Schema({
     (enterprise = B2B), snapshotted from the quotation. This block is ACCOUNTS'
     check of that type: `pending` on every GTM order made since 2026-11-25, then
     `approved` with a note (services/salesTypeService.js). Absent on older orders.
-    A B2B order can ship before payment only once this is approved.
+    An order can ship before payment only once this is approved.
   */
   buyerTypeCheck: {
     type: new mongoose.Schema({
@@ -1022,6 +1022,23 @@ const OrderSchema = new mongoose.Schema({
   notifiedStatuses: {
     type: [String],
     default: []
+  },
+  /*
+    "On the road" emails sent after dispatch (utils/onTheRoad.js decides, the once-only
+    keys are in notifiedStatuses). `parcel` is a shipment id, or 'order' for an order
+    shipped without parcels; `n` its running number; `last` = no more for this parcel.
+    Written only by orderRepository.claimRoadUpdate / releaseRoadUpdate. No default:
+    absent on every order that never had one.
+  */
+  roadUpdates: {
+    type: [{
+      parcel: { type: String, required: true },
+      n: { type: Number, required: true },
+      at: { type: Date, required: true },
+      last: { type: Boolean, default: undefined },
+      _id: false
+    }],
+    default: undefined
   },
   /*
     WhatsApp order updates (services/whatsapp/orderWhatsAppService.js).

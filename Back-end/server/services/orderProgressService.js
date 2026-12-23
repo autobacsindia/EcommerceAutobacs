@@ -11,6 +11,10 @@
  *   still_on_it     ONE gentle note when a pre-dispatch step runs past N office days
  *                   with no news (config/customerProgress.js) — at most one per step,
  *                   never daily.
+ *   on_the_road     a shipped parcel has gone quiet: at most 3 notes per parcel, 2 office
+ *                   days apart, one email per order per day (utils/onTheRoad.js decides).
+ *                   EMAIL ONLY: no WhatsApp template and no app push were agreed, so it
+ *                   never goes through enqueueOrderProgress / enqueueOrderWhatsApp.
  * "Shipped", "out for delivery" and "delivered" already have their own emails
  * (orderStatusEmailService) and are untouched.
  *
@@ -31,11 +35,14 @@
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
 import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
+import { isInternalEmail } from '../utils/customerContact.js';
+import { dueRoadUpdate, ON_THE_ROAD, WHOLE_ORDER } from '../utils/onTheRoad.js';
+import { istDay } from '../utils/parcelEta.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { notificationKey, stillRelevant, PROGRESS_EVENTS } from './orderNotificationRules.js';
 import { customerJourney, reassuranceStage, createdTimeOf, STEP } from '../utils/customerJourney.js';
-import { officeMinutesBetween } from './followUp/officeClock.js';
+import { officeMinutesBetween, isOfficeTime } from './followUp/officeClock.js';
 import { loadCustomerProgressConfig } from '../config/customerProgress.js';
 
 export const PROGRESS_EMAIL_JOB = 'send-order-progress-email';
@@ -52,6 +59,7 @@ const FRESH_MS = 24 * 60 * 60 * 1000;
  * @throws when the provider refuses, so BullMQ retries (nothing is stamped)
  */
 export async function emailOrderProgress(orderId, kind, { shipmentId = null, stage = null } = {}) {
+  if (kind === ON_THE_ROAD) return emailOnTheRoad(orderId);
   if (!loadCustomerProgressConfig().enabled) return { status: 'off' };
   if (!PROGRESS_EVENTS.has(kind)) return { status: 'unsupported' };
 
@@ -78,6 +86,54 @@ export async function emailOrderProgress(orderId, kind, { shipmentId = null, sta
   }
   await orderRepository.addNotifiedStatus(order._id, key);
   return { status: 'sent' };
+}
+
+/**
+ * Send one order's "on the road" email, about every parcel owed one right now.
+ *
+ * The job carries no parcel or count: everything is decided from the order as it is NOW,
+ * so a job queued before the parcel was delivered, delayed or cancelled sends nothing.
+ * The claim is written BEFORE the send and given back only when the provider refuses, so
+ * a retry, two sweeps or two workers send one email; a crash mid-send costs one note,
+ * never a duplicate.
+ *
+ * @returns {Promise<{status: 'sent'|'off'|'closed'|'not-found'|'nothing'|'no-recipient'|'busy'|'not-sent'}>}
+ * @throws on a retryable provider failure, so BullMQ retries
+ */
+export async function emailOnTheRoad(orderId, { now = new Date(), cfg = loadCustomerProgressConfig() } = {}) {
+  if (!cfg.enabled || !cfg.roadEnabled) return { status: 'off' };
+  // A job that waited in the queue past closing time: tomorrow's sweep queues it again.
+  if (!isOfficeTime(now, cfg.office)) return { status: 'closed' };
+
+  const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email isGuest' }]);
+  if (!order) return { status: 'not-found' };
+  const due = dueRoadUpdate(order, now, cfg);
+  if (!due) return { status: 'nothing' };
+
+  const user = order.user && typeof order.user === 'object' ? order.user : null;
+  const to = orderUpdatesEmailTo(order, user);
+  if (!to || isInternalEmail(to)) return { status: 'no-recipient' };
+
+  const claim = { ...due, at: now, seen: (order.roadUpdates || []).length };
+  if (!await orderRepository.claimRoadUpdate(order._id, claim)) return { status: 'busy' };
+
+  const shipments = due.entries.map(({ parcel }) => (parcel === WHOLE_ORDER
+    ? order
+    : order.shipments.find((s) => String(s._id) === parcel)));
+  let result;
+  try {
+    result = await emailHandler.sendOrderProgress({
+      to, order, user, kind: ON_THE_ROAD, shipments, now: now.getTime(), logKey: due.keys[0],
+    });
+  } catch (err) {
+    await orderRepository.releaseRoadUpdate(order._id, claim);
+    throw err;
+  }
+  if (result?.success) return { status: 'sent' };
+  // Refused for good (a malformed address): keep the claim, or every sweep tries again.
+  if (result?.retryable === false) return { status: 'not-sent' };
+  await orderRepository.releaseRoadUpdate(order._id, claim);
+  throw new Error(`On-the-road email failed for order ${orderId}: ${result?.error || 'unknown error'}`);
 }
 
 const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDIS_URL);
@@ -109,6 +165,27 @@ export function enqueueOrderProgress(orderId, kind, { shipmentId = null, stage =
   }
   enqueueOrderWhatsApp(id, kind, { shipmentId: shipmentId ? String(shipmentId) : null, occurrence: stage, delayMs });
   return key;
+}
+
+/**
+ * Queue an order's "on the road" email. Email only, on purpose (see the file header).
+ * One job per order per India day: every sweep of the day lands on the same job, and a
+ * day on which the provider was down does not block the next one.
+ */
+export function enqueueOnTheRoad(orderId, { now = new Date() } = {}) {
+  if (!queueConfigured()) return null;
+  const id = String(orderId);
+  const jobId = `progress|${id}|${ON_THE_ROAD}|${istDay(now.getTime())}`;
+  try {
+    getNotificationsQueue()
+      .add(PROGRESS_EMAIL_JOB, { orderId: id, kind: ON_THE_ROAD }, {
+        jobId, attempts: 5, backoff: { type: 'exponential', delay: 60_000 },
+      })
+      .catch((err) => console.error(`[Progress] Failed to enqueue ${ON_THE_ROAD} for order ${id}:`, err.message));
+  } catch (err) {
+    console.error(`[Progress] Failed to enqueue ${ON_THE_ROAD} for order ${id}:`, err.message);
+  }
+  return jobId;
 }
 
 /** Inline hook: procurement moved an item forward. Delayed, so an item shipped at once skips it. */
@@ -173,33 +250,58 @@ export function dueProgressMessages(order, now, cfg) {
  * (cronService), under a distributed lock; the per-message key makes a double run
  * harmless anyway.
  *
+ * A second pass reads the fully shipped orders for "on the road"; a part-shipped order is
+ * still processing, so the first pass covers its parcels.
+ *
  * @returns {Promise<{ scanned: number, queued: number }>}
  */
-export async function runCustomerProgressSweep({ now = new Date(), cfg = loadCustomerProgressConfig(), enqueue = enqueueOrderProgress } = {}) {
+export async function runCustomerProgressSweep({
+  now = new Date(), cfg = loadCustomerProgressConfig(), enqueue = enqueueOrderProgress, enqueueRoad = enqueueOnTheRoad,
+} = {}) {
   if (!cfg.enabled) return { scanned: 0, queued: 0 };
-  const since = new Date(now.getTime() - cfg.scanWindowMs);
-  let after = null;
-  let scanned = 0;
   let queued = 0;
-  while (scanned < cfg.maxOrders) {
-    const page = await orderRepository.findProgressCandidatesPage({ since, after, limit: cfg.pageSize });
-    if (!page.length) break;
-    for (const order of page) {
-      scanned += 1;
-      for (const m of dueProgressMessages(order, now, cfg)) {
-        enqueue(order._id, m.kind, { shipmentId: m.shipmentId || null, stage: m.stage || null });
-        queued += 1;
-      }
+  const checkRoad = (order) => {
+    if (!dueRoadUpdate(order, now, cfg)) return;
+    enqueueRoad(order._id, { now });
+    queued += 1;
+  };
+
+  const since = new Date(now.getTime() - cfg.scanWindowMs);
+  let scanned = await eachPage(cfg, (page) => orderRepository.findProgressCandidatesPage({ since, ...page }), (order) => {
+    for (const m of dueProgressMessages(order, now, cfg)) {
+      enqueue(order._id, m.kind, { shipmentId: m.shipmentId || null, stage: m.stage || null });
+      queued += 1;
     }
-    if (page.length < cfg.pageSize) break;
-    const last = page[page.length - 1];
-    after = { createdAt: last.createdAt, id: last._id };
+    checkRoad(order);
+  });
+
+  if (cfg.roadEnabled) {
+    const window = {
+      since: new Date(now.getTime() - cfg.roadScanWindowMs),
+      shippedSince: new Date(now.getTime() - cfg.roadMaxAgeMs),
+    };
+    scanned += await eachPage(cfg, (page) => orderRepository.findRoadCandidatesPage({ ...window, ...page }), checkRoad);
   }
   if (queued) console.log(`[Progress] Sweep queued ${queued} customer update(s) across ${scanned} order(s)`);
   return { scanned, queued };
 }
 
+/** Walk a (createdAt, _id) keyset query newest first, at most cfg.maxOrders orders. */
+async function eachPage(cfg, fetchPage, visit) {
+  let after = null;
+  let scanned = 0;
+  while (scanned < cfg.maxOrders) {
+    const page = await fetchPage({ after, limit: cfg.pageSize });
+    page.forEach(visit);
+    scanned += page.length;
+    if (page.length < cfg.pageSize) break;
+    const last = page[page.length - 1];
+    after = { createdAt: last.createdAt, id: last._id };
+  }
+  return scanned;
+}
+
 export default {
-  emailOrderProgress, enqueueOrderProgress, onStockDecision, onParcelPacked,
+  emailOrderProgress, emailOnTheRoad, enqueueOrderProgress, enqueueOnTheRoad, onStockDecision, onParcelPacked,
   dueProgressMessages, runCustomerProgressSweep, PROGRESS_EMAIL_JOB,
 };

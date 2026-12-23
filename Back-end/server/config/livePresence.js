@@ -36,10 +36,28 @@ const wholeNumber = (value, fallback) => {
 
 /**
  * Smallest number shown. Below it the count is withheld — never rounded up or padded.
- * 1 = always shown, even when the only person here is the shopper reading it
- * (owner decision, 2026-12-22). Raise it with the env vars if that looks too quiet.
+ * Product pages: 1 = always shown, even when the only person here is the shopper reading
+ * it (owner, 2026-12-22). Whole site: from 25, because "6 people" made the shop look
+ * empty (owner, 2026-12-23).
  */
 export const minimumsToShow = () => ({
-  site: wholeNumber(process.env.LIVE_VISITORS_MIN_SITE, 1),
+  site: wholeNumber(process.env.LIVE_VISITORS_MIN_SITE, 25),
   product: wholeNumber(process.env.LIVE_VISITORS_MIN_PRODUCT, 1),
 });
+
+/** Days a weekly figure may be shown after the last day it covers. */
+export const WEEKLY_VISITORS_VALID_DAYS = 8;
+
+/**
+ * "12,912 people visited in the last 7 days" — a REAL figure, copied from Google Analytics
+ * (Active users, last 7 days) into WEEKLY_VISITORS as `<people>@<last day covered>`, e.g.
+ * `12912@2026-12-22`. Anything else, a future day, or a figure too old to still be "the
+ * last 7 days" gives null: the badge then falls back to the live count, never to a guess.
+ */
+export const weeklyVisitors = (now = new Date()) => {
+  const [, people, day] = /^(\d{1,9})@(\d{4}-\d{2}-\d{2})$/.exec((process.env.WEEKLY_VISITORS || '').trim()) || [];
+  const dayStart = day ? Date.parse(`${day}T00:00:00+05:30`) : NaN;
+  if (Number.isNaN(dayStart) || Number(people) < 1) return null;
+  const ageDays = (now.getTime() - dayStart) / (24 * 60 * 60 * 1000);
+  return ageDays >= 0 && ageDays < WEEKLY_VISITORS_VALID_DAYS + 1 ? Number(people) : null;
+};

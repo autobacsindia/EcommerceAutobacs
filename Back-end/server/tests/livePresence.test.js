@@ -43,7 +43,7 @@ const { issueVisitorToken, readVisitorToken } = await import('../services/presen
 const { recordBeat, SITE_KEY, productKey } = await import('../services/presence/presenceStore.js');
 const {
   LEAVE_GRACE_SECONDS, TTL_SECONDS, BEAT_SECONDS, MAX_BEATS_PER_MINUTE_PER_IP, MAX_NEW_IDS_PER_10_MIN_PER_IP,
-  MAX_MEMBERS, TOKEN_LIFETIME_MS, minimumsToShow,
+  MAX_MEMBERS, TOKEN_LIFETIME_MS, minimumsToShow, weeklyVisitors,
 } = await import('../config/livePresence.js');
 
 const app = express();
@@ -77,6 +77,7 @@ afterEach(() => {
   jest.restoreAllMocks();
   delete process.env.LIVE_VISITORS_MIN_SITE;
   delete process.env.LIVE_VISITORS_MIN_PRODUCT;
+  delete process.env.WEEKLY_VISITORS;
 });
 afterAll(async () => { if (REAL_URL) await store.quit(); });
 
@@ -167,13 +168,34 @@ describe('what may be shown', () => {
     expect(await beat({ p: A })).toMatchObject({ site: 3, product: 3 });
   });
 
-  test('shown from 1 by default; a bad setting falls back to them', () => {
+  test('product from 1 and site from 25 by default; a bad setting falls back to them', () => {
     process.env.LIVE_VISITORS_MIN_SITE = 'lots';
     process.env.LIVE_VISITORS_MIN_PRODUCT = '0';
-    expect(minimumsToShow()).toEqual({ site: 1, product: 1 });
+    expect(minimumsToShow()).toEqual({ site: 25, product: 1 });
     delete process.env.LIVE_VISITORS_MIN_SITE;
     delete process.env.LIVE_VISITORS_MIN_PRODUCT;
-    expect(minimumsToShow()).toEqual({ site: 1, product: 1 });
+    expect(minimumsToShow()).toEqual({ site: 25, product: 1 });
+  });
+
+  test('the weekly figure: shown exactly as set, only while it is still "the last 7 days"', () => {
+    const at = (iso) => weeklyVisitors(new Date(iso));
+    expect(at('2026-12-23T08:00:00Z')).toBeNull(); // not set
+    process.env.WEEKLY_VISITORS = '12912@2026-12-22';
+    expect(at('2026-12-23T08:00:00Z')).toBe(12912);
+    expect(at('2026-12-30T18:00:00Z')).toBe(12912);
+    expect(at('2026-12-30T18:30:00Z')).toBeNull(); // 31 Dec in India: too old
+    expect(at('2026-12-21T12:00:00Z')).toBeNull(); // a day that has not come yet
+    for (const bad of ['12912', '13k@2026-12-22', '0@2026-12-22', '12912@2026-13-45', '12912@22-12-2026']) {
+      process.env.WEEKLY_VISITORS = bad;
+      expect(at('2026-12-23T08:00:00Z')).toBeNull();
+    }
+  });
+
+  test('a beat carries the weekly figure, whatever the live count is', async () => {
+    process.env.LIVE_VISITORS_MIN_SITE = '25';
+    expect(await beat({})).toMatchObject({ site: null, week: null });
+    process.env.WEEKLY_VISITORS = `12912@${new Date(now + 330 * 60_000).toISOString().slice(0, 10)}`;
+    expect(await beat({})).toMatchObject({ site: null, week: 12912 });
   });
 
   test('switched off: nothing is counted and no id is handed out', async () => {

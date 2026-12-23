@@ -13,9 +13,11 @@ export interface LiveCounts {
   /** People viewing `productId` now; null = nothing to show. */
   product: number | null;
   productId: string | null;
+  /** People who visited in the last 7 days (a real, dated figure); null = nothing to show. */
+  week: number | null;
 }
 
-export const NO_COUNTS: LiveCounts = Object.freeze({ site: null, product: null, productId: null });
+export const NO_COUNTS: LiveCounts = Object.freeze({ site: null, product: null, productId: null, week: null });
 
 let counts: LiveCounts = NO_COUNTS;
 let viewing: string | null = null;
@@ -29,7 +31,7 @@ const subscribe = (set: Set<() => void>) => (listener: () => void) => {
 const subscribeCounts = subscribe(countListeners);
 
 export function setLiveCounts(next: LiveCounts): void {
-  if (next.site === counts.site && next.product === counts.product && next.productId === counts.productId) return;
+  if (next.site === counts.site && next.week === counts.week && next.product === counts.product && next.productId === counts.productId) return;
   counts = next;
   countListeners.forEach((l) => l());
 }
@@ -52,6 +54,9 @@ export function viewProduct(productId: string): () => void {
 
 export const useLiveSiteCount = (): number | null =>
   useSyncExternalStore(subscribeCounts, () => counts.site, () => null);
+
+export const useWeeklyVisitors = (): number | null =>
+  useSyncExternalStore(subscribeCounts, () => counts.week, () => null);
 
 /** Never another product's number: null until the answer for THIS product is in. */
 export const useLiveProductCount = (productId: string): number | null =>

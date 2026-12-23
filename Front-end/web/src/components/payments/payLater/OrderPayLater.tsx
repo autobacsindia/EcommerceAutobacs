@@ -17,7 +17,7 @@ const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:
 
 /**
  * Order page (admin) / accounts list: the GTM order's B2B / B2C badge and accounts'
- * check, then "Ship before payment" for an unpaid B2B order — or, once on, where it
+ * check, then "Ship before payment" for an unpaid order — or, once on, where it
  * stands. Renders nothing for a website order. The server decides everything
  * (who, when, which orders); this only asks and shows.
  */
@@ -99,7 +99,7 @@ function PayLaterPart({ orderId, onChanged }: { orderId: string; onChanged?: () 
       ) : (
         <form className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3" onSubmit={(e) => { e.preventDefault(); approve.mutate(); }} aria-label="Approve ship before payment">
           <label htmlFor={`pay-later-reason-${orderId}`} className="block text-xs font-medium text-gray-700">Why can this customer pay after dispatch?</label>
-          <textarea id={`pay-later-reason-${orderId}`} className={input} rows={2} required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Example: Regular dealer, always pays after tracking" />
+          <textarea id={`pay-later-reason-${orderId}`} className={input} rows={2} required minLength={3} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Example: Regular customer, always pays after tracking" />
           <p className="text-xs text-amber-800">The order will ship <strong>without payment</strong>. It is marked paid only when the customer pays the link or accounts confirms a bank transfer.</p>
           {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700">{error}</p>}
           <div className="flex gap-2">

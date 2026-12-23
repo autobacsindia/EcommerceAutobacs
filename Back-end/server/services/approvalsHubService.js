@@ -84,7 +84,7 @@ export const SECTIONS = Object.freeze([
   },
   {
     key: 'ship_before_payment', group: 'orders', label: 'Ship before payment',
-    hint: 'Approved B2B orders not paid yet. Let one ship before payment, with a reason.',
+    hint: 'Approved B2B and B2C orders not paid yet. Let one ship before payment, with a reason.',
     model: 'order', may: mayCheckSalesType, filter: () => SALES_TYPE_VIEWS.b2b_unpaid(),
     href: (u) => panel(u, 'pay-later'),
   },

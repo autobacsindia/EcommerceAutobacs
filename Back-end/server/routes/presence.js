@@ -3,7 +3,7 @@
  * thing kept is a random id and when it was last seen, for under a minute.
  *
  *   POST /presence/beat   { t?: token, p?: productId, left?: productId }
- *                         → { on, token?, site, product, every }
+ *                         → { on, token?, site, product, week, every }
  *   POST /presence/leave  { t: token, p?: productId } → 204   (navigator.sendBeacon)
  *
  * Browsers call this host DIRECTLY rather than through the website's /api proxy, which

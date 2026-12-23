@@ -1,10 +1,12 @@
 /**
  * The progress emails between "order confirmed" and "shipped" — preparing, packed,
- * courier booked — and the one "still on it" note when a step runs long.
+ * courier booked — and the one "still on it" note when a step runs long. Plus
+ * "on the road" (utils/onTheRoad.js): a shipped parcel nobody has heard about for a while.
  *
  * Tone ("Nothing Extra", 2026-11-23; pilot rewrite 2026-12-19): warm, short, honest,
  * written the way a person at Autobacs would say it. First name only, the product by
- * name, no em dashes. Nothing here promises a date, mentions money, or asks the
+ * name, no em dashes. Nothing here promises a date (on the road repeats the delivery
+ * date the team entered, and never says where a parcel is), mentions money, or asks the
  * customer to call: each email says
  * what has REALLY happened, what comes next, and where to see it. Provider-free —
  * emailHandler.sendOrderProgress sends what this builds.
@@ -14,6 +16,9 @@
  */
 import { storefrontOrigin, trackOrderUrl } from './storefrontUrl.js';
 import { STEPS, STEP } from './customerJourney.js';
+import { promisedDay } from './onTheRoad.js';
+import { delayDayLabel } from './parcelDelay.js';
+import { istDay } from './parcelEta.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName, orderItemPhrase } from './emailBrand.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -38,6 +43,7 @@ const STRIP_STEP = Object.freeze({
   preparing: STEP.PREPARING,
   packed: STEP.PACKED,
   courier_booked: STEP.PACKED,
+  on_the_road: STEP.SHIPPED,
 });
 
 /**
@@ -86,6 +92,20 @@ const COPY = {
       return `Quick update on order ${ref}: ${line}. We'll email you the tracking details as soon as it's on its way.`;
     },
   },
+  on_the_road: {
+    subject: (ref, { whole }) => (whole ? `Your order ${ref} is on its way` : `Part of your order ${ref} is on its way`),
+    heading: ({ whole }) => (whole ? 'Your order is on its way' : 'Part of your order is on its way'),
+    blurb: ({ ref, whole, parcels, canTrack }) => {
+      const what = `${whole ? 'your' : 'part of your'} order ${ref}`;
+      const track = canTrack ? 'You can track it below, and we' : 'We';
+      if (parcels.length > 1) {
+        return `Quick update: ${what} is on its way to you in ${parcels.length} parcels. ${track}'ll message you when each one is delivered.`;
+      }
+      const [{ courier, day }] = parcels;
+      const date = day ? ` The expected delivery date is ${day}.` : '';
+      return `Quick update: ${what} is with ${courier} and on its way to you.${date} ${track}'ll message you when it's delivered.`;
+    },
+  },
 };
 
 export const PROGRESS_EMAIL_KINDS = Object.freeze(Object.keys(COPY));
@@ -95,16 +115,41 @@ const esc = (s) => String(s ?? '')
   .replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
 
 /**
+ * on_the_road: what the customer may be told about each parcel. The courier's link only
+ * when it is a web link for THIS tracking number (a corrected number leaves an old link
+ * behind); the date only when the team entered one and it has not passed.
+ */
+function roadParcels(order, shipments, now) {
+  const live = (order.shipments || []).filter((s) => s.status !== 'lost');
+  const today = istDay(now);
+  return shipments.map((s) => {
+    const trackingNumber = String(s.trackingNumber || '').trim();
+    const url = String(s.carrier?.trackingUrl || '').trim();
+    const day = promisedDay(s);
+    const index = live.findIndex((l) => String(l._id) === String(s._id)) + 1;
+    return {
+      label: live.length > 1 && index > 0 ? `Parcel ${index}` : '',
+      courier: String(s.carrier?.name || '').trim() || 'our courier partner',
+      trackingNumber,
+      courierUrl: trackingNumber && /^https?:\/\//i.test(url) && url.includes(trackingNumber) ? url : '',
+      day: day && day >= today ? delayDayLabel(day) : '',
+    };
+  });
+}
+
+/**
  * @param {object} params
  * @param {object} params.order
  * @param {object} [params.user] - { name, isGuest }
- * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'} params.kind
+ * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'|'on_the_road'} params.kind
  * @param {object} [params.shipment] - packed / courier_booked: the parcel
  * @param {string} [params.stage] - still_on_it: placed | preparing | packed
+ * @param {object[]} [params.shipments] - on_the_road: the parcels it is about (default: `shipment`, else the order itself)
+ * @param {number} [params.now] - on_the_road: epoch ms, for "has the date passed"
  * @param {object} [params.company] - { name, email }
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function orderProgressEmail({ order, user = null, kind, shipment = null, stage = null, company = {} }) {
+export function orderProgressEmail({ order, user = null, kind, shipment = null, stage = null, shipments = [], now: at = Date.now(), company = {} }) {
   const copy = COPY[kind];
   if (!copy) throw new Error(`Unknown progress email kind: ${kind}`);
 
@@ -121,23 +166,38 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
 
   // A signed-in customer has an order page; a guest has the public tracker.
   const origin = storefrontOrigin();
-  const orderUrl = origin && order.user && !user?.isGuest ? `${origin}/orders/${order._id}` : trackOrderUrl();
+  const parcels = kind === 'on_the_road' ? roadParcels(order, shipments.length ? shipments : [shipment || order], at) : [];
+  const orderUrl = origin && order.user && !user?.isGuest
+    ? `${origin}/orders/${order._id}`
+    : trackOrderUrl(parcels.length === 1 ? parcels[0].trackingNumber : undefined);
 
   // "Parcel 1 of 2" only when the order really goes in more than one box.
   const live = (order.shipments || []).filter((s) => s.status !== 'lost');
   const index = shipment ? live.findIndex((s) => String(s._id) === String(shipment._id)) + 1 : 0;
-  const parcelNote = shipment && live.length > 1 && index > 0
+  const parcelNote = kind !== 'on_the_road' && shipment && live.length > 1 && index > 0
     ? ` This is parcel ${index} of ${live.length}; the rest follows separately.` : '';
 
-  const blurb = copy.blurb({ ref, carrierName, stage, item }) + parcelNote;
-  const heading = copy.heading({ stage });
+  // "Your order" only when this note covers everything the customer bought.
+  const whole = order.status === 'shipped' && (live.length === 0 || parcels.length === live.length);
+  const canTrack = !!orderUrl || parcels.some((p) => p.courierUrl);
+  const blurb = copy.blurb({ ref, carrierName, stage, item, whole, parcels, canTrack }) + parcelNote;
+  const heading = copy.heading({ stage, whole });
   const now = kind === 'still_on_it' ? stage : STRIP_STEP[kind];
   const nowIndex = Math.max(0, STEPS.indexOf(now));
 
   const stripText = STEPS.map((s, i) => `${i < nowIndex ? '✓' : i === nowIndex ? '●' : '○'} ${STEP_LABELS[s]}`).join('  ');
+  // The strip is about the whole order, so a note about part of it leaves it out.
+  const showStrip = kind !== 'on_the_road' || whole;
+  const orderLabel = kind === 'on_the_road' ? 'Track your order' : 'See your order';
   const trackingText = trackingNumber
     ? `\n\nTracking details:\n  • Courier: ${carrierName || 'our courier partner'}\n  • Tracking number: ${trackingNumber}${courierUrl ? `\n  • Track with the courier: ${courierUrl}` : ''}`
-    : '';
+    : parcels.map((p) => [
+      `\n\n${p.label ? `${p.label} tracking details` : 'Tracking details'}:`,
+      `  • Courier: ${p.courier}`,
+      p.trackingNumber && `  • Tracking number: ${p.trackingNumber}`,
+      p.day && `  • Expected delivery: ${p.day}`,
+      p.courierUrl && `  • Track with the courier: ${p.courierUrl}`,
+    ].filter(Boolean).join('\n')).join('');
 
   const text = `
 Hi ${name},
@@ -145,7 +205,7 @@ Hi ${name},
 ${blurb}
 
 Order: ${ref}
-${stripText}${trackingText}${orderUrl ? `\n\nSee your order: ${orderUrl}` : ''}
+${showStrip ? stripText : ''}${trackingText}${orderUrl ? `\n\n${orderLabel}: ${orderUrl}` : ''}
 
 Questions? Email us at ${supportEmail}.
 
@@ -171,7 +231,13 @@ ${companyName}
         <p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(trackingNumber)}</strong></p>
         ${courierUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(courierUrl)}" style="color:${EMAIL_BRAND.link};">Track with the courier</a></p>` : ''}
       </div>`
-    : '';
+    : parcels.map((p) => `<div style="margin-top:20px;padding:16px 20px;background:#f7f7f7;border-radius:8px;border:1px solid #eee;">
+        <p style="margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#888;">${p.label ? `${p.label} tracking details` : 'Tracking details'}</p>
+        <p style="margin:4px 0;font-size:14px;">Courier: <strong>${esc(p.courier)}</strong></p>
+        ${p.trackingNumber ? `<p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(p.trackingNumber)}</strong></p>` : ''}
+        ${p.day ? `<p style="margin:4px 0;font-size:14px;">Expected delivery: <strong>${esc(p.day)}</strong></p>` : ''}
+        ${p.courierUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(p.courierUrl)}" style="color:${EMAIL_BRAND.link};">Track with the courier</a></p>` : ''}
+      </div>`).join('');
 
   const html = `
 <!DOCTYPE html>
@@ -190,9 +256,9 @@ ${companyName}
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
-      ${strip}
+      ${showStrip ? strip : ''}
       ${trackingBlock}
-      ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">See your order</a></p>` : ''}
+      ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${orderLabel}</a></p>` : ''}
       <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Email us at ${supportLinkHtml(supportEmail)}.</p>
     </div>
     <div style="text-align:center;padding:20px;border-top:1px solid #eee;font-size:12px;color:#999;">
@@ -203,7 +269,7 @@ ${companyName}
 </html>
   `.trim();
 
-  return { subject: copy.subject(ref), text, html };
+  return { subject: copy.subject(ref, { whole }), text, html };
 }
 
 export default { orderProgressEmail, STEP_LABELS, STILL_ON_IT_LINES, PROGRESS_EMAIL_KINDS };

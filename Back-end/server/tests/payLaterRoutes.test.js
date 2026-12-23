@@ -131,7 +131,7 @@ describe('Ship before payment routes', () => {
 
     const r = await accounts.session.post(change, { to: 'b2c', reason: 'Retail customer' });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ unchanged: false, payLaterEffect: 'none', order: { salesType: { type: 'b2c' } } });
+    expect(r.body).toMatchObject({ unchanged: false, order: { salesType: { type: 'b2c' } } });
     const opt = await accounts.session.get(url());
     expect(opt.body.salesType.check.changes).toEqual([expect.objectContaining({ fromLabel: 'B2B', toLabel: 'B2C', reason: 'Retail customer' })]);
     expect(opt.body.typeChange).toMatchObject({ to: 'b2b', allowed: true });

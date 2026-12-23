@@ -17,7 +17,7 @@ type Page = { orders: SalesTypeRow[]; nextCursor?: string | null; canCheck?: boo
 /**
  * Accounts (and the admin; the GTM head reads only):
  *   view=check      → GTM orders whose B2B / B2C accounts has not approved yet
- *   view=b2b_unpaid → approved B2B orders not paid yet — "Ship before payment" here
+ *   view=b2b_unpaid → approved orders not paid yet — "Ship before payment" here
  *   view=approved   → every approved GTM order — "Change to B2B / B2C" here
  * Keyset-paged by the server; every rule is the server's.
  */
@@ -37,7 +37,7 @@ export default function SalesTypeChecks({ view, orderHref }: { view: SalesTypeVi
     <div className="space-y-3">
       <p className="text-xs text-gray-500">
         {view === 'check' && 'GTM marked these orders B2B (business, B2B item prices, no % discount on the total) or B2C (retail, offers allowed). Check the reason and approve with a note.'}
-        {view === 'b2b_unpaid' && 'B2B orders accounts approved that are not paid yet. Accounts or the admin can let one ship before payment, with a reason.'}
+        {view === 'b2b_unpaid' && 'B2B and B2C orders accounts approved that are not paid yet. Accounts or the admin can let one ship before payment, with a reason.'}
         {view === 'approved' && 'Every approved B2B / B2C order, newest first. Approved the wrong type? Change it here with a reason — every change is kept.'}
       </p>
       {list.isLoading && <p className="text-sm text-gray-500">Loading…</p>}
