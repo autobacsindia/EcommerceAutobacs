@@ -144,7 +144,7 @@ function roadParcels(order, shipments, now) {
  * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'|'on_the_road'} params.kind
  * @param {object} [params.shipment] - packed / courier_booked: the parcel
  * @param {string} [params.stage] - still_on_it: placed | preparing | packed
- * @param {object[]} [params.shipments] - on_the_road: the parcels it is about (the order itself when it has none)
+ * @param {object[]} [params.shipments] - on_the_road: the parcels it is about (default: `shipment`, else the order itself)
  * @param {number} [params.now] - on_the_road: epoch ms, for "has the date passed"
  * @param {object} [params.company] - { name, email }
  * @returns {{ subject: string, text: string, html: string }}
@@ -166,7 +166,7 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
 
   // A signed-in customer has an order page; a guest has the public tracker.
   const origin = storefrontOrigin();
-  const parcels = kind === 'on_the_road' ? roadParcels(order, shipments, at) : [];
+  const parcels = kind === 'on_the_road' ? roadParcels(order, shipments.length ? shipments : [shipment || order], at) : [];
   const orderUrl = origin && order.user && !user?.isGuest
     ? `${origin}/orders/${order._id}`
     : trackOrderUrl(parcels.length === 1 ? parcels[0].trackingNumber : undefined);
@@ -174,7 +174,7 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
   // "Parcel 1 of 2" only when the order really goes in more than one box.
   const live = (order.shipments || []).filter((s) => s.status !== 'lost');
   const index = shipment ? live.findIndex((s) => String(s._id) === String(shipment._id)) + 1 : 0;
-  const parcelNote = shipment && live.length > 1 && index > 0
+  const parcelNote = kind !== 'on_the_road' && shipment && live.length > 1 && index > 0
     ? ` This is parcel ${index} of ${live.length}; the rest follows separately.` : '';
 
   // "Your order" only when this note covers everything the customer bought.
