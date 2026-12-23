@@ -8,6 +8,7 @@ import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
 import { leaveWhen } from '@/lib/hr/format';
 import type { LeaveDecision, OnDutyRequest } from '@/lib/hr/types';
+import { AWAY_LABEL, awayKind } from './EmployeeAway';
 import StatusChip from './StatusChip';
 import { PersonCell } from './Initials';
 import { useHrList } from './useHrList';
@@ -24,7 +25,7 @@ const daysLabel = (n: number) => (n === 0.5 ? '½ day' : `${n} ${n === 1 ? 'day'
 /** A server refusal that carries its own reason (e.g. "overlap approved leave …"). */
 const serverReason = (err: unknown): string | null => {
   const m = (err as { message?: unknown } | null)?.message;
-  return typeof m === 'string' && /overlap|own on-duty/i.test(m) ? m : null;
+  return typeof m === 'string' && /overlap|decide your own/i.test(m) ? m : null;
 };
 
 /** One request's decision. Never optimistic: the row says Approved/Rejected only after the server answered. */
@@ -76,7 +77,7 @@ export function OnDutyDecisionCell({ request, decided, onDecided }: {
             placeholder="Reason (the employee sees this)" className={hrInput} disabled={busy} autoFocus
           />
           <div className="flex gap-2">
-            <button type="submit" className={hrBtnDanger} disabled={busy}>{busy ? 'Rejecting…' : 'Reject on-duty'}</button>
+            <button type="submit" className={hrBtnDanger} disabled={busy}>{busy ? 'Rejecting…' : 'Reject request'}</button>
             <button type="button" className={hrBtnGhost} disabled={busy} onClick={() => { setRejecting(false); setError(null); }}>Back</button>
           </div>
         </form>
@@ -96,9 +97,9 @@ export function OnDutyDecisionCell({ request, decided, onDecided }: {
 }
 
 /**
- * On-duty requests waiting for HR: staff working away from the office (customer
- * site, supplier, installation). Same approvers and steps as leave; approving
- * makes those days count as present, with no leave used and no late mark.
+ * Requests to work away from the office, waiting for HR. Same approvers and steps as
+ * leave. On-duty (customer site, supplier): approving makes the days count as present.
+ * Work from home: approving lets them clock in and out from home; the clock still counts.
  */
 export default function OnDutyInbox() {
   const list = useHrList<OnDutyRequest>(hrKeys.onDutyInbox(), (cursor) => hrApi.onDutyInbox(cursor));
@@ -106,16 +107,16 @@ export default function OnDutyInbox() {
 
   return (
     <section className="mt-8 max-w-6xl" aria-labelledby="on-duty-heading">
-      <h2 id="on-duty-heading" className="text-lg font-semibold text-gray-900">On-duty requests</h2>
-      <p className="mb-3 text-sm text-gray-500">Working away from the office. Waiting for HR, newest first.</p>
+      <h2 id="on-duty-heading" className="text-lg font-semibold text-gray-900">Work from home and on-duty requests</h2>
+      <p className="mb-3 text-sm text-gray-500">Waiting for HR, newest first. Someone working from home today cannot clock in until this is approved.</p>
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
-        <HrEmpty title="Nothing waiting">On-duty requests from the RV Team app arrive here.</HrEmpty>
+        <HrEmpty title="Nothing waiting">Requests from the RV Team app arrive here.</HrEmpty>
       ) : (
         <div className={`${hrCard} overflow-x-auto`}>
           <table className={hrTable}>
             <thead>
               <tr>
-                <th className={hrTh}>Employee</th><th className={hrTh}>When</th><th className={hrTh}>Days</th>
+                <th className={hrTh}>Employee</th><th className={hrTh}>Type</th><th className={hrTh}>When</th><th className={hrTh}>Days</th>
                 <th className={hrTh}>Where / what</th><th className={hrTh}>Decision</th>
               </tr>
             </thead>
@@ -126,6 +127,7 @@ export default function OnDutyInbox() {
                     <PersonCell name={r.employeeName || 'Employee'} sub={r.employeeCode} />
                     {r.status === 'pending_head' && <span className="mt-1 inline-block"><StatusChip tone="warn">Team head has not decided</StatusChip></span>}
                   </td>
+                  <td className={hrTd}><StatusChip tone="info">{AWAY_LABEL[awayKind(r)]}</StatusChip></td>
                   <td className={hrTd}>{leaveWhen({ from: r.from, to: r.to, firstHalfOnly: r.session === 'first_half', secondHalfOnly: r.session === 'second_half' })}</td>
                   <td className={hrTd}>{daysLabel(r.dayCount)}</td>
                   <td className={`${hrTd} max-w-xs`}>
@@ -142,7 +144,7 @@ export default function OnDutyInbox() {
           <HrLoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} />
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">Approving makes those days count as present: no leave is used and there is no late mark for the half spent away. Rejecting needs a reason, which the employee sees in the app. HR cannot decide their own on-duty.</p>
+      <p className="mt-3 text-xs text-gray-500">Work from home: they clock in and out from home, with the usual late and half-day rules. On-duty: the days count as present, with no late mark for the half spent away. Neither uses leave. Rejecting needs a reason, which the employee sees in the app. HR cannot decide their own request.</p>
     </section>
   );
 }

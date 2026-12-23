@@ -24,6 +24,10 @@ const SupplierSchema = new mongoose.Schema(
     email: { type: String, default: '', maxlength: 160 },
     gstin: { type: String, default: '', maxlength: 15 },
     address: { type: String, default: '', maxlength: 500 },
+    // The city their parcels leave from (config/shipsFromCities.js), '' until procurement
+    // sets it. The ONLY supplier fact a customer may ever read, as "Partner warehouse, Delhi".
+    // An order copies it when procurement confirms (Order.workflow.shipsFrom).
+    shipsFromCity: { type: String, default: '', maxlength: 60 },
     notes: { type: String, default: '', maxlength: 6000 },
 
     payment: {

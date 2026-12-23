@@ -1,5 +1,5 @@
 /**
- * Procurement makes the supplier's Autobacs Partner login (owner, 2026-11-29:
+ * Procurement makes the supplier's RV Partner login (owner, 2026-11-29:
  * "We create the supplier login in our procurement panel; the supplier installs
  * the app and signs in with the details we share").
  *
@@ -100,7 +100,7 @@ export async function createLogin(actor, input = {}, req) {
       phone: clean.phone,
       email: clean.email,
       address: clean.city,
-      notes: 'Login made for the Autobacs Partner app.',
+      notes: 'Login made for the RV Partner app.',
       payment: { method: 'none' },
     }, req);
     supplierId = s.id;

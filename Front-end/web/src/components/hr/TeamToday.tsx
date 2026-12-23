@@ -75,6 +75,7 @@ function GroupPeople({ group, team }: { group: TeamTodayGroup; team?: string }) 
               <PersonCell name={p.name} sub={[p.designation || p.team, p.employeeCode].filter(Boolean).join(' · ')} />
               <span className="flex items-center gap-2 text-sm text-gray-600">
                 {p.firstIn ? `In ${timeLabel(p.firstIn)}` : `Shift ${p.shift.start}`}
+                {p.workFromHome && <StatusChip tone="info">From home</StatusChip>}
                 {p.late && <StatusChip tone="warn">{`Late ${p.lateMinutes}m`}</StatusChip>}
               </span>
             </li>

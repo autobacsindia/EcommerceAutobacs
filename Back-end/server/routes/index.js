@@ -308,8 +308,8 @@ apiRouter.use('/google-reviews', googleReviewRoutes);
 apiRouter.use('/suppliers', supplierRoutes);
 apiRouter.use('/courier-partners', courierPartnerRoutes);
 apiRouter.use('/supplier-enquiries', supplierEnquiryRoutes);
-apiRouter.use('/procurement/partners', procurementPartnerRoutes); // Autobacs Partner: procurement review (docs/ADR-supplier-portal.md)
-// Autobacs Partner supplier app (Bearer supplier token; docs/ADR-supplier-portal.md).
+apiRouter.use('/procurement/partners', procurementPartnerRoutes); // RV Partner: procurement review (docs/ADR-supplier-portal.md)
+// RV Partner supplier app (Bearer supplier token; docs/ADR-supplier-portal.md).
 apiRouter.use('/partner', partnerRoutes);
 apiRouter.use('/push', pushRoutes);
 apiRouter.use('/notifications', notificationRoutes);

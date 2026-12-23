@@ -207,6 +207,8 @@ describe('ladder', () => {
     expect(row.ownerAtLate).toMatchObject({ name: buyer.name, team: 'procurement', source: 'mover' });
     expect(pushes.map((p) => p.to)).toEqual([[String(buyer._id)]]);
     expect(pushes[0].urls).toEqual(['/team/orders']);
+    // One card for one step: the due line replaces the reminder.
+    expect((await lines(buyer)).map((l) => [l.state, l.text.slice(0, 7)])).toEqual([['cleared', 'Due 23 '], ['alert', 'Was due']]);
 
     await sweep('2026-11-23 18:05'); // closed (office ends 18:00): nobody is told at night
     expect(await lines(head)).toHaveLength(0);

@@ -13,7 +13,7 @@ export function LinePrice({ line }: { line: OrderMoneyLine }) {
       {rupees(line.price)} × {line.quantity} = <span className="font-semibold text-gray-900">{amount(line.lineTotal)}</span>
       {line.discountShare != null && line.discountShare > 0 && line.paid != null && (
         <span data-testid="line-split" className="block">
-          Discount share −{rupees(line.discountShare)} → paid <span className="font-semibold text-gray-900">{rupees(line.paid)}</span>
+          Discount share −{rupees(line.discountShare)} → after discount <span className="font-semibold text-gray-900">{rupees(line.paid)}</span>
         </span>
       )}
       {line.priceChange ? (

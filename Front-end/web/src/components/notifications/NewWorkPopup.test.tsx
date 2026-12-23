@@ -95,11 +95,24 @@ it('rings once per new card, not on every poll', async () => {
 it(`shows at most ${SHOWN_MAX} cards; nothing at all when there is nothing new`, async () => {
   alerts = Array.from({ length: 5 }, (_, i) => ({ ...TASK, id: `x${i}` }));
   const { unmount } = render(<NewWorkPopup />);
-  expect(await screen.findAllByText('New task from Vicky')).toHaveLength(SHOWN_MAX);
+  // Folded to one, so the page behind stays readable; the rest are one press away.
+  expect(await screen.findAllByText('New task from Vicky')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: `${SHOWN_MAX - 1} more` }));
+  expect(screen.getAllByText('New task from Vicky')).toHaveLength(SHOWN_MAX);
+  fireEvent.click(screen.getByRole('button', { name: 'Close all' }));
+  expect(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')).toEqual(['x0', 'x1', 'x2']);
   unmount();
   alerts = [];
   render(<NewWorkPopup />);
   expect(screen.queryByRole('region', { name: 'New work' })).toBeNull();
+});
+
+it('sits below dialogs and drawers (z-50), so it never covers bank details while approving', async () => {
+  alerts = [ADDED];
+  render(<NewWorkPopup />);
+  const z = Number(/z-\[(\d+)\]/.exec((await screen.findByRole('region', { name: 'New work' })).className)?.[1]);
+  expect(z).toBeLessThan(50);
+  expect(z).toBeGreaterThan(40); // still above the menu
 });
 
 it('still shows when the browser blocks storage', async () => {
@@ -127,6 +140,13 @@ describe('order follow-ups', () => {
     expect(screen.getByText('#AB1042 · New Order')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open order' })).toHaveAttribute('href', '/team/orders');
     expect(playAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('a bank transfer is not called an order follow-up', async () => {
+    alerts = [{ ...DUE, title: '#AB1042 · Bank transfer', href: '/team/bank-transfers' }];
+    render(<NewWorkPopup />);
+    expect(await screen.findByText('Work due')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/team/bank-transfers');
   });
 
   it('an escalation to the head / admin reads “Late order follow-up”, in red, and opens that order', async () => {

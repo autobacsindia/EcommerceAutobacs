@@ -1,5 +1,5 @@
 /**
- * Chat notifications on staff phones (the RV Chats app, Mobile/rv-chats), sent
+ * Chat notifications on staff phones (the RV Chat app, Mobile/rv-chats), sent
  * through Expo push. The browser pop-ups (pushService.js, Web Push) are a
  * separate transport; chatService.pushForMessage calls both for the same
  * recipients, so the per-conversation "All / @mentions only / Off" setting
@@ -25,7 +25,7 @@ export const ANDROID_CHANNEL = 'chat';
 export const ANDROID_MENTIONS_CHANNEL = 'mentions';
 /**
  * Incoming calls: a separate max-importance channel with a 30-second ringtone
- * (RV Chats 1.3.1+ creates it). A new id, not the old 'calls': Android never
+ * (RV Chat 1.3.1+ creates it). A new id, not the old 'calls': Android never
  * changes a channel's sound once a phone has it, so the old id could not ring.
  * An older app without this channel still gets the notification on its default one.
  */
@@ -103,7 +103,7 @@ export async function sendToPhones(recipients, message, { send = sendExpoPush } 
       ? found
       : found.filter((d) => !(d.pausedUntil && new Date(d.pausedUntil).getTime() > now));
     if (!devices.length) return 0;
-    const title = String(message.title || 'RV Chats').slice(0, 120);
+    const title = String(message.title || 'RV Chat').slice(0, 120);
     const body = String(message.body || '').slice(0, 240);
     // A ring uses its own loud Android channel and expires with the ring (a phone
     // that comes online later must not show "is calling you").

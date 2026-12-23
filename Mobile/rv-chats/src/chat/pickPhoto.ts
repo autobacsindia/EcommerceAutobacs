@@ -6,7 +6,7 @@ export async function pickPhoto(camera: boolean): Promise<{ uri: string; name: s
   if (camera) {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Camera not allowed', 'Allow the camera for RV Chats in your phone settings to take a photo.');
+      Alert.alert('Camera not allowed', 'Allow the camera for RV Chat in your phone settings to take a photo.');
       return null;
     }
   }

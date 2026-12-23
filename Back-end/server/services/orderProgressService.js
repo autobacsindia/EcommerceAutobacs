@@ -15,6 +15,9 @@
  *                   days apart, one email per order per day (utils/onTheRoad.js decides).
  *                   EMAIL ONLY: no WhatsApp template and no app push were agreed, so it
  *                   never goes through enqueueOrderProgress / enqueueOrderWhatsApp.
+ *   ships_from      procurement confirmed (or corrected) the city the order leaves from
+ *                   (shipsFromService.confirmShipsFrom); `stage` is that confirm's number.
+ *                   Behind the ships-from switch, re-checked when the message is sent.
  * "Shipped", "out for delivery" and "delivered" already have their own emails
  * (orderStatusEmailService) and are untouched.
  *
@@ -44,16 +47,21 @@ import { notificationKey, stillRelevant, PROGRESS_EVENTS } from './orderNotifica
 import { customerJourney, reassuranceStage, createdTimeOf, STEP } from '../utils/customerJourney.js';
 import { officeMinutesBetween, isOfficeTime } from './followUp/officeClock.js';
 import { loadCustomerProgressConfig } from '../config/customerProgress.js';
+import { SHIPS_FROM_EVENT } from '../utils/shipsFrom.js';
+import { switchedOff } from './shipsFromSwitch.js';
 
 export const PROGRESS_EMAIL_JOB = 'send-order-progress-email';
 
 /** A "preparing" or "packed" message older than this is old news: the sweep will not send it late. */
 const FRESH_MS = 24 * 60 * 60 * 1000;
 
+/** Procurement's few minutes to correct a wrong city before anyone is messaged about it. */
+export const SHIPS_FROM_DELAY_MS = 5 * 60 * 1000;
+
 /**
  * Send one progress email, at most once.
  * @param {string} orderId
- * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'} kind
+ * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'|'ships_from'} kind
  * @param {{ shipmentId?: string|null, stage?: string|null }} [opts]
  * @returns {Promise<{status: 'sent'|'off'|'unsupported'|'not-found'|'skipped'|'stale'|'no-recipient'}>}
  * @throws when the provider refuses, so BullMQ retries (nothing is stamped)
@@ -62,6 +70,7 @@ export async function emailOrderProgress(orderId, kind, { shipmentId = null, sta
   if (kind === ON_THE_ROAD) return emailOnTheRoad(orderId);
   if (!loadCustomerProgressConfig().enabled) return { status: 'off' };
   if (!PROGRESS_EVENTS.has(kind)) return { status: 'unsupported' };
+  if (await switchedOff(kind)) return { status: 'off' };
 
   const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email isGuest' }]);
   if (!order) return { status: 'not-found' };
@@ -144,7 +153,7 @@ const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDI
  * Deterministic jobIds, so the inline hook and the sweep queue ONE job between them.
  *
  * @param {string|object} orderId
- * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'} kind
+ * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'|'ships_from'} kind
  * @param {{ shipmentId?: string|null, stage?: string|null, delayMs?: number }} [opts]
  */
 export function enqueueOrderProgress(orderId, kind, { shipmentId = null, stage = null, delayMs = 0 } = {}) {
@@ -194,6 +203,11 @@ export function onStockDecision(orderId, stock) {
   return enqueueOrderProgress(orderId, 'preparing', { delayMs: loadCustomerProgressConfig().preparingDelayMs });
 }
 
+/** Inline hook: a confirm changed where the customer reads their order ships from. */
+export function onShipsFromConfirmed(orderId, noticeRev) {
+  return enqueueOrderProgress(orderId, SHIPS_FROM_EVENT, { stage: String(noticeRev), delayMs: SHIPS_FROM_DELAY_MS });
+}
+
 /** Inline hook: a parcel was built and left packed — "courier booked" when it already has an AWB. */
 export function onParcelPacked(orderId, shipment) {
   if (!shipment || shipment.status !== 'packed') return null;
@@ -230,6 +244,14 @@ export function dueProgressMessages(order, now, cfg) {
     } else if (!booked && !sent.has(notificationKey('packed', id)) && age <= FRESH_MS) {
       out.push({ kind: 'packed', shipmentId: id });
     }
+  }
+
+  // ships from: a confirm whose message was lost (the queue was down). Whether it is still
+  // true is decided when it is sent, from the whole order.
+  const confirm = order.workflow?.shipsFrom;
+  if (confirm?.noticeRev && confirm.noticeAt && !sent.has(notificationKey(SHIPS_FROM_EVENT, null, confirm.noticeRev))) {
+    const age = t - new Date(confirm.noticeAt).getTime();
+    if (age >= SHIPS_FROM_DELAY_MS && age <= FRESH_MS) out.push({ kind: SHIPS_FROM_EVENT, stage: String(confirm.noticeRev) });
   }
 
   // still on it: one per step, after N office days on that step with no news.
@@ -302,6 +324,6 @@ async function eachPage(cfg, fetchPage, visit) {
 }
 
 export default {
-  emailOrderProgress, emailOnTheRoad, enqueueOrderProgress, enqueueOnTheRoad, onStockDecision, onParcelPacked,
+  emailOrderProgress, emailOnTheRoad, enqueueOrderProgress, enqueueOnTheRoad, onStockDecision, onParcelPacked, onShipsFromConfirmed,
   dueProgressMessages, runCustomerProgressSweep, PROGRESS_EMAIL_JOB,
 };

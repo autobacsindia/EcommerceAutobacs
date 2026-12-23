@@ -38,7 +38,7 @@ export async function loadMonth(employee, month, now = new Date()) {
   const today = istDate(now);
   const dates = monthDates(month).filter((d) => d <= today);
   const shift = await shiftFor(employee);
-  if (!dates.length) return { days: [], shift, facts: { leaveByDate: new Map(), holidays: new Set(), onDutyByDate: new Map() } };
+  if (!dates.length) return { days: [], shift, facts: { leaveByDate: new Map(), holidays: new Set(), onDutyByDate: new Map(), homeByDate: new Map() } };
   const [rows, facts] = await Promise.all([
     attendanceDayRepository.listMonth(employee._id, month),
     calendarFacts(employee._id, dates[0], dates[dates.length - 1], employee.workSites || []),
@@ -51,7 +51,10 @@ export async function loadMonth(employee, month, now = new Date()) {
       date, shift, punches: [], leave: facts.leaveByDate.get(date) || null, holiday: facts.holidays.has(date), onDuty: facts.onDutyByDate?.get(date) || null, today,
     });
     return {
-      ...shapeDay({ ...c, date, overtimeApprovedMinutes: 0 }), stored: false,
+      ...shapeDay({
+        ...c, date, workFromHome: facts.homeByDate?.get(date) || null, overtimeApprovedMinutes: 0,
+      }),
+      stored: false,
     };
   });
   return { days, shift, facts };
@@ -73,6 +76,7 @@ function summarise(employee, month, days) {
     leaveDays: 0,
     holidayDays: 0,
     weeklyOffDays: 0,
+    workFromHomeDays: 0, // worked at home; already inside presentDays/halfDays
     onDutyDays: 0, // already inside presentDays/halfDays; shown so the employee sees why
     lateMarks: 0,
     earlyMarks: 0,
@@ -91,6 +95,7 @@ function summarise(employee, month, days) {
       case 'weekly_off': s.weeklyOffDays += 1; break;
       default: break;
     }
+    if (d.workFromHome && (d.status === 'present' || d.status === 'half_day')) s.workFromHomeDays += d.workFromHome === 'full' ? 1 : 0.5;
     if (d.onDuty) s.onDutyDays += d.onDuty === 'full' ? 1 : 0.5;
     if (d.lateMark) s.lateMarks += 1;
     if (d.earlyMark) s.earlyMarks += 1;
@@ -289,7 +294,10 @@ export async function myStatus(employee, now = new Date()) {
     date,
     face,
     manualAttendance: !!employee.manualAttendance,
-    anywhereAllowed: !!employee.anywhereAllowed,
+    // An approved home day opens the fence for that day. Apps already installed read
+    // only `anywhereAllowed`, so it is folded in here; newer ones say "from home".
+    anywhereAllowed: !!employee.anywhereAllowed || calendar.homeByDate.has(date),
+    workFromHome: calendar.homeByDate.get(date) || null,
     shift: {
       id: shift._id ? String(shift._id) : null,
       name: shift.name || 'Standard',

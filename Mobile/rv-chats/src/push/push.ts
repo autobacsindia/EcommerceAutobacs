@@ -124,7 +124,7 @@ export async function registerForPush(rotated?: import('expo-notifications').Dev
       // so phones that already have the old one-beep 'calls' channel would never ring.
       await Notifications.setNotificationChannelAsync(CALL_RING_CHANNEL, {
         name: 'Incoming calls',
-        description: 'Rings when a colleague calls you on RV Chats',
+        description: 'Rings when a colleague calls you on RV Chat',
         importance: Notifications.AndroidImportance.MAX,
         sound: 'ring.wav',
         vibrationPattern: [0, 1000, 1000, 1000, 1000, 1000, 1000, 1000],
@@ -272,7 +272,7 @@ export async function clearChatNotifications(channelId: string): Promise<void> {
 }
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
-/** Whether this phone lets RV Chats show notifications (the Me tab warns when it does not). */
+/** Whether this phone lets RV Chat show notifications (the Me tab warns when it does not). */
 export async function pushPermission(): Promise<PushPermission> {
   const Notifications = notifications();
   if (!Notifications || !Device.isDevice) return 'unsupported';

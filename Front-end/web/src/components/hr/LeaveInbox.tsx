@@ -184,7 +184,7 @@ export default function LeaveInbox() {
     <div className="max-w-6xl">
       <HrPageHeader title="Leave requests" sub="Waiting for HR. Newest first." />
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
-        <HrEmpty title="Nothing waiting">New leave requests from the Autobacs Team app arrive here.</HrEmpty>
+        <HrEmpty title="Nothing waiting">New leave requests from the RV Team app arrive here.</HrEmpty>
       ) : (
         <div className={`${hrCard} overflow-x-auto`}>
           <table className={hrTable}>

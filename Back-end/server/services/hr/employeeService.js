@@ -13,7 +13,7 @@ import counterRepository from '../../repositories/counterRepository.js';
 import AppError from '../../utils/AppError.js';
 import { encryptField } from '../../utils/fieldEncryption.js';
 import {
-  EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, TAX_REGIMES, DATE_RE,
+  EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, TAX_REGIMES, BLOOD_GROUPS, MARITAL_STATUSES, DATE_RE,
 } from '../../config/hr.js';
 import { STAFF_TEAM_VALUES } from '../../config/staff.js';
 import {
@@ -56,6 +56,14 @@ export function shapeEmployee(p) {
     dob: p.dob || null,
     gender: p.gender || '',
     address: p.address || '',
+    altPhone: p.altPhone || '',
+    permanentAddress: p.permanentAddress || '',
+    bloodGroup: p.bloodGroup || '',
+    maritalStatus: p.maritalStatus || '',
+    guardianName: p.guardianName || '',
+    education: p.education || '',
+    experience: p.experience || '',
+    confirmationDate: p.confirmationDate || null,
     emergencyContact: {
       name: p.emergencyContact?.name || '',
       relation: p.emergencyContact?.relation || '',
@@ -81,6 +89,13 @@ export function shapeEmployee(p) {
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };
+}
+
+/** One employee's page: the profile plus the manager's name (the profile holds only their login id). */
+export async function employeeWithManager(shaped) {
+  if (!shaped?.manager) return { ...shaped, managerName: '' };
+  const manager = await userRepository.findStaffPrincipal(shaped.manager);
+  return { ...shaped, managerName: manager?.name || '' };
 }
 
 const LIST_FIELDS = 'employeeCode status name designation team joinDate user phone';
@@ -149,13 +164,19 @@ export function buildProfileSet(input = {}) {
     if (v !== undefined && v !== '' && !EMAIL_RE.test(v)) throw fail(`${k === 'workEmail' ? 'Work' : 'Personal'} email is not valid`, 400);
     put(k, v === undefined ? undefined : v.toLowerCase());
   }
-  if (input.phone !== undefined) {
-    const v = str(input.phone, 20).replace(/[\s-]/g, '');
-    if (v && !PHONE_RE.test(v)) throw fail('Phone number is not valid', 400);
-    set.phone = v;
+  for (const [k, label] of [['phone', 'Phone number'], ['altPhone', 'Other phone number']]) {
+    if (input[k] === undefined) continue;
+    const v = str(input[k], 20).replace(/[\s-]/g, '');
+    if (v && !PHONE_RE.test(v)) throw fail(`${label} is not valid`, 400);
+    set[k] = v;
   }
   put('designation', str(input.designation, 120));
   put('address', str(input.address, 500));
+  put('permanentAddress', str(input.permanentAddress, 500));
+  put('guardianName', str(input.guardianName, 120));
+  put('education', str(input.education, 300));
+  put('experience', str(input.experience, 1000));
+  put('confirmationDate', optDate(input.confirmationDate, 'Confirmation date'));
   put('joinDate', optDate(input.joinDate, 'Joining date'));
   put('dob', optDate(input.dob, 'Date of birth'));
   put('manager', objId(input.manager, 'Manager'));
@@ -173,6 +194,14 @@ export function buildProfileSet(input = {}) {
   if (input.gender !== undefined) {
     if (!['male', 'female', 'other', ''].includes(input.gender)) throw fail('Unknown gender value', 400);
     set.gender = input.gender;
+  }
+  if (input.bloodGroup !== undefined) {
+    if (input.bloodGroup !== '' && !BLOOD_GROUPS.includes(input.bloodGroup)) throw fail('Unknown blood group', 400);
+    set.bloodGroup = input.bloodGroup;
+  }
+  if (input.maritalStatus !== undefined) {
+    if (input.maritalStatus !== '' && !MARITAL_STATUSES.includes(input.maritalStatus)) throw fail('Unknown marital status', 400);
+    set.maritalStatus = input.maritalStatus;
   }
   if (input.taxRegime !== undefined) {
     if (!TAX_REGIMES.includes(input.taxRegime)) throw fail('Tax regime must be new or old', 400);

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { LEAVE_STATUSES, DATE_RE, ON_DUTY_SESSIONS } from '../../config/hr.js';
+import { LEAVE_STATUSES, DATE_RE, ON_DUTY_SESSIONS, AWAY_KINDS } from '../../config/hr.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -8,6 +8,10 @@ const { ObjectId } = mongoose.Schema.Types;
  * supplier, installation) for a day or part of one, so they cannot clock in at
  * the geo-fenced site. Same approval path as leave (team head → HR), but an
  * approved on-duty day counts as PRESENT: no leave balance, no late/early mark.
+ *
+ * `kind: 'work_from_home'` is the same request for a day worked at home. It never
+ * counts as present by itself: it only lets that day's clock-in/out be made
+ * away from the work site (config/hr.js AWAY_KINDS). Rows without a kind are on-duty.
  *
  * `days` is the SERVER's snapshot of the working days covered (weekly offs and
  * site holidays left out), taken at apply time. Attendance reads approved rows
@@ -23,7 +27,8 @@ const DecisionSchema = new mongoose.Schema({
 }, { _id: false });
 
 const OnDutyRequestSchema = new mongoose.Schema({
-  // OD-0001 … from the 'on_duty_request' counter.
+  kind: { type: String, enum: AWAY_KINDS, default: 'on_duty' },
+  // OD-0001 … ('on_duty_request' counter) or WFH-0001 … ('work_from_home_request').
   number: { type: String, required: true },
   employee: { type: ObjectId, ref: 'EmployeeProfile', required: true },
   from: { type: String, required: true, match: DATE_RE },

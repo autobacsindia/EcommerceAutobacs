@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import * as suppliers from '../services/supplierService.js';
+import { SHIPS_FROM_CITIES } from '../config/shipsFromCities.js';
 import * as credit from '../services/supplierLedgerService.js';
 import { uploadPaymentProof, concurrentUploadGuard, attachmentSizeGuard, handleAttachmentError } from '../middleware/uploadMiddleware.js';
 
@@ -19,6 +20,11 @@ router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); 
 router.get('/', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await suppliers.list(req.user, req.query)) });
 }));
+
+// GET /suppliers/ships-from-cities   the fixed list a "ships from" city is picked from — before /:id
+router.get('/ships-from-cities', (req, res) => {
+  res.json({ success: true, cities: SHIPS_FROM_CITIES });
+});
 
 // ── Supplier credit (services/supplierLedgerService.js) — before /:id ───────────
 // GET /suppliers/credit/pending?after=   accounts' queue

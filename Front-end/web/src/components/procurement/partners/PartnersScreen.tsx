@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getCounts, partnerKeys } from './api';
 
 /**
- * Autobacs Partner — procurement's screen (team panel /team/partners, admin
+ * RV Partner — procurement's screen (team panel /team/partners, admin
  * /admin/supplier-partners). The tab and the open record live in the address
  * (?tab=&id=), so a link to one supplier or product opens it directly.
  */
@@ -28,7 +28,7 @@ const TABS: { key: Tab; label: string; count?: 'accounts' | 'listings' | 'priceR
   { key: 'margins', label: 'Margin rules' },
 ];
 const INTRO: Record<Tab, string> = {
-  suppliers: 'Make each supplier\'s Autobacs Partner app login here and share it with them. You can reset a forgotten password or disable a login. Older self sign-ups wait under "Waiting".',
+  suppliers: 'Make each supplier\'s RV Partner app login here and share it with them. You can reset a forgotten password or disable a login. Older self sign-ups wait under "Waiting".',
   products: 'Products suppliers listed with their own price. Edit how each shows on our website, set our selling price, and approve. Customers only ever see our price.',
   stock: 'What each supplier says they hold, from the stock they count in their app. Read only — it never changes our website\'s in / low / out stock.',
   prices: 'A supplier changed their price on a product that is already live. Our website price only changes when you decide here.',
@@ -58,7 +58,7 @@ function Partners({ area }: { area: Area }) {
   return (
     <div className={`${area === 'admin' ? 'p-4 md:p-6' : ''} max-w-6xl space-y-4`}>
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Autobacs Partner</h1>
+        <h1 className="text-2xl font-bold text-gray-900">RV Partner</h1>
         <p className="text-sm text-gray-500">{INTRO[tab]}</p>
       </div>
       <nav aria-label="Partner sections" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">

@@ -122,7 +122,7 @@ export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : c
 /** Messages sent to customers (admin + marketing), read only. */
 export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);
 
-/** Supplier partners (Autobacs Partner review): accounts, listings, stock, price reviews, margin rules. */
+/** Supplier partners (RV Partner review): accounts, listings, stock, price reviews, margin rules. */
 export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
 
 /** Products, brands, categories, vehicles, blog posts and page SEO (marketing + admin). */

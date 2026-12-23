@@ -50,3 +50,19 @@ export const orderItemPhrase = (order) => {
   const names = [...new Set((order?.items || []).map((i) => String(i?.name || '').trim()).filter(Boolean))];
   return names.length === 1 ? names[0] : '';
 };
+
+/**
+ * "Ships from … / Ships to …" in an order email. `info` is what utils/shipsFrom.js built
+ * (city only, never a supplier); '' when there is nothing to say or it is switched off.
+ */
+export const shipsFromText = (info) => (info
+  ? `Ships from: ${info.from}${info.to ? `\nShips to: ${info.to}` : ''}`
+  : '');
+
+export const shipsFromHtml = (info, note = '') => (info
+  ? `<div style="margin-top:16px;padding:12px 16px;background:#f7f7f7;border:1px solid #eee;border-radius:8px;font-size:14px;">
+        <p style="margin:2px 0;">Ships from: <strong>${esc(info.from)}</strong></p>
+        ${info.to ? `<p style="margin:2px 0;">Ships to: <strong>${esc(info.to)}</strong></p>` : ''}
+        ${note ? `<p style="margin:6px 0 0;font-size:13px;color:#555;">${esc(note)}</p>` : ''}
+      </div>`
+  : '');

@@ -26,6 +26,8 @@ import { decryptField } from '../utils/fieldEncryption.js';
 import { cleanPayee, maskAccount } from '../utils/payee.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { and, keysetPage, plainQuery, searchClauses, searchWords } from '../utils/listQuery.js';
+import { nameKeyOf } from '../utils/supplierParts.js';
+import { canonicalCity } from '../config/shipsFromCities.js';
 import { cleanRichTextWithin } from '../utils/richText.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -52,7 +54,7 @@ export const mayEditSuppliers = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCU
  * empty account-number box from Accounts keeps the saved number.
  */
 const mayCorrect = (u) => mayEditSuppliers(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
-const FIELD_LABELS = Object.freeze({ name: 'name', contactPerson: 'contact person', phone: 'phone', email: 'email', gstin: 'GSTIN', address: 'address', notes: 'notes' });
+const FIELD_LABELS = Object.freeze({ name: 'name', contactPerson: 'contact person', phone: 'phone', email: 'email', gstin: 'GSTIN', address: 'address', shipsFromCity: 'ships-from city', notes: 'notes' });
 /** Which fields an update changes, in words (never the account number itself). */
 function changedFields(before, clean, changedBank) {
   const out = Object.keys(FIELD_LABELS).filter((k) => k in clean && String(clean[k] ?? '') !== String(before[k] ?? '')).map((k) => FIELD_LABELS[k]);
@@ -89,10 +91,18 @@ const mayPickSuppliers = (u) => maySeeSuppliers(u) || isActiveStaff(u);
 /** Who may see a supplier's full account number (accounts only by asking — revealAccount). */
 export const mayRevealAccount = maySeeSuppliers;
 
-export const nameKeyOf = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+export { nameKeyOf };
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 const GSTIN = /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The city customers may read as "Partner warehouse, <city>": from the fixed list, or empty. */
+function cleanShipsFromCity(raw) {
+  if (!String(raw ?? '').trim()) return '';
+  const city = canonicalCity(raw);
+  if (!city) throw fail('Choose the ships-from city from the list, or leave it empty.', 400);
+  return city;
+}
 
 /** The supplier's details, checked. Payment details go through the same check as a payment. */
 function cleanSupplier(input = {}) {
@@ -110,6 +120,8 @@ function cleanSupplier(input = {}) {
     email,
     gstin,
     address: text(input.address, 500),
+    // Only when sent: a form that does not know the field must not blank it.
+    ...(input.shipsFromCity === undefined ? {} : { shipsFromCity: cleanShipsFromCity(input.shipsFromCity) }),
     notes: cleanNotes(input.notes),
     payment: cleanPayment(input.payment, name),
   };
@@ -146,6 +158,7 @@ export function shape(s, viewer) {
     email: s.email || '',
     gstin: s.gstin || '',
     address: s.address || '',
+    shipsFromCity: s.shipsFromCity || '',
     notes: s.notes || '',
     payment: {
       method: s.payment?.method,

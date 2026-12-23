@@ -2209,6 +2209,24 @@ class OrderRepository extends BaseRepository {
     ).lean();
   }
 
+  /**
+   * Save the confirmed ships-from places if nobody changed them since `rev` (null: never
+   * confirmed) and the order is still being prepared. null when either is no longer true.
+   */
+  async saveShipsFromIf(orderId, rev, shipsFrom, event) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId, status: 'processing', paymentStatus: { $ne: 'refunded' },
+        'workflow.enteredAt': { $type: 'date' }, 'workflow.shipsFrom.rev': rev,
+      },
+      {
+        $set: { 'workflow.shipsFrom': shipsFrom },
+        $push: { 'workflow.history': { $each: [event], $slice: -300 } },
+      },
+      { new: true },
+    ).lean();
+  }
+
   /** Append a workflow history event (actions not tied to one line: shipped, delivered). */
   async pushWorkflowEvent(orderId, event) {
     return Order.updateOne(
@@ -2223,6 +2241,24 @@ class OrderRepository extends BaseRepository {
       { _id: orderId, 'workflow.enteredAt': { $type: 'date' }, 'workflow.open': { $ne: open } },
       { $set: { 'workflow.open': open } },
     );
+  }
+
+  /** Of these orders, the ones whose customer has paid (a refunded order was paid too): Set of ids. */
+  async paidIds(ids) {
+    const rows = await this.model.find({ _id: { $in: ids }, paymentStatus: { $in: ['paid', 'refunded'] } }).select('_id').lean();
+    return new Set(rows.map((o) => String(o._id)));
+  }
+
+  /**
+   * Every order let ship before payment and still unpaid, whatever its status.
+   * Served by order_pay_later, which holds only the few such orders.
+   */
+  async unpaidPayLaterIds() {
+    const rows = await this.model.find({
+      'payLater.approvedAt': { $type: 'date' },
+      paymentStatus: { $in: ['pending', 'failed', 'cancelled', 'expired'] },
+    }).select('_id').lean();
+    return rows.map((o) => o._id);
   }
 
   /** The fields every team view of an order needs — one projection, one place. */
@@ -2257,6 +2293,7 @@ class OrderRepository extends BaseRepository {
       .select('status createdAt paidAt deliveredAt notifiedStatuses shipments.status shipments._id '
         + 'shipments.trackingNumber shipments.shippedAt shipments.deliveredAt '
         + 'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock '
+        + 'workflow.shipsFrom.noticeRev workflow.shipsFrom.noticeAt '
         + ROAD_FIELDS)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)

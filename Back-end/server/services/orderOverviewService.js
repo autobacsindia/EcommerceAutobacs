@@ -18,7 +18,7 @@ import leadRepository from '../repositories/leadRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import * as supplierDeals from './supplierDealService.js';
 import { STATUS_LABELS as REQUEST_STATUS } from './paymentRequestService.js';
-import { HISTORY_LABELS } from './teamWorkflowService.js';
+import { historyLabel } from './teamWorkflowService.js';
 import AppError from '../utils/AppError.js';
 import { buildOrderTimeline, orderStatusLabel, timelineUserIds } from '../utils/orderTimeline.js';
 import { extraTotals, orderCollection, statusLabel, toPaise } from '../utils/extraCharge.js';
@@ -185,6 +185,6 @@ export async function getOrderOverview(actor, orderId) {
       affiliate: order.affiliate?.code || '',
       onHold: Boolean(order.salesHold?.until),
     },
-    timeline: buildOrderTimeline({ order, extras, transfers, returns, requests, workflowLabels: HISTORY_LABELS, nameOf }),
+    timeline: buildOrderTimeline({ order, extras, transfers, returns, requests, workflowLabel: historyLabel, nameOf }),
   };
 }

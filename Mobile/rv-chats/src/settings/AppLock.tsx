@@ -84,7 +84,7 @@ export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean
     if (asking.current) return;
     asking.current = true;
     try {
-      if (await confirmIdentity('Unlock RV Chats')) setLocked(false);
+      if (await confirmIdentity('Unlock RV Chat')) setLocked(false);
     } finally {
       asking.current = false;
     }
@@ -115,7 +115,7 @@ export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean
   return (
     <View style={[StyleSheet.absoluteFill, styles.wrap]} accessibilityViewIsModal>
       <Ionicons name="lock-closed" size={48} color={colors.greenText} />
-      <Text style={styles.title}>RV Chats is locked</Text>
+      <Text style={styles.title}>RV Chat is locked</Text>
       <Text style={styles.sub}>Use your fingerprint, face or phone PIN to open it.</Text>
       <Button label="Unlock" variant="primary" icon="finger-print" onPress={() => void unlock()} />
     </View>

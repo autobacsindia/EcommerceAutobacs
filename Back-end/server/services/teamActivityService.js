@@ -22,7 +22,7 @@ import AppError from '../utils/AppError.js';
 import orderRepository from '../repositories/orderRepository.js';
 import { orderNumber } from './invoiceService.js';
 import { waitingOn, STUCK_AFTER_HOURS } from './chatStuckDigest.js';
-import { STAGE, STAGE_LABELS, STAGE_TEAM } from '../utils/teamWorkflow.js';
+import { STAGE, STAGE_LABELS, STAGE_TEAM, enteredUnpaid } from '../utils/teamWorkflow.js';
 import { STAFF_TEAM_LABELS } from '../config/staff.js';
 import { variantDisplayName } from '../utils/orderLines.js';
 
@@ -101,7 +101,8 @@ export function buildTimeline(order) {
     .sort((a, b) => a.t - b.t);
 
   const steps = [{
-    at: new Date(enteredAt), action: 'entered', label: ACTION_LABELS.entered,
+    at: new Date(enteredAt), action: 'entered',
+    label: (order.workflow.history || []).some(enteredUnpaid) ? 'Ship before payment — entered the workflow' : ACTION_LABELS.entered,
     by: null, byTeam: null, item: null, note: null, waited: null,
   }];
 

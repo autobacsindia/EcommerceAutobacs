@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Loader2, Pencil, Plus } from 'lucide-react';
 import { useListParams } from '@/lib/hooks/useListParams';
 import { ListClear, ListResultLine, ListSearch, ListSelect } from '@/components/panel/ListControls';
@@ -10,7 +10,7 @@ import BankCodeField, { bankCodePayload, bankCodeProblem, kindOf, type BankCodeK
 import { payLine } from './SupplierPicker';
 import { OwesBadge, SupplierCreditPanel } from './SupplierCredit';
 import {
-  createSupplier, listSuppliers, revealAccountNumber, setSupplierActive, supplierKeys, updateSupplier,
+  createSupplier, listShipsFromCities, listSuppliers, revealAccountNumber, setSupplierActive, supplierKeys, updateSupplier,
   type Supplier, type SupplierInput,
 } from './suppliers';
 import RichTextBox from '@/components/ui/RichTextBox';
@@ -29,11 +29,29 @@ type Party = Omit<Supplier, 'can' | 'credit'>;
 
 const toInput = (s: Party): SupplierInput => ({
   name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, address: s.address, notes: s.notes,
+  ...(s.shipsFromCity === undefined ? {} : { shipsFromCity: s.shipsFromCity }),
   payment: {
     method: s.payment.method, upiId: s.payment.upiId, accountName: s.payment.accountName,
     accountNumber: s.payment.accountNumber, ifsc: s.payment.ifsc, swift: s.payment.swift || '', bankName: s.payment.bankName,
   },
 });
+
+/** The city customers may read as "Partner warehouse, Delhi" — from the fixed list, never typed. */
+function ShipsFromCity({ value, onChange }: { value: string; onChange: (city: string) => void }) {
+  const cities = useQuery({ queryKey: supplierKeys.cities, queryFn: listShipsFromCities, staleTime: Infinity });
+  return (
+    <div className="sm:col-span-2">
+      <label className={label} htmlFor="sup-ships-from">Ships from (city)</label>
+      <select id="sup-ships-from" className={input} value={value} disabled={!cities.data} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Not set</option>
+        {(cities.data?.cities ?? [value].filter(Boolean)).map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+      <p className="mt-1 text-xs text-gray-600">
+        {cities.isError ? 'Could not load the cities. Refresh to change it.' : 'Where their parcels leave from. Customers may see only this city, never the supplier. Leave it empty for a supplier outside India.'}
+      </p>
+    </div>
+  );
+}
 
 /**
  * Add or edit one supplier — or, with `noun` and `save`, a courier partner (kept apart
@@ -129,6 +147,7 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
           <input id="sup-gstin" className={input} maxLength={15} value={v.gstin} onChange={set('gstin')} placeholder="Optional" autoCapitalize="characters" /></div>
         <div><label className={label} htmlFor="sup-address">Address</label>
           <input id="sup-address" className={input} maxLength={500} value={v.address} onChange={set('address')} /></div>
+        {noun === 'supplier' && <ShipsFromCity value={v.shipsFromCity || ''} onChange={(shipsFromCity) => setV((x) => ({ ...x, shipsFromCity }))} />}
       </div>
 
       <div>
@@ -252,6 +271,7 @@ function SupplierCard({ s, onEdit }: { s: Supplier; onEdit: () => void }) {
           </p>
           {s.can.revealAccount && <RevealAccount supplierId={s.id} />}
           {s.gstin && <p className="text-xs text-gray-500">GST {s.gstin}</p>}
+          {s.shipsFromCity && <p className="text-xs text-gray-500">Ships from {s.shipsFromCity}</p>}
           <OwesBadge balances={s.credit} />
           {s.bankChangedAt && <p className="text-xs text-amber-700">Bank details changed {new Date(s.bankChangedAt).toLocaleDateString('en-IN')} by {s.bankChangedBy}</p>}
         </div>

@@ -9,7 +9,7 @@ import emailHandler from '../emailHandler.js';
 import userRepository from '../../repositories/userRepository.js';
 import { STAFF_TEAMS } from '../../config/staff.js';
 
-const APP = 'Autobacs Partner';
+const APP = 'RV Partner';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

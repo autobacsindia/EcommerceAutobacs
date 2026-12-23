@@ -1,7 +1,7 @@
 import apiClient from '@/lib/api-client';
 
 /**
- * Autobacs Partner — procurement's side. The API is /api/procurement/partners
+ * RV Partner — procurement's side. The API is /api/procurement/partners
  * (backend routes/procurementPartners.js). Every number shown here is worked out
  * or re-checked by the server; the price maths below only gives instant feedback
  * while typing, and the server refuses a below-cost price whatever this says.
@@ -134,10 +134,10 @@ export const resetLogin = (id: string) => apiClient.post<LoginCredentials>(`${BA
 export function shareText(c: LoginCredentials['credentials'], companyName: string) {
   return [
     `Hello ${companyName},`,
-    'Your Autobacs Partner app login:',
+    'Your RV Partner app login:',
     `Email: ${c.email}`,
     `Temporary password: ${c.temporaryPassword}`,
-    'Install "Autobacs Partner", sign in, and choose your own password when asked.',
+    'Install "RV Partner", sign in, and choose your own password when asked.',
   ].join('\n');
 }
 /** wa.me wants digits only with the country code; Indian 10-digit mobiles get 91. */
@@ -147,7 +147,7 @@ export const whatsappLink = (phone: string, text: string) => {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 };
 export const mailtoLink = (email: string, text: string) =>
-  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your Autobacs Partner app login')}&body=${encodeURIComponent(text)}`;
+  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your RV Partner app login')}&body=${encodeURIComponent(text)}`;
 
 export const listListings = (status: string, after = '') => apiClient.get<Page<ListingRow>>(`${BASE}/listings?${qs({ status, after })}`);
 export const getListing = (id: string) => apiClient.get<{ listing: ListingDetail }>(`${BASE}/listings/${enc(id)}`).then((r) => r.listing);

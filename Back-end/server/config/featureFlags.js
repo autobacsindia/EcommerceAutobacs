@@ -34,7 +34,7 @@ export const FEATURE_APPS = Object.freeze({
   'customer-app': { label: 'Autobacs customer app', audience: 'public' },
   'rv-team': { label: 'RV Team (employee app)', audience: 'staff' },
   'rv-workspace': { label: 'RV Workspace', audience: 'staff' },
-  'rv-chats': { label: 'RV Chats', audience: 'staff' },
+  'rv-chats': { label: 'RV Chat', audience: 'staff' },
   'partner-app': { label: 'Partner app', audience: 'public' },
 });
 
@@ -54,6 +54,9 @@ export const FEATURE_FLAGS = Object.freeze({
     f('blog', 'Blog', 'Blog articles and links to them.'),
     // Off unless switched on. Smallest numbers shown: config/livePresence.js.
     f('live-visitors', 'Live visitor count', 'How many people are on the website now, and viewing each product now. Real numbers only, shown from 1 person. Signed-in staff are not counted and do not see it.', { defaultEnabled: false }),
+    // Off until procurement and Sachin sign off. The backend alone reads it, so the website,
+    // the app, emails and WhatsApp all follow this one switch (services/shipsFromView.js).
+    f('ships-from', 'Ships-from information', 'Tells customers that orders ship through our nationwide warehouse network, then the city once procurement confirms it ("Partner warehouse, Delhi"). Covers the website, customer app, emails, WhatsApp and app alerts. Turning it on messages nobody by itself.', { defaultEnabled: false }),
   ],
   'team-panel': [
     f('sprocket', 'Sprocket AI', 'The staff AI assistant.'),

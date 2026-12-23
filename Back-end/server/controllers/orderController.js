@@ -6,6 +6,7 @@ import {
   VISIBLE_TO_CUSTOMER, groupByOrder, orderTotalWithPriceChanges, priceUpdateOf, productReceivedPaise, rowExtras,
 } from '../utils/extraCharge.js';
 import { orderNet, withoutRawCorrections } from '../utils/orderNet.js';
+import { shipsFromForCustomer } from '../services/shipsFromView.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -264,6 +265,39 @@ const withSignedSlip = async (slip) => {
   }
 };
 
+/**
+ * An order as its CUSTOMER may receive it. Every answer that hands a customer their own
+ * order goes through this, not only the order page: the team workflow holds supplier names.
+ * @param {object} raw - a lean order or a Mongoose document
+ */
+function customerSafeOrder(raw) {
+  const order = typeof raw?.toJSON === 'function' ? raw.toJSON() : raw || {};
+  // Staff-only parts of the order — the team workflow (staff names, suppliers,
+  // internal notes), who sold it and who credited it, and who confirmed a bank
+  // transfer — never go to the customer.
+  const {
+    workflow: _workflow, salesAttribution: _salesAttribution, salesUser: _salesUser,
+    salesRep: _salesRep, crmLeadId: _crmLeadId, bankTransferPendingAt: _bankTransferPendingAt,
+    offlinePayment: _offlinePayment, salesDiscount: _salesDiscount,
+    // Admin address corrections carry internal reasons and staff names.
+    addressChanges: _addressChanges,
+    // Gateway failure diagnostics and extra captures awaiting refund: staff-only.
+    paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures,
+    // The uploaded GST invoice: staff history and storage refs. The customer gets the
+    // number and date below and downloads the file through /gst-invoices/mine.
+    gstInvoice: _gstInvoice,
+    // Price corrections carry staff names, internal notes and bank references; the
+    // customer gets `net` below (amounts, the reason label, paid or on its way).
+    priceCorrections: _priceCorrections, ...customerSafe
+  } = order;
+  // A quotation's % discount: the customer sees the percent and amount; the reason
+  // and who gave it stay with staff.
+  if (order.salesDiscount?.percent) {
+    customerSafe.salesDiscount = { percent: order.salesDiscount.percent, amount: order.salesDiscount.amount };
+  }
+  return customerSafe;
+}
+
 export const getOrderById = async (req, res) => {
   const order = await orderRepository.findWithPopulated(req.params.id);
 
@@ -331,33 +365,13 @@ export const getOrderById = async (req, res) => {
   const progress = customerOrderProgress(order);
   if (progress && fromAbroad) progress.fromAbroad = fromAbroad;
 
-  // Staff-only parts of the order — the team workflow (staff names, suppliers,
-  // internal notes), who sold it and who credited it, and who confirmed a bank
-  // transfer — never go to the customer.
   const staffView = canViewAllOrders(req.user);
-  const {
-    workflow: _workflow, salesAttribution: _salesAttribution, salesUser: _salesUser,
-    salesRep: _salesRep, crmLeadId: _crmLeadId, bankTransferPendingAt: _bankTransferPendingAt,
-    offlinePayment: _offlinePayment, salesDiscount: _salesDiscount,
-    // Admin address corrections carry internal reasons and staff names.
-    addressChanges: _addressChanges,
-    // Gateway failure diagnostics and extra captures awaiting refund: staff-only.
-    paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures,
-    // The uploaded GST invoice: staff history and storage refs. The customer gets the
-    // number and date below and downloads the file through /gst-invoices/mine.
-    gstInvoice: _gstInvoice,
-    // Price corrections carry staff names, internal notes and bank references; the
-    // customer gets `net` below (amounts, the reason label, paid or on its way).
-    priceCorrections: _priceCorrections, ...customerSafe
-  } = order;
-  // A quotation's % discount: the customer sees the percent and amount; the reason
-  // and who gave it stay with staff.
-  if (order.salesDiscount?.percent) {
-    customerSafe.salesDiscount = { percent: order.salesDiscount.percent, amount: order.salesDiscount.amount };
-  }
+  const shipsFrom = await shipsFromForCustomer(order);
 
   const normalizedOrder = {
-    ...(staffView ? order : customerSafe),
+    ...(staffView ? order : customerSafeOrder(order)),
+    // Where it ships from, city only (utils/shipsFrom.js). Absent while switched off.
+    ...(shipsFrom ? { shipsFrom } : {}),
     // { number, date } once Accounts has uploaded the GST invoice, else null.
     gstInvoice: customerSummary(order),
     shippingSlip: signedSlip,
@@ -541,7 +555,7 @@ export const createOrder = async (req, res) => {
       const existing = await orderRepository.findWithPopulated(claim.orderId);
       // Scoped per user already; the owner check is defence in depth.
       if (existing && String(existing.user?._id ?? existing.user) === String(req.user.id)) {
-        return res.status(200).json({ success: true, message: 'Order already created', order: existing, replayed: true });
+        return res.status(200).json({ success: true, message: 'Order already created', order: customerSafeOrder(existing), replayed: true });
       }
       await releaseOrderKey(req.user.id, idemKey);
     }
@@ -951,7 +965,7 @@ export const cancelOrder = async (req, res) => {
         message: wholeOrderCancelled
           ? 'Order cancelled successfully'
           : `Cancelled ${live.length} item(s) that had not shipped yet. The rest of your order is still on its way.`,
-        order: result.order,
+        order: isAdmin ? result.order : customerSafeOrder(result.order),
         partial: !wholeOrderCancelled,
         cancelledLines: live.length,
         refundInitiated: result.refund?.status === 'pending',
@@ -982,7 +996,7 @@ export const cancelOrder = async (req, res) => {
   res.json({
     success: true,
     message: 'Order cancelled successfully',
-    order: result.order,
+    order: isAdmin ? result.order : customerSafeOrder(result.order),
     refundInitiated,
     refundAmount: refundInitiated ? order.totalAmount : 0,
     refundTimeline: refundInitiated ? '3-5 business days' : null

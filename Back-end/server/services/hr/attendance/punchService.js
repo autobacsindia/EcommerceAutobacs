@@ -12,7 +12,8 @@
  *      offlineMaxHours → HR review)
  *   4. phone binding (devices.js)
  *   5. location: mocked → refused + audit flag; poor accuracy → refused;
- *      outside every allowed site → refused; impossible jump → HR review
+ *      outside every allowed site → refused, unless the employee may punch anywhere
+ *      or that workday is an approved work-from-home day; impossible jump → HR review
  *   6. sequence (no break without in, no double in…) — pre-checked here, then
  *      re-checked INSIDE the transaction
  *   7. face: liveness evidence + match against the enrolled template
@@ -41,7 +42,7 @@ import { checkDevice, cleanDevice } from './devices.js';
 import { fenceVerdict, isImpossibleJump } from './geo.js';
 import { isValidSequence, stateAfter, NEXT_TYPES } from './dayRules.js';
 import { recomputeDay, shapeDay, shiftFor } from './dayService.js';
-import { calendarFacts } from './calendar.js';
+import { calendarFacts, isHomeDay } from './calendar.js';
 import {
   istDate, addDays, DAY_MS, MINUTE_MS, monthOf,
 } from './time.js';
@@ -251,6 +252,8 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
     attendancePunchRepository.findLastWithGeo(employee._id, at),
     loadDays(employee._id, at),
   ]);
+  // The workday first: an overnight clock-out belongs to yesterday, and so does its home day.
+  const date = workdayFor(input.type, at, byDate);
   const reviewReasons = [];
   if (input.offline && now - at > settings.offlineMaxHours * 3600000) reviewReasons.push('offline_late');
 
@@ -270,10 +273,14 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
       accuracyM: input.accuracyM, maxAccuracyM: settings.gpsMaxAccuracyM,
     });
   }
-  const fence = fenceVerdict(input, sites, { anywhereAllowed: !!employee.anywhereAllowed });
+  let fence = fenceVerdict(input, sites, { anywhereAllowed: !!employee.anywhereAllowed });
+  // Read only when it matters: a punch at the site costs no extra query.
+  if (fence.verdict === 'outside' && await isHomeDay(employee._id, date)) {
+    fence = fenceVerdict(input, sites, { anywhereAllowed: true });
+  }
   if (fence.verdict === 'outside') {
     throw refuse('outside_fence', sites.length
-      ? 'You are not at your work site. Punch when you reach it.'
+      ? 'You are not at your work site. Punch when you reach it. Working from home? Add it under Leave first.'
       : 'No work site is set for you yet. Please ask HR.', { distanceM: fence.distanceM });
   }
   if (prev && isImpossibleJump({ lat: prev.geo.lat, lng: prev.geo.lng, at: prev.at }, { lat: input.lat, lng: input.lng, at })) {
@@ -281,7 +288,6 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   }
 
   // Sequence pre-check (authoritative re-check inside the transaction).
-  const date = workdayFor(input.type, at, byDate);
   assertSequence(byDate[date] || [], input.type, at);
   assertBreakLimit(byDate[date] || [], input.type, settings.breaksPerDay);
 

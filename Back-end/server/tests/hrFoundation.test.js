@@ -280,6 +280,27 @@ describe('HR API', () => {
       expect((await hr.agent.put(`/api/v1/hr/employees/${aliceProfile.id}/onboarding/nope`).send({ done: true })).status).toBe(404);
     });
 
+    test('the whole personal file is stored, shown with the manager name, and checked', async () => {
+      const file = {
+        personalEmail: 'alice.home@example.com', altPhone: '98765 43210', dob: '1995-04-02', gender: 'female', bloodGroup: 'O+',
+        maritalStatus: 'married', guardianName: 'Thomas', address: 'Flat 2, Kochi', permanentAddress: 'Thrissur', education: 'B.Com',
+        experience: '3 years at a tyre shop', confirmationDate: '2026-06-01', esicNumber: '1234567890', taxRegime: 'old',
+        emergencyContact: { name: 'Thomas', relation: 'Father', phone: '9876500000' }, manager: hr.id,
+      };
+      const saved = await hr.agent.patch(`/api/v1/hr/employees/${aliceProfile.id}`).send({ rev: aliceProfile.rev, ...file });
+      expect(saved.status).toBe(200);
+      const read = await hr.agent.get(`/api/v1/hr/employees/${aliceProfile.id}`);
+      expect(read.body.employee).toMatchObject({ ...file, altPhone: '9876543210' });
+      expect(read.body.employee.managerName).toBeTruthy();
+      for (const bad of [{ bloodGroup: 'Z+' }, { maritalStatus: 'unsure' }, { altPhone: '12' }, { confirmationDate: '1 June' }]) {
+        const r = await hr.agent.patch(`/api/v1/hr/employees/${aliceProfile.id}`).send({ rev: saved.body.employee.rev, ...bad });
+        expect(r.status).toBe(400);
+      }
+      // Blank clears a field; the rest is untouched.
+      const cleared = await hr.agent.patch(`/api/v1/hr/employees/${aliceProfile.id}`).send({ rev: saved.body.employee.rev, bloodGroup: '', manager: null });
+      expect(cleared.body.employee).toMatchObject({ bloodGroup: '', manager: null, guardianName: 'Thomas' });
+    });
+
     test('an exited employee is read-only', async () => {
       await EmployeeProfile.updateOne({ _id: aliceProfile.id }, { $set: { status: 'exited' } });
       const r = await hr.agent.patch(`/api/v1/hr/employees/${aliceProfile.id}`).send({ rev: aliceProfile.rev, designation: 'x' });

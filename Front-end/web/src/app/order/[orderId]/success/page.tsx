@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import ShipsFromCard, { type ShipsFromInfo } from '@/components/orders/ShipsFromCard';
 import { CheckCircle, Package, Truck } from 'lucide-react';
 import { serverFetch } from '@/lib/server-api';
 import { formatPriceINR } from '@/utils/priceFormatter';
@@ -54,6 +55,8 @@ interface OrderResponse {
     createdAt: string;
     /** Server-chosen from confirmed state (Back-end utils/orderMoment.js); null while payment is unconfirmed. */
     moment?: OrderMomentData | null;
+    /** Ships from / to (server's words). Absent while switched off. */
+    shipsFrom?: ShipsFromInfo | null;
   };
 }
 
@@ -167,6 +170,12 @@ export default async function OrderSuccessPage({
             <p className="text-ink/80 font-display font-bold text-sm">{estimatedDelivery}</p>
           </div>
         </div>
+
+        {order.shipsFrom && (
+          <div className="bg-obsidian border border-hairline rounded-lg p-6 mb-6">
+            <ShipsFromCard info={order.shipsFrom} />
+          </div>
+        )}
 
         {/* Items */}
         <div className="bg-obsidian border border-hairline rounded-lg p-6 mb-6">

@@ -59,9 +59,9 @@ test('share text', () => {
     '',
     'Showing the first 2. Open the app for the rest.',
     '',
-    '2 products · from Autobacs Partner',
+    '2 products · from RV Partner',
   ]);
-  assert.match(shareText([it({})], { date: day }), /1 product · from Autobacs Partner$/);
+  assert.match(shareText([it({})], { date: day }), /1 product · from RV Partner$/);
 });
 
 test('loading: out pages then low pages, every cursor followed, bounded', async () => {

@@ -66,7 +66,7 @@ import { enqueueParcelDelayNotice } from './parcelDelayNoticeService.js';
 import { onStockDecision } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
-import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity } from '../utils/teamWorkflow.js';
+import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity, enteredUnpaid } from '../utils/teamWorkflow.js';
 import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import {
   isSplit, lineSupplierName, partPaymentRaised, partPaymentPaid, partPaymentCleared,
@@ -87,6 +87,7 @@ import { toPaise, fromPaise } from '../utils/money.js';
 import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 import { refundableValuePaise } from '../utils/orderTransfer.js';
+import { staffShipsFrom } from './shipsFromView.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -273,7 +274,7 @@ function splitLineActions(line, out) {
   for (let i = out.length - 1; i >= 0; i -= 1) if (drop.has(out[i])) out.splice(i, 1);
 }
 
-export const HISTORY_LABELS = {
+const HISTORY_LABELS = {
   entered: 'Paid — waiting for a stock check',
   stock_in_stock: 'Marked in stock',
   stock_own_stock: 'From our warehouse',
@@ -306,7 +307,11 @@ export const HISTORY_LABELS = {
   part_edited: 'Supplier part corrected',
   part_removed: 'Supplier part removed',
   supplier_changed: 'Supplier changed',
+  ships_from_confirmed: 'Ships-from city confirmed',
 };
+
+/** One history entry in words: "Paid — …" only when the order had been paid as it reached the teams. */
+export const historyLabel = (h) => (enteredUnpaid(h) ? 'Ship before payment — waiting for a stock check' : HISTORY_LABELS[h.action] || h.action);
 
 /** A saved rupee amount, or null when the order never stored one (old imports). */
 const savedRupees = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
@@ -514,7 +519,7 @@ function detail(u, o, refunds = null, extras = []) {
       at: h.at,
       by: h.byName || (h.by ? 'Staff' : 'System'),
       team: h.team ? (STAFF_TEAM_LABELS[h.team] || (h.team === 'admin' ? 'Admin' : h.team)) : '',
-      action: HISTORY_LABELS[h.action] || h.action,
+      action: historyLabel(h),
       // The raw action and line, so the order-journey tracker can place each
       // entry on its step without matching on the display label above.
       code: h.action,
@@ -643,14 +648,15 @@ const netWithPriceChange = (o, extras = []) => orderNet(o, { priceChange: produc
 export async function getOrder(actor, orderId) {
   const o = await orderRepository.findForWorkflow(orderId, { withSaleHistory: can.accounts(actor) });
   if (!o || !canView(actor, o)) throw fail('Order not found.', 404);
-  const [extras, refunds] = await Promise.all([
+  const [extras, refunds, shipsFrom] = await Promise.all([
     orderExtraChargeRepository.findMoneyForOrders([o._id]), // money fields only
     returnRefundByOrder([o]), // a returned order: has its refund gone out?
+    staffShipsFrom(o, { canConfirm: can.procurement(actor) }), // null while the switch is off
   ]);
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
   return withSkus({
     ...detail(actor, o, refunds, extras), extras: rowExtras(o, extras), collection: orderCollection(o, extras),
-    net: netWithPriceChange(o, extras),
+    net: netWithPriceChange(o, extras), shipsFrom,
   });
 }
 

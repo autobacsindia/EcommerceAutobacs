@@ -29,6 +29,7 @@ export const EVENT_LABELS = Object.freeze({
   order_packed: 'Packed',
   order_courier_booked: 'Courier booked',
   order_still_on_it: 'Still on it',
+  order_ships_from: 'Where it ships from',
   order_extra_payment_received: 'Extra payment received',
   gst_invoice_sent: 'GST invoice sent',
   return_requested: 'Return request received',

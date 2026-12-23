@@ -7,11 +7,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
-import { dayLabel, halfDaysNumber } from '@/lib/hr/format';
+import { dateInWords } from '@/lib/dayFirstDate';
+import { halfDaysNumber } from '@/lib/hr/format';
 import type { Employee, EmployeeInput } from '@/lib/hr/types';
-import EmployeeForm from './EmployeeForm';
+import EmployeeForm, { CLOCK_LABEL, EMPLOYMENT_LABEL, GENDER_LABEL, MARITAL_LABEL, clockMode, useAttendanceChoices } from './EmployeeForm';
 import SalaryPanel from './SalaryPanel';
 import EmployeeLeave from './EmployeeLeave';
+import EmployeeAway from './EmployeeAway';
 import { EmployeeDocuments, EmployeePayslips } from './EmployeeFiles';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
@@ -23,13 +25,15 @@ import Initials from './Initials';
 import { STATUS_CHIP, teamLabel } from './EmployeesList';
 import { HrErrorState, HrLoading, hrBtnGhost, hrCard } from './HrStates';
 
-const last4 = (v: string | undefined) => (v ? `•••• ${v}` : 'Not added');
+const last4 = (v: string | undefined) => (v ? `•••• ${v}` : '');
+/** With the year: these are birth, joining and leaving dates. */
+const day = (v: string | null | undefined) => (v ? dateInWords(v) : '');
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-3 border-b border-gray-100 py-2 text-sm last:border-0">
-      <dt className="text-gray-500">{label}</dt>
-      <dd className="text-right font-medium text-gray-900">{value || '—'}</dd>
+      <dt className="shrink-0 text-gray-500">{label}</dt>
+      <dd className={`min-w-0 break-words text-right ${value ? 'font-medium text-gray-900' : 'text-gray-400'}`}>{value || 'Not added'}</dd>
     </div>
   );
 }
@@ -83,6 +87,67 @@ export function OnboardingChecklist({ employee }: { employee: Employee }) {
   );
 }
 
+/** Everything HR holds about the person; blanks show as "Not added" so gaps are easy to see. */
+export function EmployeeProfileCards({ e }: { e: Employee }) {
+  const choices = useAttendanceChoices();
+  const shift = choices.shifts.find((s) => s.id === e.shift);
+  const siteNames = e.workSites.map((id) => choices.sites.find((s) => s.id === id)?.name).filter(Boolean).join(', ');
+  const contact = e.emergencyContact;
+  const card = (id: string, title: string, rows: React.ReactNode) => (
+    <section className={`${hrCard} p-4`} aria-labelledby={id}>
+      <h2 id={id} className="mb-1 font-bold text-gray-900">{title}</h2>
+      <dl>{rows}</dl>
+    </section>
+  );
+  return (
+    <div className="space-y-4">
+      {card('hr-profile', 'Job', <>
+        <Row label="Employee code" value={e.employeeCode} />
+        <Row label="Designation" value={e.designation} />
+        <Row label="Team" value={e.team ? teamLabel(e.team) : ''} />
+        <Row label="Reports to" value={e.manager ? e.managerName || 'Someone who has left' : 'Their team head'} />
+        <Row label="Employment type" value={EMPLOYMENT_LABEL[e.employmentType]} />
+        <Row label="Joined" value={day(e.joinDate)} />
+        <Row label="Confirmed" value={day(e.confirmationDate)} />
+        {e.exitDate && <Row label="Last working day" value={day(e.exitDate)} />}
+        <Row label="Phone" value={e.phone} />
+        <Row label="Work email" value={e.workEmail} />
+        <Row label="Login linked" value={e.user ? 'Yes' : 'Not yet'} />
+      </>)}
+      {card('hr-att-setup', 'Attendance setup', <>
+        <Row label="Shift" value={!e.shift ? 'The usual shift' : shift ? `${shift.name} (${shift.start}–${shift.end})` : 'Set'} />
+        <Row label="Work sites" value={!e.workSites.length ? 'Any active site' : siteNames || `${e.workSites.length} set`} />
+        <Row label="Clocking in" value={CLOCK_LABEL[clockMode(e)]} />
+      </>)}
+      {card('hr-personal', 'Personal', <>
+        <Row label="Date of birth" value={day(e.dob)} />
+        <Row label="Gender" value={GENDER_LABEL[e.gender]} />
+        <Row label="Blood group" value={e.bloodGroup} />
+        <Row label="Marital status" value={MARITAL_LABEL[e.maritalStatus ?? '']} />
+        <Row label="Father, mother or spouse" value={e.guardianName} />
+        <Row label="Other phone" value={e.altPhone} />
+        <Row label="Personal email" value={e.personalEmail} />
+        <Row label="Current address" value={e.address} />
+        <Row label="Permanent address" value={e.permanentAddress} />
+        <Row label="Education" value={e.education} />
+        <Row label="Past experience" value={e.experience} />
+        <Row label="Emergency contact" value={[contact?.name, contact?.relation, contact?.phone].filter(Boolean).join(' · ')} />
+      </>)}
+      {card('hr-ids', 'ID, PF and bank', <>
+        <Row label="PAN" value={last4(e.panLast4)} />
+        <Row label="Aadhaar" value={last4(e.aadhaarLast4)} />
+        <Row label="UAN (PF)" value={e.uan} />
+        <Row label="ESIC number" value={e.esicNumber} />
+        <Row label="Tax regime" value={e.taxRegime === 'old' ? 'Old' : 'New'} />
+        <Row label="Account holder" value={e.bank.holderName} />
+        <Row label="Bank account" value={last4(e.bank.accountLast4)} />
+        <Row label="IFSC" value={e.bank.ifsc} />
+        <Row label="UPI" value={e.bank.hasUpi ? 'On file' : ''} />
+      </>)}
+    </div>
+  );
+}
+
 function LeaveBalances({ employeeId }: { employeeId: string }) {
   const year = new Date().getFullYear();
   const q = useQuery({ queryKey: hrKeys.balances(employeeId, year), queryFn: () => hrApi.employeeBalances(employeeId, year), retry: false });
@@ -118,6 +183,7 @@ export default function EmployeeDetail({ id }: { id: string }) {
     if (!q.data) return;
     const { employee } = await hrApi.updateEmployee(id, q.data.employee.rev, input);
     qc.setQueryData(hrKeys.employee(id), { employee });
+    // Under employees(): this page is read again too (the manager's name comes with the read).
     qc.invalidateQueries({ queryKey: hrKeys.employees() });
     setEditing(false);
   };
@@ -151,21 +217,7 @@ export default function EmployeeDetail({ id }: { id: string }) {
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          <section className={`${hrCard} p-4`} aria-labelledby="hr-profile">
-            <h2 id="hr-profile" className="mb-1 font-bold text-gray-900">Profile</h2>
-            <dl>
-              <Row label="Joined" value={dayLabel(e.joinDate)} />
-              <Row label="Phone" value={e.phone} />
-              <Row label="Work email" value={e.workEmail} />
-              <Row label="Login linked" value={e.user ? 'Yes' : 'Not yet'} />
-              <Row label="PAN" value={last4(e.panLast4)} />
-              <Row label="Aadhaar" value={last4(e.aadhaarLast4)} />
-              <Row label="Bank account" value={e.bank.accountLast4 ? `${last4(e.bank.accountLast4)}${e.bank.ifsc ? ` · ${e.bank.ifsc}` : ''}` : 'Not added'} />
-              <Row label="UPI" value={e.bank.hasUpi ? 'On file' : 'Not added'} />
-              <Row label="UAN (PF)" value={e.uan} />
-              <Row label="Attendance" value={e.manualAttendance ? 'Recorded by HR' : e.anywhereAllowed ? 'App, anywhere (field)' : 'App, at work sites'} />
-            </dl>
-          </section>
+          <EmployeeProfileCards e={e} />
           <div className="space-y-4">
             <LoginLink employee={e} />
             <DevicesPanel employeeId={e.id} readOnly={e.status === 'exited'} />
@@ -177,6 +229,7 @@ export default function EmployeeDetail({ id }: { id: string }) {
           </div>
           <div className="lg:col-span-2"><EmployeeAttendance employeeId={e.id} readOnly={e.status === 'exited'} manual={e.manualAttendance} /></div>
           <div className="lg:col-span-2"><EmployeeLeave employeeId={e.id} readOnly={e.status === 'exited'} /></div>
+          <div className="lg:col-span-2"><EmployeeAway employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <EmployeeDocuments employeeId={e.id} readOnly={e.status === 'exited'} />
           <EmployeePayslips employeeId={e.id} />

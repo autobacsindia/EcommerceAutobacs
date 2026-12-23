@@ -1,5 +1,5 @@
 /**
- * RV Chats (Mobile/rv-chats) — the staff chat phone app — on the server side.
+ * RV Chat (Mobile/rv-chats) — the staff chat phone app — on the server side.
  *
  * What must hold:
  *   - `X-Client: rv-chats` signs in exactly like the Team app: the token pair in
@@ -90,7 +90,7 @@ afterAll(async () => {
 beforeEach(() => { pushed.length = 0; goneTokens = new Set(); });
 afterEach(async () => { await dbHandler.clearDatabase(); });
 
-describe('RV Chats sign-in', () => {
+describe('RV Chat sign-in', () => {
   test('"Make a task" on a message: the chat login works on the staff Tasks API, a retry is one task, and customers are refused', async () => {
     const anu = await person('Anu', 'staff', staff('procurement'));
     const ravi = await person('Ravi', 'staff', staff('sales'));

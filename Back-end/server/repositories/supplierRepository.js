@@ -15,6 +15,13 @@ const supplierRepository = {
   /** The supplier saved under this name key (unique index supplier_name). */
   findByNameKey: (nameKey) => Supplier.findOne({ nameKey }).select('name nameKey active').lean(),
 
+  /** The saved ships-from cities of these suppliers: Map nameKey → city ('' when not set). */
+  async shipsFromCities(nameKeys) {
+    if (!nameKeys.length) return new Map();
+    const rows = await Supplier.find({ nameKey: { $in: nameKeys } }).select('nameKey shipsFromCity').lean();
+    return new Map(rows.map((s) => [s.nameKey, s.shipsFromCity || '']));
+  },
+
   /**
    * A supplier whose phone ends in these ten digits, whatever the spacing or +91.
    * No index: suppliers are a few hundred rows, and this runs only when someone

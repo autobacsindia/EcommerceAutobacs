@@ -407,6 +407,30 @@ const OrderSchema = new mongoose.Schema({
       }],
       default: undefined
     },
+    // Where the order ships from, as procurement CONFIRMED it (services/shipsFromService.js).
+    // A snapshot: correcting a supplier's city later never changes it. `source` (the supplier's
+    // name key, or 'own') is internal and only tells whether the place still matches the
+    // line's supplier. `rev` is the compare-and-set version. `noticeRev` / `noticePlaces`:
+    // the last confirm that changed what the customer reads, and what they were told.
+    shipsFrom: {
+      type: new mongoose.Schema({
+        rev: { type: Number, required: true },
+        lines: [{
+          itemId: { type: mongoose.Schema.Types.ObjectId, required: true },
+          places: [{ source: { type: String, maxlength: 140 }, city: { type: String, maxlength: 60 }, _id: false }],
+          _id: false,
+        }],
+        confirmedAt: Date,
+        confirmedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        confirmedByName: String,
+        noticeRev: Number,
+        noticeAt: Date,
+        noticePlaces: { type: [String], default: undefined },
+        // A place the customer had been told is no longer right: say "updated".
+        noticeIsUpdate: Boolean,
+      }, { _id: false }),
+      default: undefined
+    },
     // Who did what, when. Small and bounded (a handful of events per line).
     history: {
       type: [{

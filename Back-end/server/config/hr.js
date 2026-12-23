@@ -12,6 +12,8 @@
 
 export const EMPLOYEE_STATUSES = Object.freeze(['onboarding', 'active', 'notice', 'exited']);
 export const EMPLOYMENT_TYPES = Object.freeze(['full_time', 'part_time', 'intern', 'contract']);
+export const BLOOD_GROUPS = Object.freeze(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+export const MARITAL_STATUSES = Object.freeze(['single', 'married', 'divorced', 'widowed']);
 export const TAX_REGIMES = Object.freeze(['new', 'old']);
 
 export const EMPLOYEE_DOCUMENT_KINDS = Object.freeze([
@@ -59,6 +61,13 @@ export const SITE_RADIUS_MAX_M = 2000;
 export const LEAVE_STATUSES = Object.freeze(['pending_head', 'pending_hr', 'approved', 'rejected', 'cancelled']);
 /** Which part of a day an on-duty request covers (models/hr/OnDutyRequest.js). */
 export const ON_DUTY_SESSIONS = Object.freeze(['full', 'first_half', 'second_half']);
+/**
+ * What the request is for. Same form, approvers and overlap rules; different effect:
+ *   on_duty        — customer site / supplier: approved = PRESENT without punches.
+ *   work_from_home — approved = may clock in and out from home that day. The
+ *                    punches still decide present / late / half day, as at the office.
+ */
+export const AWAY_KINDS = Object.freeze(['on_duty', 'work_from_home']);
 export const LEAVE_LEDGER_REASONS = Object.freeze([
   'grant', 'use', 'restore', 'adjust', 'carry_forward', 'lapse', 'encash', 'opening_balance',
 ]);

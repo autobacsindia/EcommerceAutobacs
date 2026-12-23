@@ -7,7 +7,7 @@ import express from 'express';
 import { asyncHandler } from '../../middleware/errorMiddleware.js';
 import { hrOrAdmin, requireEmployeeAccess, loadSelfEmployee } from '../../middleware/hrAuth.js';
 import {
-  listEmployees, createEmployee, updateEmployee, setOnboardingItem, shapeEmployee,
+  listEmployees, createEmployee, updateEmployee, setOnboardingItem, shapeEmployee, employeeWithManager,
 } from '../../services/hr/employeeService.js';
 import { searchStaffLogins, getEmployeeLogin, setEmployeeLogin } from '../../services/hr/employeeLogin.js';
 
@@ -33,9 +33,9 @@ router.get('/logins', hrOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, items: await searchStaffLogins(req.query.q) });
 }));
 
-router.get('/employees/:employeeId', requireEmployeeAccess('profile'), (req, res) => {
-  res.json({ success: true, employee: shapeEmployee(req.employee) });
-});
+router.get('/employees/:employeeId', requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
+  res.json({ success: true, employee: await employeeWithManager(shapeEmployee(req.employee)) });
+}));
 
 router.patch('/employees/:employeeId', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
   const { rev, reason, ...input } = req.body || {};

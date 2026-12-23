@@ -15,6 +15,7 @@ import { useDeliveryFees } from '../product/useProductExtras';
 import { saleEventName } from '../product/festivalOffer';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { StripeLoader } from '../ui';
+import { ShipsFrom } from '../orders/ShipsFrom';
 import { isDeliveryPin, rupeesExact, summaryRows } from './summary';
 import { useCheckoutQuote } from './useCheckoutQuote';
 
@@ -100,6 +101,7 @@ export function CartDelivery({ cart }: { cart: Cart }) {
             <Text style={s.totalLabel}>Total (incl. GST and delivery)</Text>
             <Text style={s.total}>{rupeesExact(q.totalAmount)}</Text>
           </View>
+          <ShipsFrom info={q.shipsFrom} style={{ marginTop: spacing.xs }} />
         </View>
       )}
     </View>

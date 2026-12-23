@@ -122,6 +122,27 @@ describe('GiftLanding', () => {
     expect(screen.getByRole('link', { name: 'Start shopping' })).toHaveAttribute('href', '/products');
   });
 
+  it('a saved card with an old end time takes the new one from the server after login', async () => {
+    const moved = { ...COUPON(), expiresAt: inHours(100) };
+    saveGift('new-year', { ...moved, expiresAt: inHours(-1) });
+    signedIn(customer());
+    get.mockResolvedValue({ coupon: moved });
+    show();
+    expect(await screen.findByText('Your coupon is ready')).toBeInTheDocument();
+    expect(screen.queryByText('This coupon has expired')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem('autobacs:gift:new-year')!).expiresAt).toBe(moved.expiresAt);
+    expect(readPendingCoupon()).toBe('VYSH14128');
+  });
+
+  it.each([['open', 'Log in to check', '/login?redirect=%2Fgift%2Fnew-year'], ['closed', 'Browse the shop', '/products']])(
+    'a saved card that ran out, not signed in, offer %s: %s', (state, name, href) => {
+      saveGift('new-year', { ...COUPON(), expiresAt: inHours(-1) });
+      show({ state });
+      expect(screen.getByText('This coupon has expired')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    },
+  );
+
   it('signed in with a different email: says so', async () => {
     saveGift('new-year', COUPON());
     signedIn(customer({ email: 'other@example.com' }));

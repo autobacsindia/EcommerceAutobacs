@@ -10,7 +10,7 @@ import type { Access } from './roles';
 export type HelpTarget =
   /** An app screen. */
   | { kind: 'screen'; route: HelpRoute }
-  /** Team chat lives in the RV Chats app. */
+  /** Team chat lives in the RV Chat app. */
   | { kind: 'chat' }
   /** Only on RV web (no app screen). */
   | { kind: 'web' };

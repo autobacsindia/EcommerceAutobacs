@@ -64,6 +64,14 @@ const emailDeliveryEstimate = (order) => import('./deliveryEstimateService.js')
     return null;
   });
 
+/** "Ships from / Ships to" for the email, or null (switched off). Never blocks the email. */
+const emailShipsFrom = (order) => import('./shipsFromView.js')
+  .then((m) => m.shipsFromForCustomer(order))
+  .catch((err) => {
+    console.warn(`[ShipsFrom] order ${order?._id}: ${err?.message}`);
+    return null;
+  });
+
 /** Payment enum → invoice-facing label. */
 const PAYMENT_METHOD_LABELS = {
   credit_card: 'Credit Card',
@@ -827,6 +835,7 @@ export const emailOrderSummary = async (orderId) => {
       user,
       paymentLabel,
       deliveryEstimate,
+      shipsFrom: await emailShipsFrom(order),
       attachments: [
         {
           Name: summaryFileName(order),

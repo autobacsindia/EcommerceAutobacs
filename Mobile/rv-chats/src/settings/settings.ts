@@ -21,7 +21,7 @@ export type Wallpaper = (typeof WALLPAPER_CHOICES)[number];
 
 export type Settings = {
   theme: ThemeChoice;
-  /** In-app sounds: the "sent" pop and the new-message ding while RV Chats is open. */
+  /** In-app sounds: the "sent" pop and the new-message ding while RV Chat is open. */
   sounds: boolean;
   /** 0.2 … 1, in steps of 0.2. Only the app's own sounds; the phone's volume is the phone's. */
   volume: number;
@@ -32,7 +32,7 @@ export type Settings = {
   wallpaper: Wallpaper;
   /** On: the keyboard's Enter key sends. Off (default): Enter starts a new line, the arrow sends. */
   enterToSend: boolean;
-  /** App lock: fingerprint / face / phone PIN to open RV Chats (WhatsApp's "Fingerprint lock"). */
+  /** App lock: fingerprint / face / phone PIN to open RV Chat (WhatsApp's "Fingerprint lock"). */
   appLock: boolean;
 };
 

@@ -54,7 +54,9 @@ export async function recomputeDay(employee, date, {
   // An existing row carries the lock itself (markMonthLocked flags every row,
   // markMonthUnlocked clears them); only a brand-new row has to ask the month.
   const locked = before ? !!before.payrollLocked : await attendanceDayRepository.isMonthLocked(monthOf(date), session);
-  const { leaveByDate, holidays, onDutyByDate } = facts || await calendarFacts(employee._id, date, date, employee.workSites || []);
+  const {
+    leaveByDate, holidays, onDutyByDate, homeByDate,
+  } = facts || await calendarFacts(employee._id, date, date, employee.workSites || []);
 
   const fields = computeDay({
     date,
@@ -67,6 +69,7 @@ export async function recomputeDay(employee, date, {
   });
   const set = {
     ...fields,
+    workFromHome: homeByDate?.get(date) || null,
     month: monthOf(date),
     // HR approves overtime on a figure; if the hours later shrink, the approval
     // shrinks with them; if they grow, the day goes back to the approval queue.
@@ -103,6 +106,7 @@ export const shapeDay = (d) => (d ? {
   date: d.date,
   status: d.status,
   onDuty: d.onDuty || null,
+  workFromHome: d.workFromHome || null,
   firstIn: d.firstIn || null,
   lastOut: d.lastOut || null,
   workedMinutes: d.workedMinutes || 0,

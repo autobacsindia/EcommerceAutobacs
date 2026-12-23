@@ -1,5 +1,5 @@
 /**
- * Autobacs Partner design tokens. Light (website-matched) is the default; dark
+ * RV Partner design tokens. Light (website-matched) is the default; dark
  * is the supplier's choice in Settings → Appearance. Same light palette as the
  * customer app (Mobile/roavion/src/theme.ts) and the website; copied, not
  * imported, because each app ships alone. Screens import from here; no screen

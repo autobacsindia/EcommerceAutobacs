@@ -6,7 +6,7 @@
 import mongoose from 'mongoose';
 import { advanceBlockReason, withdrawWaitingSupplierPayments } from './supplierAdvanceGuard.js';
 import { closeExtrasBestEffort } from './extraChargeEffects.js';
-import { initialWorkflow } from '../utils/teamWorkflow.js';
+import { initialWorkflow, SHIP_BEFORE_PAYMENT_NOTE } from '../utils/teamWorkflow.js';
 import orderRepository from '../repositories/orderRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { remainingCancellable } from '../utils/orderCancellation.js';
@@ -383,7 +383,7 @@ class OrderStatusService {
           */
           if ((order.paymentStatus === 'paid' || payLater) && !order.workflow?.enteredAt) {
             order.workflow = initialWorkflow(order);
-            if (payLater) order.workflow.history[0].note = 'Ship before payment (approved by the admin) — waiting for a stock check';
+            if (payLater) order.workflow.history[0].note = `${SHIP_BEFORE_PAYMENT_NOTE} approved — waiting for a stock check`;
           }
           break;
         case 'cancelled':

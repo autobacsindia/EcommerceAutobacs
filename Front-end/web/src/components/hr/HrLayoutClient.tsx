@@ -68,7 +68,10 @@ export default function HrLayoutClient({
   // The "waiting" badge on Leave requests. A first page is enough to say "25+";
   // an undeployed endpoint just shows no badge.
   const inbox = useQuery({ queryKey: hrKeys.leaveBadge(), queryFn: () => hrApi.leaveInbox(), retry: false });
-  const waiting = inbox.data ? inbox.data.items.length : undefined;
+  // Work-from-home and on-duty requests sit on the same page, so they count too:
+  // someone at home cannot clock in until HR sees theirs.
+  const away = useQuery({ queryKey: hrKeys.onDutyBadge(), queryFn: () => hrApi.onDutyInbox(), retry: false });
+  const waiting = inbox.data || away.data ? (inbox.data?.items.length ?? 0) + (away.data?.items.length ?? 0) : undefined;
 
   const sections = HR_NAV_GROUPS.map(({ title, items }) => ({
     title,

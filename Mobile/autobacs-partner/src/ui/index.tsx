@@ -52,15 +52,15 @@ export function T({
 
 const badge = require('../../assets/badge.png');
 
-/** The AB badge + "AUTOBACS / PARTNER" lockup. Never replaced with plain text. */
+/** The AB badge + "AUTOBACS / RV PARTNER" lockup. Never replaced with plain text. */
 export function Logo({ size = 40, wordmark = true, style }: { size?: number; wordmark?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={[styles.logoRow, style]} accessible accessibilityRole="image" accessibilityLabel="Autobacs Partner">
+    <View style={[styles.logoRow, style]} accessible accessibilityRole="image" accessibilityLabel="RV Partner">
       <Image source={badge} style={{ width: size, height: size }} contentFit="contain" />
       {wordmark ? (
         <View style={{ marginLeft: size * 0.28 }}>
           <Text style={[styles.wordmark, { fontSize: size * 0.42, lineHeight: size * 0.5 }]}>AUTOBACS</Text>
-          <Text style={[styles.wordmarkSub, { fontSize: size * 0.26, lineHeight: size * 0.34, letterSpacing: size * 0.09 }]}>PARTNER</Text>
+          <Text style={[styles.wordmarkSub, { fontSize: size * 0.26, lineHeight: size * 0.34, letterSpacing: size * 0.09 }]}>RV PARTNER</Text>
         </View>
       ) : null}
     </View>

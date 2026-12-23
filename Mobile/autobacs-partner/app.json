@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Autobacs Partner",
+    "name": "RV Partner",
     "slug": "autobacs-partner",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "autobacspartner",
@@ -15,8 +15,8 @@
       "bundleIdentifier": "in.autobacs.partner",
       "buildNumber": "1",
       "infoPlist": {
-        "NSCameraUsageDescription": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
-        "NSPhotoLibraryUsageDescription": "Autobacs Partner lets you pick product and document photos from your gallery."
+        "NSCameraUsageDescription": "RV Partner uses the camera to scan product barcodes and to photograph your products and documents.",
+        "NSPhotoLibraryUsageDescription": "RV Partner lets you pick product and document photos from your gallery."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -46,7 +46,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
+          "cameraPermission": "RV Partner uses the camera to scan product barcodes and to photograph your products and documents.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -73,8 +73,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Autobacs Partner lets you pick product and document photos from your gallery.",
-          "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
+          "photosPermission": "RV Partner lets you pick product and document photos from your gallery.",
+          "cameraPermission": "RV Partner uses the camera to scan product barcodes and to photograph your products and documents.",
           "microphonePermission": false
         }
       ],
@@ -89,7 +89,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Autobacs Partner uses Face ID to open the app when you turn on App lock."
+          "faceIDPermission": "RV Partner uses Face ID to open the app when you turn on App lock."
         }
       ]
     ],

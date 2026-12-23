@@ -112,6 +112,16 @@ export async function dispatchAlert(alert, log = console.error) {
   return out;
 }
 
+/**
+ * A newer line for the same step replaces the older one for the same people: a
+ * reminder and then the due line would otherwise show as two cards for one job.
+ * `row` is the step as read BEFORE this level was claimed.
+ */
+export async function clearEarlierAlerts(row, recipients) {
+  const keys = [...new Set((row.levelsReached || []).map((r) => inboxKey(row.key, r.level, r.cycle)))];
+  return keys.length ? staffTaskInboxRepository.clearAlertKeys(recipients.map((u) => idOf(u._id)), keys) : 0;
+}
+
 /** The pop-up lines of a finished step, taken off the panel (they stay nowhere else). */
 export async function clearAlertsFor(row) {
   const reached = row.levelsReached || [];

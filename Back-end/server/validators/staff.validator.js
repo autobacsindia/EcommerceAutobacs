@@ -12,6 +12,7 @@ import { STAFF_TEAM_VALUES, STAFF_USERNAME_PATTERN, STAFF_USERNAME_HINT, GTM_SUB
 import { isCommonPassword, COMMON_PASSWORD_MESSAGE } from '../config/commonPasswords.js';
 import { PARCEL_STEP_VALUES, MAX_STEP_NOTE } from '../utils/parcelSteps.js';
 import { OVERDUE_REASON_CODES, MAX_OVERDUE_NOTE } from '../utils/parcelEta.js';
+import { LIST_ETA } from '../utils/orderListFilters.js';
 import { CARRIERS, MAX_CUSTOM_CARRIER_URL } from '../services/orderTrackingService.js';
 import { ORDER_PAYMENTS } from '../utils/teamOrderPayment.js';
 import { addressFieldRules } from '../utils/deliveryAddress.js';
@@ -132,7 +133,7 @@ const listFilterQueries = [
   query('step').optional().isString().isLength({ max: 40 }).withMessage('Invalid stage'),
   query('source').optional().isIn(['website', 'sales']).withMessage('Invalid source'),
   query('sort').optional().isIn(['newest', 'oldest', 'amount_desc', 'amount_asc']).withMessage('Invalid sort'),
-  query('eta').optional().isIn(['due_today', 'overdue', 'none']).withMessage('Invalid delivery date filter'),
+  query('eta').optional().isIn(LIST_ETA).withMessage('Invalid delivery date filter'),
   // Dates and amounts: a malformed value is ignored (utils/listQuery.js), so only the length is checked.
   ...['from', 'to', 'min', 'max'].map((n) => query(n).optional().isString().isLength({ max: 12 }).withMessage(`Invalid ${n}`)),
 ];
@@ -471,6 +472,17 @@ const partParam = param('partId').custom((v) => v === 'main' || isObjectId(v)).w
 const partSupplier = (required) => (required ? body('supplierName') : body('supplierName').optional({ values: 'null' }))
   .isString().withMessage('Enter the supplier').bail().trim().isLength({ min: required ? 1 : 0, max: 120 }).withMessage('Supplier name: up to 120 characters');
 const partWhat = body('what').optional({ values: 'null' }).isString().trim().isLength({ max: 120 }).withMessage('What is bought: up to 120 characters');
+
+// Where each item ships from (services/shipsFromService.js re-checks every rule).
+export const validateShipsFrom = [
+  param('id').custom(isObjectId).withMessage('Invalid order id'),
+  body('rev').optional({ values: 'null' }).isInt({ min: 0 }).withMessage('Refresh and try again').toInt(),
+  body('places').isArray({ min: 1, max: 200 }).withMessage('Choose a city for at least one item'),
+  body('places.*.itemId').custom(isObjectId).withMessage('Invalid item'),
+  body('places.*.own').optional().isBoolean().withMessage('Invalid place').toBoolean(),
+  body('places.*.supplierName').optional({ values: 'null' }).isString().isLength({ max: 120 }).withMessage('Invalid supplier'),
+  body('places.*.city').isString().trim().isLength({ min: 1, max: 60 }).withMessage('Choose the city'),
+];
 
 export const validateAddSupplierPart = [...validateWorkLine, partSupplier(true), partWhat];
 export const validateEditSupplierPart = [...validateWorkLine, partParam, partSupplier(false), partWhat];
