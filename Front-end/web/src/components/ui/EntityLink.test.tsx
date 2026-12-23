@@ -102,8 +102,8 @@ describe('entityHref — other types', () => {
   });
 
   it('returns: the returns list searched for it', () => {
-    expect(entityHref('return', { query: 'RT-9' }, operations)).toBe('/team/returns?q=RT-9');
-    expect(entityHref('return', { query: 'RT-9' }, accounts)).toBe('/team/returns?q=RT-9');
+    expect(entityHref('return', { query: 'RT-9' }, operations)).toBe('/team/returns?tab=all&q=RT-9');
+    expect(entityHref('return', { query: 'RT-9' }, accounts)).toBe('/team/returns?tab=all&q=RT-9');
     expect(entityHref('return', { query: 'RT-9' }, gtmLead)).toBe('/team/returns?q=RT-9');
     expect(entityHref('return', { query: 'RT-9' }, admin)).toBe('/admin/returns?q=RT-9');
     expect(entityHref('return', { query: 'RT-9' }, marketing)).toBeNull();

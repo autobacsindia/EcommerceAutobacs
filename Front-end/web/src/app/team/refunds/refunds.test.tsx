@@ -58,14 +58,15 @@ it('switching tabs writes the tab into the address and drops the other list\'s f
   expect(replace).toHaveBeenLastCalledWith('/team/refunds?tab=cancelled', { scroll: false });
 });
 
-it('each tab shows how many are waiting, from the same numbers as the bell', () => {
+it('shows a count only where the bell counts what the tab lists', () => {
   items = [
     { key: 'refunds_to_send', label: 'Refunds to send', count: 3, href: '/team/refunds' },
     { key: 'returns_refund', label: 'Return refunds to send', count: 0, href: '/team/refunds?tab=returns' },
   ];
   render(<RefundsTabs />);
-  expect(screen.getByRole('tab', { name: /Cancelled orders/ })).toHaveTextContent('3');
-  expect(screen.getByLabelText('3 waiting')).toBeInTheDocument();
+  // The bell's 3 are approved refunds not paid out yet, not the ones this tab lists.
+  expect(screen.getByRole('tab', { name: /Cancelled orders/ })).toHaveTextContent(/^Cancelled orders$/);
+  expect(screen.queryByLabelText('3 waiting')).toBeNull();
   expect(screen.getByLabelText('0 waiting')).toBeInTheDocument();
 });
 

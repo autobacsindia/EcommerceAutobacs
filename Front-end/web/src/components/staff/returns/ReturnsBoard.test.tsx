@@ -8,6 +8,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReturnsBoard, { ReturnList } from './ReturnsBoard';
 import type { ReturnRow } from './types';
+import AuthContext from '@/context/AuthContext';
 import { addressBar } from '@/test-utils/addressBarMock';
 
 jest.mock('next/navigation', () => jest.requireActual('@/test-utils/addressBarMock').nextNavigation);
@@ -125,6 +126,15 @@ describe('a returns queue', () => {
 describe('Suppliers owe us', () => {
   beforeEach(() => addressBar.reset('/team/returns', 'tab=owed'));
   const ACCOUNTS = { team: 'accounts', isHead: false, canSell: false, isAdmin: false };
+
+  it('the supplier and the return number open their own pages', async () => {
+    const user = { role: 'staff', staff: { team: 'accounts', isHead: false } };
+    wrap(
+      <AuthContext.Provider value={{ user } as unknown as React.ContextType<typeof AuthContext>}><ReturnsBoard {...ACCOUNTS} /></AuthContext.Provider>,
+    );
+    expect(await screen.findByRole('link', { name: 'AB12CD34' })).toHaveAttribute('href', '/team/returns?tab=all&q=AB12CD34');
+    expect(screen.getByRole('link', { name: 'Ram Traders' })).toHaveAttribute('href', '/team/suppliers?q=Ram+Traders');
+  });
 
   it('opens newest first with the total of what matches', async () => {
     wrap(<ReturnsBoard {...ACCOUNTS} />);
