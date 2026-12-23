@@ -125,7 +125,8 @@ export function entityHref(type: EntityType, ref: EntityRef, viewer: Viewer): st
     case 'return':
       if (!q) return null;
       if (admin) return withQuery('/admin/returns', { q });
-      if (team === 'operations' || team === 'procurement' || team === 'accounts') return withQuery('/team/returns', { q });
+      // "All returns": the page's first tab is one step's queue, where this return may not be.
+      if (team === 'operations' || team === 'procurement' || team === 'accounts') return withQuery('/team/returns', { tab: 'all', q });
       // The marketing head: website-order returns (the API shows only those).
       if (viewer.role === 'staff' && team === 'marketing' && viewer.isHead) return withQuery('/team/returns', { q });
       return viewer.role === 'staff' && team === 'sales' && viewer.canSell ? withQuery('/team/returns', { q }) : null;
