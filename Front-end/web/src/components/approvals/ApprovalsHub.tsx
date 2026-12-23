@@ -48,7 +48,6 @@ export function waitedFor(iso: string | null, now = Date.now()): string | null {
  * with no embeddable list (its screen is a full page) gets the link instead.
  */
 function embedFor(key: string, isAdmin: boolean, focus: string | null): ReactNode | null {
-  const orderHref = (id: string) => (isAdmin ? `/admin/orders/${encodeURIComponent(id)}` : `/team/orders/${encodeURIComponent(id)}`);
   switch (key) {
     case 'payments': return <PaymentApprovalsList focus={focus} />;
     case 'supplier_credit': return <SupplierCreditApprovalsList />;
@@ -56,8 +55,8 @@ function embedFor(key: string, isAdmin: boolean, focus: string | null): ReactNod
     case 'discounts': return <DiscountApprovalsList adminDecides={isAdmin} />;
     case 'extra_charges': return <ExtraChargesList fixedTab="awaiting_accounts" />;
     case 'price_corrections': return <PriceCorrectionQueue />;
-    case 'ship_before_payment': return <SalesTypeChecks view="b2b_unpaid" orderHref={orderHref} />;
-    case 'sales_type': return <SalesTypeChecks view="check" orderHref={orderHref} />;
+    case 'ship_before_payment': return <SalesTypeChecks view="b2b_unpaid" />;
+    case 'sales_type': return <SalesTypeChecks view="check" />;
     case 'customer_decisions': return <WorkQueueList queue="decisions" />;
     case 'out_of_stock_refunds': return <WorkQueueList queue="refunds" />;
     case 'return_refunds': return <ReturnList queue="refund" showRefund />;
@@ -96,9 +95,12 @@ function Section({ s, isAdmin, focus }: { s: ApprovalSection; isAdmin: boolean; 
           {waited && <span className="text-xs text-gray-500">oldest waiting {waited}</span>}
           {s.failed && <span className="text-xs text-red-700">could not count</span>}
         </button>
-        <Link href={s.href} className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900">
-          Open page <ExternalLink className="h-3 w-3" aria-hidden />
-        </Link>
+        {/* A kind decided only here has no other page to open. */}
+        {!/^\/(admin|team)\/approvals$/.test(s.href) && (
+          <Link href={s.href} className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900">
+            Open page <ExternalLink className="h-3 w-3" aria-hidden />
+          </Link>
+        )}
       </div>
       {open && (
         <div id={bodyId} className="space-y-2 border-t border-gray-100 p-3">

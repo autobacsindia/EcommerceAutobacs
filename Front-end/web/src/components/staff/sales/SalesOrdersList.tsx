@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useContext, useState } from 'react';
+import AuthContext from '@/context/AuthContext';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { ChevronDown, FileText, Loader2, RefreshCw, UserPlus } from 'lucide-react';
@@ -77,6 +78,16 @@ function BuyerTypeTag({ order }: { order: SalesOrder }) {
   );
 }
 
+/**
+ * Accounts, the GTM head and the admin follow orders shipped before payment: their
+ * paid list can hold unpaid orders too. The server applies the same rule (utils/teamOrderPayment.js).
+ */
+function useSeesPayLater(): boolean {
+  const user = useContext(AuthContext)?.user;
+  return user?.role === 'admin'
+    || (user?.role === 'staff' && (user.staff?.team === 'accounts' || (user.staff?.team === 'sales' && !!user.staff.isHead)));
+}
+
 function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; showSeller: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -126,7 +137,13 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
             {` · ${order.items.length} item${order.items.length === 1 ? '' : 's'}`}
           </p>
         </div>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.cls}`}>{status.text}</span>
+        <span className="flex flex-wrap items-center gap-1">
+          {/* On the paid list an unpaid order says so, and still says where it is up to. */}
+          {mode === 'paid' && order.payLater?.due && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">Pay later · not paid</span>}
+          {mode === 'paid' && order.payLater?.due && order.workflowSummary && order.workflowStage
+            ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STAGE_TONE[order.workflowStage]}`}>{order.workflowSummary}</span>
+            : <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.cls}`}>{status.text}</span>}
+        </span>
         <RowAmount totalAmount={order.totalAmount} extras={order.extras} className="ml-auto sm:ml-0 sm:w-28" />
         <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -139,6 +156,11 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
 
       {open && order.salesType && (
         <div className="border-t border-gray-100 px-4 py-3"><SalesTypeBadge info={order.salesType} detail /></div>
+      )}
+
+      {open && mode === 'paid' && order.payLater && (
+        // When the money is due, or that it came in after dispatch.
+        <div className="border-t border-gray-100 px-4 py-3"><PayLaterBadge state={order.payLater} detail /></div>
       )}
 
       {open && mode === 'sales' && order.payLater?.due && (
@@ -308,13 +330,14 @@ export default function SalesOrdersList({ mode, stage }: { mode: Mode; stage?: S
 }
 
 function OrdersList({ mode, stage }: { mode: Mode; stage?: Stage }) {
-  const list = useOrderListParams(mode);
+  const seesPayLater = useSeesPayLater() && mode === 'paid';
+  const list = useOrderListParams(mode, { showPayment: seesPayLater });
   const { v, set, params, filtered } = list;
   // The seller's list is split into active orders and those "On hold — customer thinking".
   const view = v.view as 'active' | 'on_hold';
-  const query: Record<string, string> = mode === 'paid' ? { ...(stage ? { stage } : {}), ...params } : params;
+  const query: Record<string, string> = mode === 'paid' ? { ...(stage ? { stage } : {}), ...(seesPayLater ? { payment: 'all' } : {}), ...params } : params;
   const q = useInfiniteQuery({
-    queryKey: mode === 'paid' ? staffKeys.paidOrders(stage, params) : staffKeys.salesOrderList(params),
+    queryKey: mode === 'paid' ? staffKeys.paidOrders(stage, seesPayLater ? { payment: 'all', ...params } : params) : staffKeys.salesOrderList(params),
     placeholderData: keepPreviousData,
     queryFn: ({ pageParam }) => {
       const qs = new URLSearchParams({ ...query, ...(pageParam ? { cursor: pageParam } : {}) });
@@ -354,7 +377,7 @@ function OrdersList({ mode, stage }: { mode: Mode; stage?: Stage }) {
         <RefreshCw className={`h-3.5 w-3.5 ${q.isFetching ? 'animate-spin' : ''}`} /> Refresh
       </button>
       {/* The server decides which orders this person's export holds — the same ones this list shows. */}
-      <OrderExportButton />
+      <OrderExportButton list={mode === 'paid' ? { params: query, filtered } : undefined} />
     </OrderListFilters>
   );
 

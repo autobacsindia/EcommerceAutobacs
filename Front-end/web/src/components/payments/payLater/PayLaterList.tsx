@@ -1,9 +1,11 @@
 'use client';
 
-import { useContext, useState } from 'react';
+import { Suspense, useContext } from 'react';
 import AuthContext from '@/context/AuthContext';
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import EntityLink from '@/components/ui/EntityLink';
+import { useListParams } from '@/lib/hooks/useListParams';
 import apiClient from '@/lib/api-client';
 import { formatDateIST } from '@/lib/datetime';
 import { rupees } from '@/components/staff/sales/types';
@@ -15,15 +17,24 @@ const TABS = [
   { value: 'check', label: 'B2B / B2C to approve' },
   { value: 'b2b_unpaid', label: 'Not paid — ship before payment' },
   { value: 'approved', label: 'Approved B2B / B2C — change type' },
-  { value: 'due', label: 'Shipped – not paid yet' },
+  { value: 'due', label: 'Pay later – not paid yet' },
   { value: 'paid', label: 'Paid after dispatch' },
 ];
 type Page = { orders: PayLaterRow[]; nextCursor?: string | null; summary?: PayLaterSummary };
 
-/** B2B / B2C approvals, and orders let ship before payment. Keyset-paged by the server; the sum is the server's. */
-export default function PayLaterList({ orderHref }: { orderHref?: (id: string) => string }) {
+/**
+ * B2B / B2C approvals, and orders let ship before payment. Keyset-paged by the server;
+ * the sum is the server's. The tab lives in the page address, so Back from an order
+ * returns to the tab it was opened from (useSearchParams, hence the Suspense).
+ */
+export default function PayLaterList() {
+  return <Suspense fallback={null}><PayLaterTabs /></Suspense>;
+}
+
+function PayLaterTabs() {
   const transfersBase = useContext(AuthContext)?.user?.role === 'admin' ? '/admin' : '/team';
-  const [view, setView] = useState('check');
+  const { values, set } = useListParams({ view: 'check' });
+  const view = TABS.some((t) => t.value === values.view) ? values.view : 'check';
   const typeView = view === 'check' || view === 'b2b_unpaid' || view === 'approved';
   const list = useInfiniteQuery({
     enabled: !typeView,
@@ -39,12 +50,12 @@ export default function PayLaterList({ orderHref }: { orderHref?: (id: string) =
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2" role="tablist">
         {TABS.map((t) => (
-          <button key={t.value} type="button" role="tab" aria-selected={t.value === view} onClick={() => setView(t.value)}
+          <button key={t.value} type="button" role="tab" aria-selected={t.value === view} onClick={() => set({ view: t.value })}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${t.value === view ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700'}`}>{t.label}</button>
         ))}
       </div>
 
-      {typeView && <SalesTypeChecks view={view as SalesTypeView} orderHref={orderHref} />}
+      {typeView && <SalesTypeChecks view={view as SalesTypeView} />}
 
       {!typeView && <>
       {view === 'due' && summary && (
@@ -65,7 +76,7 @@ export default function PayLaterList({ orderHref }: { orderHref?: (id: string) =
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-gray-900">
-                  {orderHref ? <Link className="text-blue-700 hover:underline" href={orderHref(o.id)}>{o.orderNumber}</Link> : o.orderNumber}
+                  <EntityLink type="order" id={o.id} value={o.orderNumber} label="Order number" />
                   {' · '}{o.customer.name}{o.customer.city ? `, ${o.customer.city}` : ''}
                 </p>
                 <p className="text-xs text-gray-600">
@@ -85,7 +96,7 @@ export default function PayLaterList({ orderHref }: { orderHref?: (id: string) =
                 </Link>
               </p>
             )}
-            {o.payLater?.reason && <p className="mt-1 text-xs text-gray-500">Why: {o.payLater.reason} ({o.payLater.approvedBy || 'admin'})</p>}
+            {o.payLater?.reason && <p className="mt-1 text-xs text-gray-500">Why: {o.payLater.reason} ({o.payLater.approvedBy || 'approver not recorded'})</p>}
           </li>
         ))}
       </ul>

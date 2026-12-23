@@ -107,3 +107,12 @@ describe('waitedFor', () => {
   ])('%s → %s', (t, want) => expect(waitedFor(new Date(t).toISOString(), now)).toBe(want));
   it('no date → null', () => expect(waitedFor(null, now)).toBeNull());
 });
+
+it('a kind decided only on this page has no "Open page" link back to itself', async () => {
+  renderHub([
+    sec({ key: 'price_corrections', label: 'Price corrections', count: 1, href: '/team/approvals' }),
+    sec({ key: 'payments', label: 'Payments & expenses', count: 1, href: '/team/payments?status=to_approve' }),
+  ], { isAdmin: false });
+  expect(await screen.findByRole('region', { name: 'Price corrections' })).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: /Open page/ }).map((a) => a.getAttribute('href'))).toEqual(['/team/payments?status=to_approve']);
+});

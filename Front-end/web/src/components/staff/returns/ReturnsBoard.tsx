@@ -246,11 +246,11 @@ export function SuppliersOweUs() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.claimId} className="border-t border-gray-100">
-                  <td className="p-2 font-medium">{r.supplierName}</td>
+                  <td className="p-2 font-medium"><EntityLink type="supplier" value={r.supplierName} label="Supplier" copy={false} /></td>
                   <td className="p-2">{r.kind ? SETTLEMENT_LABEL[r.kind] : '—'}{r.reference ? ` · ${r.reference}` : ''}{r.promisedAt ? ` · ${formatDateIST(r.promisedAt)}` : ''}</td>
                   <td className="p-2">{rupees(r.amount)}</td>
                   <td className={`p-2 ${r.ageDays != null && r.ageDays > 30 ? 'font-semibold text-red-700' : ''}`}>{r.ageDays != null ? `${r.ageDays} days` : '—'}</td>
-                  <td className="p-2 text-gray-600">{r.returnRef}{r.paymentRequestRef ? ` · ${r.paymentRequestRef}` : ''}</td>
+                  <td className="p-2 text-gray-600"><EntityLink type="return" value={r.returnRef} label="Return number" />{r.paymentRequestRef ? ` · ${r.paymentRequestRef}` : ''}</td>
                 </tr>
               ))}
             </tbody>

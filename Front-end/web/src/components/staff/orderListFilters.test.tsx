@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import WorkQueueList from './work/WorkQueueList';
 import SalesOrdersList from './sales/SalesOrdersList';
+import AuthContext from '@/context/AuthContext';
 import { addressBar } from '@/test-utils/addressBarMock';
 
 const get = jest.fn();
@@ -111,6 +112,40 @@ describe('Order processing / Delivered', () => {
     get.mockResolvedValue({ orders: [], nextCursor: null, summary: { count: 1000, capped: true, total: null } });
     wrap(<SalesOrdersList mode="paid" stage="delivered" />);
     expect(await screen.findByRole('status')).toHaveTextContent('1,000+ orders found — narrow the dates or filters to see the total');
+  });
+});
+
+describe('the Payment filter on Order processing', () => {
+  beforeEach(() => addressBar.reset('/team/orders'));
+  const as = (team: string, isHead = false) => wrap(
+    <AuthContext.Provider value={{ user: { role: 'staff', staff: { team, isHead } } } as unknown as React.ContextType<typeof AuthContext>}>
+      <SalesOrdersList mode="paid" stage="processing" />
+    </AuthContext.Provider>,
+  );
+
+  it('accounts: shows paid + pay later at first, then only what is picked, with unpaid money apart', async () => {
+    get.mockResolvedValue({ orders: [], nextCursor: null, summary: { count: 6, capped: false, total: 1500, notPaid: { count: 2, total: 4800 } } });
+    as('accounts');
+    await waitFor(() => expect(lastList()).toBe('/staff/orders/paid?stage=processing&payment=all'));
+    const line = await screen.findByRole('status');
+    expect(line).toHaveTextContent('6 orders found');
+    expect(line).toHaveTextContent('₹1,500');
+    expect(line).toHaveTextContent('not paid yet ₹4,800');
+
+    fireEvent.change(screen.getByLabelText('Payment'), { target: { value: 'pay_later' } });
+    await waitFor(() => expect(lastList()).toMatch(/payment=pay_later/));
+    fireEvent.change(screen.getByLabelText('Sold by'), { target: { value: 'website' } });
+    await waitFor(() => expect(lastList()).toMatch(/(?=.*payment=pay_later)(?=.*source=website)/));
+    expect(addressBar.search).toMatch(/payment=pay_later/);
+  });
+
+  it('the GTM head has it; operations does not, and asks for nothing new', async () => {
+    const { unmount } = as('sales', true);
+    expect(await screen.findByLabelText('Payment')).toBeInTheDocument();
+    unmount();
+    as('operations');
+    await waitFor(() => expect(lastList()).toBe('/staff/orders/paid?stage=processing'));
+    expect(screen.queryByLabelText('Payment')).not.toBeInTheDocument();
   });
 });
 

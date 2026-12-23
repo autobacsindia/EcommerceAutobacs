@@ -10,8 +10,8 @@
  * Each tab is the list that page always showed, unchanged — same component, same
  * API, same money code. Only the navigation moved. The tab lives in the address
  * (?tab=returns) so the bell, emails and the old /team/return-refunds link land on
- * the right one. The counts come from the bell's own summary (same query key, so no
- * extra request) — the number on a tab is the number on the bell.
+ * the right one. A tab's count comes from the bell's own summary (same query key, so no
+ * extra request), only where the bell counts what the tab lists.
  */
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import WorkQueueList from '@/components/staff/work/WorkQueueList';
@@ -20,8 +20,10 @@ import { useWaitingWork } from '@/hooks/queries/useNotifications';
 
 export type RefundTab = 'cancelled' | 'returns';
 
-const TABS: { key: RefundTab; label: string; countKey: string }[] = [
-  { key: 'cancelled', label: 'Cancelled orders', countKey: 'refunds_to_send' },
+// No number on "Cancelled orders": the bell's "Refunds to send" counts refunds already
+// approved but not paid out, and this tab lists the ones still to approve.
+const TABS: { key: RefundTab; label: string; countKey?: string }[] = [
+  { key: 'cancelled', label: 'Cancelled orders' },
   { key: 'returns', label: 'Returned items', countKey: 'returns_refund' },
 ];
 
@@ -45,7 +47,7 @@ export default function RefundsTabs() {
     <div className="space-y-4">
       <div role="tablist" aria-label="Which refunds" className="flex flex-wrap gap-2">
         {TABS.map((t) => {
-          const count = countOf(t.countKey);
+          const count = t.countKey ? countOf(t.countKey) : undefined;
           const selected = tab === t.key;
           return (
             <button key={t.key} type="button" role="tab" aria-selected={selected} onClick={() => open(t.key)}
@@ -65,8 +67,9 @@ export default function RefundsTabs() {
       {tab === 'cancelled' ? (
         <section aria-label="Cancelled orders">
           <p className="mb-4 text-sm text-gray-500">
-            Items out of stock where the customer chose a refund. Approving cancels the item and sends the refund to the customer
-            straight away — no admin step. Anyone in accounts can approve, whatever the amount.
+            Items out of stock where the customer chose a refund. Approving cancels the item. If the customer paid by
+            Razorpay, the refund goes to them straight away. If they paid by bank transfer or cash, pay it back yourself, then
+            open the order and press &ldquo;Mark as refunded&rdquo;. Anyone in accounts can approve, whatever the amount.
           </p>
           <WorkQueueList queue="refunds" />
         </section>

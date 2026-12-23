@@ -146,19 +146,24 @@ export function ListClear({ onClear }: { onClear: () => void }) {
  * (it reports `capped`), so a huge match reads "1,000+" and asks for a narrower
  * range instead of showing a total that would be wrong.
  */
-export function ListResultLine({ count, capped, noun, total, formatTotal }: {
+export function ListResultLine({ count, capped, noun, total, formatTotal, totalLabel = 'total', also }: {
   count: number;
   capped: boolean;
   noun: [string, string];
   total?: number | null;
   formatTotal?: (n: number) => string;
+  /** What the total is ("paid"), when "total" would say too much. */
+  totalLabel?: string;
+  /** A second figure that must not be added into the total (money not received yet). */
+  also?: { label: string; total: number } | null;
 }) {
   const n = capped ? `${count.toLocaleString('en-IN')}+` : count.toLocaleString('en-IN');
   const word = !capped && count === 1 ? noun[0] : noun[1];
   return (
     <p role="status" className="text-sm text-gray-600">
       <span className="font-semibold text-gray-900">{n}</span> {word} found
-      {!capped && total != null && formatTotal && count > 0 && <> · total <span className="font-semibold text-gray-900">{formatTotal(total)}</span></>}
+      {!capped && total != null && formatTotal && count > 0 && <> · {totalLabel} <span className="font-semibold text-gray-900">{formatTotal(total)}</span></>}
+      {!capped && also && formatTotal && count > 0 && <> · {also.label} <span className="font-semibold text-amber-800">{formatTotal(also.total)}</span></>}
       {capped && formatTotal && <> — narrow the dates or filters to see the total</>}
     </p>
   );

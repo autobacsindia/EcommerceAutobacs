@@ -70,8 +70,11 @@ export default function SupplierBillsTab({ canAdd }: { canAdd: boolean }) {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-        Add a supplier&apos;s bill when it arrives. When it is time to pay, press <strong>Pay</strong> — that sends an ordinary
-        supplier payment to accounts (all of the bill, or a part). Paid and overdue amounts update by themselves.
+        {canAdd ? (
+          <>Add a supplier&apos;s bill when it arrives. When it is time to pay, press <strong>Pay</strong> — that sends an ordinary
+            supplier payment to accounts (all of the bill, or a part).</>
+        ) : 'Bills suppliers sent us. Procurement adds them and asks for the payment, which accounts approves.'}
+        {' '}Paid and overdue amounts update by themselves.
       </div>
 
       {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}

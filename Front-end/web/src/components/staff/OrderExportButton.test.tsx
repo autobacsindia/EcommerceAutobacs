@@ -136,3 +136,21 @@ describe('OrderExportButton', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
+
+describe('from a filtered list', () => {
+  it('asks for that list with its filters, or every paid order when picked', async () => {
+    respond({ ok: true, status: 200, disposition: 'attachment; filename="o.csv"' });
+    render(<OrderExportButton list={{ params: { stage: 'processing', payment: 'pay_later', q: 'kochi' }, filtered: true }} />);
+    fireEvent.click(screen.getByRole('button', { name: /export/i }));
+    setDates('2026-12-01', '2026-12-10');
+    fireEvent.click(screen.getByRole('button', { name: /download/i }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    const url = String((global.fetch as jest.Mock).mock.calls[0][0]);
+    for (const part of ['match=list', 'stage=processing', 'payment=pay_later', 'q=kochi', 'from=2026-12-01', 'to=2026-12-10']) expect(url).toContain(part);
+
+    fireEvent.click(screen.getByLabelText(/Every paid order/));
+    fireEvent.click(screen.getByRole('button', { name: /download/i }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+    expect(String((global.fetch as jest.Mock).mock.calls[1][0])).not.toMatch(/match=|payment=|stage=/);
+  });
+});

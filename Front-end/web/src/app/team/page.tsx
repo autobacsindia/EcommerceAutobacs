@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bug, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin, ToggleRight } from 'lucide-react';
+import { Bug, ClipboardCheck, Banknote, HandCoins, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin, ToggleRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MARKETING_AREAS } from './marketingAreas';
@@ -58,11 +58,16 @@ function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolea
         PAID, DELIVERED,
       ];
     case 'accounts':
+      // The daily jobs first, in the menu's "To do today" order (teamNavLayout.ts).
       return [
+        { href: '/team/approvals', title: 'Approvals', text: 'Everything waiting for your yes or no in one place: payments, extra charges, refunds, supplier changes.', icon: ClipboardCheck },
         { href: '/team/refunds', title: 'Refunds', text: 'Cancelled orders to approve, and returned items to pay back.', icon: Wallet },
         { href: '/team/bank-transfers', title: 'Bank transfers', text: 'A customer paid by bank transfer: check the bank, then confirm (the order is paid) or reject.', icon: Landmark },
         { href: '/team/extra-charges', title: 'Extra charges', text: 'An extra amount GTM agreed with a customer on a paid order: approve or reject it.', icon: Coins },
+        { href: '/team/gst-invoices', title: 'GST invoices', text: 'Shipped orders with no invoice uploaded yet, and invoices whose email did not reach the customer.', icon: ReceiptText },
+        { href: '/team/payments', title: 'Payments', text: 'Supplier payments, team expenses, subscriptions, what we owe suppliers and supplier credit.', icon: Banknote },
         { href: '/team/pay-later', title: 'B2B / B2C · Pay later', text: 'Approve GTM orders as B2B or B2C with a note, let approved orders ship before payment, and see who still owes.', icon: Hourglass },
+        { href: '/team/extra-received', title: 'Extra payments received', text: 'Money customers paid outside the website, with screenshots and totals by date.', icon: HandCoins },
         { href: '/team/customers', title: 'Customers · B2B / B2C', text: 'Every website customer: switch an account between business (B2B) and personal (B2C) and edit their GST details. Business accounts get no website offers.', icon: Building2 },
         PAID, DELIVERED,
       ];

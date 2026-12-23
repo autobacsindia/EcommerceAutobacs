@@ -157,11 +157,12 @@ function Totals({ filters, viewer }: { filters: Record<string, string>; viewer: 
     queryKey: pastSaleKeys.totals(filters),
     queryFn: () => apiClient.get<PastSaleTotals>(`/staff/past-sales/totals?${new URLSearchParams(filters)}`),
   });
-  if (q.isPending || q.isError) return null;
+  if (q.isPending) return null;
+  if (q.isError) return <p role="alert" className="text-sm text-red-700">Could not load the totals. Refresh the page to try again.</p>;
   const { sellers, total } = q.data;
   return (
     <section aria-label="Totals" className="rounded-xl border border-gray-200 bg-white p-4">
-      <p className="text-sm text-gray-500">{viewer.seesAll ? 'All past sales' : 'My past sales'}{filters.from || filters.to ? ' in these dates' : ''}</p>
+      <p className="text-sm text-gray-500">{!viewer.seesAll ? 'My past sales' : filters.seller ? 'Past sales of this salesman' : 'All past sales'}{filters.from || filters.to ? ' in these dates' : ''}</p>
       <p className="text-2xl font-bold text-gray-900">{rupees(total.value)} <span className="text-base font-medium text-gray-500">· {total.sales} sale{total.sales === 1 ? '' : 's'}</span></p>
       {viewer.seesAll && sellers.length > 0 && (
         <table className="mt-3 w-full text-sm">
@@ -246,7 +247,7 @@ function PastSales() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Past sales</h1>
-          <p className="text-sm text-gray-500">Sales made in the store, by phone or on WhatsApp before the website. They count in the sales totals and show in the customer&rsquo;s history. Customers are not contacted.</p>
+          <p className="text-sm text-gray-500">Sales made in the store, by phone or on WhatsApp before the website. They show here and in the customer&rsquo;s history, and are not part of the website sales reports. Customers are not contacted.</p>
         </div>
         {mode === 'list' && !editing && (
           <div className="flex flex-wrap gap-2">

@@ -36,17 +36,26 @@ const wholeNumber = (value, fallback) => {
 
 /**
  * Smallest number shown. Below it the count is withheld — never rounded up or padded.
- * Product pages: 1 = always shown, even when the only person here is the shopper reading
- * it (owner, 2026-12-22). Whole site: from 25, because "6 people" made the shop look
- * empty (owner, 2026-12-23).
+ * Small numbers ("1 person viewing this now", "6 people on the site") made the shop look
+ * empty (owner, 2026-12-23), so each starts where it says something good:
+ *   site: people on the site now; product: people on this product now;
+ *   viewers: people who viewed this product in the last 28 days.
  */
 export const minimumsToShow = () => ({
   site: wholeNumber(process.env.LIVE_VISITORS_MIN_SITE, 25),
-  product: wholeNumber(process.env.LIVE_VISITORS_MIN_PRODUCT, 1),
+  product: wholeNumber(process.env.LIVE_VISITORS_MIN_PRODUCT, 10),
+  viewers: wholeNumber(process.env.PRODUCT_VIEWERS_MIN, 25),
 });
 
-/** Days a weekly figure may be shown after the last day it covers. */
-export const WEEKLY_VISITORS_VALID_DAYS = 8;
+/** Days a figure from Google Analytics may be shown after the last day it covers. */
+export const FIGURE_VALID_DAYS = 8;
+
+/** Is a figure whose last day is `day` (YYYY-MM-DD, India) still true to say today? */
+export const isCurrentFigure = (day, now = Date.now()) => {
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? Date.parse(`${day}T00:00:00+05:30`) : NaN;
+  const ageDays = (Number(now) - start) / (24 * 60 * 60 * 1000);
+  return ageDays >= 0 && ageDays < FIGURE_VALID_DAYS + 1; // NaN: false
+};
 
 /**
  * "12,912 people visited in the last 7 days" — a REAL figure, copied from Google Analytics
@@ -56,8 +65,5 @@ export const WEEKLY_VISITORS_VALID_DAYS = 8;
  */
 export const weeklyVisitors = (now = new Date()) => {
   const [, people, day] = /^(\d{1,9})@(\d{4}-\d{2}-\d{2})$/.exec((process.env.WEEKLY_VISITORS || '').trim()) || [];
-  const dayStart = day ? Date.parse(`${day}T00:00:00+05:30`) : NaN;
-  if (Number.isNaN(dayStart) || Number(people) < 1) return null;
-  const ageDays = (now.getTime() - dayStart) / (24 * 60 * 60 * 1000);
-  return ageDays >= 0 && ageDays < WEEKLY_VISITORS_VALID_DAYS + 1 ? Number(people) : null;
+  return Number(people) >= 1 && isCurrentFigure(day, now) ? Number(people) : null;
 };

@@ -132,3 +132,15 @@ it('Show more asks for the next page with the same filters', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
   await waitFor(() => expect(Object.fromEntries(lastList())).toEqual({ status: 'pending', sort: 'amount_desc', q: 'kochi', cursor: 'NEXT' }));
 });
+
+it.each([
+  ['an order', {}, 'Confirming marks #AB12CD34 as paid. If it was waiting for payment, it goes to Procurement.'],
+  ['an extra charge', { extraChargeId: 'x1' }, 'Confirming marks the extra charge on #AB12CD34 as paid.'],
+])('the confirm question says what will happen for %s', async (_what, over, words) => {
+  const ask = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  serve({ page: { transfers: [TRANSFER({ can: { confirm: true, reject: true }, ...over })], nextCursor: null, summary: { count: 1, total: 52000, capped: false } } });
+  renderList();
+  fireEvent.click(await screen.findByRole('button', { name: /Money is in the bank/ }));
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining(words));
+  ask.mockRestore();
+});

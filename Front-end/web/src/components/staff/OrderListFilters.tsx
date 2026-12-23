@@ -18,7 +18,8 @@ import type { LineStage } from '@/components/staff/work/types';
  *   work  — the work lists (Procurement, Deliveries, …): stage, website / salesman,
  *           expected delivery (Deliveries), ordered-on dates; newest / oldest
  *   paid  — Order processing / Delivered: website / salesman, ordered-on dates,
- *           order total; newest / oldest / amount
+ *           order total; newest / oldest / amount; customer already paid / pay later
+ *           (for the people who follow unpaid orders)
  *   sales — a seller's own orders (the head's: the team's): paid or not,
  *           salesman (head only), ordered-on dates; newest / oldest / amount;
  *           and which tab (`view`: active / on hold)
@@ -28,10 +29,10 @@ import type { LineStage } from '@/components/staff/work/types';
 export type OrderListKind = 'work' | 'paid' | 'sales';
 
 const DEFAULTS = {
-  q: '', step: '', source: '', eta: '', paid: '', seller: '', from: '', to: '', min: '', max: '', sort: 'newest', view: 'active',
+  q: '', step: '', source: '', eta: '', paid: '', payment: '', seller: '', from: '', to: '', min: '', max: '', sort: 'newest', view: 'active',
 };
 type Key = keyof typeof DEFAULTS;
-const FILTER_KEYS: Key[] = ['q', 'step', 'source', 'eta', 'paid', 'seller', 'from', 'to', 'min', 'max'];
+const FILTER_KEYS: Key[] = ['q', 'step', 'source', 'eta', 'paid', 'payment', 'seller', 'from', 'to', 'min', 'max'];
 
 export const STEPS: { value: LineStage; label: string }[] = [
   { value: 'stock_check', label: 'New Order' },
@@ -51,6 +52,8 @@ const ETAS: Option[] = [
   { value: 'none', label: 'No delivery date set' },
 ];
 const PAID: Option[] = [{ value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Not paid yet' }];
+/** Order processing / Delivered (the server's groups: Back-end utils/teamOrderPayment.js). */
+const PAYMENTS: Option[] = [{ value: 'paid', label: 'Customer already paid' }, { value: 'pay_later', label: 'Pay later (not paid yet)' }];
 const DATE_SORTS: Option[] = [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }];
 const AMOUNT_SORTS: Option[] = [
   ...DATE_SORTS,
@@ -61,7 +64,7 @@ const AMOUNT_SORTS: Option[] = [
 /** Which filters a kind of list offers (anything else in the address is ignored). */
 const OFFERS: Record<OrderListKind, Key[]> = {
   work: ['q', 'step', 'source', 'eta', 'from', 'to'],
-  paid: ['q', 'source', 'from', 'to', 'min', 'max'],
+  paid: ['q', 'payment', 'source', 'from', 'to', 'min', 'max'],
   sales: ['q', 'paid', 'seller', 'from', 'to'],
 };
 const valid: Partial<Record<Key, (v: string) => boolean>> = {
@@ -69,15 +72,17 @@ const valid: Partial<Record<Key, (v: string) => boolean>> = {
   source: (v) => SOURCES.some((s) => s.value === v),
   eta: (v) => ETAS.some((s) => s.value === v),
   paid: (v) => PAID.some((s) => s.value === v),
+  payment: (v) => PAYMENTS.some((s) => s.value === v),
 };
 
 /**
  * The list's settings from the page address, and `params` — what to send to
  * the server (only what is set and offered). `showEta`: the Deliveries list.
+ * `showPayment`: the viewer may see who still owes (the server decides again).
  */
-export function useOrderListParams(kind: OrderListKind, { showEta = false }: { showEta?: boolean } = {}) {
+export function useOrderListParams(kind: OrderListKind, { showEta = false, showPayment = false }: { showEta?: boolean; showPayment?: boolean } = {}) {
   const { values: raw, set, clear } = useListParams(DEFAULTS);
-  const offered = OFFERS[kind].filter((k) => k !== 'eta' || showEta);
+  const offered = OFFERS[kind].filter((k) => (k !== 'eta' || showEta) && (k !== 'payment' || showPayment));
   const sorts = kind === 'work' ? DATE_SORTS : AMOUNT_SORTS;
   const v = { ...raw };
   for (const k of FILTER_KEYS) {
@@ -115,7 +120,7 @@ export default function OrderListFilters({ list, summary, shown, sellers = [], c
   const { v, set, clear, filtered, sorts, offered } = list;
   const [showFilters, setShowFilters] = useState(false);
   const has = (k: Key) => offered.includes(k);
-  const filtersOn = [v.step, v.source, v.eta, v.paid, v.seller, v.from || v.to, v.min || v.max].filter(Boolean).length;
+  const filtersOn = [v.step, v.source, v.eta, v.paid, v.payment, v.seller, v.from || v.to, v.min || v.max].filter(Boolean).length;
   const id = `order-filters-${list.kind}`;
 
   return (
@@ -132,6 +137,7 @@ export default function OrderListFilters({ list, summary, shown, sellers = [], c
       <div id={id} className={`${showFilters ? 'flex' : 'hidden'} flex-wrap items-center gap-2 sm:flex`}>
         {has('step') && <ListSelect label="Stage" value={v.step} onChange={(x) => set({ step: x })} options={STEPS} allLabel="All stages" />}
         {has('eta') && <ListSelect label="Expected delivery" value={v.eta} onChange={(x) => set({ eta: x })} options={ETAS} allLabel="All delivery dates" />}
+        {has('payment') && <ListSelect label="Payment" value={v.payment} onChange={(x) => set({ payment: x })} options={PAYMENTS} allLabel="Paid + pay later" />}
         {has('source') && <ListSelect label="Sold by" value={v.source} onChange={(x) => set({ source: x })} options={SOURCES} allLabel="Website + salesmen" />}
         {has('paid') && <ListSelect label="Payment" value={v.paid} onChange={(x) => set({ paid: x })} options={PAID} allLabel="Paid or not" />}
         {has('seller') && sellers.length > 0 && (
@@ -145,7 +151,10 @@ export default function OrderListFilters({ list, summary, shown, sellers = [], c
       </div>
       <div className="flex min-h-[1.75rem] flex-wrap items-center justify-between gap-2">
         {summary
-          ? <ListResultLine count={summary.count} capped={summary.capped} total={summary.total} noun={['order', 'orders']} formatTotal={rupees} />
+          ? <ListResultLine count={summary.count} capped={summary.capped} total={v.payment === 'pay_later' ? null : summary.total} noun={['order', 'orders']} formatTotal={rupees}
+              totalLabel={summary.notPaid ? 'paid orders' : 'total'}
+              also={summary.notPaid && summary.notPaid.total != null && (v.payment === 'pay_later' || summary.notPaid.count > 0)
+                ? { label: 'not paid yet', total: summary.notPaid.total } : null} />
           : shown
             ? <ListResultLine count={shown.count} capped={shown.more} noun={['order', 'orders']} />
             : <span />}

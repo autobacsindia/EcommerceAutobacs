@@ -9,6 +9,7 @@ import User from '../models/User.js';
 import Payment from '../models/Payment.js';
 import OrderExtraCharge from '../models/OrderExtraCharge.js';
 import ReturnRequest from '../models/ReturnRequest.js';
+import userRepository from './userRepository.js';
 
 /** Extras that still stand: asked, approved or paid (never rejected / cancelled / voided). */
 const LIVE_EXTRA_STATUSES = ['awaiting_accounts', 'approved', 'paid'];
@@ -19,12 +20,15 @@ const orderExportRepository = {
 
   exists: async (query) => Boolean(await Order.exists(query)),
 
+  /** Account ids for a search word (the word is regex-escaped there). */
+  customerIds: (word, opts) => userRepository.findIdsByNameOrEmail(word, opts),
+
   /**
-   * One cursor in creation order, on the named index when given. allowDiskUse only
+   * One cursor in date order (creation by default), on the named index when given. allowDiskUse only
    * matters for the unhinted fallback; a hinted read never sorts in memory.
    */
-  cursor: (query, fields, batchSize, hint = null) => {
-    const q = Order.find(query).select(fields).sort({ createdAt: 1 }).lean().batchSize(batchSize).allowDiskUse(true);
+  cursor: (query, fields, batchSize, hint = null, sortBy = 'createdAt') => {
+    const q = Order.find(query).select(fields).sort({ [sortBy]: 1 }).lean().batchSize(batchSize).allowDiskUse(true);
     return (hint ? q.hint(hint) : q).cursor();
   },
 

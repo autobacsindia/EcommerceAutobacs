@@ -165,6 +165,20 @@ async function writeChange(userId, fromType, $set, $unset, record) {
   return customerAccountRepository.applyChange({ _id: userId, ...typeGuard }, update);
 }
 
+/**
+ * The company profile is saved whole, but the account forms have no billing address
+ * (checkout saves it): a form that does not mention one keeps the saved one, or
+ * fixing a GSTIN would erase it. Not across states: the address must be in the
+ * GSTIN's state (resolveBusinessDetails).
+ */
+function keepBillingAddress(parsed, user, input) {
+  const old = user.businessProfile;
+  if (!parsed.businessProfile || input.business?.billingAddress !== undefined) return;
+  if (old?.billingAddress?.addressLine1 && old.stateCode === parsed.businessProfile.stateCode) {
+    parsed.businessProfile.billingAddress = old.billingAddress;
+  }
+}
+
 const sameCompany = (a, b) => (a?.legalName ?? null) === (b?.legalName ?? null)
   && (a?.tradeName ?? null) === (b?.tradeName ?? null)
   && (a?.gstin ?? null) === (b?.gstin ?? null)
@@ -184,6 +198,7 @@ export async function setOwnAccountType(req, input = {}) {
   const current = accountTypeOf(user);
   const parsed = parseSignupType(input);
   if (!parsed) throw fail('Choose "Business" or "Personal".');
+  keepBillingAddress(parsed, user, input);
   const to = parsed.buyerType;
 
   if (current === BUYER_TYPES.ENTERPRISE && to === BUYER_TYPES.INDIVIDUAL) {
@@ -244,6 +259,7 @@ export async function setCustomerTypeByStaff(req, customerId, input = {}) {
     throw fail('Someone changed this customer a moment ago. Reload to see the latest.', 409);
   }
 
+  keepBillingAddress(parsed, user, input);
   const to = parsed.buyerType;
   const companyChanged = parsed.businessProfile && !sameCompany(user.businessProfile, parsed.businessProfile);
   if (current === to && !companyChanged) throw fail('Nothing to change.');
