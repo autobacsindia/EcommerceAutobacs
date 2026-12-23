@@ -6,6 +6,7 @@
  */
 import { parseMoment } from './momentParse';
 import type { OrderMomentData } from './momentCopy';
+import { parseShipsFrom, type ShipsFromInfo } from './shipsFromInfo';
 
 /** Same rule as the website's trackingService.validateTrackingNumber. Returns '' when fine. */
 export function trackingNumberProblem(raw: string): string {
@@ -36,6 +37,7 @@ export interface TrackResult {
   destination: string;
   events: TrackEvent[];
   moment: OrderMomentData | null;
+  shipsFrom: ShipsFromInfo | null;
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -62,6 +64,7 @@ export function toTrackResult(res: Record<string, unknown> | null | undefined): 
     destination: [str(dest.city), str(dest.state), str(dest.postalCode)].filter(Boolean).join(', '),
     events,
     moment: parseMoment(res.moment),
+    shipsFrom: parseShipsFrom(res.shipsFrom),
   };
 }
 
