@@ -524,13 +524,14 @@ class EmailHandler {
    * @param {Array<Object>} [params.attachments] - attachments (order summary PDF)
    * @param {string} [params.paymentLabel] - how it was paid, e.g. "UPI" (resolvePaymentLine)
    * @param {Object|null} [params.deliveryEstimate] - deliveryEstimateService.orderDeliveryEstimate(order)
+   * @param {Object|null} [params.shipsFrom] - shipsFromView.shipsFromForCustomer(order); null while switched off
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendOrderConfirmation({ to, order, user = null, attachments, paymentLabel = '', deliveryEstimate = null }) {
+  async sendOrderConfirmation({ to, order, user = null, attachments, paymentLabel = '', deliveryEstimate = null, shipsFrom = null }) {
     const track = emailTrack('order_confirmed', { order, user, key: 'summary' });
     const { orderConfirmationEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
-    const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo, paymentLabel, deliveryEstimate });
+    const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo, paymentLabel, deliveryEstimate, shipsFrom });
 
     return this.sendEmail({ to, subject, text, html, attachments, track });
   }

@@ -2293,6 +2293,7 @@ class OrderRepository extends BaseRepository {
       .select('status createdAt paidAt deliveredAt notifiedStatuses shipments.status shipments._id '
         + 'shipments.trackingNumber shipments.shippedAt shipments.deliveredAt '
         + 'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock '
+        + 'workflow.shipsFrom.noticeRev workflow.shipsFrom.noticeAt '
         + ROAD_FIELDS)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)

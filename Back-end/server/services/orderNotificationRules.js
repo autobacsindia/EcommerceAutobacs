@@ -9,6 +9,7 @@
  */
 
 import { customerJourney, reassuranceStage } from '../utils/customerJourney.js';
+import { SHIPS_FROM_EVENT, shipsFromNotice } from '../utils/shipsFrom.js';
 
 /**
  * Progress milestones between "confirmed" and "shipped", plus the "still on it" note
@@ -17,8 +18,10 @@ import { customerJourney, reassuranceStage } from '../utils/customerJourney.js';
  *   packed:<shipmentId>          once per parcel (packed, no courier yet)
  *   courier_booked:<shipmentId>  once per parcel (packed, AWB on it, not yet picked up)
  *   still_on_it:<step>           once per order per step (placed | preparing | packed)
+ *   ships_from:<rev>             once per confirm that changed where the customer reads it
+ *                                ships from (services/shipsFromService.js)
  */
-export const PROGRESS_EVENTS = Object.freeze(new Set(['preparing', 'packed', 'courier_booked', 'still_on_it']));
+export const PROGRESS_EVENTS = Object.freeze(new Set(['preparing', 'packed', 'courier_booked', 'still_on_it', SHIPS_FROM_EVENT]));
 
 /**
  * The idempotency key stored in `Order.notifiedStatuses`.
@@ -90,6 +93,7 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
  *   courier_booked  — this parcel is still packed (not yet picked up) and has an AWB.
  *   still_on_it     — the order is still on exactly that step, nothing has shipped,
  *                     and no item is out of stock (sales is talking to the customer).
+ *   ships_from      — that confirm is still the current one (utils/shipsFrom.js).
  */
 function progressStillRelevant(order, status, shipment, step) {
   if (order?.status !== 'processing') return false;
@@ -104,6 +108,8 @@ function progressStillRelevant(order, status, shipment, step) {
       return shipment?.status === 'packed' && !!String(shipment.trackingNumber || '').trim();
     case 'still_on_it':
       return !!step && reassuranceStage(journey) === step;
+    case SHIPS_FROM_EVENT:
+      return shipsFromNotice(order, step) !== null;
     default:
       return false;
   }

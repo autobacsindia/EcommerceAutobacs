@@ -15,11 +15,12 @@
  * brand-green header, white card, one green button (colours: utils/emailBrand.js).
  */
 import { storefrontOrigin, trackOrderUrl } from './storefrontUrl.js';
+import { NETWORK, shipsFromNotice } from './shipsFrom.js';
 import { STEPS, STEP } from './customerJourney.js';
 import { promisedDay } from './onTheRoad.js';
 import { delayDayLabel } from './parcelDelay.js';
 import { istDay } from './parcelEta.js';
-import { EMAIL_BRAND, supportLinkHtml, greetingName, orderItemPhrase } from './emailBrand.js';
+import { EMAIL_BRAND, supportLinkHtml, greetingName, orderItemPhrase, shipsFromHtml, shipsFromText } from './emailBrand.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -44,6 +45,7 @@ const STRIP_STEP = Object.freeze({
   packed: STEP.PACKED,
   courier_booked: STEP.PACKED,
   on_the_road: STEP.SHIPPED,
+  ships_from: STEP.PREPARING,
 });
 
 /**
@@ -91,6 +93,17 @@ const COPY = {
       const line = STILL_ON_IT_EMAIL[stage]?.line(item) || "we're working on it";
       return `Quick update on order ${ref}: ${line}. We'll email you the tracking details as soon as it's on its way.`;
     },
+  },
+  // `notice` is utils/shipsFrom.js shipsFromNotice: the same sentence WhatsApp and the app send.
+  ships_from: {
+    subject: (ref, { notice }) => `${notice?.isUpdate ? 'Update: where' : 'Where'} your order ${ref} ships from`,
+    heading: ({ notice }) => (notice?.isUpdate ? 'Your order now ships from a new place' : 'Where your order ships from'),
+    blurb: ({ ref, notice }) => [
+      notice?.isUpdate ? "There's a change to where your order ships from." : '',
+      `Order ${ref} ${notice?.sentence || `ships through ${NETWORK}`}.`,
+      notice?.note,
+      "We'll email you the tracking details as soon as it's on its way.",
+    ].filter(Boolean).join(' '),
   },
   on_the_road: {
     subject: (ref, { whole }) => (whole ? `Your order ${ref} is on its way` : `Part of your order ${ref} is on its way`),
@@ -141,9 +154,9 @@ function roadParcels(order, shipments, now) {
  * @param {object} params
  * @param {object} params.order
  * @param {object} [params.user] - { name, isGuest }
- * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'|'on_the_road'} params.kind
+ * @param {'preparing'|'packed'|'courier_booked'|'still_on_it'|'on_the_road'|'ships_from'} params.kind
  * @param {object} [params.shipment] - packed / courier_booked: the parcel
- * @param {string} [params.stage] - still_on_it: placed | preparing | packed
+ * @param {string} [params.stage] - still_on_it: placed | preparing | packed; ships_from: the confirm's number
  * @param {object[]} [params.shipments] - on_the_road: the parcels it is about (default: `shipment`, else the order itself)
  * @param {number} [params.now] - on_the_road: epoch ms, for "has the date passed"
  * @param {object} [params.company] - { name, email }
@@ -180,8 +193,9 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
   // "Your order" only when this note covers everything the customer bought.
   const whole = order.status === 'shipped' && (live.length === 0 || parcels.length === live.length);
   const canTrack = !!orderUrl || parcels.some((p) => p.courierUrl);
-  const blurb = copy.blurb({ ref, carrierName, stage, item, whole, parcels, canTrack }) + parcelNote;
-  const heading = copy.heading({ stage, whole });
+  const notice = kind === 'ships_from' ? shipsFromNotice(order, stage) : null;
+  const blurb = copy.blurb({ ref, carrierName, stage, item, whole, parcels, canTrack, notice }) + parcelNote;
+  const heading = copy.heading({ stage, whole, notice });
   const now = kind === 'still_on_it' ? stage : STRIP_STEP[kind];
   const nowIndex = Math.max(0, STEPS.indexOf(now));
 
@@ -205,7 +219,7 @@ Hi ${name},
 ${blurb}
 
 Order: ${ref}
-${showStrip ? stripText : ''}${trackingText}${orderUrl ? `\n\n${orderLabel}: ${orderUrl}` : ''}
+${showStrip ? stripText : ''}${notice ? `\n\n${shipsFromText(notice)}` : ''}${trackingText}${orderUrl ? `\n\n${orderLabel}: ${orderUrl}` : ''}
 
 Questions? Email us at ${supportEmail}.
 
@@ -257,6 +271,7 @@ ${companyName}
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
       ${showStrip ? strip : ''}
+      ${notice ? shipsFromHtml(notice) : ''}
       ${trackingBlock}
       ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${orderLabel}</a></p>` : ''}
       <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Email us at ${supportLinkHtml(supportEmail)}.</p>
@@ -269,7 +284,7 @@ ${companyName}
 </html>
   `.trim();
 
-  return { subject: copy.subject(ref, { whole }), text, html };
+  return { subject: copy.subject(ref, { whole, notice }), text, html };
 }
 
 export default { orderProgressEmail, STEP_LABELS, STILL_ON_IT_LINES, PROGRESS_EMAIL_KINDS };

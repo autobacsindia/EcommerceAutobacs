@@ -176,3 +176,42 @@ export function quoteShipsFrom(quote, { pin, card } = {}) {
   }
   return { from: GENERAL_FROM, to, note: said.join(' ') };
 }
+
+// ── Telling the customer once procurement has confirmed ───────────────────────────
+
+export const SHIPS_FROM_EVENT = 'ships_from';
+
+/** The line under "Ships from" in the order-confirmed email. */
+export const confirmationNote = (info) => (!info ? '' : info.confirmed
+  ? info.note
+  : `Your order ships through ${NETWORK}. We'll tell you the city as soon as our team confirms it.`);
+
+/** "Partner warehouse, Delhi" inside a sentence: "our partner warehouse in Delhi". */
+const placeInWords = (label) => {
+  const [kind, city] = label.split(', ');
+  return `${kind === 'Partner warehouse' ? 'our partner warehouse' : 'our own warehouse'} in ${city}`;
+};
+
+/**
+ * The message about ONE confirm (`occurrence` = the order's noticeRev when it was queued),
+ * or null when that is no longer what is true: corrected since, the supplier changed, the
+ * order cancelled, refunded or already sent. Email, WhatsApp and app alerts all use
+ * `sentence`, so they say the same thing.
+ *
+ * "now" (a correction) is only said to a customer who really was sent an earlier one.
+ */
+export function shipsFromNotice(order, occurrence) {
+  const snapshot = order?.workflow?.shipsFrom;
+  if (order?.status !== 'processing' || order.paymentStatus === 'refunded') return null;
+  if (!snapshot?.noticeRev || String(snapshot.noticeRev) !== String(occurrence)) return null;
+  const { places } = confirmedPlaces(order);
+  const told = snapshot.noticePlaces || [];
+  if (!places.length || places.length !== told.length || !places.every((p) => told.includes(p))) return null;
+
+  const sentBefore = [...(order.notifiedStatuses || []), ...(order.whatsappNotified || [])]
+    .some((k) => k.startsWith(`${SHIPS_FROM_EVENT}:`) && Number(k.split(':')[1]) < snapshot.noticeRev);
+  const isUpdate = !!snapshot.noticeIsUpdate && sentBefore;
+  const { from, to, note } = customerShipsFrom(order);
+  const where = joinPlaces(places.map(placeInWords), ', ');
+  return { isUpdate, from, to, note, where, sentence: `will ${isUpdate ? 'now ' : ''}ship from ${where}` };
+}
