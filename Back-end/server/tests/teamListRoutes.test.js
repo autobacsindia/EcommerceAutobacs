@@ -20,6 +20,10 @@ const { default: request } = await import('supertest');
 const { app, cronService, adaptiveThrottlingService } = await import('../app.js');
 const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
+const { default: Order } = await import('../models/Order.js');
+const { default: mongoose } = await import('mongoose');
+const { istDay, addDays } = await import('../utils/parcelEta.js');
+const { LIST_ETA } = await import('../utils/orderListFilters.js');
 
 const BASE = '/api/v1';
 beforeAll(async () => { await dbHandler.connect(); });
@@ -53,6 +57,54 @@ it('work lists: dates and amounts are accepted; a bad sort is refused', async ()
   expect(ok.body.orders).toEqual([]);
   expect((await get('/staff/work?queue=procurement&sort=sideways', p)).status).toBe(400);
   expect((await get(`/staff/work?queue=procurement&from=${'9'.repeat(20)}`, p)).status).toBe(400);
+});
+
+/** A paid order with one parcel in transit, expected on `day`, with the overdue reason given for `reasonFor` (if any). */
+async function inTransit(day, reasonFor = null) {
+  const itemId = new mongoose.Types.ObjectId();
+  const now = new Date();
+  const order = await Order.create({
+    user: new mongoose.Types.ObjectId(),
+    items: [{ _id: itemId, product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: 5000, quantity: 1 }],
+    shippingAddress: { fullName: 'Ravi', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
+    subtotal: 5000, totalAmount: 5000, status: 'shipped', paymentStatus: 'paid', paidAt: now,
+    shipments: [{
+      sequence: 1, status: 'shipped', items: [{ orderItemId: itemId, name: 'Seat cover', quantity: 1 }], shippedAt: now,
+      ...(day && { eta: { day } }),
+      ...(reasonFor && { overdueReason: { code: 'courier_delay', forDay: reasonFor, at: now } }),
+    }],
+    workflow: { enteredAt: now, open: true, lines: [{ itemId, stock: 'own_stock' }] },
+  });
+  return String(order._id);
+}
+
+it('Deliveries: every delivery-date filter is accepted and finds its own orders; an unknown one is refused', async () => {
+  const today = istDay();
+  const late = addDays(today, -2);
+  const noReason = await inTransit(late);
+  const explained = await inTransit(late, late);
+  const staleReason = await inTransit(late, addDays(today, -5)); // given for an earlier date: a fresh one is due
+  const dueToday = await inTransit(today);
+  await inTransit(addDays(today, 3));
+  const undated = await inTransit(null);
+
+  const ops = await login('staff', { team: 'operations' });
+  const expected = {
+    due_today: [dueToday],
+    overdue: [noReason, explained, staleReason],
+    overdue_no_reason: [noReason, staleReason],
+    none: [undated],
+  };
+  // A filter added to the list reading but not covered here fails this line.
+  expect(Object.keys(expected).sort()).toEqual([...LIST_ETA].sort());
+  for (const [eta, ids] of Object.entries(expected)) {
+    const res = await get(`/staff/work?queue=deliveries&eta=${eta}`, ops);
+    expect([eta, res.status]).toEqual([eta, 200]);
+    expect([eta, res.body.orders.map((o) => o.id).sort()]).toEqual([eta, [...ids].sort()]);
+  }
+  for (const bad of ['overdue_reason', 'OVERDUE', '']) {
+    expect([bad, (await get(`/staff/work?queue=deliveries&eta=${bad}`, ops)).status]).toEqual([bad, 400]);
+  }
 });
 
 it('Order processing: amount sorts, dates and amounts; the count comes back on the first page', async () => {

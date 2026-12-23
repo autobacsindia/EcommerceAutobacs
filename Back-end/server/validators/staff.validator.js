@@ -12,6 +12,7 @@ import { STAFF_TEAM_VALUES, STAFF_USERNAME_PATTERN, STAFF_USERNAME_HINT, GTM_SUB
 import { isCommonPassword, COMMON_PASSWORD_MESSAGE } from '../config/commonPasswords.js';
 import { PARCEL_STEP_VALUES, MAX_STEP_NOTE } from '../utils/parcelSteps.js';
 import { OVERDUE_REASON_CODES, MAX_OVERDUE_NOTE } from '../utils/parcelEta.js';
+import { LIST_ETA } from '../utils/orderListFilters.js';
 import { CARRIERS, MAX_CUSTOM_CARRIER_URL } from '../services/orderTrackingService.js';
 import { ORDER_PAYMENTS } from '../utils/teamOrderPayment.js';
 import { addressFieldRules } from '../utils/deliveryAddress.js';
@@ -132,7 +133,7 @@ const listFilterQueries = [
   query('step').optional().isString().isLength({ max: 40 }).withMessage('Invalid stage'),
   query('source').optional().isIn(['website', 'sales']).withMessage('Invalid source'),
   query('sort').optional().isIn(['newest', 'oldest', 'amount_desc', 'amount_asc']).withMessage('Invalid sort'),
-  query('eta').optional().isIn(['due_today', 'overdue', 'none']).withMessage('Invalid delivery date filter'),
+  query('eta').optional().isIn(LIST_ETA).withMessage('Invalid delivery date filter'),
   // Dates and amounts: a malformed value is ignored (utils/listQuery.js), so only the length is checked.
   ...['from', 'to', 'min', 'max'].map((n) => query(n).optional().isString().isLength({ max: 12 }).withMessage(`Invalid ${n}`)),
 ];
