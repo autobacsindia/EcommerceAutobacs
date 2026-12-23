@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { cleanSource, codeStart, forgetGift, isGiftPath, isGiftSlug, readGift, saveGift, timeLeft } from './giftOffer';
+import { cleanSource, codeStart, forgetGift, isGiftPath, isGiftSlug, readGift, saveGift, timeLeft, validFor } from './giftOffer';
 
 describe('giftOffer', () => {
   beforeEach(() => window.localStorage.clear());
@@ -13,10 +13,18 @@ describe('giftOffer', () => {
 
   it('counts down and stops at zero', () => {
     const now = Date.parse('2026-12-22T10:00:00Z');
-    expect(timeLeft('2026-12-23T10:00:00Z', now)).toBe('24:00:00');
+    expect(timeLeft('2026-12-29T10:00:00Z', now)).toBe('7d 00:00:00');
+    expect(timeLeft('2026-12-23T10:00:00Z', now)).toBe('1d 00:00:00');
+    expect(timeLeft('2026-12-23T09:59:59Z', now)).toBe('23:59:59');
     expect(timeLeft('2026-12-22T10:01:05Z', now)).toBe('00:01:05');
     expect(timeLeft('2026-12-22T10:00:00Z', now)).toBeNull();
     expect(timeLeft('nonsense', now)).toBeNull();
+  });
+
+  it('says how long a coupon works in plain words', () => {
+    expect(validFor(168)).toBe('7 days');
+    expect(validFor(24)).toBe('24 hours');
+    expect(validFor(36)).toBe('36 hours');
   });
 
   it('remembers only what is printed on the card', () => {

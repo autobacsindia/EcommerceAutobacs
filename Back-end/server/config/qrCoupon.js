@@ -3,7 +3,7 @@
  * services/pricingService.js prices them).
  *
  * A customer scans a campaign QR, gives name + phone + email, and gets a personal code
- * (VYSH14128). It works once, for 24 hours, on the account whose VERIFIED email is the
+ * (VYSH14128). It works once, for 7 days, on the account whose VERIFIED email is the
  * one typed on the form.
  *
  * ⚠️ The percentages are never sent to a customer: no public endpoint, quote, message or
@@ -31,7 +31,8 @@ export const phoneKeyOf = ({ phone, campaignId, requestId }, rule = QR_PHONE_RUL
 
 export const QR_RULES = Object.freeze({
   minOrder: 25000,
-  validHours: 24,
+  // 7 days (owner, 2026-12-23; was 24 hours). A coupon keeps the expiry it was made with.
+  validHours: 7 * 24,
   // Orders above this get the discount of an order of exactly this amount.
   topOrder: 500000,
   // Like every other campaign percentage: not combined with ROAV points on one order.
