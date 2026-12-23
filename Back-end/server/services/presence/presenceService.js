@@ -7,6 +7,7 @@ import productRepository from '../../repositories/productRepository.js';
 import { isFeatureOn } from '../featureFlagService.js';
 import { BEAT_SECONDS, LIVE_FLAG_KEY, minimumsToShow, weeklyVisitors } from '../../config/livePresence.js';
 import { recordBeat, recordLeave } from './presenceStore.js';
+import { forgetViewers, viewersOf } from './productViewers.js';
 
 /** Remember an async answer per key for a while; bounded, oldest entry dropped first. */
 function memoize(load, { ttlMs, max }) {
@@ -34,7 +35,7 @@ const isLiveProduct = memoize((id) => productRepository.isPublicProduct(id), { t
 export const isLiveCountOn = () => switchedOn('flag');
 
 /** For tests. */
-export const forgetCached = () => { switchedOn.clear(); isLiveProduct.clear(); };
+export const forgetCached = () => { switchedOn.clear(); isLiveProduct.clear(); forgetViewers(); };
 
 const isId = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/i.test(value) && mongoose.isValidObjectId(value);
 
@@ -49,14 +50,15 @@ const shown = (count, minimum) => (count !== null && count >= minimum ? count : 
 
 /**
  * @param {{ id: string, replacesId?: string|null, productId?: unknown, leftProductId?: unknown }} visit
- * @returns {Promise<{ site: number|null, product: number|null, week: number|null, every: number }>}
+ * @returns {Promise<{ site: number|null, product: number|null, week: number|null, viewers: number|null, every: number }>}
  *   null = nothing to show (not on a product page, or fewer than the minimum).
  */
 export async function beat({ id, replacesId = null, productId, leftProductId }) {
+  const product = await publicProductId(productId);
   const counts = await recordBeat({
     id,
     replacesId,
-    productId: await publicProductId(productId),
+    productId: product,
     // Only ever shortens an existing stay (XX), so it needs no product look-up.
     leftProductId: isId(leftProductId) ? leftProductId.toLowerCase() : null,
   });
@@ -65,6 +67,7 @@ export async function beat({ id, replacesId = null, productId, leftProductId }) 
     site: shown(counts.site, minimum.site),
     product: shown(counts.product, minimum.product),
     week: weeklyVisitors(),
+    viewers: await viewersOf(product),
     every: BEAT_SECONDS,
   };
 }

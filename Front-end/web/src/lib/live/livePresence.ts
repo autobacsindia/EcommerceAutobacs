@@ -29,7 +29,7 @@ const SETTLE_MS = 300;
 const TIMEOUT_MS = 8_000;
 const ACTIVITY = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'] as const;
 
-interface BeatAnswer { on: boolean; token?: string; site?: number | null; product?: number | null; week?: number | null; every?: number }
+interface BeatAnswer { on: boolean; token?: string; site?: number | null; product?: number | null; week?: number | null; viewers?: number | null; every?: number }
 
 /** Starts counting this visitor. Returns stop(). */
 export function startLivePresence(): () => void {
@@ -89,7 +89,7 @@ export function startLivePresence(): () => void {
     lastAnswerAt = Date.now();
     everyMs = answer.every && answer.every >= 5 ? answer.every * 1000 : DEFAULT_EVERY_MS;
     // Hidden or idle meanwhile: the answer is right, but nobody is looking.
-    setLiveCounts({ site: answer.site ?? null, product: answer.product ?? null, productId: product, week: answer.week ?? null });
+    setLiveCounts({ site: answer.site ?? null, product: answer.product ?? null, productId: product, week: answer.week ?? null, viewers: answer.viewers ?? null });
   }
 
   /** The first beat of a browser gets its id; tabs opened together must not each get one. */

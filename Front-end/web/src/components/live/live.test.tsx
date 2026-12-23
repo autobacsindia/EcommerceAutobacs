@@ -26,11 +26,11 @@ describe('wording matches what is measured', () => {
   test('product page', () => {
     render(<ProductLiveViewers productId="A" />);
     expect(screen.queryByTestId('live-product')).toBeNull();
-    act(() => setLiveCounts({ site: 9, product: 4, productId: 'A', week: null }));
+    act(() => setLiveCounts({ site: 9, product: 4, productId: 'A', week: null, viewers: null }));
     expect(screen.getByTestId('live-product')).toHaveTextContent('4 people viewing this now');
-    act(() => setLiveCounts({ site: 9, product: 1, productId: 'A', week: null }));
+    act(() => setLiveCounts({ site: 9, product: 1, productId: 'A', week: null, viewers: null }));
     expect(screen.getByTestId('live-product')).toHaveTextContent('1 person viewing this now');
-    act(() => setLiveCounts({ site: 9, product: null, productId: 'A', week: null }));
+    act(() => setLiveCounts({ site: 9, product: null, productId: 'A', week: null, viewers: null }));
     expect(screen.queryByTestId('live-product')).toBeNull();
   });
 
@@ -38,7 +38,7 @@ describe('wording matches what is measured', () => {
     const { container } = render(<LiveVisitors />);
     expect(startLivePresence).toHaveBeenCalled();
     expect(screen.queryByTestId('live-site')).toBeNull();
-    act(() => setLiveCounts({ site: 12, product: null, productId: null, week: null }));
+    act(() => setLiveCounts({ site: 12, product: null, productId: null, week: null, viewers: null }));
     expect(screen.getByTestId('live-site')).toHaveTextContent('12 people on the site now');
     render(<SiteLiveCount place="header" />);
     expect(screen.getByTestId('live-site-header')).toHaveTextContent('12 people on the site now');
@@ -46,13 +46,23 @@ describe('wording matches what is measured', () => {
   });
 });
 
+test('product page: the 28-day figure is shown instead of the live count, and only for its own product', () => {
+  render(<ProductLiveViewers productId="A" />);
+  act(() => setLiveCounts({ site: null, product: 14, productId: 'A', week: null, viewers: 1268 }));
+  expect(screen.getByTestId('live-product')).toHaveTextContent('1,268 people viewed this in the last 28 days');
+  act(() => setLiveCounts({ site: null, product: null, productId: 'B', week: null, viewers: 300 }));
+  expect(screen.queryByTestId('live-product')).toBeNull();
+  act(() => setLiveCounts({ site: null, product: 14, productId: 'A', week: null, viewers: null }));
+  expect(screen.getByTestId('live-product')).toHaveTextContent('14 people viewing this now');
+});
+
 test('the weekly figure is shown instead of the live count; without one, the live count', () => {
   render(<SiteLiveCount place="header" />);
-  act(() => setLiveCounts({ site: null, product: null, productId: null, week: 12912 }));
+  act(() => setLiveCounts({ site: null, product: null, productId: null, week: 12912, viewers: null }));
   expect(screen.getByTestId('live-site-header')).toHaveTextContent('12,912 people visited in the last 7 days');
-  act(() => setLiveCounts({ site: 32, product: null, productId: null, week: 12912 }));
+  act(() => setLiveCounts({ site: 32, product: null, productId: null, week: 12912, viewers: null }));
   expect(screen.getByTestId('live-site-header')).not.toHaveTextContent('on the site now');
-  act(() => setLiveCounts({ site: 32, product: null, productId: null, week: null }));
+  act(() => setLiveCounts({ site: 32, product: null, productId: null, week: null, viewers: null }));
   expect(screen.getByTestId('live-site-header')).toHaveTextContent('32 people on the site now');
 });
 
