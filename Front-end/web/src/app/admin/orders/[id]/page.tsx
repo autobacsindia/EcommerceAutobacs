@@ -42,6 +42,7 @@ import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import type { PriceUpdate } from '@/components/payments/extras/api';
 import { AdminOrderPayments } from '@/components/payments/OrderSupplierBills';
 import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
+import AdminCustomerPaid from '@/components/payments/AdminCustomerPaid';
 import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
 import EditOrderAddress from '@/components/admin/EditOrderAddress';
 import OrderDeliveryFees, { type OrderDeliveryFeesSnapshot } from '@/components/orders/OrderDeliveryFees';
@@ -88,6 +89,11 @@ interface Order {
   createdAt: string;
   status: string;
   paymentStatus?: string;
+  /** Staff only: whose sale it is, and what is still owed (AdminCustomerPaid). */
+  salesUser?: unknown;
+  bankTransferPendingAt?: string | null;
+  payLater?: { approvedAt?: string | null } | null;
+  paymentParts?: Array<{ status?: string }> | null;
   items: OrderItem[];
   /**
    * Parcels. Already on the wire (GET /orders/:id returns the whole document), and
@@ -591,6 +597,11 @@ function AdminOrderDetailPageInner() {
           {/* "Ship before payment" on an unpaid sales order (admin only, server-decided). */}
           <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
             <OrderPayLater orderId={orderId} onChanged={fetchOrder} />
+          </div>
+
+          {/* "Customer already paid" on a salesperson's unpaid order: the admin records it, accounts confirms it. */}
+          <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
+            <AdminCustomerPaid order={order} onChanged={fetchOrder} />
           </div>
         </>
       ) : (

@@ -37,7 +37,7 @@ function today(): string {
  * attached as soon as the form opens, after the same type and size checks.
  */
 export default function BankTransferForm({ order, onDone, open, onOpenChange, showButton = true, initialFiles }: {
-  order: SalesOrder;
+  order: Pick<SalesOrder, 'id' | 'orderNumber' | 'totalAmount'>;
   onDone: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;

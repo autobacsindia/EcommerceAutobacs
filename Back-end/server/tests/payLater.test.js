@@ -415,6 +415,21 @@ describe('payment', () => {
     expect(razorpayService._afterOrderPaid).toHaveBeenCalledTimes(1);
   });
 
+  it('the seller has left: the admin records the transfer on the delivered order, the old link is closed, accounts confirms → paid', async () => {
+    const o = await shippedUnpaid();
+    await Order.updateOne({ _id: o._id }, { $set: { status: 'delivered' } });
+    await User.updateOne({ _id: seller._id }, { $set: { role: 'customer', 'staff.active': false } });
+    const t = await bank.recordBankTransfer(admin, String(o._id), { amount: 8000, reference: 'UTR445566778', paidOn: new Date().toISOString().slice(0, 10) }, proof, req);
+    const waiting = await Order.findById(o._id).lean();
+    expect(waiting).toMatchObject({ status: 'delivered', paymentStatus: 'pending' });
+    expect(waiting.bankTransferPendingAt).toBeInstanceOf(Date);
+    if (waiting.paymentLinkExpiresAt) expect(waiting.paymentLinkExpiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+    await bank.confirmBankTransfer(accounts, t.id, req);
+    const saved = await Order.findById(o._id).lean();
+    expect(saved).toMatchObject({ status: 'delivered', paymentStatus: 'paid' });
+    expect(String(saved.salesUser)).toBe(String(seller._id)); // still their sale
+  });
+
   it('a transfer for the wrong amount is refused', async () => {
     const o = await shippedUnpaid();
     await expectFail(bank.recordBankTransfer(seller, String(o._id), { amount: 7000, reference: 'UTR111', paidOn: new Date().toISOString().slice(0, 10) }, proof, req), 400);
