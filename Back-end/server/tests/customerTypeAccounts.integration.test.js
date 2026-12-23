@@ -277,6 +277,21 @@ describe('accounts screen: /staff/customers', () => {
     expect(u.businessProfile.stateCode).toBe('29');
   });
 
+  it('fixing company details keeps the saved billing address; another state does not', async () => {
+    const { token } = await staff('accounts');
+    const billingAddress = { addressLine1: '1 Test Road', city: 'Pune', state: 'Maharashtra', stateCode: '27', postalCode: '411001', country: 'India' };
+    const [c] = await seedCustomers(1, { buyerType: 'enterprise', businessProfile: { ...COMPANY, stateCode: '27', billingAddress } });
+    await change(token, c._id, { accountType: 'business', business: { ...COMPANY, tradeName: 'ABC Cars' }, reason: 'Trade name was wrong' }).expect(200);
+    let u = await User.findById(c._id).lean();
+    expect(u.businessProfile).toMatchObject({ tradeName: 'ABC Cars', billingAddress });
+    // Same details again: nothing to change (a kept address is not a change).
+    await change(token, c._id, { accountType: 'business', business: { ...COMPANY, tradeName: 'ABC Cars' }, reason: 'Same again' }).expect(400);
+
+    await change(token, c._id, { accountType: 'business', business: { ...COMPANY, gstin: '29AAPFU0939F1ZR' }, reason: 'Moved to Karnataka' }).expect(200);
+    u = await User.findById(c._id).lean();
+    expect(u.businessProfile.billingAddress?.addressLine1).toBeUndefined();
+  });
+
   it('a bad GSTIN is refused and nothing changes', async () => {
     const { token } = await staff('accounts');
     const [c] = await seedCustomers(1);
