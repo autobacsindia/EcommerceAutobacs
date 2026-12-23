@@ -57,7 +57,7 @@ async function open(url: string, fallback: string) {
 export default function Help() {
   // Signed out too (help is reachable from anywhere): the account may be null.
   const { account } = useSession();
-  const subject = encodeURIComponent(`Autobacs Partner${account ? ` — ${account.companyName}` : ''}`);
+  const subject = encodeURIComponent(`RV Partner${account ? ` — ${account.companyName}` : ''}`);
   return (
     <Screen>
       <Section title="Contact us" hint={`Questions about an enquiry, a payment or a product check: ${SUPPORT.email}`}>
@@ -83,7 +83,7 @@ export default function Help() {
       </Section>
 
       <T kind="caption" style={{ textAlign: 'center', marginTop: spacing.lg }}>
-        Autobacs Partner {Constants.expoConfig?.version ?? ''}
+        RV Partner {Constants.expoConfig?.version ?? ''}
       </T>
     </Screen>
   );

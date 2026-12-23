@@ -1,6 +1,6 @@
 /**
  * Android 11+ hides other apps from this one unless the manifest names them in
- * <queries>. Without it, "is RV Chats installed / open it" cannot see RV Chats
+ * <queries>. Without it, "is RV Chat installed / open it" cannot see RV Chat
  * even when it is on the phone. This adds <package android:name="…"/> entries.
  */
 const { withAndroidManifest } = require('expo/config-plugins');

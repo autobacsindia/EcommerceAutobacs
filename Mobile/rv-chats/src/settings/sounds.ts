@@ -1,7 +1,7 @@
 /**
  * The app's own sounds, at the volume chosen in Settings:
  *   sent     — a soft pop when a message reaches the server
- *   message  — a ding for a new message while RV Chats is open (instead of the
+ *   message  — a ding for a new message while RV Chat is open (instead of the
  *              phone's notification sound, which the app cannot set the volume of)
  *
  * What an app CANNOT do: change the phone's media / ringer / notification

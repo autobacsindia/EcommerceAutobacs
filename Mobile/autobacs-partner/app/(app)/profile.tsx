@@ -81,7 +81,7 @@ export default function Profile() {
         <Button label="Sign out everywhere" variant="danger" onPress={() => void confirmEverywhere()} loading={everywhere.isPending} />
       </View>
       <T kind="caption" style={{ textAlign: 'center', marginTop: spacing.xl }}>
-        Autobacs Partner {Constants.expoConfig?.version ?? ''}
+        RV Partner {Constants.expoConfig?.version ?? ''}
       </T>
     </Screen>
   );

@@ -64,7 +64,7 @@ export function AppLock({ signedIn, onSignOut }: { signedIn: boolean; onSignOut:
     try {
       // The phone's own screen lock was removed: nothing can unlock us any more, so stop locking.
       if ((await phoneHasLock()) === false) update({ appLock: false });
-      else if (await confirmIdentity('Unlock Autobacs Partner')) setLocked(false);
+      else if (await confirmIdentity('Unlock RV Partner')) setLocked(false);
     } finally {
       asking.current = false;
     }
@@ -103,7 +103,7 @@ export function AppLock({ signedIn, onSignOut }: { signedIn: boolean; onSignOut:
     <Cover>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl, zIndex: 50, elevation: 50 }]} accessibilityViewIsModal>
         <Ionicons name="lock-closed" size={48} color={colors.green} />
-        <T kind="h2">Autobacs Partner is locked</T>
+        <T kind="h2">RV Partner is locked</T>
         <T kind="small" style={{ textAlign: 'center' }}>Use your fingerprint, face or phone PIN to open it.</T>
         <Button label="Unlock" icon="finger-print" onPress={() => void unlock()} />
         <Button label="Log out" variant="ghost" onPress={onSignOut} />

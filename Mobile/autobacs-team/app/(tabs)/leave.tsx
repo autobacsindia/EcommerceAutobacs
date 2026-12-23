@@ -8,8 +8,8 @@
  * is off on one of these days; if so the form warns that management (admin)
  * must approve. The server decides again at submit and at every approval.
  *
- * On-duty (src/ui/OnDutyPanel): working away from the office, which counts
- * as present once approved — asked for here too, same approvers as leave.
+ * Work from home and on-duty (src/ui/OnDutyPanel) are asked for here too, same
+ * approvers as leave. On-duty counts as present; at home the clock still counts.
  *
  * Medical certificate: long sick leave needs one before HR can approve. It can
  * be picked with the form (uploaded right after the request is accepted) or
@@ -51,14 +51,15 @@ function LeaveContent() {
   // An older server has no comp-off route: the card just stays hidden.
   const compOff = useQuery({ queryKey: COMP_OFF_KEY, queryFn: () => api.myCompOff(), retry: false });
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
-  // Today's "Working away from the office?" opens this tab with the on-duty form ready.
-  const { onDuty } = useLocalSearchParams<{ onDuty?: string }>();
+  // Today's "Working away from the office?" card opens this tab with the right form ready.
+  const { onDuty, home } = useLocalSearchParams<{ onDuty?: string; home?: string }>();
+  const startWith = home === '1' ? 'work_from_home' : onDuty === '1' ? 'on_duty' : null;
 
   return (
     <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch()])}>
-      <T kind="h1">Leave & on-duty</T>
+      <T kind="h1">Leave & work from home</T>
       {/* From Today's "Working away?" card: the on-duty form first, not under the leave form. */}
-      {onDuty === '1' ? <OnDutyPanel key="from-today" startOpen /> : null}
+      {startWith ? <OnDutyPanel key={startWith} startWith={startWith} /> : null}
       {balances.isPending ? (
         <SkeletonList rows={3} />
       ) : notAvailable ? (
@@ -79,7 +80,7 @@ function LeaveContent() {
           )}
         </>
       )}
-      {onDuty === '1' ? null : <OnDutyPanel />}
+      {startWith ? null : <OnDutyPanel />}
       {mine.data ? (
         <Past items={mine.data.items} />
       ) : mine.error && !notAvailable ? (

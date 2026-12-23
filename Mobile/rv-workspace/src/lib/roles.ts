@@ -94,7 +94,7 @@ export type Access = {
   sprocket: boolean;
   /** Marketing panel (RV web /team/marketing, marketingAreas): the marketing team; the admin has the same screens under /admin (server adminOrMarketing). */
   marketing: boolean;
-  /** Supplier partners (Autobacs Partner review, RV web /team/partners): procurement and the admin (server mayReviewPartners). */
+  /** Supplier partners (RV Partner review, RV web /team/partners): procurement and the admin (server mayReviewPartners). */
   partners: boolean;
   /** Everyone's Roav Points, view only (navFor: accounts → /team/roav-points/all; the server's everyoneViewer = accounts + admin). */
   roavPointsAll: boolean;

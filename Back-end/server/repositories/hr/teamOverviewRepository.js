@@ -59,7 +59,7 @@ const teamOverviewRepository = {
   ]),
 
   daysOn: (employeeIds, date) => AttendanceDay.find({ employee: { $in: employeeIds }, date })
-    .select('employee date status isLate lateMinutes firstIn lastOut').lean(),
+    .select('employee date status isLate lateMinutes firstIn lastOut workFromHome').lean(),
 };
 
 export default teamOverviewRepository;

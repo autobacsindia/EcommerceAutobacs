@@ -22,6 +22,8 @@ export const hrKeys = {
   compOffBalances: () => [...hrKeys.leave(), 'compOffBalances'] as const,
   /** One employee's leave history (useInfiniteQuery). Under employees(), so balance changes refresh it too. */
   employeeLeave: (id: string) => [...hrKeys.employees(), 'leave', id] as const,
+  /** One employee's work-from-home and on-duty requests (useInfiniteQuery). */
+  employeeAway: (id: string) => [...hrKeys.employees(), 'away', id] as const,
   today: (p: Params) => [...hrKeys.all, 'today', normalizeParams(p)] as const,
   teamToday: (p: Params) => [...hrKeys.all, 'teamToday', normalizeParams(p)] as const,
   teamTodayPeople: (p: Params) => [...hrKeys.all, 'teamTodayPeople', normalizeParams(p)] as const,
@@ -33,6 +35,7 @@ export const hrKeys = {
   /** The sidebar badge (useQuery: one page). A separate key: a query and an
    *  infinite query must never share one, their cached shapes differ. */
   leaveBadge: () => [...hrKeys.leave(), 'badge'] as const,
+  onDutyBadge: () => [...hrKeys.leave(), 'onDutyBadge'] as const,
   /** On-duty requests waiting for HR (paged, useInfiniteQuery). */
   onDutyInbox: () => [...hrKeys.leave(), 'onDutyInbox'] as const,
   payroll: () => [...hrKeys.all, 'payroll'] as const,

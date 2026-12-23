@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import {
-  EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, TAX_REGIMES, DATE_RE,
+  EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, TAX_REGIMES, BLOOD_GROUPS, MARITAL_STATUSES, DATE_RE,
 } from '../../config/hr.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -46,6 +46,15 @@ const EmployeeProfileSchema = new mongoose.Schema({
   dob: { type: String, default: null, match: DATE_RE },
   gender: { type: String, enum: ['male', 'female', 'other', ''], default: '' },
   address: { type: String, default: '', maxlength: 500 },
+  // The rest of the personal file. All optional; '' / null = not filled in yet.
+  altPhone: { type: String, default: '', maxlength: 20 },
+  permanentAddress: { type: String, default: '', maxlength: 500 },
+  bloodGroup: { type: String, enum: [...BLOOD_GROUPS, ''], default: '' },
+  maritalStatus: { type: String, enum: [...MARITAL_STATUSES, ''], default: '' },
+  guardianName: { type: String, default: '', maxlength: 120 }, // father / mother / spouse
+  education: { type: String, default: '', maxlength: 300 },
+  experience: { type: String, default: '', maxlength: 1000 },
+  confirmationDate: { type: String, default: null, match: DATE_RE }, // probation over
   emergencyContact: {
     type: new mongoose.Schema({
       name: { type: String, default: '', maxlength: 120 },

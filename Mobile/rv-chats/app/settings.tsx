@@ -54,10 +54,10 @@ export default function SettingsScreen() {
     void updateSettings({ theme });
     if (theme === bootSettings().theme) return; // back to what is showing: nothing to restart
     if (calls?.busy) {
-      Alert.alert('Saved', 'The new colours will show the next time RV Chats starts. Finish your call first.');
+      Alert.alert('Saved', 'The new colours will show the next time RV Chat starts. Finish your call first.');
       return;
     }
-    Alert.alert('Restart RV Chats?', 'The new colours show after a quick restart. Your chats and drafts stay as they are.', [
+    Alert.alert('Restart RV Chat?', 'The new colours show after a quick restart. Your chats and drafts stay as they are.', [
       { text: 'Later', style: 'cancel' },
       { text: 'Restart now', onPress: () => void restartApp() },
     ]);
@@ -69,7 +69,7 @@ export default function SettingsScreen() {
         <Segmented options={THEMES} value={s.theme} onChange={chooseTheme} label="Colours" />
         <T kind="small">
           {s.theme !== bootSettings().theme
-            ? 'Changes after RV Chats restarts.'
+            ? 'Changes after RV Chat restarts.'
             : s.theme === 'system'
               ? `Follows your phone (now ${scheme === 'dark' ? 'dark' : 'light'}). Checked each time the app starts.`
               : 'Light matches the Autobacs website.'}
@@ -79,7 +79,7 @@ export default function SettingsScreen() {
       <Section title="Sounds and vibration" icon="volume-medium-outline">
         <SwitchRow
           label="In-app sounds"
-          hint="A pop when your message is sent, and a ding for a new message while RV Chats is open."
+          hint="A pop when your message is sent, and a ding for a new message while RV Chat is open."
           value={s.sounds}
           onChange={(sounds) => set({ sounds })}
         />
@@ -88,7 +88,7 @@ export default function SettingsScreen() {
           <VolumeSteps value={s.volume} onChange={(volume) => set({ volume })} />
         </View>
         <T kind="small">
-          This is RV Chats’ own volume. Calls ring, and notifications sound, at your phone’s volume — use the phone’s
+          This is RV Chat’s own volume. Calls ring, and notifications sound, at your phone’s volume — use the phone’s
           volume buttons for those. Apps can’t change the phone’s volume.
         </T>
         <SwitchRow
@@ -167,7 +167,7 @@ function PrivacySection() {
       ) : (
         <SwitchRow
           label="App lock"
-          hint="Ask for your fingerprint, face or phone PIN to open RV Chats, and again after a minute away. Calls still come through."
+          hint="Ask for your fingerprint, face or phone PIN to open RV Chat, and again after a minute away. Calls still come through."
           value={s.appLock}
           onChange={toggle}
         />
@@ -240,7 +240,7 @@ function NotificationsSection() {
         <View style={styles.alert}>
           <Ionicons name="notifications-off-outline" size={18} color={colors.bad} />
           <T kind="small" style={{ flex: 1, color: colors.bad }}>
-            Notifications are off for RV Chats on this phone. Turn them on so you don’t miss messages and calls.
+            Notifications are off for RV Chat on this phone. Turn them on so you don’t miss messages and calls.
           </T>
         </View>
       ) : null}
@@ -304,7 +304,7 @@ function StorageSection() {
   const help = () =>
     Alert.alert(
       'Help',
-      'For a problem with RV Chats, message your team head or post in the Team Report space with a screenshot. Say what you tapped and what you expected.',
+      'For a problem with RV Chat, message your team head or post in the Team Report space with a screenshot. Say what you tapped and what you expected.',
     );
 
   const logOut = () => {
@@ -326,7 +326,7 @@ function StorageSection() {
       <Button label="Clear cache" icon="trash-outline" loading={clearing} onPress={clear} />
       <Button label="Help" icon="help-circle-outline" onPress={help} />
       <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={logOut} />
-      <T kind="caption" style={{ textAlign: 'center' }}>RV Chats {Constants.expoConfig?.version ?? ''}</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>RV Chat {Constants.expoConfig?.version ?? ''}</T>
     </Section>
   );
 }

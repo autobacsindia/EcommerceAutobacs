@@ -63,7 +63,7 @@ export function VoiceRecorder({ ref, held = false, onSend, onCancel }: {
       // Left the chat while the permission prompt was open: do nothing more.
       if (!alive || done.current) return;
       if (!perm.granted) {
-        Alert.alert('Microphone is off', 'Allow the microphone for RV Chats in your phone settings to send voice messages.');
+        Alert.alert('Microphone is off', 'Allow the microphone for RV Chat in your phone settings to send voice messages.');
         onCancel();
         return;
       }

@@ -25,7 +25,7 @@ export function callsSupported(): boolean {
 }
 
 export const CALLS_UNSUPPORTED_MESSAGE =
-  'Calls need the full RV Chats app. This test version cannot make or take calls — you can still call from the website.';
+  'Calls need the full RV Chat app. This test version cannot make or take calls — you can still call from the website.';
 
 function rtc(): WebRtc {
   if (webrtc === undefined) {
@@ -85,8 +85,8 @@ export async function getMedia(media: CallMedia): Promise<MediaStream> {
     if (/NotAllowed|Permission|denied/i.test(`${name} ${msg}`)) {
       throw new Error(
         media === 'video'
-          ? 'Allow the camera and microphone for RV Chats in your phone settings, then try again.'
-          : 'Allow the microphone for RV Chats in your phone settings, then try again.',
+          ? 'Allow the camera and microphone for RV Chat in your phone settings, then try again.'
+          : 'Allow the microphone for RV Chat in your phone settings, then try again.',
       );
     }
     if (media === 'video') {

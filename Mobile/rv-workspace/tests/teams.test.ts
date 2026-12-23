@@ -76,7 +76,7 @@ test('custom payment preview is the SAME code as RV web (the server refuses a to
 });
 
 describe('team chat link-out', () => {
-  test('opens RV Chats', async () => {
+  test('opens RV Chat', async () => {
     const open = jest.fn().mockResolvedValue(undefined);
     await expect(openTeamChat(open)).resolves.toBe(true);
     expect(open).toHaveBeenCalledWith(RV_CHATS_URL);
@@ -111,7 +111,7 @@ describe('team chat link-out', () => {
   });
 });
 
-describe('Android can see RV Chats (manifest <queries>)', () => {
+describe('Android can see RV Chat (manifest <queries>)', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { addPackageQueries } = require('../plugins/withPackageQueries') as {
     addPackageQueries: (m: { manifest: Record<string, unknown> }, p: string[]) => { manifest: { queries: { package: { $: Record<string, string> }[] }[] } };

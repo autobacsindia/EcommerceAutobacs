@@ -159,7 +159,7 @@ async function myAttendance(user, input, { now }) {
     month: monthRes,
     leaveBalances: Array.isArray(balances) ? balanceRows(balances) : balances,
     recentLeaveRequests: Array.isArray(requests?.items) ? requests.items.map(requestRow) : requests,
-    note: 'Leave is in days. To apply for leave or fix a punch, use the RV Employee app.',
+    note: 'Leave is in days. To apply for leave or fix a punch, use the RV Team app.',
   };
 }
 
@@ -316,7 +316,7 @@ async function leaveRequests(user, _input, { refs }) {
       ...(r.needsManagement ? { needsAdminBecauseTeamClash: true } : {}),
       requestedOn: istDate(r.createdAt),
     })),
-    note: 'Approve or reject in the HR panel (Leave) or the RV Employee app. Reasons are private and not shown here.',
+    note: 'Approve or reject in the HR panel (Leave) or the RV Team app. Reasons are private and not shown here.',
   };
 }
 

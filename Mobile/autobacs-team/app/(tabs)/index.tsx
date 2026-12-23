@@ -159,8 +159,9 @@ export default function Today() {
 }
 
 /**
- * Working at a customer or a supplier today? One tap to the on-duty form (Leave
- * tab). An approved on-duty today says so instead (the server's quiet-day plan).
+ * Working from home, or at a customer or a supplier today? One tap to the right form
+ * (Leave tab). An approved day says so instead: home from `workFromHome`, on-duty
+ * from the server's quiet-day plan.
  */
 function AwayCard({ s }: { s: AttendanceStatus }) {
   const leaveOn = useFeature('leave');
@@ -178,15 +179,28 @@ function AwayCard({ s }: { s: AttendanceStatus }) {
       </Card>
     );
   }
-  // On-duty is asked on the Leave screen, so it follows the "Leave" switch.
+  if (s.workFromHome) {
+    return (
+      <Card style={{ gap: 4 }}>
+        <Row>
+          <T kind="bodyBold" style={{ flex: 1 }}>
+            Work from home today{s.workFromHome === 'full' ? '' : s.workFromHome === 'first_half' ? ' (first half)' : ' (second half)'}
+          </T>
+          <Chip label="Approved" tone="ok" icon="home-outline" />
+        </Row>
+        <T kind="small">Clock in and out from home. The office timing is the same.</T>
+      </Card>
+    );
+  }
+  // Both are asked on the Leave screen, so they follow the "Leave" switch.
   if (!leaveOn) return null;
   return (
-    <Pressable onPress={() => router.push({ pathname: '/leave', params: { onDuty: '1' } })} accessibilityRole="button" accessibilityLabel="Ask for on-duty">
-      <Card style={{ gap: 2 }}>
-        <T kind="bodyBold">Working away from the office?</T>
-        <T kind="small">At a customer site, a supplier or an installation — ask for on-duty so the day counts as present.</T>
-      </Card>
-    </Pressable>
+    <Card style={{ gap: 8 }}>
+      <T kind="bodyBold">Not at the office today?</T>
+      <T kind="small">Ask first. Once it is approved you can clock in from home, or the on-duty day counts as present.</T>
+      <Button label="Work from home" icon="home-outline" onPress={() => router.push({ pathname: '/leave', params: { home: '1', onDuty: undefined } })} />
+      <Button label="On-duty (customer or supplier)" icon="briefcase-outline" onPress={() => router.push({ pathname: '/leave', params: { onDuty: '1', home: undefined } })} />
+    </Card>
   );
 }
 
@@ -325,6 +339,7 @@ function WorkSitePanel({ s }: { s: AttendanceStatus }) {
   const [showMap, setShowMap] = useState(true);
 
   if (s.anywhereAllowed) {
+    if (s.workFromHome) return <Chip label="Work from home: clock in from where you are" tone="info" icon="home-outline" />;
     return <Chip label="You can clock in from anywhere" tone="info" icon="globe-outline" />;
   }
   if (!s.sites.length) {

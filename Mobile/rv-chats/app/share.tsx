@@ -1,5 +1,5 @@
 /**
- * "Send to…": something shared into RV Chats from another app. Pick a chat and
+ * "Send to…": something shared into RV Chat from another app. Pick a chat and
  * it goes into that chat's typing box as a draft, beside anything already
  * there. Nothing is sent until Send is tapped in the chat. Closing this
  * screen drops the shared item.

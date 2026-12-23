@@ -119,7 +119,7 @@ function Gate() {
       <Screen edges={['top', 'bottom']}>
         <Logo />
         <Card style={{ gap: spacing.md, marginTop: spacing.xl }}>
-          <T kind="h2">{notStaff ? 'RV Chats is for staff' : 'Could not open your chats'}</T>
+          <T kind="h2">{notStaff ? 'RV Chat is for staff' : 'Could not open your chats'}</T>
           <T>{notStaff ? 'This login is not an active staff account. Ask your team head if that is wrong.' : errorMessage(meError)}</T>
           {notStaff ? null : <Button label="Try again" variant="primary" onPress={retry} />}
           <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />

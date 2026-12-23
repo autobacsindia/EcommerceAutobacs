@@ -278,7 +278,7 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
       // A day cannot be both leave and on-duty (the same lock row serialises both).
       const od = await onDutyRequestRepository.findOverlapping(employee._id, v.from, v.to, {}, session);
       if (od.length) {
-        throw fail(`These dates overlap on-duty ${od[0].number} (${od[0].from} – ${od[0].to}). Cancel that one first.`, 409);
+        throw fail(`These dates overlap ${od[0].kind === 'work_from_home' ? 'work from home' : 'on-duty'} ${od[0].number} (${od[0].from} – ${od[0].to}). Cancel that one first.`, 409);
       }
       if (isCompOffType(type)) {
         // Comp-off is not a yearly balance: each credit is valid for a window after the worked day.

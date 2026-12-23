@@ -1,5 +1,5 @@
 /**
- * Supplier accounts (Autobacs Partner sign-ups) — procurement's queue and decisions.
+ * Supplier accounts (RV Partner sign-ups) — procurement's queue and decisions.
  *
  *   approve          in_review → approved, linked to a procurement `Supplier`
  *                    (an existing one, or a new one made from the sign-up)
@@ -201,7 +201,7 @@ export async function approve(actor, id, input = {}, req) {
         email: before.email,
         gstin: before.gstin,
         address: [before.address, before.city].filter(Boolean).join(', '),
-        notes: 'Joined through the Autobacs Partner app.',
+        notes: 'Joined through the RV Partner app.',
         payment: paymentFrom(before),
       }, req);
       supplierId = s.id;

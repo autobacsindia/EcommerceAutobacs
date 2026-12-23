@@ -1,7 +1,7 @@
 /**
  * Me: who is signed in and what this app shows them (from GET /auth/me — the
  * server's own view), app version, and sign out. HR things (attendance, leave,
- * payslips) live in the RV Team app; chat in RV Chats.
+ * payslips) live in the RV Team app; chat in RV Chat.
  */
 import { View } from 'react-native';
 import Constants from 'expo-constants';

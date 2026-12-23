@@ -18,11 +18,11 @@ const onDutyRequestRepository = {
       employee: employeeId, from: { $lte: to }, to: { $gte: from }, status: { $in: statuses },
       ...(excludeId ? { _id: { $ne: excludeId } } : {}),
     })
-    .select('number from to status days').limit(5).session(session).lean(),
+    .select('kind number from to status days').limit(5).session(session).lean(),
   /** Approved requests of employees touching [from, to] (with the day snapshot). */
   findApprovedInRange: (employeeIds, from, to) => OnDutyRequest.find({
     employee: { $in: employeeIds }, status: 'approved', from: { $lte: to }, to: { $gte: from },
-  }).select('employee days number').limit(1000).lean(),
+  }).select('kind employee days number').limit(1000).lean(),
   /** One keyset page (caller builds the query + sort). */
   page: (query, { sort, limit, select }) => OnDutyRequest.find(query).select(select).sort(sort).limit(limit).lean(),
   /** CAS transition on (rev, status): a double click or a racing second approver changes the row at most once. */

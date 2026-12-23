@@ -140,7 +140,7 @@ export default function MeScreen() {
         {permission === 'denied' ? (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: colors.badSoft, borderRadius: 10, padding: 10 }}>
             <Ionicons name="notifications-off-outline" size={18} color={colors.bad} />
-            <T kind="small" style={{ flex: 1, color: colors.bad }}>Notifications are turned off for RV Chats on this phone. Turn them on so you don’t miss messages.</T>
+            <T kind="small" style={{ flex: 1, color: colors.bad }}>Notifications are turned off for RV Chat on this phone. Turn them on so you don’t miss messages.</T>
           </View>
         ) : null}
         <T kind="small">
@@ -152,7 +152,7 @@ export default function MeScreen() {
       </Card>
       <View style={{ gap: spacing.sm }}>
         <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={confirm} />
-        <T kind="caption" style={{ textAlign: 'center' }}>RV Chats {Constants.expoConfig?.version ?? ''}</T>
+        <T kind="caption" style={{ textAlign: 'center' }}>RV Chat {Constants.expoConfig?.version ?? ''}</T>
       </View>
     </Screen>
   );

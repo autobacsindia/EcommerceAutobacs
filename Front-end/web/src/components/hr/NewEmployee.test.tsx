@@ -10,6 +10,8 @@ const searchLogins = jest.fn();
 const createEmployee = jest.fn();
 jest.mock('@/lib/hr/api', () => ({
   hrApi: {
+    listShifts: async () => ({ items: [], nextCursor: null }),
+    listSites: async () => ({ items: [], nextCursor: null }),
     searchLogins: (...a: unknown[]) => searchLogins(...a),
     createEmployee: (...a: unknown[]) => createEmployee(...a),
   },

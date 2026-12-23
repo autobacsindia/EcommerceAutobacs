@@ -190,16 +190,21 @@ export function notifyLeaveDecided({ employeeId, requestId, from, to, decision, 
 }
 
 /** On-duty reached its final state (approved by the last step, or rejected). Same shape as leave. */
-export function notifyOnDutyDecided({ employeeId, requestId, from, to, decision }) {
+export function notifyOnDutyDecided({
+  employeeId, requestId, from, to, decision, kind = 'on_duty',
+}) {
   const approved = decision === 'approved';
+  const home = kind === 'work_from_home';
   return notifyEmployee({
     employeeId,
     type: 'on_duty_decided',
     key: `on_duty:${requestId}:${decision}`,
-    title: approved ? 'On-duty approved' : 'On-duty not approved',
+    title: `${home ? 'Work from home' : 'On-duty'} ${approved ? 'approved' : 'not approved'}`,
     body: approved
-      ? `Your on-duty for ${range(from, to)} is approved. It counts as present.`
-      : `Your on-duty for ${range(from, to)} was not approved. Open the app to see why.`,
+      ? (home
+        ? `Work from home for ${range(from, to)} is approved. Clock in and out from home at your usual times.`
+        : `Your on-duty for ${range(from, to)} is approved. It counts as present.`)
+      : `Your ${home ? 'work from home' : 'on-duty'} for ${range(from, to)} was not approved. Open the app to see why.`,
     path: '/leave',
   });
 }

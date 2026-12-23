@@ -1,5 +1,5 @@
 /**
- * Printed barcode labels for the supplier's own stock (Autobacs Partner app).
+ * Printed barcode labels for the supplier's own stock (RV Partner app).
  * Suppliers run their own inventory (owner, 2026-12-09); a label with the
  * product's code lets them scan it back in "Receive stock" / "Stock count".
  *
@@ -369,7 +369,7 @@ export function render(labels, req) {
   const f = LABEL_FORMATS[req.format];
   const per = perPage(f);
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: [f.page.w * PT, f.page.h * PT], margin: 0, autoFirstPage: false, info: { Title: 'Product labels', Producer: 'Autobacs Partner' } });
+    const doc = new PDFDocument({ size: [f.page.w * PT, f.page.h * PT], margin: 0, autoFirstPage: false, info: { Title: 'Product labels', Producer: 'RV Partner' } });
     if (pdfFonts.HAS_UNICODE) {
       doc.registerFont('body', pdfFonts.unicodeFonts.regular);
       doc.registerFont('bold', pdfFonts.unicodeFonts.bold);

@@ -58,7 +58,7 @@ it('a rejection needs a reason', async () => {
   const row = (await screen.findByText('Field Person')).closest('tr')!;
   expect(within(row).getByText('½ day')).toBeTruthy();
   fireEvent.click(within(row).getByRole('button', { name: /reject/i }));
-  fireEvent.click(within(row).getByRole('button', { name: /reject on-duty/i }));
+  fireEvent.click(within(row).getByRole('button', { name: /reject request/i }));
   expect(await within(row).findByRole('alert')).toBeTruthy();
   expect(decideOnDuty).not.toHaveBeenCalled();
 });

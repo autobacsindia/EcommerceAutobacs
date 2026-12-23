@@ -39,6 +39,17 @@ export type Employee = EmployeeListRow & {
   dob: string | null;
   gender: '' | 'male' | 'female' | 'other';
   address: string;
+  /** The rest of the personal file (older servers omit these). */
+  altPhone?: string;
+  permanentAddress?: string;
+  bloodGroup?: string;
+  maritalStatus?: '' | 'single' | 'married' | 'divorced' | 'widowed';
+  guardianName?: string;
+  education?: string;
+  experience?: string;
+  confirmationDate?: string | null;
+  /** Only on the single-employee read. */
+  managerName?: string;
   emergencyContact: { name: string; relation: string; phone: string };
   shift: string | null;
   workSites: string[];
@@ -69,6 +80,21 @@ export type EmployeeInput = {
   phone?: string;
   workEmail?: string;
   personalEmail?: string;
+  altPhone?: string;
+  dob?: string | null;
+  gender?: Employee['gender'];
+  bloodGroup?: string;
+  maritalStatus?: Employee['maritalStatus'];
+  guardianName?: string;
+  address?: string;
+  permanentAddress?: string;
+  education?: string;
+  experience?: string;
+  emergencyContact?: Employee['emergencyContact'];
+  manager?: string | null;
+  confirmationDate?: string | null;
+  esicNumber?: string;
+  taxRegime?: Employee['taxRegime'];
   joinDate?: string | null;
   employmentType?: EmploymentType;
   status?: 'onboarding' | 'active';
@@ -168,7 +194,7 @@ export type TeamTodaySummary = { date: string; total: number; truncated: boolean
 export type TeamTodayPerson = {
   id: string; name: string; employeeCode: string; team: string; designation: string;
   status: TeamTodayGroup; off: 'weekly_off' | 'holiday' | null; late: boolean; lateMinutes: number;
-  firstIn: string | null; shift: { start: string; end: string };
+  firstIn: string | null; shift: { start: string; end: string }; workFromHome?: boolean;
 };
 
 // ── Attendance (hr-attendance) ───────────────────────────────────────────────
@@ -193,6 +219,9 @@ export type AttendanceDay = {
   earlyMark?: boolean;
   overtimeApprovedMinutes?: number;
   overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected';
+  /** Approved work from home / on-duty covering this day. */
+  workFromHome?: OnDutySession | null;
+  onDuty?: OnDutySession | null;
 };
 
 export type TodayRow = {
@@ -274,9 +303,13 @@ export type LeaveApplyInput = {
 /** POST /hr/employees/:id/leave/adjust (services/hr/leave/balances.js adjustBalance). Half-days on the wire. */
 export type LeaveAdjustInput = { leaveType: string; year: number; deltaHalfDays: number; reason: string; clientRequestId: string };
 /** Work away from the office (routes/hr/leave.js /on-duty). Approved = the days count as present. */
+/** work_from_home: approved = may clock in and out from home that day; the punches still count as usual. */
+export type AwayKind = 'on_duty' | 'work_from_home';
 export type OnDutySession = 'full' | 'first_half' | 'second_half';
 export type OnDutyRequest = {
   id: string;
+  /** Older servers send nothing → on-duty. */
+  kind?: AwayKind;
   number?: string;
   employee: string;
   employeeName?: string;
@@ -293,6 +326,9 @@ export type OnDutyRequest = {
   rev: number;
   createdAt: string;
 };
+
+/** POST /hr/employees/:id/on-duty. HR adding work from home for someone else approves it. */
+export type AwayInput = { clientRequestId: string; kind: AwayKind; from: string; to: string; session: OnDutySession; place?: string; reason: string };
 
 // ── Leave types (routes/hr/leave.js; quotas are HALF-days on the wire) ──
 /** comp_off: earned by working a weekly off / holiday; each credit expires (HR setting). */

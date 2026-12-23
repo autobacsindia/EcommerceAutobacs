@@ -60,7 +60,7 @@ async function classify(actor, { team } = {}, now = new Date()) {
       day: dayBy.get(id) || null,
     });
     return {
-      e, ...g, firstIn: punch?.firstIn || null, shift,
+      e, ...g, firstIn: punch?.firstIn || null, shift, workFromHome: !!dayBy.get(id)?.workFromHome,
     };
   });
   return { date, truncated, people };
@@ -106,6 +106,7 @@ export async function todayPeople(actor, {
       off: p.off || null,
       late: p.late,
       lateMinutes: p.lateMinutes,
+      workFromHome: p.workFromHome,
       firstIn: p.firstIn,
       shift: { start: p.shift.start, end: p.shift.end },
     })),

@@ -19,7 +19,7 @@ import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
 import { clampOtMinutes, conflictText, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { minutesText } from '../../src/lib/marks';
-import { onDutyWhen } from '../../src/lib/onDutyForm';
+import { AWAY_LABEL, awayKind, onDutyWhen } from '../../src/lib/onDutyForm';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
@@ -199,8 +199,9 @@ function LeaveList() {
 // ── on-duty (same people and steps as leave) ─────────────────────────────────
 
 /**
- * On-duty requests sit in the leave inbox: same approvers, same head → HR steps.
- * Approving one makes those days count as present. Shows nothing when empty
+ * On-duty and work-from-home requests sit in the leave inbox: same approvers, same
+ * head → HR steps. Approved on-duty counts as present; approved work from home lets
+ * the person clock in and out from home. Shows nothing when empty
  * (the leave list below says "all clear").
  */
 function OnDutyInboxList() {
@@ -208,7 +209,7 @@ function OnDutyInboxList() {
   const m = useDecide<{ id: string; rev?: number }>('leave', (r, d, note) => api.decideOnDuty(r.id, d, note, r.rev));
   if (q.isPending || !q.data?.items.length) {
     return q.error && !(q.error instanceof ApiError && q.error.notAvailable) ? (
-      <ErrorState message={`Could not load on-duty requests. ${errorMessage(q.error)}`} onRetry={() => void q.refetch()} />
+      <ErrorState message={`Could not load work from home and on-duty requests. ${errorMessage(q.error)}`} onRetry={() => void q.refetch()} />
     ) : null;
   }
   return (
@@ -225,14 +226,16 @@ function OnDutyInboxList() {
               {r.employeeName ?? 'Employee'}
               {r.employeeCode ? ` · ${r.employeeCode}` : ''}
             </T>
-            <Chip label={r.status === 'pending_head' ? 'On-duty · head step' : 'On-duty · HR step'} tone="info" />
+            <Chip label={`${AWAY_LABEL[awayKind(r)]} · ${r.status === 'pending_head' ? 'head step' : 'HR step'}`} tone="info" />
           </Row>
           <T>
-            Working away · {onDutyWhen(r, formatDay)} · {r.dayCount} {r.dayCount === 1 ? 'day' : 'days'}
+            {awayKind(r) === 'work_from_home' ? 'Working from home' : 'Working away'} · {onDutyWhen(r, formatDay)} · {r.dayCount} {r.dayCount === 1 ? 'day' : 'days'}
           </T>
           {r.place ? <T kind="small">{r.place}</T> : null}
           {r.reason ? <T kind="small">“{r.reason}”</T> : null}
-          <T kind="caption">If approved, these days count as present (no leave used).</T>
+          <T kind="caption">{awayKind(r) === 'work_from_home'
+              ? 'If approved, they clock in and out from home on these days (no leave used).'
+              : 'If approved, these days count as present (no leave used).'}</T>
         </DecisionCard>
       ))}
     </>
