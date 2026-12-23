@@ -11,7 +11,7 @@ const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:
 
 /**
  * Accounts / admin: approve a GTM order's B2B or B2C type, with a note. The server
- * records it once (services/salesTypeService.js); a B2B order can then ship before payment.
+ * records it once (services/salesTypeService.js); the order can then ship before payment.
  */
 export default function SalesTypeApprove({ orderId, label, onDone }: { orderId: string; label: 'B2B' | 'B2C'; onDone?: () => void }) {
   const queryClient = useQueryClient();

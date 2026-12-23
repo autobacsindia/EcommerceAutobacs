@@ -7,7 +7,7 @@
  *     price on each item (owner 2026-11-28), but there is no discount on the total
  *   - B2C: offers and the discount work as before, sent as an individual buyer
  *   - accounts / admin see the badge with the server's reason, approve with a note,
- *     and B2C says "Ship before payment: not available — retail (B2C) order"
+ *     and B2C offers ship before payment once approved, like B2B
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -50,7 +50,7 @@ async function addDashCam() {
 
 const B2C: SalesTypeInfo = {
   type: 'b2c', label: 'B2C', reason: 'Retail order — offer applied: 10% off (Black Friday).',
-  shipBeforePayment: 'not_b2c', company: null, check: { status: 'pending', type: 'b2c', byName: null, role: null, at: null, note: '' },
+  shipBeforePayment: 'needs_check', company: null, check: { status: 'pending', type: 'b2c', byName: null, role: null, at: null, note: '' },
 };
 const B2B: SalesTypeInfo = {
   type: 'b2b', label: 'B2B', reason: 'Business order — no discount on the total. Ship before payment once accounts approves.',
@@ -170,11 +170,10 @@ describe('the quotation form', () => {
 });
 
 describe('what accounts and the admin see', () => {
-  it('B2C badge: the reason the server gives, and ship before payment not available', () => {
+  it('B2C badge: the reason the server gives, and that accounts must approve it', () => {
     render(<SalesTypeBadge info={B2C} detail />);
     expect(screen.getByText('B2C')).toBeInTheDocument();
     expect(screen.getByText(/offer applied: 10% off \(Black Friday\)/)).toBeInTheDocument();
-    expect(screen.getByText('Ship before payment: not available — retail (B2C) order.')).toBeInTheDocument();
     expect(screen.getByText(/Waiting for accounts to approve B2C/)).toBeInTheDocument();
   });
 
@@ -198,12 +197,14 @@ describe('what accounts and the admin see', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/orders/o1/sales-type-check', { note: 'GSTIN checked' }));
   });
 
-  it('order page, B2C: says not available once, offers no ship-before-payment button', async () => {
-    get.mockResolvedValue({ canApprove: false, why: 'Ship before payment: not available — retail (B2C) order.', dueDays: 3, salesType: { ...B2C, check: null } });
+  it('order page, B2C approved: ship before payment with a reason, like B2B', async () => {
+    get.mockResolvedValue({ canApprove: true, dueDays: 3, salesType: { ...B2C, shipBeforePayment: 'allowed', check: null } });
+    post.mockResolvedValue({ order: {} });
     wrap(<OrderPayLater orderId="o1" />);
-    expect(await screen.findByText(/Retail order — offer applied/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Ship before payment/ })).toBeNull();
-    expect(screen.queryByText(/not available — Ship before payment/)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /Ship before payment/ }));
+    fill(/Why can this customer pay after dispatch/, 'Known customer');
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, ship before payment' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/orders/o1/pay-later', { reason: 'Known customer' }));
   });
 
   it('accounts list: each order with its badge and an approve-with-note form', async () => {

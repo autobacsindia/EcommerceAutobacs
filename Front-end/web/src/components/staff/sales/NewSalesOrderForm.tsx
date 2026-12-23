@@ -438,7 +438,7 @@ export default function NewSalesOrderForm({
         <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="B2B or B2C">
           <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${saleType === 'b2c' ? 'border-teal-500 bg-teal-50' : 'border-gray-300'}`}>
             <input type="radio" name="sale-type" className="mt-0.5" checked={saleType === 'b2c'} onChange={() => chooseType('b2c')} />
-            <span><span className="font-semibold">B2C — retail customer</span><br /><span className="text-xs text-gray-600">Offers allowed (Black Friday, festival offers, discounts). Ship before payment is not available.</span></span>
+            <span><span className="font-semibold">B2C — retail customer</span><br /><span className="text-xs text-gray-600">Offers allowed (Black Friday, festival offers, discounts). Ship before payment is possible once accounts approves the order as B2C.</span></span>
           </label>
           <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${saleType === 'b2b' ? 'border-indigo-500 bg-indigo-50' : 'border-gray-300'}`}>
             <input type="radio" name="sale-type" className="mt-0.5" checked={saleType === 'b2b'} onChange={() => chooseType('b2b')} />

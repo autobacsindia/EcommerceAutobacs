@@ -1,12 +1,13 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useLiveSiteCount } from '@/lib/live/liveCounts';
+import { useLiveSiteCount, useWeeklyVisitors } from '@/lib/live/liveCounts';
 import LivePill, { people } from './LivePill';
 import { showsSitePill } from './liveRoutes';
 
 /**
- * "12 people on the site now". Two places, one per screen size, both out of the flow so
+ * "12,912 people visited in the last 7 days", or "32 people on the site now" when there is
+ * no current weekly figure. The server decides which numbers may be shown. Two places, one per screen size, both out of the flow so
  * the number coming and going never moves the page:
  *   - header (phones): on the empty top edge of the "Select your vehicle" box. At the
  *     bottom of a phone screen it covered buttons.
@@ -18,10 +19,12 @@ import { showsSitePill } from './liveRoutes';
  */
 export default function SiteLiveCount({ place }: { place: 'header' | 'edge' }) {
   const pathname = usePathname() || '/';
-  const count = useLiveSiteCount();
+  const live = useLiveSiteCount();
+  const week = useWeeklyVisitors();
+  const count = week ?? live;
   if (count === null || !showsSitePill(pathname)) return null;
 
-  const text = <><strong className="font-bold">{people(count)}</strong> on the site now</>;
+  const text = <><strong className="font-bold">{people(count)}</strong> {week === null ? 'on the site now' : 'visited in the last 7 days'}</>;
   return place === 'header' ? (
     <LivePill testId="live-site-header" className="absolute right-6 top-2 z-[1] h-6 -translate-y-1/2 text-[12px]">{text}</LivePill>
   ) : (

@@ -238,7 +238,7 @@ const OrderSchema = new mongoose.Schema({
     (enterprise = B2B), snapshotted from the quotation. This block is ACCOUNTS'
     check of that type: `pending` on every GTM order made since 2026-11-25, then
     `approved` with a note (services/salesTypeService.js). Absent on older orders.
-    A B2B order can ship before payment only once this is approved.
+    An order can ship before payment only once this is approved.
   */
   buyerTypeCheck: {
     type: new mongoose.Schema({

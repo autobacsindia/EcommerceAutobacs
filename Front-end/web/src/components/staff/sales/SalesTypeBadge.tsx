@@ -23,9 +23,6 @@ export default function SalesTypeBadge({ info, detail = false }: { info: SalesTy
       {info.company && (info.company.legalName || info.company.gstin) && (
         <p className="text-xs text-gray-600">{info.company.legalName}{info.company.gstin ? ` · GSTIN ${info.company.gstin}` : ''}</p>
       )}
-      {detail && info.type === 'b2c' && (
-        <p className="text-xs text-gray-500">Ship before payment: not available — retail (B2C) order.</p>
-      )}
       {detail && c?.status === 'pending' && (
         <p className="text-xs font-medium text-amber-700">Waiting for accounts to approve {info.label}.</p>
       )}

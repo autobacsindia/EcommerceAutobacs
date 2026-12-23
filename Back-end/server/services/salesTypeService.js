@@ -4,7 +4,7 @@
  * GTM marks a quotation B2B or B2C (utils/salesType.js). When the customer accepts,
  * the order is created with `buyerTypeCheck.status = 'pending'`. Accounts (or the
  * admin) looks at the type and its reason ("B2C — offer applied: 10% off (Black
- * Friday)", "B2B — no discount on the total") and approves it with a note. A B2B order can ship
+ * Friday)", "B2B — no discount on the total") and approves it with a note. An order can ship
  * before payment only after this (services/payLaterService.js).
  *
  * Approving changes nothing about money or order state; it is a once-only
@@ -22,14 +22,12 @@ import orderRepository from '../repositories/orderRepository.js';
 import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import {
-  shapeSalesType, isB2B, salesTypeOf, typeChangeProblem, payLaterEffectOf,
-  LEFT_SHIPMENT_STATUSES, TYPE_CHANGE_REASON_MIN, TYPE_CHANGE_REASON_MAX, SALES_TYPES,
+  shapeSalesType, isB2B, salesTypeOf, typeChangeProblem,
+  TYPE_CHANGE_REASON_MIN, TYPE_CHANGE_REASON_MAX, SALES_TYPES,
 } from '../utils/salesType.js';
 import { shapePayLater } from '../utils/payLater.js';
-import { UNPAID_PAYMENT_STATUSES } from '../config/payLater.js';
 import { resolveBuyer } from './buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
-import { enqueueNotification } from '../queue/queues.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -50,8 +48,9 @@ const PAGE_SIZE = 25;
 /**
  * The two lists on the accounts screen, newest order first:
  *   check      → GTM orders waiting for accounts to approve their type
- *   b2b_unpaid → approved B2B orders not paid yet, that have not been let ship —
- *                where accounts / the admin can turn on "Ship before payment"
+ *   b2b_unpaid → approved orders (B2B and B2C) not paid yet, that have not been let
+ *                ship — where accounts / the admin can turn on "Ship before payment".
+ *                The name is from when this was B2B only; screens already ask for it.
  *   approved   → every GTM order whose type is approved — where accounts finds an
  *                order to change B2B ↔ B2C (same index: status + createdAt)
  */
@@ -59,7 +58,6 @@ export const SALES_TYPE_VIEWS = Object.freeze({
   check: () => ({ 'buyerTypeCheck.status': 'pending', status: { $ne: 'cancelled' } }),
   b2b_unpaid: () => ({
     'buyerTypeCheck.status': 'approved',
-    'buyer.type': 'enterprise',
     status: 'awaiting_payment',
     paymentStatus: { $in: ['pending', 'failed'] },
     'payLater.approvedAt': { $exists: false },
@@ -80,8 +78,6 @@ export function typeChangeOption(o) {
     toLabel: to === SALES_TYPES.B2B ? 'B2B' : 'B2C',
     allowed: !why,
     why,
-    // What switching to B2C would do to "Ship before payment", said before the click.
-    payLaterEffect: to === SALES_TYPES.B2C ? payLaterEffectOf(o) : 'none',
   };
 }
 
@@ -194,13 +190,8 @@ const POPULATE = [{ path: 'user', select: 'name phone' }, { path: 'salesUser', s
  *     offers (B2B gets none) — make a new quotation instead of repricing.
  *   • Refused once the receipt was emailed (`invoiceNo` set): the customer's copy
  *     prints the company/GSTIN, and our record must not disagree with it.
- *   • "Ship before payment" when going to B2C:
- *       - on, unpaid, nothing has left → taken back in the SAME write: the order
- *         returns to awaiting_payment and payLater is removed, so shipping is refused
- *         until it is paid (shipmentService checks paid or isPayLaterDue). The team
- *         workflow is kept, so it carries on once paid. Teams + admin are emailed.
- *       - on, unpaid, already shipped → left running (the customer still owes; the
- *         link and reminders continue). The admin is emailed and the order shows red.
+ *   • "Ship before payment" is left exactly as it is: both types may have it (owner
+ *     2026-12-23), so a change of type neither takes it back nor stops the reminders.
  *   • The legal-acceptance record is NOT touched: it records what was accepted.
  *   • Same type asked again (a double click) → `unchanged`, no second entry.
  *   • One atomic compare-and-set on type + change count + status + payment + the
@@ -234,13 +225,12 @@ export async function changeSalesType(actor, orderId, input = {}, req) {
     ? resolveBuyer({ ...(input.buyer || {}), type: BUYER_TYPES.ENTERPRISE })
     : { type: BUYER_TYPES.INDIVIDUAL };
 
-  const effect = to === SALES_TYPES.B2C ? payLaterEffectOf(order) : 'none';
   const now = new Date();
   const role = isAdmin(actor) ? 'admin' : 'accounts';
   const count = order.buyerTypeCheck.changeCount || 0;
   const entry = {
     at: now, by: actor._id, byName: actor.name || '', role, from, to, reason,
-    previousBuyer: order.buyer ?? null, payLaterEffect: effect,
+    previousBuyer: order.buyer ?? null,
   };
 
   const filter = {
@@ -267,40 +257,14 @@ export async function changeSalesType(actor, orderId, input = {}, req) {
   }
   const update = { $set, $push: { 'buyerTypeCheck.changes': entry } };
 
-  if (effect === 'withdrawn') {
-    // Only while nothing has left and it is still unpaid; a parcel dispatched or a
-    // payment landing meanwhile fails the filter → 409, never a half-done change.
-    Object.assign(filter, {
-      status: 'processing',
-      paymentStatus: { $in: [...UNPAID_PAYMENT_STATUSES] },
-      'payLater.dispatchedAt': { $exists: false },
-      shipments: { $not: { $elemMatch: { status: { $in: [...LEFT_SHIPMENT_STATUSES] } } } },
-    });
-    $set.status = 'awaiting_payment';
-    update.$unset = { payLater: '' };
-    update.$push.statusHistory = {
-      status: 'awaiting_payment',
-      timestamp: now,
-      updatedBy: actor._id,
-      reason: 'pay_later_withdrawn',
-      notes: `Changed to B2C by ${actor.name || role}: ship before payment taken back. Reason: ${reason}`,
-    };
-    update.$inc = { __v: 1 };
-  }
-
   const updated = await orderRepository.model.findOneAndUpdate(filter, update, { new: true })
     .select(LIST_SELECT).populate(POPULATE).lean();
   if (!updated) throw fail('This order changed just now. Reload it.', 409);
 
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, {
-    change: 'sales_type_changed', from, to, reason, payLaterEffect: effect,
+    change: 'sales_type_changed', from, to, reason,
   });
-  if (effect !== 'none') {
-    Promise.resolve()
-      .then(() => enqueueNotification('send-staff-sales-type-changed-alert', { orderId: String(order._id) }))
-      .catch(() => {});
-  }
-  return { order: shapeRow(updated), unchanged: false, payLaterEffect: effect };
+  return { order: shapeRow(updated), unchanged: false };
 }
 
 export default { listSalesTypeChecks, approveSalesType, changeSalesType, mayCheck };

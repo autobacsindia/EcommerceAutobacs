@@ -3,7 +3,8 @@
  *
  *   B2C (retail)   → offers allowed as today: offer prices below the catalogue
  *                    price and a % discount on the total (e.g. "Black Friday").
- *                    Ship before payment is NOT available.
+ *                    Ship before payment is available once accounts has approved
+ *                    the order as B2C (owner, 2026-12-23; it was B2B only before).
  *   B2B (business) → no % discount on the total. Each catalogue line may carry a
  *                    staff-set "B2B price" at or below its catalogue price (owner,
  *                    2026-11-28) — the same server checks as a B2C offer price
@@ -30,8 +31,7 @@ export const salesTypeOf = (doc) => (isB2B(doc) ? SALES_TYPES.B2B : SALES_TYPES.
 /** Order state for accounts' check, written when a GTM order is created. */
 export const pendingCheckFor = (doc) => ({ status: 'pending', type: salesTypeOf(doc) });
 
-export const NO_SHIP_BEFORE_PAYMENT_B2C = 'Ship before payment: not available — retail (B2C) order.';
-export const NEEDS_ACCOUNTS_CHECK = 'Accounts must first approve this order as B2B (with a note).';
+export const needsAccountsCheck = (doc) => `Accounts must first approve this order as ${isB2B(doc) ? 'B2B' : 'B2C'} (with a note).`;
 
 /** Discount on the total (stored `discount` on a quotation, `salesDiscount` on an order). */
 const discountOf = (doc) => {
@@ -82,7 +82,7 @@ const shapeChange = (c) => ({
   fromLabel: LABEL[c.from] || c.from,
   toLabel: LABEL[c.to] || c.to,
   reason: c.reason || '',
-  // What the change did to "Ship before payment" (see PAY_LATER_EFFECT_TEXT).
+  // What the change did to "Ship before payment", on changes made before 2026-12-23.
   payLaterEffect: c.payLaterEffect || 'none',
   payLaterNote: PAY_LATER_EFFECT_TEXT[c.payLaterEffect] || null,
 });
@@ -109,28 +109,12 @@ export const TYPE_CHANGE_REASON_MAX = 300;
 
 /** Order states in which the order has gone (closed, or the customer has it). */
 const CLOSED_STATUSES = ['cancelled', 'returned'];
-/** Parcels that have left the building. */
-export const LEFT_SHIPMENT_STATUSES = Object.freeze(['shipped', 'delivered', 'lost']);
 
+/** Changes made while ship before payment was B2B only. History only: nothing writes these now. */
 export const PAY_LATER_EFFECT_TEXT = Object.freeze({
   withdrawn: 'Ship before payment was taken back: the order waits for payment again. Send the customer a payment link.',
   kept_shipped_unpaid: 'Already shipped without payment, so ship before payment was left running. The admin was told.',
 });
-
-const hasLeft = (order) => !!order?.payLater?.dispatchedAt
-  || ['shipped', 'delivered'].includes(order?.status)
-  || (order?.shipments || []).some((s) => LEFT_SHIPMENT_STATUSES.includes(s.status));
-
-/**
- * What changing this B2B order to B2C does to "Ship before payment":
- *   'none'                 → not on, or the order is paid (nothing owed)
- *   'withdrawn'            → on, unpaid, nothing has left → it is taken back
- *   'kept_shipped_unpaid'  → on, unpaid, a parcel has left → left running, admin told
- */
-export function payLaterEffectOf(order) {
-  if (!order?.payLater?.approvedAt || order.paymentStatus === 'paid') return 'none';
-  return hasLeft(order) ? 'kept_shipped_unpaid' : 'withdrawn';
-}
 
 /**
  * Why this GTM order's type cannot be changed to `to` right now — or null.
@@ -160,7 +144,7 @@ export function typeChangeProblem(order, to) {
 
 /**
  * The badge and its short reason, for GTM, accounts and the admin.
- * `shipBeforePayment`: 'allowed' | 'needs_check' | 'not_b2c'.
+ * `shipBeforePayment`: 'allowed' | 'needs_check'.
  */
 export function shapeSalesType(doc) {
   const b2b = isB2B(doc);
@@ -170,18 +154,18 @@ export function shapeSalesType(doc) {
     && (doc?.buyerTypeCheck?.changes || []).some((c) => c.payLaterEffect === 'kept_shipped_unpaid')
     ? 'Changed to B2C after it was shipped without payment. The customer still has to pay — follow up.'
     : null;
-  // A legacy order (no check at all) keeps working as before: B2B on it needs no check.
+  // A legacy order has no check at all, so there is nothing for accounts to approve on it.
   const approved = !check || check.status === 'approved';
+  const shipNote = approved ? 'Ship before payment allowed.' : 'Ship before payment once accounts approves.';
+  const shipBeforePayment = approved ? 'allowed' : 'needs_check';
   if (b2b) {
     const prices = describeB2BPrices(doc);
     const head = `Business order — ${prices ? `${prices}, ` : ''}no discount on the total.`;
     return {
       type: SALES_TYPES.B2B,
       label: 'B2B',
-      reason: approved
-        ? `${head} Ship before payment allowed.`
-        : `${head} Ship before payment once accounts approves.`,
-      shipBeforePayment: approved ? 'allowed' : 'needs_check',
+      reason: `${head} ${shipNote}`,
+      shipBeforePayment,
       company: { legalName: doc.buyer.legalName || '', gstin: doc.buyer.gstin || '' },
       check,
       alert,
@@ -191,8 +175,8 @@ export function shapeSalesType(doc) {
   return {
     type: SALES_TYPES.B2C,
     label: 'B2C',
-    reason: offers ? `Retail order — offer applied: ${offers}.` : 'Retail order — no offer applied.',
-    shipBeforePayment: 'not_b2c',
+    reason: `Retail order — ${offers ? `offer applied: ${offers}` : 'no offer applied'}. ${shipNote}`,
+    shipBeforePayment,
     company: null,
     check,
     alert,
@@ -201,11 +185,10 @@ export function shapeSalesType(doc) {
 
 /**
  * Why ship-before-payment is refused on this order for its type, or null.
- * B2B only; on a GTM order made after this shipped, accounts must have approved it.
+ * B2B and B2C alike: accounts must have approved the type first.
  */
 export function payLaterTypeProblem(order) {
-  if (!isB2B(order)) return NO_SHIP_BEFORE_PAYMENT_B2C;
   const c = order.buyerTypeCheck;
-  if (c?.status && c.status !== 'approved') return NEEDS_ACCOUNTS_CHECK;
+  if (c?.status && c.status !== 'approved') return needsAccountsCheck(order);
   return null;
 }

@@ -733,14 +733,14 @@ router.put('/customers/:id/account-type', asyncHandler(async (req, res) => {
   res.json({ success: true, customer: await customerType.setCustomerTypeByStaff(req, req.params.id, req.body || {}) });
 }));
 
-// ── Ship before payment (scope enforced in payLaterService: approve = admin, accounts; B2B only) ─
+// ── Ship before payment (scope enforced in payLaterService: approve = admin, accounts) ─
 
 // @route  GET /staff/orders/:id/pay-later — can the admin turn it on here, or its state
 router.get('/orders/:id/pay-later', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await payLater.payLaterOptionFor(req.user, req.params.id)) });
 }));
 
-// @route  POST /staff/orders/:id/pay-later { reason } — admin / accounts: ship a B2B order before payment
+// @route  POST /staff/orders/:id/pay-later { reason } — admin / accounts: ship an order before payment
 router.post('/orders/:id/pay-later', validatePayLaterApprove, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await payLater.approvePayLater(req.user, req.params.id, { reason: req.body.reason }, req)) });
 }));
