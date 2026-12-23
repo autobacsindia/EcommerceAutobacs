@@ -6,6 +6,7 @@ import { Loader2, Plus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST } from '@/lib/datetime';
+import { validFor } from '@/lib/giftOffer';
 import { errorMessage, rupees } from '../sales/types';
 import QrCampaignForm from './QrCampaignForm';
 import QrDownload from './QrDownload';
@@ -136,7 +137,7 @@ function Rules({ rules: r }: { rules: QrRules }) {
         <li>No order gets more than {rupees(r.highestDiscount)}. A bigger order never gets a smaller discount.</li>
       </ul>
       <p className="mt-3 text-sm text-gray-700">
-        One use, within {r.validHours} hours, on goods of {rupees(r.minOrder)} or more, only on the account with the same confirmed email.
+        One use, within {validFor(r.validHours)}, on goods of {rupees(r.minOrder)} or more, only on the account with the same confirmed email.
         One coupon per email, ever, across all campaigns. {PHONE_RULE[r.phoneRule]} Not combined with other coupons or ROAV points, and not for business accounts.
       </p>
     </details>

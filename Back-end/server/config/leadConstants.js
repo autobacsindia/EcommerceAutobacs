@@ -120,7 +120,7 @@ export const SOURCE_INTENT_SCORE = {
   partner_application: 30, // a business asked to partner — repeat B2B buyer, call back fast
   whatsapp_chat: 26,       // asked on WhatsApp and is waiting for a person
   backorder_waitlist: 24,  // wants a specific out-of-stock product — warm buy intent
-  qr_coupon: 25,           // holds a 24-hour coupon and left a phone number — call while it is valid
+  qr_coupon: 25,           // holds a 7-day coupon and left a phone number — call while it is valid
   instagram_comment: 20,   // commented a keyword for the link — interest, no contact number yet
   cart_abandoned: 16,      // items in cart, never checked out
   dormant_user: 4,       // passive: registered, never bought

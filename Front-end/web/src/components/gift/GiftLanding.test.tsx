@@ -13,9 +13,9 @@ jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
 
-const OFFER = { slug: 'new-year', headline: '', state: 'open' as const, minOrder: 25000, validHours: 24 };
+const OFFER = { slug: 'new-year', headline: '', state: 'open' as const, minOrder: 25000, validHours: 168 };
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
-const COUPON = () => ({ code: 'VYSH14128', firstName: 'Vyshnav', expiresAt: inHours(24) });
+const COUPON = () => ({ code: 'VYSH14128', firstName: 'Vyshnav', expiresAt: inHours(168) });
 const post = apiClient.post as jest.Mock;
 const get = apiClient.get as jest.Mock;
 const signedIn = (user: object | null) =>

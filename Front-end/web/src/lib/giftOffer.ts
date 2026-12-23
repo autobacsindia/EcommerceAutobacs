@@ -36,11 +36,16 @@ export function codeStart(name: string, phone: string): { letters: string; digit
   return { letters, digits: digits.length >= 10 ? digits.slice(-2) : '' };
 }
 
-/** "07:04:09" until `expiresAt`, or null once it has passed. */
+/** How long a coupon works, in words: 168 → "7 days", 24 → "24 hours". */
+export const validFor = (hours: number) => (hours > 24 && hours % 24 === 0 ? `${hours / 24} days` : `${hours} hours`);
+
+/** "6d 07:04:09" (or "07:04:09" on the last day) until `expiresAt`, or null once it has passed. */
 export function timeLeft(expiresAt: string, now: number): string | null {
   const s = Math.floor((new Date(expiresAt).getTime() - now) / 1000);
   if (!(s > 0)) return null;
-  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+  const days = Math.floor(s / 86400);
+  const clock = [Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+  return days ? `${days}d ${clock}` : clock;
 }
 
 /*

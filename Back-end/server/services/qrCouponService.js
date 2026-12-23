@@ -1,7 +1,7 @@
 /**
  * QR coupons: scan → short form → a personal one-use code.
  *
- *   Vyshnav, 98470 12314, vyshnav@example.com → VYSH14128, valid 24 hours
+ *   Vyshnav, 98470 12314, vyshnav@example.com → VYSH14128, valid 7 days
  *   Logs in with that same (verified) email, cart of ₹31,000 → the server takes the
  *   discount off; the customer sees rupees, never a percentage.
  *
@@ -11,7 +11,7 @@
  *   - orderService._applyCoupon spends it with the guarded usageLimit of 1 inside the
  *     order transaction, so two checkouts cannot both use it;
  *   - an unpaid (2 h), cancelled or refunded order gives it back; it still expires at
- *     its 24 hours. An order PLACED before expiry keeps the discount when the payment
+ *     its original 7 days. An order PLACED before expiry keeps the discount when the payment
  *     lands later (same rule as GTM gift coupons).
  *
  * The code is guessable by design (owner's format), so it is not the protection: the
