@@ -20,6 +20,7 @@ import { canonicalCity } from '../config/shipsFromCities.js';
 import { OWN_SOURCE, confirmedPlace, confirmedPlaces, joinPlaces, lineSources } from '../utils/shipsFrom.js';
 import { nameKeyOf } from '../utils/supplierParts.js';
 import { notSettableReason, settableLines, shipsFromOn } from './shipsFromView.js';
+import { onShipsFromConfirmed } from './orderProgressService.js';
 import { canViewWorkflowOrder, getOrder, workflowCan, workflowEvent, WORKFLOW_RACE } from './teamWorkflowService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -101,5 +102,7 @@ export async function confirmShipsFrom(actor, orderId, { rev = null, places = []
   }));
   if (!saved) throw fail(WORKFLOW_RACE, 409);
   auditLogger.logAction(req, 'UPDATE', 'Order', orderId, { change: 'ships_from_confirmed', places: reads, customerTold: news });
+  // Best-effort: a queue outage never fails the click (the progress sweep finds it later).
+  if (news && reads.length) onShipsFromConfirmed(orderId, nextRev);
   return getOrder(actor, orderId);
 }

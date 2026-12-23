@@ -45,6 +45,7 @@ export const PROGRESS_EVENT = Object.freeze({
   courier_booked: 'order_courier_booked',
   still_on_it: 'order_still_on_it',
   on_the_road: 'order_on_the_road',
+  ships_from: 'order_ships_from',
 });
 
 /** Return email (returnCustomerEmailService) → NotificationLog.event. */

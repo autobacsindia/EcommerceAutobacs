@@ -12,7 +12,8 @@ import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from './deliveryAddress.js';
 import { deliveryEstimateText } from './deliveryEstimateText.js';
 import { deliveredQuantityByItem } from './orderFulfilment.js';
-import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
+import { EMAIL_BRAND, supportLinkHtml, greetingName, shipsFromHtml, shipsFromText } from './emailBrand.js';
+import { confirmationNote } from './shipsFrom.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -587,7 +588,7 @@ ${companyName}`;
   return { subject, text, html };
 };
 
-export const orderConfirmationEmail = ({ order, user = null, company = {}, paymentLabel = '', deliveryEstimate = null }) => {
+export const orderConfirmationEmail = ({ order, user = null, company = {}, paymentLabel = '', deliveryEstimate = null, shipsFrom = null }) => {
   const inr = (n) =>
     `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   // Same sequential number the attached PDF shows (falls back to AB-<id> if unassigned).
@@ -667,7 +668,7 @@ Hi ${name},
 Thank you for your order with ${companyName}. Your payment has been received and your order is confirmed.
 
 ${paymentLabel ? `Paid by: ${paymentLabel}\n` : ''}Delivering to: ${deliverTo.join(', ')}
-
+${shipsFrom ? `${shipsFromText(shipsFrom)}\n${confirmationNote(shipsFrom)}\n` : ''}
 Items:
 ${itemsText}
 
@@ -732,6 +733,7 @@ ${companyName}
       <p>Thank you for your order with <strong>${companyName}</strong>. Your payment has been received and your order is confirmed.</p>
       ${paymentLabel ? `<p style="color:#555;margin:4px 0;">Paid by: <strong>${escapeHtml(paymentLabel)}</strong></p>` : ''}
       <p style="color:#555;margin:4px 0;">Delivering to: ${deliverTo.map(escapeHtml).join(', ')}</p>
+      ${shipsFromHtml(shipsFrom, confirmationNote(shipsFrom))}
 
       <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:14px;">
         <thead>

@@ -106,7 +106,7 @@ function Card({ order, s, onDone }: { order: WorkOrder; s: WorkShipsFrom; onDone
             className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirm and tell the customer
           </button>
-          <p className="text-xs text-gray-500">The customer sees the city only, never the supplier. They get one message, and only when the city changes.</p>
+          <p className="text-xs text-gray-500">The customer sees the city only, never the supplier. They get one message about 5 minutes later, and another only if the city changes, so a mistake can be corrected first.</p>
         </div>
       )}
       {cities.isError && <p role="alert" className="text-xs text-red-700">Could not load the cities. Refresh to try again.</p>}

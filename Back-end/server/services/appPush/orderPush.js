@@ -23,6 +23,8 @@ import * as queues from '../../queue/queues.js';
 import { notificationKey, stillRelevant, paymentFailedEmailDelayMs } from '../orderNotificationRules.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { parseDelayKey, delayDayLabel, DELAY_KIND } from '../../utils/parcelDelay.js';
+import { SHIPS_FROM_EVENT, shipsFromNotice } from '../../utils/shipsFrom.js';
+import { switchedOff } from '../shipsFromSwitch.js';
 import { sendOnce } from './appPushService.js';
 import { saveToInbox } from './appInboxService.js';
 
@@ -39,6 +41,12 @@ function delayedCopy(r, key) {
     ? `It's now expected by ${delayDayLabel(d.day)}.`
     : "We'll update you with a new date soon.";
   return ['Your delivery is running late', `Sorry — ${r} is taking longer than expected. ${when}`];
+}
+
+/** ships_from: `stage` is the confirm's number; no push once it is no longer true. */
+function shipsFromCopy(r, notice) {
+  if (!notice) return undefined;
+  return [notice.isUpdate ? 'Your order now ships from a new place' : 'Where your order ships from', `${r} ${notice.sentence}.`];
 }
 
 /** The title + body for one event, or null for an event we don't notify. */
@@ -62,6 +70,7 @@ export function buildOrderPushMessage(order, status, { shipment = null, amount =
     refunded: ['Refund done', `${inr(refund)} for ${r} has been refunded to you.`],
     still_on_it: ['Still on it', `${r}: ${STILL_ON_IT_LINES[stage] || 'our team is working on it'}.`],
     delayed: delayedCopy(r, stage),
+    [SHIPS_FROM_EVENT]: status === SHIPS_FROM_EVENT ? shipsFromCopy(r, shipsFromNotice(order, stage)) : undefined,
   }[status];
   if (!copy) return null;
   const id = String(order._id);
@@ -76,6 +85,7 @@ export function buildOrderPushMessage(order, status, { shipment = null, amount =
  */
 export async function sendOrderPush(orderId, status, opts = {}, deps = {}) {
   const { shipmentId = null, occurrence = null, amount = null } = opts;
+  if (await switchedOff(status)) return { status: 'off' };
   const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'isGuest' }]);
   if (!order) return { status: 'not-found' };
 
@@ -96,10 +106,10 @@ export async function sendOrderPush(orderId, status, opts = {}, deps = {}) {
   return sendOnce(key, user._id, message, deps);
 }
 
-/** Events with a push message (the same set as WHATSAPP_EVENTS). */
+/** Events with a push message (the order events of WHATSAPP_EVENTS). */
 export const ORDER_PUSH_EVENTS = new Set([
   'confirmed', 'preparing', 'packed', 'courier_booked', 'shipped', 'out_for_delivery', 'delivery_failed',
-  'delivered', 'cancelled', 'payment_failed', 'refund_initiated', 'refunded', 'still_on_it', 'delayed',
+  'delivered', 'cancelled', 'payment_failed', 'refund_initiated', 'refunded', 'still_on_it', 'delayed', SHIPS_FROM_EVENT,
 ]);
 
 /**
