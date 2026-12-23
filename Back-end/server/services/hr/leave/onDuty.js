@@ -12,7 +12,7 @@
  * present on its own (no punches = absent) and late / early / half-day rules are
  * unchanged. HR adding it for someone else is itself the approval.
  *
- * Invariants (tests/hrOnDuty.test.js, tests/hrWorkFromHome.test.js):
+ * Invariants (tests/hrOnDuty.test.js, tests/hrAttendanceApi.test.js):
  *   - one request per (employee, clientRequestId): a double submit, even in
  *     parallel, returns the first request.
  *   - the covered days are SERVER-computed (weekly offs + site holidays left out).
