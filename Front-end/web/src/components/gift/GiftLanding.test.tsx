@@ -13,8 +13,8 @@ jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
 
-const OFFER = { slug: 'new-year', headline: '', state: 'open' as const, minOrder: 25000, validHours: 168 };
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+const OFFER = { slug: 'new-year', headline: '', state: 'open' as const, minOrder: 25000, endsAt: '2026-12-31T18:29:59.000Z' };
 const COUPON = () => ({ code: 'VYSH14128', firstName: 'Vyshnav', expiresAt: inHours(168) });
 const post = apiClient.post as jest.Mock;
 const get = apiClient.get as jest.Mock;
@@ -48,7 +48,7 @@ describe('GiftLanding', () => {
     fill();
     submit();
     fireEvent.submit(screen.getByRole('form', { name: 'Get your coupon' }));
-    expect(await screen.findByText('Time left to use it')).toBeInTheDocument();
+    expect(await screen.findByText('Your coupon is ready')).toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith('/qr-offers/new-year/coupons', expect.objectContaining({
       name: 'Vyshnav K', phone: '98470 12314', email: 'v@example.com', source: 'instagram', promoOptIn: false,
@@ -63,9 +63,22 @@ describe('GiftLanding', () => {
   it('puts no name, phone, email or code in analytics', async () => {
     post.mockResolvedValue({ coupon: COUPON() });
     show(); fill(); submit();
-    await screen.findByText('Time left to use it');
+    await screen.findByText('Your coupon is ready');
     expect(capture).toHaveBeenCalledWith('qr_coupon_created', { campaign: 'new-year', source: 'instagram' });
     expect(JSON.stringify((capture as jest.Mock).mock.calls)).not.toMatch(/vysh|98470|example/i);
+  });
+
+  it('keeps it a surprise, and counts down in boxes to the last minute of 31 December', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-23T11:05:50.000Z'));
+    try {
+      show();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('There’s a surprise waiting for you.');
+      expect(document.body.textContent).not.toMatch(/your name on it/i);
+      const timer = screen.getByRole('timer', { name: /Offer ends in 11:59 pm, 31 Dec 2026/i });
+      expect(timer).toHaveTextContent('08Days07Hours24Min09Sec');
+      act(() => { jest.advanceTimersByTime(1000); });
+      expect(timer).toHaveTextContent('08Days07Hours24Min08Sec');
+    } finally { jest.useRealTimers(); }
   });
 
   it('the offers box starts unticked', () => {
@@ -89,7 +102,7 @@ describe('GiftLanding', () => {
     show(); fill(); submit();
     expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
     submit();
-    await screen.findByText('Time left to use it');
+    await screen.findByText('Your coupon is ready');
     expect(post.mock.calls[0][1].requestId).toBe(post.mock.calls[1][1].requestId);
   });
 
@@ -121,7 +134,7 @@ describe('GiftLanding', () => {
     signedIn(customer());
     get.mockRejectedValue(new Error('down'));
     show();
-    await screen.findByText('Time left to use it');
+    await screen.findByText('Your coupon is ready');
     await waitFor(() => expect(get).toHaveBeenCalled());
     expect(screen.queryByText(/not the email this coupon was made for/)).toBeNull();
   });
@@ -141,7 +154,7 @@ describe('GiftLanding', () => {
     try {
       saveGift('new-year', { ...COUPON(), expiresAt: new Date(Date.now() + 2000).toISOString() });
       show();
-      expect(screen.getByText('Time left to use it')).toBeInTheDocument();
+      expect(screen.getByText('Your coupon is ready')).toBeInTheDocument();
       act(() => { jest.advanceTimersByTime(3000); });
       expect(screen.getByText('This coupon has expired')).toBeInTheDocument();
     } finally { jest.useRealTimers(); }
