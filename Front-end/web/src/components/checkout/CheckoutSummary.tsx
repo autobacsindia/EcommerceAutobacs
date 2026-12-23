@@ -191,6 +191,7 @@ export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, b
             requested={offerRequested}
             onRequestChange={setOfferRequested}
             savings={quote?.savings ?? null}
+            shipsFrom={quote?.shipsFrom}
           />
         </div>
         <div className="flex justify-between border-t border-hairline pt-3 mt-3">

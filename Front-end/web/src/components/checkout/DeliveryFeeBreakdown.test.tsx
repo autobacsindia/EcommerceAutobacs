@@ -309,3 +309,21 @@ it('docket, fuel and platform fees are shown inside "Shipping fee"; the total is
   expect(screen.queryByText(/Docket|Fuel surcharge|Platform/)).not.toBeInTheDocument();
   expect(screen.getByText('Delivery fees total').nextSibling).toHaveTextContent('838.93');
 });
+
+describe('ships from (the server decides whether it is there)', () => {
+  const shipsFrom = { from: 'Our nationwide warehouse network', to: 'Ernakulam, Kerala', note: 'The delivery charge depends on the size and weight of your items.' };
+
+  it('replaces the "km from Delhi" line, which would read as where the order leaves from', () => {
+    render(<DeliveryFeeBreakdown {...props} fees={fees()} shipsFrom={shipsFrom} />);
+    expect(screen.getByTestId('ships-from')).toHaveTextContent('Our nationwide warehouse network');
+    expect(screen.queryByTestId('delivery-place')).toBeNull();
+    expect(screen.queryByText(/from Delhi/)).toBeNull();
+  });
+  it('shows with no delivery fee too, and nothing changes while it is absent', () => {
+    const { rerender } = render(<DeliveryFeeBreakdown {...props} fees={null} shipsFrom={shipsFrom} />);
+    expect(screen.getByTestId('ships-from')).toBeInTheDocument();
+    rerender(<DeliveryFeeBreakdown {...props} fees={fees()} />);
+    expect(screen.queryByTestId('ships-from')).toBeNull();
+    expect(screen.getByTestId('delivery-place')).toHaveTextContent('from Delhi');
+  });
+});

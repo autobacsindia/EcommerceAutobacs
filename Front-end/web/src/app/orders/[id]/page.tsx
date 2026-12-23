@@ -26,6 +26,7 @@ import OrderServiceRatingCard from '@/components/orderRating/OrderServiceRatingC
 import { TimelineProgress } from '@/components/tracking/TimelineProgress';
 import CustomerOrderProgress, { type CustomerProgress } from '@/components/orders/CustomerOrderProgress';
 import OrderMoment from '@/components/orders/OrderMoment';
+import ShipsFromCard, { type ShipsFromInfo } from '@/components/orders/ShipsFromCard';
 import { momentSignature, type OrderMomentData } from '@/components/orders/orderMomentCopy';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import OrderNetSummary, { type OrderNet } from '@/components/orders/OrderNetSummary';
@@ -151,6 +152,8 @@ interface OrderDetail {
   progress?: CustomerProgress | null;
   /** The picture + words at the top (server-chosen from confirmed state; Back-end utils/orderMoment.js). */
   moment?: OrderMomentData | null;
+  /** Ships from / to, city only (server's words). Absent while switched off or nothing true to say. */
+  shipsFrom?: ShipsFromInfo | null;
   statusHistory?: Array<{
     status: string;
     timestamp: string;
@@ -609,6 +612,11 @@ export default function OrderDetailPage() {
               ? <CustomerOrderProgress progress={order.progress} showHeadline={!order.moment} />
               : <TimelineProgress currentStatus={order.status as OrderStatus} />}
           </div>
+          <ShipsFromCard
+            info={order.shipsFrom}
+            itemNames={Object.fromEntries(order.items.map((i) => [String(i._id), i.name || i.product?.name || 'Item']))}
+            className="mt-6 border-t border-hairline pt-4"
+          />
         </div>
 
         {/* Payment confirmation banner (shown while polling for the confirmed state) */}

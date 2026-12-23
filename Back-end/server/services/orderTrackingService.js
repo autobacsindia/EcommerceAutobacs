@@ -3,6 +3,7 @@
  * Handles tracking number generation, tracking events, and carrier integration
  */
 
+import { shipsFromForCustomer } from './shipsFromView.js';
 import Order from '../models/Order.js';
 import { customerOrderRef } from '../utils/invoiceFormat.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -543,6 +544,9 @@ class OrderTrackingService {
           'shipments.etaHistory.from shipments.etaHistory.to shipments.etaHistory.at',
           'refundDetails.status refundDetails.requestedAt',
           'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock',
+          // Where it ships from: read here, and only the city's words leave (shipsFromForCustomer).
+          'items._id items.quantity cancellations.lines workflow.shipsFrom.lines workflow.lines.itemId workflow.lines.supplierName',
+          'workflow.lines.parts._id workflow.lines.parts.status workflow.lines.parts.supplierName',
         ].join(' '))
         // Size fields only: they set the 7–10 vs 10–15 day window the "late" check uses.
         .populate('items.product', 'shippingSize listedSize shippingClass')
@@ -553,6 +557,7 @@ class OrderTrackingService {
       }
 
       const moment = await this.publicMomentFor(order);
+      const shipsFrom = await shipsFromForCustomer(order);
 
       // Sort events by timestamp (newest first)
       const events = (order.trackingEvents || []).sort((a, b) => 
@@ -577,6 +582,8 @@ class OrderTrackingService {
         },
         events,
         moment,
+        // City only, and only while the feature is on. Not which item: that is on the order page.
+        ...(shipsFrom ? { shipsFrom: { confirmed: shipsFrom.confirmed, from: shipsFrom.from, to: shipsFrom.to, note: shipsFrom.note } } : {}),
         // The customer-facing order ID (same AB- ID as every email); not sensitive.
         orderNumber: customerOrderRef(order)
       };

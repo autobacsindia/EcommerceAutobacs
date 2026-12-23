@@ -1,5 +1,6 @@
 'use client';
 
+import type { ShipsFromInfo } from '@/components/orders/ShipsFromCard';
 import { useEffect, useRef, useState } from 'react';
 import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
@@ -30,6 +31,8 @@ export interface CheckoutQuote {
    * Optional so a page served mid-deploy still type-checks the old shape.
    */
   deliveryFees?: DeliveryFeesQuote | null;
+  /** Ships from / to, and why delivery costs what it does (server's words). Absent before a PIN or while switched off. */
+  shipsFrom?: ShipsFromInfo | null;
   tax: number;
   totalAmount: number;
   appliedCoupon: { code: string; type: string; value: number } | null;
