@@ -36,12 +36,11 @@ const B2B: SalesTypeInfo = {
 beforeEach(() => { get.mockReset(); post.mockReset(); });
 
 describe('change B2B ↔ B2C', () => {
-  it('B2B → B2C: reason required, warns that ship before payment is taken back, sends to + reason only', async () => {
-    get.mockResolvedValue({ canApprove: false, dueDays: 3, salesType: B2B, typeChange: { to: 'b2c', toLabel: 'B2C', allowed: true, why: null, payLaterEffect: 'withdrawn' } });
+  it('B2B → B2C: reason required, sends to + reason only', async () => {
+    get.mockResolvedValue({ canApprove: false, dueDays: 3, salesType: B2B, typeChange: { to: 'b2c', toLabel: 'B2C', allowed: true, why: null } });
     post.mockResolvedValue({ order: {}, unchanged: false });
     wrap(<OrderPayLater orderId="o1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Change to B2C…' }));
-    expect(screen.getByText(/taken back: the order will wait for payment again/)).toBeInTheDocument();
     const yes = screen.getByRole('button', { name: 'Yes, change to B2C' });
     expect(yes).toBeDisabled();
     fill(/Why are you changing it/, 'Customer buys for personal use');
@@ -50,8 +49,8 @@ describe('change B2B ↔ B2C', () => {
   });
 
   it('B2C → B2B: needs company, GSTIN and billing address', async () => {
-    const b2c: SalesTypeInfo = { ...B2B, type: 'b2c', label: 'B2C', reason: 'Retail order — no offer applied.', shipBeforePayment: 'not_b2c', company: null };
-    get.mockResolvedValue({ canApprove: false, dueDays: 3, salesType: b2c, typeChange: { to: 'b2b', toLabel: 'B2B', allowed: true, why: null, payLaterEffect: 'none' } });
+    const b2c: SalesTypeInfo = { ...B2B, type: 'b2c', label: 'B2C', reason: 'Retail order — no offer applied.', shipBeforePayment: 'allowed', company: null };
+    get.mockResolvedValue({ canApprove: false, dueDays: 3, salesType: b2c, typeChange: { to: 'b2b', toLabel: 'B2B', allowed: true, why: null } });
     post.mockResolvedValue({ order: {}, unchanged: false });
     wrap(<OrderPayLater orderId="o1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Change to B2B…' }));
@@ -72,7 +71,7 @@ describe('change B2B ↔ B2C', () => {
 
   it('server says no: the reason instead of a button; errors are shown', async () => {
     get.mockResolvedValue({ canApprove: false, dueDays: 3, salesType: B2B,
-      typeChange: { to: 'b2c', toLabel: 'B2C', allowed: false, why: 'The receipt has already been emailed to the customer with this type, so it cannot be changed now.', payLaterEffect: 'none' } });
+      typeChange: { to: 'b2c', toLabel: 'B2C', allowed: false, why: 'The receipt has already been emailed to the customer with this type, so it cannot be changed now.' } });
     wrap(<OrderPayLater orderId="o1" />);
     expect(await screen.findByText(/Change to B2C: not possible — The receipt has already been emailed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Change to/ })).toBeNull();
@@ -80,7 +79,7 @@ describe('change B2B ↔ B2C', () => {
 
   it('history: every change, newest first, with who / why / what happened; red alert shown', async () => {
     const info: SalesTypeInfo = {
-      ...B2B, type: 'b2c', label: 'B2C', company: null, shipBeforePayment: 'not_b2c',
+      ...B2B, type: 'b2c', label: 'B2C', company: null, shipBeforePayment: 'allowed',
       alert: 'Changed to B2C after it was shipped without payment. The customer still has to pay — follow up.',
       check: { ...B2B.check!, changes: [
         { at: '2026-11-26T08:00:00.000Z', byName: 'Owner', role: 'admin', from: 'b2b', to: 'b2c', fromLabel: 'B2B', toLabel: 'B2C', reason: 'Retail after all',
@@ -102,7 +101,7 @@ describe('change B2B ↔ B2C', () => {
   it('accounts list "approved": each row offers the change; GTM head gets none', async () => {
     const row = { id: 'o1', orderNumber: '#AB12', createdAt: '2026-11-25T06:00:00.000Z', status: 'awaiting_payment', paymentStatus: 'pending', amount: 9000,
       customer: { name: 'Ravi', phone: '98200', city: 'Pune' }, salesPerson: 'Asha', bankTransferPending: false, salesType: B2B, payLater: null,
-      typeChange: { to: 'b2c', toLabel: 'B2C', allowed: true, why: null, payLaterEffect: 'none' } };
+      typeChange: { to: 'b2c', toLabel: 'B2C', allowed: true, why: null } };
     get.mockResolvedValue({ canCheck: true, nextCursor: null, orders: [row] });
     const { unmount } = wrap(<SalesTypeChecks view="approved" />);
     const li = (await screen.findByText(/#AB12/)).closest('li') as HTMLElement;

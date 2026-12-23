@@ -4,8 +4,8 @@
  * ── THE FLOW ────────────────────────────────────────────────────────────────────
  *   1. Sales makes the order in the sales panel as usual (unpaid).
  *   2. The ADMIN or ACCOUNTS turns on "Ship before payment" with a reason
- *      (approvePayLater) — only on a B2B order whose type accounts has approved
- *      (utils/salesType.js; owner 2026-11-25). Never on a retail (B2C) order.
+ *      (approvePayLater) — only on an order whose type, B2B or B2C, accounts has
+ *      approved (utils/salesType.js; owner 2026-11-25, B2C added 2026-12-23).
  *      The order goes to the teams like a paid one; paymentStatus stays `pending`.
  *   3. The first parcel leaves (shipmentService → afterDispatch): the due date is
  *      set (DUE_DAYS later) and a fresh Razorpay link goes to the customer.
@@ -16,7 +16,7 @@
  *      accounts get one overdue email (sweepPayLater, hourly). The bell counts them.
  *
  * ── RULES (config/payLater.js, owner 2026-11-24/25) ─────────────────────────────
- *   admin or accounts · B2B only, type approved by accounts · a reason is required · no amount limit (owner removed it
+ *   admin or accounts · type (B2B or B2C) approved by accounts · a reason is required · no amount limit (owner removed it
  *   2026-11-25) · a customer with an overdue unpaid order cannot get another one.
  *
  * ── ONCE ONLY ───────────────────────────────────────────────────────────────────
@@ -102,7 +102,7 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
   if (order.status !== 'awaiting_payment' || !UNPAID_PAYMENT_STATUSES.includes(order.paymentStatus)) {
     throw fail('This order is already paid or closed.', 409);
   }
-  // B2B only, and only once accounts has approved the type (utils/salesType.js).
+  // Only once accounts has approved the type, B2B or B2C (utils/salesType.js).
   const typeProblem = payLaterTypeProblem(order);
   if (typeProblem) throw fail(typeProblem, 409);
   if (order.bankTransferPendingAt) throw fail('A bank transfer is waiting for accounts on this order. Wait for them first.', 409);
@@ -140,12 +140,12 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
           : (result?.message || 'Could not turn on ship before payment.'), 409);
       }
       // The old link is dead (cancelled above); the "on hold" note no longer applies.
-      // Still B2B? Accounts may have changed it to B2C since we read it
+      // Still the type we checked? Accounts may have changed it since we read it
       // (salesTypeService.changeSalesType). A change committed after this
       // transaction began conflicts with this write and the transaction is retried,
       // so the retry sees it and stops here.
       const still = await orderRepository.model.updateOne(
-        { _id: order._id, 'buyer.type': order.buyer?.type, 'buyerTypeCheck.changeCount': order.buyerTypeCheck?.changeCount || { $in: [0, null] } },
+        { _id: order._id, 'buyer.type': order.buyer?.type ?? null, 'buyerTypeCheck.changeCount': order.buyerTypeCheck?.changeCount || { $in: [0, null] } },
         { $unset: { paymentLinkId: '', paymentLinkUrl: '', paymentLinkExpiresAt: '', salesHold: '' } },
         { session },
       );

@@ -35,14 +35,13 @@ export type SalesTypeChangeOption = {
   toLabel: 'B2B' | 'B2C';
   allowed: boolean;
   why: string | null;
-  payLaterEffect: SalesTypeChange['payLaterEffect'];
 };
 export type SalesTypeInfo = {
   type: 'b2b' | 'b2c';
   label: 'B2B' | 'B2C';
   /** Server-written, e.g. "Retail order — offer applied: 10% off (Black Friday)." */
   reason: string;
-  shipBeforePayment: 'allowed' | 'needs_check' | 'not_b2c';
+  shipBeforePayment: 'allowed' | 'needs_check';
   company: { legalName: string; gstin: string } | null;
   /** Accounts' check; null on orders made before it existed. */
   check: SalesTypeCheck | null;

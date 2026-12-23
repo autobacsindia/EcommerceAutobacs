@@ -60,7 +60,7 @@ const staff = (name, team, extra = {}) => { n += 1; return User.create({ name, e
 let seller; let head; let accounts; let admin; let customer;
 let links;
 
-// Ship before payment is B2B only, once accounts approved the type (utils/salesType.js).
+// Ship before payment needs the type approved by accounts first (utils/salesType.js).
 const B2B = {
   buyer: { type: 'enterprise', legalName: 'ABC Motors Pvt Ltd', gstin: '27AAPFU0939F1ZV', stateCode: '27' },
   buyerTypeCheck: { status: 'approved', type: 'b2b', byName: 'Acc', role: 'accounts', at: new Date(), note: 'GSTIN checked' },
@@ -515,5 +515,28 @@ describe('overdue', () => {
     expect(p2.orders).toHaveLength(2);
     expect(p2.nextCursor).toBeNull();
     expect(new Set([...p1.orders, ...p2.orders].map((o) => o.id)).size).toBe(27);
+  });
+});
+
+describe('retail (B2C) order (owner 2026-12-23)', () => {
+  const B2C = { buyer: undefined, buyerTypeCheck: { status: 'approved', type: 'b2c', byName: 'Acc', role: 'accounts', at: new Date(), note: 'Known customer' } };
+
+  it('approved → shipped → one link → paid once, even when the webhook comes twice', async () => {
+    const o = await shippedUnpaid(B2C);
+    expect(o).toMatchObject({ status: 'shipped', paymentStatus: 'pending' });
+    expect(o.payLater.dueAt).toBeInstanceOf(Date);
+    expect(links).toHaveLength(1);
+    const payment = capture();
+    await webhook(o._id, payment);
+    await webhook(o._id, payment);
+    expect((await Order.findById(o._id).lean()).paymentStatus).toBe('paid');
+    expect(await Payment.countDocuments({ order: o._id, status: 'completed' })).toBe(1);
+  });
+
+  it('type not approved yet → refused, the order and its link stay as they were', async () => {
+    const o = await unpaidOrder({ ...B2C, buyerTypeCheck: { status: 'pending', type: 'b2c' } });
+    await expectFail(approve(o), 409, /first approve this order as B2C/);
+    expect(await Order.findById(o._id).lean()).toMatchObject({ status: 'awaiting_payment', paymentLinkId: o.paymentLinkId });
+    expect(razorpayService.cancelPaymentLink).not.toHaveBeenCalled();
   });
 });

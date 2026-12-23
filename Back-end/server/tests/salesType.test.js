@@ -11,7 +11,7 @@
  *   - B2C keeps its offers as today
  *   - accept snapshots the type onto the order and opens accounts' check (`pending`)
  *   - accounts / the admin approve the type with a note, once; nobody else can
- *   - ship before payment: refused on B2C ("not available — retail (B2C) order"),
+ *   - ship before payment: B2B and B2C alike, refused until accounts approves the type;
  *     refused on B2B until accounts approved, then allowed — for admin AND accounts
  *   - the badge reason says why: "offer applied: 10% off (Black Friday)" / "B2B price on 1 item"
  */
@@ -89,9 +89,9 @@ const expectFail = (p, status, msg) => expect(p).rejects.toMatchObject({ statusC
 describe('the rules (pure)', () => {
   it('B2C reason names the offer; B2B reason names its item prices', () => {
     expect(util.shapeSalesType({ salesDiscount: { percent: 10, reason: 'Black Friday' }, items: [] }))
-      .toMatchObject({ type: 'b2c', label: 'B2C', reason: 'Retail order — offer applied: 10% off (Black Friday).', shipBeforePayment: 'not_b2c' });
-    expect(util.shapeSalesType({ items: [{ price: 4500, listPrice: 5000 }] }).reason).toBe('Retail order — offer applied: offer price on 1 item.');
-    expect(util.shapeSalesType({ items: [{ price: 5000, listPrice: null }] }).reason).toBe('Retail order — no offer applied.');
+      .toMatchObject({ type: 'b2c', label: 'B2C', reason: 'Retail order — offer applied: 10% off (Black Friday). Ship before payment allowed.', shipBeforePayment: 'allowed' });
+    expect(util.shapeSalesType({ items: [{ price: 4500, listPrice: 5000 }] }).reason).toBe('Retail order — offer applied: offer price on 1 item. Ship before payment allowed.');
+    expect(util.shapeSalesType({ items: [{ price: 5000, listPrice: null }] }).reason).toBe('Retail order — no offer applied. Ship before payment allowed.');
     expect(util.shapeSalesType({ buyer: { type: 'enterprise', legalName: 'ABC', gstin: GSTIN }, buyerTypeCheck: { status: 'pending' } }))
       .toMatchObject({ type: 'b2b', shipBeforePayment: 'needs_check', company: { legalName: 'ABC', gstin: GSTIN } });
     expect(util.shapeSalesType({ buyer: { type: 'enterprise' }, items: [{ price: 4500, listPrice: 5000 }] }).reason)
@@ -100,8 +100,9 @@ describe('the rules (pure)', () => {
     expect(util.b2bOfferProblem({ discount: { percent: 5 } })).toMatch(/no discount on the total/);
   });
   it('ship before payment by type', () => {
-    expect(util.payLaterTypeProblem({})).toBe('Ship before payment: not available — retail (B2C) order.');
-    expect(util.payLaterTypeProblem({ buyer: { type: 'individual' }, buyerTypeCheck: { status: 'approved' } })).toMatch(/retail \(B2C\)/);
+    // B2B and B2C alike: accounts approves the type first (owner 2026-12-23).
+    expect(util.payLaterTypeProblem({ buyer: { type: 'individual' }, buyerTypeCheck: { status: 'pending' } })).toBe('Accounts must first approve this order as B2C (with a note).');
+    expect(util.payLaterTypeProblem({ buyerTypeCheck: { status: 'approved' } })).toBeNull();
     expect(util.payLaterTypeProblem({ buyer: { type: 'enterprise' }, buyerTypeCheck: { status: 'pending' } })).toMatch(/Accounts must first approve/);
     expect(util.payLaterTypeProblem({ buyer: { type: 'enterprise' }, buyerTypeCheck: { status: 'approved' } })).toBeNull();
   });
@@ -223,7 +224,7 @@ describe('B2C quotations keep their offers', () => {
     // A retail buyer stores no buyer block (offlineOrderService), so it reads as B2C.
     expect(order.buyer?.type).toBeUndefined();
     expect(order.buyerTypeCheck).toMatchObject({ status: 'pending', type: 'b2c' });
-    expect(util.shapeSalesType(order).reason).toBe('Retail order — offer applied: 10% off (Black Friday).');
+    expect(util.shapeSalesType(order).reason).toBe('Retail order — offer applied: 10% off (Black Friday). Ship before payment once accounts approves.');
   });
   it('no type sent (older screens) = B2C, as before', async () => {
     const order = await acceptedOrder({});
@@ -287,14 +288,27 @@ describe('accounts approves the type with a note', () => {
 });
 
 describe('ship before payment follows the type', () => {
-  it('B2C: refused, with the reason shown to admin and accounts', async () => {
-    const order = await acceptedOrder({ discount: BLACK_FRIDAY });
-    await salesType.approveSalesType(accounts, String(order._id), { note: 'BF ok' }, req);
-    const opt = await payLater.payLaterOptionFor(admin, String(order._id));
-    expect(opt).toMatchObject({ canApprove: false, why: 'Ship before payment: not available — retail (B2C) order.' });
-    expect(opt.salesType).toMatchObject({ type: 'b2c', reason: expect.stringMatching(/Black Friday/) });
-    await expectFail(payLater.approvePayLater(admin, String(order._id), { reason: 'Pays after tracking' }, req), 409, /retail \(B2C\)/);
-    expect((await Order.findById(order._id).lean()).payLater).toBeUndefined();
+  it('B2C: refused until accounts approves the type, then allowed exactly like B2B', async () => {
+    const order = await acceptedOrder({ discount: { percent: 10, reason: 'Black Friday' } });
+    const id = String(order._id);
+    await expectFail(payLater.approvePayLater(admin, id, { reason: 'Pays after tracking' }, req), 409, /first approve this order as B2C/);
+    expect(await payLater.payLaterOptionFor(admin, id)).toMatchObject({
+      canApprove: false, why: expect.stringMatching(/first approve this order as B2C/),
+      salesType: { type: 'b2c', shipBeforePayment: 'needs_check', reason: expect.stringMatching(/Black Friday/) },
+    });
+    expect((await Order.findById(id).lean()).payLater).toBeUndefined();
+
+    await salesType.approveSalesType(accounts, id, { note: 'Known customer' }, req);
+    // Waits in the same list as B2B orders.
+    const waiting = await salesType.listSalesTypeChecks(accounts, { view: 'b2b_unpaid' });
+    expect(waiting.orders.map((o) => o.id)).toEqual([id]);
+    expect(await payLater.payLaterOptionFor(accounts, id)).toMatchObject({ canApprove: true, salesType: { shipBeforePayment: 'allowed' } });
+
+    await payLater.approvePayLater(accounts, id, { reason: 'Pays after tracking' }, req);
+    const saved = await Order.findById(id).lean();
+    // Goes to the team unpaid; the agreed (discounted) total is untouched.
+    expect(saved).toMatchObject({ status: 'processing', paymentStatus: 'pending', totalAmount: order.totalAmount, payLater: { reason: 'Pays after tracking' } });
+    expect((await salesType.listSalesTypeChecks(accounts, { view: 'b2b_unpaid' })).orders).toHaveLength(0);
   });
 
   it('B2B: refused until accounts approves, then accounts can turn it on', async () => {
@@ -308,13 +322,14 @@ describe('ship before payment follows the type', () => {
     expect(r.alreadyApproved).toBe(false);
     const saved = await Order.findById(order._id).lean();
     expect(saved).toMatchObject({ status: 'processing', paymentStatus: 'pending', payLater: { reason: 'Regular dealer', approvedByName: 'Meera' } });
-    // It leaves the "B2B not paid — ship before payment" list.
+    // It leaves the "Not paid — ship before payment" list.
     expect((await salesType.listSalesTypeChecks(accounts, { view: 'b2b_unpaid' })).orders).toHaveLength(0);
   });
 
-  it('an older unpaid sales order with no type stays retail: no ship before payment', async () => {
+  it('an older unpaid sales order with no type check: allowed, as for an older B2B order', async () => {
     const order = await acceptedOrder({});
     await Order.updateOne({ _id: order._id }, { $unset: { buyerTypeCheck: '', buyer: '' } });
-    await expectFail(payLater.approvePayLater(admin, String(order._id), { reason: 'Regular dealer' }, req), 409, /retail \(B2C\)/);
+    await payLater.approvePayLater(admin, String(order._id), { reason: 'Regular customer' }, req);
+    expect(await Order.findById(order._id).lean()).toMatchObject({ status: 'processing', paymentStatus: 'pending' });
   });
 });

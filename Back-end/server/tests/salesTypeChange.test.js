@@ -10,9 +10,8 @@
  *   - B2C → B2B needs a valid GSTIN, and is refused when the order was sold with a % discount on the total
  *   - no change once the receipt was emailed (invoiceNo), or on a cancelled order
  *   - B2B → B2C with "ship before payment" on:
- *       unpaid, not shipped → taken back (awaiting_payment again, payLater removed)
- *       shipped unpaid      → left running, admin told, order shows a red alert
- *   - the lists follow: b2b_unpaid drops a B2C order; "approved" lists it
+ *       it stays on, shipped or not (both types may have it, owner 2026-12-23)
+ *   - the lists follow: "approved" lists it
  *   - money is never touched
  */
 import { jest } from '@jest/globals';
@@ -93,18 +92,8 @@ async function approvedB2B() {
 const change = (actor, id, body) => salesType.changeSalesType(actor, id, body, req);
 const load = (id) => Order.findById(id).lean();
 const expectFail = (p, status, msg) => expect(p).rejects.toMatchObject({ statusCode: status, ...(msg && { message: expect.stringMatching(msg) }) });
-const alerts = () => enqueueNotification.mock.calls.filter(([job]) => job === 'send-staff-sales-type-changed-alert');
 
 describe('the rules (pure)', () => {
-  it('pay-later effect of going to B2C', () => {
-    const on = { payLater: { approvedAt: new Date() }, paymentStatus: 'pending' };
-    expect(util.payLaterEffectOf({ paymentStatus: 'pending' })).toBe('none');
-    expect(util.payLaterEffectOf({ ...on, status: 'processing' })).toBe('withdrawn');
-    expect(util.payLaterEffectOf({ ...on, status: 'processing', shipments: [{ status: 'packed' }] })).toBe('withdrawn');
-    expect(util.payLaterEffectOf({ ...on, status: 'processing', shipments: [{ status: 'shipped' }] })).toBe('kept_shipped_unpaid');
-    expect(util.payLaterEffectOf({ ...on, status: 'shipped' })).toBe('kept_shipped_unpaid');
-    expect(util.payLaterEffectOf({ ...on, status: 'delivered', paymentStatus: 'paid' })).toBe('none');
-  });
   it('why a change is refused', () => {
     const base = { buyerTypeCheck: { status: 'approved' }, status: 'awaiting_payment', items: [] };
     expect(util.typeChangeProblem({ status: 'awaiting_payment' }, 'b2b')).toMatch(/sales panel/);
@@ -125,7 +114,7 @@ describe('B2B → B2C after approval', () => {
     await expectFail(change(accounts, id, { to: 'x', reason: 'Customer is retail' }), 400);
 
     const r = await change(accounts, id, { to: 'b2c', reason: 'Customer is not a business' });
-    expect(r).toMatchObject({ unchanged: false, payLaterEffect: 'none' });
+    expect(r).toMatchObject({ unchanged: false });
     expect(r.order.salesType).toMatchObject({ type: 'b2c', company: null, alert: null });
     expect(r.order.salesType.check).toMatchObject({ status: 'approved', type: 'b2c', note: 'GSTIN checked' });
     expect(r.order.salesType.check.changes).toEqual([expect.objectContaining({
@@ -138,15 +127,14 @@ describe('B2B → B2C after approval', () => {
     expect(saved.buyerTypeCheck.changes[0].previousBuyer).toMatchObject({ type: 'enterprise', gstin: GSTIN, legalName: 'ABC Motors Pvt Ltd' });
     // Money untouched.
     expect(saved.totalAmount).toBe(5000);
-    expect(alerts()).toHaveLength(0);
 
-    expect((await salesType.listSalesTypeChecks(accounts, { view: 'b2b_unpaid' })).orders).toHaveLength(0);
+    // Still unpaid, so it stays where ship before payment is offered (B2C may have it too).
+    expect((await salesType.listSalesTypeChecks(accounts, { view: 'b2b_unpaid' })).orders.map((o) => o.id)).toEqual([id]);
     const approved = await salesType.listSalesTypeChecks(accounts, { view: 'approved' });
     expect(approved.orders.map((o) => o.id)).toEqual([id]);
     expect(approved.orders[0].typeChange).toMatchObject({ to: 'b2b', allowed: true });
-    // B2C now: ship before payment is not available.
-    expect((await payLater.payLaterOptionFor(admin, id)).why).toMatch(/retail \(B2C\)/);
-    await expectFail(payLater.approvePayLater(admin, id, { reason: 'Regular dealer' }, req), 409, /retail \(B2C\)/);
+    // B2C now, type still approved: ship before payment is offered as before.
+    expect(await payLater.payLaterOptionFor(admin, id)).toMatchObject({ canApprove: true });
   });
 
   it('who: accounts and admin change it; seller and GTM head cannot', async () => {
@@ -236,40 +224,32 @@ describe('B2B → B2C with ship before payment on', () => {
     return id;
   }
 
-  it('not shipped yet: the permission is taken back; it waits for payment again', async () => {
+  it('not shipped yet: ship before payment stays on, B2C may have it too', async () => {
     const id = await payLaterOrder();
-    const opt = await payLater.payLaterOptionFor(accounts, id);
-    expect(opt.typeChange).toMatchObject({ to: 'b2c', allowed: true, payLaterEffect: 'withdrawn' });
-
+    const before = await load(id);
     const r = await change(accounts, id, { to: 'b2c', reason: 'Not a business after all' });
-    expect(r.payLaterEffect).toBe('withdrawn');
     const saved = await load(id);
-    expect(saved).toMatchObject({ status: 'awaiting_payment', paymentStatus: 'pending' });
-    expect(saved.payLater).toBeUndefined();
-    expect(isPayLaterDue(saved)).toBe(false);
-    expect(saved.statusHistory.at(-1)).toMatchObject({ status: 'awaiting_payment', reason: 'pay_later_withdrawn' });
-    expect(saved.buyerTypeCheck.changes[0].payLaterEffect).toBe('withdrawn');
-    expect(r.order.salesType.check.changes[0].payLaterNote).toMatch(/taken back/);
-    // The team workflow is kept, so it carries on once paid.
-    expect(saved.workflow?.enteredAt).toBeInstanceOf(Date);
-    expect(alerts()).toEqual([['send-staff-sales-type-changed-alert', { orderId: id }]]);
+    expect(saved).toMatchObject({ status: 'processing', paymentStatus: 'pending', payLater: { reason: 'Regular dealer' }, totalAmount: before.totalAmount });
+    expect(isPayLaterDue(saved)).toBe(true);
+    expect(saved.statusHistory).toHaveLength(before.statusHistory.length);
+    expect(r.order.salesType).toMatchObject({ type: 'b2c', shipBeforePayment: 'allowed', alert: null });
   });
 
-  it('already shipped unpaid: left running, flagged, admin told', async () => {
+  it('already shipped unpaid: the due date and what is owed are unchanged', async () => {
     const id = await payLaterOrder();
     const now = new Date();
-    await Order.updateOne({ _id: id }, { $set: { status: 'shipped', 'payLater.dispatchedAt': now, 'payLater.dueAt': new Date(now.getTime() + 3 * 864e5) } });
-
-    const r = await change(accounts, id, { to: 'b2c', reason: 'Not a business after all' });
-    expect(r.payLaterEffect).toBe('kept_shipped_unpaid');
+    const dueAt = new Date(now.getTime() + 3 * 864e5);
+    await Order.updateOne({ _id: id }, { $set: { status: 'shipped', 'payLater.dispatchedAt': now, 'payLater.dueAt': dueAt } });
+    await change(accounts, id, { to: 'b2c', reason: 'Not a business after all' });
     const saved = await load(id);
-    expect(saved).toMatchObject({ status: 'shipped', paymentStatus: 'pending', payLater: { reason: 'Regular dealer' } });
+    expect(saved).toMatchObject({ status: 'shipped', paymentStatus: 'pending', payLater: { dueAt } });
     expect(isPayLaterDue(saved)).toBe(true);
-    expect(r.order.salesType.alert).toMatch(/shipped without payment/);
-    expect(alerts()).toHaveLength(1);
-    // Once paid, the red alert goes.
-    await Order.updateOne({ _id: id }, { $set: { paymentStatus: 'paid' } });
-    expect(util.shapeSalesType(await load(id)).alert).toBeNull();
+  });
+
+  it('a change made under the old B2B-only rule still shows its red alert until paid', async () => {
+    const old = { paymentStatus: 'pending', buyerTypeCheck: { status: 'approved', changes: [{ from: 'b2b', to: 'b2c', payLaterEffect: 'kept_shipped_unpaid' }] } };
+    expect(util.shapeSalesType(old).alert).toMatch(/shipped without payment/);
+    expect(util.shapeSalesType({ ...old, paymentStatus: 'paid' }).alert).toBeNull();
   });
 
   it('a parcel dispatched between reading and writing → 409, nothing half-done', async () => {
@@ -287,7 +267,6 @@ describe('B2B → B2C with ship before payment on', () => {
     const saved = await load(id);
     expect(saved).toMatchObject({ status: 'shipped', buyer: { type: 'enterprise' }, payLater: { reason: 'Regular dealer' } });
     expect(saved.buyerTypeCheck.changes).toBeUndefined();
-    expect(alerts()).toHaveLength(0);
   });
 
   it('accounts changes it to B2C just before ship-before-payment is approved → refused', async () => {
@@ -306,11 +285,4 @@ describe('B2B → B2C with ship before payment on', () => {
     expect(saved.status).toBe('awaiting_payment');
   });
 
-  it('paid: nothing to take back', async () => {
-    const id = await payLaterOrder();
-    await Order.updateOne({ _id: id }, { $set: { paymentStatus: 'paid', status: 'delivered' } });
-    const r = await change(accounts, id, { to: 'b2c', reason: 'Not a business after all' });
-    expect(r.payLaterEffect).toBe('none');
-    expect(alerts()).toHaveLength(0);
-  });
 });
