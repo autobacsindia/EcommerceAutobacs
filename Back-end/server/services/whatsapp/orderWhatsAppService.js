@@ -45,6 +45,8 @@ import { isOptedOut } from './optOutService.js';
 import { takeDailySlot } from './dailyLimit.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { delayDateLine, parseDelayKey } from '../../utils/parcelDelay.js';
+import { shipsFromNotice } from '../../utils/shipsFrom.js';
+import { switchedOff } from '../shipsFromSwitch.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
 import { customerSnapshot } from '../customerMessageLog.js';
 import returnRequestRepository from '../../repositories/returnRequestRepository.js';
@@ -74,6 +76,8 @@ const LOG_EVENT = {
   packed: 'order_packed',
   courier_booked: 'order_courier_booked',
   still_on_it: 'order_still_on_it',
+  // Procurement confirmed where the order ships from. Also behind the ships-from switch.
+  ships_from: 'order_ships_from',
   // Money and paperwork after the order (extraChargeEffects / gstInvoiceService).
   extra_paid: 'order_extra_payment_received',
   invoice_ready: 'gst_invoice_sent',
@@ -214,6 +218,11 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
       return [name, ref, src.carrier?.name || 'our courier partner', trackingNumber || 'to be shared soon', trackLink];
     case 'still_on_it':
       return [name, ref, stillOnItLine(stage), orderLink];
+    case 'ships_from': {
+      // `stage` is the confirm's number; null (nothing sent) once it is no longer true.
+      const notice = shipsFromNotice(order, stage);
+      return notice ? [name, ref, notice.line, notice.to || 'your address', orderLink] : null;
+    }
     case 'extra_paid':
       // The amount of THIS extra (never the order total) and what it was for.
       if (!(Number(amount) > 0)) return null;
@@ -285,7 +294,7 @@ const logMessage = async (fields) => {
  *   recorded as failed (and kept claimed) instead of thrown for another retry
  * @param {object} [deps] - injected for tests
  * @returns {Promise<{status: string, messageId?: string}>}
- *   sent | shadow | disabled | unsupported | no-template | not-found | skipped | stale |
+ *   sent | shadow | disabled | off | unsupported | no-template | not-found | skipped | stale |
  *   no-consent | bad-phone | opted-out | not-allowlisted | no-link | daily-limit | failed
  * @throws on a TRANSIENT send failure, so BullMQ retries (the claim is released first)
  */
@@ -296,6 +305,7 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   const cfg = getWhatsAppConfig(toE164India);
   if (!cfg) return { status: 'disabled' };
   if (!WHATSAPP_EVENTS.has(status)) return { status: 'unsupported' };
+  if (await switchedOff(status)) return { status: 'off' };
 
   const order = await orderRepository.findById(orderId, [
     { path: 'user', select: 'name email isGuest' },

@@ -194,6 +194,41 @@ Hi {{1}}, we have refunded ₹{{2}} for the item you returned from Autobacs Indi
 ```
 Samples: Asha · 2,499 · AB-1A2B3C4D · to your original payment method
 
+## Drafts — DO NOT SUBMIT YET (where an order ships from)
+
+Drafted 23 Dec 2026. Nothing here is submitted to Waplify or Meta. They wait for
+Procurement's approval, Sachin's sign-off and the owner's yes. Until then WhatsApp says
+nothing new; the email, app alert and order page do the job once the feature is on.
+
+### 18. `order_ships_from` — our team confirmed the city
+Sent: about 5 minutes after Procurement confirms where the order ships from, and again
+only if that place changes. The same text works for the first message and for a change.
+Railway name: `WHATSAPP_TEMPLATE_SHIPS_FROM` (no default: silent until it is set)
+```
+Hi {{1}}, here is where your Autobacs India order {{2}} is shipping from.
+
+Ships from: {{3}}
+Ships to: {{4}}
+
+See your order here: {{5}}
+
+We will message you again when it ships.
+```
+Samples: Asha · AB-1A2B3C4D · Partner warehouse, Delhi · Kochi, Kerala · https://autobacsindia.com/track
+
+`{{3}}` is only ever a city, never a supplier's name.
+
+### 19. `order_confirmed_v3` — replaces #1 when the feature goes live
+Same four variables in the same order as #1, plus one fixed sentence.
+Railway name: set `WHATSAPP_TEMPLATE_ORDER_CONFIRMED=order_confirmed_v3` on the day the
+feature is switched on (and back to `order_confirmed_v2` if it is switched off).
+```
+Hi {{1}}, we have received your payment of ₹{{2}} and your Autobacs India order {{3}} is confirmed. View your order here: {{4}}
+
+Your order ships through our nationwide warehouse network. We will message you again when it ships.
+```
+Samples: Asha · 2,499 · AB-1A2B3C4D · https://autobacsindia.com/track
+
 ## Not on WhatsApp (yet)
 
 The "delivery details changed" email has no WhatsApp message yet.

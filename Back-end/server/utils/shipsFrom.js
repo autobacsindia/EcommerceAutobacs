@@ -204,7 +204,7 @@ export function shipsFromNotice(order, occurrence) {
   const snapshot = order?.workflow?.shipsFrom;
   if (order?.status !== 'processing' || order.paymentStatus === 'refunded') return null;
   if (!snapshot?.noticeRev || String(snapshot.noticeRev) !== String(occurrence)) return null;
-  const { places } = confirmedPlaces(order);
+  const { places, pending } = confirmedPlaces(order);
   const told = snapshot.noticePlaces || [];
   if (!places.length || places.length !== told.length || !places.every((p) => told.includes(p))) return null;
 
@@ -213,5 +213,7 @@ export function shipsFromNotice(order, occurrence) {
   const isUpdate = !!snapshot.noticeIsUpdate && sentBefore;
   const { from, to, note } = customerShipsFrom(order);
   const where = joinPlaces(places.map(placeInWords), ', ');
-  return { isUpdate, from, to, note, where, sentence: `will ${isUpdate ? 'now ' : ''}ship from ${where}` };
+  // WhatsApp's one-line form: a template variable cannot hold a second sentence.
+  const line = pending ? `${from} (other items through ${NETWORK})` : from;
+  return { isUpdate, from, to, note, where, line, sentence: `will ${isUpdate ? 'now ' : ''}ship from ${where}` };
 }
