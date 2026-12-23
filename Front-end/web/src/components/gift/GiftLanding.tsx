@@ -12,7 +12,7 @@ import { formatDateIST, formatTimeIST } from '@/lib/datetime';
 import { savePendingCoupon } from '@/lib/pendingCoupon';
 import { SITE_URL } from '@/lib/siteUrl';
 import {
-  codeStart, forgetGift, giftPath, readGift, saveGift, timeLeft, type GiftCoupon, type GiftOffer,
+  codeStart, forgetGift, giftPath, readGift, saveGift, timeLeft, validFor, type GiftCoupon, type GiftOffer,
 } from '@/lib/giftOffer';
 import GiftCard, { type DrumState } from './GiftCard';
 import s from './gift.module.css';
@@ -118,7 +118,7 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
           </h1>
           {!coupon && offer.state === 'open' && (
             <p className={s.lead}>
-              Fill in three details and we’ll make a coupon just for you. Use it within {offer.validHours} hours on an order of {inr(offer.minOrder)} or more.
+              Fill in three details and we’ll make a coupon just for you. Use it within {validFor(offer.validHours)} on an order of {inr(offer.minOrder)} or more.
             </p>
           )}
         </div>
@@ -292,7 +292,7 @@ function Result({ headingRef, offer, coupon, left, fresh, card, person, email, f
     return (
       <div className={s.panel}>
         <h2 ref={headingRef} tabIndex={-1}>This coupon has expired</h2>
-        <p className={s.hint}>Coupons work for {offer.validHours} hours, and each email and phone number can get only one.</p>
+        <p className={s.hint}>Coupons work for {validFor(offer.validHours)}, and each email and phone number can get only one.</p>
         <Link href="/products" className={s.main}>Browse the shop</Link>
         <p className={s.foot}><button type="button" className={s.link} onClick={onForget}>Not {coupon.firstName}? Use your own details</button></p>
       </div>
