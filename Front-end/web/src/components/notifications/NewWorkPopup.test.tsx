@@ -107,6 +107,14 @@ it(`shows at most ${SHOWN_MAX} cards; nothing at all when there is nothing new`,
   expect(screen.queryByRole('region', { name: 'New work' })).toBeNull();
 });
 
+it('sits below dialogs and drawers (z-50), so it never covers bank details while approving', async () => {
+  alerts = [ADDED];
+  render(<NewWorkPopup />);
+  const z = Number(/z-\[(\d+)\]/.exec((await screen.findByRole('region', { name: 'New work' })).className)?.[1]);
+  expect(z).toBeLessThan(50);
+  expect(z).toBeGreaterThan(40); // still above the menu
+});
+
 it('still shows when the browser blocks storage', async () => {
   const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
   alerts = [ADDED];

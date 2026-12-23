@@ -129,11 +129,13 @@ export default function NewWorkPopup() {
   };
 
   if (!showing.length) return null;
+  // z-45: above the page and the menu, BELOW every dialog and drawer (z-50). A reminder must
+  // not cover bank details or the buttons while accounts approves; it is there when they close it.
   return (
     <div
       role="region"
       aria-label="New work"
-      className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"
+      className="pointer-events-none fixed bottom-4 right-4 z-[45] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"
     >
       {(open ? showing : showing.slice(0, 1)).map((a) => {
         const { Icon, card, badge, button, action } = look(a.kind);
