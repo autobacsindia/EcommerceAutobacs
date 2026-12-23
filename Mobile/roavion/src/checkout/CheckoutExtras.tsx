@@ -15,6 +15,7 @@ import { colors, font, radius, spacing, type, fs } from '../theme';
 import { StripeLoader, haptic, useToast } from '../ui';
 import { useApp } from '../store';
 import type { Karma } from '../api/loyalty';
+import { ShipsFrom } from '../orders/ShipsFrom';
 import { normaliseCoupon, rupeesExact, summaryRows, type CheckoutQuote } from './summary';
 
 /** "Have a promo code?" Type a code, or remove the one on the cart. */
@@ -191,6 +192,7 @@ export function QuoteRows({ quote, loading }: { quote: CheckoutQuote; loading: b
         <Text style={s.totalLabel}>Total to pay</Text>
         <Text style={s.totalValue}>{rupeesExact(quote.totalAmount)}</Text>
       </View>
+      <ShipsFrom info={quote.shipsFrom} style={{ marginTop: spacing.sm }} />
     </View>
   );
 }
