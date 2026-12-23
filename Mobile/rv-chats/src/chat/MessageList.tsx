@@ -366,7 +366,7 @@ export function MessageList({
         text: c.label,
         onPress: () => {
           void remindAbout(m, c.at, senderName(m)).then((ok) =>
-            Alert.alert(ok ? 'Reminder set' : 'Could not set a reminder', ok ? `${c.label}, this phone will remind you.` : 'Allow notifications for RV Chats in your phone settings, then try again.'),
+            Alert.alert(ok ? 'Reminder set' : 'Could not set a reminder', ok ? `${c.label}, this phone will remind you.` : 'Allow notifications for RV Chat in your phone settings, then try again.'),
           );
         },
       })),

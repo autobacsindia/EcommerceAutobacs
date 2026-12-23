@@ -1,5 +1,5 @@
 /**
- * The one way Autobacs Partner talks to the API. Pattern copied from the
+ * The one way RV Partner talks to the API. Pattern copied from the
  * customer app (Mobile/roavion/src/api/client.ts), adapted for supplier auth:
  *
  * - Auth is a Bearer token ONLY (the supplier API never reads cookies —

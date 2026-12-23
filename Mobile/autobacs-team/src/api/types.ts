@@ -209,6 +209,8 @@ export type AttendanceDay = {
   needsReview: boolean;
   /** Approved on-duty (work away from the office) on this day: counts as present. */
   onDuty?: OnDutySession | null;
+  /** Approved work from home on this day: a label only, the punches still decide the day. */
+  workFromHome?: OnDutySession | null;
 };
 
 export type FaceStatus = {
@@ -286,7 +288,10 @@ export type AttendanceStatus = {
   date: string;
   face: FaceStatus;
   manualAttendance: boolean;
+  /** True for field staff, and for everyone on an approved work-from-home day. */
   anywhereAllowed: boolean;
+  /** Approved work from home today (older servers omit it). */
+  workFromHome?: OnDutySession | null;
   shift: Shift;
   sites: WorkSite[];
   /** The punch refuses a GPS fix rougher than this (optional: older servers omit it). */
@@ -500,11 +505,14 @@ export type LeaveInput = {
 
 // ── on-duty (work away from the office; counts as present) ───────────────────
 
+/** on_duty: approved = counts as present. work_from_home: approved = clock in and out from home, same rules. */
+export type AwayKind = 'on_duty' | 'work_from_home';
 export type OnDutySession = 'full' | 'first_half' | 'second_half';
 
 export type OnDutyRequest = {
   id: string;
-  kind?: 'on_duty';
+  /** Older servers omit it → on-duty. */
+  kind?: AwayKind;
   rev?: number;
   number?: string;
   employee?: string;
@@ -525,6 +533,7 @@ export type OnDutyRequest = {
 
 export type OnDutyInput = {
   clientRequestId: string;
+  kind: AwayKind;
   from: string;
   to: string;
   session: OnDutySession;

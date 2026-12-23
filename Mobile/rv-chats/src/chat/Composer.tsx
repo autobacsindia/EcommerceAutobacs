@@ -145,7 +145,7 @@ function ComposerBox({
   const fromCamera = async (video = false) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Camera is off', 'Allow the camera for RV Chats in your phone settings to take photos and videos.');
+      Alert.alert('Camera is off', 'Allow the camera for RV Chat in your phone settings to take photos and videos.');
       return;
     }
     const r = await ImagePicker.launchCameraAsync(

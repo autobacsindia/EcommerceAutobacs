@@ -3,7 +3,7 @@ import type { ChallengeAction, DayStatus, LeaveStatus, PunchType } from '../api/
 import type { Tone } from '../ui';
 import { formatMinutes } from './dates';
 
-export function dayChip(d: { status: DayStatus; onDuty?: string | null; isLate: boolean; lateMinutes: number; needsReview: boolean; firstIn: string | null; lastOut: string | null }): {
+export function dayChip(d: { status: DayStatus; onDuty?: string | null; workFromHome?: string | null; isLate: boolean; lateMinutes: number; needsReview: boolean; firstIn: string | null; lastOut: string | null }): {
   label: string;
   tone: Tone;
 } {
@@ -12,7 +12,8 @@ export function dayChip(d: { status: DayStatus; onDuty?: string | null; isLate: 
   if (d.onDuty && d.status === 'present') return { label: d.onDuty === 'full' ? 'On duty' : 'On duty ½ + present', tone: 'ok' };
   switch (d.status) {
     case 'present':
-      return d.isLate ? { label: `Late ${formatMinutes(d.lateMinutes).replace(/^0h /, '')}`, tone: 'warn' } : { label: 'On time', tone: 'ok' };
+      if (d.isLate) return { label: `Late ${formatMinutes(d.lateMinutes).replace(/^0h /, '')}`, tone: 'warn' };
+      return { label: d.workFromHome ? 'On time · home' : 'On time', tone: 'ok' };
     case 'half_day':
       return { label: 'Half day', tone: 'warn' };
     case 'absent':

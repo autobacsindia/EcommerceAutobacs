@@ -111,6 +111,10 @@ export function createMockApi(): HrApi {
   ];
   const odInbox: OnDutyRequest[] = [
     {
+      id: 'oi2', kind: 'work_from_home', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', from: '2026-12-11', to: '2026-12-11',
+      session: 'full', dayCount: 1, place: '', reason: 'Quotations and customer calls', status: 'pending_hr', createdAt: '2026-12-09T10:00:00.000Z',
+    },
+    {
       id: 'oi1', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', from: '2026-12-10', to: '2026-12-10',
       session: 'second_half', dayCount: 0.5, place: 'Supplier, Aluva', reason: 'Collect the dashcam stock', status: 'pending_hr', createdAt: '2026-12-09T09:00:00.000Z',
     },
@@ -454,7 +458,7 @@ export function createMockApi(): HrApi {
       if (existing) return { request: existing, replay: true };
       const days = Math.round((Date.parse(input.to) - Date.parse(input.from)) / 864e5) + 1;
       const r: OnDutyRequest = {
-        id: input.clientRequestId, from: input.from, to: input.to, session: input.session, place: input.place ?? '', reason: input.reason,
+        id: input.clientRequestId, kind: input.kind, from: input.from, to: input.to, session: input.session, place: input.place ?? '', reason: input.reason,
         dayCount: input.session === 'full' ? days : 0.5, status: 'pending_head', rev: 0, createdAt: new Date().toISOString(),
       };
       onDuty.push(r);

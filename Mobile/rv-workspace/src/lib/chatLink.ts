@@ -1,10 +1,10 @@
 /**
- * Team chat lives in its own app, RV Chats (scheme `rvchats`, package
+ * Team chat lives in its own app, RV Chat (scheme `rvchats`, package
  * in.autobacs.rvchats, Mobile/rv-chats/app.json).
  *
  * On Android it is opened by its package first: that launches the installed
  * app directly and does not depend on the phone routing a `rvchats://` link
- * (some phones refused the link with RV Chats installed and the app said "not
+ * (some phones refused the link with RV Chat installed and the app said "not
  * installed"). The link is the fallback, and the only way on iOS. If both
  * fail, say so, with the phone's own reason in small print so a wrong "not
  * installed" can be told apart from a real one.
@@ -53,8 +53,8 @@ export async function openTeamChat(openers: ChatOpeners | ((url: string) => Prom
   } catch (err) {
     const why = reasonWords(err) || reasonWords(first);
     Alert.alert(
-      'Could not open RV Chats',
-      'Team chat opens in the RV Chats app. If it is not on this phone, ask your team head for the install link, or use chat on RV web.' +
+      'Could not open RV Chat',
+      'Team chat opens in the RV Chat app. If it is not on this phone, ask your team head for the install link, or use chat on RV web.' +
         (why ? `\n\nRef: chat · ${why}` : ''),
     );
     return false;

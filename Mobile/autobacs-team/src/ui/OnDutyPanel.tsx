@@ -1,4 +1,7 @@
 /**
+ * Work from home: approved first, then the clock works from home with the same
+ * timing rules (nobody is present without clocking in).
+ *
  * On-duty: "I am working away from the office" (customer site, supplier,
  * installation) for a day or part of one. Goes to the team head and HR like
  * leave; once approved the day counts as present, uses no leave and has no
@@ -8,46 +11,48 @@
 import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorMessage, type OnDutyRequest, type OnDutySession } from '../api';
+import { api, errorMessage, type AwayKind, type OnDutyRequest, type OnDutySession } from '../api';
 import { formatDay, istDate } from '../lib/dates';
 import { newClientId } from '../lib/device';
 import { leaveChip } from '../lib/labels';
-import { onDutyWhen, validateOnDuty, type OnDutyErrors } from '../lib/onDutyForm';
+import { AWAY_LABEL, awayKind, onDutyWhen, validateOnDuty, type OnDutyErrors } from '../lib/onDutyForm';
 import { colors, font, spacing } from '../theme';
 import { Button, Card, Chip, Field, Li, Row, Segmented, T } from '.';
 import { DateField } from './DateField';
 
 const KEY = ['leave', 'on-duty'] as const;
 
-export function OnDutyPanel({ startOpen = false }: { startOpen?: boolean }) {
+export function OnDutyPanel({ startWith = null }: { startWith?: AwayKind | null }) {
   const mine = useQuery({ queryKey: KEY, queryFn: () => api.myOnDuty() });
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useState<AwayKind | null>(startWith);
   return (
     <>
       {open ? (
-        <OnDutyForm onClose={() => setOpen(false)} />
+        <OnDutyForm startKind={open} onClose={() => setOpen(null)} />
       ) : (
         <Card style={{ gap: 6 }}>
           <T kind="label">Working away from the office?</T>
-          <T kind="small">
-            At a customer, a supplier or an installation and can’t clock in at the office? Ask for on-duty. Once approved the day counts as present.
-          </T>
-          <Button label="Ask for on-duty" icon="briefcase-outline" variant="ghost" onPress={() => setOpen(true)} />
+          <T kind="small">At home: ask for work from home. Once approved you clock in and out from home as usual.</T>
+          <Button label="Work from home" icon="home-outline" variant="ghost" onPress={() => setOpen('work_from_home')} />
+          <T kind="small">At a customer, a supplier or an installation: ask for on-duty. Once approved the day counts as present.</T>
+          <Button label="On-duty" icon="briefcase-outline" variant="ghost" onPress={() => setOpen('on_duty')} />
         </Card>
       )}
       {mine.data?.items.length ? <OnDutyList items={mine.data.items} /> : null}
       {mine.error && !(mine.error as { notAvailable?: boolean }).notAvailable ? (
         <T kind="small" style={{ color: colors.bad }}>
-          Could not load your on-duty requests. {errorMessage(mine.error)}
+          Could not load your work from home and on-duty requests. {errorMessage(mine.error)}
         </T>
       ) : null}
     </>
   );
 }
 
-function OnDutyForm({ onClose }: { onClose: () => void }) {
+function OnDutyForm({ startKind, onClose }: { startKind: AwayKind; onClose: () => void }) {
   const qc = useQueryClient();
   const today = istDate();
+  const [kind, setKind] = useState<AwayKind>(startKind);
+  const home = kind === 'work_from_home';
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [session, setSession] = useState<OnDutySession>('full');
@@ -71,7 +76,7 @@ function OnDutyForm({ onClose }: { onClose: () => void }) {
   });
 
   const submit = () => {
-    const check = validateOnDuty({ from, to, session, place, reason });
+    const check = validateOnDuty({ kind, from, to, session, place, reason }, today);
     if (!check.ok) {
       setErrors(check.errors);
       return;
@@ -88,12 +93,15 @@ function OnDutyForm({ onClose }: { onClose: () => void }) {
       <Card style={{ gap: 6 }}>
         <Row>
           <T kind="bodyBold" style={{ flex: 1 }}>
-            On-duty · {onDutyWhen(sent, formatDay)}
+            {AWAY_LABEL[awayKind(sent)]} · {onDutyWhen(sent, formatDay)}
           </T>
           <Chip label={chip.label} tone={chip.tone} />
         </Row>
         <T kind="small">
-          Sent. Covers {sent.dayCount} working {sent.dayCount === 1 ? 'day' : 'days'}. Once approved it counts as present. You will see the answer here.
+          Sent. Covers {sent.dayCount} working {sent.dayCount === 1 ? 'day' : 'days'}. {awayKind(sent) === 'work_from_home'
+            ? 'Once approved, clock in and out from home on the Today tab.'
+            : 'Once approved it counts as present.'}{' '}
+          You will see the answer here.
         </T>
         <Row style={{ gap: spacing.sm }}>
           <Button label="Ask for another" variant="ghost" onPress={() => setSent(null)} style={{ flex: 1 }} />
@@ -105,10 +113,18 @@ function OnDutyForm({ onClose }: { onClose: () => void }) {
 
   return (
     <Card style={{ gap: spacing.md }}>
-      <T kind="label">Ask for on-duty</T>
+      <T kind="label">Working away from the office</T>
+      <Segmented
+        value={kind}
+        onChange={(k) => { setKind(k); setErrors({}); }}
+        options={[
+          { value: 'work_from_home', label: 'Work from home' },
+          { value: 'on_duty', label: 'On-duty' },
+        ]}
+      />
       <Row style={{ gap: spacing.md, alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
-          <DateField label="From" value={from} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} error={errors.from} />
+          <DateField label="From" value={from} min={home ? today : undefined} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} error={errors.from} />
         </View>
         <View style={{ flex: 1 }}>
           <DateField label="To" value={to} min={from} onChange={setTo} error={errors.to} />
@@ -124,8 +140,9 @@ function OnDutyForm({ onClose }: { onClose: () => void }) {
         ]}
       />
       {errors.session ? <T style={{ color: colors.bad }}>{errors.session}</T> : null}
-      <Field label="Where (optional)" value={place} onChangeText={setPlace} error={errors.place} maxLength={200} placeholder="e.g. Customer site, Kakkanad" />
-      <Field label="What work" value={reason} onChangeText={setReason} error={errors.reason} maxLength={500} placeholder="e.g. Android screen installation" multiline />
+      {home ? null : <Field label="Where (optional)" value={place} onChangeText={setPlace} error={errors.place} maxLength={200} placeholder="e.g. Customer site, Kakkanad" />}
+      <Field label="What work" value={reason} onChangeText={setReason} error={errors.reason} maxLength={500} placeholder={home ? 'e.g. Quotations and customer calls' : 'e.g. Android screen installation'} multiline />
+      {home ? <T kind="small">You still clock in and out, with the same office timing. A day with no clock-in is absent.</T> : null}
       <T kind="small">Weekly offs and holidays are not counted. Working on a day off is a comp-off — ask HR.</T>
       {apply.error ? <T style={{ color: colors.bad }}>{errorMessage(apply.error)}</T> : null}
       <Row style={{ gap: spacing.sm }}>
@@ -147,7 +164,7 @@ function OnDutyList({ items }: { items: OnDutyRequest[] }) {
   return (
     <Card style={{ paddingVertical: 6 }}>
       <T kind="label" style={{ marginTop: 6 }}>
-        On-duty requests
+        Work from home and on-duty
       </T>
       {items.map((r, i) => {
         const chip = leaveChip(r.status);
@@ -156,13 +173,13 @@ function OnDutyList({ items }: { items: OnDutyRequest[] }) {
         return (
           <Li key={r.id} last={i === items.length - 1}>
             <View style={{ flex: 1 }}>
-              <T kind="bodyBold">On-duty · {onDutyWhen(r, formatDay)}</T>
+              <T kind="bodyBold">{AWAY_LABEL[awayKind(r)]} · {onDutyWhen(r, formatDay)}</T>
               {r.place ? <T kind="caption">{r.place}</T> : null}
               {rejectedWhy ? <T kind="caption">“{rejectedWhy}”</T> : null}
               {cancellable ? (
                 <Text
                   onPress={() =>
-                    Alert.alert('Cancel this on-duty request?', undefined, [
+                    Alert.alert('Cancel this request?', undefined, [
                       { text: 'Keep it', style: 'cancel' },
                       { text: 'Cancel request', style: 'destructive', onPress: () => cancel.mutate(r.id) },
                     ])

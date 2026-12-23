@@ -70,11 +70,11 @@ export const canSaveToGallery = (mime: string): boolean => /^(image|video)\//.te
  */
 export async function saveToGallery(a: Pick<Attachment, 'url' | 'name' | 'mime'>): Promise<string | null> {
   if (Platform.OS === 'web') return 'Saving to the gallery works in the phone app.';
-  if (!hasNativeModule('ExpoMediaLibrary')) return 'Update RV Chats to save photos to your phone.';
+  if (!hasNativeModule('ExpoMediaLibrary')) return 'Update RV Chat to save photos to your phone.';
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const MediaLibrary = require('expo-media-library') as typeof import('expo-media-library');
   const perm = await MediaLibrary.requestPermissionsAsync(true);
-  if (!perm.granted) return 'Allow RV Chats to add photos in your phone settings, then try again.';
+  if (!perm.granted) return 'Allow RV Chat to add photos in your phone settings, then try again.';
   const src = await fileSource(a.url);
   const dest = new File(Paths.cache, `${Date.now()}-${safeName(a.name)}`);
   const out = await File.downloadFileAsync(src.uri, dest, { headers: src.headers });

@@ -27,7 +27,7 @@ async function pick(source: PhotoSource, opts: { multiple?: number }): Promise<L
   const perm =
     source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
-    notify(source === 'camera' ? 'Camera is off' : 'Photos are off', 'Allow access in your phone Settings → Autobacs Partner to add photos.');
+    notify(source === 'camera' ? 'Camera is off' : 'Photos are off', 'Allow access in your phone Settings → RV Partner to add photos.');
     return [];
   }
   const options: ImagePicker.ImagePickerOptions = {

@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "RV Chats",
+    "name": "RV Chat",
     "slug": "rv-chats",
-    "version": "1.7.0",
+    "version": "1.7.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "rvchats",
@@ -14,9 +14,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "in.autobacs.rvchats",
       "infoPlist": {
-        "NSCameraUsageDescription": "RV Chats uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
-        "NSPhotoLibraryUsageDescription": "RV Chats opens your photos only when you choose one to send in a chat.",
-        "NSMicrophoneUsageDescription": "RV Chats uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
+        "NSCameraUsageDescription": "RV Chat uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
+        "NSPhotoLibraryUsageDescription": "RV Chat opens your photos only when you choose one to send in a chat.",
+        "NSMicrophoneUsageDescription": "RV Chat uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
         "UIBackgroundModes": [
           "audio"
         ]
@@ -86,9 +86,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "RV Chats opens your photos only when you choose one to send in a chat.",
-          "cameraPermission": "RV Chats uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
-          "microphonePermission": "RV Chats uses the microphone for voice and video calls with your colleagues."
+          "photosPermission": "RV Chat opens your photos only when you choose one to send in a chat.",
+          "cameraPermission": "RV Chat uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
+          "microphonePermission": "RV Chat uses the microphone for voice and video calls with your colleagues."
         }
       ],
       [
@@ -104,8 +104,8 @@
       [
         "@config-plugins/react-native-webrtc",
         {
-          "cameraPermission": "RV Chats uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
-          "microphonePermission": "RV Chats uses the microphone for voice and video calls with your colleagues."
+          "cameraPermission": "RV Chat uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
+          "microphonePermission": "RV Chat uses the microphone for voice and video calls with your colleagues."
         }
       ],
       [
@@ -120,15 +120,15 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "RV Chats uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
+          "microphonePermission": "RV Chat uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
           "recordAudioAndroid": true
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "RV Chats saves chat photos and videos to your gallery only when you tap Save to phone.",
-          "savePhotosPermission": "RV Chats saves chat photos and videos to your gallery only when you tap Save to phone.",
+          "photosPermission": "RV Chat saves chat photos and videos to your gallery only when you tap Save to phone.",
+          "savePhotosPermission": "RV Chat saves chat photos and videos to your gallery only when you tap Save to phone.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": [
             "photo",
@@ -139,7 +139,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "RV Chats uses Face ID to unlock the app when you turn on App lock."
+          "faceIDPermission": "RV Chat uses Face ID to unlock the app when you turn on App lock."
         }
       ]
     ],

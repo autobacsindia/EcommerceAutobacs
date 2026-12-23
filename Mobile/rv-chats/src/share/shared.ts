@@ -1,5 +1,5 @@
 /**
- * What another app handed to RV Chats through the phone's share menu, turned
+ * What another app handed to RV Chat through the phone's share menu, turned
  * into a draft. Pure — tests/share.test.ts.
  */
 import type { LocalFile } from '../api/types';

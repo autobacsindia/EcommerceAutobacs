@@ -1,6 +1,6 @@
 /**
  * Feature switches — the same page as RV web's Team → Feature switches. Turn a part
- * of any app (website, staff panel, customer app, RV Team, RV Workspace, RV Chats,
+ * of any app (website, staff panel, customer app, RV Team, RV Workspace, RV Chat,
  * Partner) on or off without an app update. Only the Developer head may change one;
  * the admin sees them read-only. The server checks this on every change and writes
  * the audit log; a risky switch (Clock-in) needs its name typed before it goes off.
