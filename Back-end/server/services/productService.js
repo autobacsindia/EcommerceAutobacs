@@ -12,6 +12,7 @@
 
 import productRepository from '../repositories/productRepository.js';
 import cacheService, { TTL } from './cacheService.js';
+import SearchService from './searchService.js';
 import { STOCK_STATUS, isPurchasable } from '../utils/stockStatus.js';
 
 class ProductService {
@@ -229,7 +230,11 @@ class ProductService {
     }
 
     if (category) {
-      query.categories = category;
+      // The storefront sends a SLUG; `categories` holds ObjectIds. Same lookup as
+      // catalogue search, so sub-categories count too. An unknown category has no
+      // valid id left and matches nothing, instead of a CastError (400).
+      const { ids } = await SearchService.resolveCategorySubtree(category);
+      query.categories = { $in: ids.filter((id) => productRepository.isValidObjectId(id)) };
     }
 
     if (brand) {
