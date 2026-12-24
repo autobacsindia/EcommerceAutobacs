@@ -220,6 +220,11 @@ router.post('/:id/order', asyncHandler(async (req, res) => {
   res.json({ success: true, request: await pr.linkOrder(req.user, req.params.id, req.body, req) });
 }));
 
+// POST /payment-requests/:id/courier-partner { courierPartnerId, rev? } — put an ordinary expense under a saved courier partner
+router.post('/:id/courier-partner', asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await pr.moveToCourier(req.user, req.params.id, req.body, req) });
+}));
+
 router.post('/:id/cancel', asyncHandler(async (req, res) => {
   res.json({ success: true, request: await pr.cancel(req.user, req.params.id, req.body, req) });
 }));
