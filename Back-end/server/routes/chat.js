@@ -157,7 +157,7 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
     // "New work for you": only to the people it names (services/liveWork.js).
     const work = workEventFor(user._id, event);
     if (work) { send({ ...work, timestamp: Date.now() }); return; }
-    // "This WhatsApp chat changed": only to people who may see WhatsApp chats.
+    // "This WhatsApp / Instagram chat changed": only to people who may see those chats.
     const wa = whatsappEventFor(event, canSeeChats(user));
     if (wa) send({ ...wa, timestamp: Date.now() });
   });

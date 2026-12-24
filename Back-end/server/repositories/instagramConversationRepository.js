@@ -1,5 +1,6 @@
 import InstagramConversation from '../models/InstagramConversation.js';
 import { createConversationRepository } from './whatsappConversationRepository.js';
+import { instagramChatChanged } from '../services/rexa/liveChats.js';
 
 /**
  * Data access for Instagram chats: every write WhatsApp chats have (once-only message
@@ -7,6 +8,7 @@ import { createConversationRepository } from './whatsappConversationRepository.j
  * plus the few things only Instagram needs.
  */
 const base = createConversationRepository(InstagramConversation, {
+  onChange: instagramChatChanged,
   extraListFields: { username: 1 },
   searchFields: ['contactName', 'username'],
 });
