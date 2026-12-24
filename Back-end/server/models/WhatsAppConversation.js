@@ -93,7 +93,8 @@ const MessageSchema = new mongoose.Schema(
   { _id: true },
 );
 
-const WhatsAppConversationSchema = new mongoose.Schema(
+/** Instagram chats clone this shape into their own collection (models/InstagramConversation.js). */
+export const WhatsAppConversationSchema = new mongoose.Schema(
   {
     _id: { type: String, required: true }, // +91XXXXXXXXXX
     contactName: { type: String, default: '', maxlength: 100 },

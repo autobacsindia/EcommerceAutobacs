@@ -8,6 +8,8 @@
 - One person = **one lead card**, even if they comment many times or use two different keywords. The card lists every keyword they used.
 - Instagram does not give us their phone number. The lead card shows their **@username**; sales replies to them in Instagram DMs.
 
+> **Setting up AI replies to direct messages too?** Follow [instagram-dm-ai-setup.md](instagram-dm-ai-setup.md) instead: it is the same Meta app, set up once for both. Meta's App Review page (checked 24 December 2026) says review is not required for an app used only with our own account, so test first (its Step 6) before applying. One Meta page still asks for Advanced Access for *comments*, so the comment feature may need the review below.
+
 You do the Meta-side steps below yourself. Nobody from the tech side needs your Facebook or Instagram password. **Never send passwords or tokens in chat or email.** The secret values go straight into Railway.
 
 Time needed: about 1 hour of clicking, then **1–3 weeks waiting for Meta's App Review**.

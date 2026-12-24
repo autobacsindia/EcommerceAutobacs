@@ -395,6 +395,48 @@ class LeadSyncService {
   }
 
   /**
+   * Wrote to us in an Instagram direct message (services/instagram/dmFollowUp.js). Same
+   * card as their Instagram comments: keyed by the Instagram user id. One `instagram_dm`
+   * source per person. A bare message does not reopen a won / lost lead; a hand-over to
+   * the team (`reason` set) does, and is written on the lead's history.
+   *
+   * @param {{ igUserId: string, username?: string, name?: string, reason?: string, summary?: string }} args
+   * @returns {Promise<{ lead: object|null, created: boolean }>}
+   */
+  async upsertFromInstagramDm({ igUserId, username = '', name = '', reason = '', summary = '' }) {
+    const id = String(igUserId || '').trim();
+    if (!id) return { lead: null, created: false };
+    const key = `ig:${id}`;
+    const existing = await leadRepository.findByIdentityKey(key);
+    const handle = String(username || '').replace(/^@/, '').slice(0, 60);
+    const before = existing?.sources?.find((s) => s.type === 'instagram_dm')?.snapshot;
+    const lead = await this._upsertSource(
+      { key, name: handle ? `@${handle}` : String(name || '').slice(0, 100) },
+      {
+        type: 'instagram_dm',
+        singleton: true,
+        snapshot: {
+          // A bare message keeps an earlier hand-over's reason.
+          reason: reason || before?.reason || 'enquiry',
+          summary: reason ? String(summary).slice(0, 300) : before?.summary || 'Wrote to us on Instagram',
+          instagramUserId: id,
+          instagramUsername: handle || before?.instagramUsername || '',
+        },
+      },
+      { noReopen: !reason },
+    );
+    if (lead && reason) {
+      // 'status_change', not 'note': a note counts as "we contacted them", and nobody has yet.
+      await this.logActivity(lead._id, {
+        type: 'status_change',
+        notes: `Instagram chat handed to the team (${reason.replace(/_/g, ' ')})${summary ? `: ${String(summary).slice(0, 300)}` : ''}`,
+        meta: { instagramHandoff: true, reason },
+      });
+    }
+    return { lead, created: !!lead && !existing };
+  }
+
+  /**
    * Scanned a campaign QR and got a personal coupon (services/qrCouponService.js) → a
    * lead with a phone number, left unassigned: GTM picks its own. One source per campaign
    * registration. The email is what they TYPED, not a proven one.

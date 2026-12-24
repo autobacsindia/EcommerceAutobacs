@@ -72,6 +72,7 @@ const LEAD_SOURCE_LABELS = Object.freeze({
   whatsapp_chat: 'WhatsApp hand-over',
   partner_application: 'Partner application',
   instagram_comment: 'Commented on Instagram',
+  instagram_dm: 'Wrote on Instagram',
   qr_coupon: 'Got a QR coupon',
 });
 
