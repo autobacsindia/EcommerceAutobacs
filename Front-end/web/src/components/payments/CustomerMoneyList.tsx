@@ -74,8 +74,10 @@ export default function CustomerMoneyList({ view }: { view: MoneyView }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
-        <ListSearch value={v.q} onChange={(x) => set({ q: x })} label="Search customer money"
-          placeholder={view === 'refunds' ? 'Search order no. or customer' : 'Search order no., customer, UTR, Razorpay id or amount'} />
+        <div className="flex w-full">
+          <ListSearch value={v.q} onChange={(x) => set({ q: x })} label="Search customer money"
+            placeholder={view === 'refunds' ? 'Search order no. or customer' : 'Search order no., customer, UTR, Razorpay id or amount'} />
+        </div>
         <ListSelect label="Sort" value={v.sort} onChange={(x) => set({ sort: x })} options={[...SORTS]} />
         <ListDateRange label={cfg.dates} from={v.from} to={v.to} onChange={(r) => set(r)} />
         {view === 'received' && <ListAmountRange min={v.min} max={v.max} onChange={(r) => set(r)} />}
