@@ -91,7 +91,8 @@ const echo = (mid, text, at) => post({ sender: { id: OURS }, recipient: { id: FA
 const run = (at = READY, opts = {}) => dm.processDmReply({ chatId: CHAT }, { now: new Date(at), fetchImpl, ...opts });
 const chat = () => Instagram.findById(CHAT).lean();
 const outs = async () => (await chat()).messages.filter((m) => m.dir === 'out');
-const drain = () => new Promise((r) => { setTimeout(r, 40); });
+/** The follow-up job runs in the background here: wait for it, not for a fixed time. */
+const { followUpsSettled: drain } = await import('../services/instagram/dmFollowUp.js');
 
 beforeAll(() => dbHandler.connect());
 beforeEach(() => {
@@ -151,6 +152,20 @@ describe('answering', () => {
     expect(add).toHaveBeenCalledWith('reply-customer-instagram', { chatId: CHAT }, expect.objectContaining({ delay: 180_000, jobId: expect.not.stringContaining(':') }));
     add.mockRejectedValueOnce(new Error('redis down'));
     await expect(dm.enqueueDmReply(CHAT, 'm1')).rejects.toThrow('redis down');
+    delete process.env.QUEUE_REDIS_URL;
+  });
+
+  it('every Instagram job waits behind order emails and order WhatsApp messages', async () => {
+    process.env.QUEUE_REDIS_URL = 'redis://test-only';
+    const { followUpNewDm } = await import('../services/instagram/dmFollowUp.js');
+    const { enqueueComment } = await import('../services/instagram/autoDmService.js');
+    add.mockClear();
+    await dm.enqueueDmReply(CHAT, 'm1', 180_000);
+    await followUpNewDm(CHAT, 'm1');
+    await enqueueComment({ commentId: 'c1' });
+    expect(add.mock.calls.map(([name]) => name)).toEqual(['reply-customer-instagram', 'instagram-new-message', 'instagram-comment-dm']);
+    // BullMQ runs jobs without a priority first, so any value above 0 goes after them.
+    for (const [, , opts] of add.mock.calls) expect(opts.priority).toBeGreaterThan(0);
     delete process.env.QUEUE_REDIS_URL;
   });
 });
