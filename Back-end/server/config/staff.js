@@ -93,6 +93,13 @@ export const GTM_SELLER_ROLES = Object.freeze(['head', GTM_SUB_ROLES.LEAD, GTM_S
 /** May this person sell (sales orders, links, quotations, customer decisions)? The GTM head, leads and executives. */
 export const canSell = (user) => GTM_SELLER_ROLES.includes(gtmRoleOf(user));
 
+/**
+ * The Procurement head: an active member of Procurement marked as its head. Read from
+ * the account on every request, so it ends the moment someone stops being the head.
+ */
+export const isProcurementHead = (user) => isActiveStaffUser(user)
+  && user.staff.team === STAFF_TEAMS.PROCUREMENT && user.staff.isHead === true;
+
 /** What to call this person's role: "GTM head", "GTM lead", "Procurement head", "Member"… */
 export function staffRoleLabel(user) {
   const gtm = gtmRoleOf(user);

@@ -28,6 +28,7 @@ import { useListParams } from '@/lib/hooks/useListParams';
  *   procurement — also pays suppliers from each order's item, and the bills we owe
  *   accounts    — approves or declines everything, and sees every team;
  *                 the admin then pays
+ *   the Procurement head — also sees every team's payments, view only ("All payments")
  * and, on its own tab, Subscriptions & dues: each team's tools and bills,
  * checked by accounts (who sees every team's).
  */
@@ -77,17 +78,21 @@ function TeamPayments() {
   const seesCredit = isAccounts || team === 'procurement';
   // Overseas purchases on their way: procurement moves them; accounts, ops and GTM follow.
   const seesImports = !!team && IMPORT_VIEW_TEAMS.includes(team);
-  const tab = values.tab === 'imports' && seesImports ? 'imports' : values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
+  // Every team's payments, to look at only: the Procurement head (the server checks the same).
+  const seesEveryPayment = team === 'procurement' && user?.staff?.isHead === true;
+  const tab = values.tab === 'all' && seesEveryPayment ? 'all' : values.tab === 'imports' && seesImports ? 'imports' : values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
   // Each tab has its own search and filters; switching starts the other one clean.
-  const show = (t: 'requests' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
+  const show = (t: 'requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
   const tabs = [
-    ['requests', 'Requests'], ['subs', 'Subscriptions & dues'],
+    ['requests', 'Requests'],
+    ...(seesEveryPayment ? [['all', 'All payments']] : []),
+    ['subs', 'Subscriptions & dues'],
     // What we owe suppliers (bills we pay later) beside what suppliers owe us.
     ...(seesCredit ? [['owe', 'We owe suppliers'], ['credit', 'Supplier credit']] : []),
     // Accounts sees each month's reimbursements per person and per task (the admin also sets the fuel rate).
     ...(isAccounts ? [['reimb', 'Reimbursements']] : []),
     ...(seesImports ? [['imports', 'Imports']] : []),
-  ] as ['requests' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports', string][];
+  ] as ['requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports', string][];
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -95,7 +100,9 @@ function TeamPayments() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
           <p className="text-sm text-gray-500">
-            {tab === 'imports'
+            {tab === 'all'
+              ? 'Every payment the company makes, from every team: who raised, approved and paid it, with its bills, screenshots and history. To look at only.'
+              : tab === 'imports'
               ? 'Overseas purchases on their way: from the supplier, through export, shipping and Indian customs, to our storage or the customer.'
               : tab === 'subs'
               ? 'Tools, subscriptions and bills, and when each is next due.'
@@ -157,6 +164,19 @@ function TeamPayments() {
       {tab === 'reimb' && <ReimbursementReport canSetRate={false} />}
       {tab === 'imports' && <ImportList />}
 
+      {tab === 'all' && (
+        <PaymentRequestList
+          key="all"
+          everyTeam
+          initial="all"
+          teams={STAFF_TEAM_OPTIONS}
+          filters={[
+            { value: 'all', label: 'All' }, { value: 'to_approve', label: 'Waiting for accounts' },
+            { value: 'to_pay', label: 'With admin to pay' }, { value: 'on_hold', label: 'On hold' },
+            { value: 'paid', label: 'Paid' }, { value: 'declined', label: 'Declined' }, { value: 'cancelled', label: 'Cancelled' },
+          ]}
+        />
+      )}
       {tab === 'requests' && notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
       {tab === 'requests' && adding && (
         <PaymentRequestForm

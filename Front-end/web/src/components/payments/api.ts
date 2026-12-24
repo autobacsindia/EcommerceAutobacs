@@ -106,6 +106,10 @@ export type PaymentRequest = {
    * `below`: under the admin's minimum — procurement gave `reason`, accounts must accept it.
    */
   margin?: PaymentMargin | null;
+  /** Another team's payment, shown to the Procurement head: look only, nothing in `can` is on. */
+  viewOnly?: boolean;
+  /** Who approved it and when — on the Procurement head's "All payments" rows only. */
+  approval?: { byName: string; at: string | null } | null;
   /** Bumped by every edit; sent back with Approve so an edit in between is not approved unseen. */
   rev?: number;
   /** Set once it was edited after being submitted: the "Edited" tag. */
@@ -370,7 +374,7 @@ export const paymentKeys = {
   one: (id: string) => [...paymentKeys.all, 'one', id] as const,
   forOrder: (orderId: string) => [...paymentKeys.all, 'order', orderId] as const,
   options: (team: string) => [...paymentKeys.all, 'options', team] as const,
-  filterOptions: () => [...paymentKeys.all, 'filter-options'] as const,
+  filterOptions: (scope = '') => [...paymentKeys.all, 'filter-options', scope] as const,
   orderLookup: (q: string) => [...paymentKeys.all, 'order-lookup', q] as const,
   reimbursementSettings: () => [...paymentKeys.all, 'reimbursement-settings'] as const,
   reimbursementReport: (month: string) => [...paymentKeys.all, 'reimbursement-report', month] as const,
@@ -447,7 +451,8 @@ export const listRequests = (filters: Record<string, string>, cursor?: string) =
 /** The list's filter choices: "What for" (the viewer's team's, or every team's) and, for admin / accounts, "Raised by". */
 export type PaymentPerson = { id: string; name: string; team: string };
 export type ListFilterOptions = { categories: { value: string; label: string }[]; people: PaymentPerson[] };
-export const getListFilterOptions = () => apiClient.get<ListFilterOptions>('/payment-requests/filter-options');
+export const getListFilterOptions = (scope = '') =>
+  apiClient.get<ListFilterOptions>(`/payment-requests/filter-options${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`);
 export const getRequest = (id: string) => apiClient.get<{ request: PaymentRequest }>(`/payment-requests/${id}`);
 /** `rev`: with Approve, the version on screen — the server refuses if it was edited since. */
 /**
