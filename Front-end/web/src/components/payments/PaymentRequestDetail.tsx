@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Link2, Loader2, Paperclip, Pencil, X } from 'lucide-react';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import EditHistory from './EditHistory';
+import PaymentHistory from './PaymentHistory';
 import { cardLabelOf } from './CardFields';
 import {
   accountName, actOn, kmText, amountText, bankCode, linkOrder, setLinks, type OrderMatch, billAmount, categoryName, errorMessage, fileHref, foreignBill, getRequest, money, paidHow, paymentKeys, postForm, rupees, slipHref, STATUS_TONE, type PaymentRequest, toLocalInput, fromLocalInput } from './api';
@@ -37,11 +38,6 @@ const MAX_PROOFS = MAX_ATTACHMENTS;
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50';
 
-const ACTION_LABELS: Record<string, string> = {
-  // Who acted is shown beside each entry: accounts (who approved) or the admin (who paid).
-  submitted: 'Raised', approved: 'Approved', declined: 'Declined',
-  on_hold: 'Put on hold', released: 'Hold released', paid: 'Paid', cancelled: 'Cancelled', edited: 'Edited', payment_edited: 'Payment record corrected',
-};
 const FILE_LABELS = { bill: 'Bill / invoice', qr: 'Payment QR', proof: 'Payment screenshot' } as const;
 
 /** How the payee is paid, in one line; '' (row hidden) is never shown — "Not given yet" instead. */
@@ -288,6 +284,9 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
         {q.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(q.error, 'Could not load this request.')}</p>}
         {r && (
           <div className="space-y-5">
+            {r.viewOnly && (
+              <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">View only — this payment belongs to {r.teamLabel}. Accounts approves it and the admin pays it.</p>
+            )}
             <div className="rounded-xl bg-gray-50 p-4">
               <p className="text-xs uppercase tracking-wide text-gray-500">{r.kind === 'supplier' ? (r.partLabel ? `Supplier payment — ${r.partLabel}` : 'Supplier payment') : r.reimbursement || r.custom ? categoryName(r) : `${categoryName(r)} expense`} · {r.teamLabel}</p>
               <p className="text-2xl font-bold text-gray-900">{amountText(r)}</p>
@@ -528,20 +527,12 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
 
             {/* Overseas purchase: where the goods are (never money — the payment above is unchanged by it). */}
             {(r.importShipment || ((r.kind === 'supplier' || r.team === 'procurement') && r.status !== 'cancelled' && r.status !== 'declined')) && (
-              <ImportSection title="Import shipment" requestId={r.id} summary={r.importShipment} importable={r.kind === 'supplier' || r.team === 'procurement'} />
+              <ImportSection title="Import shipment" requestId={r.id} summary={r.importShipment} importable={!r.viewOnly && (r.kind === 'supplier' || r.team === 'procurement')} />
             )}
 
             <div>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">History</h3>
-              <ol className="space-y-2 border-l border-gray-200 pl-4">
-                {r.history.map((h, i) => (
-                  <li key={i} className="text-sm">
-                    <p className="font-medium text-gray-900">{ACTION_LABELS[h.action] || h.action} <span className="font-normal text-gray-500">· {h.byName}</span></p>
-                    <p className="text-xs text-gray-500">{formatDateTimeIST(h.at)}</p>
-                    {h.note && <p className="text-xs italic text-gray-600">“{h.note}”</p>}
-                  </li>
-                ))}
-              </ol>
+              <PaymentHistory r={r} />
             </div>
           </div>
         )}

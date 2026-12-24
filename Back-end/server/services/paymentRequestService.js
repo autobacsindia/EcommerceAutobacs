@@ -14,6 +14,8 @@
  *                              a held request CANNOT be paid until it is released
  *   release a hold             accounts or admin — back to approved, payable again
  *   see                        admin and accounts: everything; a team: its own
+ *   see only                   the Procurement head: every team's but payroll (`mayRead`), with no
+ *                              right to act on another team's (owner, 2026-12-24)
  *
  * ── NO MONEY MOVES HERE ─────────────────────────────────────────────────────────
  * The admin pays from the company's Razorpay / bank and records the reference and
@@ -44,10 +46,10 @@ import { storeAll } from './storage/storeAll.js';
 import { MAX_ATTACHMENT_BYTES } from '../config/attachments.js';
 import { postSystemMessage } from './chatService.js';
 import { orderNumber } from './invoiceService.js';
-import { STAFF_TEAMS, STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../config/staff.js';
+import { STAFF_TEAMS, STAFF_TEAM_LABELS, STAFF_TEAM_VALUES, isProcurementHead } from '../config/staff.js';
 import {
   BASE_CURRENCY, MAX_FX_RATE, MIN_FX_RATE, categoriesFor, categoriesNamed, categoryLabel, expenseOptionsFor,
-  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM, COURIER_CATEGORY,
+  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM, COURIER_CATEGORY, PAYROLL_CATEGORIES,
 } from '../config/expenseCategories.js';
 import * as customPay from './customPayment.js';
 import * as claims from './reimbursement.js';
@@ -193,8 +195,18 @@ const mayMoveToCourier = (u, r) => movableToCourier(r) && (mayDecide(u)
   ? MOVE_STATUSES_DECIDER.includes(r.status)
   : isActiveStaff(u) && r.status === 'submitted' && idOf(r.requestedBy) === idOf(u._id));
 
-/** May `user` see this request? */
+/** May `user` work with this request? Every write loads through this (loadVisible). */
 const canSee = (user, req) => seesAll(user) || (isActiveStaff(user) && user.staff.team === req.team);
+/**
+ * May `user` READ it — the detail, its files and its PDF? The Procurement head reads
+ * every team's payments (owner, 2026-12-24: "full visibility into every payment
+ * operation"), except payroll: a salary request is one person's pay. Reads only: a
+ * write on another team's request still finds nothing (404). listQuery applies the same rule.
+ */
+const mayRead = (user, req) => canSee(user, req)
+  || (isProcurementHead(user) && !PAYROLL_CATEGORIES.includes(req.category));
+/** Read through mayRead alone: shown with every action off. */
+const viewOnly = (user, req) => mayRead(user, req) && !canSee(user, req);
 
 const entry = (actor, action, note = '') => ({
   at: new Date(),
@@ -649,6 +661,11 @@ async function followOnSubscription(r) {
   }
 }
 
+const NO_ACTIONS = Object.freeze({
+  approve: false, decline: false, pay: false, credit: false, hold: false, release: false,
+  cancel: false, edit: false, linkOrder: false, linkProject: false, editPayment: false, moveToCourier: false,
+});
+
 /** What the panel shows, and what this person may do with it now. */
 export function shape(r, viewer) {
   // Procurement as a team sees its suppliers' bank details anyway (the directory),
@@ -656,6 +673,7 @@ export function shape(r, viewer) {
   const full = seesAll(viewer) || idOf(r.requestedBy) === idOf(viewer?._id)
     || (r.kind === 'supplier' && onTeam(viewer, STAFF_TEAMS.PROCUREMENT));
   const isHeadOfTeam = isActiveStaff(viewer) && viewer.staff.isHead && viewer.staff.team === r.team;
+  const lookOnly = viewOnly(viewer, r);
   return {
     id: idOf(r._id),
     number: r.number,
@@ -748,7 +766,9 @@ export function shape(r, viewer) {
     approver: 'accounts',
     // Why whoever marked a subscription paid sees no Approve on it (null otherwise).
     ownRequestNote: mayDecide(viewer) && r.status === 'submitted' && ownSubscriptionExpense(viewer, r) ? OWN_SUBSCRIPTION_MESSAGE : null,
-    can: {
+    // Another team's payment, shown to the Procurement head: nothing on it can be done.
+    viewOnly: lookOnly,
+    can: lookOnly ? { ...NO_ACTIONS } : {
       approve: mayDecide(viewer) && r.status === 'submitted' && !ownSubscriptionExpense(viewer, r),
       decline: mayDecide(viewer) && ['submitted', 'on_hold'].includes(r.status),
       // Only the admin pays — an approved request, or a waiting one directly
@@ -1432,12 +1452,16 @@ async function followOnOrder(r, actor, outcome) {
 
 // ── Decide / pay ─────────────────────────────────────────────────────────────
 
-async function loadVisible(actor, id) {
+async function loadIf(allowed, actor, id) {
   if (!/^[a-f0-9]{24}$/i.test(String(id))) throw fail('Request not found.', 404);
   const r = await paymentRequestRepository.findById(id);
-  if (!r || !canSee(actor, r)) throw fail('Request not found.', 404);
+  if (!r || !allowed(actor, r)) throw fail('Request not found.', 404);
   return r;
 }
+/** For every write. */
+const loadVisible = (actor, id) => loadIf(canSee, actor, id);
+/** For reads only (detail, files, PDF): never load a request to change with this. */
+const loadReadable = (actor, id) => loadIf(mayRead, actor, id);
 
 const MOVED = 'This request has just been updated by someone else. Refresh to see where it is now.';
 const PAY_CHANGED = 'The amount or who is paid was changed since you opened this request. Check the new details, then pay again.';
@@ -2449,17 +2473,29 @@ const SEARCH_FIELDS = Object.freeze([
 const SUMMARY_CAP = 1000;
 const REIMBURSEMENT_SUB = new Set(REIMBURSEMENT_TYPES.map((t) => `${REIMBURSEMENT}:${t.value}`));
 
+/**
+ * Does this list read every team? Admin and accounts always. The Procurement head only
+ * when asked (`scope=all`, their "All payments" tab): their ordinary list, and whatever
+ * else reads it (Sprocket, the staff app), stays their own team's.
+ */
+const listsEveryTeam = (actor, f = {}) => seesAll(actor) || (f.scope === 'all' && isProcurementHead(actor));
+
 /** The Mongo query for a viewer and a set of list filters (exported for tests). */
 export function listQuery(actor, f = {}) {
-  const visible = seesAll(actor)
-    ? (f.team && STAFF_TEAM_VALUES.includes(String(f.team)) ? { team: String(f.team) } : {})
-    : { team: actor.staff.team };
-  const status = STATUS_QUERY[f.status] ?? (STATUS_LABELS[f.status] ? f.status : null);
+  const everyTeam = listsEveryTeam(actor, f);
+  const team = everyTeam && STAFF_TEAM_VALUES.includes(String(f.team)) ? String(f.team) : null;
+  const visible = everyTeam ? (team ? { team } : {}) : { team: actor.staff.team };
+  const status = STATUS_QUERY[f.status] ?? (STATUS_LABELS[f.status] ? f.status
+    // The Procurement head's "All": every status by name, which is the same rows, but
+    // walked in order on payment_request_status instead of read whole and sorted.
+    : everyTeam && !team && !seesAll(actor) ? { $in: Object.keys(STATUS_LABELS) } : null);
   const range = istRange(f.from, f.to);
   const amount = amountRange(f.min, f.max);
   const words = searchWords(String(f.q ?? '').replace(/^#/, ''));
   return and(
     visible,
+    // The same line as mayRead: their view of every team never includes payroll.
+    everyTeam && !seesAll(actor) ? { category: { $nin: PAYROLL_CATEGORIES } } : null,
     status ? { status } : null,
     ['supplier', 'expense'].includes(f.kind) ? { kind: f.kind } : null,
     // An equality match on a stored value, so any well-formed one is safe — old values included.
@@ -2496,8 +2532,8 @@ export function listSort(f = {}) {
 }
 
 /**
- * A page of requests. Admin and accounts see every team (filter by `team`);
- * anyone else sees their own team's. `status` narrows to one state, 'open'
+ * A page of requests. Admin and accounts see every team (filter by `team`), and so
+ * does the Procurement head with `scope=all`; anyone else sees their own team's. `status` narrows to one state, 'open'
  * (not finished), 'to_approve' (accounts' queue) or 'to_pay' (approved or on
  * hold — the admin's queue). Search, filters and sort as in listQuery/listSort.
  * The first page also says how many match and what they add up to.
@@ -2510,7 +2546,22 @@ export async function list(actor, params = {}) {
     query: listQuery(actor, filters), sorts: LIST_SORTS, sortName: name, cursor: filters.cursor, pageSize: PAGE_SIZE,
     find: paymentRequestRepository.page, count: (q) => paymentRequestRepository.summary(q, SUMMARY_CAP),
   });
-  return { ...page, requests: await withDeals(await withHoldHistory(items), (r) => shape(r, actor)) };
+  const rows = await withDeals(await withHoldHistory(items), (r) => shape(r, actor));
+  return { ...page, requests: filters.scope === 'all' && isProcurementHead(actor) ? await withApprovers(items, rows) : rows };
+}
+
+/** Who approved each row of a page, and when: one read of those rows' histories. */
+async function withApprovers(items, rows) {
+  const decided = items.filter((r) => r.approvedBy);
+  if (!decided.length) return rows;
+  const found = new Map((await paymentRequestRepository.findHistories(decided.map((r) => r._id))).map((x) => [idOf(x._id), x.history || []]));
+  const by = new Map(decided.map((r) => {
+    const theirs = (found.get(idOf(r._id)) || []).filter((h) => idOf(h.by) === idOf(r.approvedBy)).reverse();
+    // Paid straight from "waiting" (by the admin, or by credit): that entry is the approval too.
+    const h = theirs.find((x) => x.action.startsWith('approved')) || theirs.find((x) => x.action === 'paid');
+    return [idOf(r._id), { byName: h?.byName || '', at: r.approvedAt || h?.at || null }];
+  }));
+  return rows.map((row) => ({ ...row, approval: by.get(row.id) || null }));
 }
 
 /**
@@ -2602,12 +2653,12 @@ export async function reimbursementReport(actor, { month } = {}) {
  * team's, or every team's for admin / accounts) and, for admin / accounts only,
  * the "Raised by" people.
  */
-export async function listFilterOptions(actor) {
+export async function listFilterOptions(actor, params = {}) {
   if (!seesAll(actor) && !isActiveStaff(actor)) throw fail('Not authorized.', 403);
-  if (!seesAll(actor)) return { categories: filterCategories(actor.staff.team), people: [] };
+  if (!listsEveryTeam(actor, plainQuery(params))) return { categories: filterCategories(actor.staff.team), people: [] };
   const users = await userRepository.findChatUsers();
   return {
-    categories: filterCategories(null),
+    categories: filterCategories(null).filter((c) => seesAll(actor) || !PAYROLL_CATEGORIES.includes(c.value)),
     people: users.map((u) => ({
       id: idOf(u._id),
       name: u.name || '',
@@ -2642,7 +2693,7 @@ async function withDeals(rows, toRow) {
 }
 
 export async function get(actor, id) {
-  const r = await loadVisible(actor, id);
+  const r = await loadReadable(actor, id);
   const out = shape(r, actor);
   // "Customer paid" or "customer will pay" beside the margin: ship before payment is not paid yet.
   if (out.margin && r.order) out.margin.customerPaid = (await orderRepository.paidIds([r.order])).has(idOf(r.order));
@@ -2659,7 +2710,11 @@ export async function get(actor, id) {
   const why = r.kind === 'supplier' && r.status === 'paid' ? await paidRefundWhy(r) : null;
   if (why) {
     const claim = (await credit.claimsFor([r._id], actor)).get(idOf(r._id)) || null;
-    out.supplierRefund = { claim, canClaim: !claim && credit.mayPropose(actor), savedSupplier: Boolean(r.supplier), why };
+    const may = credit.mayPropose(actor) && !out.viewOnly;
+    out.supplierRefund = {
+      claim: claim && out.viewOnly ? { ...claim, canRecordRefund: false } : claim,
+      canClaim: !claim && may, savedSupplier: Boolean(r.supplier), why,
+    };
   }
   return out;
 }
@@ -2879,8 +2934,8 @@ export async function forOrder(actor, orderId) {
     // Paid, and the items were cancelled since: null, or the refund claim (if any).
     supplierRefund: refundOf(r),
     // The payment screenshots, so the order line opens them beside the receipt. Only for
-    // someone getFile would serve them to (canSee) — anyone else gets [] and no link.
-    proofs: canSee(actor, r)
+    // someone getFile would serve them to (mayRead) — anyone else gets [] and no link.
+    proofs: mayRead(actor, r)
       ? (r.files || []).filter((f) => f.kind === 'proof').map((f) => ({ id: idOf(f._id), contentType: f.contentType || '' }))
       : [],
   }));
@@ -2888,7 +2943,7 @@ export async function forOrder(actor, orderId) {
 
 /** One attached file, streamed through us (never a public link). */
 export async function getFile(actor, id, fileId) {
-  const r = await loadVisible(actor, id);
+  const r = await loadReadable(actor, id);
   const f = (r.files || []).find((x) => idOf(x._id) === String(fileId));
   if (!f) throw fail('File not found.', 404);
   const buffer = await readPrivateAsset(f, async (url) => {
@@ -2901,7 +2956,7 @@ export async function getFile(actor, id, fileId) {
 
 /** For the PDF: the full record, for someone allowed to see it. */
 export async function loadForSlip(actor, id) {
-  const r = await loadVisible(actor, id);
+  const r = await loadReadable(actor, id);
   return r.deal ? { ...r, dealSummary: await dealSummaryOf(r) } : r;
 }
 
