@@ -11,16 +11,17 @@
  *   INSTAGRAM_VERIFY_TOKEN     any long random string, typed into Meta's webhook form.
  *   INSTAGRAM_USER_ID          our Instagram professional account id (comments from it
  *                              are our own and never answered).
- *   INSTAGRAM_ACCESS_TOKEN     long-lived Instagram user access token (60 days).
- *   INSTAGRAM_GRAPH_HOST       optional; default graph.instagram.com (Instagram Login API).
- *   META_GRAPH_VERSION         shared with the Conversions API; default v21.0.
+ *   INSTAGRAM_ACCESS_TOKEN     system-user access token from Meta's "Unified login" setup.
+ *   INSTAGRAM_GRAPH_HOST       optional; default graph.facebook.com (Unified login). Only an
+ *                              app made for the older "Instagram login" needs graph.instagram.com.
+ *   INSTAGRAM_GRAPH_VERSION    optional; default v27.0. Not shared with the Conversions API.
  *
  * Fixed templates only — nothing an AI wrote ever goes to a customer here
  * (WhatsApp AI is off by owner choice, the same rule applies).
  */
 
-export const DEFAULT_GRAPH_VERSION = 'v21.0';
-export const DEFAULT_GRAPH_HOST = 'graph.instagram.com';
+export const DEFAULT_GRAPH_VERSION = 'v27.0';
+export const DEFAULT_GRAPH_HOST = 'graph.facebook.com';
 
 /** Meta allows one private reply per comment, within 7 days of the comment. */
 export const PRIVATE_REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -46,7 +47,7 @@ export const REPLY_LOG_TTL_SECONDS = 365 * 24 * 60 * 60;
 
 export function instagramConfig(env = process.env) {
   const str = (k) => String(env[k] || '').trim();
-  const version = str('META_GRAPH_VERSION') || DEFAULT_GRAPH_VERSION;
+  const version = str('INSTAGRAM_GRAPH_VERSION') || DEFAULT_GRAPH_VERSION;
   return {
     enabled: str('INSTAGRAM_AUTODM_ENABLED').toLowerCase() === 'on',
     appSecret: str('INSTAGRAM_APP_SECRET'),

@@ -71,16 +71,16 @@ const OUTSIDE_WINDOW = { subcode: 2534022, text: /outside (?:of )?(?:the )?allow
  * have gone out, and trying again could send it twice.
  */
 export async function sendDirectMessage({ igUserId, text }, { fetchImpl = globalThis.fetch, config = instagramConfig() } = {}) {
-  if (!config.accessToken) {
-    throw new InstagramSendError({ kind: 'config', reason: 'Instagram is not set up: INSTAGRAM_ACCESS_TOKEN is missing on the server.' });
+  if (!config.accessToken || !config.igUserId) {
+    throw new InstagramSendError({ kind: 'config', reason: 'Instagram is not set up: INSTAGRAM_ACCESS_TOKEN or INSTAGRAM_USER_ID is missing on the server.' });
   }
   const maybeSent = (why) => new InstagramSendError({
     kind: 'unconfirmed', reason: `Instagram did not confirm it (${why}). It may have gone out: check the chat in the Instagram app before sending it again.`,
   });
   let res;
   try {
-    // "me" is the account the access token belongs to, so a wrong id cannot be used.
-    res = await fetchImpl(`https://${config.graphHost}/${config.graphVersion}/me/messages`, {
+    // Never "me": with Meta's Unified login that is the system user, not our account.
+    res = await fetchImpl(`https://${config.graphHost}/${config.graphVersion}/${encodeURIComponent(config.igUserId)}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.accessToken}` },
       body: JSON.stringify({ recipient: { id: igUserId }, message: { text } }),

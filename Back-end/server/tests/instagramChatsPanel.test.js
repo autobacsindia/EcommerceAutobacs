@@ -51,7 +51,7 @@ beforeEach(async () => {
   for (const k of Object.keys(process.env)) if (/^(INSTAGRAM_|AI_)/.test(k)) delete process.env[k];
   delete process.env.REDIS_URL;
   delete process.env.QUEUE_REDIS_URL;
-  Object.assign(process.env, { INSTAGRAM_AI_MODE: 'shadow', INSTAGRAM_ACCESS_TOKEN: 'ig-token-not-real', ANTHROPIC_API_KEY: 'sk-test-not-real' });
+  Object.assign(process.env, { INSTAGRAM_AI_MODE: 'shadow', INSTAGRAM_ACCESS_TOKEN: 'ig-token-not-real', INSTAGRAM_USER_ID: '17840000000000001', ANTHROPIC_API_KEY: 'sk-test-not-real' });
   sent = [];
   answer = () => ({ status: 200, json: { message_id: `out${sent.length}` } });
   jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
