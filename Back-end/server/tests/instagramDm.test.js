@@ -15,7 +15,7 @@ const { default: WhatsAppConversation } = await import('../models/WhatsAppConver
 const { default: InstagramAutoDmRule } = await import('../models/InstagramAutoDmRule.js');
 const { default: Lead } = await import('../models/Lead.js');
 const { extractDms, messageKey, STORY_REPLY_MARK, SHARED_MARK } = await import('../services/instagram/dmEvents.js');
-const { processNewDm } = await import('../services/instagram/dmFollowUp.js');
+const { processNewDm, followUpsSettled } = await import('../services/instagram/dmFollowUp.js');
 const { getInstagramAiMode, instagramAssistantConfig } = await import('../config/instagramAssistant.js');
 const { getAiReplyMode } = await import('../config/whatsappAssistant.js');
 const { NOT_AUTO_ASSIGNED_SOURCES } = await import('../config/leadConstants.js');
@@ -46,8 +46,8 @@ const send = (...items) => post(event(...items));
 const chat = () => InstagramConversation.findById(CHAT).lean();
 const profile = (body) => jest.fn(async () => ({ ok: true, status: 200, json: async () => body }));
 const cfg = { accessToken: 'tok', igUserId: OURS, graphHost: 'graph.facebook.com', graphVersion: 'v27.0' };
-/** The follow-up runs in the background without Redis; let it finish before the next test. */
-const drain = () => new Promise((r) => { setTimeout(r, 60); });
+/** The follow-up runs in the background without Redis; wait until it really has, not for a fixed time. */
+const drain = followUpsSettled;
 
 beforeAll(async () => {
   for (const k of KEYS) saved[k] = process.env[k];
