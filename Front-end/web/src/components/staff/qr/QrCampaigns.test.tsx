@@ -98,6 +98,17 @@ describe('QrCampaigns', () => {
     })));
   });
 
+  it('marketing can take the button off the home page', async () => {
+    patch.mockResolvedValue({ campaign: C });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    const box = screen.getByRole('checkbox', { name: /home page banner/ });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/qr-campaigns/c1', expect.objectContaining({ showOnHome: false })));
+  });
+
   it('searches on the server', async () => {
     show();
     await screen.findByText('VYSH14128');

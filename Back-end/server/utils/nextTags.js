@@ -86,6 +86,9 @@ export const festivalThemeTags = () => ['promo:festival-theme'];
  */
 export const festivalOfferTags = () => ['promo:festival-offer'];
 
+/** Tags for the home page's "Generate coupon" button (GET /qr-offers). */
+export const qrCouponTags = () => ['promo:qr-coupon'];
+
 /**
  * Tags for a media article write. Only blog-type articles have a cached public
  * page (/blog/[slug] on the storefront) and feed the home journal shelf; press,
@@ -120,4 +123,4 @@ export const spinTags = () => ['home:spin'];
  */
 export const pressTags = () => ['home:press'];
 
-export default { productTags, productBulkTags, categoryTags, careersTags, articleTags, promoBannerTags, festivalThemeTags, festivalOfferTags, spinTags, pressTags };
+export default { productTags, productBulkTags, categoryTags, careersTags, articleTags, promoBannerTags, festivalThemeTags, festivalOfferTags, qrCouponTags, spinTags, pressTags };

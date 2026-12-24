@@ -216,6 +216,10 @@
 .sh-slide-eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; }
 .sh-slide-title { font-family: var(--font-montserrat), sans-serif; font-size: clamp(26px, 3.2vw, 42px); font-weight: 700; line-height: 1.12; }
 .sh-slide-sub { font-size: 16px; line-height: 1.5; opacity: 0.9; margin-bottom: 6px; }
+/* "Generate coupon" beside a slide's own button. */
+.sh-theme .sh-btn-coupon { background-origin: border-box; background-image: linear-gradient(90deg, #ffe08a, #eab43c); color: #2a1a02; }
+.sh-theme .sh-btn-coupon:hover { transform: translateY(-1px); }
+.sh-theme .sh-btn-coupon:focus-visible { outline: 3px solid #2a1a02; outline-offset: 3px; }
 .sh-slide-green .sh-btn-primary { background: #fff; color: var(--g); }
 .sh-slide-green .sh-btn-primary:hover { background: #e9f5ee; }
 .sh-slide-art { display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%; }
@@ -768,6 +772,8 @@
 .fxh-btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 13px 24px; font-family: var(--font-montserrat), sans-serif; font-size: 15px; font-weight: 700; transition: transform 0.2s, background 0.2s; }
 .fxh-btn-gold { background: linear-gradient(90deg, #ffd77a, #e9a521); color: #3d0b07; box-shadow: 0 8px 24px rgba(245, 165, 36, 0.35); }
 .fxh-btn-gold:hover { transform: translateY(-1px); }
+.fxh-btn-coupon { background: #fff; color: #0a5c35; }
+.fxh-btn-coupon:hover { transform: translateY(-1px); }
 .fxh-btn-ghost { border: 1.5px solid rgba(255, 255, 255, 0.55); color: #fff; }
 .fxh-btn-ghost:hover { background: rgba(255, 255, 255, 0.1); }
 .fxh-btn:focus-visible, .fxh-arch:focus-visible { outline: 3px solid #f5c04a; outline-offset: 3px; }
@@ -908,6 +914,9 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 .bfh-btn-red { background: linear-gradient(90deg, #ff2d46, #c8102e); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 10px 30px rgba(255, 45, 70, 0.45); }
 .bfh-btn-red::after { content: ''; position: absolute; top: 0; bottom: 0; left: -45%; width: 35%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); opacity: 0; pointer-events: none; }
 .bfh-btn-red:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 12px 36px rgba(255, 45, 70, 0.6); }
+/* "Generate coupon": gold on every festive hero, so it never looks like the main sale button. */
+.bfh-btn-coupon { background: linear-gradient(90deg, #ffe08a, #eab43c); color: #2a1a02; box-shadow: 0 10px 28px rgba(234, 180, 60, 0.32); }
+.bfh-btn-coupon:hover { transform: translateY(-1px); box-shadow: 0 12px 32px rgba(234, 180, 60, 0.45); }
 .bfh-btn-ghost { border: 1.5px solid rgba(255, 255, 255, 0.5); color: #fff; }
 .bfh-btn-ghost:hover { background: rgba(255, 255, 255, 0.08); }
 .bfh-btn:focus-visible, .bfh-tag:focus-visible { outline: 3px solid #ffd23f; outline-offset: 3px; }
@@ -1450,6 +1459,19 @@ html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
   .xmh-flicker { animation: xmh-flicker 2.3s steps(1, end) infinite; }
 }
 @keyframes xmh-flicker { 0% { opacity: 0.5; } 18% { opacity: 0.32; } 22% { opacity: 0.58; } 47% { opacity: 0.42; } 61% { opacity: 0.62; } 80% { opacity: 0.36; } 88% { opacity: 0.55; } }
+
+/* "Generate coupon" once: in the button row on wide screens, first in the banner on phones. */
+.bfh-coupon-top { display: none; }
+@media (max-width: 768px) {
+  .bfh-ctas .bfh-coupon-row { display: none; }
+  .bfh-coupon-top { display: inline-flex; order: -2; justify-content: center; }
+}
+/* Side by side with "Find parts for my car" in the narrow Christmas column, so it adds no height. */
+@media (min-width: 1101px) {
+  .bfh[data-fx-style='christmas'] .bfh-ctas { column-gap: 8px; }
+  .bfh[data-fx-style='christmas'] .bfh-coupon-row, .bfh[data-fx-style='christmas'] .bfh-coupon-row + .bfh-btn-ghost {
+    padding: 13px clamp(8px, 1vw, 24px); gap: 6px; font-size: clamp(11.5px, 0.97vw, 15px); white-space: nowrap; }
+}
 
 .xmh-holly { display: inline-block; width: 0.5em; height: 0.38em; margin-left: 0.04em; vertical-align: 0.4em; -webkit-text-fill-color: initial; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
 .xmh-btn-gift { width: 20px; height: 20px; flex: none; }

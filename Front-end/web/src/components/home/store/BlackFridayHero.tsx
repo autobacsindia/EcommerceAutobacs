@@ -11,6 +11,8 @@ import type { FestiveHeroPhoto } from './FestiveHome';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import BlackFridayHeroCard from './BlackFridayHeroCard';
 import { ChristmasScene } from './ChristmasDecor';
+import GenerateCouponButton from '@/components/gift/GenerateCouponButton';
+import type { HomeCouponOffer } from '@/lib/homeCoupon';
 import HeroRatingBadge from './HeroRatingBadge';
 import type { StoreReviewSummary } from './storeData';
 import { AlarmIcon, GiftIcon, HollySprig, PineRun } from '@/components/festival/ChristmasArt';
@@ -42,6 +44,7 @@ export default function BlackFridayHero({
   categoryCount,
   showSeal = false,
   rating = null,
+  couponOffer = null,
 }: {
   tokens: FestivalThemeTokens;
   theme: PublicFestivalTheme;
@@ -55,6 +58,8 @@ export default function BlackFridayHero({
   showSeal?: boolean;
   /** Site-wide review score for the hero's rating badge; none when null. */
   rating?: StoreReviewSummary | null;
+  /** The open coupon offer (server); the banner's "Generate coupon" button shows only with one. */
+  couponOffer?: HomeCouponOffer | null;
 }) {
   const copy = tokens.home;
   const [line1, line2, line3] = copy.heroTitle;
@@ -92,6 +97,9 @@ export default function BlackFridayHero({
 
       <SceneBody xmas={xmas}>
       <div className="bfh-inner">
+        {/* Phones and tablets put the deal cards above the copy, a full screen before the
+            buttons, so there this one stands on top instead (CSS shows only one). */}
+        <GenerateCouponButton offer={couponOffer} className="bfh-btn bfh-btn-coupon bfh-coupon-top" />
         <div className="bfh-copy">
           <p className="bfh-eyebrow">{copy.heroEyebrow}</p>
           <h2 className="bfh-title">
@@ -125,6 +133,7 @@ export default function BlackFridayHero({
             <Link href="/offers" className="bfh-btn bfh-btn-red" data-festive-tap>
               {xmas && <GiftIcon className="xmh-btn-gift" />}{copy.heroCta} <span aria-hidden="true">→</span>
             </Link>
+            <GenerateCouponButton offer={couponOffer} className="bfh-btn bfh-btn-coupon bfh-coupon-row" />
             <Link href="/vehicles" className="bfh-btn bfh-btn-ghost">Find parts for my car</Link>
           </div>
           <HeroCountdown endsAt={theme.endsAt} label={tokens.copy.countdownLabel} icon={xmas} />

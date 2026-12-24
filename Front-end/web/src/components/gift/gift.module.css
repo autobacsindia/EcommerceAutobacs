@@ -11,7 +11,37 @@
 .grid { max-width: 68rem; margin: 0 auto; padding: .5rem 1.25rem 4rem; display: grid; gap: 1.5rem; }
 .title { font-family: var(--font-montserrat), system-ui, sans-serif; font-weight: 800; font-size: clamp(1.75rem, 7.4vw, 3.4rem); line-height: 1.06; letter-spacing: -.025em; text-wrap: balance; }
 .lead { margin-top: .75rem; color: #c9d6cf; font-size: 1rem; line-height: 1.55; max-width: 34rem; }
-.stage { perspective: 1200px; }
+.cardArea { perspective: 1200px; }
+/* On a phone: the words, the card, the form, then the QR and the shop button. */
+.stage { display: contents; }
+.intro { order: 1; }
+.cardArea { order: 2; }
+.form { order: 3; min-width: 0; }
+.qr { order: 4; }
+.shop { order: 5; }
+
+/* ── the steps ── */
+.track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 1.4rem; font-size: .8rem; line-height: 1.3; color: #a9bbb1; }
+.track li { position: relative; display: grid; justify-items: center; align-content: start; gap: .45rem; text-align: center; padding: 0 .2rem; }
+.track li + li::before { content: ''; position: absolute; top: .95rem; right: 50%; width: 100%; height: 2px; background: #2b4a3b; }
+.track li.done + li::before { background: var(--gold); }
+.trackDot { position: relative; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; font-size: .9rem; color: #c9d6cf; background: #123424; box-shadow: inset 0 0 0 1.5px #3c6350; }
+.done .trackDot { color: #2a1a02; background: var(--gold); box-shadow: none; }
+.current { color: #fff; font-weight: 700; }
+.current .trackDot { color: #fff; background: var(--enamel); box-shadow: 0 0 0 2px var(--gold), 0 0 0 6px rgba(217, 180, 90, .2); }
+
+/* ── this page's QR, and the way to the shop ── */
+.qr { display: flex; align-items: center; gap: 1.1rem; max-width: 30rem; width: 100%; margin: 0 auto; font-size: .95rem; line-height: 1.5; color: #c9d6cf; }
+.qr b { display: block; color: #fff; }
+.qrTile { flex: none; width: 7.5rem; padding: .3rem; border-radius: .8rem; background: #fff; box-shadow: 0 0 0 2px var(--gold); }
+.qrTile svg { display: block; width: 100%; height: auto; }
+.onWide { display: none; }
+.shop { display: grid; gap: .8rem; padding-top: 1.5rem; border-top: 1px solid #1f3d2f; color: #c9d6cf; }
+.shopBtn { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0 2.5rem; border-radius: .7rem; font-weight: 700; font-size: 1.02rem; color: #2a1a02; background: linear-gradient(90deg, #ffe08a, #eab43c); transition: filter .2s; }
+.shopBtn:hover { filter: brightness(1.06); }
+.signIn { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem .9rem; border-radius: .7rem; background: #e3ede7; font-size: .92rem; line-height: 1.45; }
+.signIn b { display: block; }
+.signIn .minor { padding: 0 1.1rem; color: var(--enamel); border-color: var(--enamel); }
 
 /* ── the card ── */
 .card {
@@ -52,10 +82,11 @@
 .reveal { animation: rise .6s 1.5s cubic-bezier(.16, 1, .3, 1) both; }
 .now { animation: none; }
 .field { display: block; margin-top: 1rem; }
-.field > span { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .35rem; }
+.field > span { display: flex; align-items: center; gap: .4rem; font-size: .9rem; font-weight: 600; margin-bottom: .35rem; }
 .field input { width: 100%; min-height: 3rem; padding: 0 .9rem; font-size: 1rem; color: var(--ink); background: #fff; border: 1px solid #b9c4be; border-radius: .6rem; outline: none; }
 .field input:focus-visible { border-color: var(--enamel); box-shadow: 0 0 0 3px rgba(10, 92, 53, .22); }
 .field input[aria-invalid='true'] { border-color: #b42318; }
+.field input[readonly] { background: #eef2ef; color: #33423b; border-style: dashed; }
 .hint { font-size: .82rem; color: var(--soft); margin-top: .35rem; line-height: 1.45; }
 .problem { font-size: .88rem; color: #b42318; margin-top: .35rem; line-height: 1.45; }
 .check { display: flex; gap: .65rem; align-items: flex-start; margin-top: 1rem; font-size: .9rem; line-height: 1.4; cursor: pointer; }
@@ -68,7 +99,7 @@
 .minor { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.75rem; padding: 0 .3rem; border-radius: .6rem; border: 1px solid #b9c4be; background: #fff; color: var(--ink); font-weight: 600; font-size: .86rem; white-space: nowrap; }
 .minor:hover { border-color: var(--enamel); }
 .minor:disabled { opacity: .6; }
-.main:focus-visible, .minor:focus-visible, .link:focus-visible, .bar a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.shopBtn:focus-visible, .main:focus-visible, .minor:focus-visible, .link:focus-visible, .bar a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* The home page's countdown boxes (store.css .bfh-count), sized for a 320px phone up. */
 .count { margin-top: 1.1rem; }
 .countLabel { display: flex; align-items: center; gap: .45rem; font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #f4c752; }
@@ -89,8 +120,13 @@
 @media (min-width: 900px) {
   .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); column-gap: 4rem; row-gap: 2rem; align-items: start; padding-top: 2.5rem; }
   .intro { grid-column: 1; align-self: end; }
-  .stage { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 3rem; padding-top: 1rem; }
-  .panel { grid-column: 1; padding: 1.75rem; }
+  .stage { display: grid; gap: 2.25rem; grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 3rem; padding-top: 1rem; }
+  .form { grid-column: 1; }
+  .panel { padding: 1.75rem; }
+  .qrTile { width: 9.5rem; }
+  .onWide { display: block; }
+  .onPhone { display: none; }
+  .shop { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; }
 }
 
 @keyframes arrive { from { opacity: 0; transform: translateY(1.5rem) rotateX(14deg); } }

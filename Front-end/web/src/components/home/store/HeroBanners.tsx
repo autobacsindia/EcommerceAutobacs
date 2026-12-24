@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Img from '../redesign/Img';
+import GenerateCouponButton from '@/components/gift/GenerateCouponButton';
+import type { HomeCouponOffer } from '@/lib/homeCoupon';
 import HeroRatingBadge from './HeroRatingBadge';
 import type { StoreReviewSummary } from './storeData';
 
@@ -36,10 +38,13 @@ const SWIPE_PX = 40;
 export default function HeroBanners({
   slides,
   rating = null,
+  couponOffer = null,
 }: {
   slides: BannerSlide[];
   /** Site-wide review score for the hero's rating badge; none when null. */
   rating?: StoreReviewSummary | null;
+  /** The open coupon offer (server); the banner's "Generate coupon" button shows only with one. */
+  couponOffer?: HomeCouponOffer | null;
 }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -122,6 +127,7 @@ export default function HeroBanners({
                   the visible slide's badge is reachable. */}
               <div className="sh-slide-actions">
                 <Link href={s.href} className="sh-btn sh-btn-primary sh-btn-lg">{s.cta}</Link>
+                <GenerateCouponButton offer={couponOffer} className="sh-btn sh-btn-lg sh-btn-coupon" />
                 <HeroRatingBadge summary={rating} />
               </div>
             </div>

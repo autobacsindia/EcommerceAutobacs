@@ -22,6 +22,8 @@ const QrCampaignSchema = new mongoose.Schema({
   maxCoupons: { type: Number, min: 1, max: QR_RULES.highestMaxCoupons, default: QR_RULES.defaultMaxCoupons },
   // A path on our own site; null = the campaign's own page, /gift/<slug>.
   destination: { type: String, trim: true, maxlength: 200, default: null },
+  // The "Generate coupon" button in the home page banner. Missing (older rows) means yes.
+  showOnHome: { type: Boolean, default: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });

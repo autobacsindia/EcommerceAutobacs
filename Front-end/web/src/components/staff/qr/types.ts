@@ -1,7 +1,7 @@
 export type QrStatus = 'draft' | 'live' | 'paused' | 'off';
 export type QrCampaign = {
   id: string; slug: string; name: string; headline: string; status: QrStatus;
-  startsAt: string | null; endsAt: string | null; maxCoupons: number; destination: string; createdAt: string;
+  startsAt: string | null; endsAt: string | null; maxCoupons: number; destination: string; showOnHome?: boolean; createdAt: string;
 };
 export type QrBand = { id: string; from: number; below: number | null; percent: number };
 export type QrRules = {
