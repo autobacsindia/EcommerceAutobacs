@@ -7,6 +7,7 @@
  *   - without it their list is their own team's, as before; other people sending
  *     scope=all get exactly what they had
  *   - bank numbers on another team's expense are masked
+ *   - payroll (salary, EPF) stays with accounts and the admin: not listed, counted, found or opened
  *   - every write on another team's payment is refused, and changes nothing
  *   - stop being the head (or be switched off) and it is gone on the next request
  *   - pages never repeat or skip; the "all" list walks an index
@@ -147,6 +148,33 @@ describe('Procurement head: every payment, view only', () => {
     // Their own team's stays workable, as before.
     const mine = (await head.session.get(`/payment-requests/${own.id}`)).body.request;
     expect(mine).toMatchObject({ viewOnly: false, can: { cancel: true, approve: false, pay: false } });
+  });
+
+  it('never shows payroll: not listed, counted, searched, filtered or opened', async () => {
+    const raised = [];
+    for (const [category, team] of [['salary', 'hr'], ['epf', 'accounts']]) {
+      raised.push(await PaymentRequest.create({
+        number: `PR-9${raised.length}`, kind: 'expense', status: 'approved', team, category, amount: 41234, description: 'Salary 2026-11 — payslip PS-1',
+        requestedBy: admin.user._id, requestedByName: 'Owner', payee: { name: 'Staff Person', method: 'upi', upiId: 'person@okaxis' },
+        files: [{ kind: 'proof', publicId: 'x', provider: 'r2', bytes: 9, contentType: 'image/jpeg', uploadedBy: admin.user._id }], history: [],
+      }));
+    }
+    for (const q of ['', '&q=salary', '&q=41234', '&q=staff', '&category=salary', '&category=epf', '&team=hr', '&status=approved', '&status=open']) {
+      const { body } = await head.session.get(`/payment-requests?scope=all${q}`);
+      expect(body.requests.filter((r) => ['salary', 'epf'].includes(r.category))).toEqual([]);
+      expect(body.summary.count).toBe(body.requests.length);
+    }
+    const values = async (s) => (await s.get('/payment-requests/filter-options?scope=all')).body.categories.map((c) => c.value);
+    expect(await values(head.session)).not.toEqual(expect.arrayContaining(['salary']));
+    expect(await values(head.session)).not.toEqual(expect.arrayContaining(['epf']));
+    expect(await values(accounts.session)).toEqual(expect.arrayContaining(['salary', 'epf']));
+    for (const r of raised) {
+      for (const url of ['', `/files/${r.files[0]._id}`, '/slip']) {
+        expect((await head.session.get(`/payment-requests/${r._id}${url}`)).status).toBe(404);
+      }
+      expect((await accounts.session.get(`/payment-requests/${r._id}`)).status).toBe(200);
+    }
+    expect((await accounts.session.get('/payment-requests')).body.summary.count).toBe(4);
   });
 
   it('cannot change another team\'s payment in any way', async () => {

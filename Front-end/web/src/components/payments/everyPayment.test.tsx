@@ -54,7 +54,7 @@ it('asks for every team, and a row says who approved and who paid', async () => 
 it('the detail says it is view only, offers no action, and shows one history with old and new values', async () => {
   get.mockResolvedValue({ request: pr() });
   wrap(<PaymentRequestDetail id="r1" onClose={() => {}} />);
-  expect(await screen.findByText(/View only — this is Operations's payment/)).toBeInTheDocument();
+  expect(await screen.findByText(/View only — this payment belongs to Operations/)).toBeInTheDocument();
   expect(screen.getByText(/XXXXXXXX9012/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Payment screenshot/ })).toHaveAttribute('href', '/api/v1/payment-requests/r1/files/f1');
   const names = screen.getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'));

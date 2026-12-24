@@ -134,6 +134,13 @@ export const SUBSCRIPTION_CATEGORY = 'subscription';
  */
 export const COURIER_CATEGORY = 'courier_partner';
 
+/**
+ * Pay: what each person earns (services/hr/payroll/payouts.js raises one 'salary'
+ * request per payslip) and its EPF. Kept out of any view of another team's payments
+ * that is not accounts' or the admin's.
+ */
+export const PAYROLL_CATEGORIES = Object.freeze(['salary', 'epf']);
+
 /** The shared list every team used before per-team lists (still on old records). */
 export const LEGACY_LABELS = Object.freeze({
   fuel: 'Fuel',

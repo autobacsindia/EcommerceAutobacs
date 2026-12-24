@@ -14,7 +14,7 @@
  *                              a held request CANNOT be paid until it is released
  *   release a hold             accounts or admin — back to approved, payable again
  *   see                        admin and accounts: everything; a team: its own
- *   see only                   the Procurement head: every team's (`mayRead`), with no
+ *   see only                   the Procurement head: every team's but payroll (`mayRead`), with no
  *                              right to act on another team's (owner, 2026-12-24)
  *
  * ── NO MONEY MOVES HERE ─────────────────────────────────────────────────────────
@@ -49,7 +49,7 @@ import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, STAFF_TEAM_VALUES, isProcurementHead } from '../config/staff.js';
 import {
   BASE_CURRENCY, MAX_FX_RATE, MIN_FX_RATE, categoriesFor, categoriesNamed, categoryLabel, expenseOptionsFor,
-  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM, COURIER_CATEGORY,
+  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM, COURIER_CATEGORY, PAYROLL_CATEGORIES,
 } from '../config/expenseCategories.js';
 import * as customPay from './customPayment.js';
 import * as claims from './reimbursement.js';
@@ -185,9 +185,11 @@ const canSee = (user, req) => seesAll(user) || (isActiveStaff(user) && user.staf
 /**
  * May `user` READ it — the detail, its files and its PDF? The Procurement head reads
  * every team's payments (owner, 2026-12-24: "full visibility into every payment
- * operation"). Reads only: a write on another team's request still finds nothing (404).
+ * operation"), except payroll: a salary request is one person's pay. Reads only: a
+ * write on another team's request still finds nothing (404). listQuery applies the same rule.
  */
-const mayRead = (user, req) => canSee(user, req) || isProcurementHead(user);
+const mayRead = (user, req) => canSee(user, req)
+  || (isProcurementHead(user) && !PAYROLL_CATEGORIES.includes(req.category));
 /** Read through mayRead alone: shown with every action off. */
 const viewOnly = (user, req) => mayRead(user, req) && !canSee(user, req);
 
@@ -2405,6 +2407,8 @@ export function listQuery(actor, f = {}) {
   const words = searchWords(String(f.q ?? '').replace(/^#/, ''));
   return and(
     visible,
+    // The same line as mayRead: their view of every team never includes payroll.
+    everyTeam && !seesAll(actor) ? { category: { $nin: PAYROLL_CATEGORIES } } : null,
     status ? { status } : null,
     ['supplier', 'expense'].includes(f.kind) ? { kind: f.kind } : null,
     // An equality match on a stored value, so any well-formed one is safe — old values included.
@@ -2567,7 +2571,7 @@ export async function listFilterOptions(actor, params = {}) {
   if (!listsEveryTeam(actor, plainQuery(params))) return { categories: filterCategories(actor.staff.team), people: [] };
   const users = await userRepository.findChatUsers();
   return {
-    categories: filterCategories(null),
+    categories: filterCategories(null).filter((c) => seesAll(actor) || !PAYROLL_CATEGORIES.includes(c.value)),
     people: users.map((u) => ({
       id: idOf(u._id),
       name: u.name || '',

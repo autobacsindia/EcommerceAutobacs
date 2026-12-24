@@ -283,7 +283,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
         {r && (
           <div className="space-y-5">
             {r.viewOnly && (
-              <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">View only — this is {r.teamLabel}&apos;s payment. Accounts approves it and the admin pays it.</p>
+              <p className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">View only — this payment belongs to {r.teamLabel}. Accounts approves it and the admin pays it.</p>
             )}
             <div className="rounded-xl bg-gray-50 p-4">
               <p className="text-xs uppercase tracking-wide text-gray-500">{r.kind === 'supplier' ? (r.partLabel ? `Supplier payment — ${r.partLabel}` : 'Supplier payment') : r.reimbursement || r.custom ? categoryName(r) : `${categoryName(r)} expense`} · {r.teamLabel}</p>

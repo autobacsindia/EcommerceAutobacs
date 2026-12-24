@@ -101,7 +101,7 @@ function TeamPayments() {
           <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
           <p className="text-sm text-gray-500">
             {tab === 'all'
-              ? 'Every payment the company makes, from every team: who raised, approved and paid it, with its bills, screenshots and history. To look at only.'
+              ? 'Every payment the company makes, from every team: who raised, approved and paid it, with its bills, screenshots and history. Salary and EPF stay with Accounts. To look at only.'
               : tab === 'imports'
               ? 'Overseas purchases on their way: from the supplier, through export, shipping and Indian customs, to our storage or the customer.'
               : tab === 'subs'
