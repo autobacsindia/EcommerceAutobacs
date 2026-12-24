@@ -87,8 +87,12 @@ export const QR_SOURCES = Object.freeze({
   whatsapp: 'WhatsApp',
   youtube: 'YouTube',
   poster: 'Poster / print',
+  home: 'Home page button',
+  page: 'QR on the coupon page',
   other: 'Other',
 });
+/** Our own website's sources: counted in the results, never offered as a QR to post. */
+export const QR_SITE_SOURCES = Object.freeze(['home', 'page']);
 export const qrSource = (v) => (typeof v === 'string' && Object.hasOwn(QR_SOURCES, v) ? v : 'other');
 
 /** Why a QR coupon is refused (buyer-facing; whitelisted in errorMiddleware). */

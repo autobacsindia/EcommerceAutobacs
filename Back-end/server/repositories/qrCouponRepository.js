@@ -14,6 +14,15 @@ class QrCouponRepository {
 
   findCampaignBySlug(slug) { return QrCampaign.findOne({ slug }).lean(); }
 
+  /**
+   * Live campaigns allowed on the home page, newest first. One whose QR was pointed at
+   * another page is left out: its coupon page is not where staff want people.
+   */
+  findHomeCampaigns() {
+    return QrCampaign.find({ status: 'live', showOnHome: { $ne: false }, destination: null })
+      .select('slug status startsAt endsAt maxCoupons').sort({ _id: -1 }).limit(10).lean();
+  }
+
   updateCampaign(id, set) {
     return QrCampaign.findByIdAndUpdate(id, { $set: set }, { new: true, runValidators: true }).lean();
   }

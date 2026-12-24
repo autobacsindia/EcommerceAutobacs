@@ -1,7 +1,7 @@
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { qrCouponCreateRateLimit } from '../middleware/rateLimitMiddleware.js';
-import { getMyCoupon, getPublicCampaign, register, resolveScan } from '../services/qrCouponService.js';
+import { getHomeOffer, getMyCoupon, getMyDetails, getPublicCampaign, register, resolveScan } from '../services/qrCouponService.js';
 
 /*
   The customer side of QR coupons. Public; optionalAuth and the browsing limiter are at
@@ -10,6 +10,11 @@ import { getMyCoupon, getPublicCampaign, register, resolveScan } from '../servic
 */
 const router = express.Router();
 router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+
+// @route  GET /qr-offers — the offer behind the home page's "Generate coupon" button, or null
+router.get('/', asyncHandler(async (req, res) => {
+  res.json({ success: true, offer: await getHomeOffer() });
+}));
 
 // @route  GET /qr-offers/:slug — is it open, minimum order, hours
 router.get('/:slug', asyncHandler(async (req, res) => {
@@ -21,9 +26,11 @@ router.get('/:slug/go', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await resolveScan(req.params.slug, { source: req.query.s, userAgent: req.get('user-agent') })) });
 }));
 
-// @route  GET /qr-offers/:slug/mine — the signed-in customer's own coupon, or null
+// @route  GET /qr-offers/:slug/mine — the signed-in customer's own coupon and contact details, or null
 router.get('/:slug/mine', asyncHandler(async (req, res) => {
-  res.json({ success: true, coupon: await getMyCoupon(req.params.slug, req.user?._id) });
+  // The id comes from the session only: nothing in the request can name another person.
+  const [coupon, details] = await Promise.all([getMyCoupon(req.params.slug, req.user?._id), getMyDetails(req.user?._id)]);
+  res.json({ success: true, coupon, details });
 }));
 
 // @route  POST /qr-offers/:slug/coupons — { name, phone, email, requestId, source?, promoOptIn? }
