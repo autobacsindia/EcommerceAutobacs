@@ -48,7 +48,7 @@ const log = (step, err) => {
 };
 
 /** Pure: "Meta", "Instagram" or "website". */
-const kindWord = (l) => (l.source === 'meta' ? 'Meta' : (l.primarySource === 'instagram_comment' ? 'Instagram' : 'website'));
+const kindWord = (l) => (l.source === 'meta' ? 'Meta' : (['instagram_comment', 'instagram_dm'].includes(l.primarySource) ? 'Instagram' : 'website'));
 
 const defaults = (deps) => ({ send: sendToUsers, notify: notifyWorkspace, ...deps });
 

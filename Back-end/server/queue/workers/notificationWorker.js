@@ -69,6 +69,8 @@ import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
 import { processComment as processInstagramComment } from '../../services/instagram/autoDmService.js';
 import { COMMENT_JOB as INSTAGRAM_COMMENT_JOB } from '../../config/instagramAutoDm.js';
+import { processNewDm } from '../../services/instagram/dmFollowUp.js';
+import { DM_FOLLOW_UP_JOB } from '../../config/instagramAssistant.js';
 import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
 import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
@@ -215,6 +217,10 @@ const handlers = {
     if (res.status !== 'no_match') console.log(`[Notifications] ${INSTAGRAM_COMMENT_JOB}: ${res.status}`);
     return res;
   },
+
+  // A new Instagram direct message: the person's name and their sales lead
+  // (services/instagram/dmFollowUp.js). Safe to repeat.
+  [DM_FOLLOW_UP_JOB]: (job) => processNewDm(job.data),
 
   // A salesperson replying from the Waplify inbox (services/rexa/inboxSendService.js).
   // Idempotent on the Waplify message id.

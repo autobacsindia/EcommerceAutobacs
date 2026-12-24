@@ -40,7 +40,7 @@ interface StatsResponse {
 }
 
 const SOURCE_OPTIONS: LeadSourceType[] = [
-  'consultation', 'payment_pending', 'payment_failed', 'payment_cancelled', 'order_cancelled', 'cart_abandoned', 'backorder_waitlist', 'partner_application', 'instagram_comment', 'qr_coupon', 'dormant_user',
+  'consultation', 'payment_pending', 'payment_failed', 'payment_cancelled', 'order_cancelled', 'cart_abandoned', 'backorder_waitlist', 'partner_application', 'instagram_comment', 'instagram_dm', 'qr_coupon', 'dormant_user',
 ];
 
 export default function AdminLeadsPage() {
