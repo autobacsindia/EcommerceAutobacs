@@ -36,7 +36,11 @@ export const DEFAULT_GREETINGS = Object.freeze([
   'Thank you for contacting Autobacs',
 ]);
 
+/** A long reply is split into at most this many messages. */
+export const DM_MAX_PARTS = 5;
+
 /** Queue jobs. */
+export const DM_REPLY_JOB = 'reply-customer-instagram';
 export const DM_FOLLOW_UP_JOB = 'instagram-new-message';
 
 const clean = (v) => String(v ?? '').trim();

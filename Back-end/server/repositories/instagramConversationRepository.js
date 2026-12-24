@@ -11,6 +11,10 @@ const base = createConversationRepository(InstagramConversation, {
   searchFields: ['contactName', 'username'],
 });
 
+/** Kept per chat: enough for every part of the last few replies. */
+const MAX_INFLIGHT = 12;
+const MAX_KEYS = 200;
+
 const PROFILE_FIELDS = { username: 1, contactName: 1, profileCheckedAt: 1 };
 
 const instagramConversationRepository = Object.assign(base, {
@@ -25,6 +29,41 @@ const instagramConversationRepository = Object.assign(base, {
         ...(username ? { username: String(username).slice(0, 60) } : {}),
       },
     },
+  ),
+
+  /** Remember text we are about to send, so its echo is not mistaken for a person's reply. */
+  noteInflight: (id, texts, at = new Date()) => InstagramConversation.updateOne(
+    { _id: id },
+    { $push: { inflight: { $each: texts.map((text) => ({ text, at })), $slice: -MAX_INFLIGHT } } },
+  ),
+
+  /** Remember message ids Instagram gave our sends: an echo of one is then a duplicate. */
+  rememberSent: (id, waIds) => InstagramConversation.updateOne(
+    { _id: id },
+    { $push: { outboundKeys: { $each: waIds.map((w) => `wa:${w}`), $slice: -MAX_KEYS } } },
+  ),
+
+  /**
+   * Instagram echoed a message we had marked "not confirmed": it did go out.
+   * @returns {Promise<boolean>} true when a message was corrected.
+   */
+  async confirmSent(id, { text, waId, since }) {
+    const which = { dir: 'out', state: 'failed', text, at: { $gte: since } };
+    const res = await InstagramConversation.updateOne(
+      { _id: id, messages: { $elemMatch: which } },
+      {
+        $set: { 'messages.$[m].state': 'sent', 'messages.$[m].waId': waId, needsHuman: false },
+        $unset: { 'messages.$[m].note': '' },
+      },
+      { arrayFilters: [{ 'm.dir': 'out', 'm.state': 'failed', 'm.text': text, 'm.at': { $gte: since } }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** START after STOP: back to the AI, but never over a pause a person made. */
+  autoResumeOptOut: (id) => InstagramConversation.updateOne(
+    { _id: id, paused: true, 'handoff.reason': 'opted_out' },
+    { $set: { paused: false } },
   ),
 
   /**

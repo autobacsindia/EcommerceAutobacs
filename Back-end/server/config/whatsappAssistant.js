@@ -149,6 +149,8 @@ export const HANDOFF_REASONS = Object.freeze([
   'unverified_reply', // a drafted reply failed the price / link check and was not sent
   'no_answer', // the model declined or wrote nothing
   'staff', // paused by a person from the panel
+  'order_help', // Instagram: an order question (we cannot know who is asking there)
+  'opted_out', // Instagram: the customer wrote STOP
 ]);
 
 /** Shown to staff beside a handed-over chat. */
@@ -169,6 +171,8 @@ export const HANDOFF_LABELS = Object.freeze({
   unverified_reply: 'Reply held back by the safety check',
   no_answer: 'Assistant could not answer',
   staff: 'Paused by staff',
+  order_help: 'Question about an order',
+  opted_out: 'Asked us to stop messages',
 });
 
 const num = (v, fallback) => {
