@@ -123,7 +123,7 @@ function ReplyBox({ chat, off, onChat }: { chat: InstagramChat; off: boolean; on
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-gray-500">{chat.reply.windowClosesAt ? `You can reply here until ${formatDateTimeIST(chat.reply.windowClosesAt)}.` : ''}</span>
         <button type="submit" disabled={send.isPending || !text.trim()}
-          className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50">
+          className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50">
           {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
           Send on Instagram
         </button>
@@ -228,7 +228,7 @@ export default function InstagramChatView({ id, onBack }: { id: string; onBack: 
       {line && <Banner tone="bg-amber-50 text-amber-900" icon={<Bot className="h-4 w-4" />}>{line}</Banner>}
       {chat.paused && !off && (
         <Banner tone="bg-amber-50 text-amber-900" icon={<AlertTriangle className="h-4 w-4" />}>
-          The AI is quiet on this chat{chat.handoff ? `: ${chat.handoff.label}.` : '.'}{chat.handoff?.summary ? ` ${chat.handoff.summary}` : ''}
+          The AI is quiet on this chat{chat.handoff ? `: ${chat.handoff.label}.` : '.'}{chat.handoff?.summary ? ` ${chat.handoff.summary.replace(/[.\s]*$/, '.')}` : ''}
           {' '}Reply below, and give the chat back when you are done.{aiLine ? ` ${aiLine}` : ''}
         </Banner>
       )}
