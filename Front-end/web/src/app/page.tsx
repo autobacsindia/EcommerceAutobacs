@@ -3,6 +3,7 @@ import StoreHome from '@/components/home/store/StoreHome';
 import { getStoreHomeData } from '@/components/home/store/storeData';
 import { getFreeDeliveryOfferLive } from '@/lib/festival/freeDelivery';
 import { getFestivalTheme, isFestivalLive } from '@/lib/festival/festivalTheme';
+import { getHomeCouponOffer } from '@/lib/homeCoupon';
 import JsonLd from '@/components/seo/JsonLd';
 import { homeJsonLd } from '@/lib/jsonLd';
 import { SITE_URL } from '@/lib/siteUrl';
@@ -36,12 +37,12 @@ export default async function Home() {
   // Header, promo strip and footer come from the root layout, as on every page.
   // getFestivalTheme() is the same tagged fetch the root layout makes, so this
   // read is deduplicated by Next — no extra request.
-  const [data, freeDelivery, theme] = await Promise.all([getStoreHomeData(), getFreeDeliveryOfferLive(), getFestivalTheme()]);
+  const [data, freeDelivery, theme, couponOffer] = await Promise.all([getStoreHomeData(), getFreeDeliveryOfferLive(), getFestivalTheme(), getHomeCouponOffer()]);
   return (
     <>
       {/* WebPage; its name/description are the root layout's default title and description. */}
       <JsonLd data={homeJsonLd()} />
-      <StoreHome data={data} freeDelivery={freeDelivery} festive={isFestivalLive(theme)} />
+      <StoreHome data={data} freeDelivery={freeDelivery} festive={isFestivalLive(theme)} couponOffer={couponOffer} />
     </>
   );
 }

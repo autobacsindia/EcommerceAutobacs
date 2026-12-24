@@ -29,7 +29,7 @@ export function QrNumbers({ id }: { id: string }) {
     <section aria-label="Results" className={box}>
       <h2 className="text-lg font-semibold text-gray-900">Results</h2>
       <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Tile label="QR visits" value={n(t.scans)} />
+        <Tile label="Visits" value={n(t.scans)} />
         <Tile label="Registered, coupon made" value={n(t.coupons)} />
         <Tile label="Paid orders" value={n(t.purchases)} note={t.purchases ? `${rupees(t.revenue)} in sales` : undefined} />
         <Tile label="Discount given" value={rupees(t.discount)} />
@@ -37,7 +37,7 @@ export function QrNumbers({ id }: { id: string }) {
       {rows.length > 0 && (
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[30rem] text-left text-sm">
-            <thead className="text-xs text-gray-500"><tr>{['Posted on', 'Visits', 'Coupons', 'Paid orders', 'Sales', 'Discount'].map((h, i) => <th key={h} className={`py-2 font-medium ${i ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+            <thead className="text-xs text-gray-500"><tr>{['Came from', 'Visits', 'Coupons', 'Paid orders', 'Sales', 'Discount'].map((h, i) => <th key={h} className={`py-2 font-medium ${i ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
             <tbody className="tabular-nums text-gray-900">
               {rows.map((s) => (
                 <tr key={s.key} className="border-t border-gray-100">
@@ -49,7 +49,7 @@ export function QrNumbers({ id }: { id: string }) {
           </table>
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">Visits count each time the QR link is opened, so one person scanning twice is two visits. Refunded and cancelled orders are not counted as paid.</p>
+      <p className="mt-3 text-xs text-gray-500">Visits count each time the QR, its link or the home page button is opened, so one person scanning twice is two visits. Refunded and cancelled orders are not counted as paid.</p>
     </section>
   );
 }
