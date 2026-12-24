@@ -217,7 +217,7 @@
 .sh-slide-title { font-family: var(--font-montserrat), sans-serif; font-size: clamp(26px, 3.2vw, 42px); font-weight: 700; line-height: 1.12; }
 .sh-slide-sub { font-size: 16px; line-height: 1.5; opacity: 0.9; margin-bottom: 6px; }
 /* "Generate coupon" beside a slide's own button. */
-.sh-theme .sh-btn-coupon { background: linear-gradient(90deg, #ffe08a, #eab43c); color: #2a1a02; }
+.sh-theme .sh-btn-coupon { background-origin: border-box; background-image: linear-gradient(90deg, #ffe08a, #eab43c); color: #2a1a02; }
 .sh-theme .sh-btn-coupon:hover { transform: translateY(-1px); }
 .sh-theme .sh-btn-coupon:focus-visible { outline: 3px solid #2a1a02; outline-offset: 3px; }
 .sh-slide-green .sh-btn-primary { background: #fff; color: var(--g); }
