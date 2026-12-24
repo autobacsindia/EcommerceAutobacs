@@ -1,5 +1,6 @@
 /**
- * Instagram webhook — /api/v1/webhooks/instagram  (comment keyword → auto-DM + lead)
+ * Instagram webhook — /api/v1/webhooks/instagram
+ * (comment keyword → auto-DM + lead; direct messages → sales inbox + AI salesman)
  *
  * Mounted in app.js with express.raw() BEFORE csrfProtection and the JSON parser, like
  * the WhatsApp webhook: the signature is over the exact bytes Meta sent, and a
@@ -13,15 +14,19 @@
  *
  * A verified POST only pulls the comments out, drops our own account's, and queues
  * one job per comment (services/instagram/autoDmService.js) — the DM, the lead and
- * the log happen in the worker, so Meta gets its 200 fast. With the feature switched
- * off (INSTAGRAM_AUTODM_ENABLED ≠ on) a verified event is answered 200 and ignored.
+ * the log happen in the worker, so Meta gets its 200 fast. Direct messages are stored
+ * once each (services/instagram/dmService.js). The two features have separate switches,
+ * INSTAGRAM_AUTODM_ENABLED and INSTAGRAM_AI_MODE; with both off a verified event is
+ * answered 200 and ignored.
  *
- * If queuing fails (Redis down) the answer is 500 so Meta re-delivers; re-delivery is
+ * If storing or queuing fails (database or Redis down) the answer is 500 so Meta re-delivers; re-delivery is
  * safe — the job id and the unique comment row make the same comment one DM.
- * Comment text is never logged.
+ * Comment and message text is never logged.
  */
 import { isValidSignature, safeEqual } from './whatsappWebhook.js';
 import { instagramConfig } from '../config/instagramAutoDm.js';
+import { readsInstagramDms } from '../config/instagramAssistant.js';
+import { handleDmEvents } from '../services/instagram/dmService.js';
 import { extractComments, isOwnComment, enqueueComment } from '../services/instagram/autoDmService.js';
 
 function handleVerify(req, res) {
@@ -54,16 +59,17 @@ async function handleEvent(req, res) {
     return res.status(400).json({ success: false, message: 'Invalid JSON' });
   }
 
-  if (!config.enabled) return res.status(200).json({ success: true, ignored: 'disabled' });
+  if (!config.enabled && !readsInstagramDms()) return res.status(200).json({ success: true, ignored: 'disabled' });
 
-  const comments = extractComments(payload).filter((c) => !isOwnComment(c, config));
+  const comments = config.enabled ? extractComments(payload).filter((c) => !isOwnComment(c, config)) : [];
   try {
     for (const c of comments) await enqueueComment(c);
+    const dms = await handleDmEvents(payload);
+    return res.status(200).json({ success: true, queued: comments.length, messages: dms.messages });
   } catch (err) {
-    console.error('[InstagramWebhook] Could not queue comments — asking Meta to retry:', err.message);
+    console.error('[InstagramWebhook] Could not take the event — asking Meta to retry:', err.message);
     return res.status(500).json({ success: false });
   }
-  return res.status(200).json({ success: true, queued: comments.length });
 }
 
 export default function instagramWebhook(req, res, next) {

@@ -9,6 +9,8 @@
  *   website / partners  teamLeadService.listTeamLeads     (Lead)
  *   meta                metaLeadService.listMetaLeads     (MetaLead)
  *   whatsapp            chatPanelService.listChats        (WhatsAppConversation)
+ *   instagram           dmPanelService.listDms            (InstagramConversation), only
+ *                       while Instagram messages are switched on
  *   calls               callLogService.listCalls          (PhoneCall)
  *
  * ── Merging pages ─────────────────────────────────────────────────────────────
@@ -34,6 +36,9 @@ import { canSeeCalls, canSeeAllCalls, listCalls, callsSummary } from './calls/ca
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import whatsappConversationRepository from '../repositories/whatsappConversationRepository.js';
 import { countReviewAsks } from './reviewAskService.js';
+import instagramConversationRepository from '../repositories/instagramConversationRepository.js';
+import { listDms } from './instagram/dmPanelService.js';
+import { readsInstagramDms } from '../config/instagramAssistant.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -46,13 +51,14 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Pages fetched from one source for one inbox page, at most (a guard, never reached in practice). */
 const MAX_FETCHES = 8;
 
-export const INBOX_TABS = Object.freeze(['all', 'whatsapp', 'meta', 'calls', 'website', 'partners']);
+export const INBOX_TABS = Object.freeze(['all', 'whatsapp', 'instagram', 'meta', 'calls', 'website', 'partners']);
 export const INBOX_VIEWS = Object.freeze(['all', 'mine']);
 const PARTNER_SOURCE = 'partner_application';
 
 const TAB_SOURCES = Object.freeze({
-  all: ['website', 'meta', 'whatsapp', 'calls'],
+  all: ['website', 'meta', 'whatsapp', 'instagram', 'calls'],
   whatsapp: ['whatsapp'],
+  instagram: ['instagram'],
   meta: ['meta'],
   calls: ['calls'],
   website: ['website'],
@@ -72,8 +78,11 @@ const LEAD_SOURCE_LABELS = Object.freeze({
   whatsapp_chat: 'WhatsApp hand-over',
   partner_application: 'Partner application',
   instagram_comment: 'Commented on Instagram',
+  instagram_dm: 'Wrote on Instagram',
   qr_coupon: 'Got a QR coupon',
 });
+
+const canSeeDms = (u) => readsInstagramDms() && canSeeChats(u);
 
 export const canUseInbox = (u) => canViewLeads(u);
 
@@ -102,6 +111,7 @@ export function fromLead(r, kind) {
     id: r.id,
     name: r.name,
     phone: r.contact?.phone || null,
+    ...(d.instagram?.username ? { username: d.instagram.username } : {}),
     preview: join(
       LEAD_SOURCE_LABELS[r.source] || 'Website',
       // An Instagram commenter: the handle to DM back and what they commented.
@@ -156,6 +166,27 @@ export function fromChat(r) {
     owner: r.owner ? { name: r.owner.name, mine: false } : null,
     // The customer wrote last: someone owes them a reply.
     waiting: p.dir === 'in',
+    followUp: null,
+    overdue: false,
+  };
+}
+
+/** An Instagram chat: no phone number, so the username is what identifies the person. */
+export function fromDm(r) {
+  const p = r.preview || {};
+  const text = p.text || (p.type ? 'Photo, voice note or post' : '');
+  return {
+    key: `ig:${r.id}`,
+    kind: 'instagram',
+    id: r.id,
+    name: r.name,
+    phone: null,
+    ...(r.username ? { username: r.username } : {}),
+    preview: p.dir === 'out' && text ? `${p.state === 'sent' ? 'You' : 'Not sent'}: ${text}` : text,
+    at: at(r.lastMessageAt),
+    status: r.needsHuman ? 'needs_reply' : 'chat',
+    owner: r.owner ? { name: r.owner.name, mine: false } : null,
+    waiting: p.dir === 'in' || (r.needsHuman && p.state !== 'sent'),
     followUp: null,
     overdue: false,
   };
@@ -220,6 +251,13 @@ function sourcesFor(actor, { view, q }) {
         return { rows: r.chats.map((c) => markMine(fromChat(c), actor, c.owner?.id)), next: r.nextCursor };
       },
     },
+    instagram: {
+      can: canSeeDms(actor),
+      page: async (cursor) => {
+        const r = await listDms({ filter: mine ? 'mine' : undefined, cursor, user: actor, q });
+        return { rows: r.chats.map((c) => markMine(fromDm(c), actor, c.owner?.id)), next: r.nextCursor };
+      },
+    },
     calls: {
       // Calls have no search: with a search, they are left out rather than listed unfiltered.
       can: canSeeCalls(actor) && !q,
@@ -234,7 +272,7 @@ function sourcesFor(actor, { view, q }) {
 
 // ── Cursor ────────────────────────────────────────────────────────────────────
 
-const SOURCE_KEYS = ['website', 'partners', 'meta', 'whatsapp', 'calls'];
+const SOURCE_KEYS = ['website', 'partners', 'meta', 'whatsapp', 'instagram', 'calls'];
 
 export function encodeInboxCursor(tab, state) {
   return Buffer.from(JSON.stringify({ v: 1, tab, s: state }), 'utf8').toString('base64url');
@@ -326,13 +364,13 @@ export async function listInbox(actor, params = {}) {
 /**
  * On "All", one person who wrote on WhatsApp, called and filled a Meta form shows once
  * on a page: the newest row stays, the others become its `also` list. Only rows whose
- * number this person may see can be matched.
+ * number this person may see can be matched; an Instagram chat and its lead share a username.
  */
 export function mergeSamePerson(rows) {
   const byPhone = new Map();
   const out = [];
   for (const row of rows) {
-    const key = digits10(row.phone);
+    const key = digits10(row.phone) || (row.username ? `@${row.username.toLowerCase()}` : null);
     const first = key ? byPhone.get(key) : null;
     if (first) {
       if (!first.also.includes(row.kind) && row.kind !== first.kind) first.also.push(row.kind);
@@ -355,6 +393,7 @@ export function mergeSamePerson(rows) {
  *   website / partners  leads nobody has taken, status new, from the last INBOX_NEW_DAYS
  *   meta                Meta rows nobody has taken, from the last INBOX_NEW_DAYS
  *   whatsapp            chats that need a person (the same count the WhatsApp page shows)
+ *   instagram           Instagram chats that need a person
  *   calls               calls waiting for a call back (the Calls page badge)
  *   reviews             delivered customers still to ask for a Google review: exactly
  *                       the customers the Reviews list shows (reviewAskService)
@@ -375,6 +414,7 @@ export async function inboxCounts(actor, { now = new Date() } = {}) {
   }
   if (canViewMetaLeads(actor)) jobs.meta = metaLeadRepository.countFreeSince(since, cap);
   if (canSeeChats(actor)) jobs.whatsapp = whatsappConversationRepository.countNeedsHuman();
+  if (canSeeDms(actor)) jobs.instagram = instagramConversationRepository.countNeedsHuman();
   if (canSeeCalls(actor)) jobs.calls = callsSummary(actor, { now }).then((s) => s.toCallBack);
   jobs.reviews = countReviewAsks(cap); // every inbox user sees the Reviews list
   const names = Object.keys(jobs);
@@ -382,7 +422,7 @@ export async function inboxCounts(actor, { now = new Date() } = {}) {
   const tabs = {};
   names.forEach((n, i) => { tabs[n] = Math.min(Number(values[i]) || 0, cap); });
   // Partners are website leads too, so "all" leaves them out to avoid counting them twice.
-  tabs.all = Math.min(['website', 'meta', 'whatsapp', 'calls'].reduce((s, n) => s + (tabs[n] ?? 0), 0), cap);
+  tabs.all = Math.min(['website', 'meta', 'whatsapp', 'instagram', 'calls'].reduce((s, n) => s + (tabs[n] ?? 0), 0), cap);
   return { tabs, cap, newDays: INBOX_NEW_DAYS, role: gtmRoleOf(actor), overdue };
 }
 

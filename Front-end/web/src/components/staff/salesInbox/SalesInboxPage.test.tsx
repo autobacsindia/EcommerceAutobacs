@@ -19,6 +19,7 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => search,
 }));
 jest.mock('@/components/staff/whatsapp/useLiveWhatsApp', () => ({ useLiveWhatsApp: jest.fn() }));
+jest.mock('@/components/staff/instagram/useLiveInstagram', () => ({ useLiveInstagram: jest.fn() }));
 jest.mock('@/components/staff/whatsapp/WhatsAppChatsPage', () => ({
   ChatView: ({ phone, onBack }: { phone: string; onBack: () => void }) => (
     <div>
@@ -161,4 +162,16 @@ it('marks late follow-ups: an amber count on the Website and Meta tabs, "Late" o
   // Nothing late on Meta: no amber count.
   expect(within(screen.getByRole('tab', { name: /Meta/ })).queryByText(/late/)).toBeNull();
   expect(await screen.findByText('Late')).toBeInTheDocument();
+});
+
+it('the Instagram tab shows only when the server counts it', async () => {
+  const { unmount } = renderPage();
+  await screen.findByText('Anjali Nair');
+  expect(screen.queryByRole('tab', { name: /Instagram/ })).not.toBeInTheDocument();
+  unmount();
+  const before = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => (path === '/staff/sales-inbox/counts'
+    ? Promise.resolve({ tabs: { all: 3, instagram: 3 }, cap: 100, newDays: 7 }) : before(path)));
+  renderPage();
+  expect(within(await screen.findByRole('tab', { name: /Instagram/ })).getByText('3')).toBeInTheDocument();
 });

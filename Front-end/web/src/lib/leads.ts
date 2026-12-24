@@ -17,6 +17,7 @@ export type LeadSourceType =
   | 'whatsapp_chat'
   | 'partner_application'
   | 'instagram_comment'
+  | 'instagram_dm'
   | 'qr_coupon'
   | 'dormant_user';
 
@@ -144,6 +145,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSourceType, string> = {
   whatsapp_chat: 'WhatsApp chat',
   partner_application: 'Partner application',
   instagram_comment: 'Instagram comment',
+  instagram_dm: 'Instagram message',
   qr_coupon: 'QR coupon',
   dormant_user: 'Never purchased',
 };
@@ -182,6 +184,7 @@ export const LEAD_SOURCE_COLORS: Record<LeadSourceType, string> = {
   whatsapp_chat: 'bg-emerald-100 text-emerald-800',
   partner_application: 'bg-indigo-100 text-indigo-800',
   instagram_comment: 'bg-pink-100 text-pink-800',
+  instagram_dm: 'bg-pink-100 text-pink-800',
   qr_coupon: 'bg-lime-100 text-lime-800',
   dormant_user: 'bg-slate-100 text-slate-700',
 };

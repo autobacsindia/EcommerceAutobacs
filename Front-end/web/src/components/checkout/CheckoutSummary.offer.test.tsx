@@ -5,7 +5,7 @@
  * total matches what was shown; the server re-checks the offer at order creation.
  */
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import CheckoutSummary from './CheckoutSummary';
 import { useCheckoutQuote } from '@/hooks/useCheckoutQuote';
 import { resetDeliveryFeeOfferIntent } from '@/hooks/useDeliveryFeeOffer';
@@ -47,6 +47,17 @@ it('removed on the cart → stays removed at the review step', () => {
   resetDeliveryFeeOfferIntentKeepingStorage();
   render(<CheckoutSummary items={items} isAuthenticated={false} deliveryPin="500001" onChange={jest.fn()} />);
   expect(lastOptions()).toEqual({ deliveryPin: '500001', applyDeliveryFeeOffer: false });
+});
+
+it.each([
+  ['still loading', true, 'Working it out…'],
+  ['the quote failed', false, '—'],
+])('no server total yet (%s) → never shows ₹0 as the total or the GST', (_name, loading, shown) => {
+  quoteMock.mockReturnValue({ quote: null, loading, error: null });
+  const { container } = render(<CheckoutSummary items={items} isAuthenticated={false} deliveryPin="500001" onChange={jest.fn()} />);
+  expect(screen.getByText('Total').nextElementSibling).toHaveTextContent(shown);
+  expect(screen.getByText('GST (18%)').nextElementSibling).toHaveTextContent('—');
+  expect(container).not.toHaveTextContent('₹0');
 });
 
 /** Drop the in-memory copy only, so the hook re-reads sessionStorage like a new page. */

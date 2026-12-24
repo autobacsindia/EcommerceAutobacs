@@ -259,8 +259,8 @@ const RUNNERS = {
 };
 
 /** Checks a tool input against its schema. Null when it does not fit. */
-export function validateRexaInput(name, input) {
-  const def = REXA_TOOL_DEFS.find((t) => t.name === name);
+export function validateRexaInput(name, input, defs = REXA_TOOL_DEFS) {
+  const def = defs.find((t) => t.name === name);
   if (!def || !input || typeof input !== 'object' || Array.isArray(input)) return null;
   const { properties = {}, required = [] } = def.input_schema;
   const out = {};
@@ -291,11 +291,14 @@ export const newToolContext = ({ phone, teamOpen, now = new Date(), sentLinks = 
   handoff: null,
 });
 
-/** Runs one tool for the sender in `ctx`. Bad input → an error result, never a throw. */
-export async function runRexaTool(name, input, ctx) {
+/**
+ * Runs one tool for the sender in `ctx`. Bad input, or a tool that is not in `defs` (the
+ * tools this channel may use) → an error result, never a throw.
+ */
+export async function runRexaTool(name, input, ctx, defs = REXA_TOOL_DEFS) {
   const run = RUNNERS[name];
   if (!run) return { content: JSON.stringify({ error: 'unknown tool' }), isError: true };
-  const clean = validateRexaInput(name, input);
+  const clean = validateRexaInput(name, input, defs);
   if (!clean) return { content: JSON.stringify({ INVALID_JSON: JSON.stringify(input ?? null) }), isError: true };
   const content = JSON.stringify(await run(clean, ctx));
   ctx.used.push(name);

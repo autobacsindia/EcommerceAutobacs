@@ -27,6 +27,7 @@ const SIGNAL_ICONS: Record<LeadSourceType, LucideIcon> = {
   whatsapp_chat: MessageCircle,
   partner_application: Handshake,
   instagram_comment: MessageCircle,
+  instagram_dm: MessageCircle,
   qr_coupon: QrCode,
   dormant_user: Moon,
 };

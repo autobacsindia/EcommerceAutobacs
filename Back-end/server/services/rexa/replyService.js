@@ -44,6 +44,10 @@ export { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
  *   - shadow mode sends nothing and changes nothing outside this chat's own record.
  *
  * Never logs message text — only counts and outcomes.
+ *
+ * Instagram uses this same job (services/instagram/dmChannel.js). What differs between
+ * the two is one `channel` object: where chats are stored, how a message is sent, the
+ * lead, the prompt and the tools. `whatsappChannel` below is WhatsApp's.
  */
 
 export const REPLY_JOB = 'reply-customer-whatsapp';
@@ -164,17 +168,17 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
  * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
  * the system prompt is no place for text a stranger controls.
  */
-export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '', discountAsked = false }) {
+export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '', discountAsked = false }, { persona = personaFor(config.assistantName, config.style), firstContactNote = FIRST_CONTACT_NOTE } = {}) {
   const origin = storefrontOrigin();
   return [
-    { type: 'text', text: `${personaFor(config.assistantName, config.style)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `${persona}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
     {
       type: 'text',
       text: [
         `Today is ${IST_DATE.format(now)} (India time).`,
         `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
         origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
-        ...(firstContact ? [FIRST_CONTACT_NOTE] : []),
+        ...(firstContact ? [firstContactNote] : []),
         ...(salesperson ? [salespersonNote(salesperson)] : []),
         ...(discountAsked ? [DISCOUNT_ASKED_NOTE] : []),
       ].join('\n'),
@@ -257,10 +261,11 @@ export function deliveryPlan(config, phone) {
  * Put the customer on the leads sheet and tell the team. A soft hand-over (a product
  * check) leaves the assistant on; every other reason pauses it on this chat.
  */
-async function handOver(phone, conv, { reason, summary }) {
+async function handOver(channel, phone, conv, { reason, summary }) {
+  const { conversations } = channel;
   let lead = null;
   try {
-    lead = await leadSyncService.upsertFromWhatsAppChat({ phone, name: conv.contactName, reason, summary });
+    lead = await channel.createLead(phone, conv, { reason, summary });
   } catch (err) {
     // The pause matters more than the lead: staff still see the chat in the panel.
     console.error(`[Rexa] Could not create the lead for ${tail(phone)}:`, err.message);
@@ -277,7 +282,8 @@ async function handOver(phone, conv, { reason, summary }) {
  * Deliver one reply (or draft it), then hand over if asked.
  * The inbound messages are marked answered BEFORE the send — see the header.
  */
-async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { finalAttempt, fetchImpl, since }) {
+async function deliver(channel, phone, conv, ids, { text, by, handoff, tools }, plan, { finalAttempt, fetchImpl, since }) {
+  const { conversations } = channel;
   if (!plan.send) {
     await conversations.markInbound(phone, ids, 'answered', plan.why);
     await conversations.appendOutbound(phone, {
@@ -294,21 +300,21 @@ async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { f
     return { status: 'paused' };
   }
   try {
-    const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
-    await conversations.appendOutbound(phone, { by, text, state: 'sent', waId: messageId, tools });
+    const { messageId, note } = await channel.send(phone, conv, text, plan, fetchImpl);
+    await conversations.appendOutbound(phone, { by, text, state: 'sent', waId: messageId, note, tools });
   } catch (err) {
-    if (!(err instanceof WhatsAppSendError)) throw err;
+    if (!(err instanceof channel.SendError)) throw err;
     if (err.transient && !finalAttempt) {
       await conversations.markInbound(phone, ids, 'pending');
-      throw new RetryLater('WhatsApp provider busy');
+      throw new RetryLater(`${channel.name} provider busy`);
     }
     console.error(`[Rexa] Reply to ${tail(phone)} was not sent: ${err.message}`);
     await conversations.appendOutbound(phone, { by, text, state: 'failed', note: err.message, tools });
     await conversations.flagNeedsHuman(phone);
-    if (handoff) await handOver(phone, conv, handoff);
+    if (handoff) await handOver(channel, phone, conv, handoff);
     return { status: 'send_failed', handoff: handoff?.reason || null };
   }
-  if (handoff) await handOver(phone, conv, handoff);
+  if (handoff) await handOver(channel, phone, conv, handoff);
   return { status: 'sent', handoff: handoff?.reason || null };
 }
 
@@ -323,8 +329,38 @@ async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { f
  * @returns {Promise<{ status: string, handoff?: string|null }>}
  * @throws {RetryLater} when another job is replying to this number, or a transient failure
  */
-export async function processReply({ phone }, { finalAttempt = false, now = new Date(), fetchImpl } = {}) {
-  const config = assistantConfig(toE164India);
+export const processReply = ({ phone }, opts = {}) => runReply(whatsappChannel, phone, opts);
+
+/** WhatsApp, through Waplify. services/instagram/dmChannel.js is the other channel. */
+const whatsappChannel = Object.freeze({
+  name: 'WhatsApp',
+  conversations,
+  config: () => assistantConfig(toE164India),
+  deliveryPlan,
+  /** @returns {Promise<{ messageId: string, note?: string }>} throws SendError ({ transient, message }). */
+  send: (phone, conv, text, plan, fetchImpl) => sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl),
+  SendError: WhatsAppSendError,
+  createLead: (phone, conv, { reason, summary }) => leadSyncService.upsertFromWhatsAppChat({ phone, name: conv.contactName, reason, summary }),
+  enqueue: enqueueReply,
+  isOptedOut,
+  isFirstContact,
+  systemBlocks,
+  tools: REXA_TOOL_DEFS,
+  runTool: runRexaTool,
+  toolLinks: () => [],
+  checkDraft: () => null,
+  waitingReasons: MODEL_HANDOFF_REASONS,
+  usageKind: 'whatsapp',
+  notes: Object.freeze({
+    window: 'Too late for an automatic reply (WhatsApp 24-hour window). Please answer this customer.',
+    greetingOnly: GREETING_ONLY_NOTE,
+  }),
+});
+
+/** The reply job for one chat on one channel. `phone` is the chat's id. */
+export async function runReply(channel, phone, { finalAttempt = false, now = new Date(), fetchImpl } = {}) {
+  const { conversations } = channel;
+  const config = channel.config();
   if (config.mode === 'off') return { status: 'off' };
   // first_reply: a Rexa job queued before the switch must not reply on top of Sprocket.
   if (!ANSWERING_STYLES.has(config.style)) return { status: 'off' };
@@ -342,7 +378,7 @@ export async function processReply({ phone }, { finalAttempt = false, now = new 
   const ids = pending.map((m) => m.waId).filter(Boolean);
   try {
     if (pending.length === 0) return { status: 'nothing' };
-    return await answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl });
+    return await answer(channel, phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl });
   } catch (err) {
     if (!finalAttempt) throw err; // BullMQ tries again; the messages are still pending
     // Out of attempts: say so on the chat, so a person sees an unanswered customer.
@@ -364,11 +400,12 @@ export async function processReply({ phone }, { finalAttempt = false, now = new 
  * message is small talk, and at most one note per WAITING_NOTE_GAP_MS.
  * @returns {Promise<object|null>} null: not for us, fall through to the normal skip.
  */
-async function smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl }) {
+async function smallTalkWhileWaiting(channel, phone, conv, pending, ids, config, { now, fetchImpl }) {
+  const { conversations } = channel;
   const handoff = conv.handoff || {};
-  if (!MODEL_HANDOFF_REASONS.includes(handoff.reason) || !handoff.at) return null;
+  if (!channel.waitingReasons.includes(handoff.reason) || !handoff.at) return null;
   if (!pending.every((m) => m.type === 'text' && isSmallTalk(m.text))) return null;
-  const plan = deliveryPlan(config, phone);
+  const plan = channel.deliveryPlan(config, phone, conv);
   if (!plan.send) return null;
   if (!(await conversations.commitWaitingNote(phone, ids, { handoffAt: handoff.at, gapMs: WAITING_NOTE_GAP_MS, note: WAITING_NOTE }, now))) return null;
 
@@ -379,18 +416,19 @@ async function smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, f
     hours: HOURS_TEXT,
   });
   try {
-    const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
+    const { messageId } = await channel.send(phone, conv, text, plan, fetchImpl);
     await conversations.appendOutbound(phone, { by: 'system', text, state: 'sent', waId: messageId, note: WAITING_NOTE }, now);
     return { status: 'waiting_note' };
   } catch (err) {
-    if (!(err instanceof WhatsAppSendError)) throw err;
+    if (!(err instanceof channel.SendError)) throw err;
     // Not worth a retry: the team is already flagged for this chat.
     await conversations.appendOutbound(phone, { by: 'system', text, state: 'failed', note: `${WAITING_NOTE}: ${err.message}` }, now);
     return { status: 'send_failed' };
   }
 }
 
-async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
+async function answer(channel, phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
+  const { conversations } = channel;
   // "Allowed calls" taps get no reply. Mixed with real messages, only the real ones go on.
   const taps = pending.filter(isCallPermissionTap);
   if (taps.length) {
@@ -401,7 +439,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     if (pending.length === 0) return { status: 'call_permission' };
   }
   // STOP is respected: an opted-out number gets nothing from us, the assistant included.
-  if (await isOptedOut(phone)) {
+  if (await channel.isOptedOut(phone)) {
     await conversations.markInbound(phone, ids, 'skipped', 'This customer replied STOP. No automatic reply.');
     await conversations.flagNeedsHuman(phone);
     return { status: 'opted_out' };
@@ -416,7 +454,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   }
   // A person is handling this chat.
   if (conv.paused) {
-    const note = await smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl });
+    const note = await smallTalkWhileWaiting(channel, phone, conv, pending, ids, config, { now, fetchImpl });
     if (note) return note;
     await conversations.markInbound(phone, ids, 'skipped', 'Assistant paused. A person is handling this chat.');
     await conversations.flagNeedsHuman(phone);
@@ -443,7 +481,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     const newest = pending[pending.length - 1];
     // WhatsApp's 24-hour rule: too late for a free-form reply (e.g. after a queue outage).
     if (now.getTime() - new Date(newest.at).getTime() > CUSTOMER_WINDOW_MS) {
-      await conversations.markInbound(phone, ids, 'skipped', 'Too late for an automatic reply (WhatsApp 24-hour window). Please answer this customer.');
+      await conversations.markInbound(phone, ids, 'skipped', channel.notes.window);
       await conversations.flagNeedsHuman(phone);
       return { status: 'window_closed' };
     }
@@ -451,23 +489,23 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     // salesperson is on the chat. Too early → come back when it is over.
     const due = aiReplyDue(conv, pending, config, now);
     if (due && now.getTime() < due.due) {
-      enqueueReply(phone, newest.waId, due.due - now.getTime() + 1000, `w${due.due}`);
+      await channel.enqueue(phone, newest.waId, due.due - now.getTime() + 1000, `w${due.due}`);
       return { status: due.why === 'grace' ? 'human_active' : 'waiting', dueAt: new Date(due.due) };
     }
   }
 
   // salesman: Waplify's welcome answers a chat's first message. A bare "Hi" gets nothing
   // more from us; a real question is answered, without a second greeting.
-  const firstContact = config.style === 'salesman' && isFirstContact(conv, ids);
+  const firstContact = config.style === 'salesman' && channel.isFirstContact(conv, ids);
   if (firstContact && pending.every((m) => m.type === 'text' && isGreetingOnly(m.text))) {
-    await conversations.markInbound(phone, ids, 'skipped', GREETING_ONLY_NOTE);
+    await conversations.markInbound(phone, ids, 'skipped', channel.notes.greetingOnly);
     return { status: 'greeting_only' };
   }
 
-  const plan = deliveryPlan(config, phone);
+  const plan = channel.deliveryPlan(config, phone, conv);
   const teamOpen = isWithinSupportHours(now);
   const opts = { finalAttempt, fetchImpl, since };
-  const fixed = (key, reason, summary) => deliver(phone, conv, ids, {
+  const fixed = (key, reason, summary) => deliver(channel, phone, conv, ids, {
     by: 'system',
     text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`],
     handoff: { reason, summary },
@@ -494,20 +532,21 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   const sentTexts = history.filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow')).map((m) => m.text);
   const discountAsked = config.style === 'salesman' && (!!conv.discountAskedAt || conv.handoff?.reason === 'discount');
   const ctx = newToolContext({ phone, teamOpen, now, sentLinks: sentTexts.flatMap((t) => [...linksIn(t)]) });
+  for (const link of channel.toolLinks()) ctx.links.add(link);
   let out;
   try {
     out = await runLoop({
-      system: systemBlocks(config, { teamOpen, now, firstContact, salesperson: firstNameOf(conv.ownerName || conv.waplifyOwnerName), discountAsked }),
+      system: channel.systemBlocks(config, { teamOpen, now, firstContact, salesperson: firstNameOf(conv.ownerName || conv.waplifyOwnerName), discountAsked }),
       messages: buildMessages(history, pending, { teamHandled: discountAsked }),
-      tools: REXA_TOOL_DEFS,
-      runTool: (name, input) => runRexaTool(name, input, ctx),
+      tools: channel.tools,
+      runTool: (name, input) => channel.runTool(name, input, ctx),
       config,
     });
   } catch (err) {
     if (err instanceof SprocketError) throw new RetryLater(`the AI service was ${err.reason}`);
     throw err;
   }
-  await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: 'whatsapp' }, config, now);
+  await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: channel.usageKind }, config, now);
 
   const tidy = tidyReply(out.finalText);
   const draft = firstContact && tidy ? dropOpeningGreeting(tidy) : tidy;
@@ -519,7 +558,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   const earlierReplies = history
     .filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow') && !(discountAsked && m.by === 'staff'))
     .map((m) => m.text);
-  const verdict = checkReply(draft, { toolResults: ctx.results, toolLinks: ctx.links, earlierReplies });
+  const verdict = channel.checkDraft(draft) || checkReply(draft, { toolResults: ctx.results, toolLinks: ctx.links, earlierReplies });
   if (!verdict.ok) {
     // Keep the draft for staff to see WHY it was held back; the customer never gets it.
     console.warn(`[Rexa] A reply to ${tail(phone)} was held back (${verdict.problem})`);
@@ -536,14 +575,14 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     // Asked for a person again (a second discount question): the hand-over line may be the
     // same as last time. Silence would lose the request, so it is sent and handed over.
     if (once.removed) return fixed('handover', ctx.handoff.reason, ctx.handoff.summary);
-    return deliver(phone, conv, ids, { by: 'assistant', text: draft, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
+    return deliver(channel, phone, conv, ids, { by: 'assistant', text: draft, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
   }
   if (once.skipped) {
     await conversations.markInbound(phone, ids, 'skipped', REPEAT_NOTE);
     if (ctx.handoff) await conversations.flagNeedsHuman(phone);
     return { status: 'repeat' };
   }
-  return deliver(phone, conv, ids, { by: 'assistant', text: once.text, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
+  return deliver(channel, phone, conv, ids, { by: 'assistant', text: once.text, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
 }
 
 export const REPEAT_NOTE = 'The AI would only have repeated what was already sent. No reply.';

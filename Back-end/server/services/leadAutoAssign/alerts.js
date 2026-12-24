@@ -38,6 +38,7 @@ const SOURCE_LABEL = {
   consultation: 'consultation', payment_pending: 'left at payment', payment_failed: 'payment failed',
   payment_cancelled: 'payment cancelled', order_cancelled: 'cancelled order', cart_abandoned: 'cart left',
   backorder_waitlist: 'waiting list', partner_application: 'partner application', instagram_comment: 'Instagram comment',
+  instagram_dm: 'Instagram message',
   qr_coupon: 'QR coupon',
 };
 
@@ -47,7 +48,7 @@ export const REMINDER_MIN = 15;
 /** Pure: what one lead is, in a few words. "Meta · Thar grill (thar)" / "Website · consultation" / "Instagram comment". */
 export function leadLabel(l) {
   if (l.source === 'meta') return `Meta · ${l.product || 'enquiry'}${l.tab ? ` (${l.tab})` : ''}`;
-  if (l.primarySource === 'instagram_comment') return 'Instagram comment';
+  if (l.primarySource === 'instagram_comment' || l.primarySource === 'instagram_dm') return SOURCE_LABEL[l.primarySource];
   return `Website · ${SOURCE_LABEL[l.primarySource] || 'lead'}`;
 }
 

@@ -1,5 +1,5 @@
 /**
- * Build the indexes for the Instagram comment auto-DM (prod runs autoIndex off, so a
+ * Build the indexes for the Instagram comment auto-DM and direct messages (prod runs autoIndex off, so a
  * deploy never builds an index). Read from the schemas, so this cannot drift from them:
  *
  *   instagramcommentreplies
@@ -9,10 +9,15 @@
  *     igreply_ttl             { createdAt: 1 } TTL 365 days (flat collection, no arrays)
  *   instagramautodmrules
  *     igrule_active_created   { active: 1, createdAt: 1 } active rules, oldest first
+ *   instagramconversations    the four indexes WhatsApp chats have: newest first, waiting
+ *                             for a person, one person's chats, and the 90-day clean-up
+ *                             TTL on the top-level `expiresAt` date (never on an array)
  *
  * The UNIQUE index is the idempotency guarantee: without it two deliveries of one
  * comment could both insert a row and both send. Run this BEFORE switching
- * INSTAGRAM_AUTODM_ENABLED to on. Both collections are new and empty, so it is instant.
+ * INSTAGRAM_AUTODM_ENABLED to on. The collections are new and empty, so it is instant.
+ * Direct messages do not depend on an index to stay once-only (the chat id is the primary
+ * key), but without these the list gets slow and old chats are never cleaned up.
  * Safe to run more than once.
  *
  * Usage (from Back-end/server; prod via `railway run`, no dotenv):
@@ -22,16 +27,18 @@
  * Rollback:
  *   db.instagramcommentreplies.dropIndex('<name>') for each name above;
  *   db.instagramautodmrules.dropIndex('igrule_active_created')
+ *   db.instagramconversations.dropIndexes()
  *   (switch the feature off first — without the unique index a retry could DM twice).
  */
 import mongoose from 'mongoose';
 import InstagramAutoDmRule from '../models/InstagramAutoDmRule.js';
 import InstagramCommentReply from '../models/InstagramCommentReply.js';
+import InstagramConversation from '../models/InstagramConversation.js';
 
 const APPLY = process.argv.includes('--apply');
 
 /** [model, [keys, options][]] — every named index each schema declares. */
-export const PLAN = [InstagramCommentReply, InstagramAutoDmRule].map((model) => [
+export const PLAN = [InstagramCommentReply, InstagramAutoDmRule, InstagramConversation].map((model) => [
   model,
   model.schema.indexes().filter(([, o]) => o?.name),
 ]);

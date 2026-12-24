@@ -69,6 +69,9 @@ import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
 import { processComment as processInstagramComment } from '../../services/instagram/autoDmService.js';
 import { COMMENT_JOB as INSTAGRAM_COMMENT_JOB } from '../../config/instagramAutoDm.js';
+import { processNewDm } from '../../services/instagram/dmFollowUp.js';
+import { processDmReply } from '../../services/instagram/dmChannel.js';
+import { DM_FOLLOW_UP_JOB, DM_REPLY_JOB } from '../../config/instagramAssistant.js';
 import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
 import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
@@ -213,6 +216,18 @@ const handlers = {
       finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1),
     });
     if (res.status !== 'no_match') console.log(`[Notifications] ${INSTAGRAM_COMMENT_JOB}: ${res.status}`);
+    return res;
+  },
+
+  // A new Instagram direct message: the person's name and their sales lead
+  // (services/instagram/dmFollowUp.js). Safe to repeat.
+  [DM_FOLLOW_UP_JOB]: (job) => processNewDm(job.data),
+
+  // The AI salesman on Instagram: the same job as WhatsApp's above, on the Instagram
+  // channel (services/instagram/dmChannel.js). Finds nothing to do if a person answered.
+  [DM_REPLY_JOB]: async (job) => {
+    const res = await processDmReply(job.data, { finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1) });
+    if (!['sent', 'shadow', 'nothing', 'off'].includes(res.status)) console.log(`[Notifications] ${DM_REPLY_JOB}: ${res.status}`);
     return res;
   },
 

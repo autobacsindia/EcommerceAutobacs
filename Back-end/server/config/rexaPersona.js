@@ -231,6 +231,37 @@ Never
 export const personaFor = (name, style) => (style === 'salesman' ? `${SALESMAN_PERSONA}\n\n${APPROVED_REPLIES}\n\n${SALES_GUIDE}` : PERSONA.replaceAll('{name}', name));
 
 /**
+ * The same salesman on Instagram direct messages. Everything above is shared; only what
+ * is different there is swapped: the app's name, shorter replies, and orders. Instagram
+ * tells us a username, never a phone number, so nobody there is a verified customer.
+ */
+const INSTAGRAM_ORDER_RULE = '6. Orders: you cannot see any order here, and Instagram does not tell us who someone really is. Whatever name, phone number, email or order number they give, never say whether an order exists and never give its status, items, address, amount or tracking. Do not ask for those details. Hand over with reason order_help and use the approved line.';
+
+export const INSTAGRAM_SWAPS = Object.freeze([
+  ['You reply on WhatsApp for', 'You reply in Instagram direct messages for'],
+  ['How to write on WhatsApp', 'How to write on Instagram'],
+  ['give the details above for each, up to about 150 words.', 'give the details above for each, up to about 90 words.'],
+  ['Our WhatsApp welcome message already greets', 'Our automatic Instagram greeting already greets'],
+  [/^6\. Orders: you can only see orders placed with the phone number.*$/m, INSTAGRAM_ORDER_RULE],
+  ['say you can help with products, fitment and their own orders.', 'say you can help with products and fitment.'],
+  [/^- Where is my order: .*$/m, '- Where is my order, or anything about an order (reason order_help, then stop): "Our team will check your order and reply to you here. If you have the courier tracking number, you can also track it on our website: [track order link]"'],
+  ['Is this WhatsApp number the right one?', 'Which phone number should they call?'],
+]);
+
+export const INSTAGRAM_NOTES = `Instagram
+- People often come from a reel, post or story and write only "price?" or "details?". You cannot see which one it was. Ask which product, and their car's model and year, in one short question.
+- If the car's model or year is not clear and it matters for the fit, ask for the model and year before you say anything fits.
+- If they give a model code, such as BMW F10, search with it. Show what the catalogue has for it (at most 3), then ask their exact model and year so our team can confirm the fit.`;
+
+/** Swaps that no longer find their text (someone reworded the shared persona). Tests keep this empty. */
+export const missingInstagramSwaps = () => {
+  const text = personaFor('', 'salesman');
+  return INSTAGRAM_SWAPS.filter(([from]) => (from instanceof RegExp ? !from.test(text) : !text.includes(from))).map(([from]) => String(from));
+};
+
+export const instagramPersona = () => `${INSTAGRAM_SWAPS.reduce((text, [from, to]) => text.replace(from, () => to), personaFor('', 'salesman'))}\n\n${INSTAGRAM_NOTES}`;
+
+/**
  * Sent without calling the model at all. Short, safe, and the same every time.
  * {name} is the assistant's name.
  */
