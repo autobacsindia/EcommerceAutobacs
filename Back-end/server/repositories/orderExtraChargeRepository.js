@@ -22,6 +22,8 @@ const orderExtraChargeRepository = {
   /** An order's "money already received" entries, money fields only (index extra_charge_order_sequence). */
   receivedForOrder: (orderId) => OrderExtraCharge.find({ order: orderId, ...RECEIVED_DETAILS })
     .select('amount status paidVia refund.status received.purpose received.gst received.item').limit(MAX_ROWS_PER_ORDER).lean(),
+  /** Is an extra charge on this order still unpaid (waiting for Accounts, or for the customer)? */
+  hasUnpaid: async (orderId) => !!(await OrderExtraCharge.exists({ order: orderId, status: { $in: ['awaiting_accounts', 'approved'] } })),
   findByOrderAndKey: (orderId, clientKey) => OrderExtraCharge.findOne({ order: orderId, clientKey }).lean(),
   lastSequence: async (orderId) => (await OrderExtraCharge.findOne({ order: orderId }).sort({ sequence: -1 }).select('sequence').lean())?.sequence || 0,
   countLive: (orderId) => OrderExtraCharge.countDocuments({ order: orderId, status: { $in: ['awaiting_accounts', 'approved', 'paid'] } }),

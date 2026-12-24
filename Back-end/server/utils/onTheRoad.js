@@ -54,7 +54,7 @@ export function promisedDay(src) {
 }
 
 /** The order itself is over, or its money is going back. */
-function orderStopped(order) {
+export function orderStopped(order) {
   if (!order || !LIVE_STATUSES.has(order.status)) return true;
   if (order.paymentStatus === 'refunded' || order.paymentStatus === 'cancelled') return true;
   const refund = order.refundDetails;
@@ -64,7 +64,7 @@ function orderStopped(order) {
 }
 
 /** Everything on the road: { id, src, shippedAt }. The order itself when it has no parcels. */
-function travelling(order) {
+export function travelling(order) {
   const parcels = order.shipments || [];
   if (parcels.length) {
     return parcels
@@ -100,6 +100,10 @@ export function dueRoadUpdate(order, now, cfg) {
   const today = istDay(t);
   const log = order.roadUpdates || [];
   if (log.some((e) => time(e.at) != null && istDay(time(e.at)) === today)) return null;
+  // "Please do not pay the delivery agent" (utils/noExtraPayment.js) is news about the
+  // whole order: never both on one day, and the quiet clock starts again from it.
+  const doorNotice = time(order.noExtraPaymentAt);
+  if (doorNotice != null && istDay(doorNotice) === today) return null;
 
   const entries = [];
   for (const parcel of travelling(order)) {
@@ -108,7 +112,7 @@ export function dueRoadUpdate(order, now, cfg) {
     if (mine.length >= cfg.roadMaxPerParcel || mine.some((e) => e.last)) continue;
     if (parcelStopped(parcel, today)) continue;
 
-    const since = Math.max(parcel.shippedAt, time(parcel.src.deliveryNotice?.sentAt) ?? 0, ...mine.map((e) => time(e.at) ?? 0));
+    const since = Math.max(parcel.shippedAt, time(parcel.src.deliveryNotice?.sentAt) ?? 0, doorNotice ?? 0, ...mine.map((e) => time(e.at) ?? 0));
     const quiet = officeMinutesBetween(since, now, cfg.office);
     if (quiet < cfg.roadAfterMin) continue;
     const n = mine.length + 1;

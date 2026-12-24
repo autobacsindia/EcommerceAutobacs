@@ -18,6 +18,9 @@
  *   ships_from      procurement confirmed (or corrected) the city the order leaves from
  *                   (shipsFromService.confirmShipsFrom); `stage` is that confirm's number.
  *                   Behind the ships-from switch, re-checked when the message is sent.
+ *   no_extra_payment  just before delivery: shipping is paid, do not pay the delivery agent.
+ *                   Once per order (utils/noExtraPayment.js decides when). Off until
+ *                   CUSTOMER_NO_EXTRA_PAYMENT holds a start date. No app push was asked for.
  * "Shipped", "out for delivery" and "delivered" already have their own emails
  * (orderStatusEmailService) and are untouched.
  *
@@ -40,6 +43,8 @@ import emailHandler from './emailHandler.js';
 import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
 import { dueRoadUpdate, ON_THE_ROAD, WHOLE_ORDER } from '../utils/onTheRoad.js';
+import { NO_EXTRA_PAYMENT, noExtraPaymentChannels, noExtraPaymentDue } from '../utils/noExtraPayment.js';
+import { customerOwesUs } from './customerBalance.js';
 import { istDay } from '../utils/parcelEta.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
@@ -68,6 +73,7 @@ export const SHIPS_FROM_DELAY_MS = 5 * 60 * 1000;
  */
 export async function emailOrderProgress(orderId, kind, { shipmentId = null, stage = null } = {}) {
   if (kind === ON_THE_ROAD) return emailOnTheRoad(orderId);
+  if (kind === NO_EXTRA_PAYMENT) return emailNoExtraPayment(orderId);
   if (!loadCustomerProgressConfig().enabled) return { status: 'off' };
   if (!PROGRESS_EVENTS.has(kind)) return { status: 'unsupported' };
   if (await switchedOff(kind)) return { status: 'off' };
@@ -145,6 +151,41 @@ export async function emailOnTheRoad(orderId, { now = new Date(), cfg = loadCust
   throw new Error(`On-the-road email failed for order ${orderId}: ${result?.error || 'unknown error'}`);
 }
 
+/**
+ * Send one order's "please do not pay the delivery agent" email, at most once ever.
+ * Decided again from the order as it is now, then claimed BEFORE the send, like
+ * emailOnTheRoad: a retry, two sweeps or two workers send one email.
+ *
+ * @returns {Promise<{status: 'sent'|'off'|'not-found'|'skipped'|'stale'|'opted-out'|'no-recipient'|'not-sent'}>}
+ * @throws on a retryable provider failure, so BullMQ retries
+ */
+export async function emailNoExtraPayment(orderId, { now = new Date(), cfg = loadCustomerProgressConfig() } = {}) {
+  if (!cfg.enabled || !cfg.noExtraPaymentFrom) return { status: 'off' };
+  const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email isGuest' }]);
+  if (!order) return { status: 'not-found' };
+  if (order.notifiedStatuses?.includes(NO_EXTRA_PAYMENT)) return { status: 'skipped' };
+  if (!noExtraPaymentDue(order, now, cfg)) return { status: 'stale' };
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' };
+
+  const user = order.user && typeof order.user === 'object' ? order.user : null;
+  const to = orderUpdatesEmailTo(order, user);
+  if (!to || isInternalEmail(to)) return { status: 'no-recipient' };
+  const balanceDue = await customerOwesUs(order);
+
+  if (!await orderRepository.claimNoExtraPayment(order._id, NO_EXTRA_PAYMENT, now)) return { status: 'skipped' };
+  let result;
+  try {
+    result = await emailHandler.sendOrderProgress({ to, order, user, kind: NO_EXTRA_PAYMENT, balanceDue, logKey: NO_EXTRA_PAYMENT });
+  } catch (err) {
+    await orderRepository.releaseNoExtraPayment(order._id, NO_EXTRA_PAYMENT);
+    throw err;
+  }
+  if (result?.success) return { status: 'sent' };
+  if (result?.retryable === false) return { status: 'not-sent' }; // refused for good: keep the claim
+  await orderRepository.releaseNoExtraPayment(order._id, NO_EXTRA_PAYMENT);
+  throw new Error(`"Do not pay the delivery agent" email failed for order ${orderId}: ${result?.error || 'unknown error'}`);
+}
+
 const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDIS_URL);
 
 /**
@@ -182,19 +223,39 @@ export function enqueueOrderProgress(orderId, kind, { shipmentId = null, stage =
  * day on which the provider was down does not block the next one.
  */
 export function enqueueOnTheRoad(orderId, { now = new Date() } = {}) {
+  return enqueueDailyEmail(orderId, ON_THE_ROAD, now);
+}
+
+function enqueueDailyEmail(orderId, kind, now) {
   if (!queueConfigured()) return null;
   const id = String(orderId);
-  const jobId = `progress|${id}|${ON_THE_ROAD}|${istDay(now.getTime())}`;
+  const jobId = `progress|${id}|${kind}|${istDay(now.getTime())}`;
   try {
     getNotificationsQueue()
-      .add(PROGRESS_EMAIL_JOB, { orderId: id, kind: ON_THE_ROAD }, {
+      .add(PROGRESS_EMAIL_JOB, { orderId: id, kind }, {
         jobId, attempts: 5, backoff: { type: 'exponential', delay: 60_000 },
       })
-      .catch((err) => console.error(`[Progress] Failed to enqueue ${ON_THE_ROAD} for order ${id}:`, err.message));
+      .catch((err) => console.error(`[Progress] Failed to enqueue ${kind} for order ${id}:`, err.message));
   } catch (err) {
-    console.error(`[Progress] Failed to enqueue ${ON_THE_ROAD} for order ${id}:`, err.message);
+    console.error(`[Progress] Failed to enqueue ${kind} for order ${id}:`, err.message);
   }
   return jobId;
+}
+
+/**
+ * Queue "please do not pay the delivery agent" on the given channels, each its own job: a
+ * WhatsApp problem never touches the email. The WhatsApp side stays silent until its
+ * template is named (config/whatsapp.js).
+ */
+export function enqueueNoExtraPayment(orderId, { now = new Date(), email = true, whatsapp = true } = {}) {
+  if (!loadCustomerProgressConfig().noExtraPaymentFrom) return;
+  if (email) enqueueDailyEmail(orderId, NO_EXTRA_PAYMENT, now);
+  if (whatsapp) enqueueOrderWhatsApp(String(orderId), NO_EXTRA_PAYMENT);
+}
+
+/** Inline hook: a parcel is out for delivery, so do not wait for the next sweep. */
+export function onOutForDelivery(orderId) {
+  enqueueNoExtraPayment(orderId);
 }
 
 /** Inline hook: procurement moved an item forward. Delayed, so an item shipped at once skips it. */
@@ -279,10 +340,20 @@ export function dueProgressMessages(order, now, cfg) {
  */
 export async function runCustomerProgressSweep({
   now = new Date(), cfg = loadCustomerProgressConfig(), enqueue = enqueueOrderProgress, enqueueRoad = enqueueOnTheRoad,
+  enqueueNoPay = enqueueNoExtraPayment,
 } = {}) {
   if (!cfg.enabled) return { scanned: 0, queued: 0 };
   let queued = 0;
   const checkRoad = (order) => {
+    // "Please do not pay the delivery agent" first: never both on one day.
+    if (noExtraPaymentDue(order, now, cfg)) {
+      const { email, whatsapp } = noExtraPaymentChannels(order);
+      if (email || whatsapp) {
+        enqueueNoPay(order._id, { now, email, whatsapp });
+        queued += 1;
+        return;
+      }
+    }
     if (!dueRoadUpdate(order, now, cfg)) return;
     enqueueRoad(order._id, { now });
     queued += 1;
@@ -297,10 +368,15 @@ export async function runCustomerProgressSweep({
     checkRoad(order);
   });
 
-  if (cfg.roadEnabled) {
+  // Each check applies its own age limit; the read covers the wider of the two.
+  const shippedSince = [
+    ...(cfg.roadEnabled ? [now.getTime() - cfg.roadMaxAgeMs] : []),
+    ...(cfg.noExtraPaymentFrom ? [Math.max(cfg.noExtraPaymentFrom.getTime(), now.getTime() - cfg.noExtraPaymentMaxAgeMs)] : []),
+  ];
+  if (shippedSince.length) {
     const window = {
       since: new Date(now.getTime() - cfg.roadScanWindowMs),
-      shippedSince: new Date(now.getTime() - cfg.roadMaxAgeMs),
+      shippedSince: new Date(Math.min(...shippedSince)),
     };
     scanned += await eachPage(cfg, (page) => orderRepository.findRoadCandidatesPage({ ...window, ...page }), checkRoad);
   }
@@ -324,6 +400,6 @@ async function eachPage(cfg, fetchPage, visit) {
 }
 
 export default {
-  emailOrderProgress, emailOnTheRoad, enqueueOrderProgress, enqueueOnTheRoad, onStockDecision, onParcelPacked, onShipsFromConfirmed,
+  emailOrderProgress, emailOnTheRoad, emailNoExtraPayment, enqueueNoExtraPayment, onOutForDelivery, enqueueOrderProgress, enqueueOnTheRoad, onStockDecision, onParcelPacked, onShipsFromConfirmed,
   dueProgressMessages, runCustomerProgressSweep, PROGRESS_EMAIL_JOB,
 };
