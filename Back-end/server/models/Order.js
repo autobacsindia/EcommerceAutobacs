@@ -1064,6 +1064,9 @@ const OrderSchema = new mongoose.Schema({
     }],
     default: undefined
   },
+  // When the "please do not pay the delivery agent" email was sent (utils/noExtraPayment.js;
+  // its once-only key is in notifiedStatuses). Absent on every order that never had one.
+  noExtraPaymentAt: { type: Date, default: undefined },
   /*
     WhatsApp order updates (services/whatsapp/orderWhatsAppService.js).
 

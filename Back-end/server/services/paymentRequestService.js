@@ -178,6 +178,21 @@ const mayLinkOrder = (u, r) => seesAll(u)
   || idOf(r.requestedBy) === idOf(u?._id)
   || (isActiveStaff(u) && u.staff.isHead === true && u.staff.team === r.team);
 
+/**
+ * May move an ordinary expense under a saved courier partner (moveToCourier): accounts
+ * and the admin while it is unpaid (an approved one stays approved, as with their edits),
+ * whoever raised it until accounts decides. Only procurement / operations expenses in
+ * rupees, as when a courier payment is recorded. A reimbursement, custom payment or
+ * subscription cycle has its own rules and stays what it is.
+ */
+const MOVE_STATUSES_DECIDER = Object.freeze(['submitted', 'approved', 'on_hold']);
+const movableToCourier = (r) => r.kind === 'expense' && !r.courierPartner && !fromSubscription(r)
+  && ![REIMBURSEMENT, CUSTOM].includes(r.category) && couriers.COURIER_TEAMS.includes(r.team)
+  && (r.currency || BASE_CURRENCY) === BASE_CURRENCY;
+const mayMoveToCourier = (u, r) => movableToCourier(r) && (mayDecide(u)
+  ? MOVE_STATUSES_DECIDER.includes(r.status)
+  : isActiveStaff(u) && r.status === 'submitted' && idOf(r.requestedBy) === idOf(u._id));
+
 /** May `user` see this request? */
 const canSee = (user, req) => seesAll(user) || (isActiveStaff(user) && user.staff.team === req.team);
 
@@ -746,6 +761,8 @@ export function shape(r, viewer) {
       release: mayHold(viewer) && r.status === 'on_hold',
       cancel: r.status === 'submitted' && (idOf(r.requestedBy) === idOf(viewer?._id) || isHeadOfTeam || isAdmin(viewer)),
       edit: mayEdit(viewer, r),
+      // An ordinary expense that is really a courier charge: put it under its courier partner.
+      moveToCourier: mayMoveToCourier(viewer, r),
       // Which order an expense was for: any status (no money changes).
       linkOrder: r.kind === 'expense' && mayLinkOrder(viewer, r),
       // Which project / other ID it belongs to: any kind, any status (no money changes).
@@ -2192,6 +2209,76 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
     ? `🔁 ${actor.name || 'Someone'} edited ${what(r)} (${said}) and sent it back — it was ${STATUS_LABELS[r0.status].toLowerCase()}. Reason: “${reason.slice(0, 200)}”. Accounts: please approve or decline.`
     : `✏️ ${actor.name || 'Someone'} edited ${what(r)} (${said}). Reason: “${reason.slice(0, 200)}”.`,
   { mentionRequester: idOf(r.requestedBy) !== idOf(actor._id) });
+  return shape(r, actor);
+}
+
+/**
+ * Put an expense recorded as something else ("Others — Raj DTDC") under a saved courier
+ * partner, so it is paid together with that partner's other payments (owner, 2026-12-24).
+ *
+ * The amount, order, bill and approval stay. Who is paid becomes the partner's SAVED
+ * details, read here (never from the browser); the QR attached by hand is replaced by a
+ * copy of the partner's own, which is what lets payBatch prove one account. The admin's
+ * open "Pay" screen is refused by payVersion, as after any change of payee.
+ */
+export async function moveToCourier(actor, id, { courierPartnerId, rev } = {}, req) {
+  const r0 = await loadVisible(actor, id);
+  const partnerId = String(courierPartnerId ?? '').trim();
+  // A double click, or a retry after a dropped answer: already there.
+  if (r0.courierPartner && idOf(r0.courierPartner) === partnerId) return shape(r0, actor);
+  if (r0.courierPartner) throw fail(`${r0.number} is already under a courier partner. Cancel it and record it again under the right one.`, 409);
+  if (!movableToCourier(r0)) {
+    throw fail('Only an ordinary procurement or operations expense in rupees can be moved to a courier partner.', 400);
+  }
+  if (!mayMoveToCourier(actor, r0)) {
+    const live = mayDecide(actor) ? MOVE_STATUSES_DECIDER : ['submitted'];
+    throw live.includes(r0.status)
+      ? fail('Only whoever raised it, accounts or the admin can move it.', 403)
+      : fail(`${r0.number} is ${STATUS_LABELS[r0.status].toLowerCase()}, so it cannot be moved now.`, 409);
+  }
+  // The version the person was looking at: someone else's change in between is refused.
+  if (rev != null && rev !== '' && Number(rev) !== (r0.rev || 0)) throw fail(MOVED, 409);
+
+  const { partner, payee, qr, bankNotice } = await couriers.payeeFor(partnerId);
+  if (!payee.method) throw fail(`${partner.name} has no pay details saved yet — add them in Courier partners first.`, 409);
+
+  const removing = (r0.files || []).filter((f) => f.kind === 'qr');
+  const kept = (r0.files || []).filter((f) => f.kind !== 'qr');
+  const stored = qr ? await storeFiles([await couriers.qrUpload(partner)], ['qr'], actor, { existing: kept.length }) : [];
+  const drop = (files) => Promise.all(files.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
+
+  const changes = [
+    { field: 'What for', from: categoryLabel(r0.category), to: categoryLabel(COURIER_CATEGORY) },
+    { field: 'Pay to', from: r0.payee?.name || '(none)', to: payee.name },
+    { field: 'Payment details', from: payText(r0.payee), to: payText(payee) },
+  ].filter((c) => c.from !== c.to).map((c) => ({ field: c.field, from: String(c.from).slice(0, 300), to: String(c.to).slice(0, 300) }));
+  if (removing.length) changes.push({ field: 'Attachment removed', from: FILE_NOUN.qr, to: '' });
+  if (stored.length) changes.push({ field: 'Attachment added', from: '', to: `${FILE_NOUN.qr} (${partner.name}, saved)` });
+  const reason = `Moved to courier partner ${partner.name}`;
+  const at = new Date();
+  let r;
+  try {
+    r = await paymentRequestRepository.transitionInSession(id, [r0.status], { ...revIs(r0.rev), courierPartner: null }, {
+      category: COURIER_CATEGORY, courierPartner: partner._id, supplier: null, payee, bankNotice,
+      files: [...kept, ...stored], rev: (r0.rev || 0) + 1, editedAt: at,
+    }, entry(actor, 'edited', reason), {
+      edits: { at, by: actor._id, byName: actor.name || '', role: roleOf(actor), reason, fromStatus: r0.status, changes },
+    }, undefined);
+  } catch (err) {
+    await drop(stored);
+    throw err;
+  }
+  if (!r) {
+    await drop(stored);
+    // Two copies of the same click at once: the other one moved it.
+    const now = await paymentRequestRepository.findById(id);
+    if (now?.courierPartner && idOf(now.courierPartner) === partnerId) return shape(now, actor);
+    throw fail(MOVED, 409);
+  }
+  await drop(removing); // only now that no request points at them
+  auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'moved_to_courier', courierPartnerId: partnerId, fromCategory: r0.category, fromStatus: r0.status });
+  await tellChat(r, 'edited', `🚚 ${actor.name || 'Someone'} moved ${what(r)} to courier partner ${partner.name}, to be paid with their other payments. The amount did not change.`,
+    { mentionRequester: idOf(r.requestedBy) !== idOf(actor._id) });
   return shape(r, actor);
 }
 
