@@ -55,7 +55,7 @@ const errResponse = (status, error) => ({ ok: false, status, json: async () => (
 
 const config = (over = {}) => ({
   enabled: true, appSecret: SECRET, verifyToken: 'v', igUserId: OUR_ID, accessToken: 'tok',
-  graphHost: 'graph.instagram.com', graphVersion: 'v21.0', ...over,
+  graphHost: 'graph.facebook.com', graphVersion: 'v27.0', ...over,
 });
 
 const comment = (over = {}) => ({
@@ -229,7 +229,7 @@ describe('POST /webhooks/instagram', () => {
     expect(row).toMatchObject({ status: 'sent', keyword: 'price', username: 'car_fan', attempts: 1 });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, opts] = fetchSpy.mock.calls[0];
-    expect(url).toBe(`https://graph.instagram.com/v21.0/${OUR_ID}/messages`);
+    expect(url).toBe(`https://graph.facebook.com/v27.0/${OUR_ID}/messages`);
     expect(opts.headers.Authorization).toBe('Bearer test-token');
     expect(JSON.parse(opts.body)).toEqual({
       recipient: { comment_id: '18000000000000001' },

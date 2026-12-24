@@ -8,6 +8,8 @@
 - One person = **one lead card**, even if they comment many times or use two different keywords. The card lists every keyword they used.
 - Instagram does not give us their phone number. The lead card shows their **@username**; sales replies to them in Instagram DMs.
 
+> **Changed 24 December 2026:** Meta no longer offers "Instagram login" to new apps. Follow Steps 2 to 6 of [instagram-dm-ai-setup.md](instagram-dm-ai-setup.md) for the Meta side. Steps 1 to 5 below describe the old screens; Steps 6 to 8 still apply, with the permission names `instagram_basic`, `instagram_manage_comments` and `instagram_manage_messages`.
+
 > **Setting up AI replies to direct messages too?** Follow [instagram-dm-ai-setup.md](instagram-dm-ai-setup.md) instead: it is the same Meta app, set up once for both. Meta's App Review page (checked 24 December 2026) says review is not required for an app used only with our own account, so test first (its Step 6) before applying. One Meta page still asks for Advanced Access for *comments*, so the comment feature may need the review below.
 
 You do the Meta-side steps below yourself. Nobody from the tech side needs your Facebook or Instagram password. **Never send passwords or tokens in chat or email.** The secret values go straight into Railway.
@@ -148,6 +150,6 @@ Railway → backend → Variables → set `INSTAGRAM_AUTODM_ENABLED` to `off`. I
 | `INSTAGRAM_APP_SECRET` | App secret (Step 3) | *(secret)* |
 | `INSTAGRAM_VERIFY_TOKEN` | Your invented phrase (Step 3) | *(secret)* |
 | `INSTAGRAM_USER_ID` | Our Instagram account ID (Step 5) | `17841400000000000` |
-| `INSTAGRAM_ACCESS_TOKEN` | 60-day token (Step 5) | *(secret)* |
-| `META_GRAPH_VERSION` | Optional, shared with the Meta Conversions API | `v21.0` |
-| `INSTAGRAM_GRAPH_HOST` | Optional, leave unset | `graph.instagram.com` |
+| `INSTAGRAM_ACCESS_TOKEN` | Access token (Step 5) | *(secret)* |
+| `INSTAGRAM_GRAPH_VERSION` | Optional, leave unset | `v27.0` |
+| `INSTAGRAM_GRAPH_HOST` | Optional, leave unset | `graph.facebook.com` |
