@@ -20,6 +20,10 @@ async function fetchPublicDeliveryFees(): Promise<PublicDeliveryFees | null> {
  * DISPLAY ONLY: drives product-page wording ("delivery fees shown at checkout" vs
  * "no delivery fee") and the Black Friday hint. What anyone is charged comes from the
  * checkout quote, never from this. `offer.live` also stops at `endsAt` on this clock.
+ *
+ * Until the server answers (server-rendered HTML, first paint, a failed request) the mode is
+ * unknown, so we word it as "fees shown at checkout". Only a confirmed `false` may promise
+ * "no delivery fee": that promise was reaching Google while fees were being charged.
  */
 export function useDeliveryFeesPublic() {
   const q = useQuery({
@@ -32,5 +36,5 @@ export function useDeliveryFeesPublic() {
   const offerLive = Boolean(
     data?.chargeAtCheckout && data.offer.live && (!data.offer.endsAt || Date.parse(data.offer.endsAt) > Date.now()),
   );
-  return { chargeAtCheckout: Boolean(data?.chargeAtCheckout), offerLive, offerCode: data?.offer.code ?? null, isLoading: q.isLoading };
+  return { chargeAtCheckout: data?.chargeAtCheckout ?? true, offerLive, offerCode: data?.offer.code ?? null, isLoading: q.isLoading };
 }
