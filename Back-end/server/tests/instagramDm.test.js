@@ -45,7 +45,7 @@ const post = (raw, signature = sign(raw)) => {
 const send = (...items) => post(event(...items));
 const chat = () => InstagramConversation.findById(CHAT).lean();
 const profile = (body) => jest.fn(async () => ({ ok: true, status: 200, json: async () => body }));
-const cfg = { accessToken: 'tok', igUserId: OURS, graphHost: 'graph.instagram.com', graphVersion: 'v21.0' };
+const cfg = { accessToken: 'tok', igUserId: OURS, graphHost: 'graph.facebook.com', graphVersion: 'v27.0' };
 /** The follow-up runs in the background without Redis; let it finish before the next test. */
 const drain = () => new Promise((r) => { setTimeout(r, 60); });
 
@@ -237,5 +237,15 @@ describe('the sales lead', () => {
     await expect(processNewDm({ chatId: CHAT }, { fetchImpl: profile({}), config: cfg })).rejects.toThrow();
     spy.mockRestore();
     expect(await processNewDm({ chatId: CHAT }, { fetchImpl: profile({}), config: cfg })).toEqual({ status: 'created' });
+  });
+});
+
+describe('sending a direct message', () => {
+  it('without our account id nothing is sent (Meta\'s "me" is not our Instagram account)', async () => {
+    const { sendDirectMessage } = await import('../services/instagram/instagramGraphClient.js');
+    const fetchImpl = jest.fn();
+    await expect(sendDirectMessage({ igUserId: '9000001', text: 'Hi' }, { fetchImpl, config: { ...cfg, igUserId: '' } }))
+      .rejects.toMatchObject({ kind: 'config', reason: expect.stringContaining('INSTAGRAM_USER_ID') });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

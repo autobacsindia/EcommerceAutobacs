@@ -124,7 +124,7 @@ describe('answering', () => {
     expect(await run()).toMatchObject({ status: 'sent' });
     expect(await run(READY + MIN)).toMatchObject({ status: 'nothing' });
     expect(texts()).toEqual([reply]);
-    expect(meta.sent[0].url).toMatch(/^https:\/\/graph\.instagram\.com\/v[\d.]+\/me\/messages$/);
+    expect(meta.sent[0].url).toBe(`https://graph.facebook.com/v27.0/${OURS}/messages`);
     expect(meta.sent[0].body.recipient).toEqual({ id: FAN });
     const [saved] = await outs();
     expect(saved).toMatchObject({ by: 'assistant', state: 'sent', waId: 'out1' });
