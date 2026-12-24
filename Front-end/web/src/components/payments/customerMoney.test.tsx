@@ -75,3 +75,14 @@ it('one order: payments, a failed try, refunds and history — and nothing to pr
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(replace).toHaveBeenCalledWith('/team/payments', { scroll: false });
 });
+
+it('the date and amount filters go into the address', async () => {
+  get.mockResolvedValue({ rows: [], nextCursor: null });
+  show('received');
+  fireEvent.change(screen.getByLabelText(/: from$/, { selector: '[aria-label^="Paid on"]' }), { target: { value: '05/12/2026' } });
+  await waitFor(() => expect(replace).toHaveBeenLastCalledWith('/team/payments?from=2026-12-05', { scroll: false }));
+  const min = screen.getByLabelText('Amount: from');
+  fireEvent.change(min, { target: { value: '700' } });
+  fireEvent.blur(min);
+  expect(replace).toHaveBeenLastCalledWith('/team/payments?from=2026-12-05&min=700', { scroll: false });
+});

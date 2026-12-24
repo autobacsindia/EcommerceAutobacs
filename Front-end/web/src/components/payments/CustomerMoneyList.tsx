@@ -79,8 +79,8 @@ export default function CustomerMoneyList({ view }: { view: MoneyView }) {
             placeholder={view === 'refunds' ? 'Search order no. or customer' : 'Search order no., customer, UTR, Razorpay id or amount'} />
         </div>
         <ListSelect label="Sort" value={v.sort} onChange={(x) => set({ sort: x })} options={[...SORTS]} />
-        <ListDateRange label={cfg.dates} from={v.from} to={v.to} onChange={(r) => set(r)} />
-        {view === 'received' && <ListAmountRange min={v.min} max={v.max} onChange={(r) => set(r)} />}
+        <ListDateRange label={cfg.dates} from={v.from} to={v.to} onChange={(from, to) => set({ from, to })} />
+        {view === 'received' && <ListAmountRange min={v.min} max={v.max} onChange={(min, max) => set({ min, max })} />}
         {filtered && <ListClear onClear={() => clear(['status', 'sort'])} />}
       </div>
 
