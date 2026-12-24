@@ -293,6 +293,10 @@ export const staffKeys = {
   whatsappTemplates: () => [...staffKeys.whatsappChats(), 'templates'] as const,
   whatsappPeople: () => [...staffKeys.whatsappChats(), 'people'] as const,
   /** The GTM sales inbox (every lead source in one list) — invalidated with any lead change. */
+  instagramChats: () => [...staffKeys.all, 'instagram-chats'] as const,
+  instagramChat: (id: string) => [...staffKeys.instagramChats(), 'one', id] as const,
+  instagramSummary: () => [...staffKeys.instagramChats(), 'summary'] as const,
+  instagramPeople: () => [...staffKeys.instagramChats(), 'people'] as const,
   salesInbox: () => [...staffKeys.all, 'sales-inbox'] as const,
   salesInboxList: (tab: string, view: string, q: string) => [...staffKeys.salesInbox(), 'list', tab, view, q] as const,
   salesInboxCounts: () => [...staffKeys.salesInbox(), 'counts'] as const,

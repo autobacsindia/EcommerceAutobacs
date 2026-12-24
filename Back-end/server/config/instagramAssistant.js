@@ -37,7 +37,7 @@ export const DEFAULT_GREETINGS = Object.freeze([
 ]);
 
 /** A long reply is split into at most this many messages. */
-export const DM_MAX_PARTS = 5;
+export const DM_MAX_PARTS = 10;
 
 /** Queue jobs. */
 export const DM_REPLY_JOB = 'reply-customer-instagram';

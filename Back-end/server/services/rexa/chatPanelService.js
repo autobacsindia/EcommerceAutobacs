@@ -46,7 +46,7 @@ export const canReplyToChat = (user, conv) => {
   return idOf(conv.owner) === idOf(user._id);
 };
 const canMove = (user) => user?.role === 'admin' || gtmRoleOf(user) === 'head';
-const ownerOf = (c) => {
+export const ownerOf = (c) => {
   if (c.owner) return { id: idOf(c.owner), name: c.ownerName || '' };
   // Assigned in Waplify to someone with no panel login: show who, so nobody grabs it.
   if (c.waplifyOwnerId) return { id: '', name: `${c.waplifyOwnerName || 'A Waplify agent'} (Waplify only)` };
@@ -100,19 +100,20 @@ export async function chatForLeadPhone(rawPhone) {
   };
 }
 
-const encodeCursor = (row) => Buffer.from(`${new Date(row.lastMessageAt).getTime()}|${row._id}`).toString('base64url');
-function decodeCursor(raw) {
+export const pageSize = (limit) => Math.min(Math.max(Number(limit) || PAGE, 1), MAX_PAGE);
+export const encodeCursor = (row) => Buffer.from(`${new Date(row.lastMessageAt).getTime()}|${row._id}`).toString('base64url');
+export function decodeCursor(raw, isChatId = toE164India) {
   if (!raw) return null;
   try {
     const [ms, id] = Buffer.from(String(raw), 'base64url').toString('utf8').split('|');
     const at = new Date(Number(ms));
-    return Number.isNaN(at.getTime()) || !toE164India(id) ? null : { at, id };
+    return Number.isNaN(at.getTime()) || !isChatId(id) ? null : { at, id };
   } catch {
     return null;
   }
 }
 
-const handoffOf = (c) => (c.handoff?.reason
+export const handoffOf = (c) => (c.handoff?.reason
   ? {
     reason: c.handoff.reason,
     label: HANDOFF_LABELS[c.handoff.reason] || c.handoff.reason,
@@ -122,7 +123,7 @@ const handoffOf = (c) => (c.handoff?.reason
   }
   : null);
 
-const messageOf = (m, now = new Date()) => ({
+export const messageOf = (m, now = new Date()) => ({
   id: String(m._id),
   dir: m.dir,
   by: m.by,
@@ -139,21 +140,24 @@ const messageOf = (m, now = new Date()) => ({
   at: m.at,
 });
 
-const rowOf = (c) => {
+/** The one-line preview of a chat's newest message. */
+export const previewOf = (c) => {
   const last = c.messages?.[c.messages.length - 1] || null;
-  return {
-    phone: c._id,
-    name: c.contactName || '',
-    paused: !!c.paused,
-    needsHuman: !!c.needsHuman,
-    handoff: handoffOf(c),
-    hidden: !!c.hiddenAt,
-    lastMessageAt: c.lastMessageAt,
-    lastInboundAt: c.lastInboundAt,
-    owner: ownerOf(c),
-    preview: last ? { dir: last.dir, state: shownState(last).state, text: cutText(last.text, 140), type: last.type } : null,
-  };
+  return last ? { dir: last.dir, state: shownState(last).state, text: cutText(last.text, 140), type: last.type } : null;
 };
+
+const rowOf = (c) => ({
+  phone: c._id,
+  name: c.contactName || '',
+  paused: !!c.paused,
+  needsHuman: !!c.needsHuman,
+  handoff: handoffOf(c),
+  hidden: !!c.hiddenAt,
+  lastMessageAt: c.lastMessageAt,
+  lastInboundAt: c.lastInboundAt,
+  owner: ownerOf(c),
+  preview: previewOf(c),
+});
 
 /** Is the assistant on, and how many chats wait for a person. */
 export async function summary() {
@@ -190,7 +194,7 @@ export function searchOf(q) {
 
 /** One page of chats, newest first. filter: needs_human | mine (needs `user`). */
 export async function listChats({ filter, cursor, limit, user = null, q = '' } = {}) {
-  const size = Math.min(Math.max(Number(limit) || PAGE, 1), MAX_PAGE);
+  const size = pageSize(limit);
   const rows = await conversations.list({
     search: searchOf(q),
     needsHuman: filter === 'needs_human',
@@ -252,8 +256,7 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
  * person does first, and when a person's pause hands the chat back. Same pure rules as
  * the reply job (handoverTiming.js), so the countdown never lies. null when no AI runs.
  */
-export function aiTimingOf(c, now = new Date()) {
-  const config = assistantConfig(toE164India);
+export function aiTimingOf(c, now = new Date(), config = assistantConfig(toE164India)) {
   if (config.mode === 'off' || config.style !== 'salesman') return null;
   const ends = pauseEndsAt(c, config);
   if (c.paused) return { replyAt: null, why: null, pauseEndsAt: ends ? new Date(ends) : null };

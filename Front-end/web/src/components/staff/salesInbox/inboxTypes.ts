@@ -1,8 +1,8 @@
 /** The GTM sales inbox: types and small helpers (the API is GET /staff/sales-inbox). */
 
-export type InboxTab = 'all' | 'whatsapp' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
+export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
 export type InboxView = 'all' | 'mine';
-export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'call';
+export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'instagram' | 'call';
 export type InboxStatus = 'new' | 'follow_up' | 'won' | 'lost' | 'needs_reply' | 'chat' | 'call_back' | 'missed' | 'call';
 
 export interface InboxRow {
@@ -11,6 +11,8 @@ export interface InboxRow {
   id: string;
   name: string;
   phone: string | null;
+  /** Instagram handle, when the person came from Instagram. */
+  username?: string;
   preview: string;
   at: string | null;
   status: InboxStatus;
@@ -44,12 +46,16 @@ export interface InboxCounts {
 export const INBOX_TABS: ReadonlyArray<{ key: InboxTab; label: string; hint: string }> = [
   { key: 'all', label: 'All', hint: 'Every lead, newest first.' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Customer chats. The red number is chats that need a person.' },
+  { key: 'instagram', label: 'Instagram', hint: 'Instagram messages. The red number is chats that need a person.' },
   { key: 'meta', label: 'Meta ads', hint: 'Meta lead forms. The red number is new forms nobody has taken; amber is follow-ups past their time.' },
   { key: 'calls', label: 'Calls', hint: 'Exotel calls. The red number is calls waiting for a call back.' },
   { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken; amber is follow-ups past their time.' },
   { key: 'partners', label: 'Partners', hint: 'Garages and dealers who applied to partner with us.' },
   { key: 'reviews', label: 'Reviews', hint: 'Delivered customers with no Google review on file. The red number is customers still to ask. Ask them, then upload the screenshot.' },
 ];
+
+/** Instagram shows only while the server reads Instagram messages: it then sends a count for it. */
+export const visibleTabs = (counts: InboxCounts['tabs']) => INBOX_TABS.filter((t) => t.key !== 'instagram' || counts.instagram !== undefined);
 
 export const isInboxTab = (v: string | null | undefined): v is InboxTab => INBOX_TABS.some((t) => t.key === v);
 
@@ -76,6 +82,7 @@ export function avatarClass(key: string): string {
 
 export const KIND_BADGE: Record<InboxKind, { letter: string; className: string; label: string }> = {
   whatsapp: { letter: 'W', className: 'bg-green-600', label: 'WhatsApp' },
+  instagram: { letter: 'I', className: 'bg-pink-600', label: 'Instagram' },
   meta: { letter: 'f', className: 'bg-blue-600', label: 'Meta ads' },
   call: { letter: '☎', className: 'bg-violet-600', label: 'Call' },
   website: { letter: '⌂', className: 'bg-[#0A5C33]', label: 'Website' },
@@ -110,6 +117,7 @@ export function recordHref(row: InboxRow): string {
   switch (row.kind) {
     case 'meta': return `/team/meta-leads?id=${encodeURIComponent(row.id)}`;
     case 'call': return '/team/calls';
+    case 'instagram': return '/team/sales-inbox?tab=instagram';
     case 'whatsapp': return `/team/whatsapp-chats?phone=${encodeURIComponent(row.id)}`;
     default: return `/team/leads?id=${encodeURIComponent(row.id)}`;
   }

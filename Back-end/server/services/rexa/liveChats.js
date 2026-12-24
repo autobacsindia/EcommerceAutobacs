@@ -20,31 +20,44 @@
 import { publishChatEvent } from '../chatEvents.js';
 
 export const WHATSAPP_EVENT = 'whatsapp';
+/** The same for an Instagram chat; the event carries Instagram's own id of the customer. */
+export const INSTAGRAM_EVENT = 'instagram_chat';
 export const DEBOUNCE_MS = Number.parseInt(process.env.WHATSAPP_LIVE_DEBOUNCE_MS, 10) || 300;
 /** A burst across many chats (a bulk import) must not grow this without bound. */
 export const MAX_PENDING = 500;
 
-const pending = new Map(); // phone -> timer
+const pending = new Map(); // `type|chat` -> timer
 
 const cleanPhone = (phone) => (typeof phone === 'string' ? phone.trim().slice(0, 32) : '');
 
-function publishNow(phone) {
-  pending.delete(phone);
+function publishNow(key, event) {
+  pending.delete(key);
   try {
-    void publishChatEvent({ type: WHATSAPP_EVENT, phone }).catch(() => {});
+    void publishChatEvent(event).catch(() => {});
+  } catch { /* never break the write that caused it */ }
+}
+
+function changed(event, id) {
+  try {
+    const key = `${event.type}|${id}`;
+    if (!id || pending.has(key)) return;
+    if (pending.size >= MAX_PENDING) { publishNow(key, event); return; }
+    const timer = setTimeout(() => publishNow(key, event), DEBOUNCE_MS);
+    timer.unref?.();
+    pending.set(key, timer);
   } catch { /* never break the write that caused it */ }
 }
 
 /** Tell open panel tabs that this chat changed. Collapses bursts per chat. */
 export function chatChanged(phone) {
-  try {
-    const p = cleanPhone(phone);
-    if (!p || pending.has(p)) return;
-    if (pending.size >= MAX_PENDING) { publishNow(p); return; }
-    const timer = setTimeout(() => publishNow(p), DEBOUNCE_MS);
-    timer.unref?.();
-    pending.set(p, timer);
-  } catch { /* never break the write that caused it */ }
+  const p = cleanPhone(phone);
+  changed({ type: WHATSAPP_EVENT, phone: p }, p);
+}
+
+/** The same for an Instagram chat (`ig:<id>`). */
+export function instagramChatChanged(chatId) {
+  const id = cleanPhone(String(chatId ?? '').replace(/^ig:/, ''));
+  changed({ type: INSTAGRAM_EVENT, id }, id);
 }
 
 /**
@@ -53,7 +66,12 @@ export function chatChanged(phone) {
  * @param {boolean} maySeeChats whether this viewer may see WhatsApp chats at all
  */
 export function whatsappEventFor(event, maySeeChats) {
-  if (!maySeeChats || !event || event.type !== WHATSAPP_EVENT) return null;
+  if (!maySeeChats || !event) return null;
+  if (event.type === INSTAGRAM_EVENT) {
+    const id = cleanPhone(event.id);
+    return id ? { type: INSTAGRAM_EVENT, id } : null;
+  }
+  if (event.type !== WHATSAPP_EVENT) return null;
   const phone = cleanPhone(event.phone);
   return phone ? { type: WHATSAPP_EVENT, phone } : null;
 }

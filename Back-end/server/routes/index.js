@@ -70,6 +70,7 @@ import hotSoupRoutes from './hotSoup.js';
 import sprocketRoutes from './sprocket.js';
 import rexaWebRoutes from './rexaWeb.js';
 import whatsappChatsRoutes from './whatsappChats.js';
+import instagramChatsRoutes from './instagramChats.js';
 import callsRoutes from './calls.js';
 import salesCouponRoutes from './salesCoupons.js';
 import qrOfferRoutes from './qrOffers.js';
@@ -243,6 +244,7 @@ apiRouter.use('/staff/hot-soup', hotSoupRoutes);
 apiRouter.use('/staff/sprocket', sprocketRoutes);
 // Customer WhatsApp chats (the assistant's conversations): own gate, GTM + admin only.
 apiRouter.use('/staff/whatsapp-chats', whatsappChatsRoutes);
+apiRouter.use('/staff/instagram-chats', instagramChatsRoutes);
 // Customer phone calls (Exotel): its own gate (GTM team + admin), before the /staff router.
 apiRouter.use('/staff/calls', callsRoutes);
 // GTM one-time salesman coupons: own gate (canSell) inside, before the /staff router.

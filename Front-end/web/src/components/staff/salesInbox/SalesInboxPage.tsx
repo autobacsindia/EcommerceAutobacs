@@ -10,11 +10,13 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
 import { ChatView } from '@/components/staff/whatsapp/WhatsAppChatsPage';
 import { useLiveWhatsApp } from '@/components/staff/whatsapp/useLiveWhatsApp';
+import InstagramChatView from '@/components/staff/instagram/InstagramChatView';
+import { useLiveInstagram } from '@/components/staff/instagram/useLiveInstagram';
 import type { ChatSummary, ReplyStyle } from '@/components/staff/whatsapp/chatTypes';
 import { MetaLeadPane, WebsiteLeadPane } from './LeadPanes';
 import { ReviewList, ReviewPane, type ReviewRow } from './ReviewsTab';
 import {
-  INBOX_TABS, KIND_BADGE, STATUS_CHIP, avatarClass, badgeText, initialsOf, isInboxTab, recordHref, rowTime,
+  INBOX_TABS, KIND_BADGE, visibleTabs, STATUS_CHIP, avatarClass, badgeText, initialsOf, isInboxTab, recordHref, rowTime,
   type InboxCounts, type InboxPage, type InboxRow, type InboxTab, type InboxView,
 } from './inboxTypes';
 
@@ -120,6 +122,7 @@ export default function SalesInboxPage() {
   // New WhatsApp messages arrive live; they also refresh the inbox list and badges.
   const liveKeys = useMemo(() => [staffKeys.salesInbox()], []);
   useLiveWhatsApp(liveKeys);
+  useLiveInstagram();
 
   const [searchText, setSearchText] = useState(params.get('q') ?? '');
   const [search, setSearch] = useState(searchText.trim());
@@ -194,7 +197,7 @@ export default function SalesInboxPage() {
           </label>}
         </div>
         <div role="tablist" aria-label="Lead source" className="flex flex-wrap gap-1.5 px-4 pb-2 pt-3">
-          {INBOX_TABS.map((t) => {
+          {visibleTabs(tabs).map((t) => {
             const on = t.key === tab;
             const badge = badgeText(tabs[t.key], cap);
             return (
@@ -243,6 +246,7 @@ export default function SalesInboxPage() {
           <ChatView key={open.key} phone={open.id} assistantName={summary.data?.assistantName || 'The assistant'}
             style={(summary.data?.style ?? 'every_message') as ReplyStyle} aiOff={summary.data?.mode === 'off'} onBack={() => setOpen(null)} />
         )}
+        {!reviews && open?.kind === 'instagram' && <InstagramChatView key={open.key} id={open.id} onBack={() => setOpen(null)} />}
         {!reviews && open && (open.kind === 'website' || open.kind === 'partner') && <WebsiteLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
         {!reviews && open?.kind === 'meta' && <MetaLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
         {!reviews && open?.kind === 'call' && <LeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
