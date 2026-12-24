@@ -59,11 +59,21 @@ export async function processNewDm({ chatId }, { now = new Date(), fetchImpl, co
   }
 }
 
+/** Follow-ups running in this process (local dev / tests, where there is no queue). */
+const running = new Set();
+/** Resolves when they have all finished, however long that takes. */
+export async function followUpsSettled() {
+  while (running.size) await Promise.all(running);
+}
+
 /** Webhook side. THROWS when the queue refuses, so Meta delivers the event again. */
 export async function followUpNewDm(chatId, messageId) {
   if (!queueConfigured()) {
     // Local dev / tests: in the background, no retries.
-    processNewDm({ chatId }).catch((err) => console.error(`[InstagramDM] Follow-up for ${tail(chatId)} failed:`, err.message));
+    const job = processNewDm({ chatId })
+      .catch((err) => console.error(`[InstagramDM] Follow-up for ${tail(chatId)} failed:`, err.message))
+      .finally(() => running.delete(job));
+    running.add(job);
     return;
   }
   await queues.getNotificationsQueue().add(DM_FOLLOW_UP_JOB, { chatId }, {

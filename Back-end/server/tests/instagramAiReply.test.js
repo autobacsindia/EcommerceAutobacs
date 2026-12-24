@@ -91,7 +91,8 @@ const echo = (mid, text, at) => post({ sender: { id: OURS }, recipient: { id: FA
 const run = (at = READY, opts = {}) => dm.processDmReply({ chatId: CHAT }, { now: new Date(at), fetchImpl, ...opts });
 const chat = () => Instagram.findById(CHAT).lean();
 const outs = async () => (await chat()).messages.filter((m) => m.dir === 'out');
-const drain = () => new Promise((r) => { setTimeout(r, 40); });
+/** The follow-up job runs in the background here: wait for it, not for a fixed time. */
+const { followUpsSettled: drain } = await import('../services/instagram/dmFollowUp.js');
 
 beforeAll(() => dbHandler.connect());
 beforeEach(() => {
