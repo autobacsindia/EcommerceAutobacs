@@ -10,6 +10,7 @@ import * as queues from '../../queue/queues.js';
 import conversations from '../../repositories/instagramConversationRepository.js';
 import leadSyncService from '../leadSyncService.js';
 import { DM_FOLLOW_UP_JOB } from '../../config/instagramAssistant.js';
+import { INSTAGRAM_JOB_PRIORITY } from '../../config/instagramAutoDm.js';
 import { LEAD_SYNC_EVERY_MS } from '../rexa/enquiryLeadService.js';
 import { igUserIdOf } from './dmEvents.js';
 import { fetchDmProfile, InstagramSendError } from './instagramGraphClient.js';
@@ -66,7 +67,7 @@ export async function followUpNewDm(chatId, messageId) {
     return;
   }
   await queues.getNotificationsQueue().add(DM_FOLLOW_UP_JOB, { chatId }, {
-    jobId: `ig-new|${jobKey(messageId)}`, attempts: 3, backoff: { type: 'exponential', delay: 5_000 },
+    jobId: `ig-new|${jobKey(messageId)}`, attempts: 3, backoff: { type: 'exponential', delay: 5_000 }, priority: INSTAGRAM_JOB_PRIORITY,
   });
 }
 

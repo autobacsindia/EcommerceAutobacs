@@ -41,6 +41,13 @@ export const RULES_MAX = 100;
 export const COMMENT_JOB = 'instagram-comment-dm';
 export const JOB_ATTEMPTS = 4;
 export const JOB_BACKOFF_MS = 30_000;
+/**
+ * Every Instagram job shares the notifications queue with order emails and WhatsApp
+ * updates. BullMQ runs jobs WITHOUT a priority first, then prioritised ones (lower number
+ * first), so any value above 0 puts Instagram behind all of them: a reel that brings
+ * hundreds of messages cannot hold up an order confirmation. Kept on delays and retries.
+ */
+export const INSTAGRAM_JOB_PRIORITY = 10;
 
 /** Log rows are a send history, not a business record: kept one year. */
 export const REPLY_LOG_TTL_SECONDS = 365 * 24 * 60 * 60;

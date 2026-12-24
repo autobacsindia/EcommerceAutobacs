@@ -24,7 +24,7 @@ import leadSyncService from '../leadSyncService.js';
 import * as queues from '../../queue/queues.js';
 import {
   instagramConfig, PRIVATE_REPLY_WINDOW_MS, DM_MAX_CHARS, COMMENT_TEXT_KEEP,
-  COMMENT_JOB, JOB_ATTEMPTS, JOB_BACKOFF_MS,
+  COMMENT_JOB, INSTAGRAM_JOB_PRIORITY, JOB_ATTEMPTS, JOB_BACKOFF_MS,
 } from '../../config/instagramAutoDm.js';
 import { pickRule } from './keywordMatch.js';
 import { sendPrivateReply, dmText, InstagramSendError } from './instagramGraphClient.js';
@@ -99,6 +99,7 @@ export async function enqueueComment(comment) {
   }
   return queues.getNotificationsQueue().add(COMMENT_JOB, comment, {
     jobId: commentJobId(comment.commentId),
+    priority: INSTAGRAM_JOB_PRIORITY,
     attempts: JOB_ATTEMPTS,
     backoff: { type: 'exponential', delay: JOB_BACKOFF_MS },
   });
