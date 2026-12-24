@@ -20,7 +20,7 @@ import { REXA_TOOL_DEFS, runRexaTool } from '../rexa/tools.js';
 import { isFirstContact } from '../rexa/greeting.js';
 import { instagramPersona } from '../../config/rexaPersona.js';
 import { MODEL_HANDOFF_REASONS } from '../../config/whatsappAssistant.js';
-import { instagramConfig } from '../../config/instagramAutoDm.js';
+import { INSTAGRAM_JOB_PRIORITY, instagramConfig } from '../../config/instagramAutoDm.js';
 import {
   instagramAssistantConfig, normHandle, DM_MAX_BYTES, DM_MAX_PARTS, DM_REPLY_JOB,
 } from '../../config/instagramAssistant.js';
@@ -166,6 +166,7 @@ export async function enqueueDmReply(chatId, messageId, delayMs = 0, suffix = ''
   if (!queueConfigured()) return;
   await queues.getNotificationsQueue().add(DM_REPLY_JOB, { chatId }, {
     jobId: `ig-reply|${jobKey(messageId)}${suffix ? `|${suffix}` : ''}`,
+    priority: INSTAGRAM_JOB_PRIORITY,
     ...(delayMs > 0 ? { delay: delayMs } : {}),
     attempts: JOB_ATTEMPTS,
     backoff: { type: 'fixed', delay: JOB_BACKOFF_MS },
