@@ -119,6 +119,8 @@ export type PaymentRequest = {
     approve: boolean; decline: boolean; pay: boolean; hold: boolean; release?: boolean; cancel: boolean; edit?: boolean; editPayment?: boolean;
     /** An expense: may link it to an order, change or remove the link (any status — no money changes). */
     linkOrder?: boolean;
+    /** An unpaid procurement / operations expense: may be put under a saved courier partner. */
+    moveToCourier?: boolean;
     /** May set, change or remove its project and other ID (any kind, any status — no money changes). */
     linkProject?: boolean;
     /** May add / change / remove supplier credit on it (a waiting supplier payment). */
@@ -411,6 +413,9 @@ export type OrderMatch = { id: string; number: string; customer: string; total: 
 export const lookupOrders = (q: string) =>
   apiClient.get<{ orders: OrderMatch[] }>(`/payment-requests/order-lookup?q=${encodeURIComponent(q)}`);
 /** Link an expense to an order, change it, or remove it (null). */
+/** Put an ordinary expense under a saved courier partner; the server copies that partner's saved pay details. */
+export const moveToCourier = (id: string, courierPartnerId: string, rev?: number) =>
+  apiClient.post<{ request: PaymentRequest }>(`/payment-requests/${encodeURIComponent(id)}/courier-partner`, { courierPartnerId, rev });
 export const linkOrder = (id: string, orderId: string | null) =>
   apiClient.post<{ request: PaymentRequest }>(`/payment-requests/${encodeURIComponent(id)}/order`, { orderId });
 

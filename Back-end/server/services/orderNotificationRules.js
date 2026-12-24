@@ -9,6 +9,8 @@
  */
 
 import { customerJourney, reassuranceStage } from '../utils/customerJourney.js';
+import { loadCustomerProgressConfig } from '../config/customerProgress.js';
+import { NO_EXTRA_PAYMENT, noExtraPaymentDue } from '../utils/noExtraPayment.js';
 import { SHIPS_FROM_EVENT, shipsFromNotice } from '../utils/shipsFrom.js';
 
 /**
@@ -58,6 +60,7 @@ export const notificationKey = (status, shipmentId = null, occurrence = null) =>
  *   out_for_delivery / delivery_failed / delayed — only while the parcel is still in transit;
  *                     once it is delivered (or lost) the step is old news.
  *   preparing / packed / courier_booked / still_on_it — see progressStillRelevant.
+ *   no_extra_payment — switched on, and a parcel is about to arrive (utils/noExtraPayment.js).
  * Every other status was true when it was enqueued and stays true.
  * @param {string|number|null} [occurrence] - still_on_it: the step it is about
  * @returns {boolean}
@@ -78,6 +81,7 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
   if (status === 'out_for_delivery' || status === 'delivery_failed' || status === 'delayed') {
     return shipment?.status === 'shipped';
   }
+  if (status === NO_EXTRA_PAYMENT) return noExtraPaymentDue(order, new Date(), loadCustomerProgressConfig());
   if (PROGRESS_EVENTS.has(status)) return progressStillRelevant(order, status, shipment, occurrence);
   return true;
 };

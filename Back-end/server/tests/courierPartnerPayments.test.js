@@ -451,6 +451,106 @@ describe('Courier partner payments', () => {
       expect((await PaymentRequest.findById(res.body.request.id).lean()).payee.qrKey || '').toBe('');
     });
 
+    // Owner, 2026-12-24: "Others" expenses to Raj DTDC could not be paid together.
+    describe('moving an ordinary expense under its courier partner', () => {
+      const HAND_QR = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300, 5)]);
+      const expense = async (amount, fields = {}, who = operations) => {
+        const res = await who.session.form('/payment-requests/expenses', {
+          category: 'other', amount, description: 'Shipping charges', payee: JSON.stringify({ name: 'Raj - DTDC', method: 'upi' }), ...fields,
+        }, [{ field: 'bill', buffer: PDF, name: 'bill.pdf', type: 'application/pdf' }, { field: 'qr', buffer: HAND_QR, name: 'raj.jpg', type: 'image/jpeg' }]);
+        expect(res.status).toBe(201);
+        return res.body.request;
+      };
+      const move = (who, id, courierPartnerId, extra = {}) => who.session.post(`/payment-requests/${id}/courier-partner`, { courierPartnerId, ...extra });
+
+      it('two approved "Others" expenses, moved, are paid in one transfer; amounts and approval stay', async () => {
+        const p = await qrPartner();
+        const a = await approve((await expense(700)).id);
+        const b = await approve((await expense(720)).id);
+        // As they were: refused together.
+        expect((await pay([a.id, b.id], 1420)).status).toBe(409);
+        for (const r of [a, b]) {
+          const res = await move(admin, r.id, p.id, { rev: r.rev });
+          expect(res.status).toBe(200);
+          expect(res.body.request).toMatchObject({ status: 'approved', amount: r.amount, courierPartner: { id: p.id } });
+          expect(res.body.request.can.moveToCourier).toBe(false);
+        }
+        const raw = await PaymentRequest.findById(a.id).lean();
+        expect(raw.payee).toMatchObject({ name: 'Local Transport', method: 'upi', qrKey: sha(QR_A) });
+        expect(raw.approvedAt).toBeTruthy();
+        // The hand-attached QR is gone; the bill stays; the new QR is the partner's own.
+        expect(raw.files.map((f) => f.kind).sort()).toEqual(['bill', 'qr']);
+        expect(Buffer.compare(stored.get(raw.files.find((f) => f.kind === 'qr').publicId), QR_A)).toBe(0);
+        expect([...stored.values()].some((x) => Buffer.compare(x, HAND_QR) === 0)).toBe(false);
+        expect(raw.edits).toHaveLength(1);
+        const paid = await pay([a.id, b.id], 1420);
+        expect(paid.status).toBe(200);
+        expect(paid.body).toMatchObject({ total: 1420, count: 2 });
+      });
+
+      it('takes the saved details of a bank / UPI partner, whatever the browser sends', async () => {
+        const p = await addPartner(operations, DTDC);
+        const r = await expense(300);
+        const res = await move(operations, r.id, p.id, { payee: { name: 'Thief', method: 'upi', upiId: 'thief@ok' }, amount: 9 });
+        expect(res.status).toBe(200);
+        const raw = await PaymentRequest.findById(r.id).lean();
+        expect(raw).toMatchObject({ amount: 300, status: 'submitted', payee: { name: 'DTDC', upiId: 'dtdc@okhdfc' } });
+        expect(raw.files.map((f) => f.kind)).toEqual(['bill']);
+      });
+
+      it('a double click moves it once; another partner afterwards is refused', async () => {
+        const p = await qrPartner();
+        const other = await addPartner(operations, DTDC);
+        const r = await expense(500);
+        const both = await Promise.all([move(admin, r.id, p.id), move(admin, r.id, p.id)]);
+        expect(both.map((x) => x.status)).toEqual([200, 200]);
+        const raw = await PaymentRequest.findById(r.id).lean();
+        expect(raw.edits).toHaveLength(1);
+        expect(raw.files.filter((f) => f.kind === 'qr')).toHaveLength(1);
+        expect(stored.has(raw.files.find((f) => f.kind === 'qr').publicId)).toBe(true);
+        expect((await move(admin, r.id, other.id)).status).toBe(409);
+      });
+
+      it('a Pay screen opened before the move is refused, and nothing is paid', async () => {
+        const p = await qrPartner();
+        const r = await approve((await expense(700)).id);
+        const open = (await admin.session.get(`/payment-requests/${r.id}`)).body.request;
+        expect((await move(accounts, r.id, p.id)).status).toBe(200);
+        const res = await admin.session.form(`/payment-requests/${r.id}/pay`, { method: 'upi', reference: 'U1', payVersion: open.payVersion },
+          [{ field: 'proof', buffer: JPEG, name: 'p.jpg', type: 'image/jpeg' }]);
+        expect(res.status).toBe(409);
+        expect((await PaymentRequest.findById(r.id).lean()).status).toBe('approved');
+      });
+
+      it('refuses who may not, a stale screen, and payments that are not a plain unpaid courier-team expense', async () => {
+        const p = await qrPartner();
+        const r = await expense(400);
+        expect((await move(sales, r.id, p.id)).status).toBe(404); // another team's
+        expect((await move(admin, r.id, p.id, { rev: 7 })).status).toBe(409);
+        expect((await move(admin, r.id, 'nope')).status).toBe(400);
+        // Whoever raised it, only until accounts decides.
+        await approve(r.id);
+        expect((await move(operations, r.id, p.id)).status).toBe(409);
+        // A held one may move and stays held.
+        expect((await accounts.session.post(`/payment-requests/${r.id}/hold`, { note: 'funds Friday' })).status).toBe(200);
+        expect((await move(accounts, r.id, p.id)).body.request).toMatchObject({ status: 'on_hold', courierPartner: { id: p.id } });
+        // Paid, declined, another team's, a foreign bill, a reimbursement.
+        const base = await expense(100);
+        const as = async (set) => { await PaymentRequest.updateOne({ _id: base.id }, { $set: set }); return (await move(admin, base.id, p.id)).status; };
+        expect(await as({ status: 'paid' })).toBe(409);
+        expect(await as({ status: 'declined' })).toBe(409);
+        expect(await as({ status: 'submitted', team: 'marketing' })).toBe(400);
+        expect(await as({ team: 'operations', currency: 'USD' })).toBe(400);
+        expect(await as({ currency: 'INR', category: 'reimbursement' })).toBe(400);
+        // An inactive partner, or one with no pay details saved.
+        await PaymentRequest.updateOne({ _id: base.id }, { $set: { category: 'other' } });
+        const bare = await addPartner(operations, { name: 'No Details', payment: { method: 'none' } });
+        expect((await move(admin, base.id, bare.id)).status).toBe(409);
+        await operations.session.post(`/courier-partners/${p.id}/active`, { active: false });
+        expect((await move(admin, base.id, p.id)).status).toBe(409);
+      });
+    });
+
     it('a QR partner with no picture yet records payments like "add later" (accounts fills them in)', async () => {
       const p = await addPartner(operations, { name: 'Local Transport', payment: { method: 'qr' } });
       const r = await recordOk(operations, p.id, 400);
