@@ -114,6 +114,7 @@ import adminToPayRoutes from './adminToPay.js';
 import adminSlipTemplateRoutes from './adminSlipTemplates.js';
 import adminLookupRoutes from './adminLookup.js';
 import paymentRequestRoutes from './paymentRequests.js';
+import customerMoneyRoutes from './customerMoney.js';
 import importShipmentRoutes from './importShipments.js';
 import slipReaderRoutes from './slipReader.js';
 import subscriptionDueRoutes from './subscriptionDues.js';
@@ -297,6 +298,7 @@ apiRouter.use('/admin/lookup', adminLookupRoutes);
 // Reels moderation + team upload: admins and active marketing staff (guarded in-route).
 apiRouter.use('/admin/reels', adminRouteRateLimit, adminReelRoutes);
 apiRouter.use('/payment-requests', paymentRequestRoutes);
+apiRouter.use('/customer-money', customerMoneyRoutes);
 // Import tracker for overseas purchases (services/importShipmentService.js).
 apiRouter.use('/import-shipments', importShipmentRoutes);
 apiRouter.use('/subscription-dues', subscriptionDueRoutes);

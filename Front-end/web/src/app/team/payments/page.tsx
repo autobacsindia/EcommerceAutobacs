@@ -7,6 +7,7 @@ import { Plus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PaymentRequestForm, { type StockDraft } from '@/components/payments/PaymentRequestForm';
 import PaymentRequestList from '@/components/payments/PaymentRequestList';
+import CustomerMoneyList from '@/components/payments/CustomerMoneyList';
 import { getExpenseOptions, paymentKeys } from '@/components/payments/api';
 import { CUSTOM } from '@/components/payments/customPayment';
 import SubscriptionList from '@/components/payments/subscriptions/SubscriptionList';
@@ -71,7 +72,7 @@ function TeamPayments() {
   // 2026-11-25) — the server allows the same. Bills we owe stay procurement's.
   const paysSuppliers = raisesExpenses;
   const paysBills = team === 'procurement';
-  const { values } = useListParams({ tab: 'requests' });
+  const { values } = useListParams({ tab: 'requests', money: 'out' });
   const router = useRouter();
   const pathname = usePathname();
   // Supplier credit (what suppliers owe us): accounts approves, procurement proposes.
@@ -80,6 +81,8 @@ function TeamPayments() {
   const seesImports = !!team && IMPORT_VIEW_TEAMS.includes(team);
   // Every team's payments, to look at only: the Procurement head (the server checks the same).
   const seesEveryPayment = team === 'procurement' && user?.staff?.isHead === true;
+  // Inside "All payments": what the company paid, what customers paid, what went back to them.
+  const money = values.money === 'received' || values.money === 'refunds' ? values.money : 'out';
   const tab = values.tab === 'all' && seesEveryPayment ? 'all' : values.tab === 'imports' && seesImports ? 'imports' : values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
   // Each tab has its own search and filters; switching starts the other one clean.
   const show = (t: 'requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
@@ -101,7 +104,7 @@ function TeamPayments() {
           <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
           <p className="text-sm text-gray-500">
             {tab === 'all'
-              ? 'Every payment the company makes, from every team: who raised, approved and paid it, with its bills, screenshots and history. Salary and EPF stay with Accounts. To look at only.'
+              ? 'Every payment: what the company pays, what customers pay us, and refunds, each with its details and history. Salary and EPF stay with Accounts. To look at only.'
               : tab === 'imports'
               ? 'Overseas purchases on their way: from the supplier, through export, shipping and Indian customs, to our storage or the customer.'
               : tab === 'subs'
@@ -165,6 +168,18 @@ function TeamPayments() {
       {tab === 'imports' && <ImportList />}
 
       {tab === 'all' && (
+        <div role="tablist" aria-label="Which payments" className="flex flex-wrap gap-2">
+          {([['out', 'Paid by the company'], ['received', 'Received from customers'], ['refunds', 'Refunds to customers']] as const).map(([m, text]) => (
+            // Each has its own search and filters: switching starts the other one clean.
+            <button key={m} type="button" role="tab" aria-selected={money === m} onClick={() => { if (m !== money) router.replace(`${pathname}?tab=all${m === 'out' ? '' : `&money=${m}`}`, { scroll: false }); }}
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${money === m ? 'bg-blue-600 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'all' && money !== 'out' && <CustomerMoneyList key={money} view={money} />}
+      {tab === 'all' && money === 'out' && (
         <PaymentRequestList
           key="all"
           everyTeam

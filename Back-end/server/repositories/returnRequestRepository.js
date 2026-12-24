@@ -26,6 +26,11 @@ class ReturnRequestRepository {
   create(...args) { return ReturnRequest.create(...args); }
   save(doc) { return doc.save(); }
 
+  /** Each return's refund on one order (services/customerMoneyService.js). The bank details typed for it are never read. */
+  async findRefundsForOrder(orderId, limit = 50) {
+    return ReturnRequest.find({ order: orderId }).sort({ createdAt: 1 }).limit(limit).select('refund').lean();
+  }
+
   /**
    * MONEY-CRITICAL atomic claim: transition a return's refund into `processing`
    * and stamp the operator-entered amounts in ONE conditional update, so it is the

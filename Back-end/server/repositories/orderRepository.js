@@ -923,7 +923,9 @@ class OrderRepository extends BaseRepository {
       // status/paymentStatus/items/cancellations/shipments: the per-line rows, and the
       // live-lines check behind the repair row (remainingCancellable reads all three).
       .select('totalAmount createdAt updatedAt refundDetails user status paymentStatus '
-        + 'items._id items.name items.variantLabel items.quantity cancellations shipments.status shipments.lines')
+        + 'items._id items.name items.variantLabel items.quantity cancellations shipments.status shipments.lines '
+        // The Procurement head's refunds list names the order and a guest customer.
+        + 'wpId shippingAddress.fullName')
       .populate('user', 'name email')
       .sort({ createdAt: dir, _id: dir })
       // One extra row is the "is there another page?" probe — cheaper and race-free
@@ -944,6 +946,12 @@ class OrderRepository extends BaseRepository {
         : null,
     };
   }
+
+  /** A page of orders as payment records (services/customerMoneyService.js): no contact details. */
+  moneyPage = (query, { sort, limit }) => Order.find(query)
+    .select('wpId shippingAddress.fullName user totalAmount gatewayOffer paymentStatus paidAt listDate createdAt offlinePayment paymentVerification bankTransferPendingAt freeCheckout')
+    .populate('user', 'name')
+    .sort(sort).limit(limit).lean();
 
   /**
    * Search lanes for the refunds queue.
