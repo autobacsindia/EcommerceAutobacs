@@ -10,6 +10,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 import SavingsCelebration from '@/components/checkout/SavingsCelebration';
 import { isValidPinCode } from '@/lib/utils';
 import { quoteIsForPin } from '@/lib/checkout/quoteForPin';
+import { couponRefusal } from '@/lib/checkout/couponRefusal';
 import DeliveryFeeBreakdown, { PIN_REQUIRED_MESSAGE } from '@/components/checkout/DeliveryFeeBreakdown';
 import { useDeliveryFeeOffer, useDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
 import EnhancedImage from '@/components/layout/EnhancedImage';
@@ -96,6 +97,15 @@ function CartPageContent() {
   const { quote, quotedCouponCode, loading: quoteLoading, error: quoteError } = useCheckoutQuote(
     quoteItems, cart?.couponCode || undefined, 0, { applyDeliveryFeeOffer: offerRequested, deliveryPin },
   );
+
+  // The coupon on the cart gives nothing right now (e.g. items were removed and it fell
+  // below its minimum). Clears by itself when a re-quote accepts it again.
+  const couponRefused = couponRefusal(quote, quotedCouponCode, cart?.couponCode);
+
+  // A refusal from "Apply" was about the cart as it was then; once the items change it
+  // may no longer be true, so it goes and the customer can press Apply again.
+  const itemsKey = JSON.stringify(quoteItems);
+  useEffect(() => { setCouponError(null); }, [itemsKey]);
 
   // ── Campaign reward ────────────────────────────────────────────────────────
   // An invited customer never types the code — the card tells them the reward is
@@ -698,7 +708,7 @@ function CartPageContent() {
 
                 {cart.couponCode ? (
                   <div className="flex items-center justify-between gap-2 bg-obsidian-raised border border-gold/40 rounded-lg px-3 py-2">
-                    <span className="text-sm font-display font-bold text-gold">{cart.couponCode} applied</span>
+                    <span className="text-sm font-display font-bold text-gold">{cart.couponCode} {couponRefused ? 'not applied' : 'applied'}</span>
                     <button
                       onClick={handleRemoveCoupon}
                       disabled={couponBusy}
@@ -771,32 +781,26 @@ function CartPageContent() {
                   </button>
                 )}
 
-                {couponError && (
-                  <p className="text-red-600 text-xs font-display mt-1.5">{couponError}</p>
+                {/* One message at a time: the answer to the last tap, else why the coupon
+                    already on the cart gives nothing now (order creation refuses it too). */}
+                {(couponError || couponRefused) && (
+                  <p role="alert" className="text-red-600 text-xs font-display mt-1.5">{couponError || couponRefused}</p>
                 )}
-                {/* A coupon valid at apply time can lapse (expiry, stock, cart edits). The
-                    checkout re-quotes and order creation hard-fails on a now-invalid code. */}
-                {cart.couponCode && quote?.couponError && (
+                {cart.couponCode && quote?.couponErrorCode === 'affiliate_no_discount' && (
                   /*
-                    ⚠️ NOT red for 'affiliate_no_discount', and it must not be.
+                    ⚠️ NOT red, and it must not be.
 
-                    That one means the customer typed a real referral code and had already
-                    used their one discount from it. Nothing is broken and there is nothing
-                    for them to fix — the order goes through at full price and the affiliate
-                    is still credited. A red error would push them to keep retrying a code
-                    that is working exactly as intended, or to abandon the cart believing
-                    checkout is failing. Every other refusal stays red: those are things the
-                    customer either can fix or must know about.
+                    The customer typed a real referral code and had already used their one
+                    discount from it. Nothing is broken and there is nothing for them to
+                    fix: the order goes through at full price and the affiliate is still
+                    credited. A red error would push them to keep retrying a code that is
+                    working exactly as intended, or to abandon the cart.
                   */
-                  quote.couponErrorCode === 'affiliate_no_discount' ? (
-                    <p className="text-ink-muted text-xs font-display mt-1.5">
-                      {quote.couponError} — no discount on this order, but{' '}
-                      <strong className="font-mono">{cart.couponCode}</strong> still credits
-                      whoever referred you.
-                    </p>
-                  ) : (
-                    <p className="text-red-600 text-xs font-display mt-1.5">{quote.couponError}</p>
-                  )
+                  <p className="text-ink-muted text-xs font-display mt-1.5">
+                    {quote.couponError} — no discount on this order, but{' '}
+                    <strong className="font-mono">{cart.couponCode}</strong> still credits
+                    whoever referred you.
+                  </p>
                 )}
               </div>
               )}

@@ -47,6 +47,7 @@ const uniq = () => `${Date.now()}${++seq}`;
 const rid = () => `req-${uniq()}-abcdef`;
 const actor = { _id: new mongoose.Types.ObjectId() };
 const DAY = 24 * 3600 * 1000;
+const BELOW_MINIMUM = 'You need to add items worth at least ₹25,000 to your cart to apply a coupon.';
 
 const liveCampaign = (over = {}) => QrCampaign.create({
   slug: `c-${uniq()}`, name: 'New Year', status: 'live', endsAt: new Date(Date.now() + 7 * DAY), ...over,
@@ -311,13 +312,42 @@ describe('the discount', () => {
     const { code } = await qr.register((await liveCampaign()).slug, form());
     const user = await seedUser();
     const small = await seedProduct(24999);
-    expect((await quote(small, code, user)).couponError).toMatch(/minimum value/);
-    await expect(place(small, code, user)).rejects.toMatchObject({ statusCode: 400 });
+    expect((await quote(small, code, user)).couponError).toBe(BELOW_MINIMUM);
+    // `expose` lets errorMiddleware show the buyer this sentence, not "Something went wrong".
+    await expect(place(small, code, user)).rejects.toMatchObject({ statusCode: 400, message: BELOW_MINIMUM, expose: true });
     const real = await place(await seedProduct(30000), code, user, {
       totalAmount: 1, discount: 29999, couponDiscount: 29999, subtotal: 1,
     });
     expect(real).toMatchObject({ subtotal: 30000, couponDiscount: 1500, couponCode: code });
     expect(real.totalAmount).toBe(28500 + (real.shippingCost || 0));
+  });
+
+  it('below the minimum, a guest and an unconfirmed account hear about the minimum first', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const user = await seedUser('vyshnav@example.com', { isVerified: false });
+    const [below, enough] = [await seedProduct(24999), await seedProduct(25000)];
+    const answer = async (product, who) => {
+      const q = await quote(product, code, who);
+      expect(q).toMatchObject({ couponDiscount: 0, appliedCoupon: null });
+      return q.couponError;
+    };
+    expect(await answer(below, null)).toBe(BELOW_MINIMUM);
+    expect(await answer(below, user)).toBe(BELOW_MINIMUM);
+    // Enough in the cart: the sign-in and confirmed-email rules still stop them.
+    expect(await answer(enough, null)).toBe(QR_REASON.LOGIN);
+    expect(await answer(enough, user)).toBe(QR_REASON.UNVERIFIED);
+    await User.updateOne({ _id: user._id }, { isVerified: true });
+    expect(await quote(enough, code, user)).toMatchObject({ couponError: null, couponDiscount: 1250 });
+  });
+
+  it("somebody else's coupon: the same refusal at any cart value, and no email in it", async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const other = await seedUser('other@example.com');
+    for (const price of [24999, 25000]) {
+      const q = await quote(await seedProduct(price), code, other);
+      expect(q.couponError).toBe(QR_REASON.WRONG_EMAIL);
+      expect(JSON.stringify(toPublicQuote(q))).not.toContain('vyshnav');
+    }
   });
 
   it('never tells the customer a percentage', async () => {

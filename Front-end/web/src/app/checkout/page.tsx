@@ -57,6 +57,7 @@ import { firstImageUrl } from '@/lib/firstImageUrl';
 import CheckoutDeliveryNote from '@/components/checkout/CheckoutDeliveryNote';
 import CheckoutDeliveryEstimate from '@/components/checkout/CheckoutDeliveryEstimate';
 import PromoCodeBox from '@/components/checkout/PromoCodeBox';
+import { couponRefusal } from '@/lib/checkout/couponRefusal';
 import { usePendingCouponAutoApply } from '@/hooks/usePendingCouponAutoApply';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
@@ -245,7 +246,7 @@ function CheckoutPageContent() {
   const [deliveryPin, setDeliveryPin] = useDeliveryPin();
   // Auto-applied once a PIN is known while the offer is live (see useDeliveryFeeOffer).
   const [offerRequested, setOfferRequested] = useDeliveryFeeOffer(deliveryPin);
-  const { quote: reviewQuote, loading: reviewQuoteLoading } = useCheckoutQuote(
+  const { quote: reviewQuote, quotedCouponCode: reviewCouponCode, loading: reviewQuoteLoading } = useCheckoutQuote(
     reviewItems,
     cart?.couponCode || undefined,
     0,
@@ -1218,7 +1219,7 @@ function CheckoutPageContent() {
                   are for personal customers.
                 </p>
               ) : (
-                <PromoCodeBox />
+                <PromoCodeBox refusal={couponRefusal(reviewQuote, reviewCouponCode, cart?.couponCode)} />
               )}
             </div>
 
