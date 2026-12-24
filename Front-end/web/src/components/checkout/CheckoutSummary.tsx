@@ -182,7 +182,7 @@ export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, b
           {!!quote?.karmaDiscount && (
             <Row label={`Karma (${quote.karmaPointsUsed} pts)`} value={`- ${money(quote.karmaDiscount)}`} positive />
           )}
-          <Row label="GST (18%)" value={money(quote?.tax ?? 0)} muted />
+          <Row label="GST (18%)" value={quote ? money(quote.tax) : '—'} muted />
           {/* Itemised fees + Black Friday button, after the goods and their GST. The
               total below already includes whatever the server charged for them. */}
           <DeliveryFeeBreakdown
@@ -196,7 +196,10 @@ export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, b
         </div>
         <div className="flex justify-between border-t border-hairline pt-3 mt-3">
           <span className="font-display text-ink tracking-[-0.01em]">Total</span>
-          <span className="text-xl font-display font-bold text-gold">{money(quote?.totalAmount ?? 0)}</span>
+          <span className="text-xl font-display font-bold text-gold">
+            {/* No figure before the server has given one: "₹0" here reads as a real total. */}
+            {quote ? money(quote.totalAmount) : loading ? 'Working it out…' : '—'}
+          </span>
         </div>
       </div>
     </div>
