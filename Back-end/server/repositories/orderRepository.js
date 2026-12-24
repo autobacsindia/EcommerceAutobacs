@@ -46,13 +46,13 @@ export const refundFence = (seen) => {
   return n === 0 ? { refundSeq: { $in: [0, null] } } : { refundSeq: n };
 };
 
-/** What utils/onTheRoad.js reads, on top of the status and dispatch fields each query selects. */
+/** What utils/onTheRoad.js and utils/noExtraPayment.js read, on top of the status and dispatch fields each query selects. */
 const ROAD_FIELDS = 'paymentStatus emailUpdatesOptIn roadUpdates estimatedDelivery deliveryNotice.sentAt '
   + 'fulfillmentMetrics.shippedAt trackingEvents.status refundDetails.status refundDetails.refundType '
   + 'returnRequest.status returnRequest.requestedAt shipments.estimatedDelivery shipments.eta.day '
   + 'shipments.etaHistory.from shipments.etaHistory.to shipments.delayNotice.key shipments.delayNotice.day '
   + 'shipments.delayNotice.kind shipments.deliveryNotice.sentAt shipments.trackingSteps.status '
-  + 'shipments.courierSync.lastStatus';
+  + 'shipments.courierSync.lastStatus noExtraPaymentAt notifiedStatuses whatsappNotified whatsappOptIn';
 
 class OrderRepository extends BaseRepository {
   constructor() {
@@ -687,6 +687,24 @@ class OrderRepository extends BaseRepository {
         roadUpdates: { at, parcel: { $in: entries.map((e) => e.parcel) } },
       },
     });
+  }
+
+  /**
+   * Claim the "please do not pay the delivery agent" email BEFORE sending: of several
+   * workers exactly one gets `true`. Lands only while the order is still moving.
+   * @returns {Promise<boolean>}
+   */
+  async claimNoExtraPayment(orderId, key, at) {
+    const res = await Order.updateOne(
+      { _id: orderId, status: { $in: ['processing', 'shipped'] }, notifiedStatuses: { $ne: key } },
+      { $addToSet: { notifiedStatuses: key }, $set: { noExtraPaymentAt: at } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** Give that claim back after the provider refused, so a retry can send it. */
+  async releaseNoExtraPayment(orderId, key) {
+    await Order.updateOne({ _id: orderId }, { $pull: { notifiedStatuses: key }, $unset: { noExtraPaymentAt: '' } });
   }
 
   /**
@@ -2298,7 +2316,7 @@ class OrderRepository extends BaseRepository {
       ];
     }
     return Order.find(query)
-      .select('status createdAt paidAt deliveredAt notifiedStatuses shipments.status shipments._id '
+      .select('status createdAt paidAt deliveredAt shipments.status shipments._id '
         + 'shipments.trackingNumber shipments.shippedAt shipments.deliveredAt '
         + 'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock '
         + 'workflow.shipsFrom.noticeRev workflow.shipsFrom.noticeAt '

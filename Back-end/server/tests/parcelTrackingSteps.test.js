@@ -175,6 +175,26 @@ describe('operations records the courier\'s progress', () => {
     ]);
   });
 
+  it('"out for delivery" also queues "do not pay the delivery agent" — only once it is switched on', async () => {
+    const ops = await staff('operations');
+    const queued = () => enqueued.filter((j) => j.data.kind === 'no_extra_payment').map((j) => j.data.orderId);
+    const saved = process.env.CUSTOMER_NO_EXTRA_PAYMENT;
+    try {
+      delete process.env.CUSTOMER_NO_EXTRA_PAYMENT;
+      const off = await shippedOrder();
+      await step(ops, off.id, off.parcelIds[0], 'out_for_delivery', 0);
+      expect(queued()).toEqual([]);
+      process.env.CUSTOMER_NO_EXTRA_PAYMENT = '2026-12-01';
+      const on = await shippedOrder();
+      await step(ops, on.id, on.parcelIds[0], 'picked_up', 0);
+      expect(queued()).toEqual([]);
+      await step(ops, on.id, on.parcelIds[0], 'out_for_delivery', 1);
+      expect(queued()).toEqual([on.id]);
+    } finally {
+      if (saved === undefined) delete process.env.CUSTOMER_NO_EXTRA_PAYMENT; else process.env.CUSTOMER_NO_EXTRA_PAYMENT = saved;
+    }
+  });
+
   it('a double press emails once — the losing click enqueues nothing', async () => {
     const ops = await staff('operations');
     const ops2 = await staff('operations');

@@ -105,6 +105,12 @@ const COPY = {
       "We'll email you the tracking details as soon as it's on its way.",
     ].filter(Boolean).join(' '),
   },
+  // Just before delivery (utils/noExtraPayment.js). The rest of its text is doorNotice().
+  no_extra_payment: {
+    subject: (ref) => `Please do not pay the delivery agent for order ${ref}`,
+    heading: () => 'Your shipping is already paid',
+    blurb: ({ ref }) => `Your order ${ref} is on its way to you.`,
+  },
   on_the_road: {
     subject: (ref, { whole }) => (whole ? `Your order ${ref} is on its way` : `Part of your order ${ref} is on its way`),
     heading: ({ whole }) => (whole ? 'Your order is on its way' : 'Part of your order is on its way'),
@@ -126,6 +132,19 @@ export const PROGRESS_EMAIL_KINDS = Object.freeze(Object.keys(COPY));
 const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+
+/** no_extra_payment: what to say about money at the door. `balanceDue` = they still owe us. */
+function doorNotice({ balanceDue, phone, companyName, supportEmail }) {
+  return {
+    paid: `The shipping charges have already been paid by ${companyName}. Please do not pay anything extra to the delivery agent when your order arrives.`,
+    balance: balanceDue
+      ? `The balance on your order is separate. Please pay it only to ${companyName}, using the payment details we sent you, and never to the delivery agent.`
+      : '',
+    askTitle: 'If the delivery agent asks for money',
+    ask: `Please do not pay. Tell us immediately: ${phone ? `call or WhatsApp ${phone}` : `email ${supportEmail}`}.`,
+    parcels: 'If your order comes in more than one parcel, this applies to every parcel.',
+  };
+}
 
 /**
  * on_the_road: what the customer may be told about each parcel. The courier's link only
@@ -159,10 +178,11 @@ function roadParcels(order, shipments, now) {
  * @param {string} [params.stage] - still_on_it: placed | preparing | packed; ships_from: the confirm's number
  * @param {object[]} [params.shipments] - on_the_road: the parcels it is about (default: `shipment`, else the order itself)
  * @param {number} [params.now] - on_the_road: epoch ms, for "has the date passed"
- * @param {object} [params.company] - { name, email }
+ * @param {boolean} [params.balanceDue] - no_extra_payment: the customer still owes us money
+ * @param {object} [params.company] - { name, email, phone }
  * @returns {{ subject: string, text: string, html: string }}
  */
-export function orderProgressEmail({ order, user = null, kind, shipment = null, stage = null, shipments = [], now: at = Date.now(), company = {} }) {
+export function orderProgressEmail({ order, user = null, kind, shipment = null, stage = null, shipments = [], now: at = Date.now(), balanceDue = false, company = {} }) {
   const copy = COPY[kind];
   if (!copy) throw new Error(`Unknown progress email kind: ${kind}`);
 
@@ -201,8 +221,10 @@ export function orderProgressEmail({ order, user = null, kind, shipment = null, 
 
   const stripText = STEPS.map((s, i) => `${i < nowIndex ? '✓' : i === nowIndex ? '●' : '○'} ${STEP_LABELS[s]}`).join('  ');
   // The strip is about the whole order, so a note about part of it leaves it out.
-  const showStrip = kind !== 'on_the_road' || whole;
-  const orderLabel = kind === 'on_the_road' ? 'Track your order' : 'See your order';
+  const door = kind === 'no_extra_payment'
+    ? doorNotice({ balanceDue, phone: String(company.phone || '').trim(), companyName, supportEmail }) : null;
+  const showStrip = !door && (kind !== 'on_the_road' || whole);
+  const orderLabel = kind === 'on_the_road' || door ? 'Track your order' : 'See your order';
   const trackingText = trackingNumber
     ? `\n\nTracking details:\n  • Courier: ${carrierName || 'our courier partner'}\n  • Tracking number: ${trackingNumber}${courierUrl ? `\n  • Track with the courier: ${courierUrl}` : ''}`
     : parcels.map((p) => [
@@ -219,7 +241,7 @@ Hi ${name},
 ${blurb}
 
 Order: ${ref}
-${showStrip ? stripText : ''}${notice ? `\n\n${shipsFromText(notice)}` : ''}${trackingText}${orderUrl ? `\n\n${orderLabel}: ${orderUrl}` : ''}
+${showStrip ? stripText : ''}${door ? `\n${[door.paid, door.balance, `${door.askTitle}: ${door.ask}`, door.parcels].filter(Boolean).join('\n\n')}` : ''}${notice ? `\n\n${shipsFromText(notice)}` : ''}${trackingText}${orderUrl ? `\n\n${orderLabel}: ${orderUrl}` : ''}
 
 Questions? Email us at ${supportEmail}.
 
@@ -253,6 +275,14 @@ ${companyName}
         ${p.courierUrl ? `<p style="margin:8px 0 0;font-size:13px;"><a href="${esc(p.courierUrl)}" style="color:${EMAIL_BRAND.link};">Track with the courier</a></p>` : ''}
       </div>`).join('');
 
+  const doorBlock = door ? `<p style="font-weight:600;">${esc(door.paid)}</p>
+      ${door.balance ? `<p>${esc(door.balance)}</p>` : ''}
+      <div style="margin:20px 0;padding:16px 20px;background:#f7f7f7;border-radius:8px;border:1px solid #ddd;">
+        <p style="margin:0 0 4px;font-weight:600;">${esc(door.askTitle)}</p>
+        <p style="margin:0;">${esc(door.ask)}</p>
+      </div>
+      <p>${esc(door.parcels)}</p>` : '';
+
   const html = `
 <!DOCTYPE html>
 <html>
@@ -270,6 +300,7 @@ ${companyName}
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
+      ${doorBlock}
       ${showStrip ? strip : ''}
       ${notice ? shipsFromHtml(notice) : ''}
       ${trackingBlock}

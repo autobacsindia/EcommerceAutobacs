@@ -190,6 +190,7 @@ describe('Procurement head: every payment, view only', () => {
       () => head.session.post(`${at}/order`, { orderId: null }),
       () => head.session.post(`${at}/links`, { reference: 'INV-1' }),
       () => head.session.put(at, { reason: 'changed it', amount: 1 }),
+      () => head.session.post(`${at}/courier-partner`, { courierPartnerId: String(new mongoose.Types.ObjectId()) }),
       () => head.session.put(`${at}/payment`, { method: 'bank', reason: 'changed it' }),
       () => head.session.form(`${at}/pay`, { method: 'bank', reference: 'UTR1234567' }, PROOF),
       () => head.session.form('/payment-requests/pay-batch', { ids: [theirs.id], expectedTotal: 1250.5, method: 'bank', reference: 'UTR1234567' }, PROOF),
