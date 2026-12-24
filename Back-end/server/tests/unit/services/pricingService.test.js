@@ -110,7 +110,50 @@ describe('pricingService.computeQuote', () => {
     const q = await pricingService.computeQuote({ items: [{ product: 'a', quantity: 1 }], couponCode: 'BIG' });
     expect(q.couponDiscount).toBe(0);
     expect(q.appliedCoupon).toBeNull();
-    expect(q.couponError).toMatch(/minimum/i);
+    expect(q.couponError).toBe('You need to add items worth at least ₹50,000 to your cart to apply a coupon.');
+  });
+
+  describe('the minimum purchase message', () => {
+    const quoteAt = (price, over = {}, quantity = 1) => {
+      mockProductRepo.findActiveById.mockResolvedValue(product('a', price));
+      mockCouponRepo.findByCode.mockResolvedValue({
+        _id: 'cm', code: 'MIN', type: 'fixed', value: 200, isActive: true, minCartValue: 25000,
+        appliesTo: {}, usedCount: 0, usageLimit: null, ...over,
+      });
+      return pricingService.computeQuote({ items: [{ product: 'a', quantity }], couponCode: 'MIN' });
+    };
+    const need = (amount) => `You need to add items worth at least ${amount} to your cart to apply a coupon.`;
+
+    test.each([[24999], [24999.99]])('₹%s is below ₹25,000: refused, no discount', async (price) => {
+      expect(await quoteAt(price)).toMatchObject({ couponError: need('₹25,000'), couponDiscount: 0, appliedCoupon: null });
+    });
+
+    test.each([[25000], [25000.01], [90000]])('₹%s is enough', async (price) => {
+      expect(await quoteAt(price)).toMatchObject({ couponError: null, couponDiscount: 200 });
+    });
+
+    test.each([
+      [10000, '₹10,000'], [150000, '₹1,50,000'],
+    ])("names the coupon's own minimum: %s → %s", async (minCartValue, shown) => {
+      expect((await quoteAt(100, { minCartValue })).couponError).toBe(need(shown));
+    });
+
+    test.each([[0], [null], [undefined]])('no minimum (%s): works on a small cart', async (minCartValue) => {
+      expect(await quoteAt(500, { minCartValue })).toMatchObject({ couponError: null, couponDiscount: 200 });
+    });
+
+    test('items removed after applying, then added back: refused, then given again', async () => {
+      expect((await quoteAt(12500, {}, 2)).couponDiscount).toBe(200);
+      expect(await quoteAt(12500, {}, 1)).toMatchObject({ couponError: need('₹25,000'), couponDiscount: 0 });
+      expect(await quoteAt(12500, {}, 2)).toMatchObject({ couponError: null, couponDiscount: 200 });
+    });
+
+    test('order creation refuses with the same sentence, marked safe to show', async () => {
+      const q = await quoteAt(24999);
+      expect(() => pricingService.assertCouponApplied(q, 'MIN')).toThrow(expect.objectContaining({
+        statusCode: 400, message: need('₹25,000'), expose: true,
+      }));
+    });
   });
 
   test('firstOrderOnly rejected when the user has prior orders', async () => {
@@ -369,7 +412,7 @@ describe('vehicle-scoped coupon (appliesTo.vehicles)', () => {
       couponCode: 'HILUX5000', userId: 'u1',
     });
     expect(q.couponDiscount).toBe(0);
-    expect(q.couponError).toMatch(/minimum/i);
+    expect(q.couponError).toBe('This coupon is only for some products. You need to add at least ₹25,000 worth of those products to your cart to apply it.');
   });
 
   test('client-sent prices are ignored — the catalogue price decides', async () => {

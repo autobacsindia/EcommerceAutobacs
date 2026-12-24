@@ -221,7 +221,7 @@ describe('using it on the website', () => {
   it('refuses an order below the minimum', async () => {
     const { small, code } = await setup();
     const buyer = await seedCustomer();
-    await expect(buy(buyer._id, [{ product: small._id, quantity: 4 }], code)).rejects.toThrow(/minimum value/); // ₹20,000
+    await expect(buy(buyer._id, [{ product: small._id, quantity: 4 }], code)).rejects.toThrow('You need to add items worth at least ₹25,000 to your cart to apply a coupon.'); // ₹20,000
     expect((await Coupon.findOne({ code }).lean()).usedCount).toBe(0);
   });
 

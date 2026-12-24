@@ -48,7 +48,7 @@ import deliveryFeeService, { OFFER_ERROR } from './deliveryFeeService.js';
 /** Shown when a delivery-dependent saving (free-delivery coupon) is tried before a PIN. */
 export const PIN_REQUIRED_MESSAGE = 'Enter your delivery PIN code first to use this free-delivery coupon';
 
-// Buyer-facing rejection reasons (all whitelisted in errorMiddleware so they survive).
+// Buyer-facing rejection reasons (the minimum is couponMinimumMessage: it names an amount).
 const REASON = {
   INVALID: 'Invalid coupon code',
   INACTIVE: 'This coupon is no longer available',
@@ -59,10 +59,24 @@ const REASON = {
   FIRST_ORDER: 'This coupon is valid on your first order only',
   LOGIN: 'Please log in to use this coupon',
   SCOPE: 'This coupon does not apply to the items in your cart',
-  MIN: 'Your cart does not meet this coupon’s minimum value',
   MAX: 'Your cart exceeds this coupon’s maximum value',
   WRONG_CUSTOMER: 'This coupon was made for a different mobile number',
 };
+
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/**
+ * The below-minimum refusal, naming THIS coupon's own minimum (owner's
+ * wording, 2026-12-24). A coupon limited to some products measures only those, so it
+ * says so: a ₹40,000 cart holding ₹10,000 of them would otherwise be told a falsehood.
+ */
+export const couponMinimumMessage = (minCartValue, limitedToSomeProducts = false) => (limitedToSomeProducts
+  ? `This coupon is only for some products. You need to add at least ${rupees(minCartValue)} worth of those products to your cart to apply it.`
+  : `You need to add items worth at least ${rupees(minCartValue)} to your cart to apply a coupon.`);
+
+/** True when the coupon covers only certain products/categories/brands/vehicles. */
+const isScoped = (appliesTo) => ['products', 'categories', 'brandSlugs', 'vehicles']
+  .some((key) => appliesTo?.[key]?.length > 0);
 
 class CouponRejected extends Error {
   /**
@@ -395,16 +409,25 @@ class PricingService {
       ── QR coupon gate ─────────────────────────────────────────────────────────
       The code is guessable (name + phone digits + 3 digits), so the protection is the
       person: signed in, email CONFIRMED (anyone can register someone else's address;
-      login does not check it), and exactly the email the coupon was made for. Before
-      the cart checks, so the customer hears the thing they must fix first.
+      login does not check it), and exactly the email the coupon was made for.
+
+      Order of messages (owner, 2026-12-24): a guest or an unconfirmed account on a
+      cart below the minimum hears about the MINIMUM first, so "log in" / "confirm your
+      email" is held in `qrHold` and raised right after that check. It tells a guesser
+      nothing new: those refusals already set a real code apart from "Invalid coupon
+      code". The wrong account is still refused at once: adding items cannot help it.
     */
+    let qrHold = null;
     if (coupon.qrCampaign) {
       const campaign = await qrCouponRepository.campaignStatus(coupon.qrCampaign, session);
       if (!campaign || campaign.status === QR_STATUS.OFF) throw new CouponRejected(REASON.INACTIVE);
       const account = userId ? await userRepository.getCampaignIdentity(userId, session) : null;
-      if (!account) throw new CouponRejected(QR_REASON.LOGIN);
-      if (!coupon.qrEmail || normalizeEmail(account.email) !== coupon.qrEmail) throw new CouponRejected(QR_REASON.WRONG_EMAIL);
-      if (!account.isVerified) throw new CouponRejected(QR_REASON.UNVERIFIED);
+      if (!account) {
+        qrHold = QR_REASON.LOGIN;
+      } else {
+        if (!coupon.qrEmail || normalizeEmail(account.email) !== coupon.qrEmail) throw new CouponRejected(QR_REASON.WRONG_EMAIL);
+        if (!account.isVerified) qrHold = QR_REASON.UNVERIFIED;
+      }
     }
 
     // Eligible subset (for scoped coupons the discount + cart thresholds use only matching lines).
@@ -412,7 +435,10 @@ class PricingService {
     if (eligible.length === 0) throw new CouponRejected(REASON.SCOPE);
     const eligiblePaise = eligible.reduce((sum, i) => sum + toPaise(i.price) * i.quantity, 0);
 
-    if (coupon.minCartValue && eligiblePaise < toPaise(coupon.minCartValue)) throw new CouponRejected(REASON.MIN);
+    if (coupon.minCartValue && eligiblePaise < toPaise(coupon.minCartValue)) {
+      throw new CouponRejected(couponMinimumMessage(coupon.minCartValue, isScoped(coupon.appliesTo)));
+    }
+    if (qrHold) throw new CouponRejected(qrHold);
     if (coupon.maxCartValue != null && eligiblePaise > toPaise(coupon.maxCartValue)) throw new CouponRejected(REASON.MAX);
 
     // ── Campaign gate (only for campaign-managed coupons) ──────────────────────
@@ -978,7 +1004,9 @@ class PricingService {
   assertCouponApplied(quote, couponCode) {
     if (!couponCode || !String(couponCode).trim() || !quote.couponError) return;
     if (quote.couponErrorCode === REJECTED_AFFILIATE_NO_DISCOUNT) return;
-    throw new AppError(quote.couponError, 400);
+    // Exposed: the quote already showed the buyer this same sentence, and the minimum
+    // names an amount, so the exact-match whitelist in errorMiddleware cannot cover it.
+    throw new AppError(quote.couponError, 400, { expose: true });
   }
 }
 
