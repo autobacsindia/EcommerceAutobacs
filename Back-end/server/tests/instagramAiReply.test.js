@@ -153,6 +153,20 @@ describe('answering', () => {
     await expect(dm.enqueueDmReply(CHAT, 'm1')).rejects.toThrow('redis down');
     delete process.env.QUEUE_REDIS_URL;
   });
+
+  it('every Instagram job waits behind order emails and order WhatsApp messages', async () => {
+    process.env.QUEUE_REDIS_URL = 'redis://test-only';
+    const { followUpNewDm } = await import('../services/instagram/dmFollowUp.js');
+    const { enqueueComment } = await import('../services/instagram/autoDmService.js');
+    add.mockClear();
+    await dm.enqueueDmReply(CHAT, 'm1', 180_000);
+    await followUpNewDm(CHAT, 'm1');
+    await enqueueComment({ commentId: 'c1' });
+    expect(add.mock.calls.map(([name]) => name)).toEqual(['reply-customer-instagram', 'instagram-new-message', 'instagram-comment-dm']);
+    // BullMQ runs jobs without a priority first, so any value above 0 goes after them.
+    for (const [, , opts] of add.mock.calls) expect(opts.priority).toBeGreaterThan(0);
+    delete process.env.QUEUE_REDIS_URL;
+  });
 });
 
 describe('a person always wins', () => {
