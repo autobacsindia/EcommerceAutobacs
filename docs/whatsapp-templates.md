@@ -229,6 +229,19 @@ Your order ships through our nationwide warehouse network. We will message you a
 ```
 Samples: Asha · 2,499 · AB-1A2B3C4D · https://autobacsindia.com/track
 
+### 20. `order_no_extra_payment` — do not pay the delivery agent
+Sent: once per order, just before delivery, only to customers who owe us nothing.
+Railway name: `WHATSAPP_TEMPLATE_NO_EXTRA_PAYMENT` (no default: silent until it is set).
+Also needs `CUSTOMER_NO_EXTRA_PAYMENT` to hold a start date.
+```
+Hi {{1}}, your Autobacs India order {{2}} is on its way to you.
+
+The shipping charges have already been paid by Autobacs India. Please do not pay anything extra to the delivery agent when your order arrives.
+
+If the delivery agent asks for money, please call or WhatsApp us immediately on {{3}}. We will help you.
+```
+Samples: Asha · AB-1A2B3C4D · +91 98954 13505
+
 ## Not on WhatsApp (yet)
 
 The "delivery details changed" email has no WhatsApp message yet.

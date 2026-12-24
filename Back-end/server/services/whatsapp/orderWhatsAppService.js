@@ -47,6 +47,9 @@ import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { delayDateLine, parseDelayKey } from '../../utils/parcelDelay.js';
 import { shipsFromNotice } from '../../utils/shipsFrom.js';
 import { switchedOff } from '../shipsFromSwitch.js';
+import { NO_EXTRA_PAYMENT } from '../../utils/noExtraPayment.js';
+import { customerOwesUs } from '../customerBalance.js';
+import { companyInfo } from '../../config/company.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
 import { customerSnapshot } from '../customerMessageLog.js';
 import returnRequestRepository from '../../repositories/returnRequestRepository.js';
@@ -78,6 +81,9 @@ const LOG_EVENT = {
   still_on_it: 'order_still_on_it',
   // Procurement confirmed where the order ships from. Also behind the ships-from switch.
   ships_from: 'order_ships_from',
+  // Just before delivery: shipping is paid, do not pay the delivery agent. Behind its own
+  // switch (CUSTOMER_NO_EXTRA_PAYMENT) and only to a customer who owes us nothing.
+  no_extra_payment: 'order_no_extra_payment',
   // Money and paperwork after the order (extraChargeEffects / gstInvoiceService).
   extra_paid: 'order_extra_payment_received',
   invoice_ready: 'gst_invoice_sent',
@@ -106,6 +112,7 @@ export const SKIP_REASONS = Object.freeze({
   'opted-out': 'Customer replied STOP on WhatsApp',
   'not-allowlisted': 'Test mode: number not in WHATSAPP_TEST_RECIPIENTS',
   'daily-limit': 'Daily WhatsApp limit reached',
+  'balance-due': 'Customer still owes us money, so this message goes by email only',
 });
 
 export const WHATSAPP_EVENTS = new Set(Object.keys(LOG_EVENT));
@@ -223,6 +230,8 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
       const notice = shipsFromNotice(order, stage);
       return notice ? [name, ref, notice.line, notice.to || 'your address', orderLink] : null;
     }
+    case NO_EXTRA_PAYMENT:
+      return companyInfo.phone ? [name, ref, companyInfo.phone] : null;
     case 'extra_paid':
       // The amount of THIS extra (never the order total) and what it was for.
       if (!(Number(amount) > 0)) return null;
@@ -295,7 +304,7 @@ const logMessage = async (fields) => {
  * @param {object} [deps] - injected for tests
  * @returns {Promise<{status: string, messageId?: string}>}
  *   sent | shadow | disabled | off | unsupported | no-template | not-found | skipped | stale |
- *   no-consent | bad-phone | opted-out | not-allowlisted | no-link | daily-limit | failed
+ *   no-consent | bad-phone | opted-out | not-allowlisted | balance-due | no-link | daily-limit | failed
  * @throws on a TRANSIENT send failure, so BullMQ retries (the claim is released first)
  */
 export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
@@ -368,6 +377,8 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   }
   if (await isOptedOut(to)) return skip('opted-out', to);
   if (cfg.testRecipients && !cfg.testRecipients.has(to)) return skip('not-allowlisted', to);
+
+  if (status === NO_EXTRA_PAYMENT && await customerOwesUs(order)) return skip('balance-due', to);
 
   const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence, detail, ret, google: picked.google });
   if (!params) {

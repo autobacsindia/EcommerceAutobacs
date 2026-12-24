@@ -63,7 +63,7 @@ import { enqueueDeliveryUpdateEmail, customerVisibleChange } from './deliveryUpd
 import { enqueueParcelStepEmail, CUSTOMER_EMAILED_STEPS } from './orderStatusEmailService.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { enqueueParcelDelayNotice } from './parcelDelayNoticeService.js';
-import { onStockDecision } from './orderProgressService.js';
+import { onStockDecision, onOutForDelivery } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
 import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity, enteredUnpaid } from '../utils/teamWorkflow.js';
@@ -77,7 +77,7 @@ import {
   istDay, parseEtaDay, etaDayProblem, etaState, etaSummary, formatEtaDay, MAX_ETA_HISTORY,
   OVERDUE_REASONS, MAX_OVERDUE_NOTE, MAX_OVERDUE_REASON_HISTORY, currentOverdueReason, overdueReasonText,
 } from '../utils/parcelEta.js';
-import { PARCEL_STEP_VALUES, PARCEL_STEP_LABELS, TRACKING_EVENT_STATUS, MAX_PARCEL_STEPS, MAX_STEP_NOTE } from '../utils/parcelSteps.js';
+import { PARCEL_STEP, PARCEL_STEP_VALUES, PARCEL_STEP_LABELS, TRACKING_EVENT_STATUS, MAX_PARCEL_STEPS, MAX_STEP_NOTE } from '../utils/parcelSteps.js';
 import { owesGoodie, variantDisplayName } from '../utils/orderLines.js';
 import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
 import { assertNoPendingSupplierPayment, openSupplierPaymentFor } from './paymentRequestService.js';
@@ -1633,6 +1633,7 @@ export async function addParcelStep(actor, orderId, shipmentId, { status, note, 
   if (CUSTOMER_EMAILED_STEPS.has(status)) {
     enqueueOrderWhatsApp(orderId, status, { shipmentId, occurrence: expected + 1 });
   }
+  if (status === PARCEL_STEP.OUT_FOR_DELIVERY) onOutForDelivery(orderId);
 
   auditLogger.logAction(req, 'UPDATE', 'Order', orderId, { change: 'team_parcel_step', shipmentId: String(shipmentId), status });
   return getOrder(actor, orderId);
