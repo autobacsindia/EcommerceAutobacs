@@ -41,6 +41,7 @@ const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const { default: PaymentProofClaim } = await import('../models/PaymentProofClaim.js');
 const { default: Payment } = await import('../models/Payment.js');
 const { default: AuditLog } = await import('../models/AuditLog.js');
+const { default: paymentRequestRepository } = await import('../repositories/paymentRequestRepository.js');
 
 const BASE = '/api/v1';
 const PW = 'SecurePass123!';
@@ -138,6 +139,26 @@ describe('Accounts adds a payment made outside the panel (owner 2026-12-15)', ()
     expect([a.status, b.status].sort()).toEqual([201, 201]);
     expect(a.body.request.id).toBe(b.body.request.id);
     expect(await PaymentRequest.countDocuments({ 'manual.addedBy': accounts.user._id })).toBe(1);
+  });
+
+  test('a repeat that passes the "seen" check after the first save landed gets that record, not "UTR already used"', async () => {
+    const f = fields();
+    const first = await accounts.session.form('/payment-requests/manual', f, shot());
+    expect(first.status).toBe(201);
+    // The race, made certain: the repeat looked before the first save was visible.
+    const look = jest.spyOn(paymentRequestRepository, 'findByClientId').mockResolvedValueOnce(null);
+    try {
+      const again = await accounts.session.form('/payment-requests/manual', f, shot());
+      expect(look).toHaveBeenCalledTimes(2);
+      expect(again.status).toBe(201);
+      expect(again.body.request.id).toBe(first.body.request.id);
+    } finally { look.mockRestore(); }
+    expect(await PaymentRequest.countDocuments({ 'manual.addedBy': accounts.user._id })).toBe(1);
+
+    // A different save with that UTR is still refused.
+    const other = await add(accounts.session, { reference: f.reference }, shot(JPEG2));
+    expect(other.status).toBe(409);
+    expect(other.body.message).toMatch(/already used/);
   });
 
   test('the same UTR cannot be recorded twice — sequentially or at the same moment', async () => {

@@ -1772,10 +1772,24 @@ export async function markPaid(actor, id, { method, reference, note, transaction
  *     PaymentProofClaim (unique key) in the same transaction as the record, so two
  *     saves racing with one UTR end with one record.
  *   - A double click is one record: the browser's clientId (payment_request_client_id).
+ *     The second click can pass the "seen" look-up and then meet the first one's
+ *     UTR / screenshot claim: that is the same save, so it gets the first record
+ *     back, never "UTR already used" (addManualPayment, around saveManualPayment).
  *   - Linking an order or another payment is information only: neither is changed.
  *   - Audit-logged; later corrections go through editPayment (reason + history).
  */
 export async function addManualPayment(actor, input = {}, proofFiles = [], req) {
+  try {
+    return await saveManualPayment(actor, input, proofFiles, req);
+  } catch (err) {
+    const clientId = err?.code === 11000 || err?.statusCode === 409 ? cleanClientId(input.clientId) : null;
+    const seen = clientId ? await paymentRequestRepository.findByClientId(actor._id, clientId) : null;
+    if (seen) return shape(seen, actor);
+    throw err;
+  }
+}
+
+async function saveManualPayment(actor, input, proofFiles, req) {
   if (!mayDecide(actor)) throw fail('Only accounts or the admin can add a payment made outside the panel.', 403);
   const team = String(input.team || '');
   if (!EXPENSE_TEAMS.includes(team)) throw fail('Choose the team the payment was for.', 400);
@@ -1868,12 +1882,7 @@ export async function addManualPayment(actor, input = {}, proofFiles = [], req) 
     });
   } catch (err) {
     await drop();
-    // The same save twice at the same moment: the unique index kept one.
-    if (err?.code === 11000 && clientId) {
-      const seen = await paymentRequestRepository.findByClientId(actor._id, clientId);
-      if (seen) return shape(seen, actor);
-    }
-    throw err;
+    throw err; // the same save twice: addManualPayment answers with the first record
   }
   auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, {
     kind: 'expense', manual: true, status: 'paid', amount, method: how, reference: ref, team, category,
