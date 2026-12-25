@@ -62,9 +62,9 @@ export const LEAVE_STATUSES = Object.freeze(['pending_head', 'pending_hr', 'appr
 /** Which part of a day an on-duty request covers (models/hr/OnDutyRequest.js). */
 export const ON_DUTY_SESSIONS = Object.freeze(['full', 'first_half', 'second_half']);
 /**
- * What the request is for. Same form, approvers and overlap rules; different effect:
+ * What the request is for. Same form and overlap rules; different effect:
  *   on_duty        — customer site / supplier: approved = PRESENT without punches.
- *   work_from_home — approved = may clock in and out from home that day. The
+ *   work_from_home — HR alone approves; may then clock in and out from home that day. The
  *                    punches still decide present / late / half day, as at the office.
  */
 export const AWAY_KINDS = Object.freeze(['on_duty', 'work_from_home']);
