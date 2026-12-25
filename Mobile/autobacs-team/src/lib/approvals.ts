@@ -58,6 +58,16 @@ export function canApproveAnything(c: AppCapabilities | undefined): boolean {
 }
 
 /**
+ * The Approvals tab while the server's answer is still coming, and after it.
+ * 'waiting': not in the bar yet, but it can be opened — a tap on "asks for work
+ * from home" that starts the app must land there, not on Today.
+ */
+export function approvalsTab(c: AppCapabilities, ready: boolean): 'shown' | 'waiting' | 'closed' {
+  if (canApproveAnything(c)) return 'shown';
+  return ready ? 'closed' : 'waiting';
+}
+
+/**
  * A plain "someone else decided" only for a real race (stale rev / gone). A 409
  * that carries a reason — a team clash sent to management, dates overlapping
  * approved leave — keeps the server's words, or the approver never learns why.

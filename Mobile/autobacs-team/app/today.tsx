@@ -87,6 +87,7 @@ function People({ group }: { group: TodayGroup }) {
                     .join(' · ')}
                 </T>
               </View>
+              {p.workFromHome ? <Chip label="From home" tone="info" /> : null}
               {p.late ? <Chip label={`Late ${p.lateMinutes}m`} tone="warn" /> : null}
               {p.off ? <Chip label={p.off === 'holiday' ? 'Holiday' : 'Weekly off'} /> : null}
             </Li>

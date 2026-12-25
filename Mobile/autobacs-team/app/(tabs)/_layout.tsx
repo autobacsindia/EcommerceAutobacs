@@ -3,7 +3,8 @@ import { router, Tabs, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEmployee } from '../../src/auth/session';
-import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities';
+import { useCapabilityState } from '../../src/auth/capabilities';
+import { approvalsTab } from '../../src/lib/approvals';
 import { colors, font } from '../../src/theme';
 import { haptic, Logo, type IconName } from '../../src/ui';
 import { badgeLabel } from '../../src/notifications/inbox';
@@ -117,7 +118,8 @@ function Bell() {
 }
 
 export default function TabsLayout() {
-  const approver = canApproveAnything(useCapabilities());
+  const { caps, ready } = useCapabilityState();
+  const approvals = approvalsTab(caps, ready);
   // Feature switches (Developer head): a switched-off tab leaves the bar.
   const flags = useFeatureFlags();
   const switchedOff = (name: string) => flags?.[TAB_FEATURE[name] ?? ''] === false;
@@ -146,8 +148,9 @@ export default function TabsLayout() {
           name={t.name}
           options={{
             title: t.title,
-            // href null hides the tab and blocks navigating to it.
-            ...((t.approverOnly && !approver) || switchedOff(t.name) ? { href: null } : null),
+            // href null hides the tab and sends anyone opening it to Today.
+            ...((t.approverOnly && approvals === 'closed') || switchedOff(t.name) ? { href: null } : null),
+            ...(t.approverOnly && approvals === 'waiting' ? { tabBarItemStyle: { display: 'none' as const } } : null),
             tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
           }}
         />
