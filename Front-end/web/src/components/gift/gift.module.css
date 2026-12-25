@@ -21,7 +21,7 @@
 .shop { order: 5; }
 
 /* ── the steps ── */
-.track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 1.4rem; font-size: .8rem; line-height: 1.3; color: #a9bbb1; }
+.track { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.4rem; font-size: .8rem; line-height: 1.3; color: #a9bbb1; }
 .track li { position: relative; display: grid; justify-items: center; align-content: start; gap: .45rem; text-align: center; padding: 0 .2rem; }
 .track li + li::before { content: ''; position: absolute; top: .95rem; right: 50%; width: 100%; height: 2px; background: #2b4a3b; }
 .track li.done + li::before { background: var(--gold); }

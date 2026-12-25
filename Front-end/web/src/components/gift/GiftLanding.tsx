@@ -34,7 +34,6 @@ const till = (iso: string) => `${formatTimeIST(iso)}, ${formatDateIST(iso)}`;
 
 type Fields = { name: string; phone: string; email: string };
 const EMPTY: Fields = { name: '', phone: '', email: '' };
-const STEPS = ['Sign in', 'Check your details', 'Generate your coupon', 'Shop'];
 
 /** Early help only; the server checks everything again. */
 export function problems(f: Fields): Partial<Fields> {
@@ -120,7 +119,6 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
         : !user?.isVerified ? 'unconfirmed'
           : mine.isPending || mine.isError ? 'checking'
             : owned?.code === coupon?.code ? 'owner' : 'other';
-  const step = coupon ? 3 : isAuthenticated ? 1 : 0;
   // The coupon panel ends in its own "Shop now" for these; everyone else gets it below.
   const shopInPanel = coupon ? alive && person !== 'guest' && person !== 'unconfirmed' : offer.state !== 'open';
   const typed = codeStart(fields.name, fields.phone);
@@ -154,7 +152,7 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
               {offer.endsAt && <GiftCountdown endsAt={offer.endsAt} label="Offer ends in" />}
             </>
           )}
-          {(coupon ? alive : offer.state === 'open') && <Steps now={step} />}
+          {(coupon ? alive : offer.state === 'open') && <Steps now={coupon ? 2 : 0} known={isAuthenticated} />}
         </div>
         <div className={s.stage}>
           <div className={s.cardArea}><div className={drums === 'rolling' ? s.lift : s.arrive}>
@@ -212,11 +210,12 @@ const CLOSED = {
   closed: { title: 'This offer has ended', text: 'Already have a coupon? Log in with the same email to see it here.' },
 };
 
-/** The four steps, with the one they are on marked. */
-function Steps({ now }: { now: number }) {
+/** The steps, with the one they are on marked. Signing in is not one: a coupon can be made without it. */
+function Steps({ now, known }: { now: number; known: boolean }) {
+  const names = [known ? 'Check your details' : 'Fill in your details', 'Generate your coupon', 'Shop'];
   return (
     <ol className={s.track} aria-label="How to get your coupon">
-      {STEPS.map((name, i) => (
+      {names.map((name, i) => (
         <li key={name} className={i < now ? s.done : i === now ? s.current : undefined} aria-current={i === now ? 'step' : undefined}>
           <span className={s.trackDot} aria-hidden>{i < now ? <Check className="h-4 w-4" /> : i + 1}</span>
           <span>{name}{i < now && <span className={s.srOnly}> (done)</span>}</span>

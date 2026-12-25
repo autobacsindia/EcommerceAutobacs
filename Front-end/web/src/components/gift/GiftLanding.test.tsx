@@ -294,10 +294,21 @@ describe('GiftLanding', () => {
   it('shows the steps, this page’s own QR and the shop button', () => {
     show({ qrOpensHere: true });
     const steps = within(screen.getByRole('list', { name: 'How to get your coupon' })).getAllByRole('listitem');
-    expect(steps).toHaveLength(4);
+    // Nobody has to sign in to get a coupon, so the steps never say so.
+    expect(steps.map((li) => li.textContent)).toEqual(['1Fill in your details', '2Generate your coupon', '3Shop']);
     expect(steps[0]).toHaveAttribute('aria-current', 'step');
     expect(screen.getByTestId('qr').dataset.value).toMatch(/^https?:\/\/[^/]+\/q\/new-year\?s=page$/);
     expect(screen.getByRole('link', { name: 'Shop now' })).toHaveAttribute('href', '/products');
+  });
+
+  it('signed in: the first step is to check the details, and with a coupon only shopping is left', async () => {
+    signedIn(customer());
+    get.mockResolvedValue({ coupon: COUPON(), details: null });
+    show();
+    const steps = () => within(screen.getByRole('list', { name: 'How to get your coupon' })).getAllByRole('listitem');
+    expect(steps()[0]).toHaveTextContent('Check your details');
+    await waitFor(() => expect(steps()[2]).toHaveAttribute('aria-current', 'step'));
+    expect(steps()[0]).toHaveTextContent('(done)');
   });
 
   it.each([[{ qrOpensHere: false }], [{ state: 'full', qrOpensHere: true }]])('%j: no QR that leads nowhere useful', (over) => {
