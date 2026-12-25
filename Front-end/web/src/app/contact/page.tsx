@@ -8,6 +8,7 @@ import { RETURN_POLICY_QUESTION, RETURN_POLICY_SUMMARY } from '@/lib/constants';
 import ContactForm from '@/components/support/ContactForm';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import { capture } from '@/lib/analytics';
+import { GENERAL_DELIVERY_COPY } from '@/lib/deliveryWindow';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 
 const SUPPORT_WHATSAPP = whatsappLink();
@@ -162,7 +163,7 @@ function ContactPageInner() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {[
-              { q: 'How long does shipping take?', a: 'Standard shipping typically takes 3-5 business days within India. Express shipping options are available at checkout.' },
+              { q: 'How long does shipping take?', a: `${GENERAL_DELIVERY_COPY}. We deliver across India and keep you updated throughout.` },
               { q: RETURN_POLICY_QUESTION, a: RETURN_POLICY_SUMMARY },
               { q: 'Do you ship internationally?', a: 'Currently, we only ship within India. International shipping is planned for the future.' },
               { q: 'How can I track my order?', a: "Once your order ships, you'll receive a tracking number via email. You can also track your order in your account dashboard." },

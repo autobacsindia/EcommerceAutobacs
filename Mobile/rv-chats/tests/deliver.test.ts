@@ -1,7 +1,7 @@
 /** Sending what is waiting (src/chat/deliver.ts): once, in order, as the right person. */
 import { QueryClient } from '@tanstack/react-query';
 import { ApiError } from '../src/api/http';
-import { deliver, FILE_GONE, sendAgain, sendNew, sendUnsent, setActiveSender, withUnsent } from '../src/chat/deliver';
+import { deliver, FILE_GONE, keepSending, RESEND_AFTER_MS, sendAgain, sendNew, sendUnsent, setActiveSender, withUnsent } from '../src/chat/deliver';
 import { addUnsent, getUnsent, loadOutbox, resetOutbox, unsentOf, type Unsent } from '../src/lib/outbox';
 import { keys, type Timeline } from '../src/state/keys';
 import { msg, person } from './fixtures';
@@ -137,4 +137,43 @@ test('opening a chat shows its waiting messages; one the server already has is n
   expect(getUnsent('m1')).toBeUndefined();
   expect(withUnsent([], 'anu', 'c1', 'root').map((m) => m.clientId)).toEqual(['t1']);
   expect(withUnsent([], 'ravi', 'c1', null)).toEqual([]);
+});
+
+describe('a send fails while the live feed stays connected (no reconnect to wait for)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  const pass = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+
+  test('it goes by itself a little later, once', async () => {
+    const stop = keepSending(qc, 'anu');
+    await pass(0);
+    mockSend.mockRejectedValueOnce(offline());
+    sendNew(qc, unsent('m1'));
+    await pass(0);
+    expect(timeline()[0].pending).toBe('failed');
+    mockSend.mockImplementation(async (_c, i) => reply(i.clientId));
+    await pass(RESEND_AFTER_MS[0]);
+    await pass(10 * RESEND_AFTER_MS[5]);
+    expect(sentIds()).toEqual(['m1', 'm1']);
+    expect(timeline()).toHaveLength(1);
+    expect(timeline()[0].pending).toBeUndefined();
+    stop();
+  });
+
+  test('a long outage is tried less and less often, and a refused message not at all', async () => {
+    mockSend.mockImplementation(async (_c, i) => {
+      throw i.clientId === 'no' ? new ApiError('Only group admins can write here', 403) : offline();
+    });
+    await addUnsent(unsent('no', { channelId: 'c2' }));
+    await addUnsent(unsent('m1'));
+    const stop = keepSending(qc, 'anu');
+    await pass(60 * 60_000);
+    expect(sentIds().filter((x) => x === 'no')).toHaveLength(1);
+    const tries = sentIds().filter((x) => x === 'm1').length;
+    expect(tries).toBeGreaterThan(8);
+    expect(tries).toBeLessThan(25);
+    stop();
+    await pass(60 * 60_000);
+    expect(sentIds().filter((x) => x === 'm1')).toHaveLength(tries);
+  });
 });

@@ -48,7 +48,8 @@ export class ApiError extends Error {
   }
 }
 
-export const OFFLINE_MESSAGE = 'No internet connection. Your phone will try again.';
+/** For everything except a chat message, which does wait and go by itself (lib/outbox.ts, shown as "Not sent"). */
+export const OFFLINE_MESSAGE = 'No internet connection. Check your network and try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
 export const OTHER_ACCOUNT_MESSAGE = 'Not sent: you switched to another account.';

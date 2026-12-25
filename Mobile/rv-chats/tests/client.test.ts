@@ -1,4 +1,4 @@
-import { ApiError, createHttp, errorMessage, tokenExpiry, tokenOwner, type TokenPair, type TokenStore } from '../src/api/http';
+import { ApiError, createHttp, errorMessage, OFFLINE_MESSAGE, tokenExpiry, tokenOwner, type TokenPair, type TokenStore } from '../src/api/http';
 
 /** The ApiError a call rejected with (fails the test if it resolved). */
 const failure = (p: Promise<unknown>): Promise<ApiError> =>
@@ -335,4 +335,9 @@ describe('a message goes out only as the person who wrote it (onlyAs)', () => {
     expect(tokenOwner('nonsense')).toBeNull();
     expect(tokenOwner(null)).toBeNull();
   });
+});
+
+test('no internet: never promises that the phone will send it later', () => {
+  expect(OFFLINE_MESSAGE).toMatch(/No internet/);
+  expect(OFFLINE_MESSAGE).not.toMatch(/phone will try/i);
 });

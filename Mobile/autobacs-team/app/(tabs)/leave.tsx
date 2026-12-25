@@ -39,13 +39,14 @@ import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertific
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
-import { OnDutyPanel } from '../../src/ui/OnDutyPanel';
+import { ON_DUTY_KEY, OnDutyPanel } from '../../src/ui/OnDutyPanel';
 import { useLocalSearchParams } from 'expo-router';
 import { FeatureScreen } from '../../src/featureFlags';
 
 const year = () => Number(istDate().slice(0, 4));
 
 function LeaveContent() {
+  const qc = useQueryClient();
   const balances = useQuery({ queryKey: ['leave', 'balances', year()], queryFn: () => api.leaveBalances(year()) });
   const mine = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => api.myLeave() });
   // An older server has no comp-off route: the card just stays hidden.
@@ -56,7 +57,7 @@ function LeaveContent() {
   const startWith = home === '1' ? 'work_from_home' : onDuty === '1' ? 'on_duty' : null;
 
   return (
-    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch()])}>
+    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' })])}>
       <T kind="h1">Leave & work from home</T>
       {/* From Today's "Working away?" card: the on-duty form first, not under the leave form. */}
       {startWith ? <OnDutyPanel key={startWith} startWith={startWith} /> : null}
