@@ -2,8 +2,8 @@
  * Sends unsent messages (lib/outbox.ts) and keeps the chat on screen in step.
  *
  * One place for all three ways a message goes out — Send, "Tap to try again",
- * and by itself when the live feed connects (the app opened, or signal came
- * back) — so the same message is never on its way twice from this phone.
+ * and by itself: when the live feed connects (the app opened, or signal came
+ * back) and, while it stays connected, every so often (keepSending) — so the same message is never on its way twice from this phone.
  */
 import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -118,6 +118,38 @@ export async function sendUnsent(qc: QueryClient, userId: string): Promise<void>
   }
 }
 
+/** Waits between tries while the feed stays connected; the last one repeats. */
+export const RESEND_AFTER_MS = [10_000, 20_000, 40_000, 80_000, 160_000, 300_000];
+
+/**
+ * Tries what is waiting now, and again while anything still waits. A send can
+ * fail on its own (weak signal, a busy server) while the live feed never drops:
+ * no reconnect comes, and the message would sit as "Not sent" for good.
+ * Returns a stop function.
+ */
+export function keepSending(qc: QueryClient, userId: string): () => void {
+  let stopped = false;
+  let tries = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const next = () => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      if (!unsentOf(userId).some((u) => sendsByItself(u))) {
+        tries = 0;
+        next();
+        return;
+      }
+      tries += 1;
+      void sendUnsent(qc, userId).finally(next);
+    }, RESEND_AFTER_MS[Math.min(tries, RESEND_AFTER_MS.length - 1)]);
+  };
+  void sendUnsent(qc, userId).finally(next);
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+  };
+}
+
 /** Put this account's unsent messages into a list just read from the server (after loadOutbox). */
 export function withUnsent(list: Message[], userId: string, channelId: string, threadRoot: string | null): Message[] {
   let out = list;
@@ -134,7 +166,7 @@ export function withUnsent(list: Message[], userId: string, channelId: string, t
   return out;
 }
 
-/** Mounted once, at the root: says who is signed in and sends what is waiting each time the live feed connects. */
+/** Mounted once, at the root: says who is signed in and sends what is waiting while the live feed is connected. */
 export function useUnsentSender(userId: string | null, live: LiveState): void {
   const qc = useQueryClient();
   useEffect(() => {
@@ -142,7 +174,7 @@ export function useUnsentSender(userId: string | null, live: LiveState): void {
     return () => setActiveSender(null);
   }, [userId]);
   useEffect(() => {
-    if (userId && live === 'live') void sendUnsent(qc, userId);
+    return userId && live === 'live' ? keepSending(qc, userId) : undefined;
   }, [qc, userId, live]);
   // Copies nothing needs any more (the app was killed between sending and tidying up).
   useEffect(() => {

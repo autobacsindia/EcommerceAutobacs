@@ -46,7 +46,8 @@ export class ApiError extends Error {
   }
 }
 
-export const OFFLINE_MESSAGE = 'No internet connection. Your phone will try again.';
+/** Nothing a person sends from this app goes again by itself, so it must not promise that. */
+export const OFFLINE_MESSAGE = 'No internet connection. Check your network and try again.';
 export const TIMEOUT_MESSAGE = 'The server took too long to answer. Please try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
