@@ -281,6 +281,30 @@ describe('HR on-duty API', () => {
     expect(hrItems[0].employeeName).toBe('Alice');
   });
 
+  test('work from home goes straight to HR: never in the head\'s inbox; one HR approval decides it; on-duty keeps the head step', async () => {
+    const home = (await ask(alice, { kind: 'work_from_home' })).body.request;
+    expect(home).toMatchObject({ kind: 'work_from_home', status: 'pending_hr', approver: null });
+    expect((await head.agent.get('/api/v1/hr/on-duty/inbox')).body.items).toHaveLength(0);
+    expect((await hr.agent.get('/api/v1/hr/on-duty/inbox')).body.items.map((i) => i.id)).toEqual([home.id]);
+    expect((await decide(head, home)).status).toBe(404);
+    // HR's own still needs someone else in HR.
+    const own = (await ask(hr, { kind: 'work_from_home' })).body.request;
+    expect((await decide(hr, own)).status).toBe(403);
+    const done = (await decide(hr, home)).body.request;
+    expect(done.status).toBe('approved');
+    expect(done.decisions.map((d) => d.step)).toEqual(['hr']);
+    expect((await ask(bob)).body.request.status).toBe('pending_head');
+  });
+
+  test('work from home asked for before the head step was dropped: HR sees it and can approve it', async () => {
+    const r = (await ask(alice, { kind: 'work_from_home' })).body.request;
+    await mongoose.connection.db.collection('ondutyrequests').updateOne(
+      { _id: new mongoose.Types.ObjectId(r.id) }, { $set: { status: 'pending_head', approver: new mongoose.Types.ObjectId(String(head.id)) } },
+    );
+    expect((await hr.agent.get('/api/v1/hr/on-duty/inbox')).body.items.map((i) => i.id)).toEqual([r.id]);
+    expect((await decide(hr, r)).body.request.status).toBe('approved');
+  });
+
   test('employee A cannot read, list or cancel B\'s on-duty (404)', async () => {
     const r = (await ask(alice)).body.request;
     expect((await bob.agent.get(`/api/v1/hr/on-duty/${r.id}`)).status).toBe(404);
