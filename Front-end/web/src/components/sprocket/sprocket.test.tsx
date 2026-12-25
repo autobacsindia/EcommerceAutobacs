@@ -132,6 +132,8 @@ describe('SprocketChat', () => {
     expect(await screen.findByText(/4 tasks due today/)).toBeTruthy();
     for (const a of QUICK_ACTIONS) expect(screen.getByRole('button', { name: a.label })).toBeTruthy();
     expect(screen.getByText('97 of 100 messages left today')).toBeTruthy();
+    // Inside the card's background; outside it, the page text showed through the counter on phones.
+    expect(screen.getByTestId('sprocket-composer').contains(screen.getByText('97 of 100 messages left today'))).toBe(true);
   });
 
   it('a chip streams an answer, shows the tool step, then links and thumbs', async () => {

@@ -573,17 +573,18 @@ describe('punch', () => {
       });
     });
 
-    test('clock-in from home is refused until the day is APPROVED as work from home, then in and out both work', async () => {
+    test('clock-in from home is refused until HR approves the day (no team head step), then in and out both work', async () => {
       expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
       const asked = await askHome(alice.agent);
       expect(asked.status).toBe(201);
-      expect(asked.body.request).toMatchObject({ kind: 'work_from_home', status: 'pending_head' });
+      expect(asked.body.request).toMatchObject({ kind: 'work_from_home', status: 'pending_hr', approver: null });
       expect(asked.body.request.number).toMatch(/^WFH-/);
       // Asking is not enough.
       expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
-      const afterHead = (await decide(head.agent, asked.body.request)).body.request;
+      // A team head has no say in it, and a decision from one opens nothing.
+      expect((await decide(head.agent, asked.body.request)).status).toBe(404);
       expect((await punchReq(alice.agent, FAR)).res.body.code).toBe('outside_fence');
-      expect((await decide(hr.agent, afterHead)).body.request.status).toBe('approved');
+      expect((await decide(hr.agent, asked.body.request)).body.request.status).toBe('approved');
 
       const status = await alice.agent.get(`${API}/me/attendance/status`);
       expect(status.body).toMatchObject({ anywhereAllowed: true, workFromHome: 'full' });

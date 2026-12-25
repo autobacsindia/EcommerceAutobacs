@@ -10,7 +10,8 @@
  * The same request with kind 'work_from_home' is a day worked at home. Approved, it
  * lets the employee clock in and out away from the site that day; it NEVER counts as
  * present on its own (no punches = absent) and late / early / half-day rules are
- * unchanged. HR adding it for someone else is itself the approval.
+ * unchanged. It goes straight to HR, with no team head step (owner, 2026-12-25), and HR
+ * adding it for someone else is itself the approval.
  *
  * Invariants (tests/hrOnDuty.test.js, tests/hrAttendanceApi.test.js):
  *   - one request per (employee, clientRequestId): a double submit, even in
@@ -172,7 +173,8 @@ export async function applyOnDuty(actor, employee, input = {}, { onBehalf = fals
   if (!days.length) {
     throw fail(`Those dates are all weekly offs or holidays. Working on a day off is not ${k.name} — ask HR about a comp-off.`, 422);
   }
-  const approver = onBehalf ? null : await firstApprover(employee, settings);
+  // Work from home needs HR's approval only (owner, 2026-12-25); on-duty keeps the head step.
+  const approver = onBehalf || v.kind === 'work_from_home' ? null : await firstApprover(employee, settings);
   // HR adding a home day for someone else has already decided it. Their own still
   // needs another HR person (an admin may decide their own, as in decideOnDuty).
   const autoApprove = onBehalf && v.kind === 'work_from_home' && isHrOrAdmin(actor)
@@ -382,12 +384,14 @@ export const listEmployeeOnDuty = (employeeId, opts = {}) => page({ employee: em
 /** The caller's decision inbox (same rules as leaveInbox): HR sees the HR step, a head their step. */
 export async function onDutyInbox(actor, opts = {}) {
   if (isHrOrAdmin(actor)) {
-    // Also rows waiting for a head who is no longer an active head (HR may decide that step).
+    // Also rows waiting for a head who is no longer an active head (HR may decide that step),
+    // and work from home asked for before it stopped needing the head.
     const heads = await userRepository.findTeamHeads(Object.values(STAFF_TEAMS));
     return page({
       $or: [
         { status: 'pending_hr' },
         { status: 'pending_head', approver: { $nin: heads.map((h) => h._id) } },
+        { status: 'pending_head', kind: 'work_from_home' },
       ],
     }, opts);
   }

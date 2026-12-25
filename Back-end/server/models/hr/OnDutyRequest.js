@@ -9,9 +9,9 @@ const { ObjectId } = mongoose.Schema.Types;
  * the geo-fenced site. Same approval path as leave (team head → HR), but an
  * approved on-duty day counts as PRESENT: no leave balance, no late/early mark.
  *
- * `kind: 'work_from_home'` is the same request for a day worked at home. It never
- * counts as present by itself: it only lets that day's clock-in/out be made
- * away from the work site (config/hr.js AWAY_KINDS). Rows without a kind are on-duty.
+ * `kind: 'work_from_home'` is the same request for a day worked at home, decided by HR
+ * alone. It never counts as present by itself: it only lets that day's clock-in/out
+ * be made away from the work site (config/hr.js AWAY_KINDS). Rows without a kind are on-duty.
  *
  * `days` is the SERVER's snapshot of the working days covered (weekly offs and
  * site holidays left out), taken at apply time. Attendance reads approved rows
