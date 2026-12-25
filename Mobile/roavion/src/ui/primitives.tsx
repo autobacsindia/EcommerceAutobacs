@@ -7,7 +7,7 @@ import { type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { CHROME_FONT_SCALE, colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
+import { colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, type HapticKind } from './motion';
 import { StripeLoader, Stripes } from './loaders';
 
@@ -49,9 +49,9 @@ const BTN: Record<ButtonVariant, { bg: string; fg: string; border: string; onDar
 };
 
 const BTN_SIZE = {
-  sm: { h: 38, px: spacing.lg, fs: 13, icon: 16 },
-  md: { h: 50, px: spacing.xl, fs: 15, icon: 18 },
-  lg: { h: 56, px: spacing.xl, fs: 16, icon: 20 },
+  sm: { h: 36, px: spacing.lg, fs: 13, icon: 16 },
+  md: { h: 46, px: spacing.lg + 2, fs: 15, icon: 18 },
+  lg: { h: 50, px: spacing.xl, fs: 16, icon: 20 },
 } as const;
 
 /**
@@ -120,11 +120,10 @@ export function PremiumButton({
           {/* A label that does not fit gets smaller before it is cut to "Add to ca…":
               narrow phones and large system text both squeeze two-button rows. */}
           <Text
-            style={[s.btnLabel, { color: p.fg, fontSize: z.fs }]}
+            style={[s.btnLabel, { color: p.fg, fontSize: fs(z.fs) }]}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.8}
-            maxFontSizeMultiplier={CHROME_FONT_SCALE}
           >
             {label}
           </Text>
@@ -169,7 +168,7 @@ export function IconButton({
   /** Small count bubble (e.g. cart). */
   badge?: number;
 }) {
-  const bg = { light: colors.white, dark: colors.carbon, glass: colors.glassDark, plain: 'transparent' }[tone];
+  const bg = { light: colors.card, dark: colors.carbon, glass: colors.glassDark, plain: 'transparent' }[tone];
   const fg = color ?? (tone === 'light' || tone === 'plain' ? colors.ink : colors.white);
   const pad = Math.max(0, (44 - size) / 2);
   return (
@@ -195,7 +194,7 @@ export function IconButton({
 export function CountBubble({ count, style }: { count: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[s.bubble, style]} accessibilityLabel={`${count} items`}>
-      <Text style={s.bubbleText} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{count > 99 ? '99+' : count}</Text>
+      <Text style={s.bubbleText}>{count > 99 ? '99+' : count}</Text>
     </View>
   );
 }
@@ -234,11 +233,11 @@ export function GlassChip({
         <View style={[StyleSheet.absoluteFill, { backgroundColor: tone === 'dark' ? colors.glassDark : colors.glassLight }]} />
       )}
       {icon && <Ionicons name={icon} size={15} color={fg} />}
-      <Text style={[s.chipText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+      <Text style={[s.chipText, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
       {!!action && (
-        <Text style={[s.chipAction, { color: tone === 'dark' ? colors.greenOnDark : colors.green }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+        <Text style={[s.chipAction, { color: tone === 'dark' ? colors.greenOnDark : colors.green }]} numberOfLines={1}>
           · {action}
         </Text>
       )}
@@ -289,7 +288,7 @@ export function Price({
   const shown = festive ? festivalPrice! : price;
   const was = mrp != null && mrp > shown ? mrp : festive ? price : null;
   const off = offPercent != null && offPercent > 0 && !festive ? offPercent : was ? Math.round(((was - shown) / was) * 100) : 0;
-  const fs = { sm: 14, md: 17, lg: 24 }[size];
+  const pt = { sm: 14, md: 16, lg: 22 }[size];
   const main = onDark ? colors.white : colors.ink;
   const sub = onDark ? colors.onDarkMuted : colors.steel;
   return (
@@ -300,9 +299,9 @@ export function Price({
         </Text>
       )}
       <View style={s.priceRow} accessibilityLabel={`Price ${inr(shown)}${was ? `, was ${inr(was)}` : ''}${off > 0 ? `, ${off}% off` : ''}`}>
-        <Text style={[s.price, { fontSize: fs, color: main }, size === 'lg' && { fontFamily: font.heading }]}>{inr(shown)}</Text>
-        {was != null && <Text style={[s.mrp, { color: sub, fontSize: Math.max(11, fs - 4) }]}>{inr(was)}</Text>}
-        {!hideOff && off > 0 && <Text style={[s.off, { fontSize: Math.max(11, fs - 4) }, onDark && { color: colors.white }]}>{off}% off</Text>}
+        <Text style={[s.price, { fontSize: fs(pt), color: main }, size === 'lg' && { fontFamily: font.heading }]}>{inr(shown)}</Text>
+        {was != null && <Text style={[s.mrp, { color: sub, fontSize: fs(Math.max(11, pt - 4)) }]}>{inr(was)}</Text>}
+        {!hideOff && off > 0 && <Text style={[s.off, { fontSize: fs(Math.max(11, pt - 4)) }, onDark && { color: colors.white }]}>{off}% off</Text>}
       </View>
     </View>
   );
@@ -379,7 +378,7 @@ export function Badge({ text, tone = 'green', icon, style }: { text: string; ton
   return (
     <View style={[s.badge, { backgroundColor: p.bg }, style]}>
       {icon && <Ionicons name={icon} size={11} color={p.fg} />}
-      <Text style={[s.badgeText, { color: p.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+      <Text style={[s.badgeText, { color: p.fg }]} numberOfLines={1}>
         {text}
       </Text>
     </View>

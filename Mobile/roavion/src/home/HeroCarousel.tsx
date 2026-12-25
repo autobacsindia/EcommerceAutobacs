@@ -1,26 +1,20 @@
 /**
- * Home hero — a swipeable carousel of the website's own home banners.
+ * Home hero — a swipeable carousel of photo banners (owner's final mockup,
+ * 2026-12-13): a lifestyle photo with the words on a green fade at the left,
+ * plus the promo banner admins switched on (`/promo-banners/active`).
  *
- * The website (Front-end/web `components/home/store/HeroBanners.tsx` +
- * `StoreHome.buildSlides`) composes its hero from live catalogue content:
- * Today's Deals (green), Shop by vehicle (mint), New arrivals — copy on the
- * left, real product photos on white plates. The app shows the same slides,
- * plus the promo banner admins switched on (`/promo-banners/active`) first.
- * When none of those exist the Home screen builds slides from the category
- * photos instead, so the hero is never a dark empty box.
+ * Every size comes from the card's width (heroLayout.ts), so the banner keeps
+ * its proportions on every phone and the words never touch the dots.
  *
- * Slide kinds:
- *   - `banner`: the admin's artwork, full-bleed, light (no dark scrim over it).
- *   - `tone`: website slide, in the premium look (owner's mockup, 2026-12-11):
- *     a deep green panel, eyebrow, title with any "N% off" in lime, subtitle,
- *     lime button, and the first product photo large on the right.
- *   - `photo`: a category photo with a soft bottom fade and its name.
+ *   - `feature`: a photo that ships with the app, words on the left.
+ *   - `banner`: the admin's artwork, always shown whole. When its shape differs
+ *     from the card, a soft blurred copy fills the edges, so words painted into
+ *     the artwork are never cropped.
  *
  * Auto-advances every few seconds while Home is focused and the customer isn't
- * touching it; off for reduced motion. Display only — any "% off" is the
- * figure the server sent.
+ * touching it; off for reduced motion. Display only.
  */
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions, type FlatList, type ListRenderItemInfo } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -37,207 +31,86 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { SizedImage } from '../media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { alpha, colors, elevation, font, palette, radius, slideTones, spacing, type, type SlideTone, fs } from '../theme';
+import { alpha, colors, elevation, font, fs, fsBox, palette, radius, spacing } from '../theme';
 import { PressScale, Shimmer, useReduceMotion } from '../ui';
-import { splitAccent } from './rules';
-
-export interface HeroPhoto {
-  uri: string;
-  /** Route the photo opens (its product). */
-  route: string;
-  name: string;
-}
+import { HERO_DOTS_H, heroLayout, type HeroLayout } from './heroLayout';
 
 export type HeroSlide =
   | { kind: 'banner'; key: string; image: string; title: string; cta: string; route: string }
-  | {
-      kind: 'tone';
-      key: string;
-      tone: SlideTone;
-      eyebrow: string;
-      title: string;
-      subtitle?: string;
-      cta: string;
-      route: string;
-      photos: HeroPhoto[];
-    }
-  | { kind: 'photo'; key: string; image: string; eyebrow: string; title: string; cta: string; route: string }
-  /** Owner's final mockup (2026-12-13): a full-bleed lifestyle photo, words on a green fade at the left. */
   | { kind: 'feature'; key: string; image: number; title: string; accent?: string; subtitle: string; cta: string; route: string };
 
 const AUTO_ADVANCE_MS = 6000;
 const FEATURE_SHADE = '#06281a';
-const GUTTER = spacing.lg;
-/** Enough height on a narrow phone for the words, the button and a row of photos. */
-const MIN_HERO_H = 250;
-/** Photo banners (the mockup's "Upgrade Your Drive") are wide and short. */
-const MIN_FEATURE_H = 176;
 
-/** Hero size from the window: wide card, capped so small phones still see the next row. */
-export function useHeroSize(feature = false) {
-  const { width, height } = useWindowDimensions();
-  const w = width - GUTTER * 2;
-  const h = feature
-    ? Math.round(Math.min(Math.max(w * 0.56, MIN_FEATURE_H), height * 0.3, 240))
-    : Math.round(Math.min(Math.max(w * 0.74, MIN_HERO_H), height * 0.4, 300));
-  return { w, h };
-}
-
-function CtaPill({ label, onDark, onPress, lime }: { label: string; onDark?: boolean; onPress: () => void; lime?: boolean }) {
-  const fg = lime ? palette.greenDeep : onDark ? palette.green : colors.white;
-  return (
-    <PressScale
-      onPress={onPress}
-      haptic="light"
-      scaleTo={0.96}
-      style={[s.cta, lime ? s.ctaLime : onDark ? s.ctaOnDark : s.ctaOnLight]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={[s.ctaText, { color: fg }]} numberOfLines={1}>{label}</Text>
-      <Ionicons name="arrow-forward" size={15} color={fg} />
-    </PressScale>
-  );
-}
-
-const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<HeroSlide, { kind: 'tone' }>; w: number; h: number }) {
+const FeatureSlide = memo(function FeatureSlide({ slide, l }: { slide: Extract<HeroSlide, { kind: 'feature' }>; l: HeroLayout }) {
   const router = useRouter();
-  const t = slideTones[slide.tone];
-  const [before, accent, after] = splitAccent(slide.title);
-  const hero = slide.photos[0];
-  // Premium card (owner's mockup, 2026-12-11; phone feedback 2026-12-12): deep
-  // green, the product on a rounded-square white plate in the top-right corner,
-  // the eyebrow and title beside it, and the subtitle and lime button running
-  // the full width below. Catalogue photos are square, so a rounded square
-  // shows the whole photo; a circle either cut it off (it also hung off the
-  // card's edge) or left a grey square floating inside the ring.
-  const d = Math.round(Math.min(w * 0.3, h * 0.42, 128));
-  const narrow = w < 340;
-  return (
-    <View style={{ width: w, height: h }}>
-      <LinearGradient colors={[t.from, t.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <View style={[s.glow, { backgroundColor: alpha(colors.white, 0.06), width: w * 0.8, height: w * 0.8, borderRadius: w * 0.4 }]} pointerEvents="none" />
-      {hero && (
-        <PressScale
-          onPress={() => router.push(hero.route as never)}
-          haptic="selection"
-          scaleTo={0.97}
-          style={[s.spot, { width: d, height: d, borderRadius: d * 0.24 }]}
-          accessibilityLabel={hero.name}
-        >
-          <View style={[s.spotHalo, { borderRadius: d * 0.24 + 8 }]} pointerEvents="none" />
-          <View style={[s.spotPlate, { borderRadius: d * 0.24 }]}>
-            <SizedImage uri={hero.uri} size={220} style={s.spotImg} contentFit="contain" cachePolicy="memory-disk" transition={250} />
-          </View>
-        </PressScale>
-      )}
-      <View style={s.copy} pointerEvents="box-none">
-        <View style={{ minHeight: hero ? d : 0, paddingRight: hero ? d + spacing.md : 0, justifyContent: 'center' }}>
-          <Text style={[s.eyebrow, { color: alpha(palette.white, 0.92) }]} numberOfLines={1}>{slide.eyebrow}</Text>
-          <Text
-            style={[s.title, { color: t.ink }, narrow && s.titleNarrow]}
-            numberOfLines={3}
-            adjustsFontSizeToFit
-            minimumFontScale={0.8}
-          >
-            {before}
-            {accent ? <Text style={{ color: palette.lime }}>{accent}</Text> : null}
-            {after}
-          </Text>
-        </View>
-        {!!slide.subtitle && <Text style={[s.sub, { color: t.muted }]} numberOfLines={2}>{slide.subtitle}</Text>}
-        <View style={{ flex: 1 }} />
-        <View style={{ marginTop: spacing.md, alignSelf: 'flex-start', minWidth: Math.min(w * 0.6, 240) }}>
-          <CtaPill label={slide.cta} lime onPress={() => router.push(slide.route as never)} />
-        </View>
-      </View>
-    </View>
-  );
-});
-
-const FeatureSlide = memo(function FeatureSlide({ slide, w, h }: { slide: Extract<HeroSlide, { kind: 'feature' }>; w: number; h: number }) {
-  const router = useRouter();
-  const narrow = w < 340;
+  const { w, h } = l;
   return (
     <PressScale
       onPress={() => router.push(slide.route as never)}
       haptic="light"
       scaleTo={0.99}
-      style={{ width: w, height: h, backgroundColor: palette.greenDeep }}
+      style={{ width: w, height: h, backgroundColor: FEATURE_SHADE }}
       accessibilityRole="button"
       accessibilityLabel={`${slide.title} ${slide.accent ?? ''}. ${slide.cta}`}
     >
-      <Image source={slide.image} style={[StyleSheet.absoluteFill, { left: w * 0.28 }]} contentFit="cover" contentPosition="right" transition={200} />
+      <Image source={slide.image} style={[s.featurePhoto, { width: w * 0.66, height: h }]} contentFit="cover" contentPosition="center" transition={200} />
       <LinearGradient
         pointerEvents="none"
-        colors={[FEATURE_SHADE, FEATURE_SHADE, alpha(FEATURE_SHADE, 0.72), alpha(FEATURE_SHADE, 0)]}
-        locations={[0, 0.22, 0.44, 0.66]}
+        colors={[FEATURE_SHADE, FEATURE_SHADE, alpha(FEATURE_SHADE, 0.7), alpha(FEATURE_SHADE, 0)]}
+        locations={[0, 0.35, 0.48, 0.68]}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[s.featureCopy, { maxWidth: w * 0.6 }]} pointerEvents="box-none">
-        <Text style={[s.featureTitle, narrow && s.featureTitleNarrow]} numberOfLines={2}>
+      <View style={[s.featureCopy, { left: l.pad, width: w * 0.56 }]} pointerEvents="none">
+        <Text
+          style={[s.featureTitle, { fontSize: fsBox(l.title), lineHeight: fsBox(l.titleLine) }]}
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
           {slide.title}
           {slide.accent ? <Text style={{ color: palette.lime }}>{` ${slide.accent}`}</Text> : null}
         </Text>
-        <Text style={s.featureSub} numberOfLines={2}>{slide.subtitle}</Text>
-        <View style={s.featureCta} pointerEvents="none">
-          <Text style={s.featureCtaText} numberOfLines={1}>{slide.cta}</Text>
-          <Ionicons name="arrow-forward" size={16} color={palette.greenDeep} />
+        <Text style={[s.featureSub, { marginTop: l.subGap, fontSize: fsBox(l.sub), lineHeight: fsBox(l.subLine) }]} numberOfLines={2}>
+          {slide.subtitle}
+        </Text>
+        <View style={[s.featureCta, { marginTop: l.ctaGap, height: l.cta, paddingHorizontal: l.cta * 0.45 }]}>
+          <Text style={[s.featureCtaText, { fontSize: fsBox(l.ctaText) }]} numberOfLines={1}>{slide.cta}</Text>
+          <Ionicons name="arrow-forward" size={l.ctaText + 1} color={palette.greenDeep} />
         </View>
       </View>
     </PressScale>
   );
 });
 
-const BannerSlide = memo(function BannerSlide({ slide, w, h }: { slide: Extract<HeroSlide, { kind: 'banner' }>; w: number; h: number }) {
+const BannerSlide = memo(function BannerSlide({ slide, l }: { slide: Extract<HeroSlide, { kind: 'banner' }>; l: HeroLayout }) {
   const router = useRouter();
+  const source = { uri: slide.image };
   return (
     <PressScale
       onPress={() => router.push(slide.route as never)}
       haptic="light"
       scaleTo={0.99}
-      style={{ width: w, height: h, backgroundColor: colors.card }}
+      style={{ width: l.w, height: l.h, backgroundColor: colors.card, overflow: 'hidden' }}
       accessibilityRole="button"
       accessibilityLabel={`${slide.title}. ${slide.cta}`}
     >
-      <Image source={{ uri: slide.image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={250} />
+      <Image source={source} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={24} cachePolicy="memory-disk" />
+      <Image source={source} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" transition={250} />
       <View style={s.bannerCta} pointerEvents="none">
         <Text style={s.bannerCtaText}>{slide.cta}</Text>
-        <Ionicons name="arrow-forward" size={13} color={colors.ink} />
+        <Ionicons name="arrow-forward" size={12} color={colors.ink} />
       </View>
     </PressScale>
   );
 });
 
-const PhotoSlide = memo(function PhotoSlide({ slide, w, h }: { slide: Extract<HeroSlide, { kind: 'photo' }>; w: number; h: number }) {
-  const router = useRouter();
-  return (
-    <View style={{ width: w, height: h, backgroundColor: colors.greenFaint }}>
-      <Image source={{ uri: slide.image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={250} />
-      <LinearGradient
-        pointerEvents="none"
-        colors={[alpha(palette.ink, 0), alpha(palette.ink, 0.7)]}
-        locations={[0.35, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={s.photoCopy}>
-        <Text style={[s.eyebrow, { color: palette.greenSoft }]}>{slide.eyebrow}</Text>
-        <Text style={[s.title, { color: colors.white }]} numberOfLines={2}>{slide.title}</Text>
-        <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
-          <CtaPill label={slide.cta} onDark onPress={() => router.push(slide.route as never)} />
-        </View>
-      </View>
-    </View>
-  );
-});
-
 /** Round dots; the current one fills lime (owner's mockup). */
-function Dot({ i, w, scrollX }: { i: number; w: number; scrollX: SharedValue<number>; color?: string }) {
+function Dot({ i, w, scrollX }: { i: number; w: number; scrollX: SharedValue<number> }) {
   const st = useAnimatedStyle(() => ({
     opacity: interpolate(scrollX.value, [(i - 1) * w, i * w, (i + 1) * w], [0, 1, 0], Extrapolation.CLAMP),
   }));
@@ -248,14 +121,16 @@ function Dot({ i, w, scrollX }: { i: number; w: number; scrollX: SharedValue<num
   );
 }
 
-export function HeroSkeleton({ feature }: { feature?: boolean }) {
-  const { w, h } = useHeroSize(feature);
-  return <Shimmer width={w} height={h} radius={radius.xl} style={{ marginHorizontal: GUTTER }} />;
+export function HeroSkeleton() {
+  const { w, h } = heroLayout(useWindowDimensions().width);
+  return <Shimmer width={w} height={h} radius={radius.xl} style={{ alignSelf: 'center' }} />;
 }
 
 export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   const reduce = useReduceMotion();
-  const { w, h } = useHeroSize(slides.length > 0 && slides.every((sl) => sl.kind === 'feature' || sl.kind === 'banner'));
+  const { width } = useWindowDimensions();
+  const l = useMemo(() => heroLayout(width), [width]);
+  const { w, h } = l;
   const list = useAnimatedRef<FlatList<HeroSlide>>();
   const scrollX = useSharedValue(0);
   const [index, setIndex] = useState(0);
@@ -295,21 +170,11 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<HeroSlide>) =>
-      item.kind === 'feature' ? (
-        <FeatureSlide slide={item} w={w} h={h} />
-      ) : item.kind === 'banner' ? (
-        <BannerSlide slide={item} w={w} h={h} />
-      ) : item.kind === 'photo' ? (
-        <PhotoSlide slide={item} w={w} h={h} />
-      ) : (
-        <ToneSlide slide={item} w={w} h={h} />
-      ),
-    [w, h],
+      item.kind === 'feature' ? <FeatureSlide slide={item} l={l} /> : <BannerSlide slide={item} l={l} />,
+    [l],
   );
 
   if (!slides.length) return null;
-  // Every slide is dark now (premium look), so the dots are always white.
-  const darkDots = false;
 
   return (
     <View style={[s.hero, { width: w, height: h }]}>
@@ -336,9 +201,9 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
         accessibilityLabel={`Offers, ${index + 1} of ${slides.length}`}
       />
       {slides.length > 1 && (
-        <View style={[s.dots, darkDots ? s.dotsOnLight : s.dotsOnDark]} pointerEvents="none">
+        <View style={s.dots} pointerEvents="none">
           {slides.map((sl, i) => (
-            <Dot key={sl.key} i={i} w={w} scrollX={scrollX} color={darkDots ? colors.green : colors.white} />
+            <Dot key={sl.key} i={i} w={w} scrollX={scrollX} />
           ))}
         </View>
       )}
@@ -348,87 +213,29 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
 
 const s = StyleSheet.create({
   hero: {
-    marginHorizontal: GUTTER,
-    borderRadius: radius.xl,
+    alignSelf: 'center',
+    borderRadius: radius.lg + 2,
     overflow: 'hidden',
-    backgroundColor: colors.card,
+    backgroundColor: FEATURE_SHADE,
     ...elevation.e2,
   },
-  glow: { position: 'absolute', top: '-30%', right: '-25%' },
 
-  copy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.lg + 2, paddingTop: spacing.lg + 2, paddingBottom: spacing.xl + 6 },
-  eyebrow: { fontFamily: font.bold, fontSize: fs(11.5), letterSpacing: 2.4, textTransform: 'uppercase' },
-  title: { ...type.h1, fontFamily: font.extrabold, fontSize: fs(24), lineHeight: fs(29), letterSpacing: -0.4, marginTop: spacing.sm },
-  sub: { ...type.small, fontSize: fs(13.5), lineHeight: fs(19), marginTop: spacing.sm },
-
-  spot: { position: 'absolute', top: spacing.lg + 2, right: spacing.lg + 2 },
-  titleNarrow: { fontSize: fs(22), lineHeight: fs(27) },
-  spotHalo: { position: 'absolute', top: -8, left: -8, right: -8, bottom: -8, borderWidth: 8, borderColor: alpha(palette.white, 0.1) },
-  spotPlate: { flex: 1, overflow: 'hidden', backgroundColor: palette.white, borderWidth: 2, borderColor: alpha(palette.lime, 0.6), ...elevation.e3 },
-  spotImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  thumbs: { position: 'absolute', left: spacing.lg + 4, bottom: spacing.xl + 4, flexDirection: 'row', gap: spacing.sm },
-  thumb: {
-    width: 46, height: 46, borderRadius: radius.md, overflow: 'hidden',
-    borderWidth: 1.5, borderColor: alpha(palette.white, 0.7), backgroundColor: colors.card,
-  },
-
-  cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 38,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-  },
-  ctaOnLight: { backgroundColor: colors.green },
-  ctaOnDark: { backgroundColor: palette.white },
-  ctaLime: { alignSelf: 'flex-start', backgroundColor: palette.lime, height: 44, paddingHorizontal: spacing.xl, ...elevation.e2 },
-  ctaText: { fontFamily: font.extrabold, fontSize: fs(14.5) },
-
-
-  bannerCta: {
-    position: 'absolute',
-    left: spacing.md,
-    bottom: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 32,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    ...elevation.e1,
-  },
-  bannerCtaText: { fontFamily: font.bold, fontSize: fs(12.5), color: colors.ink },
-
-  photoCopy: { position: 'absolute', left: spacing.lg + 2, right: spacing.lg + 2, bottom: spacing.lg + 8 },
-
-  dots: {
-    position: 'absolute',
-    bottom: spacing.sm,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-  },
-  dotsOnDark: {},
-  dotsOnLight: {},
-  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: alpha(palette.white, 0.6), overflow: 'hidden' },
-
-  featureCopy: { position: 'absolute', left: spacing.lg + 4, top: 0, bottom: spacing.lg, justifyContent: 'center' },
+  featurePhoto: { position: 'absolute', top: 0, right: 0 },
+  featureCopy: { position: 'absolute', top: 0, bottom: HERO_DOTS_H, justifyContent: 'center' },
   featureTitle: {
-    fontFamily: font.extrabold, fontStyle: 'italic', fontSize: fs(29), lineHeight: fs(32), letterSpacing: -0.6, color: palette.white,
+    fontFamily: font.extrabold, fontStyle: 'italic', letterSpacing: -0.5, color: palette.white,
     textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6,
   },
-  featureTitleNarrow: { fontSize: fs(25), lineHeight: fs(28) },
-  featureSub: { marginTop: 6, fontFamily: font.medium, fontSize: fs(13), lineHeight: fs(17.5), color: alpha(palette.white, 0.92) },
-  featureCta: {
-    marginTop: spacing.md, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8,
-    height: 40, paddingHorizontal: spacing.lg + 2, borderRadius: radius.pill, backgroundColor: palette.lime,
-    shadowColor: palette.lime, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3,
+  featureSub: { fontFamily: font.medium, color: alpha(palette.white, 0.92) },
+  featureCta: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, backgroundColor: palette.lime },
+  featureCtaText: { fontFamily: font.extrabold, color: palette.greenDeep },
+
+  bannerCta: {
+    position: 'absolute', left: spacing.md, bottom: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 5,
+    height: 28, paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.card, ...elevation.e1,
   },
-  featureCtaText: { fontFamily: font.extrabold, fontSize: fs(14.5), color: palette.greenDeep },
+  bannerCtaText: { fontFamily: font.bold, fontSize: fs(12), color: colors.ink },
+
+  dots: { position: 'absolute', bottom: 10, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: alpha(palette.white, 0.6), overflow: 'hidden' },
 });

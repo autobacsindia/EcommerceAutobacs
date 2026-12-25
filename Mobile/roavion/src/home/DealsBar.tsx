@@ -24,11 +24,11 @@ function DealsBar({ style }: { style?: object }) {
     >
       <LinearGradient colors={[palette.greenDeep, '#0c3f24']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={s.tag}>
-        <Ionicons name="pricetags" size={22} color={palette.greenDeep} />
+        <Ionicons name="pricetags" size={19} color={palette.greenDeep} />
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.title} numberOfLines={1}>Today&apos;s Deals</Text>
-        <Text style={s.sub} numberOfLines={1}>Top offers on popular car parts</Text>
+        <Text style={s.sub} numberOfLines={1}>Top offers on car parts</Text>
       </View>
       <View style={s.btn}>
         <Text style={s.btnText}>View Offers</Text>
@@ -42,13 +42,13 @@ export default memo(DealsBar);
 
 const s = StyleSheet.create({
   wrap: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2,
     marginHorizontal: spacing.lg, paddingVertical: spacing.md + 2, paddingLeft: spacing.md + 2, paddingRight: spacing.md,
-    borderRadius: radius.lg + 2, overflow: 'hidden', ...elevation.e2,
+    borderRadius: radius.lg, overflow: 'hidden', ...elevation.e2,
   },
-  tag: { width: 42, height: 42, borderRadius: 12, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] },
-  title: { fontFamily: font.extrabold, fontSize: fs(17), color: palette.white },
+  tag: { width: 36, height: 36, borderRadius: 10, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] },
+  title: { fontFamily: font.extrabold, fontSize: fs(16), color: palette.white },
   sub: { fontFamily: font.medium, fontSize: fs(12), color: alpha(palette.white, 0.85), marginTop: 1 },
-  btn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: palette.lime },
-  btnText: { fontFamily: font.extrabold, fontSize: fs(13), color: palette.greenDeep },
+  btn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingHorizontal: spacing.sm + 2, borderRadius: radius.pill, backgroundColor: palette.lime },
+  btnText: { fontFamily: font.extrabold, fontSize: fs(12), color: palette.greenDeep },
 });

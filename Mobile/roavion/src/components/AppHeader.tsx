@@ -14,7 +14,7 @@
  * cart badge shows the count the cart store already holds (display only).
  */
 import { memo, type ReactNode } from 'react';
-import { Image as RNImage, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image as RNImage, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -193,6 +193,8 @@ export const HomeHeader = memo(function HomeHeader({ children }: { children?: Re
   const insets = useSafeAreaInsets();
   const { cart, customer, garage } = useApp();
   const { unread } = useInbox();
+  // The smallest phones: a shorter label, so the search hint is not cut.
+  const tiny = useWindowDimensions().width < 350;
   useLightStatusBar();
   const addresses = useQuery({
     queryKey: ['addresses'],
@@ -250,7 +252,7 @@ export const HomeHeader = memo(function HomeHeader({ children }: { children?: Re
         <Ionicons name="location" size={18} color={palette.white} />
         <Text style={s.deliverText} numberOfLines={1}>
           {deliverTo ? 'Deliver to ' : ''}
-          <Text style={s.deliverStrong}>{deliverTo ?? (customer ? 'Add a delivery address' : 'Sign in to set your delivery address')}</Text>
+          <Text style={s.deliverStrong}>{deliverTo ?? (customer ? 'Add a delivery address' : 'Sign in to set your address')}</Text>
         </Text>
         <Ionicons name="chevron-down" size={17} color={palette.white} />
       </PressScale>
@@ -266,7 +268,7 @@ export const HomeHeader = memo(function HomeHeader({ children }: { children?: Re
             accessibilityLabel="Find parts for your car"
           >
             <Ionicons name="search" size={20} color={colors.ink2} />
-            <Text style={[s.searchText, s.searchTextFloat, s.homeSearchText]} numberOfLines={1}>Find parts for your car</Text>
+            <Text style={[s.searchText, s.searchTextFloat, s.homeSearchText]} numberOfLines={1}>Search parts</Text>
           </PressScale>
           <View style={s.searchDivider} />
           <PressScale
@@ -278,7 +280,7 @@ export const HomeHeader = memo(function HomeHeader({ children }: { children?: Re
             accessibilityLabel={car ? `Vehicle: ${car}. Change` : 'Select vehicle'}
           >
             <Ionicons name="car-outline" size={19} color={colors.green} />
-            <Text style={s.vehicleText} numberOfLines={1}>{car ?? 'Select Vehicle'}</Text>
+            <Text style={s.vehicleText} numberOfLines={1}>{car ?? (tiny ? 'My car' : 'Select Vehicle')}</Text>
             <Ionicons name="chevron-down" size={14} color={colors.green} />
           </PressScale>
         </View>
@@ -304,10 +306,10 @@ const s = StyleSheet.create({
     position: 'absolute', top: 3, right: 0, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4,
     backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center',
   },
-  limeBadgeText: { fontFamily: font.bold, fontSize: 11, color: palette.greenDeep },
+  limeBadgeText: { fontFamily: font.bold, fontSize: fs(11), color: palette.greenDeep },
   deliver: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    marginHorizontal: spacing.lg, marginTop: spacing.xs, height: 42, paddingHorizontal: spacing.md + 2,
+    marginHorizontal: spacing.lg, marginTop: spacing.xs, height: 38, paddingHorizontal: spacing.md + 2,
     borderRadius: radius.pill, backgroundColor: alpha(palette.white, 0.1), borderWidth: 1, borderColor: alpha(palette.white, 0.14),
   },
   deliverText: { flex: 1, fontFamily: font.regular, fontSize: fs(14.5), color: alpha(palette.white, 0.9) },
@@ -315,7 +317,7 @@ const s = StyleSheet.create({
   searchHit: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: '100%' },
   searchDivider: { width: StyleSheet.hairlineWidth * 2, height: 26, backgroundColor: colors.line, marginHorizontal: 6 },
   vehicle: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, maxWidth: 148, paddingHorizontal: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 4, height: 36, maxWidth: 150, paddingHorizontal: 10,
     borderRadius: radius.pill, backgroundColor: colors.greenSoft,
   },
   vehicleText: { flexShrink: 1, fontFamily: font.bold, fontSize: fs(12.5), color: colors.green },
@@ -325,7 +327,7 @@ const s = StyleSheet.create({
   badge: { position: 'absolute', top: 4, right: 2 },
 
   titleRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  title: { fontFamily: font.extrabold, fontSize: fs(30), lineHeight: fs(36), letterSpacing: -0.5, color: colors.ink },
+  title: { fontFamily: font.extrabold, fontSize: fs(25), lineHeight: fs(30), letterSpacing: -0.5, color: colors.ink },
 
   search: {
     flexDirection: 'row',
@@ -339,13 +341,13 @@ const s = StyleSheet.create({
   searchText: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.muted },
   searchFloatWrap: { borderRadius: radius.pill, ...elevation.e3 },
   homeSearchWrap: { borderRadius: radius.pill, marginHorizontal: spacing.lg, marginTop: spacing.md, ...elevation.e3 },
-  searchFloat: { height: 54, backgroundColor: colors.card, paddingLeft: spacing.lg + 2, paddingRight: 6 },
+  searchFloat: { height: 48, backgroundColor: colors.card, paddingLeft: spacing.lg + 2, paddingRight: 6 },
   searchTextFloat: { fontSize: fs(15.5), color: colors.ink2 },
-  searchAction: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  searchAction: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 
-  brandHeader: { paddingBottom: spacing.xxxl },
+  brandHeader: { paddingBottom: spacing.xxl + 4 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  brandTitle: { fontFamily: font.extrabold, fontSize: fs(30), lineHeight: fs(36), letterSpacing: -0.5, color: palette.white },
+  brandTitle: { fontFamily: font.extrabold, fontSize: fs(25), lineHeight: fs(30), letterSpacing: -0.5, color: palette.white },
   brandSub: { fontFamily: font.medium, fontSize: fs(13), color: alpha(palette.white, 0.8), marginTop: 2 },
   brandIconBtn: {
     width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
@@ -357,8 +359,8 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 38,
-    paddingHorizontal: 16,
+    height: 34,
+    paddingHorizontal: 14,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
