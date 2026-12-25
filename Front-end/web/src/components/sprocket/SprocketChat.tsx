@@ -418,31 +418,34 @@ export default function SprocketChat() {
           </section>
 
           <div className="sticky bottom-3 z-10">
-            <form onSubmit={onSubmit} className={`flex items-end gap-2 rounded-2xl border bg-white/95 p-2 shadow-lg backdrop-blur transition focus-within:ring-2 ${onCall ? 'border-emerald-200 focus-within:ring-emerald-200' : 'border-gray-200 focus-within:border-sky-300 focus-within:ring-sky-100'}`}>
-              <label htmlFor="sprocket-input" className="sr-only">Ask Sprocket</label>
-              <textarea
-                id="sprocket-input"
-                ref={inputRef}
-                rows={onCall ? 1 : 2}
-                maxLength={2000}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
-                placeholder={onCall ? 'What did the customer ask? e.g. creta 2023 roof rail stock' : 'Ask Sprocket… e.g. total paid last month'}
-                className="flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0"
-              />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Send"
-                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none ${onCall ? 'bg-gradient-to-br from-emerald-500 to-teal-600' : 'bg-gradient-to-br from-sky-500 to-indigo-600'}`}
-              >
-                {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-              </button>
-            </form>
-            <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-gray-400">
-              <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
-              {shownUsage && <p>{shownUsage.remaining} of {shownUsage.cap} messages left today</p>}
+            {/* The counter sits inside the card: below it, it printed over the page text scrolling behind. */}
+            <div data-testid="sprocket-composer" className={`rounded-2xl border bg-white/95 p-2 shadow-lg backdrop-blur transition focus-within:ring-2 ${onCall ? 'border-emerald-200 focus-within:ring-emerald-200' : 'border-gray-200 focus-within:border-sky-300 focus-within:ring-sky-100'}`}>
+              <form onSubmit={onSubmit} className="flex items-end gap-2">
+                <label htmlFor="sprocket-input" className="sr-only">Ask Sprocket</label>
+                <textarea
+                  id="sprocket-input"
+                  ref={inputRef}
+                  rows={onCall ? 1 : 2}
+                  maxLength={2000}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
+                  placeholder={onCall ? 'What did the customer ask? e.g. creta 2023 roof rail stock' : 'Ask Sprocket… e.g. total paid last month'}
+                  className="flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                />
+                <button
+                  type="submit"
+                  disabled={sending || !input.trim()}
+                  aria-label="Send"
+                  className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md transition hover:brightness-110 disabled:opacity-40 disabled:shadow-none ${onCall ? 'bg-gradient-to-br from-emerald-500 to-teal-600' : 'bg-gradient-to-br from-sky-500 to-indigo-600'}`}
+                >
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+                </button>
+              </form>
+              <div className="mt-1 flex items-center justify-between px-2 text-[11px] text-gray-400">
+                <span className="hidden sm:inline">Enter to send · Shift + Enter for a new line</span>
+                {shownUsage && <p>{shownUsage.remaining} of {shownUsage.cap} messages left today</p>}
+              </div>
             </div>
           </div>
         </>
