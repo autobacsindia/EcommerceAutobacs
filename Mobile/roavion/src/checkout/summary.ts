@@ -10,6 +10,8 @@
  * Everything here is a pure function so it can be unit-tested without React.
  */
 
+import { parseShipsFrom, type ShipsFromInfo } from '../orders/shipsFromInfo';
+
 /** The server's quote, trimmed to what the app shows. Amounts are rupees. */
 export interface CheckoutQuote {
   subtotalBeforeTax: number;
@@ -28,6 +30,8 @@ export interface CheckoutQuote {
   couponError: string | null;
   /** false = business (B2B) buyer: no coupons or points. */
   offersAllowed: boolean;
+  /** Where it ships from and why delivery costs what it does (server's words); null before a PIN or while switched off. */
+  shipsFrom: ShipsFromInfo | null;
 }
 
 type Num = number | null | undefined;
@@ -51,6 +55,7 @@ export function toCheckoutQuote(raw: Record<string, unknown> | null | undefined)
     appliedCoupon: typeof q.appliedCoupon?.code === 'string' ? q.appliedCoupon.code : null,
     couponError: typeof q.couponError === 'string' && q.couponError ? q.couponError : null,
     offersAllowed: q.offersAllowed !== false,
+    shipsFrom: parseShipsFrom(q.shipsFrom),
   };
 }
 

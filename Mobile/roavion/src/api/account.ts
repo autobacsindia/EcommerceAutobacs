@@ -9,6 +9,7 @@ import { readTokenPair } from '../auth/session';
 import { meFailureOutcome } from '../account/sessionCache';
 import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
+import { parseShipsFrom, type ShipsFromInfo } from '../orders/shipsFromInfo';
 import { customerOrderRef } from '../orders/orderRef';
 import { toParcelsView, type ParcelsView } from '../orders/parcels';
 import { readAccountType, type AccountType, type BusinessDetails } from '../account/accountTypeRules';
@@ -253,6 +254,8 @@ export async function fetchOrders(page = 1, signal?: AbortSignal): Promise<{ ord
 export interface OrderDetail extends Order {
   /** null when the server sent none (or one this app version doesn't know). */
   moment: OrderMomentData | null;
+  /** Ships from / to, city only (server's words); null while switched off. */
+  shipsFrom: ShipsFromInfo | null;
   /** At least one parcel is with the courier (server `progress.parcels.shipped`). */
   shipped: boolean;
   /** The GST invoice Accounts uploaded after dispatch (number + YYYY-MM-DD), else null. */
@@ -281,6 +284,7 @@ export interface OrderDetail extends Order {
 
 type RawOrderDetail = RawOrder & {
   moment?: unknown;
+  shipsFrom?: unknown;
   progress?: { parcels?: { shipped?: number } };
   gstInvoice?: { number?: string; date?: string } | null;
   deliveredAt?: string | null;
@@ -301,6 +305,7 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
   return {
     ...toOrder(raw),
     moment: parseMoment(raw.moment),
+    shipsFrom: parseShipsFrom(raw.shipsFrom),
     shipped: (raw.progress?.parcels?.shipped ?? 0) > 0,
     gstInvoice: raw.gstInvoice?.number ? { number: raw.gstInvoice.number, date: raw.gstInvoice.date ?? '' } : null,
     deliveredAt: raw.deliveredAt ?? raw.fulfillmentMetrics?.deliveredAt ?? null,

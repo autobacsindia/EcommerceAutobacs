@@ -237,7 +237,7 @@ function LinkRow({ icon, label, onPress, danger, last }: { icon: IconName; label
   return (
     <PressScale onPress={onPress} haptic="selection" scaleTo={0.985} style={[s.row, !last && s.rowBorder]} accessibilityRole="button" accessibilityLabel={label}>
       <RowIcon icon={icon} danger={danger} />
-      <Text style={[s.rowLabel, danger && { color: colors.red }]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.rowLabel, s.linkLabel, danger && { color: colors.red }]} numberOfLines={1}>{label}</Text>
       <Ionicons name="chevron-forward" size={16} color={colors.chrome} />
     </PressScale>
   );
@@ -372,11 +372,12 @@ const s = StyleSheet.create({
 
   groupTitle: { ...type.overline, color: colors.muted, marginBottom: spacing.sm, marginLeft: 4 },
   group: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden', ...elevation.e1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, minHeight: 60 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, minHeight: 54 },
   column: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.sm, paddingVertical: spacing.md, paddingRight: spacing.lg },
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  rowLabel: { flex: 0, flexShrink: 1, fontFamily: font.medium, fontSize: fs(15), color: colors.ink },
+  linkLabel: { flex: 1 },
+  rowLabel: { fontFamily: font.medium, fontSize: fs(15), color: colors.ink },
   hint: { ...type.caption, color: colors.muted, marginTop: 2 },
   value: { marginLeft: 'auto', ...type.small, color: colors.muted },
   disabled: { opacity: 0.45 },

@@ -11,8 +11,9 @@ import type { Category } from '../api/catalogue';
 import { colors, elevation, font, fs, radius, spacing } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
 
-const W = 112;
-const PHOTO_H = 84;
+const W = 104;
+const PHOTO_H = 78;
+const LABEL_H = 40;
 
 function CategoryPhotos({ categories, loading }: { categories: Category[]; loading?: boolean }) {
   const router = useRouter();
@@ -23,7 +24,7 @@ function CategoryPhotos({ categories, loading }: { categories: Category[]; loadi
       <SectionHeader title="Shop by Category" actionLabel="See all" onAction={() => router.push('/(tabs)/shop')} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
         {loading
-          ? [0, 1, 2].map((i) => <Shimmer key={i} width={W} height={PHOTO_H + 46} radius={radius.lg} />)
+          ? [0, 1, 2].map((i) => <Shimmer key={i} width={W} height={PHOTO_H + LABEL_H} radius={radius.lg} />)
           : withPhotos.map((c) => (
               <PressScale
                 key={c.id}
@@ -48,10 +49,10 @@ function CategoryPhotos({ categories, loading }: { categories: Category[]; loadi
 export default memo(CategoryPhotos);
 
 const s = StyleSheet.create({
-  section: { marginTop: spacing.xxl },
+  section: { marginTop: spacing.xl },
   row: { flexDirection: 'row', gap: spacing.sm + 2, paddingHorizontal: spacing.lg, paddingBottom: 6 },
   tile: { width: W, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.searchFill, ...elevation.e1 },
   photo: { width: W, height: PHOTO_H, backgroundColor: colors.carbon },
-  labelBox: { height: 46, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
-  label: { fontFamily: font.semibold, fontSize: fs(12.5), lineHeight: fs(15.5), color: colors.ink, textAlign: 'center' },
+  labelBox: { height: LABEL_H, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  label: { fontFamily: font.semibold, fontSize: fs(12), lineHeight: fs(15), color: colors.ink, textAlign: 'center' },
 });

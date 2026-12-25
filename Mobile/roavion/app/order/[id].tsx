@@ -23,6 +23,7 @@ import { RETURN_WINDOW_DAYS_OURS, returnStatusText, returnableLines, statusAllow
 import { CANCEL_NOTES_MAX, CANCEL_REASONS, canCancelOrder, cancelFormProblem, cancelResultText } from '../../src/orders/cancel';
 import { Photo } from '../../src/components/ui';
 import { OrderMoment } from '../../src/orders/OrderMoment';
+import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { OrderTracker } from '../../src/orders/OrderTracker';
 import { ParcelTracking } from '../../src/orders/ParcelTracking';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
@@ -276,6 +277,10 @@ export default function OrderScreen() {
         </View>
 
         <OrderTracker status={o.status} />
+        <ShipsFrom
+          info={o.shipsFrom}
+          itemNames={Object.fromEntries(o.items.filter((i) => i.itemId).map((i) => [i.itemId as string, i.name]))}
+        />
 
         {o.items.map((item, i) => (
           <View key={`${item.name}-${i}`} style={[s.line, i > 0 && s.lineDivider]}>

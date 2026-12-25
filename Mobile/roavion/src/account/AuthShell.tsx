@@ -10,7 +10,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { CHROME_FONT_SCALE, colors, font, radius, spacing, type, fs, isDark } from '../theme';
+import { colors, font, radius, spacing, type, fs, isDark } from '../theme';
 import { IconButton, PressScale, Stripes } from '../ui';
 import { KeyboardPage } from '../ui/KeyboardPage';
 
@@ -73,7 +73,6 @@ export function Field({ label, icon, secureToggle, style, onFocus, onBlur, ...re
             onBlur?.(e);
           }}
           style={[s.input, style]}
-          maxFontSizeMultiplier={CHROME_FONT_SCALE}
           placeholderTextColor={colors.steel}
           selectionColor={colors.green}
         />

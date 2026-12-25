@@ -16,6 +16,7 @@ import { trackByNumber } from '../src/api/tracking';
 import { trackErrorMessage, trackingNumberProblem, type TrackResult } from '../src/orders/trackRules';
 import { orderStatus } from '../src/orders/orderStatus';
 import { OrderMoment } from '../src/orders/OrderMoment';
+import { ShipsFrom } from '../src/orders/ShipsFrom';
 import { colors, font, fs, spacing, type } from '../src/theme';
 import { PremiumButton } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
@@ -77,6 +78,7 @@ function Result({ r }: { r: TrackResult }) {
               ? `Expected by ${shortDate(r.estimatedDelivery)}`
               : 'The delivery date is confirmed once it ships.'}
         </Text>
+        <ShipsFrom info={r.shipsFrom} style={{ marginTop: spacing.sm }} />
         {r.courierUrl ? (
           <PremiumButton label="Open on the courier's website" variant="outline" size="sm" icon="open-outline" onPress={() => Linking.openURL(r.courierUrl).catch(() => {})} style={{ marginTop: spacing.md, alignSelf: 'flex-start' }} />
         ) : null}

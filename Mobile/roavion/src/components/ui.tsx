@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import { Image, type ImageStyle } from 'expo-image';
 import { useSizedImage } from '../media/useSizedImage';
 import { Ionicons } from '@expo/vector-icons';
-import { CHROME_FONT_SCALE, colors, font, radius, spacing, type, fs } from '../theme';
+import { colors, font, radius, spacing, type, fs } from '../theme';
 import {
   Badge as PBadge,
   Card as PCard,
@@ -157,7 +157,7 @@ export function Chip({ label, onPress, active }: { label: string; onPress: () =>
       android_ripple={{ color: colors.pressedOnLight }}
       style={({ pressed }) => [s.chip, active && s.chipOn, pressed && { opacity: 0.8 }]}
     >
-      <Text style={[s.chipText, active && s.chipTextOn]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
+      <Text style={[s.chipText, active && s.chipTextOn]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }

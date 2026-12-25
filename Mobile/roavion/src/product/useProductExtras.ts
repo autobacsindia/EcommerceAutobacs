@@ -34,7 +34,7 @@ export function useFestivalOffer() {
     retry: 1,
   });
   // Shared with Rexa's outfit and the home banner: one request per session.
-  const theme = useQuery({ queryKey: ['festival-theme'], queryFn: ({ signal }) => getFestivalTheme(signal), staleTime: 10 * 60_000 });
+  const theme = useQuery({ queryKey: ['festival-theme'], queryFn: ({ signal }) => getFestivalTheme(signal), staleTime: 10 * 60_000, retry: 3 });
 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
