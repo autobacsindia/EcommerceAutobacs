@@ -26,12 +26,14 @@ import qrCouponRepository from '../repositories/qrCouponRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import leadSyncService from './leadSyncService.js';
 import auditLogger from './auditLogger.js';
+import { revalidateFrontendTags } from './frontendRevalidator.js';
 import { normalizeEmail, toE164India, phoneSearchPattern, escapeRegex } from '../utils/identity.js';
 import { orderNumber } from '../utils/invoiceFormat.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { isObjectId } from '../utils/listQuery.js';
+import { qrCouponTags } from '../utils/nextTags.js';
 import {
-  QR_BANDS, QR_PHONE_RULE, QR_RULES, QR_SOURCES, QR_STATUS, QR_STATUSES, phoneKeyOf, qrLadder, qrSource,
+  QR_BANDS, QR_PHONE_RULE, QR_RULES, QR_SITE_SOURCES, QR_SOURCES, QR_STATUS, QR_STATUSES, phoneKeyOf, qrLadder, qrSource,
 } from '../config/qrCoupon.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
@@ -84,13 +86,32 @@ function openState(c, now) {
   return 'open';
 }
 
+const isFull = async (c) => await qrCouponRepository.countRegistrations({ campaign: c._id }) >= c.maxCoupons;
+
+/** The cached home page must not wait to show or drop its button. Never fails the caller. */
+const refreshHome = () => { revalidateFrontendTags(qrCouponTags()).catch(() => {}); };
+
+/**
+ * The offer behind the home page's "Generate coupon" button: the newest one that would
+ * give a coupon this minute, or null. Staff can take one off with "Show on the home page".
+ */
+export async function getHomeOffer(now = new Date()) {
+  for (const c of await qrCouponRepository.findHomeCampaigns()) {
+    if (openState(c, now) === 'open' && !(await isFull(c))) return { slug: c.slug, endsAt: c.endsAt };
+  }
+  return null;
+}
+
 /** What the page may know. No percentages, no counts, no staff-only name. */
 export async function getPublicCampaign(slug, now = new Date()) {
   const c = await campaignOr404(slug);
+  const state = openState(c, now);
   return {
     slug: c.slug,
     headline: c.headline || '',
-    state: openState(c, now),
+    state: state === 'open' && await isFull(c) ? 'full' : state,
+    // Whether scanning the QR comes back to this page (staff can point it elsewhere).
+    qrOpensHere: !c.destination,
     minOrder: QR_RULES.minOrder,
     endsAt: c.endsAt,
   };
@@ -154,7 +175,8 @@ export async function register(slug, body, now = new Date()) {
   if (before) return publicCoupon(before);
 
   if (openState(campaign, now) !== 'open') throw fail('This offer is not open right now.', 409);
-  if (await qrCouponRepository.countRegistrations({ campaign: campaign._id }) >= campaign.maxCoupons) {
+  const given = await qrCouponRepository.countRegistrations({ campaign: campaign._id });
+  if (given >= campaign.maxCoupons) {
     throw fail('All coupons for this offer have been given out.', 409);
   }
 
@@ -183,6 +205,8 @@ export async function register(slug, body, now = new Date()) {
     }
   }
   if (!registration) throw fail('We could not make your coupon. Please try again.', 503);
+
+  if (given + 1 >= campaign.maxCoupons) refreshHome(); // that was the last one
 
   // Sales sees them as an unassigned lead. A CRM hiccup must not cost the customer the coupon.
   await leadSyncService.safeSync(() => leadSyncService.upsertFromQrCoupon({ registration, campaign }));
@@ -232,11 +256,31 @@ export async function getMyCoupon(slug, userId) {
   return r ? publicCoupon(r) : null;
 }
 
+const sameName = (a, b) => {
+  const plain = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return !!plain(a) && plain(a) === plain(b);
+};
+
+/**
+ * The signed-in customer's own name, email and phone, to fill in the form. The phone is
+ * the account's; failing that, a saved address in their own name. An address for someone
+ * else (a gift, a workshop) holds that person's number, so it is never used.
+ */
+export async function getMyDetails(userId) {
+  const user = userId ? await userRepository.getOwnContact(userId) : null;
+  if (!user) return null;
+  const own = (user.addresses || []).filter((a) => sameName(a.fullName, user.name))
+    .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
+  const phone = [user.phone, ...own.map((a) => a.phone)].map(toE164India).find(Boolean);
+  return { name: user.name || '', email: user.email || '', phone: phone ? phone.slice(3) : '' };
+}
+
 // ── Staff: campaigns ─────────────────────────────────────────────────────────
 
 const shapeCampaign = (c) => ({
   id: String(c._id), slug: c.slug, name: c.name, headline: c.headline || '', status: c.status,
   startsAt: c.startsAt, endsAt: c.endsAt, maxCoupons: c.maxCoupons, destination: c.destination || '',
+  showOnHome: c.showOnHome !== false,
   createdAt: c.createdAt,
 });
 
@@ -270,6 +314,7 @@ function readCampaign(body, existing = null) {
     if (out.destination && !PATH_OK.test(out.destination)) throw fail('The QR can only open a page on our own site, like /products.');
     if (out.destination?.startsWith('/q/')) throw fail('The QR cannot open another QR link.');
   }
+  if (body.showOnHome !== undefined) out.showOnHome = body.showOnHome === true;
   const start = out.startsAt !== undefined ? out.startsAt : existing?.startsAt;
   const end = out.endsAt !== undefined ? out.endsAt : existing?.endsAt;
   if (start && end && end <= start) throw fail('The end must be after the start.');
@@ -319,6 +364,7 @@ export async function updateCampaign(actor, id, body, req = null, now = new Date
   const next = { ...existing, ...data };
   if (next.status === QR_STATUS.LIVE && (existing.status !== QR_STATUS.LIVE || data.endsAt !== undefined)) await assertCanGoLive(next, now);
   const c = await qrCouponRepository.updateCampaign(existing._id, { ...data, updatedBy: actor._id });
+  refreshHome();
   if (req) auditLogger.logAction(req, 'UPDATE', 'QrCampaign', String(c._id), { slug: c.slug, changed: Object.keys(data), status: c.status });
   return shapeCampaign(c);
 }
@@ -326,7 +372,8 @@ export async function updateCampaign(actor, id, body, req = null, now = new Date
 export async function listCampaigns() {
   return {
     campaigns: (await qrCouponRepository.findCampaigns()).map(shapeCampaign),
-    sources: Object.entries(QR_SOURCES).map(([key, label]) => ({ key, label })),
+    // Places to post a QR. Our own site's two are only seen in the results.
+    sources: Object.entries(QR_SOURCES).filter(([key]) => !QR_SITE_SOURCES.includes(key)).map(([key, label]) => ({ key, label })),
     rules: {
       minOrder: QR_RULES.minOrder, topOrder: QR_RULES.topOrder,
       phoneRule: QR_PHONE_RULE, highestDiscount: Math.max(...qrLadder().tiers.map((t) => t.maxDiscount)),

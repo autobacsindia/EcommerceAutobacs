@@ -47,6 +47,7 @@ const uniq = () => `${Date.now()}${++seq}`;
 const rid = () => `req-${uniq()}-abcdef`;
 const actor = { _id: new mongoose.Types.ObjectId() };
 const DAY = 24 * 3600 * 1000;
+const BELOW_MINIMUM = 'You need to add items worth at least ₹25,000 to your cart to apply a coupon.';
 
 const liveCampaign = (over = {}) => QrCampaign.create({
   slug: `c-${uniq()}`, name: 'New Year', status: 'live', endsAt: new Date(Date.now() + 7 * DAY), ...over,
@@ -281,6 +282,74 @@ describe('who can use it', () => {
   });
 });
 
+describe('the home page button', () => {
+  it('shows the newest offer that would give a coupon right now', async () => {
+    expect(await qr.getHomeOffer()).toBeNull();
+    const older = await liveCampaign();
+    expect(await qr.getHomeOffer()).toEqual({ slug: older.slug, endsAt: older.endsAt });
+    const newer = await liveCampaign();
+    expect((await qr.getHomeOffer()).slug).toBe(newer.slug);
+  });
+
+  it.each([
+    ['draft', { status: 'draft' }], ['paused', { status: 'paused' }], ['stopped', { status: 'off' }],
+    ['not started', { startsAt: new Date(Date.now() + DAY) }], ['ended', { endsAt: new Date(Date.now() - 1000) }],
+    ['no end date', { endsAt: null }], ['taken off by staff', { showOnHome: false }], ['pointed at another page', { destination: '/products' }],
+  ])('is hidden when %s', async (_, over) => {
+    await liveCampaign(over);
+    expect(await qr.getHomeOffer()).toBeNull();
+  });
+
+  it('goes at the exact end, and when the last coupon is given; the page then says full', async () => {
+    const c = await liveCampaign({ maxCoupons: 1 });
+    expect(await qr.getHomeOffer(new Date(c.endsAt.getTime() - 1))).not.toBeNull();
+    expect(await qr.getHomeOffer(c.endsAt)).toBeNull();
+    expect((await qr.getPublicCampaign(c.slug)).state).toBe('open');
+    await qr.register(c.slug, form());
+    expect(await qr.getHomeOffer()).toBeNull();
+    expect((await qr.getPublicCampaign(c.slug)).state).toBe('full');
+  });
+
+  it('a row saved before the setting existed counts as shown, and staff can switch it off', async () => {
+    const c = await liveCampaign();
+    await QrCampaign.collection.updateOne({ _id: c._id }, { $unset: { showOnHome: '' } });
+    expect((await qr.getHomeOffer()).slug).toBe(c.slug);
+    expect((await qr.listCampaigns()).campaigns[0].showOnHome).toBe(true);
+    expect(await qr.updateCampaign(actor, String(c._id), { showOnHome: false })).toMatchObject({ showOnHome: false, status: 'live' });
+    expect(await qr.getHomeOffer()).toBeNull();
+  });
+
+  it('is counted apart from posted QRs, and is not offered as a QR to post', async () => {
+    const c = await liveCampaign();
+    for (const source of ['home', 'page', 'poster']) await qr.resolveScan(c.slug, { source, userAgent: 'Mozilla/5.0' });
+    await qr.register(c.slug, form({ source: 'home' }));
+    const rows = (await qr.campaignSummary(String(c._id))).sources;
+    expect(rows.find((r) => r.key === 'home')).toMatchObject({ scans: 1, coupons: 1 });
+    expect(rows.find((r) => r.key === 'page')).toMatchObject({ scans: 1, coupons: 0 });
+    expect(rows.find((r) => r.key === 'poster')).toMatchObject({ scans: 1, coupons: 0 });
+    expect((await qr.listCampaigns()).sources.map((x) => x.key)).toEqual(['instagram', 'facebook', 'whatsapp', 'youtube', 'poster', 'other']);
+  });
+});
+
+describe('filling in the form', () => {
+  const addr = (fullName, phone, isDefault = false) => ({ ...ADDRESS, fullName, phone, isDefault });
+
+  it('gives a person their own name, email and phone', async () => {
+    const me = await seedUser('me@example.com', { name: 'Asha Menon', phone: '+91 98470 12314' });
+    expect(await qr.getMyDetails(me._id)).toEqual({ name: 'Asha Menon', email: 'me@example.com', phone: '9847012314' });
+    expect(await qr.getMyDetails(null)).toBeNull();
+  });
+
+  it('without an account phone, uses a saved address only when it is in their own name', async () => {
+    const me = await seedUser('me@example.com', {
+      name: 'Asha Menon', addresses: [addr('Ravi Garage', '9000000001', true), addr('asha  menon', '9000000002'), addr('Asha Menon', '9000000003', true)],
+    });
+    expect((await qr.getMyDetails(me._id)).phone).toBe('9000000003');
+    const other = await seedUser('two@example.com', { name: 'Asha', addresses: [addr('Ravi Garage', '9000000001', true)] });
+    expect((await qr.getMyDetails(other._id)).phone).toBe('');
+  });
+});
+
 describe('the discount', () => {
   const off = (rupees) => (resolveTier(qrLadder(), Math.round(rupees * 100))?.discountPaise || 0) / 100;
 
@@ -311,13 +380,42 @@ describe('the discount', () => {
     const { code } = await qr.register((await liveCampaign()).slug, form());
     const user = await seedUser();
     const small = await seedProduct(24999);
-    expect((await quote(small, code, user)).couponError).toMatch(/minimum value/);
-    await expect(place(small, code, user)).rejects.toMatchObject({ statusCode: 400 });
+    expect((await quote(small, code, user)).couponError).toBe(BELOW_MINIMUM);
+    // `expose` lets errorMiddleware show the buyer this sentence, not "Something went wrong".
+    await expect(place(small, code, user)).rejects.toMatchObject({ statusCode: 400, message: BELOW_MINIMUM, expose: true });
     const real = await place(await seedProduct(30000), code, user, {
       totalAmount: 1, discount: 29999, couponDiscount: 29999, subtotal: 1,
     });
     expect(real).toMatchObject({ subtotal: 30000, couponDiscount: 1500, couponCode: code });
     expect(real.totalAmount).toBe(28500 + (real.shippingCost || 0));
+  });
+
+  it('below the minimum, a guest and an unconfirmed account hear about the minimum first', async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const user = await seedUser('vyshnav@example.com', { isVerified: false });
+    const [below, enough] = [await seedProduct(24999), await seedProduct(25000)];
+    const answer = async (product, who) => {
+      const q = await quote(product, code, who);
+      expect(q).toMatchObject({ couponDiscount: 0, appliedCoupon: null });
+      return q.couponError;
+    };
+    expect(await answer(below, null)).toBe(BELOW_MINIMUM);
+    expect(await answer(below, user)).toBe(BELOW_MINIMUM);
+    // Enough in the cart: the sign-in and confirmed-email rules still stop them.
+    expect(await answer(enough, null)).toBe(QR_REASON.LOGIN);
+    expect(await answer(enough, user)).toBe(QR_REASON.UNVERIFIED);
+    await User.updateOne({ _id: user._id }, { isVerified: true });
+    expect(await quote(enough, code, user)).toMatchObject({ couponError: null, couponDiscount: 1250 });
+  });
+
+  it("somebody else's coupon: the same refusal at any cart value, and no email in it", async () => {
+    const { code } = await qr.register((await liveCampaign()).slug, form());
+    const other = await seedUser('other@example.com');
+    for (const price of [24999, 25000]) {
+      const q = await quote(await seedProduct(price), code, other);
+      expect(q.couponError).toBe(QR_REASON.WRONG_EMAIL);
+      expect(JSON.stringify(toPublicQuote(q))).not.toContain('vyshnav');
+    }
   });
 
   it('never tells the customer a percentage', async () => {
@@ -451,5 +549,26 @@ describe('over HTTP', () => {
     expect(again.body.message).toMatch(/already been used/);
     expect((await request(app).get('/qr-offers/nothing-here')).status).toBe(404);
     expect((await request(app).get(`/qr-offers/${c.slug}/mine`)).body.coupon).toBeNull();
+  });
+
+  it('nobody gets another customer\'s details, whatever they send', async () => {
+    const c = await liveCampaign();
+    const victim = await seedUser('victim@example.com', { name: 'Victim', phone: '9847012399' });
+    const me = await seedUser('me@example.com', { name: 'Asha', phone: '9847012300' });
+    const signedIn = express();
+    signedIn.use(express.json(), (req, _res, next) => { req.user = { _id: me._id }; next(); });
+    signedIn.use('/qr-offers', qrOfferRoutes);
+    const tricks = `?userId=${victim._id}&email=victim@example.com&_id=${victim._id}`;
+    const guest = await request(app).get(`/qr-offers/${c.slug}/mine${tricks}`).set('x-user-id', String(victim._id));
+    expect(guest.body).toEqual({ success: true, coupon: null, details: null });
+    const mine = await request(signedIn).get(`/qr-offers/${c.slug}/mine${tricks}`);
+    expect(mine.body.details).toEqual({ name: 'Asha', email: 'me@example.com', phone: '9847012300' });
+    expect(mine.headers['cache-control']).toContain('no-store');
+  });
+
+  it('the home answer carries the link and the end time, nothing else', async () => {
+    expect((await request(app).get('/qr-offers')).body).toEqual({ success: true, offer: null });
+    const c = await liveCampaign();
+    expect((await request(app).get('/qr-offers')).body.offer).toEqual({ slug: c.slug, endsAt: c.endsAt.toISOString() });
   });
 });

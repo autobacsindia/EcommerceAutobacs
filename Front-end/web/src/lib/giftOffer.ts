@@ -8,11 +8,15 @@
 export type GiftOffer = {
   slug: string;
   headline: string;
-  state: 'open' | 'soon' | 'closed';
+  state: 'open' | 'soon' | 'closed' | 'full';
   minOrder: number;
   /** When the offer, and every coupon made from it, runs out. */
   endsAt?: string | null;
+  /** False when staff pointed the QR at another page, so this page must not show it. */
+  qrOpensHere?: boolean;
 };
+/** The signed-in customer's own details, from the server, to fill in the form. */
+export type GiftDetails = { name: string; email: string; phone: string };
 export type GiftCoupon = { code: string; firstName: string; expiresAt: string };
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -26,6 +30,9 @@ export const cleanSource = (s: unknown) => (typeof s === 'string' && SOURCE.test
 export const isGiftPath = (pathname: string | null | undefined) => !!pathname && pathname.startsWith('/gift/');
 
 export const giftPath = (slug: string, source = '') => `/gift/${slug}${source ? `?s=${source}` : ''}`;
+
+/** The address inside every QR and posted link. It counts the visit, then opens the page. */
+export const qrPath = (slug: string, source: string) => `/q/${slug}?s=${source}`;
 
 /**
  * How the code will start, so the card can fill in while the visitor types.

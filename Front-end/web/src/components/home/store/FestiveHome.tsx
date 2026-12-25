@@ -11,6 +11,8 @@ import { isSaleEventTheme } from '@/lib/festival/themes';
 import { GIFT_BAND_LIMITS, type GiftTier } from './giftTiers';
 import BlackFridayHero from './BlackFridayHero';
 import type { StoreProduct, StoreReviewSummary } from './storeData';
+import GenerateCouponButton from '@/components/gift/GenerateCouponButton';
+import type { HomeCouponOffer } from '@/lib/homeCoupon';
 import HeroRatingBadge from './HeroRatingBadge';
 import type { StockStatus } from '@/lib/stock';
 import type { FestivalOfferSetting } from '@/lib/festival/festivalOffer';
@@ -73,6 +75,7 @@ export function FestiveHero({
   categoryCount,
   freeDelivery = false,
   rating = null,
+  couponOffer = null,
 }: {
   photos: FestiveHeroPhoto[];
   maxOff: number;
@@ -84,6 +87,8 @@ export function FestiveHero({
   freeDelivery?: boolean;
   /** Site-wide review score for the hero's rating badge; none when null. */
   rating?: StoreReviewSummary | null;
+  /** The open coupon offer (server); the banner's "Generate coupon" button shows only with one. */
+  couponOffer?: HomeCouponOffer | null;
 }) {
   const festival = useFestival();
   const { formatPrice } = useCurrency();
@@ -101,6 +106,7 @@ export function FestiveHero({
         categoryCount={categoryCount}
         showSeal={freeDelivery}
         rating={rating}
+        couponOffer={couponOffer}
       />
     );
   }
@@ -144,6 +150,7 @@ export function FestiveHero({
             <Link href="/offers" className="fxh-btn fxh-btn-gold">
               <span aria-hidden="true">{tokens.icons.lamp}</span> {copy.heroCta}
             </Link>
+            <GenerateCouponButton offer={couponOffer} className="fxh-btn fxh-btn-coupon" />
             <Link href="/vehicles" className="fxh-btn fxh-btn-ghost">Find parts for my car</Link>
           </div>
         </div>

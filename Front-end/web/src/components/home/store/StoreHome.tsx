@@ -6,6 +6,7 @@ import TrustStrip from './TrustStrip';
 import ReviewStrip from './ReviewStrip';
 import InstallerHomeSection from '@/components/installers/InstallerHomeSection';
 import '../../installers/installers.css';
+import type { HomeCouponOffer } from '@/lib/homeCoupon';
 import { savingsAmount } from '@/lib/savings';
 import { CATEGORY_ROW_SIZE, MAX_CATEGORY_ROWS, MIN_ROW, discountPct, type StoreCategoryRow, type StoreHomeData, type StoreProduct } from './storeData';
 import { DealsShelf, FestiveHero, FestiveOffers, FestiveScope, FestiveSwitch, FestiveWish, GiftSection, type FestiveHeroPhoto } from './FestiveHome';
@@ -234,12 +235,15 @@ export default function StoreHome({
   data,
   freeDelivery = false,
   festive = false,
+  couponOffer = null,
 }: {
   data: StoreHomeData;
   /** A festival theme is live (server read). Only decides whether the gift section claims products. */
   festive?: boolean;
   /** Black Friday free-delivery offer live at checkout (server); gates the seal. */
   freeDelivery?: boolean;
+  /** The open coupon offer (server); the banner's "Generate coupon" button shows only with one. */
+  couponOffer?: HomeCouponOffer | null;
 }) {
   // The header, the admin promo strip and the footer come from the root layout
   // (ConditionalHeader / ConditionalPromoBanner / ConditionalFooter), exactly as on
@@ -264,8 +268,8 @@ export default function StoreHome({
         {/* While the admin festival theme is live the banner carousel gives way to
             the festive hero; everything else stays where customers expect it. */}
         <FestiveSwitch
-          festive={<FestiveHero {...festiveHero} freeDelivery={freeDelivery} rating={heroRating} />}
-          normal={<HeroBanners slides={slides} rating={heroRating} />}
+          festive={<FestiveHero {...festiveHero} freeDelivery={freeDelivery} rating={heroRating} couponOffer={couponOffer} />}
+          normal={<HeroBanners slides={slides} rating={heroRating} couponOffer={couponOffer} />}
         />
         <div className="sh-content">
           <CategoryCards categories={data.categories} deals={shelves.topDeals} />

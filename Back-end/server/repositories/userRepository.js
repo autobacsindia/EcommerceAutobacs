@@ -147,6 +147,12 @@ class UserRepository extends BaseRepository {
     return q;
   }
 
+  /** What the coupon form may fill in for this person. Only ever call it with their own id. */
+  async getOwnContact(userId) {
+    return User.findById(userId)
+      .select('name email phone addresses.fullName addresses.phone addresses.isDefault').lean();
+  }
+
   async getCampaignIdentity(userId, session = null) {
     let q = User.findById(userId).select('email isVerified').lean();
     if (session) q = q.session(session);

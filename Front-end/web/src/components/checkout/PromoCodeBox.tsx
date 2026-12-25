@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { Trash2 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
@@ -17,13 +17,21 @@ import { useCart } from '@/context/CartContext';
  * the page come from the server quote, which is keyed on `cart.couponCode`, so they move
  * only once the server has accepted the code.
  */
-export default function PromoCodeBox() {
+export default function PromoCodeBox({ refusal = null }: {
+  /** Why the coupon already on the cart gives nothing now (the page's server quote). */
+  refusal?: string | null;
+}) {
   const { cart, applyCoupon, removeCoupon } = useCart();
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const applied = cart?.couponCode || '';
+  const refused = applied ? refusal : null;
+
+  // A refusal was about the cart as it was; once the items change it may not be true.
+  const itemsKey = JSON.stringify((cart?.items || []).map((i) => [i.product?._id, i.variantId, i.quantity]));
+  useEffect(() => { setError(null); }, [itemsKey]);
 
   const apply = async () => {
     const code = input.trim().toUpperCase();
@@ -62,7 +70,7 @@ export default function PromoCodeBox() {
 
       {applied ? (
         <div className="flex items-center justify-between gap-2 bg-obsidian-raised border border-gold/40 rounded-lg px-3 py-2">
-          <span className="text-sm font-display font-bold text-gold">{applied} applied</span>
+          <span className="text-sm font-display font-bold text-gold">{applied} {refused ? 'not applied' : 'applied'}</span>
           <button
             type="button"
             onClick={remove}
@@ -96,7 +104,7 @@ export default function PromoCodeBox() {
         </div>
       )}
 
-      {error && <p role="alert" className="mt-2 text-sm text-red-600 font-display">{error}</p>}
+      {(error || refused) && <p role="alert" className="mt-2 text-sm text-red-600 font-display">{error || refused}</p>}
     </div>
   );
 }

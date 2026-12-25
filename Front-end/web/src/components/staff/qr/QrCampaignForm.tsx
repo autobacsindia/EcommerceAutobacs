@@ -23,6 +23,7 @@ export default function QrCampaignForm({ campaign, rules, onDone, onCancel }: {
     name: campaign?.name ?? '', slug: campaign?.slug ?? '', headline: campaign?.headline ?? '',
     start: istDay(campaign?.startsAt ?? null), end: istDay(campaign?.endsAt ?? null),
     max: String(campaign?.maxCoupons ?? rules.defaultMaxCoupons), destination: campaign?.destination ?? '',
+    home: campaign?.showOnHome !== false,
   });
   const [slugTouched, setSlugTouched] = useState(false);
   const set = (patch: Partial<typeof d>) => setD((x) => ({ ...x, ...patch }));
@@ -31,7 +32,7 @@ export default function QrCampaignForm({ campaign, rules, onDone, onCancel }: {
     mutationFn: () => {
       const body = {
         name: d.name.trim(), headline: d.headline.trim(), startsAt: startOf(d.start), endsAt: endOf(d.end),
-        maxCoupons: Number(d.max), destination: d.destination.trim(),
+        maxCoupons: Number(d.max), destination: d.destination.trim(), showOnHome: d.home,
       };
       return campaign
         ? apiClient.patch<{ campaign: QrCampaign }>(`/staff/qr-campaigns/${campaign.id}`, body)
@@ -59,6 +60,13 @@ export default function QrCampaignForm({ campaign, rules, onDone, onCancel }: {
         <L label="Headline (optional)" hint="The big line customers see. No percentages."><input className={input} maxLength={90} value={d.headline} placeholder="There’s a surprise waiting for you." onChange={(e) => set({ headline: e.target.value })} /></L>
         <L label="Send the QR somewhere else (optional)" hint="A page on our own site, like /products. Leave empty for the coupon page."><input className={input} value={d.destination} placeholder="/products" onChange={(e) => set({ destination: e.target.value })} /></L>
       </div>
+      <label className="flex items-start gap-2.5 text-sm text-gray-900">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-700" checked={d.home} onChange={(e) => set({ home: e.target.checked })} />
+        <span>
+          <span className="font-medium">Show a “Generate coupon” button in the home page banner</span>
+          <span className="mt-0.5 block text-xs text-gray-500">Every visitor sees it, only while this is live and coupons are left. If two are live, the newest one is shown. Not shown if you send the QR to another page.</span>
+        </span>
+      </label>
       {save.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(save.error, 'Could not save. Please try again.')}</p>}
       <div className="flex gap-2">
         <button type="submit" className={primary} disabled={save.isPending}>{save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{campaign ? 'Save changes' : 'Create draft'}</button>

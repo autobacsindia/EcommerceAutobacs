@@ -3,7 +3,8 @@ import PromoCodeBox from './PromoCodeBox';
 
 const applyCoupon = jest.fn();
 const removeCoupon = jest.fn();
-let cart: { couponCode?: string | null } = {};
+let cart: { couponCode?: string | null; items?: unknown[] } = {};
+const MINIMUM = 'You need to add items worth at least ₹25,000 to your cart to apply a coupon.';
 
 jest.mock('@/context/CartContext', () => ({
   useCart: () => ({ cart, applyCoupon, removeCoupon }),
@@ -46,6 +47,28 @@ describe('checkout PromoCodeBox', () => {
     type('NOPE');
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid coupon code');
+  });
+
+  it('clears an old refusal once the items change', async () => {
+    cart = { couponCode: null, items: [{ product: { _id: 'p1' }, quantity: 1 }] };
+    applyCoupon.mockRejectedValue(new Error(MINIMUM));
+    const { rerender } = render(<PromoCodeBox />);
+    type('NEWYEAR');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(MINIMUM);
+    cart = { couponCode: null, items: [{ product: { _id: 'p1' }, quantity: 2 }] };
+    rerender(<PromoCodeBox />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('an applied coupon the cart no longer qualifies for: says why once, and not "applied"', () => {
+    cart = { couponCode: 'NEWYEAR' };
+    const { rerender } = render(<PromoCodeBox refusal={MINIMUM} />);
+    expect(screen.getAllByText(MINIMUM)).toHaveLength(1);
+    expect(screen.getByText('NEWYEAR not applied')).toBeInTheDocument();
+    rerender(<PromoCodeBox refusal={null} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('NEWYEAR applied')).toBeInTheDocument();
   });
 
   it('Apply is disabled for an empty box', () => {

@@ -48,7 +48,6 @@ const SAFE_ERROR_MESSAGES = new Set([
   'This coupon is valid on your first order only',
   'Please log in to use this coupon',
   'This coupon does not apply to the items in your cart',
-  'Your cart does not meet this coupon’s minimum value',
   'Your cart exceeds this coupon’s maximum value',
   'Order total must be greater than zero',
 

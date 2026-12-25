@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { Check, Copy, Download, Loader2, Share2 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Copy, Download, Loader2, Lock, Share2 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import apiClient from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { giftOfferKeys } from '@/hooks/queries/keys';
@@ -12,14 +13,15 @@ import { formatDateIST, formatTimeIST } from '@/lib/datetime';
 import { savePendingCoupon } from '@/lib/pendingCoupon';
 import { SITE_URL } from '@/lib/siteUrl';
 import {
-  codeStart, forgetGift, giftPath, readGift, saveGift, stillOpen, type GiftCoupon, type GiftOffer,
+  codeStart, forgetGift, giftPath, qrPath, readGift, saveGift, stillOpen, type GiftCoupon, type GiftDetails, type GiftOffer,
 } from '@/lib/giftOffer';
 import GiftCard, { type DrumState } from './GiftCard';
 import GiftCountdown from './GiftCountdown';
 import s from './gift.module.css';
 
 /*
-  The page behind a campaign QR: a short form, then a personal coupon.
+  The page behind a campaign QR and the home page's "Generate coupon" button: the steps, a
+  short form, then a personal coupon. A signed-in customer finds the form already filled.
 
   It never works out or shows a rate: the saving appears in the cart, in rupees, from the
   server. The code only works on an account whose confirmed email is the one typed here,
@@ -32,6 +34,7 @@ const till = (iso: string) => `${formatTimeIST(iso)}, ${formatDateIST(iso)}`;
 
 type Fields = { name: string; phone: string; email: string };
 const EMPTY: Fields = { name: '', phone: '', email: '' };
+const STEPS = ['Sign in', 'Check your details', 'Generate your coupon', 'Shop'];
 
 /** Early help only; the server checks everything again. */
 export function problems(f: Fields): Partial<Fields> {
@@ -45,7 +48,10 @@ export function problems(f: Fields): Partial<Fields> {
 const messageOf = (e: unknown) =>
   (e instanceof Error && (e as { status?: number }).status && e.message) || 'We could not reach the shop. Check your connection and try again.';
 
+type Mine = { coupon: GiftCoupon | null; details?: GiftDetails | null };
+
 export default function GiftLanding({ offer, source }: { offer: GiftOffer; source: string }) {
+  const qc = useQueryClient();
   const { user, isAuthenticated, isLoading } = useAuth();
   const [coupon, setCoupon] = useState<GiftCoupon | null>(null);
   const [drums, setDrums] = useState<DrumState>('blank');
@@ -67,11 +73,11 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
     if (kept) show(kept, 'still');
   }, [offer.slug, show]);
 
-  // Signed in with a confirmed email: the server knows whose coupon it is.
+  // Signed in: the server knows their details, and (once the email is confirmed) their coupon.
   const mine = useQuery({
     queryKey: giftOfferKeys.mine(offer.slug, user?._id),
-    queryFn: () => apiClient.get<{ coupon: GiftCoupon | null }>(`/qr-offers/${offer.slug}/mine`),
-    enabled: isAuthenticated && !!user?.isVerified,
+    queryFn: () => apiClient.get<Mine>(`/qr-offers/${offer.slug}/mine`),
+    enabled: isAuthenticated,
     staleTime: 0,
   });
   const owned = mine.data?.coupon ?? null;
@@ -80,10 +86,20 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
     if (owned && (owned.code !== coupon?.code || owned.expiresAt !== coupon?.expiresAt)) show(owned, 'still');
   }, [owned, coupon?.code, coupon?.expiresAt, show]);
 
-  // Saves typing the email twice, and typing a different one by mistake.
+  // Saves typing what the account already holds. The email is always the account's: the
+  // coupon works on no other. A different person signing in never sees the last one's details.
+  const details = mine.data?.details;
+  const known = useMemo<Fields | null>(() => (user
+    ? { name: details?.name || user.name || '', phone: details?.phone || '', email: user.email || '' } : null), [user, details]);
+  const filledFor = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (user) setFields((f) => (f.name || f.email ? f : { ...f, name: user.name || '', email: user.email || '' }));
-  }, [user]);
+    const changed = !!filledFor.current && filledFor.current !== user?._id;
+    filledFor.current = user?._id;
+    setFields((f) => {
+      const typed = changed ? EMPTY : f;
+      return known ? { name: typed.name || known.name, phone: typed.phone || known.phone, email: known.email } : typed;
+    });
+  }, [known, user?._id]);
 
   useEffect(() => {
     if (!coupon) return;
@@ -98,8 +114,20 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
   }, [drums]);
 
   const alive = !!coupon && stillOpen(coupon.expiresAt, now);
+  const person: Person = isLoading ? 'checking'
+    : !isAuthenticated ? 'guest'
+      : user?.accountType === 'enterprise' ? 'business'
+        : !user?.isVerified ? 'unconfirmed'
+          : mine.isPending || mine.isError ? 'checking'
+            : owned?.code === coupon?.code ? 'owner' : 'other';
+  const step = coupon ? 3 : isAuthenticated ? 1 : 0;
+  // The coupon panel ends in its own "Shop now" for these; everyone else gets it below.
+  const shopInPanel = coupon ? alive && person !== 'guest' && person !== 'unconfirmed' : offer.state !== 'open';
   const typed = codeStart(fields.name, fields.phone);
   const arrived = (c: GiftCoupon) => {
+    // The answer fetched before said "none yet"; left alone, the page would tell the owner
+    // that this coupon belongs to someone else. The form always sends the account's email.
+    if (user) qc.setQueryData<Mine>(giftOfferKeys.mine(offer.slug, user._id), (m) => ({ ...m, coupon: c }));
     show(c, 'rolling');
     capture('qr_coupon_created', { campaign: offer.slug, source: source || 'other' });
     card.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
@@ -121,14 +149,15 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
           {!coupon && offer.state === 'open' && (
             <>
               <p className={s.lead}>
-                Fill in three details to open it. It’s for orders of {inr(offer.minOrder)} or more{offer.endsAt ? `, until ${till(offer.endsAt)}` : ''}.
+                {isAuthenticated ? 'Check your details and make your coupon.' : 'Fill in three details to open it.'} It’s for orders of {inr(offer.minOrder)} or more{offer.endsAt ? `, until ${till(offer.endsAt)}` : ''}.
               </p>
               {offer.endsAt && <GiftCountdown endsAt={offer.endsAt} label="Offer ends in" />}
             </>
           )}
+          {(coupon ? alive : offer.state === 'open') && <Steps now={step} />}
         </div>
         <div className={s.stage}>
-          <div className={drums === 'rolling' ? s.lift : s.arrive}>
+          <div className={s.cardArea}><div className={drums === 'rolling' ? s.lift : s.arrive}>
             <GiftCard
               ref={card}
               letters={coupon ? coupon.code.slice(0, 4) : typed.letters}
@@ -140,31 +169,36 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
               minOrder={inr(offer.minOrder)}
               expired={!!coupon && !alive}
             />
-          </div>
+          </div></div>
+          {offer.state === 'open' && offer.qrOpensHere && <PageQr slug={offer.slug} />}
         </div>
+        <div className={s.form}>
         {coupon ? (
           <Result
             headingRef={result} offer={offer} coupon={coupon} alive={alive} fresh={drums !== 'still'} card={card}
-            person={isLoading ? 'checking'
-              : !isAuthenticated ? 'guest'
-                : user?.accountType === 'enterprise' ? 'business'
-                  : !user?.isVerified ? 'unconfirmed'
-                    : mine.isPending || mine.isError ? 'checking'
-                      : owned?.code === coupon.code ? 'owner' : 'other'}
+            person={person}
             email={user?.email ?? ''}
             formEmail={fields.email.trim()}
-            onForget={() => { forgetGift(offer.slug); setCoupon(null); setDrums('blank'); setFields(EMPTY); }}
+            onForget={() => { forgetGift(offer.slug); setCoupon(null); setDrums('blank'); setFields(known ?? EMPTY); }}
           />
         ) : offer.state === 'open' ? (
           <GiftForm
-            offer={offer} source={source} fields={fields} setFields={setFields}
+            offer={offer} source={source} fields={fields} setFields={setFields} known={known}
+            checking={isAuthenticated && mine.isLoading} person={person}
             onBusy={(busy) => setDrums(busy ? 'spinning' : 'blank')} onMade={arrived}
           />
         ) : (
           <div className={s.panel}>
-            <h2>{offer.state === 'soon' ? 'This offer has not started yet' : 'This offer has ended'}</h2>
-            <p className={s.hint}>{offer.state === 'soon' ? 'Scan the code again a little later.' : 'Already have a coupon? Log in with the same email to see it here.'}</p>
+            <h2>{CLOSED[offer.state].title}</h2>
+            <p className={s.hint}>{CLOSED[offer.state].text}</p>
             <Link href="/products" className={s.main}>Browse the shop</Link>
+          </div>
+        )}
+        </div>
+        {!shopInPanel && (
+          <div className={s.shop}>
+            <p>{coupon ? 'See what you could use it on.' : 'Want to look around first?'}</p>
+            <Link href="/products" className={s.shopBtn}>Shop now</Link>
           </div>
         )}
       </div>
@@ -172,8 +206,43 @@ export default function GiftLanding({ offer, source }: { offer: GiftOffer; sourc
   );
 }
 
-function GiftForm({ offer, source, fields, setFields, onBusy, onMade }: {
+const CLOSED = {
+  soon: { title: 'This offer has not started yet', text: 'Come back a little later.' },
+  full: { title: 'All coupons have been given out', text: 'Already have one? Log in with the same email to see it here.' },
+  closed: { title: 'This offer has ended', text: 'Already have a coupon? Log in with the same email to see it here.' },
+};
+
+/** The four steps, with the one they are on marked. */
+function Steps({ now }: { now: number }) {
+  return (
+    <ol className={s.track} aria-label="How to get your coupon">
+      {STEPS.map((name, i) => (
+        <li key={name} className={i < now ? s.done : i === now ? s.current : undefined} aria-current={i === now ? 'step' : undefined}>
+          <span className={s.trackDot} aria-hidden>{i < now ? <Check className="h-4 w-4" /> : i + 1}</span>
+          <span>{name}{i < now && <span className={s.srOnly}> (done)</span>}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** This page's own QR, counted apart from the posted ones. A phone cannot scan its own screen, so there it is for a friend. */
+function PageQr({ slug }: { slug: string }) {
+  return (
+    <div className={s.qr}>
+      <span className={s.qrTile}><QRCodeSVG value={`${SITE_URL}${qrPath(slug, 'page')}`} size={256} level="M" marginSize={2} title="QR code for this page" /></span>
+      <p className={s.onWide}><b>Rather use your phone?</b> Scan this with its camera to open this page there.</p>
+      <p className={s.onPhone}><b>With a friend?</b> Let them scan this from your screen to get their own coupon.</p>
+    </div>
+  );
+}
+
+function GiftForm({ offer, source, fields, setFields, known, checking, person, onBusy, onMade }: {
   offer: GiftOffer; source: string; fields: Fields; setFields: React.Dispatch<React.SetStateAction<Fields>>;
+  /** What the account holds; null when not signed in. */
+  known: Fields | null;
+  /** Still asking the server whether they already have a coupon. */
+  checking: boolean; person: Person;
   onBusy: (busy: boolean) => void; onMade: (c: GiftCoupon) => void;
 }) {
   const [optIn, setOptIn] = useState(false);
@@ -187,7 +256,7 @@ function GiftForm({ offer, source, fields, setFields, onBusy, onMade }: {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || checking) return;
     setTried(true); setError(null);
     const first = Object.keys(problems(fields))[0];
     if (first) { form.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus(); return; }
@@ -206,23 +275,44 @@ function GiftForm({ offer, source, fields, setFields, onBusy, onMade }: {
 
   const set = (k: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => setFields((f) => ({ ...f, [k]: e.target.value }));
 
+  const missing = known && !checking ? (['name', 'phone'] as const).filter((k) => !known[k]) : [];
+  const login = `/login?redirect=${encodeURIComponent(giftPath(offer.slug, source))}`;
+
   return (
     <form ref={form} className={s.panel} onSubmit={submit} noValidate aria-label="Get your coupon">
+      {known ? (
+        <>
+          <h2>Check your details</h2>
+          <p className={s.hint}>
+            {checking ? 'Getting your details…'
+              : missing.length ? `Please add your ${missing.map((k) => (k === 'name' ? 'full name' : 'phone number')).join(' and ')}. The rest is from your account.`
+                : 'This is from your account. If it looks right, just press the button.'}
+          </p>
+        </>
+      ) : (
+        <div className={s.signIn}>
+          <p><b>Have an account?</b> Sign in and we’ll fill this in for you.</p>
+          <Link href={login} className={s.minor}>Sign in</Link>
+        </div>
+      )}
+      {person === 'business' && <p className={s.note}>You’re on a business account. Gift coupons only work on personal accounts.</p>}
       <Field label="Full name" name="name" value={fields.name} onChange={set('name')} problem={bad.name} autoComplete="name" maxLength={60} />
       <Field label="Phone number" name="phone" value={fields.phone} onChange={set('phone')} problem={bad.phone} type="tel" inputMode="tel" autoComplete="tel" maxLength={18} />
       <Field
         label="Email address" name="email" value={fields.email} onChange={set('email')} problem={bad.email}
         type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254}
-        hint="Use the email of your Autobacs India account. The coupon only works when you log in with it, and each email and phone number can get only one."
+        readOnly={!!known}
+        hint={known ? 'Your coupon will only work on this account, so the email stays the same.' : 'Use the email of your Autobacs India account. The coupon only works when you log in with it, and each email and phone number can get only one.'}
       />
       <label className={s.check}>
         <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
         <span>Also send me offers and news from Autobacs India (optional)</span>
       </label>
       {error && <p role="alert" className={s.problem}>{error.text}{' '}
-        {error.login && <Link className={s.link} href={`/login?redirect=${encodeURIComponent(giftPath(offer.slug))}`}>Log in</Link>}</p>}
-      <button type="submit" className={s.main} disabled={busy}>
-        {busy && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}{busy ? 'Making your coupon…' : 'Generate My Coupon'}
+        {error.login && person === 'unconfirmed' && <Link className={s.link} href="/profile">Confirm your email</Link>}
+        {error.login && !known && <Link className={s.link} href={`/login?redirect=${encodeURIComponent(giftPath(offer.slug))}`}>Log in</Link>}</p>}
+      <button type="submit" className={s.main} disabled={busy || checking}>
+        {(busy || checking) && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}{busy ? 'Making your coupon…' : 'Generate My Coupon'}
       </button>
       <p className={s.foot}>
         We use these details to make your coupon, and our sales team may contact you to help with your order. <Link className={s.link} href="/privacy">Privacy policy</Link>
@@ -235,7 +325,7 @@ function Field({ label, problem, hint, ...input }: { label: string; problem?: st
   const id = useId();
   return (
     <div className={s.field}>
-      <span><label htmlFor={id}>{label}</label></span>
+      <span><label htmlFor={id}>{label}</label>{input.readOnly && <Lock className="h-3.5 w-3.5" aria-hidden />}</span>
       <input id={id} {...input} aria-invalid={!!problem} aria-describedby={problem || hint ? `${id}-d` : undefined} />
       {(problem || hint) && <p id={`${id}-d`} className={problem ? s.problem : s.hint}>{problem || hint}</p>}
     </div>
@@ -344,10 +434,10 @@ function Result({ headingRef, offer, coupon, alive, fresh, card, person, email, 
           <p className={s.foot}>New here? <Link className={s.link} href={`/register?redirect=${back}`}>Create an account</Link> with the same email and confirm it from your inbox.</p>
         </>
       ) : person === 'unconfirmed' ? <Link href="/profile" className={s.main}>Confirm my email</Link>
-        : <Link href="/products" className={s.main}>Start shopping</Link>}
+        : <Link href="/products" className={s.main}>Shop now</Link>}
       <p className={s.foot}>
         One use, by you only. It can’t be combined with other coupons or reward points.{' '}
-        <button type="button" className={s.link} onClick={onForget}>Not {coupon.firstName}?</button>
+        {person !== 'owner' && <button type="button" className={s.link} onClick={onForget}>Not {coupon.firstName}?</button>}
       </p>
     </div>
   );

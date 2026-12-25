@@ -54,6 +54,7 @@ export default function PaymentRequestList({
   initial,
   teams,
   canAddPayment = false,
+  everyTeam = false,
 }: {
   /** The status buttons. */
   filters: ListFilter[];
@@ -62,6 +63,8 @@ export default function PaymentRequestList({
   teams?: { value: string; label: string }[];
   /** Accounts / admin: "Add payment" on the Paid list — a payment made outside the panel. */
   canAddPayment?: boolean;
+  /** The Procurement head's "All payments": every team's, view only (the server allows it to nobody else). */
+  everyTeam?: boolean;
 }) {
   const { values: v, set, clear } = useListParams({
     // '' = the tab's own default sort (tabSort below), so the Paid tab can open on another one.
@@ -87,7 +90,9 @@ export default function PaymentRequestList({
   const tabSort = paidList ? PAID_SORT.value : 'newest';
   const offered: readonly string[] = [...SORTS.map((x) => x.value), ...(paidList ? [PAID_SORT.value] : [])];
   const sort = offered.includes(v.sort) ? v.sort : tabSort;
+  const scope = everyTeam ? 'all' : '';
   const params: Record<string, string> = {
+    ...(scope ? { scope } : {}),
     ...(status !== 'all' ? { status } : {}),
     ...(sort !== tabSort ? { sort } : {}),
     ...Object.fromEntries(FILTER_KEYS.filter((k) => v[k]).map((k) => [k, v[k]])),
@@ -105,8 +110,8 @@ export default function PaymentRequestList({
     placeholderData: keepPreviousData,
   });
   const choices = useQuery({
-    queryKey: paymentKeys.filterOptions(),
-    queryFn: getListFilterOptions,
+    queryKey: paymentKeys.filterOptions(scope),
+    queryFn: () => getListFilterOptions(scope),
     staleTime: 5 * 60_000,
   });
   const rows = (q.data?.pages ?? []).flatMap((p) => p.requests);
@@ -226,6 +231,14 @@ export default function PaymentRequestList({
                     {r.custom?.rows?.length ? ` · ${r.custom.rows.length} item${r.custom.rows.length === 1 ? '' : 's'}` : ''}
                     {r.payment?.reference ? ` · Ref ${r.payment.reference}` : ''}
                   </p>
+                  {everyTeam && (r.approval || r.payment) && (
+                    <p className="text-xs text-gray-500">
+                      {[
+                        r.approval && `Approved by ${r.approval.byName || 'accounts'}${r.approval.at ? `, ${formatDateIST(r.approval.at)}` : ''}`,
+                        r.payment && `Paid by ${r.payment.paidByName || 'admin'}, ${formatDateIST(r.payment.transactionAt || r.payment.paidAt)}`,
+                      ].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                   <HoldLine hold={r.hold} className="mt-0.5" />
                 </div>
                 <span className="shrink-0 text-right text-sm font-semibold text-gray-900">

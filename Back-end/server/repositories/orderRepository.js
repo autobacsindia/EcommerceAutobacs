@@ -46,13 +46,13 @@ export const refundFence = (seen) => {
   return n === 0 ? { refundSeq: { $in: [0, null] } } : { refundSeq: n };
 };
 
-/** What utils/onTheRoad.js reads, on top of the status and dispatch fields each query selects. */
+/** What utils/onTheRoad.js and utils/noExtraPayment.js read, on top of the status and dispatch fields each query selects. */
 const ROAD_FIELDS = 'paymentStatus emailUpdatesOptIn roadUpdates estimatedDelivery deliveryNotice.sentAt '
   + 'fulfillmentMetrics.shippedAt trackingEvents.status refundDetails.status refundDetails.refundType '
   + 'returnRequest.status returnRequest.requestedAt shipments.estimatedDelivery shipments.eta.day '
   + 'shipments.etaHistory.from shipments.etaHistory.to shipments.delayNotice.key shipments.delayNotice.day '
   + 'shipments.delayNotice.kind shipments.deliveryNotice.sentAt shipments.trackingSteps.status '
-  + 'shipments.courierSync.lastStatus';
+  + 'shipments.courierSync.lastStatus noExtraPaymentAt notifiedStatuses whatsappNotified whatsappOptIn';
 
 class OrderRepository extends BaseRepository {
   constructor() {
@@ -690,6 +690,24 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * Claim the "please do not pay the delivery agent" email BEFORE sending: of several
+   * workers exactly one gets `true`. Lands only while the order is still moving.
+   * @returns {Promise<boolean>}
+   */
+  async claimNoExtraPayment(orderId, key, at) {
+    const res = await Order.updateOne(
+      { _id: orderId, status: { $in: ['processing', 'shipped'] }, notifiedStatuses: { $ne: key } },
+      { $addToSet: { notifiedStatuses: key }, $set: { noExtraPaymentAt: at } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** Give that claim back after the provider refused, so a retry can send it. */
+  async releaseNoExtraPayment(orderId, key) {
+    await Order.updateOne({ _id: orderId }, { $pull: { notifiedStatuses: key }, $unset: { noExtraPaymentAt: '' } });
+  }
+
+  /**
    * Claim a WhatsApp notification key BEFORE sending. Atomic: of two workers racing on
    * the same event, exactly one sees `true` and sends. Separate from notifiedStatuses
    * (the email stamp) so the two channels never suppress each other.
@@ -923,7 +941,9 @@ class OrderRepository extends BaseRepository {
       // status/paymentStatus/items/cancellations/shipments: the per-line rows, and the
       // live-lines check behind the repair row (remainingCancellable reads all three).
       .select('totalAmount createdAt updatedAt refundDetails user status paymentStatus '
-        + 'items._id items.name items.variantLabel items.quantity cancellations shipments.status shipments.lines')
+        + 'items._id items.name items.variantLabel items.quantity cancellations shipments.status shipments.lines '
+        // The Procurement head's refunds list names the order and a guest customer.
+        + 'wpId shippingAddress.fullName')
       .populate('user', 'name email')
       .sort({ createdAt: dir, _id: dir })
       // One extra row is the "is there another page?" probe — cheaper and race-free
@@ -944,6 +964,12 @@ class OrderRepository extends BaseRepository {
         : null,
     };
   }
+
+  /** A page of orders as payment records (services/customerMoneyService.js): no contact details. */
+  moneyPage = (query, { sort, limit }) => Order.find(query)
+    .select('wpId shippingAddress.fullName user totalAmount gatewayOffer paymentStatus paidAt listDate createdAt offlinePayment paymentVerification bankTransferPendingAt freeCheckout')
+    .populate('user', 'name')
+    .sort(sort).limit(limit).lean();
 
   /**
    * Search lanes for the refunds queue.
@@ -2290,7 +2316,7 @@ class OrderRepository extends BaseRepository {
       ];
     }
     return Order.find(query)
-      .select('status createdAt paidAt deliveredAt notifiedStatuses shipments.status shipments._id '
+      .select('status createdAt paidAt deliveredAt shipments.status shipments._id '
         + 'shipments.trackingNumber shipments.shippedAt shipments.deliveredAt '
         + 'workflow.enteredAt workflow.history.action workflow.history.at workflow.lines.stock '
         + 'workflow.shipsFrom.noticeRev workflow.shipsFrom.noticeAt '

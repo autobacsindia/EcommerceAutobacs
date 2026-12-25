@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import GiftLanding from './GiftLanding';
 import apiClient from '@/lib/api-client';
@@ -11,6 +11,7 @@ import { saveGift } from '@/lib/giftOffer';
 
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: jest.fn() }));
+jest.mock('qrcode.react', () => ({ QRCodeSVG: ({ value }: { value: string }) => <svg data-testid="qr" data-value={value} /> }));
 jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
 
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
@@ -119,7 +120,7 @@ describe('GiftLanding', () => {
     get.mockResolvedValue({ coupon: COUPON() });
     show();
     expect(await screen.findByText(/That’s the right email/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Start shopping' })).toHaveAttribute('href', '/products');
+    expect(screen.getByRole('link', { name: 'Shop now' })).toHaveAttribute('href', '/products');
   });
 
   it('a saved card with an old end time takes the new one from the server after login', async () => {
@@ -181,10 +182,127 @@ describe('GiftLanding', () => {
     } finally { jest.useRealTimers(); }
   });
 
-  it.each([['soon', 'This offer has not started yet'], ['closed', 'This offer has ended']])('%s: no form', (state, text) => {
+  it.each([['soon', 'This offer has not started yet'], ['full', 'All coupons have been given out'], ['closed', 'This offer has ended']])('%s: no form', (state, text) => {
     show({ state });
     expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.queryByLabelText('Full name')).toBeNull();
+  });
+
+  describe('details already known', () => {
+    const DETAILS = { name: 'Vyshnav K', email: 'v@example.com', phone: '9847012314' };
+
+    it('signed in with everything: all boxes are filled, and one press makes the coupon', async () => {
+      signedIn(customer());
+      get.mockResolvedValue({ coupon: null, details: DETAILS });
+      post.mockResolvedValue({ coupon: COUPON() });
+      show();
+      expect(await screen.findByText(/just press the button/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Full name')).toHaveValue('Vyshnav K');
+      expect(screen.getByLabelText('Phone number')).toHaveValue('9847012314');
+      expect(screen.getByLabelText('Email address')).toHaveValue('v@example.com');
+      expect(screen.getByLabelText('Email address')).toHaveAttribute('readonly');
+      submit();
+      fireEvent.submit(screen.getByRole('form', { name: 'Get your coupon' }));
+      await screen.findByText('Your coupon is ready');
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post.mock.calls[0][1]).toMatchObject(DETAILS);
+      // Their own coupon: never told it belongs to another email.
+      expect(screen.getByText(/That’s the right email/)).toBeInTheDocument();
+      expect(screen.queryByText(/not the email this coupon was made for/)).toBeNull();
+    });
+
+    it('signed in without a phone: only that is asked for', async () => {
+      signedIn(customer());
+      get.mockResolvedValue({ coupon: null, details: { ...DETAILS, phone: '' } });
+      show();
+      expect(await screen.findByText('Please add your phone number. The rest is from your account.')).toBeInTheDocument();
+      submit();
+      expect(screen.getByLabelText('Phone number')).toHaveFocus();
+      expect(screen.getByText('Please enter a 10-digit Indian mobile number.')).toBeInTheDocument();
+      expect(screen.queryByText('Please enter your full name.')).toBeNull();
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it('cannot make a second one while it is still finding the first', async () => {
+      signedIn(customer());
+      let answer: (v: unknown) => void = () => {};
+      get.mockReturnValue(new Promise((r) => { answer = r; }));
+      show();
+      expect(screen.getByRole('button', { name: 'Generate My Coupon' })).toBeDisabled();
+      fireEvent.submit(screen.getByRole('form', { name: 'Get your coupon' }));
+      await act(async () => answer({ coupon: COUPON(), details: DETAILS }));
+      expect(await screen.findByText('Your coupon is ready')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Full name')).toBeNull();
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it('when the details cannot be fetched, the form still works with the name and email', async () => {
+      signedIn(customer());
+      get.mockRejectedValue(new Error('down'));
+      show();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Generate My Coupon' })).toBeEnabled());
+      expect(screen.getByLabelText('Email address')).toHaveValue('v@example.com');
+      expect(screen.getByLabelText('Phone number')).toHaveValue('');
+    });
+
+    it('does not overwrite what they typed while it loads', async () => {
+      signedIn(customer());
+      let answer: (v: unknown) => void = () => {};
+      get.mockReturnValue(new Promise((r) => { answer = r; }));
+      show();
+      fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '9000000001' } });
+      await act(async () => answer({ coupon: null, details: DETAILS }));
+      await screen.findByText(/just press the button/);
+      expect(screen.getByLabelText('Phone number')).toHaveValue('9000000001');
+    });
+
+    it('nothing of the last person stays when someone else signs in, or they sign out', async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = () => <QueryClientProvider client={client}><GiftLanding offer={OFFER} source="" /></QueryClientProvider>;
+      signedIn(customer());
+      get.mockResolvedValue({ coupon: null, details: DETAILS });
+      const { rerender } = render(ui());
+      await screen.findByDisplayValue('9847012314');
+      get.mockResolvedValue({ coupon: null, details: { name: 'Asha', email: 'a@example.com', phone: '' } });
+      signedIn(customer({ _id: 'u2', name: 'Asha', email: 'a@example.com' }));
+      rerender(ui());
+      expect(await screen.findByDisplayValue('a@example.com')).toBeInTheDocument();
+      expect(screen.getByLabelText('Phone number')).toHaveValue('');
+      signedIn(null);
+      rerender(ui());
+      for (const label of ['Full name', 'Phone number', 'Email address']) expect(screen.getByLabelText(label)).toHaveValue('');
+    });
+
+    it('not signed in: empty boxes and a sign-in that comes back here with the source', () => {
+      show({}, 'home');
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?redirect=%2Fgift%2Fnew-year%3Fs%3Dhome');
+      expect(screen.getByLabelText('Email address')).not.toHaveAttribute('readonly');
+      expect(get).not.toHaveBeenCalled();
+    });
+
+    it('already has a coupon but never confirmed the email: told how to see it', async () => {
+      signedIn(customer({ isVerified: false }));
+      get.mockResolvedValue({ coupon: null, details: DETAILS });
+      post.mockRejectedValue(new ApiError(409, 'This email has already been used to get a coupon.', '/x'));
+      show();
+      await screen.findByText(/just press the button/);
+      submit();
+      expect(await screen.findByRole('link', { name: 'Confirm your email' })).toHaveAttribute('href', '/profile');
+    });
+  });
+
+  it('shows the steps, this page’s own QR and the shop button', () => {
+    show({ qrOpensHere: true });
+    const steps = within(screen.getByRole('list', { name: 'How to get your coupon' })).getAllByRole('listitem');
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByTestId('qr').dataset.value).toMatch(/^https?:\/\/[^/]+\/q\/new-year\?s=page$/);
+    expect(screen.getByRole('link', { name: 'Shop now' })).toHaveAttribute('href', '/products');
+  });
+
+  it.each([[{ qrOpensHere: false }], [{ state: 'full', qrOpensHere: true }]])('%j: no QR that leads nowhere useful', (over) => {
+    show(over);
+    expect(screen.queryByTestId('qr')).toBeNull();
   });
 
   it('a shared phone: the next person can use their own details', () => {

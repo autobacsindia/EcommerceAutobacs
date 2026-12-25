@@ -40,7 +40,8 @@ const json = (v, fallback) => {
   try { return JSON.parse(v); } catch { return fallback; }
 };
 
-// GET /payment-requests?status=&team=&kind=&category=&by=&method=&from=&to=&dateOf=&min=&max=&q=&sort=&cursor=
+// scope=all: every team's, for the Procurement head (view only); ignored from anyone else
+// GET /payment-requests?scope=&status=&team=&kind=&category=&by=&method=&from=&to=&dateOf=&min=&max=&q=&sort=&cursor=
 router.get('/', asyncHandler(async (req, res) => {
   const page = await pr.list(req.user, req.query);
   res.json({ success: true, ...page, requests: await withImports(req.user, page.requests) });
@@ -48,7 +49,7 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // GET /payment-requests/filter-options — the list's "What for" and (admin / accounts) "Raised by" choices
 router.get('/filter-options', asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await pr.listFilterOptions(req.user)) });
+  res.json({ success: true, ...(await pr.listFilterOptions(req.user, req.query)) });
 }));
 
 // GET /payment-requests/expense-options?team= — what this team's expense form offers (the server's own list)
