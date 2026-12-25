@@ -3,7 +3,7 @@
  * SERVER decides the rest (how far back/ahead, overlaps with leave or another
  * on-duty, which days are weekly offs or holidays) and counts the days.
  */
-import type { AwayKind, OnDutyInput, OnDutySession } from '../api/types';
+import type { AwayKind, OnDutyInput, OnDutyRequest, OnDutySession } from '../api/types';
 import { isRealDate } from './dates';
 
 /** Rows from an older server have no kind: they are on-duty. */
@@ -59,4 +59,15 @@ export function validateOnDuty(d: OnDutyDraft, today: string): OnDutyCheck {
 export function onDutyWhen(r: { from: string; to: string; session: OnDutySession }, formatDay: (d: string) => string): string {
   const dates = r.to !== r.from ? `${formatDay(r.from)} – ${formatDay(r.to)}` : formatDay(r.from);
   return r.session === 'full' ? dates : `${dates} (${SESSION_TEXT[r.session].toLowerCase()})`;
+}
+
+/** The newest copy of a request I just sent: the refreshed list's, or my own until it is there. */
+export function latestRequest(sent: OnDutyRequest, items: OnDutyRequest[]): OnDutyRequest {
+  return items.find((r) => r.id === sent.id) ?? sent;
+}
+
+/** My request covering `date` that still waits for an answer; work from home first. Null when none does. */
+export function waitingFor(items: OnDutyRequest[], date: string): OnDutyRequest | null {
+  const waiting = items.filter((r) => (r.status === 'pending_head' || r.status === 'pending_hr') && r.from <= date && date <= r.to);
+  return waiting.find((r) => awayKind(r) === 'work_from_home') ?? waiting[0] ?? null;
 }

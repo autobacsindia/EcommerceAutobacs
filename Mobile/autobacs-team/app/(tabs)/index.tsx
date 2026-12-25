@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type AttendanceStatus, type BreakKind, type PunchType } from '../../src/api';
 import { breaksLeft } from '../../src/alarms/plan';
@@ -17,11 +17,13 @@ import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { useFeature } from '../../src/featureFlags';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
-import { PUNCH_LABEL } from '../../src/lib/labels';
+import { leaveChip, PUNCH_LABEL } from '../../src/lib/labels';
+import { awayKind, waitingFor } from '../../src/lib/onDutyForm';
 import { faceSetup } from '../../src/lib/faceSetup';
 import { workspaceTaskUrl } from '../../src/push/routes';
 import { fenceSign, fenceText, type FenceSign } from '../../src/lib/geofence';
 import { useLiveLocation } from '../../src/punch/useLiveLocation';
+import { ON_DUTY_KEY } from '../../src/ui/OnDutyPanel';
 import { SiteMap } from '../../src/ui/SiteMap';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Bone, Button, Card, Chip, ComingSoon, ErrorState, FadeIn, haptic, Li, PressScale, Row, Screen, SkeletonToday, T } from '../../src/ui';
@@ -78,10 +80,11 @@ export default function Today() {
   const status = useQuery({ queryKey: ['status'], queryFn: () => api.status(), refetchInterval: 5 * 60_000 });
   const month = useQuery({ queryKey: ['month', istMonth()], queryFn: () => api.month(istMonth()) });
   const { items, syncing, syncNow, dismiss } = usePunchQueue();
+  const qc = useQueryClient();
   const first = employee.name.split(/\s+/)[0];
 
   // Spins until the queued punches are sent and both cards are fresh.
-  const refresh = () => Promise.allSettled([syncNow(), status.refetch(), month.refetch()]);
+  const refresh = () => Promise.allSettled([syncNow(), status.refetch(), month.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' })]);
 
   return (
     <Screen onRefresh={refresh}>
@@ -165,6 +168,8 @@ export default function Today() {
  */
 function AwayCard({ s }: { s: AttendanceStatus }) {
   const leaveOn = useFeature('leave');
+  // Older servers have no such list: the card then only offers the two buttons, as before.
+  const mine = useQuery({ queryKey: ON_DUTY_KEY, queryFn: () => api.myOnDuty(), enabled: leaveOn, retry: false });
   const quiet = s.alarms?.quietDays?.[s.date];
   if (quiet === 'on_duty' || quiet === 'half_on_duty') {
     return (
@@ -194,6 +199,21 @@ function AwayCard({ s }: { s: AttendanceStatus }) {
   }
   // Both are asked on the Leave screen, so they follow the "Leave" switch.
   if (!leaveOn) return null;
+  const waiting = waitingFor(mine.data?.items ?? [], s.date);
+  if (waiting) {
+    const chip = leaveChip(waiting.status);
+    const home = awayKind(waiting) === 'work_from_home';
+    return (
+      <Card style={{ gap: 8 }}>
+        <Row>
+          <T kind="bodyBold" style={{ flex: 1 }}>{home ? 'Work from home asked for' : 'On-duty asked for'}</T>
+          <Chip label={chip.label} tone={chip.tone} />
+        </Row>
+        <T kind="small">{home ? 'Not approved yet. You can clock in from home once it is.' : 'Not approved yet. The day counts as present once it is.'}</T>
+        <Button label="See my request" onPress={() => router.push({ pathname: '/leave', params: { home: undefined, onDuty: undefined } })} />
+      </Card>
+    );
+  }
   return (
     <Card style={{ gap: 8 }}>
       <T kind="bodyBold">Not at the office today?</T>
