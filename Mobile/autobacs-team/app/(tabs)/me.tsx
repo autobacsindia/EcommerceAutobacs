@@ -24,11 +24,13 @@ import { askAlwaysLocation } from '../../src/alarms/workSite';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { useCalendarOpen } from '../../src/calendar/hooks';
 
 const LINKS: { to: Href; label: string; hint: string; icon: IconName; feature?: string }[] = [
   { to: '/announcements' as Href, label: 'Announcements', hint: 'Notices from HR', icon: 'megaphone-outline' },
   { to: '/marks', label: 'Marks and overtime', hint: 'Late, early and overtime this month', icon: 'stopwatch-outline' },
   { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline', feature: 'documents' },
+  { to: '/calendar' as Href, label: 'Company calendar', hint: 'Meetings, holidays, leave and the salary date', icon: 'calendar-outline', feature: 'company-calendar' },
   { to: '/holidays', label: 'Holidays', hint: 'Days the company is closed', icon: 'sunny-outline' },
   { to: '/team-calendar', label: 'Team calendar', hint: 'Who on your team is on leave', icon: 'people-outline', feature: 'team-calendar' },
   { to: '/settings' as Href, label: 'Settings', hint: 'Dark mode, sounds, notifications, help', icon: 'settings-outline' },
@@ -194,7 +196,8 @@ function InfoList({ rows }: { rows: InfoRow[] }) {
 export default function Me() {
   // Feature switches (Developer head): a switched-off screen leaves this list.
   const flags = useFeatureFlags();
-  const links = LINKS.filter((l) => !l.feature || flags?.[l.feature] !== false);
+  const calendar = useCalendarOpen();
+  const links = LINKS.filter((l) => (l.feature === 'company-calendar' ? calendar : !l.feature || flags?.[l.feature] !== false));
   const alarmOn = flags?.alarm !== false;
   const e = useEmployee();
   const newNotices = useAnnouncementsUnread();

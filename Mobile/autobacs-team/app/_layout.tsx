@@ -179,6 +179,10 @@ function Gate() {
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
+        <Stack.Screen name="calendar/index" options={{ title: 'Company calendar' }} />
+        <Stack.Screen name="calendar/[id]" options={{ title: 'Calendar' }} />
+        <Stack.Screen name="calendar/edit" options={{ title: 'Add to the calendar', presentation: 'modal' }} />
+        <Stack.Screen name="calendar/hr" options={{ title: 'HR', presentation: 'modal' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
         {/* HR only: each screen also checks caps.isHr, and the server refuses anyone else. */}
         <Stack.Screen name="staff/index" options={{ title: 'All staff' }} />

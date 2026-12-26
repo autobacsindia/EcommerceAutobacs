@@ -114,7 +114,8 @@ test('no token → 401 on every team route', async () => {
 });
 
 test('capabilities: canSeeToday for HR and heads only', () => {
-  expect(appCapabilities({ role: 'admin' }).canSeeToday).toBe(true);
+  expect(appCapabilities({ role: 'admin' })).toMatchObject({ canSeeToday: true, isAdmin: true });
+  expect(appCapabilities({ role: 'staff', staff: { active: true, team: 'hr' } }).isAdmin).toBe(false);
   expect(appCapabilities({ role: 'staff', staff: { active: true, team: 'hr' } }).canSeeToday).toBe(true);
   expect(appCapabilities({ role: 'staff', staff: { active: true, team: 'sales', isHead: true } }).canSeeToday).toBe(true);
   expect(appCapabilities({ role: 'staff', staff: { active: true, team: 'sales' } }).canSeeToday).toBe(false);

@@ -14,7 +14,7 @@
  */
 import express from 'express';
 import { asyncHandler } from '../../middleware/errorMiddleware.js';
-import { loadSelfEmployee, isHrOrAdmin, isActiveStaffUser } from '../../middleware/hrAuth.js';
+import { loadSelfEmployee, isAdminUser, isHrOrAdmin, isActiveStaffUser } from '../../middleware/hrAuth.js';
 import { registerPushToken, unregisterPushToken } from '../../services/hr/notify/index.js';
 import { listNotifications, markNotificationsRead, unreadCount } from '../../services/hr/notify/inbox.js';
 
@@ -35,6 +35,8 @@ export function appCapabilities(user) {
     canSeeToday: hr || head,
     isHr: hr,
     isHead: head,
+    // Admins may open the company calendar while it is still switched off for staff.
+    isAdmin: isAdminUser(user),
   };
 }
 
