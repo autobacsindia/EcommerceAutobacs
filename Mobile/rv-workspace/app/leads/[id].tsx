@@ -88,7 +88,7 @@ function WebsiteLeadScreenContent() {
 
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Following up</T>
-        <T>{l.followingUp ? (mine ? 'You are following up on this lead.' : `${l.followingUp.name} is following up.`) : 'Nobody yet.'}</T>
+        <T>{!l.followingUp ? (closed ? 'Nobody.' : 'Nobody yet.') : mine ? `You ${closed ? 'were' : 'are'} following up on this lead.` : `${l.followingUp.name} ${closed ? 'was' : 'is'} following up.`}</T>
         {due ? <T kind="bodyBold" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
         {l.quietDays > 0 ? <T kind="small" style={{ color: colors.warn }}>Nothing recorded for {l.quietDays} days.</T> : null}
         {!l.followingUp && !closed ? (
