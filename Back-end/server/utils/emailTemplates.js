@@ -12,6 +12,7 @@ import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from './deliveryAddress.js';
 import { deliveryEstimateText } from './deliveryEstimateText.js';
 import { deliveredQuantityByItem } from './orderFulfilment.js';
+import { FITTING_ADVICE, showFittingAdvice } from './fittingAdvice.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName, shipsFromHtml, shipsFromText } from './emailBrand.js';
 import { confirmationNote } from './shipsFrom.js';
 
@@ -1366,6 +1367,10 @@ export const orderStatusEmail = ({ order, user = null, status, company = {}, pay
     ? '\n\nBefore you open it: please record one continuous, unedited video while opening your parcel, starting with the sealed package and shipping label in view. We need this video for any return or replacement.'
     : '';
 
+  // The last delivery email only: a friendly suggestion (utils/fittingAdvice.js).
+  const fittingAdvice = status === 'delivered' && showFittingAdvice(order, shipment);
+  const fittingText = fittingAdvice ? `\n\n${FITTING_ADVICE}` : '';
+
   // Shipped email only: when to expect it ("Expected by Thu 18 Dec"), the same line
   // the order page shows. None when unknown — never a guessed date.
   const estimateLine = status === 'shipped' ? deliveryEstimateText(deliveryEstimate) : null;
@@ -1376,7 +1381,7 @@ Hi ${name},
 
 ${blurb}
 
-Order: ${ref}${stepNoteText}${payText}${estimateText}${trackingText}${itemsText}${stillToComeText}${emiText}${unboxingText}
+Order: ${ref}${stepNoteText}${payText}${estimateText}${trackingText}${itemsText}${stillToComeText}${fittingText}${emiText}${unboxingText}
 
 Questions? Contact us at ${supportEmail}.
 
@@ -1455,6 +1460,7 @@ ${companyName}
       ${trackingBlock}
       ${itemsTable}
       ${stillToComeTable}
+      ${fittingAdvice ? `<p style="margin:20px 0 0;padding:14px 18px;background:#f7f7f7;border-radius:8px;font-size:14px;color:#555;">🔧 ${FITTING_ADVICE}</p>` : ''}
       ${status === 'shipped' ? `<div style="margin-top:20px;padding:14px 18px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;">
         <p style="margin:0 0 6px;font-size:14px;font-weight:600;color:#92400e;">🎥 Before you open it: record an unboxing video</p>
         <p style="margin:0;font-size:13px;color:#92400e;">Please record one continuous, unedited video while opening your parcel, starting with the sealed package and shipping label in view. We need this video for any return or replacement.</p>
