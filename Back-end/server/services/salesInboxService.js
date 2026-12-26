@@ -64,7 +64,7 @@ const TAB_SOURCES = Object.freeze({
   website: ['website'],
   partners: ['partners'],
   // Closed by the team, whatever they came from (services/leadResolveService.js).
-  resolved: ['website', 'meta'],
+  resolved: ['website', 'meta', 'whatsapp', 'instagram'],
 });
 
 /** Plain-words reason for a website lead, shown as the row's preview. */
@@ -171,6 +171,7 @@ export function fromChat(r) {
     // The customer wrote last: someone owes them a reply.
     waiting: p.dir === 'in',
     followUp: null,
+    resolved: r.resolved || null,
     overdue: false,
   };
 }
@@ -192,6 +193,7 @@ export function fromDm(r) {
     owner: r.owner ? { name: r.owner.name, mine: false } : null,
     waiting: p.dir === 'in' || (r.needsHuman && p.state !== 'sent'),
     followUp: null,
+    resolved: r.resolved || null,
     overdue: false,
   };
 }
@@ -260,14 +262,14 @@ function sourcesFor(actor, { view, q, resolved = false }) {
     whatsapp: {
       can: canSeeChats(actor),
       page: async (cursor) => {
-        const r = await listChats({ filter: mine ? 'mine' : undefined, cursor, user: actor, q });
+        const r = await listChats({ filter: resolved ? 'resolved' : mine ? 'mine' : undefined, mine: resolved && mine, cursor, user: actor, q });
         return { rows: r.chats.map((c) => markMine(fromChat(c), actor, c.owner?.id)), next: r.nextCursor };
       },
     },
     instagram: {
       can: canSeeDms(actor),
       page: async (cursor) => {
-        const r = await listDms({ filter: mine ? 'mine' : undefined, cursor, user: actor, q });
+        const r = await listDms({ filter: resolved ? 'resolved' : mine ? 'mine' : undefined, mine: resolved && mine, cursor, user: actor, q });
         return { rows: r.chats.map((c) => markMine(fromDm(c), actor, c.owner?.id)), next: r.nextCursor };
       },
     },

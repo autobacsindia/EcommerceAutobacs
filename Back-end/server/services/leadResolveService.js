@@ -42,6 +42,11 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const DAY_MS = 24 * 3_600_000;
 /** "This customer has N other open leads" counts no further than this. */
 const OTHERS_CAP = 20;
+/** The reasons as the form shows them, and the longest note. */
+export const resolveForm = () => ({
+  reasons: RESOLVE_REASON_KEYS.map((key) => ({ key, label: RESOLVE_REASONS[key], needsNote: key === 'other' })),
+  noteMax: FOLLOW_UP_NOTE_MAX,
+});
 const NOT_YOURS = 'Only the person following up, the GTM head or admin can do this.';
 
 /** The form's reason and note, or a 400 the person can act on. */
@@ -177,8 +182,7 @@ export async function resolveInfo(kind, actor, id) {
   ]);
   const otherMeta = metas.filter((m) => !isMetaLeadResolved(m) && !(kind === 'meta' && idOf(m._id) === String(id))).length;
   return {
-    reasons: RESOLVE_REASON_KEYS.map((key) => ({ key, label: RESOLVE_REASONS[key], needsNote: key === 'other' })),
-    noteMax: FOLLOW_UP_NOTE_MAX,
+    ...resolveForm(),
     otherOpenLeads: Math.min(site + otherMeta, OTHERS_CAP),
     openQuotations: quotes.map((q) => q.number),
   };
