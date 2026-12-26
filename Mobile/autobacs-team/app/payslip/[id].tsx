@@ -52,7 +52,7 @@ function PayslipDetailContent() {
       <Stack.Screen options={{ title: slip ? formatMonth(slip.month) : 'Payslip' }} />
       {q.isPending ? (
         <Loading />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : !slip ? (
         <ErrorState message="This payslip is not available." />

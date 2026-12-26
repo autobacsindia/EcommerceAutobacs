@@ -4,19 +4,20 @@
  * Buttons come from the server's `allowedTypes` — the phone never guesses
  * whether you are clocked in.
  */
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type AttendanceStatus, type BreakKind, type PunchType } from '../../src/api';
-import { breaksLeft } from '../../src/alarms/plan';
+import { breaksLeft, toLite, withQueuedPunches } from '../../src/alarms/plan';
 import { punchButtons } from '../../src/punch/actions';
+import { dayClock, serverNow } from '../../src/punch/dayClock';
 import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { useFeature } from '../../src/featureFlags';
-import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
+import { formatClock, formatCounter, formatDay, formatMinutes, formatTime, formatTimeSeconds, formatWorked, greeting, istMonth } from '../../src/lib/dates';
 import { leaveChip, PUNCH_LABEL } from '../../src/lib/labels';
 import { awayKind, waitingFor } from '../../src/lib/onDutyForm';
 import { faceSetup } from '../../src/lib/faceSetup';
@@ -27,6 +28,7 @@ import { ON_DUTY_KEY } from '../../src/ui/OnDutyPanel';
 import { SiteMap } from '../../src/ui/SiteMap';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Bone, Button, Card, Chip, ComingSoon, ErrorState, FadeIn, haptic, Li, PressScale, Row, Screen, SkeletonToday, T } from '../../src/ui';
+import { readStatus } from '../../src/punch/status';
 
 /**
  * A "new task" / "mentioned you" push tapped here (src/push/routes.ts). Tasks
@@ -74,12 +76,31 @@ function useNow(ms = 30_000) {
   return now;
 }
 
+/** Ticks once a second, just after the second changes. Used only by the live clock, so nothing else redraws. */
+function useSecond() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const next = () => {
+      t = setTimeout(() => {
+        setNow(Date.now());
+        next();
+      }, 1000 - (Date.now() % 1000));
+    };
+    next();
+    return () => clearTimeout(t);
+  }, []);
+  return now;
+}
+
 export default function Today() {
   const employee = useEmployee();
   const now = useNow();
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.status(), refetchInterval: 5 * 60_000 });
+  const status = useQuery({ queryKey: ['status'], queryFn: readStatus, refetchInterval: 5 * 60_000 });
   const month = useQuery({ queryKey: ['month', istMonth()], queryFn: () => api.month(istMonth()) });
   const { items, syncing, syncNow, dismiss } = usePunchQueue();
+  // Punches still waiting on the phone count here too: after an offline clock-in the next button is not "Clock in" again.
+  const shown = useMemo(() => status.data && withQueuedPunches(status.data, toLite(items)), [status.data, items]);
   const qc = useQueryClient();
   const first = employee.name.split(/\s+/)[0];
 
@@ -96,7 +117,7 @@ export default function Today() {
         </T>
         {status.isPending ? (
           <SkeletonToday />
-        ) : status.error ? (
+        ) : !shown ? (
           (status.error as { notAvailable?: boolean }).notAvailable ? (
             <ComingSoon what="Clocking in" />
           ) : (
@@ -104,12 +125,12 @@ export default function Today() {
           )
         ) : (
           <FadeIn>
-            <PunchPanel s={status.data} now={now} />
+            <PunchPanel s={shown} />
           </FadeIn>
         )}
       </Card>
 
-      {status.data && !status.data.manualAttendance ? <AwayCard s={status.data} /> : null}
+      {shown && !shown.manualAttendance ? <AwayCard s={shown} /> : null}
 
       {items.length ? (
         <Card style={{ gap: 6 }}>
@@ -224,6 +245,54 @@ function AwayCard({ s }: { s: AttendanceStatus }) {
   );
 }
 
+/**
+ * The live clock, to the second: the time now before clock-in, time worked
+ * while working, and on a break how long it has run and how much is left.
+ */
+function LiveClock({ s }: { s: AttendanceStatus }) {
+  const now = serverNow(s, useSecond());
+  const { state, day, punches } = s.today;
+  if (state === 'none') return <BigTime text={formatTimeSeconds(now)} label={formatDay(s.date)} />;
+
+  const { workedMs, openBreak } = dayClock(s, now);
+  if (state === 'out') {
+    // The server's own figure, unless a clock-out is still waiting on the phone.
+    const last = punches[punches.length - 1];
+    const settled = !!day?.lastOut && !!last && Date.parse(day.lastOut) === Date.parse(last.at);
+    return <BigTime text={formatMinutes(settled ? day.workedMinutes : Math.floor(workedMs / 60_000))} label="worked today" />;
+  }
+  if (!openBreak) return <BigTime text={formatWorked(workedMs)} label="worked today" />;
+
+  const minutes = s.alarms?.breaks.minutes ?? 30;
+  const leftMs = minutes * 60_000 - openBreak.elapsedMs;
+  const over = leftMs < 0;
+  return (
+    <View style={{ gap: 6 }}>
+      <BigTime text={formatCounter(openBreak.elapsedMs)} label={`on a break since ${formatTime(openBreak.startedAt)}`} color={over ? colors.bad : undefined} />
+      <T kind="bodyBold" style={{ color: over ? colors.bad : colors.green }}>
+        {over ? `${formatCounter(-leftMs)} over your ${minutes} minutes. Please end your break.` : `${formatCounter(leftMs + 999)} left of ${minutes} minutes`}
+      </T>
+      <T kind="small">Worked today: {formatWorked(workedMs)}</T>
+    </View>
+  );
+}
+
+function BigTime({ text, label, color }: { text: string; label: string; color?: string }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text
+        style={[type.clock, { fontVariant: ['tabular-nums'] }, color ? { color } : null]}
+        accessibilityRole="timer"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {text}
+      </Text>
+      <T kind="small">{label}</T>
+    </View>
+  );
+}
+
 function Stat({ n, label }: { n: number; label: string }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
@@ -233,7 +302,7 @@ function Stat({ n, label }: { n: number; label: string }) {
   );
 }
 
-function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
+function PunchPanel({ s }: { s: AttendanceStatus }) {
   // A quick double tap must open ONE camera, not two stacked on each other.
   const lastTap = useRef(0);
   // The Developer head's "Clock-in (face check)" switch. Unknown → on.
@@ -242,6 +311,7 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   const { today, shift, face } = s;
   const working = today.state === 'in' || today.state === 'break';
   const firstIn = today.day?.firstIn ?? today.punches.find((p) => p.type === 'in')?.at ?? null;
+  const breakKind = today.punches[today.punches.length - 1]?.breakKind;
   const shiftLine = `Shift ${formatClock(shift.start)} – ${formatClock(shift.end)}`;
 
   if (!clockInOn) {
@@ -270,13 +340,12 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   const breaks = breaksLeft(s.alarms);
 
   const buttons = punchButtons(today.allowedTypes, breaks);
-  const workedMin = firstIn && working ? Math.max(0, Math.floor((now - Date.parse(firstIn)) / 60_000) - (today.day?.breakMinutes ?? 0)) : today.day?.workedMinutes ?? 0;
 
   return (
     <View style={{ gap: 10 }}>
       <Row>
         {working ? (
-          <Chip label={today.state === 'break' ? `On a break` : `Clocked in at ${formatTime(firstIn)}`} tone="ok" />
+          <Chip label={today.state === 'break' ? BREAK_CHIP[breakKind ?? 'other'] : `Clocked in at ${formatTime(firstIn)}`} tone="ok" />
         ) : today.state === 'out' ? (
           <Chip label="Clocked out" tone="grey" />
         ) : (
@@ -284,10 +353,7 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
         )}
         <T kind="small">{working ? `ends ${formatClock(shift.end)}` : shiftLine}</T>
       </Row>
-      <Text style={type.clock} accessibilityRole="timer">
-        {working || today.state === 'out' ? formatMinutes(workedMin) : formatTime(new Date(now).toISOString())}
-      </Text>
-      <T kind="small">{working || today.state === 'out' ? 'worked today' : formatDay(s.date)}</T>
+      <LiveClock s={s} />
 
       {needsSetup ? (
         <View style={{ gap: 8 }}>
@@ -411,6 +477,7 @@ const toneColorsFor = () => ({
   info: { bg: colors.infoSoft, fg: colors.info },
 }) as const;
 
+const BREAK_CHIP: Record<BreakKind, string> = { lunch: 'On a lunch break', tea: 'On a tea break', other: 'On a break' };
 const MAIN_LABEL: Record<PunchType, string> = {
   in: 'Clock in with face',
   out: 'Clock out',

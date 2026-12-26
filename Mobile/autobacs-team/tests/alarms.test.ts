@@ -16,7 +16,8 @@ import type { AlarmAnswer, AlarmAnswerInput, AlarmPlan, AttendanceStatus } from 
 import { buildAnswer, suggestArrival } from '../src/alarms/answers';
 import { createOutbox, localAnswers, openLeftArea } from '../src/alarms/outbox';
 import { breaksLeft, istAt, ringsFor, ringsToSchedule, signature, withQueuedPunches, MAX_RINGS } from '../src/alarms/plan';
-import { exitShouldRing, EXIT_DEBOUNCE_MS } from '../src/alarms/workSite';
+import { exitShouldRing, EXIT_DEBOUNCE_MS, nextContext, watchKey } from '../src/alarms/workSite';
+import { alarmShowing, markAlarmShowing } from '../src/alarms/showing';
 import { alarmTarget, pushTarget } from '../src/push/routes';
 import type { JsonStore } from '../src/punch/queue';
 
@@ -277,6 +278,41 @@ describe('leaving the work site', () => {
     expect(exitShouldRing(ctx, now, true)).toBe(false); // still inside another site
     expect(exitShouldRing({ ...ctx, lastExitAt: now - 60_000 }, now, false)).toBe(false);
     expect(exitShouldRing({ ...ctx, lastExitAt: now - EXIT_DEBOUNCE_MS - 1 }, now, false)).toBe(true);
+  });
+});
+
+describe('"you left the work site" rings once per walk out', () => {
+  const site = { id: 'w1', name: 'Showroom', lat: 9.98, lng: 76.29, radiusM: 150 };
+  const ctx = { employeeId: 'e1', date: TUE, state: 'in' as const, leftAreaOn: true, sites: [site] };
+  const now = ist(TUE, '15:00');
+  test('a status refresh while outside keeps the last alarm time, so it does not ring again', () => {
+    const saved = { ...ctx, lastExitAt: now - 60_000, watching: watchKey([site]) };
+    const next = nextContext(saved, { ...ctx });
+    expect(next).toEqual(saved);
+    expect(exitShouldRing(next, now, false)).toBe(false);
+  });
+  test('another person, another day or sign-out starts clean', () => {
+    const saved = { ...ctx, lastExitAt: now - 60_000 };
+    expect(nextContext(saved, { ...ctx, employeeId: 'e2' })?.lastExitAt).toBeUndefined();
+    expect(nextContext(saved, { ...ctx, date: '2026-12-02' })?.lastExitAt).toBeUndefined();
+    expect(nextContext(saved, null)).toBeNull();
+  });
+  test('the watch is the same until a site moves or changes size', () => {
+    expect(watchKey([site])).toBe(watchKey([{ ...site, name: 'New name' }]));
+    expect(watchKey([site])).not.toBe(watchKey([{ ...site, radiusM: 200 }]));
+  });
+});
+
+describe('a repeat ring does not stack a second alarm screen', () => {
+  test('only the kind already in front is skipped', () => {
+    const to = alarmTarget({ alarm: 'true', kind: 'break_over' });
+    expect(alarmShowing(to)).toBe(false);
+    const done = markAlarmShowing('break_over');
+    expect(alarmShowing(to)).toBe(true);
+    expect(alarmShowing({ pathname: '/alarm', params: { kind: 'clock_out' } })).toBe(false);
+    expect(alarmShowing('/leave')).toBe(false);
+    done();
+    expect(alarmShowing(to)).toBe(false);
   });
 });
 

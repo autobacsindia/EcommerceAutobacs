@@ -18,6 +18,8 @@ export type AlarmContext = {
   sites: WorkSite[];
   /** The last left-site alarm (ms), so a walk along the edge rings once, not ten times. */
   lastExitAt?: number;
+  /** The circles the phone is watching now (watchKey), so a refresh does not start the watch again. */
+  watching?: string;
 };
 
 const CONTEXT_KEY = 'alarm-context.v1';

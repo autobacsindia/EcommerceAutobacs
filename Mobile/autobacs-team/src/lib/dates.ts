@@ -59,6 +59,26 @@ export function formatTime(iso: string | null | undefined): string {
   return `${h}:${String(m).padStart(2, '0')} ${ap}`;
 }
 
+/** '9:56:04 am' in IST: the live clock. */
+export function formatTimeSeconds(ms: number): string {
+  const [hm, ap] = formatTime(new Date(ms).toISOString()).split(' ');
+  return `${hm}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')} ${ap}`;
+}
+
+/** 18130000 ms → '5h 02m 10s': the live worked time. */
+export function formatWorked(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  return `${formatMinutes(Math.floor(sec / 60))} ${String(sec % 60).padStart(2, '0')}s`;
+}
+
+/** 754000 ms → '12:34'; an hour or more → '1:02:03'. */
+export function formatCounter(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(sec / 3600);
+  return h ? `${h}:${two(Math.floor(sec / 60) % 60)}:${two(sec % 60)}` : `${two(Math.floor(sec / 60))}:${two(sec % 60)}`;
+}
+
 /** '10:00' (shift clock) → '10:00 am' */
 export function formatClock(hhmm: string): string {
   const [h0, m] = hhmm.split(':').map(Number);
