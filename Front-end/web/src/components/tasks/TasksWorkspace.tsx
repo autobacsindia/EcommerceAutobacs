@@ -482,7 +482,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
             <span aria-current="page" className="truncate text-gray-900">{title}</span>
           </nav>
         )}
-        <header className="tk-line flex flex-wrap items-center gap-x-3 gap-y-1 border-b lg:flex-nowrap">
+        <header className="tk-line flex flex-wrap items-center gap-x-3 gap-y-1 border-b lg:flex-nowrap lg:items-end">
           <div className="order-1 min-w-0 flex-1 lg:w-0 lg:flex-none">
             <h1 className="pn-title flex flex-wrap items-center gap-2 text-base text-gray-900 lg:sr-only">
               {listTitle
@@ -508,7 +508,8 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
             ))}
           </div>}
         {!inOther && view === 'mine' && (
-          <div className="order-4 grid basis-full grid-cols-2 gap-1.5 pb-2 lg:order-3 lg:flex lg:min-w-0 lg:shrink lg:basis-auto lg:pb-1.5" role="group" aria-label="Your numbers">
+          // They wrap when the row is short (small laptops), so they never slide under "New task".
+          <div className="order-4 grid basis-full grid-cols-2 gap-1.5 pb-2 lg:order-3 lg:flex lg:flex-wrap lg:min-w-0 lg:shrink lg:basis-auto lg:pb-1.5" role="group" aria-label="Your numbers">
             <StatTile compact icon={TriangleAlert} label="Late" value={late} tone="red" onClick={showDueNow} pressed={dueNow} />
             <StatTile compact icon={AlarmClock} label="Due today" value={today} tone="amber" onClick={showDueNow} pressed={dueNow} />
             <StatTile compact icon={Zap} label="In progress" value={summary.data?.inProgress ?? 0} tone="sky" />
