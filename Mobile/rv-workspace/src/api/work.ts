@@ -81,7 +81,20 @@ export const PROBLEM_OUTCOMES: { value: ProblemOutcome; label: string }[] = [
 
 export type QuotationStatus = 'open' | 'on_hold' | 'accepted' | 'cancelled' | 'expired';
 /** The list's tabs (`approval` = waiting for a discount decision). */
-export type QuotationTab = 'open' | 'on_hold' | 'approval' | 'accepted';
+export type QuotationTab = 'open' | 'carkart' | 'on_hold' | 'approval' | 'accepted' | 'cancelled' | 'all';
+/** A request from a bulk buyer's Partner app (server partnerView). */
+export type CarkartRequest = {
+  companyName: string;
+  /** The buyer's own note. */
+  note: string;
+  requestedAt: string;
+  /** No seller has taken it yet. */
+  unclaimed: boolean;
+  /** The buyer can see and accept the current version. */
+  shared: boolean;
+  sharedAt: string | null;
+  sharedByName: string | null;
+};
 export type Quotation = {
   id: string;
   number: string;
@@ -116,6 +129,8 @@ export type Quotation = {
   salesPerson: string | null;
   orderId: string | null;
   createdAt: string;
+  /** Only on a Carkart buyer's request. */
+  partner?: CarkartRequest | null;
 };
 export type QuotationPage = { quotations: Quotation[]; nextCursor: string | null; summary?: { count: number; total: number | null } };
 
@@ -197,7 +212,7 @@ export const paths = {
   problems: (o: { tab: ProblemTab; cursor?: string | null; q?: string }) =>
     withQuery('/staff/problems', { tab: o.tab, q: word(o.q), cursor: o.cursor }),
   quotations: (o: { tab?: QuotationTab; cursor?: string | null; q?: string }) =>
-    withQuery('/staff/sales/quotations', { status: o.tab, q: word(o.q), cursor: o.cursor }),
+    withQuery('/staff/sales/quotations', { status: o.tab === 'all' ? null : o.tab, q: word(o.q), cursor: o.cursor }),
   payments: (cursor?: string | null) => withQuery('/payment-requests', { status: 'submitted', cursor }),
   bankTransfers: (cursor?: string | null, status: TransferStatus = 'pending') => withQuery('/staff/bank-transfers', { status, cursor }),
   overview: (team?: string) => withQuery('/staff/tasks/overview', { team }),

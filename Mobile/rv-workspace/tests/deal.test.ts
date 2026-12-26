@@ -2,8 +2,8 @@ import { createDealApi, dealPaths } from '../src/api/deal';
 import { createMockDealApi, mockSellingOrder } from '../src/api/dealMock';
 import { createSalesApi, salesPaths } from '../src/api/sales';
 import {
-  cleanAmount, evenSplit, holdDays, holdProblem, partOrderNumber, payDetailsDraft, payDetailsFields, payDetailsMessage, payDetailsProblem, payState,
-  paymentMessage, quotationActions, safePaymentUrl, splitCheck, transferFields, transferProblem,
+  carkartStep, cleanAmount, evenSplit, holdDays, holdProblem, partOrderNumber, payDetailsDraft, payDetailsFields, payDetailsMessage, payDetailsProblem, payState,
+  paymentMessage, quotationActions, quotationChip, safePaymentUrl, splitCheck, transferFields, transferProblem,
 } from '../src/lib/deal';
 import { formForCustomerOf } from '../src/lib/sales';
 import type { Http } from '../src/api/http';
@@ -320,5 +320,30 @@ describe('customer already paid — attach the receipt', () => {
     expect(payState(o)).toMatchObject({ transferWaiting: true, canPay: false, canRequestLink: false, canRecordTransfer: false, paid: false });
     await expect(api.recordBankTransfer('o-transfer', transferFields(42900, draft), file)).rejects.toThrow(/already waiting/);
     await expect(api.requestPayment('o-transfer', [42900])).rejects.toThrow(/paid or closed/);
+  });
+});
+
+describe('a Carkart request', () => {
+  const p = (unclaimed: boolean, shared: boolean) => ({ unclaimed, shared });
+  const q = (partner: { unclaimed: boolean; shared: boolean } | null, status = 'open', state = 'not_needed') => ({ status, partner, approval: { state } });
+  test('take it, get a discount approved, share it — in that order', () => {
+    expect(carkartStep(q(p(true, false)))).toBe('take');
+    expect(carkartStep(q(p(true, false), 'expired'))).toBe('take');
+    expect(carkartStep(q(p(true, false), 'cancelled'))).toBeNull();
+    expect(carkartStep(q(p(false, false), 'open', 'pending'))).toBe('approval');
+    expect(carkartStep(q(p(false, false), 'open', 'approved'))).toBe('share');
+    expect(carkartStep(q(p(false, true)))).toBe('shared');
+    expect(carkartStep(q(p(false, false), 'expired'))).toBeNull();
+    expect(carkartStep(q(null))).toBeNull();
+  });
+  test('its chip says the buyer cannot see it yet', () => {
+    expect(quotationChip(q(p(true, false)))?.label).toBe('New request');
+    expect(quotationChip(q(p(false, false)))?.label).toBe('Not shared with the buyer yet');
+    expect(quotationChip(q(p(false, true)))).toBeNull();
+    expect(quotationChip(q(null))).toBeNull();
+  });
+  test('the requests', async () => {
+    expect(salesPaths.carkart('a/b', 'claim')).toBe('/staff/sales/quotations/a%2Fb/claim');
+    expect(salesPaths.carkart('x', 'share')).toBe('/staff/sales/quotations/x/share');
   });
 });

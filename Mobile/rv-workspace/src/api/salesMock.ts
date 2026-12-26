@@ -203,6 +203,13 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       if (q.status !== 'open' && q.status !== 'expired') throw new ApiError('Only an open quotation can be cancelled.', 409);
       patch(q, { status: 'cancelled', hold: null });
     },
+    async carkartRequest(id, what) {
+      await wait(300);
+      const q = full.get(id) ?? await this.quotation(id);
+      if (!q.partner) throw new ApiError('This quotation did not come from Carkart.', 409);
+      patch(q, { salesPerson: 'Demo Staff', partner: what === 'claim' ? { ...q.partner, unclaimed: false } : { ...q.partner, shared: true, sharedAt: new Date().toISOString(), sharedByName: 'Demo Staff' } });
+      return this.quotation(id);
+    },
     async holdQuotation(id, body) {
       await wait(300);
       const q = full.get(id) ?? await this.quotation(id);
