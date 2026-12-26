@@ -20,9 +20,11 @@ import { RESCUE_KEY } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
 import { Empty, PagedList } from '../ui/kit';
+import { useNoteCall } from './useNoteCall';
 
 function RescueCard({ row }: { row: RescueRow }) {
   const qc = useQueryClient();
+  const noteCall = useNoteCall();
   const [quote, setQuote] = useState<RescueQuote | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const check = useMutation({
@@ -79,7 +81,7 @@ function RescueCard({ row }: { row: RescueRow }) {
         </View>
       ) : (
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          {tel ? <Button label="Call" icon="call-outline" onPress={() => void Linking.openURL(`tel:${tel}`)} style={{ flex: 1 }} /> : null}
+          {tel ? <Button label="Call" icon="call-outline" onPress={() => { noteCall('lead', row.leadId); void Linking.openURL(`tel:${tel}`); }} style={{ flex: 1 }} /> : null}
           <Button label="Send WhatsApp link" icon="send-outline" variant="primary" disabled={!row.canSend || busy} loading={check.isPending} onPress={() => check.mutate()} style={{ flex: 2 }} />
         </View>
       )}

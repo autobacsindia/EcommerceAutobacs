@@ -1,0 +1,255 @@
+/**
+ * The company calendar on the phone: the shapes of /staff/company-calendar, how each type looks,
+ * and the arithmetic of days. The same service and the same words as the website
+ * (Front-end/web/src/components/companyCalendar). Pure: tests/companyCalendar.test.ts.
+ */
+import type { IconName } from '../ui';
+import { addDays, formatClock, formatDay, formatMonth, shiftMonth } from '../lib/dates';
+import { weekStart } from '../lib/teamCalendar';
+
+export type CompanyKind = 'meeting' | 'event' | 'deadline' | 'announcement' | 'hr_event';
+export type Repeat = '' | 'workdays' | 'weekly' | 'fortnightly' | 'monthly';
+export type AudienceMode = 'all' | 'teams' | 'people';
+export type Audience = { mode: AudienceMode; teams: string[]; label: string };
+export type Person = { id: string; name: string };
+type Timed = { day: string; endDay: string; time: string | null; endTime: string | null };
+
+/** One date of a company event. `onDay` names it in its series, also after it was moved. */
+export type CompanyItem = Timed & {
+  key: string; kind: 'company'; id: string; title: string; category: CompanyKind; repeat: Repeat; rev: number; mine: boolean;
+  audience: Audience; can: { edit: boolean }; onDay: string; moved: boolean;
+};
+/** HR's records, read live. The extra fields come for HR and admin only. */
+export type HrItem = Timed & {
+  key: string; kind: 'hr'; category: 'holiday' | 'leave' | 'home' | 'salary'; id: string; title: string;
+  half: boolean; mine: boolean; can: { edit: boolean }; person?: string; employeeId?: string;
+  optional?: boolean; sites?: string[]; updatedAt?: string; chosen?: boolean; usual?: string;
+};
+/** The sales calendar (GTM, Marketing, admin) and the viewer's own tasks: shown here, changed in the panel. */
+export type SalesItem = Timed & {
+  key: string; kind: 'event' | 'lead' | 'meta' | 'due' | 'task'; id: string; title: string; done?: boolean; late?: boolean;
+  wholeTeam?: boolean; people?: Person[]; customerName?: string;
+};
+export type FeedItem = CompanyItem | HrItem | SalesItem;
+export type You = { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; hr?: boolean; sales: boolean };
+export type Feed = { from: string; to: string; today: string; items: FeedItem[]; missing: string[]; capped: string[]; you: You };
+export type CompanyEvent = Timed & {
+  kind: 'company'; id: string; title: string; category: CompanyKind; description: string; repeat: Repeat; repeatUntil: string | null;
+  exceptions?: { day: string; cancelled: boolean; toDay: string | null; time: string | null; endTime: string | null }[];
+  audience: Audience & { people: Person[] }; reminderMin: number | null; rev: number; can: { edit: boolean };
+  cancelled: boolean; cancelNote: string; createdByName: string; updatedByName: string;
+};
+export type PickList = { teams: { key: string; label: string }[]; people: (Person & { team: string })[] };
+export type Clashes = { holidays: { day: string; name: string }[]; away: string[] };
+export type EventWrite = { outcome: 'saved' | 'duplicate' | 'unchanged' | 'changed'; event: CompanyEvent };
+export type Change = {
+  rev: number; at: string; who: string; note: string;
+  action: 'created' | 'edited' | 'date_changed' | 'date_cancelled' | 'ended' | 'cancelled';
+  changes: { field: string; from: unknown; to: unknown }[];
+};
+
+/** One line of the whole calendar's history. */
+export type HistoryRow = Omit<Change, 'rev' | 'action'> & {
+  key: string; kind: 'event' | 'holiday' | 'salary' | 'leave' | 'home'; title: string; eventId?: string; day?: string; endDay?: string; month?: string;
+  action: Change['action'] | 'removed' | 'approved';
+};
+export type HistoryPage = { changes: HistoryRow[]; next: string | null };
+
+export type Layer = CompanyKind | HrItem['category'] | 'sales' | 'task';
+type Look = { label: string; one: string; main: string; icon: IconName };
+/** The website's colours. White on `main` is 4.5:1 or better, so a tile reads in both themes. */
+export const LAYERS: Record<Layer, Look> = {
+  meeting: { label: 'Meetings', one: 'Meeting', main: '#6340bd', icon: 'people' },
+  event: { label: 'Company events', one: 'Event', main: '#1f55b0', icon: 'business' },
+  deadline: { label: 'Deadlines', one: 'Deadline', main: '#be185d', icon: 'flag' },
+  announcement: { label: 'Announcements', one: 'Announcement', main: '#7c4a1e', icon: 'megaphone' },
+  hr_event: { label: 'HR events', one: 'HR event', main: '#86198f', icon: 'heart' },
+  holiday: { label: 'Holidays', one: 'Holiday', main: '#b91c1c', icon: 'sunny' },
+  leave: { label: 'Leave and away', one: 'Away', main: '#b45309', icon: 'airplane' },
+  home: { label: 'Work from home', one: 'Work from home', main: '#0b6b7a', icon: 'home' },
+  salary: { label: 'Salary dates', one: 'Salary date', main: '#0a6b3b', icon: 'cash' },
+  sales: { label: 'Sales calendar', one: 'Sales', main: '#4d7c0f', icon: 'trending-up' },
+  task: { label: 'My tasks', one: 'My task', main: '#4b5563', icon: 'checkbox' },
+};
+const LAYER_KEYS = Object.keys(LAYERS) as Layer[];
+export const layerOf = (i: FeedItem): Layer => (i.kind === 'company' || i.kind === 'hr' ? i.category : i.kind === 'task' ? 'task' : 'sales');
+export const lookOf = (i: FeedItem): Look => LAYERS[layerOf(i)];
+/** The filters worth offering this person. */
+export const layersFor = (you: You | undefined): Layer[] => LAYER_KEYS.filter((l) => l !== 'sales' || !!you?.sales);
+
+export const REPEATS: { value: Repeat; label: string }[] = [
+  { value: '', label: 'Does not repeat' },
+  { value: 'workdays', label: 'Every working day (Mon to Sat)' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'fortnightly', label: 'Every two weeks' },
+  { value: 'monthly', label: 'Every month' },
+];
+export const repeatLabel = (r: Repeat) => REPEATS.find((x) => x.value === r)?.label ?? '';
+export const REMINDERS: { value: number | null; label: string }[] = [
+  { value: null, label: 'No reminder' },
+  { value: 0, label: 'At the time' },
+  { value: 10, label: '10 minutes before' },
+  { value: 30, label: '30 minutes before' },
+  { value: 60, label: '1 hour before' },
+  { value: 1440, label: '1 day before' },
+];
+export const reminderLabel = (min: number | null) => REMINDERS.find((r) => r.value === min)?.label ?? 'No reminder';
+
+const SOURCES: Record<string, string> = {
+  company: 'meetings and company events', holidays: 'holidays', salary: 'the salary date', away: 'leave and home days', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
+};
+export const sourcesText = (keys: string[]) => keys.map((k) => SOURCES[k] ?? k).join(', ');
+
+// ── days ─────────────────────────────────────────────────────────────────────
+
+export type CalendarView = 'month' | 'week' | 'day';
+const range = (from: string, to: string) => {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+};
+export const monthEnd = (day: string) => addDays(`${shiftMonth(day.slice(0, 7), 1)}-01`, -1);
+/** The days a view shows. A month is whole weeks, Monday first (28 to 42 days, what the server allows). */
+export function viewDays(view: CalendarView, day: string): string[] {
+  if (view === 'day') return [day];
+  if (view === 'week') return range(weekStart(day), addDays(weekStart(day), 6));
+  return range(weekStart(`${day.slice(0, 7)}-01`), addDays(weekStart(monthEnd(day)), 6));
+}
+/** One step back or on. Another month opens on its first day, this month on today. */
+export function step(view: CalendarView, day: string, n: number, today: string): string {
+  if (view === 'day') return addDays(day, n);
+  if (view === 'week') return addDays(day, 7 * n);
+  const month = shiftMonth(day.slice(0, 7), n);
+  return today.startsWith(month) ? today : `${month}-01`;
+}
+
+const allDayOn = (i: Timed) => !i.time || i.day !== i.endDay;
+/** Each day with what falls on it, whole-day things first, then by time. */
+export function groupByDay(items: FeedItem[], days: string[]): Map<string, FeedItem[]> {
+  const out = new Map<string, FeedItem[]>(days.map((d) => [d, []]));
+  for (const i of items) for (const d of days) if (i.day <= d && i.endDay >= d) out.get(d)!.push(i);
+  for (const list of out.values()) list.sort((a, b) => Number(allDayOn(b)) - Number(allDayOn(a)) || (a.time ?? '').localeCompare(b.time ?? ''));
+  return out;
+}
+/** The colours under a date: each type once, at most three. */
+export const dotsOf = (items: FeedItem[]): string[] => [...new Set(items.map((i) => lookOf(i).main))].slice(0, 3);
+
+export function timeText(i: Timed): string {
+  if (!i.time) return 'All day';
+  if (i.endDay !== i.day) return `From ${formatClock(i.time)}`;
+  return `${formatClock(i.time)}${i.endTime ? ` to ${formatClock(i.endTime)}` : ''}`;
+}
+export function whenText(i: Timed): string {
+  if (i.day === i.endDay) return `${formatDay(i.day)}, ${i.time ? timeText(i) : 'all day'}`;
+  const at = (day: string, time: string | null) => `${formatDay(day)}${time ? ` ${formatClock(time)}` : ''}`;
+  return `${at(i.day, i.time)} to ${at(i.endDay, i.endTime)}`;
+}
+/** The small line under a title. */
+export function detailText(i: FeedItem): string {
+  if (i.kind === 'hr') return [lookOf(i).one === i.title ? '' : lookOf(i).one, i.half ? 'Half day' : '', i.optional ? 'Optional' : ''].filter(Boolean).join(' · ');
+  if (i.kind === 'company') return [timeText(i), i.mine ? 'You are on it' : i.audience.label].join(' · ');
+  return [timeText(i), i.customerName ?? '', i.late ? 'Late' : i.done ? 'Done' : ''].filter(Boolean).join(' · ');
+}
+
+/** One date of a series as it now stands, also after it was moved; null when that date was cancelled or the event does not repeat. */
+export function dateOf(e: CompanyEvent, onDay: string): Timed | null {
+  if (!e.repeat || !onDay) return null;
+  const x = e.exceptions?.find((v) => v.day === onDay);
+  if (x) return x.cancelled || !x.toDay ? null : { day: x.toDay, endDay: x.toDay, time: x.time, endTime: x.endTime };
+  return { day: onDay, endDay: onDay, time: e.time, endTime: e.endTime };
+}
+
+// ── the form ─────────────────────────────────────────────────────────────────
+
+export type EventForm = {
+  kind: CompanyKind; title: string; day: string; endDay: string; several: boolean; allDay: boolean; startTime: string; endTime: string;
+  repeat: Repeat; repeatUntil: string; mode: AudienceMode; teams: string[]; people: string[]; reminderMin: number | null; description: string;
+};
+/** May this person reach past their own team with this type? */
+export const reachesAll = (you: You, kind: CompanyKind) => you.role === 'admin' || (you.role === 'hr' && kind === 'hr_event');
+
+/** The next full hour for today, 10 am for any other day. */
+export function firstTime(day: string, today: string, hourNow: number): string {
+  return day === today && hourNow >= 9 && hourNow < 20 ? `${String(hourNow + 1).padStart(2, '0')}:00` : '10:00';
+}
+export function newForm(you: You, day: string, time: string): EventForm {
+  const kind = you.canAdd[0];
+  const all = reachesAll(you, kind);
+  return {
+    kind, title: '', day, endDay: day, several: false, allDay: false, startTime: time, endTime: '', repeat: '', repeatUntil: '',
+    mode: all ? 'all' : 'teams', teams: all ? [] : [you.team], people: [], reminderMin: 30, description: '',
+  };
+}
+/** `one` = the date being changed on its own. */
+export function formOf(e: CompanyEvent, one?: Timed): EventForm {
+  const t = one ?? e;
+  return {
+    kind: e.category, title: e.title, day: t.day, endDay: t.endDay, several: t.day !== t.endDay, allDay: !t.time, startTime: t.time ?? '10:00', endTime: t.endTime ?? '',
+    repeat: e.repeat, repeatUntil: e.repeatUntil ?? '', mode: e.audience.mode, teams: e.audience.teams, people: e.audience.people.map((p) => p.id), reminderMin: e.reminderMin, description: e.description,
+  };
+}
+/** A type that cannot reach everyone brings the audience back to the person's own team. */
+export function withKind(f: EventForm, kind: CompanyKind, you: You): EventForm {
+  if (reachesAll(you, kind) || f.mode === 'people') return { ...f, kind };
+  return { ...f, kind, mode: 'teams', teams: [you.team] };
+}
+const spans = (f: EventForm, only: boolean) => f.several && !f.repeat && !only;
+
+export function formProblem(f: EventForm, only = false): string {
+  if (!only && !f.title.trim()) return 'Add a title.';
+  if (!f.day) return 'Pick a date.';
+  const several = spans(f, only);
+  if (several && (!f.endDay || f.endDay < f.day)) return 'The last day must be on or after the first day.';
+  if (!f.allDay && !f.startTime) return 'Pick a time, or choose All day.';
+  if (!f.allDay && several && !f.endTime) return 'Pick an end time for the last day, or choose All day.';
+  if (!f.allDay && !several && f.endTime && f.endTime <= f.startTime) return 'The end time must be after the start time.';
+  if (only) return '';
+  if (f.mode === 'teams' && !f.teams.length) return 'Pick at least one team.';
+  if (f.mode === 'people' && !f.people.length) return 'Pick at least one person.';
+  return '';
+}
+const audienceOf = (f: EventForm) => ({ mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? [...f.people].sort() : [] });
+const timesOf = (f: EventForm) => ({ day: f.day, startTime: f.allDay ? '' : f.startTime, endTime: f.allDay ? '' : f.endTime });
+
+/** What is sent: the whole event, or one date's day and time. */
+export function formBody(f: EventForm, onDay?: string): Record<string, unknown> {
+  if (onDay) return { onDay, ...timesOf(f) };
+  return {
+    ...timesOf(f), kind: f.kind, title: f.title.trim(), description: f.description, reminderMin: f.reminderMin,
+    endDay: spans(f, false) ? f.endDay : f.day, repeat: f.repeat, repeatUntil: f.repeat ? f.repeatUntil : '', audience: audienceOf(f),
+  };
+}
+/** What to check for holidays and people away, or null while there is nothing to check. */
+export function clashAsk(f: EventForm, only = false): Record<string, unknown> | null {
+  const endDay = spans(f, only) ? f.endDay : f.day;
+  const audience = audienceOf(f);
+  if (!f.day || endDay < f.day || (f.mode === 'teams' && !audience.teams.length) || (f.mode === 'people' && !audience.people.length)) return null;
+  return { kind: f.kind, day: f.day, endDay, audience };
+}
+
+// ── history ──────────────────────────────────────────────────────────────────
+
+export const ACTIONS: Record<HistoryRow['action'], string> = {
+  removed: 'Removed', approved: 'Approved', created: 'Added', edited: 'Changed', date_changed: 'Moved one date', date_cancelled: 'Cancelled one date', ended: 'Cancelled the coming dates', cancelled: 'Cancelled',
+};
+const FIELDS: Record<string, string> = {
+  kind: 'Type', title: 'Title', description: 'Details', day: 'Day', endDay: 'Last day', startTime: 'Start', endTime: 'End', repeat: 'Repeat', repeatUntil: 'Repeat until', reminderMin: 'Reminder', audience: 'For', date: 'Date', name: 'Name', optional: 'Type', sites: 'Where', salaryDate: 'Salary date',
+};
+const HISTORY_KINDS: Record<HistoryRow['kind'], string> = { event: 'Event', holiday: 'Holiday', salary: '', leave: 'Leave or on-duty', home: 'Work from home' };
+/** What a history line is about: its kind and its days or month. */
+export const aboutRow = (r: HistoryRow) => [
+  HISTORY_KINDS[r.kind], r.month ? formatMonth(r.month) : r.day ? `${formatDay(r.day)}${r.endDay && r.endDay !== r.day ? ` to ${formatDay(r.endDay)}` : ''}` : '',
+].filter(Boolean).join(', ');
+const spell = (s: string) => (/^\d{2}:\d{2}$/.test(s) ? formatClock(s) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? formatDay(s) : s);
+function valueText(field: string, v: unknown): string {
+  if (field === 'reminderMin') return reminderLabel(typeof v === 'number' ? v : null);
+  if (field === 'startTime' && !v) return 'all day';
+  if (v == null || v === '') return field === 'repeat' ? 'Does not repeat' : 'nothing';
+  const s = String(v);
+  if (field === 'kind') return LAYERS[s as CompanyKind]?.one ?? s;
+  if (field === 'repeat') return repeatLabel(s as Repeat) || s;
+  if (field === 'date') return s.split(' ').map(spell).join(' ');
+  return field === 'title' || field === 'description' ? s : spell(s);
+}
+export const changeLine = (c: { field: string; from: unknown; to: unknown }) =>
+  `${FIELDS[c.field] ?? c.field}: ${valueText(c.field, c.from)} → ${c.to == null && c.field === 'date' ? 'cancelled' : valueText(c.field, c.to)}`;

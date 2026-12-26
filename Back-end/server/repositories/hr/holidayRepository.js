@@ -3,6 +3,7 @@ import HrHoliday from '../../models/hr/HrHoliday.js';
 
 const holidayRepository = {
   findById: (id) => HrHoliday.findById(id).lean(),
+  findByIds: (ids) => HrHoliday.find({ _id: { $in: ids } }).lean(),
   create: async (doc, session = null) => {
     const [row] = await HrHoliday.create([doc], session ? { session } : {});
     return row.toObject();

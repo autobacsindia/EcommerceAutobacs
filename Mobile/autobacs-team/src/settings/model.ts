@@ -17,6 +17,7 @@ export const POPUP_GROUPS = [
   { key: 'leave', label: 'Leave and approvals', paths: ['/leave', '/approvals'] },
   { key: 'pay', label: 'Pay, marks and overtime', paths: ['/payslips', '/marks'] },
   { key: 'team', label: 'Team, holidays and documents', paths: ['/team-calendar', '/holidays', '/today', '/documents', '/history'] },
+  { key: 'calendar', label: 'Company calendar', paths: ['/calendar'] },
   { key: 'tasks', label: 'Tasks (RV Workspace)', paths: ['/tasks'] },
 ] as const;
 export type PopupGroup = (typeof POPUP_GROUPS)[number]['key'];
@@ -40,7 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   volume: 100,
   vibration: true,
-  popups: { leave: true, pay: true, team: true, tasks: true },
+  popups: { leave: true, pay: true, team: true, calendar: true, tasks: true },
   appLock: false,
 };
 

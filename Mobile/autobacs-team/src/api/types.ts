@@ -58,6 +58,8 @@ export type AppCapabilities = {
   canSeeToday?: boolean;
   isHr: boolean;
   isHead: boolean;
+  /** Missing on older servers = no. */
+  isAdmin?: boolean;
 };
 
 /** GET /hr/team/calendar — approved leave + holidays. Never the leave reason. */

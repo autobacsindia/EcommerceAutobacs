@@ -18,6 +18,7 @@ import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
+import { useNoteCall } from '../../src/sales/useNoteCall';
 import { ContactButtons } from '../../src/ui/Contact';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { DetailSkeleton } from '../../src/ui/kit';
@@ -30,6 +31,7 @@ function MetaLeadScreenContent() {
   const key = ['lead', 'meta', id] as const;
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.meta(id) });
   const pull = usePullRefresh(() => q.refetch());
+  const noteCall = useNoteCall();
   const [recording, setRecording] = useState(false);
   const [moving, setMoving] = useState(false);
   const choices = useMemo(() => nextChoices(), []);
@@ -71,7 +73,7 @@ function MetaLeadScreenContent() {
       ) : l.phone || l.email ? (
         <Card style={{ gap: spacing.sm }}>
           <T kind="small">{[l.phone, l.email].filter(Boolean).join(' · ')}</T>
-          <ContactButtons phone={l.phone} email={l.email} />
+          <ContactButtons phone={l.phone} email={l.email} onCall={() => noteCall('meta_lead', id)} />
         </Card>
       ) : null}
 

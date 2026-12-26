@@ -212,6 +212,11 @@ describe('new leads taken today (owner 2026-12-18: 50 a day)', () => {
     expect(mine.body).toMatchObject({ taken: 1, takenTarget: 50, takenLeft: 49, followUps: 0, overdue: 0 });
     const theirs = await request(app).get(`${BASE}/me`).set(b.auth).expect(200);
     expect(theirs.body).toMatchObject({ taken: 0 });
+    // the team report: each person's new leads, and the target they are judged against
+    const admin = await login('admin');
+    const team = (await request(app).get(`${BASE}/team`).set(admin.auth).expect(200)).body;
+    expect(team).toMatchObject({ target: 50, takenTarget: 50 });
+    expect(team.people.map((p) => p.totals.taken).sort()).toEqual([0, 1]);
   });
 
   it('the admin sets the new-leads target on its own; the follow-up target stays', async () => {

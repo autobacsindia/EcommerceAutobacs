@@ -4,6 +4,7 @@
  * rate limit. Who sees and changes what: services/companyCalendar/access.js.
  *
  *   GET   /?from=&to=               everything this person may see, at most six weeks
+ *   GET   /history?cursor=         every change to what this person may change, newest first
  *   GET   /people                   who they may invite
  *   GET   /events/:id               one event, in full
  *   GET   /events/:id/history       every change, for those who can edit it
@@ -24,6 +25,7 @@ import { companyFeed } from '../services/companyCalendar/feed.js';
 import { clashesFor } from '../services/companyCalendar/clashes.js';
 import { pickList } from '../services/companyCalendar/people.js';
 import { cancelEvent, createEvent, eventHistory, getEvent, updateEvent } from '../services/companyCalendar/events.js';
+import { calendarHistory } from '../services/companyCalendar/history.js';
 import { fail } from '../services/companyCalendar/access.js';
 
 const router = express.Router();
@@ -41,6 +43,9 @@ const answer = (res, out, status = 200) => (out.outcome === 'changed'
 
 router.get('/', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await companyFeed(req.user, { from: str(req.query.from), to: str(req.query.to) })) });
+}));
+router.get('/history', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await calendarHistory(req.user, { cursor: str(req.query.cursor) })) });
 }));
 router.get('/people', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await pickList(req.user)) });

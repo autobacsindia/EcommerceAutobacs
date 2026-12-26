@@ -12,8 +12,8 @@ jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: 
 let role = 'admin';
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role } }) }));
 
-const person = (id: string, name: string, f: number, days = [{ day: '2026-12-17', followUps: f, messages: 3, calls: 2 }]) => ({
-  id, name, head: false, totals: { followUps: f, messages: 3, calls: 2 }, daysAtTarget: f >= 50 ? 1 : 0, workdays: days.length, averagePerWorkday: f, days,
+const person = (id: string, name: string, f: number, taken = 0, days = [{ day: '2026-12-17', followUps: f, messages: 3, calls: 2, taken }]) => ({
+  id, name, head: false, totals: { followUps: f, messages: 3, calls: 2, taken }, daysAtTarget: f >= 50 ? 1 : 0, workdays: days.length, averagePerWorkday: f, days,
 });
 const metrics = {
   days: 30, definitions: { replyTime: 'Office minutes…', closing: 'Paid orders…' },
@@ -23,7 +23,7 @@ const metrics = {
 function answer(url: string) {
   if (url.startsWith('/staff/sales-activity/team')) {
     const q = new URLSearchParams(url.split('?')[1]);
-    return Promise.resolve({ from: q.get('from'), to: q.get('to'), target: 50, people: [person('b', 'Babu', 20), person('a', 'Anu', 55)] });
+    return Promise.resolve({ from: q.get('from'), to: q.get('to'), target: 50, takenTarget: 25, people: [person('b', 'Babu', 20, 7), person('a', 'Anu', 55, 26)] });
   }
   if (url.startsWith('/staff/gtm-metrics')) return Promise.resolve(metrics);
   if (url === '/staff/sales-activity/target') return Promise.resolve({ target: { dailyFollowUps: 50, dailyNewLeads: 50, updatedAt: null, updatedByName: '' } });
@@ -47,16 +47,30 @@ it('today: each person, most follow-ups first, against the target, with a team t
   expect(rows[1]).toHaveTextContent('Anu');
   expect(rows[1]).toHaveTextContent('55 / 50');
   expect(rows[2]).toHaveTextContent('Babu');
-  expect(rows[rows.length - 1]).toHaveTextContent('Team75');
+  expect(within(table).getByRole('columnheader', { name: 'New leads taken' })).toBeInTheDocument();
+  expect(rows[1]).toHaveTextContent('26 / 25');
+  expect(rows[2]).toHaveTextContent('7 / 25');
+  expect(rows[rows.length - 1]).toHaveTextContent('Team7533');
   expect(get.mock.calls.some(([u]) => /^\/staff\/sales-activity\/team\?from=\d{4}-\d{2}-\d{2}&to=/.test(u))).toBe(true);
 });
 
 it('a range shows average and days at target, and a person opens by day', async () => {
   renderReport();
   fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
-  expect(await screen.findByText('Days at target')).toBeInTheDocument();
+  expect(await screen.findByText('Days at follow-up target')).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: /Anu/ }));
-  expect(screen.getByRole('list', { name: 'Anu by day' })).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Anu by day' })).toHaveTextContent('26 new');
+});
+
+it('a server without the new-leads target still shows the count, with no "/ target"', async () => {
+  get.mockImplementation(async (u: string) => {
+    const res = await answer(u);
+    return u.startsWith('/staff/sales-activity/team') ? { ...res, takenTarget: undefined } : res;
+  });
+  renderReport();
+  await screen.findByText('Team');
+  const anu = within(screen.getAllByRole('table')[0]).getAllByRole('row')[1];
+  expect(within(anu).getAllByRole('cell')[2]).toHaveTextContent(/^26$/);
 });
 
 it('picked dates the wrong way round are refused before asking the server', async () => {

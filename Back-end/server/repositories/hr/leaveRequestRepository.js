@@ -6,6 +6,8 @@ export const PENDING_STATUSES = Object.freeze(['pending_head', 'pending_hr']);
 
 const leaveRequestRepository = {
   findById: (id, session = null) => LeaveRequest.findById(id).session(session).lean(),
+  /** Only the days, for a page of rows. */
+  daysByIds: (ids) => LeaveRequest.find({ _id: { $in: ids } }, { from: 1, to: 1 }).lean(),
   findByClientId: (employeeId, clientRequestId, session = null) => LeaveRequest
     .findOne({ employee: employeeId, clientRequestId }).session(session).lean(),
   create: async (doc, session = null) => {

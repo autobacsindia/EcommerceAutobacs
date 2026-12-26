@@ -241,4 +241,25 @@ describe('HR records', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
   });
+
+  it('the whole history: before and after in words, older pages on request, an event opens', async () => {
+    serve([], ADMIN);
+    const feedOf = api.get.getMockImplementation()!;
+    const row = { key: 'x:1', kind: 'event', eventId: 'a'.repeat(24), title: 'Review', at: '2026-12-26T09:00:00Z', who: 'Owner', action: 'edited', note: '', changes: [{ field: 'startTime', from: '11:00', to: '14:00' }] };
+    const salary = { key: 's', kind: 'salary', title: 'Salary date', month: '2027-01', at: '2026-12-25T09:00:00Z', who: 'Hema', action: 'edited', note: '', changes: [{ field: 'salaryDate', from: 'The usual date', to: '2027-01-06' }] };
+    api.get.mockImplementation(async (url: string) => (url.endsWith('/history') ? { changes: [row], next: 'more+/' } : url.includes('/history?cursor=more%2B%2F') ? { changes: [salary], next: null } : feedOf(url)));
+    await show();
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(await screen.findByText('Start: 11 AM → 2 PM')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
+    expect(await screen.findByText(/Salary date: The usual date → Wednesday 6 January 2027/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/staff/company-calendar/events/${'a'.repeat(24)}`));
+  });
+  it('someone who only looks has no History button', async () => {
+    serve([], { ...ADMIN, role: 'employee', canAdd: [] });
+    await show();
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
+  });
 });

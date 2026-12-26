@@ -503,6 +503,14 @@ describe('the board', () => {
     expect(card.className).toMatch(/(^|\s)relative(\s|$)/);
   });
 
+  // Regression: between 1024 and about 1230 px the numbers slid under the "New task" button.
+  it('the numbers wrap in their own space on a small laptop', async () => {
+    serve({ list: [task()] });
+    workspace();
+    const numbers = await screen.findByRole('group', { name: 'Your numbers' });
+    expect(numbers).toHaveClass('lg:flex-wrap', 'lg:min-w-0', 'lg:shrink');
+  });
+
   it('the list view keeps the ordinary page scroll', async () => {
     serve({ list: [task()] });
     workspace();

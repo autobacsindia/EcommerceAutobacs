@@ -13,7 +13,7 @@ import {
 } from './salesActivity';
 
 /**
- * The GTM team, per person: follow-ups (against the daily target), WhatsApp messages,
+ * The GTM team, per person: follow-ups and new leads (against the daily targets), WhatsApp messages,
  * call taps — for any day or range — plus reply time and closing rate. Admin and the
  * GTM head only (the API answers 403 to anyone else). The admin also sets the target.
  */
@@ -37,7 +37,7 @@ export default function SalesTeamReport() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Sales team report</h1>
-        <p className="text-sm text-gray-500">What each person in GTM did: follow-ups against the daily target, WhatsApp messages and calls.</p>
+        <p className="text-sm text-gray-500">What each person in GTM did: follow-ups and new leads against the daily targets, WhatsApp messages and calls.</p>
       </div>
 
       {isAdmin && <TargetEditor />}
@@ -95,30 +95,31 @@ function ActivityTable({ data }: { data: TeamActivity }) {
   const people = [...data.people].sort((a, b) => b.totals.followUps - a.totals.followUps || a.name.localeCompare(b.name));
   if (people.length === 0) return <p className="mt-4 text-sm text-gray-500">No one is in the GTM team yet.</p>;
   const team = people.reduce((t, p) => ({
-    followUps: t.followUps + p.totals.followUps, messages: t.messages + p.totals.messages, calls: t.calls + p.totals.calls,
-  }), { followUps: 0, messages: 0, calls: 0 });
+    followUps: t.followUps + p.totals.followUps, taken: t.taken + (p.totals.taken ?? 0), messages: t.messages + p.totals.messages, calls: t.calls + p.totals.calls,
+  }), { followUps: 0, taken: 0, messages: 0, calls: 0 });
 
   return (
     <div className="mt-4 overflow-x-auto">
       <p className="mb-2 text-xs text-gray-500">
-        {oneDay ? `${weekdayOf(data.from)} ${data.from}` : `${data.from} to ${data.to}`} · daily target {data.target}
+        {oneDay ? `${weekdayOf(data.from)} ${data.from}` : `${data.from} to ${data.to}`} · daily target {data.target} follow-ups{data.takenTarget ? ` and ${data.takenTarget} new leads` : ''}
       </p>
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
             <th className="py-2 pr-3 font-medium">Person</th>
             <th className="py-2 pr-3 text-right font-medium">Follow-ups</th>
+            <th className="py-2 pr-3 text-right font-medium">New leads taken</th>
             <th className="py-2 pr-3 text-right font-medium">WhatsApp messages</th>
             <th className="py-2 pr-3 text-right font-medium">Call taps</th>
-            {!oneDay && <th className="py-2 pr-3 text-right font-medium">Average a workday</th>}
-            {!oneDay && <th className="py-2 pr-3 text-right font-medium">Days at target</th>}
+            {!oneDay && <th className="py-2 pr-3 text-right font-medium">Follow-ups a workday</th>}
+            {!oneDay && <th className="py-2 pr-3 text-right font-medium">Days at follow-up target</th>}
           </tr>
         </thead>
         <tbody>
           {people.map((p) => (
             <Fragment key={p.id}>
-              <PersonRow person={p} target={data.target} oneDay={oneDay} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />
-              {!oneDay && open === p.id && <PersonDays person={p} target={data.target} />}
+              <PersonRow person={p} target={data.target} takenTarget={data.takenTarget} oneDay={oneDay} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />
+              {!oneDay && open === p.id && <PersonDays person={p} target={data.target} takenTarget={data.takenTarget} />}
             </Fragment>
           ))}
         </tbody>
@@ -126,6 +127,7 @@ function ActivityTable({ data }: { data: TeamActivity }) {
           <tr className="border-t border-gray-300 font-semibold text-gray-900">
             <td className="py-2 pr-3">Team</td>
             <td className="py-2 pr-3 text-right tabular-nums">{team.followUps}</td>
+            <td className="py-2 pr-3 text-right tabular-nums">{team.taken}</td>
             <td className="py-2 pr-3 text-right tabular-nums">{team.messages}</td>
             <td className="py-2 pr-3 text-right tabular-nums">{team.calls}</td>
             {!oneDay && <td />}
@@ -137,10 +139,12 @@ function ActivityTable({ data }: { data: TeamActivity }) {
   );
 }
 
-function PersonRow({ person: p, target, oneDay, open, onToggle }: {
-  person: PersonActivity; target: number; oneDay: boolean; open: boolean; onToggle: () => void;
+function PersonRow({ person: p, target, takenTarget, oneDay, open, onToggle }: {
+  person: PersonActivity; target: number; takenTarget?: number; oneDay: boolean; open: boolean; onToggle: () => void;
 }) {
   const hit = oneDay && p.totals.followUps >= target;
+  const taken = p.totals.taken ?? 0;
+  const takenHit = oneDay && !!takenTarget && taken >= takenTarget;
   return (
     <tr className="border-b border-gray-100">
       <td className="py-2 pr-3">
@@ -157,6 +161,9 @@ function PersonRow({ person: p, target, oneDay, open, onToggle }: {
       <td className={`py-2 pr-3 text-right tabular-nums ${hit ? 'font-semibold text-green-700' : ''}`}>
         {p.totals.followUps}{oneDay && <span className="text-gray-400"> / {target}</span>}
       </td>
+      <td className={`py-2 pr-3 text-right tabular-nums ${takenHit ? 'font-semibold text-green-700' : ''}`}>
+        {taken}{oneDay && !!takenTarget && <span className="text-gray-400"> / {takenTarget}</span>}
+      </td>
       <td className="py-2 pr-3 text-right tabular-nums">{p.totals.messages}</td>
       <td className="py-2 pr-3 text-right tabular-nums">{p.totals.calls}</td>
       {!oneDay && <td className="py-2 pr-3 text-right tabular-nums">{p.averagePerWorkday}</td>}
@@ -165,16 +172,19 @@ function PersonRow({ person: p, target, oneDay, open, onToggle }: {
   );
 }
 
-function PersonDays({ person, target }: { person: PersonActivity; target: number }) {
+function PersonDays({ person, target, takenTarget }: { person: PersonActivity; target: number; takenTarget?: number }) {
   return (
     <tr className="border-b border-gray-100 bg-gray-50">
-      <td colSpan={6} className="px-3 py-2">
-        <ul aria-label={`${person.name} by day`} className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-3 lg:grid-cols-4">
+      <td colSpan={7} className="px-3 py-2">
+        <ul aria-label={`${person.name} by day`} className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs lg:grid-cols-3">
           {[...person.days].reverse().map((d) => (
             <li key={d.day} className="flex justify-between gap-2 tabular-nums">
               <span className="text-gray-500">{weekdayOf(d.day)} {d.day.slice(5)}</span>
-              <span className={d.followUps >= target ? 'font-semibold text-green-700' : 'text-gray-800'}>
-                {d.followUps} · {d.messages} msg · {d.calls} calls
+              <span className="text-gray-800">
+                <span className={d.followUps >= target ? 'font-semibold text-green-700' : ''}>{d.followUps} follow-ups</span>
+                {' · '}
+                <span className={takenTarget && (d.taken ?? 0) >= takenTarget ? 'font-semibold text-green-700' : ''}>{d.taken ?? 0} new</span>
+                {' · '}{d.messages} msg · {d.calls} calls
               </span>
             </li>
           ))}

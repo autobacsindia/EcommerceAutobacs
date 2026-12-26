@@ -16,6 +16,7 @@ import { formatDay, istDate, istInstant } from '../../../src/lib/dates';
 import { LATE_REASON_MIN } from '../../../src/lib/leads';
 import { colors, spacing } from '../../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../../src/ui';
+import { useNoteCall } from '../../../src/sales/useNoteCall';
 import { ContactButtons } from '../../../src/ui/Contact';
 import { DetailSkeleton } from '../../../src/ui/kit';
 import { WhenField } from '../../../src/ui/WhenField';
@@ -31,6 +32,7 @@ function LeadContent() {
   const router = useRouter();
   const q = useQuery({ queryKey: leadKey(kind, id), queryFn: () => calendarApi.lead(kind, id), staleTime: 0 });
   const pull = usePullRefresh(() => q.refetch());
+  const noteCall = useNoteCall();
   const [mode, setMode] = useState<'view' | 'record' | 'move'>('view');
 
   // The calendar (this screen and the month) and both lead lists are read again after a write.
@@ -63,7 +65,7 @@ function LeadContent() {
         <Line label="Customer">{[l.customer.name, l.about].filter(Boolean).join(' · ')}</Line>
         {l.customer.phone ? <Line label="Phone">{l.customer.phone}</Line> : null}
         <Line label="From">{l.from}</Line>
-        <ContactButtons phone={l.customer.phone} />
+        <ContactButtons phone={l.customer.phone} onCall={() => noteCall(kind === 'meta' ? 'meta_lead' : 'lead', id)} />
       </Card>
 
       {mode !== 'record' && message ? <T style={{ color: message.bad ? colors.bad : colors.warn }}>{message.text}</T> : null}

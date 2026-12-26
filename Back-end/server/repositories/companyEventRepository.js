@@ -48,6 +48,14 @@ const companyEventRepository = {
   /** One event's history, newest first. `beforeRev`: the last rev already shown. */
   changesOf: (event, beforeRev, limit) => CompanyEventChange.find({ event, ...(beforeRev == null ? {} : { rev: { $lt: beforeRev } }) })
     .sort({ rev: -1 }).limit(limit).lean(),
+
+  /** Ids of the events `scope` matches, newest first: cancelled ones too, their history stays readable. */
+  idsIn: async (scope, limit) => (await CompanyEvent.find(scope, { _id: 1 }).sort({ _id: -1 }).limit(limit).lean()).map((e) => e._id),
+  /** Changes to every event (`events` null) or to these, newest first, after `at` / `id`. */
+  changesAcross: (events, after, limit) => CompanyEventChange.find({
+    ...(events ? { event: { $in: events } } : {}),
+    ...(after ? { $or: [{ at: { $lt: after.at } }, { at: after.at, _id: { $lt: after.id } }] } : {}),
+  }).sort({ at: -1, _id: -1 }).limit(limit).lean(),
 };
 
 export default companyEventRepository;

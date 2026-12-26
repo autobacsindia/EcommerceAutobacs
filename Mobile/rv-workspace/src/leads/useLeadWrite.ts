@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage } from '../api';
+import { SALES_ACTIVITY_KEY } from '../work/keys';
 
 export function useLeadWrite<A>(detailKey: readonly unknown[], listKey: readonly unknown[], fn: (arg: A) => Promise<{ warning?: string }>) {
   const qc = useQueryClient();
@@ -19,6 +20,8 @@ export function useLeadWrite<A>(detailKey: readonly unknown[], listKey: readonly
     onMutate: () => setMessage(null),
     onSuccess: async (r) => {
       setMessage(r?.warning ? { text: r.warning, bad: false } : null);
+      // Taken leads and follow-ups move today's target.
+      void qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY });
       await refresh();
     },
     onError: async (err) => {
