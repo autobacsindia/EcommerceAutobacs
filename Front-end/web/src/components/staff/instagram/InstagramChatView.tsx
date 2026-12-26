@@ -10,7 +10,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { LIVE_FALLBACK_POLL_MS } from '@/components/staff/whatsapp/useLiveWhatsApp';
 import { aiTimingLine, isNearBottom, isNoAnswerType, newSendKey, STATE_LABEL, type ChatMessage, type ChatPerson } from '@/components/staff/whatsapp/chatTypes';
-import ResolveControl, { ResolvedNote } from '@/components/staff/leads/ResolveControl';
+import ResolveControl, { ResolutionLog, ResolvedNote } from '@/components/staff/leads/ResolveControl';
 import { dmBody, modeLine, whoWrote, writtenByAi, type InstagramChat, type InstagramSummary } from './instagramTypes';
 
 const BASE = '/staff/instagram-chats';
@@ -231,7 +231,12 @@ export default function InstagramChatView({ id, onBack }: { id: string; onBack: 
         </div>
       </header>
 
-      {chat.resolved && <div className="px-3 pb-3"><ResolvedNote resolved={chat.resolved} hint="It comes back when the customer writes again." /></div>}
+      {(chat.resolved || !!chat.resolutionLog?.length) && (
+        <div className="px-3 pb-3">
+          {chat.resolved && <ResolvedNote resolved={chat.resolved} hint="It comes back when the customer writes again." />}
+          <ResolutionLog log={chat.resolutionLog} resolved={!!chat.resolved} />
+        </div>
+      )}
       {line && <Banner tone="bg-amber-50 text-amber-900" icon={<Bot className="h-4 w-4" />}>{line}</Banner>}
       {chat.paused && !off && (
         <Banner tone="bg-amber-50 text-amber-900" icon={<AlertTriangle className="h-4 w-4" />}>

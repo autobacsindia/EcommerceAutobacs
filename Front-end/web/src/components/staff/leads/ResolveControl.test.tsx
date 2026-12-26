@@ -4,7 +4,7 @@
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import ResolveControl, { ResolvedNote, type Resolved } from './ResolveControl';
+import ResolveControl, { ResolutionLog, ResolvedNote, type Resolved } from './ResolveControl';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -87,4 +87,11 @@ it('a resolved one shows who, why and Open again', async () => {
   expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Open again' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/reopen', {}));
+});
+
+it('a chat lists earlier times, without repeating the current one', () => {
+  const entry = (type: 'resolve' | 'reopen', at: string, label: string | null) => ({ type, at, by: 'Arjun', label, note: '' });
+  const log = [entry('resolve', '2026-12-27T06:00:00.000Z', 'Duplicate'), entry('reopen', '2026-12-26T06:00:00.000Z', null), entry('resolve', '2026-12-25T06:00:00.000Z', 'Wrong number')];
+  render(<ResolutionLog log={log} resolved />);
+  expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual([expect.stringContaining('Opened again by Arjun'), expect.stringContaining('Wrong number')]);
 });

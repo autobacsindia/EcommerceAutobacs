@@ -13,7 +13,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { useAuth } from '@/context/AuthContext';
 import ReplyBox from './ReplyBox';
-import ResolveControl, { ResolvedNote } from '@/components/staff/leads/ResolveControl';
+import ResolveControl, { ResolutionLog, ResolvedNote } from '@/components/staff/leads/ResolveControl';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
@@ -263,7 +263,12 @@ export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone
           <button type="button" onClick={() => setConfirmHide(false)} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5">Cancel</button>
         </div>
       )}
-      {chat.resolved && <div className="px-3 pb-3"><ResolvedNote resolved={chat.resolved} hint="It comes back when the customer writes again." /></div>}
+      {(chat.resolved || !!chat.resolutionLog?.length) && (
+        <div className="px-3 pb-3">
+          {chat.resolved && <ResolvedNote resolved={chat.resolved} hint="It comes back when the customer writes again." />}
+          <ResolutionLog log={chat.resolutionLog} resolved={!!chat.resolved} />
+        </div>
+      )}
       {chat.hidden && !chat.resolved && (
         <p className="flex flex-wrap items-center gap-2 bg-gray-50 p-3 text-sm text-gray-800">
           <EyeOff className="h-4 w-4 shrink-0" aria-hidden />

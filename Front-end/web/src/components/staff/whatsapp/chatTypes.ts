@@ -1,5 +1,5 @@
 /** Shapes of GET /api/staff/whatsapp-chats (Back-end services/rexa/chatPanelService.js). */
-import type { Resolved } from '@/components/staff/leads/ResolveControl';
+import type { ResolutionEntry, Resolved } from '@/components/staff/leads/ResolveControl';
 export type ChatMode = 'off' | 'shadow' | 'allowlist' | 'live';
 export type MessageState = 'pending' | 'answered' | 'skipped' | 'failed' | 'sent' | 'shadow' | 'blocked' | 'sending';
 
@@ -179,6 +179,7 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt' | 
   /** The GTM head / admin may hide or unhide it. */
   canHide?: boolean;
   canResolve?: boolean;
+  resolutionLog?: ResolutionEntry[];
   reply?: ChatReplyState;
   /** Sprocket's one welcome reply to this chat (AI_REPLY_STYLE=first_reply). */
   firstReply?: FirstReply | null;

@@ -9,6 +9,8 @@ import { errorMessage } from '@/components/staff/sales/types';
 
 /** Who closed it, when and why, as the server sends it on every lead and chat. */
 export type Resolved = { at: string | null; by: string | null; reason: string | null; label: string; note: string };
+/** One line of a chat's own resolve history, newest first. A lead's is in its History. */
+export type ResolutionEntry = { type: 'resolve' | 'reopen'; at: string; by: string | null; label: string | null; note: string };
 type ResolveInfo = {
   reasons: { key: string; label: string; needsNote: boolean }[];
   noteMax: number;
@@ -31,6 +33,21 @@ export function ResolvedNote({ resolved, hint }: { resolved: Resolved; hint?: st
         {hint && <p className="text-gray-600">{hint}</p>}
       </div>
     </div>
+  );
+}
+
+/** Earlier times a chat was resolved or opened again (the banner already shows the current one). */
+export function ResolutionLog({ log, resolved }: { log?: ResolutionEntry[]; resolved: boolean }) {
+  const earlier = (log ?? []).slice(resolved ? 1 : 0);
+  if (!earlier.length) return null;
+  return (
+    <ul aria-label="Resolved before" className="mt-2 space-y-1 text-xs text-gray-600">
+      {earlier.map((e) => (
+        <li key={`${e.type}-${e.at}`} className="break-words">
+          {e.type === 'resolve' ? 'Resolved' : 'Opened again'}{e.by ? ` by ${e.by}` : ''}, {formatDateTimeIST(e.at)}{e.label ? `: ${e.label}` : ''}{e.note ? `. ${e.note}` : ''}
+        </li>
+      ))}
+    </ul>
   );
 }
 
