@@ -13,6 +13,7 @@ export const TEAM_PANEL_ROUTES: ReadonlyArray<readonly [prefix: string, key: str
   ['/team/sales-playbook', 'sales-playbook', 'The sales playbook'],
   ['/team/whatsapp-chats', 'whatsapp-chats', 'WhatsApp chats'],
   ['/team/calendar', 'calendar', 'The sales calendar'],
+  ['/team/company-calendar', 'company-calendar', 'The company calendar'],
   ['/team/google-reviews', 'google-reviews', 'Google reviews'],
 ];
 

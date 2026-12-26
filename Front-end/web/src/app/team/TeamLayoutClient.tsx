@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
 import NotificationBell from '@/components/notifications/NotificationBell';
 import PanelShell from '@/components/panel/PanelShell';
+import CompanyCalendarLink from '@/components/companyCalendar/CompanyCalendarLink';
 import ViewWebsiteLink from '@/components/panel/ViewWebsiteLink';
 import { TEAM_MORE_HREFS, layoutTeamNav } from './teamNavLayout';
 import ChampionBanner from '@/components/incentives/ChampionBanner';
@@ -268,6 +269,7 @@ export default function TeamLayoutClient({
         // website one click away, to check a product or a price as a customer sees it.
         actions={(
           <>
+            <CompanyCalendarLink href="/team/company-calendar" />
             <ViewWebsiteLink />
             <NotificationBell chatHref="/team/chat" />
           </>

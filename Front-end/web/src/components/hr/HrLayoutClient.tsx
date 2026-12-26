@@ -8,6 +8,7 @@ import { AlarmClock, ArrowLeft, ClipboardCheck, Briefcase, CalendarCheck, Calend
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PanelShell from '@/components/panel/PanelShell';
+import CompanyCalendarLink from '@/components/companyCalendar/CompanyCalendarLink';
 import ViewWebsiteLink from '@/components/panel/ViewWebsiteLink';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
@@ -100,7 +101,7 @@ export default function HrLayoutClient({
       // "Find a page" box at the top of the menu (/ or Ctrl/⌘+K).
       searchable
       heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{current?.label || 'HR'}</h2>}
-      actions={<ViewWebsiteLink />}
+      actions={<><CompanyCalendarLink href="/hr/calendar" isAdmin={isAdmin} /><ViewWebsiteLink /></>}
     >
       {children}
     </PanelShell>
