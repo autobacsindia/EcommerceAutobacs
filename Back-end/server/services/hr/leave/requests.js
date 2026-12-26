@@ -38,7 +38,7 @@ import { holidayDatesInRange } from './holidays.js';
 import {
   fail, isDup, isId, inTransaction, pageSize,
 } from './common.js';
-import { notifyLeaveDecided } from '../notify/index.js';
+import { notifyAwayCancelled, notifyLeaveDecided } from '../notify/index.js';
 import { sendToUsers } from '../../pushService.js';
 import {
   findTeamClashes, teamClashesFor, clashSnapshot, shapeClashes,
@@ -562,6 +562,7 @@ export async function cancelLeave(actor, requestId, { asHr = false, reason = '',
     throw fail('This request changed while you were cancelling it. Reload and try again.', 409);
   }
   if (wasApproved) await notifyAttendance(employee._id, request.from, request.to);
+  if (!sameId(employee.user, actor._id)) await notifyAwayCancelled({ employeeId: employee._id, requestId: request._id, from: request.from, to: request.to });
   return { request: shapeRequest(updated), replay: false };
 }
 

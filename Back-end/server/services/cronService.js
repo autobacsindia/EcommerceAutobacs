@@ -10,6 +10,7 @@ import { runScheduledMetaLeadSync } from './metaLeadSync.js';
 import { runScheduledSheetWrite } from './metaLeadSheetWriter.js';
 import { runDeadlineSweep } from './metaLeadDeadlineService.js';
 import { runCalendarReminders } from './salesCalendar/reminders.js';
+import { runCompanyNotices, runCompanyReminders } from './companyCalendar/notices.js';
 import { runLeadAutoAssignSweep } from './leadAutoAssign/index.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
@@ -400,6 +401,13 @@ class CronService {
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'calendarReminders', task: calendar, schedule: '* * * * *', description: 'Sales calendar: event reminders' });
+
+    // Company calendar: notices of changes and reminders. Every minute, lock-guarded; both are claimed before sending.
+    const companyCal = cron.schedule('* * * * *', () =>
+      this.withDistributedLock('cron:lock:companyCalendar', 55, async () => { await runCompanyNotices(); await runCompanyReminders(); }),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'companyCalendar', task: companyCal, schedule: '* * * * *', description: 'Company calendar: notices and reminders' });
 
     // New Website + Meta leads to the next salesperson in turn (services/leadAutoAssign).
     // Every minute, lock-guarded; every hand-out is a compare-and-set, so a double run is harmless.

@@ -21,6 +21,7 @@
  * Triggers (call sites):
  *   leave decided     services/hr/leave/requests.js decideLeave → notifyLeaveDecided
  *   on-duty decided  services/hr/leave/onDuty.js decideOnDuty → notifyOnDutyDecided
+ *   cancelled by HR  cancelLeave / cancelOnDuty → notifyAwayCancelled
  *   missed clock-out  ./cronJobs.js daily → sendMissedPunchReminders
  *   overtime decided  attendance-policy calls notifyOvertimeDecided
  *   payslip ready     payroll calls notifyPayslipReady
@@ -206,6 +207,15 @@ export function notifyOnDutyDecided({
         : `Your on-duty for ${range(from, to)} is approved. It counts as present.`)
       : `Your ${home ? 'work from home' : 'on-duty'} for ${range(from, to)} was not approved. Open the app to see why.`,
     path: '/leave',
+  });
+}
+
+/** HR cancelled someone's leave, on-duty or home day. Cancelling your own sends nothing. */
+export function notifyAwayCancelled({ employeeId, requestId, from, to, kind = 'leave' }) {
+  const name = { leave: 'leave', on_duty: 'on-duty', work_from_home: 'work from home' }[kind] || 'leave';
+  return notifyEmployee({
+    employeeId, type: kind === 'leave' ? 'leave_decided' : 'on_duty_decided', key: `${kind === 'leave' ? 'leave' : 'on_duty'}:${requestId}:cancelled`,
+    title: `${name.charAt(0).toUpperCase()}${name.slice(1)} cancelled`, body: `HR cancelled your ${name} for ${range(from, to)}. Ask HR if this is a surprise.`, path: '/leave',
   });
 }
 

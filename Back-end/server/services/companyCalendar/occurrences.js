@@ -67,14 +67,14 @@ export function hasAnyDate(e) {
   return occurrences(e, firstDay, min(lastDay, addDays(max(firstDay, e.day), NEXT_LOOKAHEAD_DAYS))).length > 0;
 }
 
-/** The next reminder after `now`, or null. For a repeating event: of its next date. */
-export function nextRemindAt(e, now = new Date()) {
-  if (e.reminderMin == null || e.status === 'cancelled') return null;
+/** { remindAt, remindDay } of the next reminder after `now`; { null, '' } when there is none. */
+export function nextReminder(e, now = new Date()) {
+  let best = { remindAt: null, remindDay: '' };
+  if (e.reminderMin == null || e.status === 'cancelled') return best;
   const from = max(addDays(todayIST(now), -1), daySpan(e).firstDay);
-  let best = null;
   for (const o of occurrences(e, from, addDays(from, NEXT_LOOKAHEAD_DAYS))) {
     const at = new Date(startsAt(o).getTime() - e.reminderMin * 60_000);
-    if (at > now && (!best || at < best)) best = at;
+    if (at > now && (!best.remindAt || at < best.remindAt)) best = { remindAt: at, remindDay: o.onDay };
   }
   return best;
 }

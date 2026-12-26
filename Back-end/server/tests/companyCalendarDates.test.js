@@ -1,5 +1,5 @@
 /** The dates a company event falls on: repeat rules, single dates cancelled or moved, reminders. */
-import { addMonths, daySpan, hasAnyDate, nextRemindAt, occurrences, ruleDays } from '../services/companyCalendar/occurrences.js';
+import { addMonths, daySpan, hasAnyDate, nextReminder, occurrences, ruleDays } from '../services/companyCalendar/occurrences.js';
 
 const ev = (over = {}) => ({ day: '2027-01-04', endDay: '2027-01-04', startTime: '10:00', endTime: '11:00', repeat: '', repeatUntil: '', exceptions: [], reminderMin: 30, status: 'live', ...over });
 const days = (e, a, b) => occurrences(e, a, b).map((o) => o.day);
@@ -52,15 +52,15 @@ describe('the next reminder', () => {
   const at = (s) => new Date(s);
   it('is before the start, in India time, and moves on to the next date', () => {
     const e = ev({ repeat: 'weekly' });
-    expect(nextRemindAt(e, at('2027-01-01T00:00:00Z'))).toEqual(at('2027-01-04T04:00:00Z'));
-    expect(nextRemindAt(e, at('2027-01-04T04:00:00Z'))).toEqual(at('2027-01-11T04:00:00Z'));
+    expect(nextReminder(e, at('2027-01-01T00:00:00Z')).remindAt).toEqual(at('2027-01-04T04:00:00Z'));
+    expect(nextReminder(e, at('2027-01-04T04:00:00Z')).remindAt).toEqual(at('2027-01-11T04:00:00Z'));
   });
   it('none for a past event, no reminder chosen, or a cancelled event', () => {
-    expect(nextRemindAt(ev(), at('2027-01-04T04:30:00Z'))).toBeNull();
-    expect(nextRemindAt(ev({ reminderMin: null }), at('2027-01-01T00:00:00Z'))).toBeNull();
-    expect(nextRemindAt(ev({ status: 'cancelled' }), at('2027-01-01T00:00:00Z'))).toBeNull();
+    expect(nextReminder(ev(), at('2027-01-04T04:30:00Z')).remindAt).toBeNull();
+    expect(nextReminder(ev({ reminderMin: null }), at('2027-01-01T00:00:00Z')).remindAt).toBeNull();
+    expect(nextReminder(ev({ status: 'cancelled' }), at('2027-01-01T00:00:00Z')).remindAt).toBeNull();
   });
   it('is found for a series that starts more than a year ahead', () => {
-    expect(nextRemindAt(ev({ day: '2028-06-05', endDay: '2028-06-05', repeat: 'weekly' }), at('2027-01-01T00:00:00Z'))).toEqual(at('2028-06-05T04:00:00Z'));
+    expect(nextReminder(ev({ day: '2028-06-05', endDay: '2028-06-05', repeat: 'weekly' }), at('2027-01-01T00:00:00Z')).remindAt).toEqual(at('2028-06-05T04:00:00Z'));
   });
 });
