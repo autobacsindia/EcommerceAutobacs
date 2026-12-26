@@ -66,6 +66,9 @@ const DEFAULT_DAILY_LIMIT = 2000;
  *                   (services/shipsFromService.js; draft text in docs/whatsapp-templates.md)
  *   no_extra_payment {{1}} name, {{2}} order ref, {{3}} our support number
  *                   (utils/noExtraPayment.js; draft text in docs/whatsapp-templates.md)
+ *   delivered_fitting {{1}} name, {{2}} order ref, {{3}} contact link. `delivered` plus the
+ *                   fitting suggestion; replaces it on the last delivery message only
+ *                   (utils/fittingAdvice.js; text in docs/whatsapp-templates.md)
  */
 export const OPTIONAL_TEMPLATE_ENV = {
   preparing: 'WHATSAPP_TEMPLATE_ORDER_PREPARING',
@@ -75,6 +78,7 @@ export const OPTIONAL_TEMPLATE_ENV = {
   delayed: 'WHATSAPP_TEMPLATE_ORDER_DELAYED',
   ships_from: 'WHATSAPP_TEMPLATE_SHIPS_FROM',
   no_extra_payment: 'WHATSAPP_TEMPLATE_NO_EXTRA_PAYMENT',
+  delivered_fitting: 'WHATSAPP_TEMPLATE_DELIVERED_FITTING',
   // Checkout rescue (services/checkoutRescueService.js): a salesperson sends a fresh
   // payment link to a customer whose website payment failed / expired / was cancelled.
   //   {{1}} name, {{2}} amount (the template prints the ₹), {{3}} payment link
