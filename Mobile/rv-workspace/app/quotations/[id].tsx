@@ -27,8 +27,9 @@ import { useAccess } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { addressLine, rupees, statusLabel, whatsappNumber } from '../../src/lib/format';
 import { editState, quotationMessage } from '../../src/lib/sales';
-import { quotationActions } from '../../src/lib/deal';
+import { quotationActions, quotationChip } from '../../src/lib/deal';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
+import { CarkartRequest } from '../../src/sales/CarkartRequest';
 import { HoldControl } from '../../src/sales/HoldControl';
 import { openPdf } from '../../src/lib/openPdf';
 import { QUOTATIONS_KEY, quotationKey } from '../../src/work/keys';
@@ -108,7 +109,10 @@ export default function QuotationScreen() {
   const q = query.data;
   const a = q.approval;
   const address = addressLine(q.shippingAddress ?? null);
-  const seller = access.newQuotation;
+  // A Carkart request nobody has taken: take it first, the server refuses everything else.
+  const unclaimed = !!q.partner?.unclaimed;
+  const seller = access.newQuotation && !unclaimed;
+  const chip = quotationChip(q);
   const leadOpens = q.lead?.kind === 'meta' ? access.metaLeads : access.websiteLeads;
   const edit = editState(q);
   // RV web: an open quotation above the limit cannot be shared until it is approved.
@@ -134,7 +138,7 @@ export default function QuotationScreen() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          <Chip label={statusLabel(q.status)} tone={QUOTATION_TONE[q.status] ?? 'grey'} />
+          <Chip label={chip?.label ?? statusLabel(q.status)} tone={chip ? 'warn' : QUOTATION_TONE[q.status] ?? 'grey'} />
           {a.state !== 'not_needed' ? <Chip label={`Discount ${statusLabel(a.state)}`} tone={APPROVAL_TONE[a.state] ?? 'grey'} /> : null}
         </View>
         {q.hold && !(seller && act.canHold) ? (
@@ -150,6 +154,8 @@ export default function QuotationScreen() {
           </Pressable>
         ) : null}
       </Card>
+
+      {q.partner ? <CarkartRequest q={q} canAct={access.newQuotation} /> : null}
 
       {a.state === 'pending' ? (
         <Section title="Discount request">
@@ -226,7 +232,7 @@ export default function QuotationScreen() {
         </Section>
       ) : null}
 
-      {q.status !== 'cancelled' && !needsApproval ? (
+      {q.status !== 'cancelled' && !needsApproval && !unclaimed ? (
         <>
           <Button label="Share PDF" icon="share-outline" loading={pdf.isPending} onPress={() => pdf.mutate()} />
           {pdf.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(pdf.error)}</T> : null}

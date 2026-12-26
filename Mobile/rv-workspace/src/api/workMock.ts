@@ -69,6 +69,12 @@ export function createMockWorkApi(): WorkApi {
       subtotal: 68900, totalAmount: 68900, status: 'on_hold',
       hold: { until: ahead(26), note: 'Checking with spouse', by: 'Rahul', due: false },
     }),
+    quote('q4', 312, {
+      customer: { name: 'Demo Spares', phone: '+91 98000 00401', city: 'Kochi' }, salesPerson: null,
+      items: [{ name: 'Sheet for car door', variantLabel: null, quantity: 250, price: 180, listPrice: 180, custom: false }],
+      subtotal: 45000, totalAmount: 45000,
+      partner: { companyName: 'Demo Spares', note: 'Need these before the 5th, please.', requestedAt: ago(2), unclaimed: true, shared: false, sharedAt: null, sharedByName: null },
+    }),
     quote('q3', 305, { customer: { name: 'Faizal Khan', phone: '+91 97400 33344', city: 'Bengaluru' }, status: 'accepted', orderId: 'o1' }),
   ];
 
@@ -214,7 +220,7 @@ export function createMockWorkApi(): WorkApi {
       await wait();
       const word = q?.trim().toLowerCase();
       const rows = [...savedQuotations.values(), ...quotations.filter((x) => !savedQuotations.has(x.id))]
-        .filter((x) => (!tab ? true : tab === 'approval' ? x.approval.state === 'pending' : tab === 'open' ? x.status === 'open' : x.status === tab))
+        .filter((x) => (!tab || tab === 'all' ? true : tab === 'carkart' ? !!x.partner?.unclaimed && x.status === 'open' : tab === 'approval' ? x.approval.state === 'pending' : tab === 'open' ? x.status === 'open' : x.status === tab))
         .filter((x) => !word || `${x.number} ${x.customer.name}`.toLowerCase().includes(word));
       return { quotations: rows, nextCursor: null };
     },
