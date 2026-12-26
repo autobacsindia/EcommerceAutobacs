@@ -55,6 +55,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
         notes: [
           { kind: 'rule', text: 'Leads are not given to you automatically. You pick your own. The first person to press gets it.' },
           { kind: 'tip', text: 'Each lead you take adds 1 to your new leads for the day.' },
+          { kind: 'tip', text: 'You find this button on Website and Meta ads leads. For WhatsApp, answer in the chat.' },
         ],
       },
       {
@@ -230,8 +231,8 @@ export const SALES_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Open the list', icon: 'list', link: { href: '/team/calls', label: 'Calls' }, do: ['Open **Calls** and stay on **To call back**.'], notes: [{ kind: 'rule', text: 'You see your own missed calls and those that belong to nobody. The head sees all.' }] },
       { title: 'Call the customer', icon: 'phone', link: { href: '/team/calls', label: 'Calls' }, do: ['Say sorry for missing the call and ask how you can help.'] },
-      { title: 'Mark it done', icon: 'check', link: { href: '/team/calls', label: 'Calls' }, do: ['Press **Called back**. It leaves the list, so nobody calls twice.'] },
-      { title: 'Save the result', icon: 'edit', link: { href: '/team/calls', label: 'Calls' }, do: ['Press **Open lead** and save how it went.'], notes: [{ kind: 'rule', text: '**Called back** alone is not a follow-up. Your target goes up only when you save a result on the lead.' }] },
+      { title: 'Save the result', icon: 'edit', link: { href: '/team/calls', label: 'Calls' }, do: ['Press **Open lead** and save how it went. Do this before the next step.'], notes: [{ kind: 'rule', text: 'Your target goes up only when you save a result on the lead.' }] },
+      { title: 'Mark it done', icon: 'check', link: { href: '/team/calls', label: 'Calls' }, do: ['Go back to **Calls** and press **Called back**. It leaves the list, so nobody calls twice.'] },
     ],
   },
   {
@@ -336,7 +337,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Open the request', icon: 'inbox', link: QUOTES, do: ['Open **Quotations** and press **Carkart requests**. Every seller sees the free ones.'] },
       { title: 'Take it', icon: 'hand', link: QUOTES, do: ['Take the request. It is then yours to answer.'] },
-      { title: 'Set the prices', icon: 'tag', link: QUOTES, do: ['Check each item and give your price.'], notes: [{ kind: 'approval', text: `More than ${R.approvalAbovePercent}% off needs the GTM head or the admin, as always.` }] },
+      { title: 'Set the prices', icon: 'tag', link: QUOTES, do: ['Press **Edit** and give your price for each item. Then press **Share in their app**.', 'Changed something later? Share it again.'], notes: [{ kind: 'approval', text: `More than ${R.approvalAbovePercent}% off needs the GTM head or the admin, as always.` }] },
       { title: 'The buyer answers', icon: 'user', by: 'The buyer', do: ['They can accept in the app, or tell you and you accept it for them.'] },
       { title: 'Take the payment', icon: 'wallet', link: ORDERS, do: ['The order opens in your orders. Send a link or our bank details.'] },
     ],
@@ -424,7 +425,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
         choices: [{ when: 'They will wait', then: 'Procurement checks the stock again.' }, { when: 'They want a refund', then: 'It goes to Accounts.' }],
       },
       { title: 'Accounts handles the refund', icon: 'refund', by: 'Accounts', do: ['They approve it and the money goes back, or they send it back to you with a note.'] },
-      { title: 'Pressed the wrong one?', icon: 'return', link: { href: '/team/decisions', label: 'Customer decisions' }, do: ['Press **Undo decision**.'], notes: [{ kind: 'rule', text: 'This works only until Accounts or Procurement acts on it.' }] },
+      { title: 'Pressed the wrong one?', icon: 'return', link: ORDERS, do: ['Open the order in your orders and press **Undo decision**.'], notes: [{ kind: 'rule', text: 'This works only until Accounts or Procurement acts on it.' }] },
     ],
   },
   {
@@ -445,7 +446,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     keywords: 'return refund damaged wrong product exchange unboxing video',
     steps: [
       { title: 'Collect the proof', icon: 'video', link: ORDERS, do: ['Ask for photos and the unboxing video.', 'Ask what is wrong, and if it was fitted or used.'], notes: [{ kind: 'time', text: 'Our fault (damaged, wrong item): within 7 days of delivery. Customer’s choice (changed mind, ordered wrong): within 4 days.' }] },
-      { title: 'Raise it on the order', icon: 'plus', link: ORDERS, do: ['Open the delivered order and press **Raise a return**.', 'Choose the item and the reason, add the proof, and send it.'], notes: [{ kind: 'rule', text: 'At least one photo and the unboxing video are needed. Custom items and fitting cannot be returned alone.' }] },
+      { title: 'Raise it on the order', icon: 'plus', link: ORDERS, do: ['Open the delivered order and press **Raise return**.', 'Choose the item and the reason, add the proof, and send it.'], notes: [{ kind: 'rule', text: 'At least one photo and the unboxing video are needed. Some items, like custom ones, cannot come back when the customer only changed their mind. When it is our fault, they always can.' }] },
       { title: 'Operations checks', icon: 'shield', by: 'Operations', do: ['They read the proof and approve or reject it.', 'If approved, they book the pickup and inspect the item when it is back.'] },
       { title: 'The refund is sent', icon: 'refund', by: 'Accounts', do: ['After the item passes the inspection, the customer gets the refund.'], notes: [{ kind: 'stop', text: 'GTM cannot approve a return or send a refund, so do not promise an amount.' }] },
       { title: 'Keep the customer informed', icon: 'chat', link: { href: '/team/returns', label: 'Returns' }, do: ['Open **Returns** and look under **Mine**. Tell the customer at each step.'], notes: [{ kind: 'rule', text: 'A refunded return takes back the Roav Points of that sale.' }] },
@@ -457,7 +458,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     keywords: 'offline store csv import history old',
     steps: [
       { title: 'Open Past sales', icon: 'clock', link: { href: '/team/past-sales', label: 'Past sales' }, do: ['It is under **More** in the menu.'] },
-      { title: 'Add the sale', icon: 'plus', link: { href: '/team/past-sales', label: 'Past sales' }, do: ['Press **Add a past sale** and fill in the date, customer, items and amount.', 'Many sales? Upload them as a file.'], notes: [{ kind: 'rule', text: 'It counts in the sales totals at once. No message goes to the customer, and it earns no Roav Points.' }] },
+      { title: 'Add the sale', icon: 'plus', link: { href: '/team/past-sales', label: 'Past sales' }, do: ['Press **Add a sale** and fill in the date, customer, items and amount.', 'Many sales? Press **Upload a sheet**.'], notes: [{ kind: 'rule', text: 'It counts in the sales totals at once. No message goes to the customer, and it earns no Roav Points.' }] },
       { title: 'Fix a mistake', icon: 'edit', link: { href: '/team/past-sales', label: 'Past sales' }, do: ['Edit your own entry. To delete one, ask Accounts.'] },
     ],
   },
