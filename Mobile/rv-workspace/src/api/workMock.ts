@@ -269,5 +269,6 @@ export function createMockWorkApi(): WorkApi {
     addParcelStep: async () => noOrder(),
     setParcelEta: async () => noOrder(),
     markDelivered: async () => noOrder(),
+    undoDelivered: async () => noOrder(),
   };
 }

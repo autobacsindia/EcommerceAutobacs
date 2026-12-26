@@ -13,10 +13,11 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Search (from Home): orders, leads, customers, tasks and quotations in one box, one page of each, grouped; a group that fails says so on its own | everyone; only the groups their role and the feature switches allow (`src/lib/globalSearch.ts`) | the lists' own `q`: `/staff/orders/paid`, `/staff/sales/orders`, `/staff/leads`, `/staff/meta-leads`, `/staff/customers`, `/staff/tasks`, `/staff/sales/quotations`, `/orders/admin/all` (marketing) |
 | Notifications (bell) | everyone | `/staff/tasks/inbox` (read one / read all) |
 | Tasks (my tasks + jobs) | everyone | `/staff/tasks` |
+| New dates on a task: ask with a reason, approve / another date / not approve | the task's `can.askNewDate` / `decideNewDate` / `approveDue` | `POST /staff/tasks/:id/{new-date,new-date/decision,due-approval}` |
 | Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |
 | Orders: My/Team orders, On hold | GTM head + GTM leads (sellers) | `/staff/sales/orders`, `/staff/sales/orders/:id` |
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
-| Parcel: tracking step / expected date / delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
+| Parcel: tracking step / expected date / delivered / undo delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` / `canUndoDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
 | Quotations (+ PDF, discount approve/reject) | sellers, admin; deciding only when the server's `canDecide` | `/staff/sales/quotations` |
 | Quotes to chase (top of Quotations) | sellers (own), GTM head and admin (team) | `/staff/sales/quotations-to-chase` |
 | Make a quote from a lead, and the lead's quotations | sellers; the server checks who may quote the lead | `/staff/sales/leads/:kind/:id/{quote-prefill,quotations}` |
@@ -45,7 +46,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Parcel dispatch photos · Edit dispatch details · Send to customer (WhatsApp) | everyone who opens the order · when the parcel's `canEdit` · when `canContactCustomer` | proofs via `/staff/work/orders/:id/parcels/:sid/photo(s)`, `PUT /staff/work/orders/:id/parcels/:sid` |
 | GST invoices: waiting list, the card on an order (view PDF, send / send again; upload the PDF, or replace / correct it after a yes) | Accounts, admin | `/gst-invoices/pending?show=missing\|unsent`, `/gst-invoices/orders/:id` (+`/file`), `POST …/send`, `POST /gst-invoices/orders/:id` (multipart `invoice` + number, date, replace, `version`, note) |
 | Raise a return for a customer: items + reason, problem, customer photos (required), unboxing video file (up to 100 MB, uploaded straight to private storage with progress and Cancel) or a Drive / YouTube link — after a yes (the customer is emailed) | on the order when the server's `canRaiseReturn` (GTM sellers, operations, admin) | `/staff/returns/orders/:orderId/options`, `POST /staff/returns/upload-targets`, `POST /staff/returns` |
-| Bank transfers (read only: Waiting / Confirmed / Rejected / All) | Accounts, GTM sellers (their own; the server scopes), admin | `/staff/bank-transfers?status=&cursor=` |
+| Bank transfers (Waiting / Confirmed / Rejected / All), with the payment screenshot (also under Approvals, before confirming) | Accounts, GTM sellers (their own; the server scopes), admin | `/staff/bank-transfers?status=&cursor=` |
 | Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling when `can.manage` | `/staff/departures` (+`/mine`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
 | Extra payments received (read only, date filter, screenshots) | Accounts, Marketing, admin | `/staff/extra-received`, `/staff/extra-charges/:id/proof/:fileId` |
 | Delivery fees (rates only; switches shown, admin-only) | Procurement, admin | `GET/PUT /staff/delivery-fees` |

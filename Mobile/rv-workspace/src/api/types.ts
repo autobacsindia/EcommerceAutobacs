@@ -148,6 +148,8 @@ export type WorkOrder = {
     canAddStep?: boolean;
     canSetEta?: boolean;
     canMarkDelivered?: boolean;
+    /** Operations: marked delivered by mistake. */
+    canUndoDelivered?: boolean;
     /** Dispatch details (partner, tracking, photos) may still be corrected (procurement, in transit). */
     canEdit?: boolean;
     /** The first proof (older servers send only this). */

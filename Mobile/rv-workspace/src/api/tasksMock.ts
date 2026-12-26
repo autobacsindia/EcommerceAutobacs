@@ -46,7 +46,7 @@ function matches(t: Task, f: TaskFilter, today: string): boolean {
 
 export function createMockTasksApi(): TasksApi {
   const tasks: Task[] = [
-    row(101, 'Call customer about delivery time', ist(-1)),
+    row(101, 'Call customer about delivery time', ist(-1), { misses: 1, can: { status: true, comment: true, checklist: true, accept: false, edit: false, follow: true, askNewDate: true } }),
     row(102, 'Fit seat covers — KL 07 AB 1234', ist(), {
       project: 'p1',
       checklist: { done: 1, total: 3 },
@@ -56,10 +56,12 @@ export function createMockTasksApi(): TasksApi {
         { id: 'c3', text: 'Clean the cabin', done: false, doneAt: null, doneBy: '' },
       ],
     }),
-    row(103, 'Count stock in garage 2', ist(2), { needsAccept: true, can: { status: true, comment: true, checklist: true, accept: true, edit: false } }),
+    row(103, 'Count stock in garage 2', ist(2), { needsAccept: true, can: { status: true, comment: true, checklist: true, accept: true, edit: false, askNewDate: true } }),
     row(104, 'Tidy the fitting bay', null, { priority: 'low', priorityLabel: 'Low' }),
     row(105, 'Send GST invoice to Arjun Menon', ist(), { priority: 'urgent', priorityLabel: 'Urgent', status: 'in_progress', statusLabel: 'In progress', commentCount: 2, can: { status: true, comment: true, checklist: true, accept: false, edit: true, follow: true, followers: true }, followers: [head] }),
-    row(106, 'Book courier pickup for AB-24112', ist(1), { priority: 'high', priorityLabel: 'High', createdBy: me, can: { status: true, comment: true, checklist: true, accept: false, edit: true, follow: true, followers: true } }),
+    row(106, 'Book courier pickup for AB-24112', ist(1), { priority: 'high', priorityLabel: 'High', createdBy: me,
+      lateRequest: { status: 'pending', late: false, reasonLabel: 'Too much other work', note: 'Two pickups already today', dueOn: ist(2), dueTime: '17:00', requestedBy: { id: 'u-ravi', name: 'Ravi' }, decidedBy: null },
+      can: { decideNewDate: true, status: true, comment: true, checklist: true, accept: false, edit: true, follow: true, followers: true } }),
     row(107, 'Update Hilux roof rack photos', ist(4), { status: 'waiting', statusLabel: 'Waiting' }),
     row(108, 'Call back Fatima about seat colour', ist(), { status: 'done', statusLabel: 'Done', bucket: 'done' }),
     row(109, 'Check Razorpay link for AB-24109', ist(), { status: 'done', statusLabel: 'Done', bucket: 'done' }),
@@ -137,6 +139,20 @@ export function createMockTasksApi(): TasksApi {
       x.history = [{ at: new Date().toISOString(), by: me.name, action: 'status', from: '', to: x.statusLabel }, ...(x.history ?? [])];
       return { ...x };
     },
+    async askNewDate(t, a) {
+      await wait();
+      const x = find(t.id);
+      Object.assign(x, { rev: x.rev + 1, can: { ...x.can, askNewDate: false }, lateRequest: { status: 'pending', late: x.overdue, reasonLabel: 'Reason', note: a.note, dueOn: a.dueOn, dueTime: a.dueTime, waitingOn: head.name, requestedBy: me, decidedBy: null } });
+      return { ...x };
+    },
+    async decideNewDate(t, d) {
+      await wait();
+      const x = find(t.id);
+      const on = d.dueOn ?? x.lateRequest!.dueOn;
+      Object.assign(x, { rev: x.rev + 1, can: { ...x.can, decideNewDate: false }, lateRequest: { ...x.lateRequest!, status: d.decision === 'approve' ? 'approved' : 'rejected', approvedDue: on, decisionNote: d.note, decidedBy: me }, ...(d.decision === 'approve' ? { dueOn: on } : {}) });
+      return { ...x };
+    },
+    async decideDue(t) { await wait(); return { ...find(t.id) }; },
     async setFollowers(taskId, { add = [], remove = [] }) {
       await wait();
       const x = find(taskId);
