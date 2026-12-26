@@ -105,6 +105,7 @@ import staffGtmMetricsRoutes from './staffGtmMetrics.js';
 import staffScorecardRoutes from './staffScorecard.js';
 import staffSalesActivityRoutes from './staffSalesActivity.js';
 import staffCalendarRoutes from './staffCalendar.js';
+import staffCompanyCalendarRoutes from './staffCompanyCalendar.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
 import staffSalesInboxRoutes from './staffSalesInbox.js';
 import staffWorkspaceRoutes from './staffWorkspace.js';
@@ -258,6 +259,8 @@ router.use('/sales-inbox', staffSalesInboxRoutes);
 router.use('/meta-leads', staffMetaLeadRoutes);
 // The sales calendar (routes/staffCalendar.js).
 router.use('/calendar', staffCalendarRoutes);
+// The company calendar for every team (routes/staffCompanyCalendar.js).
+router.use('/company-calendar', staffCompanyCalendarRoutes);
 
 // @route  GET /staff/me — the caller's team profile (null for an admin)
 router.get('/me', (req, res) => {
