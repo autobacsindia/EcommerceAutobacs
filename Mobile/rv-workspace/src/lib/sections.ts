@@ -84,6 +84,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
       href: { pathname: '/work-queue', params: { queue: q } } as Href, show: true,
     })),
     { id: 'payments', group: 'money', icon: 'wallet-outline', label: 'Payments', hint: access.paymentsDesk ? 'Every team’s requests, hold or release, supplier credit' : 'Pay a supplier, raise an expense, follow what you raised', href: '/payments', show: access.payments },
+    { id: 'all-payments', group: 'money', icon: 'eye-outline', label: 'All payments', hint: 'What we pay, what customers paid, and refunds. To look at only', href: '/all-payments', show: access.allPayments },
     { id: 'bank-transfers', group: 'money', icon: 'swap-vertical-outline', label: 'Bank transfers', hint: 'Customers who paid by bank transfer, and what Accounts decided', href: '/bank-transfers', show: access.bankTransfers },
     { id: 'gst-invoices', group: 'money', icon: 'document-attach-outline', label: 'GST invoices', hint: 'Dispatched orders waiting for their GST invoice', href: '/gst-invoices', show: access.gstInvoices },
     { id: 'extra-charges', group: 'money', icon: 'cash-outline', label: 'Extra charges', hint: 'Extra amounts on paid orders', href: '/extra-charges', show: access.extraCharges },

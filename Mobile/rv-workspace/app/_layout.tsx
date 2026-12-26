@@ -246,6 +246,10 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.salesCoupons}>
         <Stack.Screen name="sales-coupons" options={{ title: 'Gift coupons' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.allPayments}>
+        <Stack.Screen name="all-payments" options={{ title: 'All payments' }} />
+        <Stack.Screen name="customer-money/[id]" options={{ title: 'Customer money' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.qrCoupons}>
         <Stack.Screen name="qr-coupons" options={{ title: 'QR coupons' }} />
       </Stack.Protected>

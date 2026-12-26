@@ -135,6 +135,8 @@ export type Access = {
   qrEdit: boolean;
   /** Product questions — answer or hide them (navFor: GTM; the server's questionStaff = GTM + admin). */
   productQuestions: boolean;
+  /** Every team's payments and customers' money, to look at only (team/payments seesEveryPayment: the Procurement head). */
+  allPayments: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -148,7 +150,7 @@ export const NO_ACCESS: Access = {
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false,
-  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -173,7 +175,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
-      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
     };
   }
   const s = me.staff;
@@ -277,6 +279,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     qrCoupons: sales || team === 'marketing',
     qrEdit: team === 'marketing',
     productQuestions: sales,
+    allPayments: team === 'procurement' && s.isHead === true,
   };
 }
 

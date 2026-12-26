@@ -53,6 +53,8 @@ import { createMockOpsApi } from './opsMock';
 import { createCalendarApi, type CalendarApi } from './calendar';
 import { createMockScorecardApi, createScorecardApi, type ScorecardApi } from './scorecard';
 import { createMockCalendarApi } from './calendarMock';
+import { createCustomerMoneyApi, type CustomerMoneyApi } from './customerMoney';
+import { createMockCustomerMoneyApi } from './customerMoneyMock';
 import { createPromoApi, type PromoApi } from './promo';
 import { createMockPromoApi } from './promoMock';
 
@@ -147,6 +149,9 @@ export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendarApi() : crea
 /** QR coupons (GTM, marketing, admin) and customers' product questions (GTM, admin). */
 export const promoApi: PromoApi = IS_MOCK ? createMockPromoApi() : createPromoApi(real().http);
 
+/** Every payment, to look at only (the Procurement head). */
+export const customerMoneyApi: CustomerMoneyApi = IS_MOCK ? createMockCustomerMoneyApi() : createCustomerMoneyApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -173,6 +178,7 @@ export type * from './ops';
 export type * from './gtm';
 export type * from './scorecard';
 export type * from './promo';
+export type * from './customerMoney';
 export type { OrderList } from './orders';
 export type { LeadSort, LeadView, FollowUpInput } from './leads';
 export type {

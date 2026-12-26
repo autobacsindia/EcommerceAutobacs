@@ -83,3 +83,4 @@ export const FEATURE_SWITCHES_KEY = ['features', 'manage'] as const;
 export const SCORECARD_KEY = ['scorecard'] as const;
 export const QR_KEY = ['qr-coupons'] as const;
 export const QUESTIONS_KEY = ['product-questions'] as const;
+export const ALL_PAYMENTS_KEY = ['all-payments'] as const;
