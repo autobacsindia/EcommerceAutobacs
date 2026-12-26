@@ -19,6 +19,7 @@ import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
+import { useNoteCall } from '../../src/sales/useNoteCall';
 import { ContactButtons } from '../../src/ui/Contact';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { DetailSkeleton } from '../../src/ui/kit';
@@ -32,6 +33,7 @@ function WebsiteLeadScreenContent() {
   const key = ['lead', 'website', id] as const;
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.website(id) });
   const pull = usePullRefresh(() => q.refetch());
+  const noteCall = useNoteCall();
   const [recording, setRecording] = useState(false);
   const take = useLeadWrite(key, LIST, () => leadsApi.websiteTake(id));
   const release = useLeadWrite(key, LIST, () => leadsApi.websiteRelease(id));
@@ -78,7 +80,7 @@ function WebsiteLeadScreenContent() {
       {l.contact ? (
         <Card style={{ gap: spacing.sm }}>
           <T kind="small">{[l.contact.phone, l.contact.email].filter(Boolean).join(' · ') || 'No phone or email saved'}</T>
-          <ContactButtons phone={l.contact.phone} email={l.contact.email} />
+          <ContactButtons phone={l.contact.phone} email={l.contact.email} onCall={() => noteCall('lead', id)} />
           <EditContact id={id} contact={l.contact} />
         </Card>
       ) : null}
