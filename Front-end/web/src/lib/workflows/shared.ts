@@ -45,7 +45,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     steps: [
       {
         title: 'See what is hot', icon: 'flame', link: SOUP,
-        do: ['Open **Hot soup**. The hottest items are at the top.', 'Press **Mine** to see only yours.'],
+        do: ['Open **Hot soup**. The hottest items are at the top.', 'You see your own items. Team heads: press **Mine** to see only yours.'],
         choices: [
           { when: 'Cool', then: 'Less than half of the time is used. You are fine.' },
           { when: 'Warm', then: 'Half of the time is used. Plan it now.' },
@@ -53,8 +53,8 @@ export const SHARED_WORKFLOWS: Workflow[] = [
           { when: 'Burning', then: 'Twice the time is used. Do it before anything else.' },
         ],
       },
-      { title: 'Do the work', icon: 'rocket', link: SOUP, do: ['Press the item. It opens the page where the work is done.', 'Finish the step. The item then leaves your list by itself.'], notes: [{ kind: 'rule', text: 'You cannot tick an item off. It leaves only when the real work is done.' }] },
-      { title: 'Stuck? Give a reason', icon: 'edit', link: SOUP, do: ['Press **Give a reason** on the card.', 'Write the reason, your next step, and when you will follow up.'], screen: { title: 'Hot soup card', items: ['Order waiting for stock', '*Give a reason'] }, notes: [{ kind: 'tip', text: 'Good: “Supplier is closed today. Calling at 11 tomorrow.” Not good: “Will do.”' }] },
+      { title: 'Do the work', icon: 'rocket', link: SOUP, do: ['Press the arrow on the item. It opens the page where the work is done.', 'Finish the step. The item then leaves your list by itself.'], notes: [{ kind: 'rule', text: 'You cannot tick an item off. It leaves only when the real work is done.' }] },
+      { title: 'Stuck? Give a reason', icon: 'edit', link: SOUP, do: ['On a late item, press **Give a reason**.', 'Write the reason, your next step, and when you will follow up.'], screen: { title: 'Hot soup card', items: ['Order waiting for stock', '*Give a reason'] }, notes: [{ kind: 'tip', text: 'Good: “Supplier is closed today. Calling at 11 tomorrow.” Not good: “Will do.”' }] },
       { title: 'Who is told', icon: 'bell', by: 'The system', do: ['You get a reminder when three quarters of the time is used, and again when it is due.', 'If it stays late, your team head is told.'], notes: [{ kind: 'time', text: 'Your head is told 4 office hours after it is due. The admin gets no alert, but can see every late item.' }] },
       { title: 'Work with no owner', icon: 'users', link: SOUP, do: ['Something in your list that nobody took? Do it, or agree in Team chat who will.'], notes: [{ kind: 'rule', text: 'A step with no owner goes to the team head, then to the team’s members. The admin never holds it.' }] },
     ],
@@ -67,8 +67,8 @@ export const SHARED_WORKFLOWS: Workflow[] = [
       { title: 'Open the task', icon: 'list', link: TASKS, do: ['Open **Tasks** and stay on **My tasks**.', 'Press the task and read all of it, with the files.'] },
       {
         title: 'Check the date', icon: 'calendar', link: TASKS, do: ['Can you finish by the due date?'],
-        choices: [{ when: 'Yes', then: 'Start it.' }, { when: 'No', then: 'Press **Can’t make this date**, write why, and ask for a new one. Do it early, not on the last day.' }],
-        notes: [{ kind: 'approval', text: 'A new date that is too far ahead needs a yes. Nobody can approve their own request.' }],
+        choices: [{ when: 'Yes', then: 'Press **Accept**.' }, { when: 'No', then: 'Press **Can’t make this date** before you accept. Write why and ask for a new date.' }, { when: 'You accepted, but now you need longer', then: 'Press **Need more time? Ask before it’s late**.' }],
+        notes: [{ kind: 'approval', text: 'Every new date you ask for needs a yes. Nobody can approve their own request.' }],
       },
       { title: 'Start it', icon: 'rocket', link: TASKS, do: ['Set the status to **In progress**, so others know.'], screen: { title: 'Status', items: ['To do', '*In progress', 'Complete'] } },
       { title: 'Ask and update', icon: 'chat', link: TASKS, do: ['Write questions as a comment on the task, not in a private chat. Everyone on the task can then read them.', 'Add photos or files as proof.'] },
@@ -83,7 +83,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
       { title: 'Press New task', icon: 'plus', link: TASKS, do: ['Open **Tasks** and press **New task**.'], screen: { title: 'Tasks', items: ['My tasks', 'Assigned by me', '*New task'] } },
       { title: 'Say what you need', icon: 'edit', link: TASKS, do: ['Write a short title that says the result. Example: “Send 5 photos of the new roof box”.', 'Add details and files.'] },
       { title: 'Choose people', icon: 'users', link: TASKS, do: ['Pick one or more people from any team.'], notes: [{ kind: 'rule', text: 'Several people share one task: one status for all. If each must do their own, choose a copy each.' }, { kind: 'rule', text: 'A personal task is only for you. Nobody else can see it, not even the admin.' }] },
-      { title: 'Set priority and date', icon: 'flag', link: TASKS, do: ['Pick the priority. It decides how far the date can be.'], choices: [{ when: 'Urgent', then: 'Must be done today.' }, { when: 'High', then: 'Today or tomorrow.' }, { when: 'Normal or Low', then: 'A later date.' }], notes: [{ kind: 'approval', text: 'A date too far ahead needs a yes from your team head, or from the admin if you are the head. **How tasks work** on the Tasks page shows today’s limits.' }] },
+      { title: 'Set priority and date', icon: 'flag', link: TASKS, do: ['Pick the priority. It decides how far the date can be.'], choices: [{ when: 'Urgent', then: 'Must be done today.' }, { when: 'High', then: 'Today or tomorrow.' }, { when: 'Normal or Low', then: 'A later date.' }], notes: [{ kind: 'approval', text: 'A date too far ahead needs a yes from your team head, or from the admin if you are the head. The form tells you the latest date allowed.' }] },
       { title: 'Follow it', icon: 'eye', link: TASKS, do: ['Open **Assigned by me** to see how it is going.', 'Ask in a comment if it is quiet.'] },
     ],
   },
@@ -151,7 +151,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     keywords: 'leave holiday sick casual balance medical certificate app',
     steps: [
       { title: 'Check your balance', icon: 'search', do: ['Open leave in the RV Team app and see how many days you have.'] },
-      { title: 'Send the request', icon: 'send', do: ['Choose the kind of leave and the days, and write the reason.', 'Sick for several days? Add the medical certificate.'], notes: [{ kind: 'approval', text: 'If someone in your team is already away on that day, the admin must approve it.' }] },
+      { title: 'Send the request', icon: 'send', do: ['Choose the kind of leave and the days, and write the reason.', 'Sick for several days? Add the medical certificate.'], notes: [{ kind: 'approval', text: 'If someone in your team is already away on that day, it skips your head and goes to the admin.' }] },
       { title: 'Your head decides', icon: 'decide', by: 'Team head', do: ['They approve or reject it, with a reason.'], notes: [{ kind: 'rule', text: 'If you are the head yourself, it goes straight to HR.' }] },
       { title: 'HR decides', icon: 'approve', by: 'HR', do: ['After HR approves, the days leave your balance.'] },
       { title: 'Hand over your work', icon: 'handshake', link: TASKS, do: ['Before you go, tell your team what is open and who covers it.'], notes: [{ kind: 'stop', text: 'Do not book travel before HR has approved.' }] },
@@ -194,7 +194,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     summary: 'Something is broken or blocks your work.',
     keywords: 'issue help stuck solved fix error',
     steps: [
-      { title: 'Search first', icon: 'search', link: PROBLEMS, do: ['Open **Problems** and search. Someone may have solved it already.'] },
+      { title: 'Search first', icon: 'search', link: PROBLEMS, do: ['Open **Problems**, press **Solved by the team** and search. Someone may have solved it already.'] },
       { title: 'Report it', icon: 'plus', link: PROBLEMS, do: ['Press **Report a problem**.', 'Write what is happening and what you tried. Add a photo of the screen.'] },
       { title: 'Watch for answers', icon: 'chat', link: PROBLEMS, do: ['Your report is under **My problems**.'] },
       { title: 'Write how it was solved', icon: 'check', link: PROBLEMS, do: ['When it works again, write the fix. The next person will find it.'], notes: [{ kind: 'rule', text: 'Solved problems can be read by all staff, so never put a customer’s private details in one.' }] },
@@ -218,7 +218,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Ask', icon: 'chat', link: { href: '/team/sprocket', label: 'Sprocket' }, do: ['Open **Sprocket** and type your question, or press a ready one like **My day**.'] },
       { title: 'Check important answers', icon: 'shield', link: { href: '/team/sprocket', label: 'Sprocket' }, do: ['For money, dates and stock, open the real page and check before you tell a customer.'] },
-      { title: 'Say if it helped', icon: 'star', link: { href: '/team/sprocket', label: 'Sprocket' }, do: ['Press **Helpful** or **Not helpful**. It makes the answers better.'] },
+      { title: 'Say if it helped', icon: 'star', link: { href: '/team/sprocket', label: 'Sprocket' }, do: ['Press the thumbs up or the thumbs down under the answer. It makes the answers better.'] },
     ],
   },
 
@@ -263,8 +263,8 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'HR starts it', icon: 'file', by: 'HR or admin', do: ['They record the resignation and the last working day.'] },
       { title: 'Open the handover', icon: 'handshake', link: HANDOVER, do: ['Open **Handover** and press the person. You see their open tasks, leads and orders.'] },
-      { title: 'Name who takes over', icon: 'users', link: HANDOVER, do: ['Choose the person who takes over, and write the handover note.'] },
-      { title: 'Move each item', icon: 'move', link: HANDOVER, do: ['Open each list and move the work to its new owner, until nothing is left.'] },
+      { title: 'Plan the cover', icon: 'users', link: HANDOVER, do: ['Decide who should take over, and tell HR or the admin.', 'The person leaving writes the handover note. Ask them to do it early.'], notes: [{ kind: 'stop', text: 'You can only read this page. You cannot change it.' }] },
+      { title: 'The work moves', icon: 'move', by: 'HR or admin', do: ['They name the replacement and press **Start handover**. Tasks, leads and quotations move together.', 'Then check on the page that nothing is left.'] },
       { title: 'Access is removed', icon: 'lock', by: 'Admin', do: ['On the last day, their panel access is removed.', 'You can still read their history under **Past members**.'] },
     ],
   },
