@@ -96,6 +96,7 @@ export async function getDm(id, { user, now = new Date() }) {
   return {
     ...rowOf(c),
     preview: undefined,
+    lastInboundAt: c.lastInboundAt || null,
     profileUrl: profileUrl(c),
     handoff: handoffOf(c),
     lead: await leadOf(id),

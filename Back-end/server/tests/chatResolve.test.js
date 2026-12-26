@@ -103,13 +103,15 @@ describe.each([
   it('a message they had not seen yet stops it', async () => {
     const a = await exec();
     await owned(a);
-    const seen = (await doc()).lastInboundAt;
+    // What the screen is holding, exactly as the server sent it.
+    const seen = (await a.get(url).expect(200)).body.chat.lastInboundAt;
+    expect(seen).toBeTruthy();
     await says('m2');
     const res = await a.post(`${url}/resolve`, { ...WHY, lastInboundAt: seen }).expect(409);
     expect(res.body.outcome).toBe('changed');
     expect((await doc()).resolution).toBeNull();
     // …and in the moment between the read and the write.
-    expect(await repo.resolve(id, { owner: a.user._id, lastInboundAt: seen, resolution: { at: new Date(), byName: '', reason: 'duplicate' } })).toBeNull();
+    expect(await repo.resolve(id, { owner: a.user._id, lastInboundAt: new Date(seen), resolution: { at: new Date(), byName: '', reason: 'duplicate' } })).toBeNull();
   });
 
   it('hidden and resolved are separate lists; unhide also reopens', async () => {
