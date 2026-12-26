@@ -12,6 +12,7 @@ import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
 import { cameIn, deadlineLine, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { EditMetaLead, MoveLead } from '../../src/leads/ManageLead';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -98,6 +99,7 @@ function MetaLeadScreenContent() {
             ))}
           </View>
         ) : null}
+        {you.canManage ? <MoveLead kind="meta" id={id} holder={l.followingUp?.name ?? null} /> : null}
         {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
       </Card>
 
@@ -115,6 +117,7 @@ function MetaLeadScreenContent() {
         <T style={{ color: colors.warn }}>{record.message.text}</T>
       ) : null}
 
+      {you.canEdit ? <EditMetaLead lead={l} /> : null}
       <LeadQuotes kind="meta" id={id} />
       <LeadHistory lines={l.history ?? []} />
     </Screen>

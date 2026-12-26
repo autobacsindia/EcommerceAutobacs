@@ -8,7 +8,7 @@
  */
 import type { Http } from './http';
 import type {
-  FollowUpStatus, LeadWrite, MetaLead, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
+  FollowUpStatus, LeadContact, LeadPerson, LeadWrite, MetaLead, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
   WebsiteLead, WebsiteLeadDetail, WebsiteLeadPage,
 } from './types';
 
@@ -18,6 +18,15 @@ export type LeadSort = 'newest' | 'score';
 export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string };
 
 export interface LeadsApi {
+  /** Who a lead can be moved to. Empty unless the server lets this person move leads (GTM head, admin). */
+  websitePeople(): Promise<LeadPerson[]>;
+  websiteMove(id: string, userId: string): Promise<LeadWrite<WebsiteLead>>;
+  /** `seen`: what the form opened with; the server refuses if someone saved in between. */
+  websiteEdit(id: string, next: LeadContact, seen: LeadContact): Promise<LeadWrite<WebsiteLead>>;
+  metaPeople(): Promise<LeadPerson[]>;
+  metaMove(id: string, userId: string): Promise<LeadWrite<MetaLead>>;
+  metaEdit(id: string, edit: { revision: number; changes: Record<string, string>; extras: Record<string, string> }): Promise<LeadWrite<MetaLead>>;
+
   websiteList(opts: { view: LeadView; status?: 'open' | 'all'; cursor?: string | null; q?: string; source?: string; sort?: LeadSort }): Promise<WebsiteLeadPage>;
   website(id: string): Promise<WebsiteLeadDetail>;
   websiteTake(id: string): Promise<LeadWrite<WebsiteLead>>;
@@ -66,6 +75,13 @@ export function createLeadsApi(http: Http): LeadsApi {
   const W = '/staff/leads';
   const M = '/staff/meta-leads';
   return {
+    websitePeople: async () => (await http.get<{ sellers?: LeadPerson[] }>(`${W}/people`)).sellers ?? [],
+    websiteMove: (id, userId) => http.post(`${W}/${enc(id)}/reassign`, { userId }),
+    websiteEdit: (id, next, seen) => http.patch(`${W}/${enc(id)}`, { ...next, seen }),
+    metaPeople: async () => (await http.get<{ members?: LeadPerson[] }>(`${M}/people`)).members ?? [],
+    metaMove: (id, userId) => http.post(`${M}/${enc(id)}/reassign`, { userId }),
+    metaEdit: (id, edit) => http.patch(`${M}/${enc(id)}`, edit),
+
     websiteList: (o) => http.get<WebsiteLeadPage>(leadListPath('website', o)),
     website: async (id) => (await http.get<{ lead: WebsiteLeadDetail }>(`${W}/${enc(id)}`)).lead,
     websiteTake: (id) => http.post(`${W}/${enc(id)}/follow-up`, {}),

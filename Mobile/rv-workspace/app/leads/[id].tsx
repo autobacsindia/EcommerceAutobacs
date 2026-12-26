@@ -13,6 +13,7 @@ import { formatWhen } from '../../src/lib/dates';
 import { deadlineLine } from '../../src/lib/leads';
 import { rupees } from '../../src/lib/format';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { EditContact, MoveLead } from '../../src/leads/ManageLead';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -78,6 +79,7 @@ function WebsiteLeadScreenContent() {
         <Card style={{ gap: spacing.sm }}>
           <T kind="small">{[l.contact.phone, l.contact.email].filter(Boolean).join(' · ') || 'No phone or email saved'}</T>
           <ContactButtons phone={l.contact.phone} email={l.contact.email} />
+          <EditContact id={id} contact={l.contact} />
         </Card>
       ) : null}
 
@@ -95,6 +97,7 @@ function WebsiteLeadScreenContent() {
             <Button label="Let go" style={{ flex: 1 }} loading={release.isPending} onPress={() => release.mutate(undefined)} />
           </View>
         ) : null}
+        {!closed ? <MoveLead kind="website" id={id} holder={l.followingUp?.name ?? null} /> : null}
         {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
       </Card>
 
