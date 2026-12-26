@@ -10,6 +10,7 @@ import AttendancePunch from '../../models/hr/AttendancePunch.js';
 import AttendanceDay from '../../models/hr/AttendanceDay.js';
 import LeaveRequest from '../../models/hr/LeaveRequest.js';
 import LeaveType from '../../models/hr/LeaveType.js';
+import OnDutyRequest from '../../models/hr/OnDutyRequest.js';
 import HrHoliday from '../../models/hr/HrHoliday.js';
 
 const EMPLOYEE_FIELDS = 'user name employeeCode team designation manager shift workSites status manualAttendance';
@@ -37,6 +38,15 @@ const teamOverviewRepository = {
   approvedLeave: (employeeIds, from, to, limit = 2000) => LeaveRequest.find({
     employee: { $in: employeeIds }, status: 'approved', from: { $lte: to }, to: { $gte: from },
   }).select('employee leaveType days').limit(limit).lean(),
+
+  /** Approved home days and on-duty overlapping [from, to]. Never the reason or the place. */
+  approvedAway: (employeeIds, from, to, limit = 2000) => OnDutyRequest.find({
+    employee: { $in: employeeIds }, status: 'approved', from: { $lte: to }, to: { $gte: from },
+  }).select('employee kind days').limit(limit).lean(),
+
+  /** Everyone's approved leave touching one day (the "a holiday lands on leave" warning). */
+  leaveOnDay: (date, limit = 200) => LeaveRequest.find({ status: 'approved', from: { $lte: date }, to: { $gte: date }, 'days.date': date })
+    .select('employee number').limit(limit).lean(),
 
   leaveTypeNames: (ids) => LeaveType.find({ _id: { $in: ids } }).select('name code').limit(200).lean(),
 

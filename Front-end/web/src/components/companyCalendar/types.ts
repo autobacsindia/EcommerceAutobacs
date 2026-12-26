@@ -1,5 +1,5 @@
 /** Shapes of /staff/company-calendar (Back-end/server/services/companyCalendar), and how each type looks. */
-import { Building2, CalendarHeart, CheckSquare, Flag, Megaphone, TrendingUp, Users, type LucideIcon } from 'lucide-react';
+import { Building2, CalendarHeart, CheckSquare, Flag, House, IndianRupee, Megaphone, Plane, TentTree, TrendingUp, Users, type LucideIcon } from 'lucide-react';
 import type { CalendarItem } from '@/components/staff/calendar/types';
 import { formatDueTime } from '@/components/tasks/types';
 import { dayLabel, longDayLabel } from '@/lib/monthGrid';
@@ -18,11 +18,18 @@ export type CompanyOccurrence = {
 };
 /** A sales-calendar item or the viewer's own task, exactly as the sales calendar sends it. */
 export type SalesItem = CalendarItem & { endDay: string };
-export type FeedItem = CompanyOccurrence | SalesItem;
+/** HR's records, read live (hrFacts.js). The extra fields come for HR and admin only. */
+export type HrItem = {
+  key: string; kind: 'hr'; category: 'holiday' | 'leave' | 'home' | 'salary'; id: string; title: string; day: string; endDay: string; time: null; endTime: null;
+  half: boolean; mine: boolean; can: { edit: boolean }; person?: string; employeeId?: string;
+  optional?: boolean; sites?: string[]; updatedAt?: string; chosen?: boolean; usual?: string;
+};
+export type FeedItem = CompanyOccurrence | SalesItem | HrItem;
+export type Clashes = { holidays: { day: string; name: string }[]; away: string[] };
 
 export type CompanyFeed = {
   from: string; to: string; today: string; items: FeedItem[]; missing: string[]; capped: string[];
-  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; sales: boolean };
+  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; hr?: boolean; sales: boolean };
 };
 export type CompanyEvent = {
   kind: 'company'; id: string; title: string; category: CompanyKind; kindLabel: string; description: string; repeat: Repeat; repeatUntil: string | null;
@@ -40,7 +47,7 @@ export type Change = {
 };
 
 /** What the ticks on the left show and hide. */
-export type Layer = CompanyKind | 'sales' | 'task';
+export type Layer = CompanyKind | HrItem['category'] | 'sales' | 'task';
 type Look = { label: string; one: string; main: string; soft: string; ink: string; icon: LucideIcon };
 /** Literal colours: a chip carries its own background, so it reads the same in the dark theme. `ink` on `soft` is 4.5:1 or better. */
 export const LAYERS: Record<Layer, Look> = {
@@ -49,11 +56,15 @@ export const LAYERS: Record<Layer, Look> = {
   deadline: { label: 'Deadlines', one: 'Deadline', main: '#be185d', soft: '#fce7f1', ink: '#9d174d', icon: Flag },
   announcement: { label: 'Announcements', one: 'Announcement', main: '#7c4a1e', soft: '#f5ebe0', ink: '#653a14', icon: Megaphone },
   hr_event: { label: 'HR events', one: 'HR event', main: '#86198f', soft: '#fae8ff', ink: '#701a75', icon: CalendarHeart },
+  holiday: { label: 'Holidays', one: 'Holiday', main: '#b91c1c', soft: '#fde8e8', ink: '#991b1b', icon: TentTree },
+  leave: { label: 'Leave and away', one: 'Away', main: '#b45309', soft: '#fdeeda', ink: '#8a3c05', icon: Plane },
+  home: { label: 'Work from home', one: 'Work from home', main: '#0b6b7a', soft: '#def2f5', ink: '#085460', icon: House },
+  salary: { label: 'Salary dates', one: 'Salary date', main: '#0a6b3b', soft: '#e2f3e9', ink: '#075030', icon: IndianRupee },
   sales: { label: 'Sales calendar', one: 'Sales', main: '#4d7c0f', soft: '#eef6dc', ink: '#3f6212', icon: TrendingUp },
   task: { label: 'My tasks', one: 'My task', main: '#4b5563', soft: '#eceef1', ink: '#374151', icon: CheckSquare },
 };
 export const LAYER_KEYS = Object.keys(LAYERS) as Layer[];
-export const layerOf = (i: FeedItem): Layer => (i.kind === 'company' ? i.category : i.kind === 'task' ? 'task' : 'sales');
+export const layerOf = (i: FeedItem): Layer => (i.kind === 'company' || i.kind === 'hr' ? i.category : i.kind === 'task' ? 'task' : 'sales');
 export const lookOf = (i: FeedItem) => LAYERS[layerOf(i)];
 
 export const KIND_HINTS: Partial<Record<CompanyKind, string>> = {
@@ -70,7 +81,7 @@ export const REPEATS: { value: Repeat; label: string }[] = [
 export const repeatLabel = (r: Repeat) => REPEATS.find((x) => x.value === r)?.label ?? '';
 
 const SOURCES: Record<string, string> = {
-  company: 'meetings and company events', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
+  company: 'meetings and company events', holidays: 'holidays', salary: 'the salary date', away: 'leave and home days', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
 };
 export const sourcesText = (keys: string[]) => keys.map((k) => SOURCES[k] ?? k).join(', ');
 
@@ -81,7 +92,9 @@ export function whenText(i: Timed): string {
   const at = (day: string, time: string | null) => `${dayLabel(day)}${time ? ` ${formatDueTime(time)}` : ''}`;
   return `${at(i.day, i.time)} to ${at(i.endDay, i.endTime)}`;
 }
-export const spoken = (i: FeedItem) => [lookOf(i).one, i.title, timeText(i), i.kind === 'company' ? i.audience.label : ''].filter(Boolean).join(', ');
+/** "All day" says nothing about a holiday. */
+export const itemTime = (i: FeedItem) => (i.kind !== 'hr' ? timeText(i) : i.half ? 'Half day' : i.optional ? 'Optional' : '');
+export const spoken = (i: FeedItem) => [lookOf(i).one, i.title, itemTime(i), i.kind === 'company' ? i.audience.label : ''].filter(Boolean).join(', ');
 
 /** The item's bar on one day: a timed event over several days fills the days between. */
 export const allDayOn = (i: FeedItem) => !i.time || i.day !== i.endDay;

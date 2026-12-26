@@ -591,7 +591,10 @@ export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode
 /** HR grant (halfDays 1|2) or revoke (-1|-2) for one worked day. */
 export type CompOffAdjustInput = { workDate: string; halfDays: 1 | 2 | -1 | -2; reason: string; clientRequestId: string };
 /** GET /hr/holidays?year= (services/hr/leave/holidays.js shapeHoliday). No sites = the whole company. */
-export type Holiday = { id: string; date: string; year: number; name: string; sites: string[]; optional: boolean };
+export type Holiday = { id: string; date: string; year: number; name: string; sites: string[]; optional: boolean; updatedAt?: string };
+/** People whose approved leave falls on the holiday. Nothing is given back by itself. */
+export type HolidaySaved = { holiday: Holiday; onLeave?: { name: string; number: string }[] };
+export type HomeDaysResult = Record<'added' | 'waiting' | 'skipped', { id: string; name: string; why?: string }[]>;
 export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };
 /** GET /hr/employees/:id/documents (services/hr/documents shapeDocument); config/hr.js EMPLOYEE_DOCUMENT_KINDS. */
 export type EmployeeDocumentKind =

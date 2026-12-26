@@ -6,15 +6,15 @@ import CompanyCalendar from './CompanyCalendar';
 import CompanyCalendarLink from './CompanyCalendarLink';
 import { valueText } from './CompanyEventPopup';
 import { hoursFor, placeDay } from './timeLayout';
-import { groupByDay, whenText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type FeedItem } from './types';
+import { groupByDay, whenText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type FeedItem, type HrItem } from './types';
 
 let params = new URLSearchParams();
 const mockRouter = { replace: jest.fn() };
 jest.mock('next/navigation', () => ({ usePathname: () => '/team/company-calendar', useSearchParams: () => params, useRouter: () => mockRouter }));
-jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
+jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
 let mockOn = false;
 jest.mock('@/lib/features/useFeature', () => ({ useFeature: () => mockOn }));
-const api = apiClient as unknown as Record<'get' | 'post' | 'patch', jest.Mock>;
+const api = apiClient as unknown as Record<'get' | 'post' | 'patch' | 'put' | 'delete', jest.Mock>;
 
 const TODAY = '2026-12-28'; // a Monday
 const ID = 'a'.repeat(24);
@@ -37,6 +37,9 @@ const serve = (items: FeedItem[], you = ADMIN, one: CompanyEvent = full(), over:
   if (url.includes('/events/')) return { success: true, event: one };
   return { success: true, from: '', to: '', today: TODAY, items, missing: [], capped: [], you, ...over };
 });
+/** Writes answer `event`; the "this clashes with" check answers on its own. */
+const answerPosts = (event: CompanyEvent, clash = { holidays: [] as { day: string; name: string }[], away: [] as string[] }) => api.post.mockImplementation(async (url: string) => (url.endsWith('/clashes') ? { success: true, ...clash } : { success: true, outcome: 'saved', event }));
+const writes = () => api.post.mock.calls.filter(([url]) => !url.endsWith('/clashes'));
 const show = async () => {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CompanyCalendar /></QueryClientProvider>);
   await waitFor(() => expect(api.get).toHaveBeenCalled());
@@ -87,7 +90,7 @@ it('an employee can look but not add or change, and sees no sales filter', async
 
 it('a double tap on Save sends one event', async () => {
   serve([]);
-  api.post.mockResolvedValue({ success: true, outcome: 'saved', event: full() });
+  answerPosts(full());
   await show();
   fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
   const box = within(await screen.findByRole('dialog', { name: 'New on the calendar' }));
@@ -97,7 +100,7 @@ it('a double tap on Save sends one event', async () => {
   fireEvent.click(box.getByRole('button', { name: 'Save' }));
   fireEvent.click(box.getByRole('button', { name: 'Save' }));
   expect(await screen.findByText('Saved.')).toBeInTheDocument();
-  expect(api.post).toHaveBeenCalledTimes(1);
+  expect(writes()).toHaveLength(1);
   expect(api.post).toHaveBeenCalledWith('/staff/company-calendar/events', expect.objectContaining({ kind: 'meeting', title: 'All hands', day: TODAY, endDay: TODAY, audience: { mode: 'all', teams: [], people: [] }, clientId: expect.any(String) }));
 });
 
@@ -141,11 +144,11 @@ it('someone else saved first: nothing is lost, and saving again uses the new ver
 
 it('cancelling asks first and sends the reason', async () => {
   serve([occ()]);
-  api.post.mockResolvedValue({ success: true, outcome: 'saved', event: full({ cancelled: true, rev: 1 }) });
+  answerPosts(full({ cancelled: true, rev: 1 }));
   await show();
   fireEvent.click(grid().getByRole('button', { name: /^Meeting, Monthly review/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel event' }));
-  expect(api.post).not.toHaveBeenCalled();
+  expect(writes()).toHaveLength(0);
   fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Rain' } });
   fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel it' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}/cancel`, { rev: 0, note: 'Rain' }));
@@ -189,4 +192,53 @@ it('dates and history values read in plain words', () => {
   expect(valueText('reminderMin', 60)).toBe('1 hour before');
   expect(valueText('repeat', '')).toBe('Does not repeat');
   expect(groupByDay([occ()], ['2026-12-27', TODAY]).get('2026-12-27')).toEqual([]);
+});
+
+describe('HR records', () => {
+  const hrItem = (over: Partial<HrItem> = {}): HrItem => ({ key: 'holiday:1', kind: 'hr', category: 'holiday', id: ID, title: 'Holi', day: TODAY, endDay: TODAY, time: null, endTime: null, half: false, mine: false, can: { edit: false }, ...over });
+  const HR: CompanyFeed['you'] = { id: 'u9', name: 'Hema', team: 'hr', role: 'hr', canAdd: ['hr_event'], hr: true, sales: false };
+
+  it('an employee reads a holiday and a teammate away, with nothing to change', async () => {
+    serve([hrItem(), hrItem({ key: 'leave:2', category: 'leave', id: '', title: 'Joe: Away', person: 'Joe' })], JOE);
+    await show();
+    fireEvent.click(grid().getByRole('button', { name: 'Holiday, Holi' }));
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0]);
+    fireEvent.click(grid().getByRole('button', { name: 'Away, Joe: Away' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
+  });
+
+  it('HR adds a holiday from the calendar and is told who was already on leave', async () => {
+    serve([], HR);
+    api.get.mockImplementation(async (url: string) => (url.startsWith('/hr/sites') ? { items: [], nextCursor: null } : url.endsWith('/people') ? PEOPLE : { success: true, from: '', to: '', today: TODAY, items: [], missing: [], capped: [], you: HR }));
+    api.post.mockImplementation(async (url: string) => (url === '/hr/holidays' ? { holiday: { id: 'h1', date: TODAY, year: 2026, name: 'Holi', sites: [], optional: false }, onLeave: [{ name: 'Joe', number: 'LV-1' }] } : { holidays: [], away: [] }));
+    await show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Holiday' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Holi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+    expect(await screen.findByText(/Joe already had approved leave on this day/)).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith('/hr/holidays', { date: TODAY, name: 'Holi', optional: false, sites: [] }, expect.anything());
+  });
+
+  it('HR changes one month\'s salary date, sending the date they saw', async () => {
+    serve([hrItem({ key: 'salary:2026-12', category: 'salary', id: '2026-12', title: 'Salary date', can: { edit: true }, chosen: true, usual: '2026-12-07' })], HR);
+    api.put.mockResolvedValue({ success: true });
+    await show();
+    fireEvent.click(grid().getByRole('button', { name: 'Salary date, Salary date' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use the usual date' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/staff/company-calendar/salary/2026-12', { date: null, was: TODAY }));
+  });
+
+  it('the form warns about a holiday and people away, and still saves', async () => {
+    serve([], ADMIN);
+    answerPosts(full(), { holidays: [{ day: TODAY, name: 'Holi' }], away: ['Joe'] });
+    await show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+    expect(await screen.findByText('Away then: Joe.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Talk' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+  });
 });

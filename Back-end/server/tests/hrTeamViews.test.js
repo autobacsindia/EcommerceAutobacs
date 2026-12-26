@@ -228,8 +228,9 @@ describe('team calendar', () => {
     expect(r.body.leave.map((l) => `${l.name}:${l.date}:${l.half}`)).toEqual([
       'Bala:2026-12-03:false', 'Bala:2026-12-04:false', 'Asha:2026-12-20:true',
     ]);
-    expect(r.body.leave[0].leaveType).toBe('Casual leave');
-    expect(r.body.leave.find((l) => l.name === 'Asha').me).toBe(true);
+    // A teammate is only "Away"; the kind of leave is between them, their head and HR.
+    expect(r.body.leave[0].leaveType).toBe('Away');
+    expect(r.body.leave.find((l) => l.name === 'Asha')).toMatchObject({ me: true, leaveType: 'Casual leave' });
     expect(r.body.holidays).toEqual([{ date: '2026-12-25', name: 'Christmas', allSites: true }]);
     expect(JSON.stringify(r.body)).not.toMatch(/dentist|reason/i);
   });

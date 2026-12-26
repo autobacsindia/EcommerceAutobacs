@@ -20,7 +20,9 @@ const URL = '/api/v1/staff/company-calendar';
 const call = (who, method, path, body) => h.call(who, method, `${URL}${path}`, body);
 const RANGE = `/?from=${dayFrom(-10)}&to=${dayFrom(25)}`;
 const feed = (who, qs = RANGE) => call(who, 'get', qs);
-const titles = (res) => res.body.items.map((i) => i.title);
+// The monthly salary date is on every calendar; companyCalendarHr.test.js covers it.
+const itemsOf = (res) => res.body.items.filter((i) => i.category !== 'salary');
+const titles = (res) => itemsOf(res).map((i) => i.title);
 let n = 0;
 const form = (over = {}) => { n += 1; return { clientId: `form-${n}-abcdef`, kind: 'meeting', title: 'Monthly review', day: workDay(3), startTime: '11:00', endTime: '12:00', audience: { mode: 'all' }, ...over }; };
 const make = (who, over) => call(who, 'post', '/events', form(over));
@@ -202,7 +204,7 @@ describe('repeating events', () => {
     const e = await made(owner, { day, repeat: 'weekly' });
     const moved = (await call(owner, 'patch', `/events/${e.id}`, { rev: 0, onDay: later(7), day: later(8), startTime: '15:00', endTime: '16:00' }).expect(200)).body.event;
     await call(owner, 'post', `/events/${e.id}/cancel`, { rev: moved.rev, onDay: later(14) }).expect(200);
-    const items = (await feed(owner, `/?from=${day}&to=${later(21)}`)).body.items;
+    const items = itemsOf(await feed(owner, `/?from=${day}&to=${later(21)}`));
     expect(items.map((i) => [i.day, i.time])).toEqual([[day, '11:00'], [later(8), '15:00'], [later(21), '11:00']]);
     await call(owner, 'patch', `/events/${e.id}`, { rev: 2, onDay: later(14), startTime: '09:00' }).expect(404);
     await call(owner, 'patch', `/events/${e.id}`, { rev: 2, onDay: later(1), startTime: '09:00' }).expect(404);
@@ -214,7 +216,7 @@ describe('repeating events', () => {
     const start = dayFrom(-8);
     await CompanyEvent.collection.updateOne({ title: 'Monthly review' }, { $set: { day: start, endDay: start, firstDay: start } });
     await call(owner, 'post', `/events/${e.id}/cancel`, { rev: 0 }).expect(200);
-    expect((await feed(owner)).body.items.map((i) => i.day)).toEqual([start, dayFrom(-1)]);
+    expect(itemsOf(await feed(owner)).map((i) => i.day)).toEqual([start, dayFrom(-1)]);
     expect((await CompanyEvent.findById(e.id).lean()).remindAt).toBeNull();
   });
 });

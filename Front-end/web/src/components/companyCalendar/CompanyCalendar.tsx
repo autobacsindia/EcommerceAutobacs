@@ -11,12 +11,13 @@ import { errorMessage } from '@/components/staff/sales/types';
 import { todayIST } from '@/components/tasks/types';
 import { addDays, addMonths, dayLabel, longDayLabel, monthGrid, monthLabel, monthStart } from '@/lib/monthGrid';
 import { useCompanyFeed } from './api';
-import CompanyEventForm from './CompanyEventForm';
+import AddPopup from './AddPopup';
 import CompanyEventPopup from './CompanyEventPopup';
+import HrItemPopup from './HrItemPopup';
 import { ItemList } from './ItemChip';
 import MonthView from './MonthView';
 import TimeView from './TimeView';
-import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyOccurrence, type EventWrite, type FeedItem, type Layer, type SalesItem } from './types';
+import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem } from './types';
 
 /**
  * The company calendar, for every team, in the staff, admin and HR panels. The server decides
@@ -32,6 +33,7 @@ type Open =
   | { kind: 'create'; day: string; time?: string }
   | { kind: 'day'; day: string }
   | { kind: 'company'; id: string; on?: CompanyOccurrence }
+  | { kind: 'hr'; item: HrItem }
   | { kind: 'sales'; item: SalesItem };
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not remembered, still applied */ } };
@@ -106,7 +108,7 @@ export default function CompanyCalendar() {
     // A retry can meet the first save: show what was really stored.
     setOpen(res.outcome === 'duplicate' ? { kind: 'company', id: res.event.id } : null);
   };
-  const openItem = (i: FeedItem) => show(i.kind === 'company' ? { kind: 'company', id: i.id, on: i } : { kind: 'sales', item: i });
+  const openItem = (i: FeedItem) => show(i.kind === 'company' ? { kind: 'company', id: i.id, on: i } : i.kind === 'hr' ? { kind: 'hr', item: i } : { kind: 'sales', item: i });
   const openDay = (day: string) => { setPicked(day); setView('day'); };
 
   const what = view === 'month' ? 'month' : view === 'week' ? 'week' : 'day';
@@ -173,7 +175,7 @@ export default function CompanyCalendar() {
         className="fixed bottom-6 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#0a6b3b] text-[#ffffff] shadow-lg sm:hidden"><Plus className="h-7 w-7" /></button>}
 
       {open?.kind === 'create' && you && (
-        <Popup title="New on the calendar" onClose={close}><CompanyEventForm day={open.day} time={open.time} you={you} onSaved={created} onDirty={() => setDirty(true)} onCancel={close} /></Popup>
+        <Popup title="New on the calendar" onClose={close}><AddPopup day={open.day} time={open.time} you={you} onSaved={created} onHrSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
       )}
       {open?.kind === 'day' && (
         <Popup title={longDayLabel(open.day)} onClose={close}>
@@ -183,6 +185,9 @@ export default function CompanyCalendar() {
       )}
       {open?.kind === 'company' && you && (
         <Popup title="Company calendar" onClose={close}><CompanyEventPopup id={open.id} on={open.on} you={you} onChanged={changed} onDirty={setDirty} onClose={close} /></Popup>
+      )}
+      {open?.kind === 'hr' && (
+        <Popup title="Company calendar" onClose={close}><HrItemPopup item={open.item} onSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
       )}
       {open?.kind === 'sales' && you && (
         // The sales calendar's own pop-up and rights. Giving it to someone else is done on that calendar.

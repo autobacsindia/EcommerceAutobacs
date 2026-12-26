@@ -5,6 +5,8 @@
  */
 import mongoose from 'mongoose';
 import holidayRepository from '../../../repositories/hr/holidayRepository.js';
+import employeeRepository from '../../../repositories/hr/employeeRepository.js';
+import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import { encodeCursor, decodeCursor, afterClause, sortSpec } from '../../../utils/listQuery.js';
 import { recordHrAudit, diffFields } from '../audit.js';
 import { isValidDate, yearOf } from './calendar.js';
@@ -17,7 +19,7 @@ const MAX_SITES = 50;
 const HOLIDAY_PAGE_MAX = 100;
 
 export const shapeHoliday = (h) => ({
-  id: String(h._id), date: h.date, year: h.year, name: h.name, sites: (h.sites || []).map(String), optional: !!h.optional,
+  id: String(h._id), date: h.date, year: h.year, name: h.name, sites: (h.sites || []).map(String), optional: !!h.optional, updatedAt: h.updatedAt,
 });
 
 /** A year's holidays, by date (keyset; a year rarely has more than ~25). */
@@ -33,7 +35,7 @@ export async function listHolidays({ year, cursor, limit } = {}) {
   return { items: page.map(shapeHoliday), nextCursor: hasMore ? encodeCursor('date', SORT, page[page.length - 1]) : null };
 }
 
-export async function createHoliday(actor, input = {}, req = null) {
+function readHoliday(input) {
   const date = String(input.date || '');
   if (!isValidDate(date)) throw fail('date must be a real day, YYYY-MM-DD', 400);
   const name = String(input.name || '').trim().slice(0, 80);
@@ -41,15 +43,55 @@ export async function createHoliday(actor, input = {}, req = null) {
   const sites = input.sites === undefined ? [] : input.sites;
   if (!Array.isArray(sites) || sites.length > MAX_SITES || !sites.every(isId)) throw fail('sites must be a list of site ids', 400);
   if (input.optional !== undefined && typeof input.optional !== 'boolean') throw fail('optional must be true or false', 400);
-  const doc = {
-    date, year: yearOf(date), name, sites: [...new Set(sites.map(String))].map((s) => new mongoose.Types.ObjectId(s)), optional: input.optional === true, createdBy: actor._id,
-  };
+  return { date, year: yearOf(date), name, sites: [...new Set(sites.map(String))].map((s) => new mongoose.Types.ObjectId(s)), optional: input.optional === true };
+}
+const auditable = (h) => ({ date: h.date, name: h.name, sites: (h.sites || []).map(String), optional: !!h.optional });
+
+/**
+ * Who already has approved leave on this day. Leave days are counted when leave is asked
+ * for, so a holiday added later gives nothing back by itself: HR is told and decides.
+ */
+export async function leaveOnHoliday(h) {
+  if (h.optional) return [];
+  const rows = await teamOverviewRepository.leaveOnDay(h.date);
+  if (!rows.length) return [];
+  const people = new Map((await employeeRepository.list({ _id: { $in: rows.map((r) => r.employee) } }, { select: 'name workSites', sort: { name: 1 }, limit: rows.length })).map((e) => [String(e._id), e]));
+  return rows.filter((r) => people.has(String(r.employee)) && appliesTo(h, new Set((people.get(String(r.employee)).workSites || []).map(String))))
+    .map((r) => ({ name: people.get(String(r.employee)).name, number: r.number }));
+}
+
+/** Change a holiday. `updatedAt` = the version the person saw; 409 when it changed since. */
+export async function updateHoliday(actor, id, input = {}, req = null) {
+  const seen = new Date(input.updatedAt);
+  if (!isId(id)) throw fail('Holiday not found', 404);
+  if (!input.updatedAt || Number.isNaN(seen.getTime())) throw fail('Please reload and try again.', 400);
+  const before = await holidayRepository.findById(id);
+  if (!before) throw fail('Holiday not found', 404);
+  const set = readHoliday({ ...auditable(before), ...input });
+  const changes = diffFields(auditable(before), auditable(set));
+  if (!changes.length) return shapeHoliday(before);
+  try {
+    return shapeHoliday(await inTransaction(async (session) => {
+      const row = await holidayRepository.updateIfSame(id, seen, set, session);
+      if (!row) throw fail('Someone changed this holiday just now. Reload and try again.', 409);
+      await recordHrAudit({ action: 'holiday.updated', entity: 'HrHoliday', entityId: row._id, actor, req, session, changes });
+      return row;
+    }));
+  } catch (err) {
+    if (isDup(err)) throw fail(`${set.name} on ${set.date} is already a holiday`, 409);
+    throw err;
+  }
+}
+
+export async function createHoliday(actor, input = {}, req = null) {
+  const doc = { ...readHoliday(input), createdBy: actor._id };
+  const { date, name } = doc;
   try {
     return shapeHoliday(await inTransaction(async (session) => {
       const row = await holidayRepository.create(doc, session);
       await recordHrAudit({
         action: 'holiday.created', entity: 'HrHoliday', entityId: row._id, actor, req, session,
-        changes: diffFields({}, { date, name, sites: doc.sites.map(String), optional: doc.optional }),
+        changes: diffFields({}, auditable(doc)),
       });
       return row;
     }));
