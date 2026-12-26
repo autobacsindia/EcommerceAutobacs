@@ -99,6 +99,61 @@ export const ATLAS_SYNONYM_MAPPINGS = [
   },
 ];
 
+/**
+ * Multi-word part names that mean the same part.
+ *
+ * ATLAS_SYNONYM_MAPPINGS cannot carry these. The engine expands one query token at
+ * a time (see buildSynonymClause), so "tail lamp" reaches it as "tail" and then
+ * "lamp", and a mapping keyed on the pair never fires. Measured on prod 2026-12-26:
+ * "innova crysta tail lamp" → 2 products, "innova crysta tail light" → 6;
+ * "hilux head lamp" matched nothing strictly and fell back to a BMW headlight.
+ *
+ * Keep this to true equivalents, singular and lowercase. Each entry widens recall.
+ */
+export const PHRASE_EQUIVALENTS = [
+  ['tail light', 'tail lamp', 'taillight'],
+  ['head light', 'head lamp', 'headlight', 'headlamp'],
+  ['fog light', 'fog lamp', 'foglight'],
+  ['side step', 'running board', 'sidestep'],
+];
+
+const singular = (token) => String(token).toLowerCase().replace(/s$/, '');
+
+/**
+ * Other ways to phrase a tokenised query, using PHRASE_EQUIVALENTS.
+ * ['crysta', 'tail', 'lamps'] → [['crysta','tail','light'], ['crysta','taillight']]
+ *
+ * @param {string[]} tokens
+ * @returns {string[][]} alternative token lists; empty when no known phrase is present
+ */
+export function phraseAlternatives(tokens) {
+  const original = tokens.map(singular);
+  let variants = [original];
+
+  for (const group of PHRASE_EQUIVALENTS) {
+    const members = group.map((phrase) => phrase.split(' '));
+    variants = variants.flatMap((variant) => {
+      // Mark every spelling of the part, then write each spelling into the marks.
+      const marked = [];
+      for (let i = 0; i < variant.length;) {
+        const hit = members.find((m) => m.every((word, k) => variant[i + k] === word));
+        marked.push(hit ? null : variant[i]);
+        i += hit ? hit.length : 1;
+      }
+      if (!marked.includes(null)) return [variant];
+      return members.map((m) => [...new Set(marked.flatMap((t) => (t === null ? m : [t])))]);
+    });
+  }
+
+  const seen = new Set([original.join(' ')]);
+  return variants.filter((variant) => {
+    const key = variant.join(' ');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // Filler words that carry no product intent. Stripped from a query before matching
 // so "tailgate spoiler FOR hilux" is treated as [tailgate, spoiler, hilux] and a
 // required-terms match isn't distorted by a word almost no product name contains.
