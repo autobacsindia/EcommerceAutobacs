@@ -40,7 +40,7 @@ import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import Vehicle from '../models/Vehicle.js';
 import categoryMappingService from './categoryMappingService.js';
-import { expand as expandSynonyms, contentTokens } from '../config/searchSynonyms.js';
+import { expand as expandSynonyms, contentTokens, phraseAlternatives } from '../config/searchSynonyms.js';
 import { normalizeImages, sanitizeQuery, pickCorrection, resolveSearchTerm, hasSearchableText } from '../utils/searchHelpers.js';
 import { NON_PURCHASABLE_STOCK, PURCHASABLE_STOCK } from '../utils/stockStatus.js';
 import { ATLAS_SEARCH_INDEX_NAME, ATLAS_SYNONYM_MAPPING_NAME } from '../config/atlasSearchIndex.js';
@@ -278,6 +278,32 @@ export function buildSynonymClause(token) {
 }
 
 /**
+ * A whole alternative phrasing of the query ("tail lamp" typed, "tail light" here).
+ *
+ * Every token is required, so this is as strict as the query it stands in for.
+ * No fuzziness, and scored like the synonym lane: a product carrying the shopper's
+ * own words must outrank one reached through an equivalent.
+ *
+ * phraseAlternatives returns singulars and the index does not stem, so each token
+ * also asks for its plural: "light" alone misses "Cayenne Style Tail Lights".
+ */
+export function buildPhraseAlternativeLane(tokens) {
+  return {
+    compound: {
+      should: tokens.map((token) => ({
+        compound: {
+          should: HIGH_SIGNAL_FIELDS.map((field) => ({
+            text: { query: [token, `${token}s`], path: field.path, score: { boost: { value: field.boost / 3 } } },
+          })),
+          minimumShouldMatch: 1,
+        },
+      })),
+      minimumShouldMatch: tokens.length,
+    },
+  };
+}
+
+/**
  * The recall lanes — the clauses that decide WHICH documents come back.
  *
  * A product qualifies via ANY lane (the lanes are OR'd with
@@ -362,6 +388,10 @@ export function buildRecall({
         },
       });
     }
+
+    // Plain `text` clauses, so unlike the synonym lane this needs nothing deployed
+    // on the index and is not gated.
+    lanes.push(...phraseAlternatives(tokens).map(buildPhraseAlternativeLane));
   }
 
   if (categoryIds.length > 0) {

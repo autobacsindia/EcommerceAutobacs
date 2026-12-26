@@ -1,0 +1,84 @@
+import mongoose from 'mongoose';
+import { AUDIENCES, CANCEL_NOTE_MAX, COMPANY_KINDS, REPEATS } from '../config/companyCalendar.js';
+import { DESCRIPTION_MAX, TITLE_MAX } from '../config/salesCalendar.js';
+import { STAFF_TEAM_VALUES } from '../config/staff.js';
+
+/**
+ * One entry on the company calendar: a meeting, company event, deadline, announcement or HR
+ * event. Who sees and changes it: services/companyCalendar/access.js. Kept apart from the
+ * sales CalendarEvent, whose queries and reminder sweep assume a GTM audience.
+ *
+ *   _id        made from who created it + the form's clientId, so a double tap or a retried
+ *              request is the same document (services/companyCalendar/events.js).
+ *   day,endDay India calendar days as strings. endDay = day unless it runs over several days.
+ *   startTime  'HH:mm' India time, '' = all day.
+ *   repeat     a rule, never one row per date. `exceptions` hold the single dates that were
+ *              cancelled or moved, named by the day the rule gives them.
+ *   firstDay,  the days it can appear on, moved dates included; every list is read by these.
+ *   lastDay
+ *   ownerTeam  whose event it is: '' = made by an admin, else the team whose head (or HR) made
+ *              it. The CURRENT head of that team can change it, whoever made it.
+ *   remindAt   the next reminder still to send; null = none.
+ *   rev        goes up on every write; an edit names the rev it saw.
+ *
+ * Never deleted. A cancelled event leaves the calendar but can still be opened.
+ * Every change is in models/CompanyEventChange.js.
+ */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^(\d{2}:\d{2})?$/;
+const { ObjectId } = mongoose.Schema.Types;
+
+const ExceptionSchema = new mongoose.Schema({
+  day: { type: String, required: true, match: DAY },
+  cancelled: { type: Boolean, default: false },
+  toDay: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
+  startTime: { type: String, default: '', match: TIME },
+  endTime: { type: String, default: '', match: TIME },
+}, { _id: false });
+
+const CompanyEventSchema = new mongoose.Schema({
+  kind: { type: String, enum: COMPANY_KINDS, required: true },
+  title: { type: String, required: true, maxlength: TITLE_MAX },
+  description: { type: String, default: '', maxlength: DESCRIPTION_MAX },
+
+  day: { type: String, required: true, match: DAY },
+  endDay: { type: String, required: true, match: DAY },
+  startTime: { type: String, default: '', match: TIME },
+  endTime: { type: String, default: '', match: TIME },
+
+  repeat: { type: String, enum: REPEATS, default: '' },
+  repeatUntil: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
+  exceptions: { type: [ExceptionSchema], default: [] },
+  firstDay: { type: String, required: true, match: DAY },
+  lastDay: { type: String, required: true, match: DAY },
+
+  audience: {
+    mode: { type: String, enum: AUDIENCES, required: true },
+    teams: { type: [{ type: String, enum: STAFF_TEAM_VALUES }], default: [] },
+    people: {
+      type: [new mongoose.Schema({
+        user: { type: ObjectId, ref: 'User', required: true }, name: { type: String, default: '', maxlength: 120 },
+      }, { _id: false })],
+      default: [],
+    },
+  },
+  ownerTeam: { type: String, enum: ['', ...STAFF_TEAM_VALUES], default: '' },
+
+  reminderMin: { type: Number, default: null },
+  remindAt: { type: Date, default: null },
+  remindDay: { type: String, default: '' }, // which date (onDay) that reminder is for
+
+  status: { type: String, enum: ['live', 'cancelled'], default: 'live', required: true },
+  cancelNote: { type: String, default: '', maxlength: CANCEL_NOTE_MAX },
+  cancelledAt: { type: Date, default: null },
+
+  createdBy: { type: ObjectId, ref: 'User', required: true },
+  createdByName: { type: String, default: '' },
+  updatedByName: { type: String, default: '' },
+  rev: { type: Number, default: 0, required: true },
+}, { timestamps: true, collection: 'companyevents' });
+
+CompanyEventSchema.index({ status: 1, lastDay: 1, firstDay: 1 }, { name: 'company_event_days' });
+CompanyEventSchema.index({ remindAt: 1 }, { partialFilterExpression: { remindAt: { $type: 'date' } }, name: 'company_event_remind' });
+
+export default mongoose.models.CompanyEvent || mongoose.model('CompanyEvent', CompanyEventSchema);

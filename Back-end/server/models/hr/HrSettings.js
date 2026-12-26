@@ -75,6 +75,14 @@ const HrSettingsSchema = new mongoose.Schema({
   // Payroll
   monthDayBasis: { type: String, enum: MONTH_DAY_BASES, default: 'calendar' },
   payday: { type: Number, default: 7, min: 1, max: 28 },
+  // A month paid on another day than `payday` gives (services/hr/salaryDate.js). Dates only, never amounts.
+  paydayOverrides: {
+    type: [new mongoose.Schema({
+      month: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
+      date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+    }, { _id: false })],
+    default: [],
+  },
   pfEmployeeRate: { type: Number, default: 0.12, min: 0, max: 1 },
   pfEmployerRate: { type: Number, default: 0.12, min: 0, max: 1 },
   pfWageCeilingPaise: { type: Number, default: 1500000, min: 0 }, // ₹15,000

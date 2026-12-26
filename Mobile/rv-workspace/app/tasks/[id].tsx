@@ -28,6 +28,7 @@ import { useMe } from '../../src/auth/session';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { PhotoTaker } from '../../src/tasks/PhotoTaker';
 import { ChoosePhotoButton } from '../../src/ui/Attachments';
+import { DatePanel } from '../../src/tasks/DatePanel';
 import { dueWords } from '../../src/tasks/TaskCard';
 import { commentsKey, PEOPLE_KEY, subtasksKey, TASK_RULES_KEY, TASKS_ROOT, taskKey } from '../../src/tasks/keys';
 import { SUMMARY_KEY } from '../../src/work/keys';
@@ -430,10 +431,12 @@ function TaskScreenContent() {
       {t.can.accept ? (
         <Card style={{ gap: spacing.sm, backgroundColor: colors.infoSoft, borderColor: colors.infoSoft }}>
           <T kind="bodyBold" style={{ color: colors.info }}>This task is new for you</T>
-          <T kind="small">Accept it so {t.createdBy.name || 'the giver'} knows you have taken it on. To ask for another date, use the staff panel.</T>
+          <T kind="small">Accept it so {t.createdBy.name || 'the giver'} knows you have taken it on.</T>
           <Button label="Accept task" variant="primary" icon="hand-right-outline" loading={accept.isPending} onPress={() => accept.mutate()} />
         </Card>
       ) : null}
+
+      <DatePanel key={t.rev} t={t} onFail={onFail} onSaved={(next, said) => { showToast({ text: said }); void afterChange(next); }} />
 
       {t.can.status && t.bucket !== 'archived' ? (
         <View style={{ gap: spacing.sm }}>

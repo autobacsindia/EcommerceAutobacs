@@ -13,20 +13,7 @@ import { checkTimes, readEventDay, readReminder, readTime, remindAtFor, startsAt
 import { salesTeam, salesTeamEver } from './people.js';
 import { tellAssigned, tellMoved } from './notify.js';
 import { planLead } from './leads.js';
-
-const oneLine = (raw, max, label) => {
-  if (raw != null && typeof raw !== 'string') throw fail(`${label} must be text.`);
-  const s = String(raw ?? '').replace(/\s+/g, ' ').trim();
-  if (s.length > max) throw fail(`Keep ${label.toLowerCase()} under ${max} characters.`);
-  return s;
-};
-const longText = (raw, max, label) => {
-  if (raw != null && typeof raw !== 'string') throw fail(`${label} must be text.`);
-  const s = String(raw ?? '').replace(/\r\n/g, '\n').trim();
-  if (s.length > max) throw fail(`Keep ${label.toLowerCase()} under ${max} characters.`);
-  return s;
-};
-const oneOf = (raw, values, message) => { if (!values.includes(raw)) throw fail(message); return raw; };
+import { longText, oneLine, oneOf } from './text.js';
 
 function readTitle(raw) {
   const title = oneLine(raw, TITLE_MAX, 'The title');

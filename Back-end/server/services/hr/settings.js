@@ -13,7 +13,7 @@ const fail = (message, status) => new AppError(message, status, { expose: true }
 // What HR/admin may change from the panel. Everything else is fixed by code.
 const EDITABLE = [
   'faceMatchThreshold', 'punchMovementCheck', 'gpsMaxAccuracyM', 'offlineMaxHours', 'maxFaceAttempts', 'faceReviewPhotoDays',
-  'deviceChangeCooldownDays', 'autoCloseTime', 'leaveHeadStep', 'compOffExpiryDays', 'monthDayBasis', 'payday',
+  'deviceChangeCooldownDays', 'autoCloseTime', 'leaveHeadStep', 'compOffExpiryDays', 'monthDayBasis', 'payday', 'paydayOverrides',
   'pfEmployeeRate', 'pfEmployerRate', 'pfWageCeilingPaise', 'esiEmployeeRate', 'esiEmployerRate',
   'esiGrossThresholdPaise', 'ptSlabs', 'includeIncentives', 'onboardingItems',
   'marksPerHalfDayLop', 'overtimeMultiplier', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',

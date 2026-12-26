@@ -1,19 +1,18 @@
 /** One order's money (RV web OrderMoneyDetail): what came in, what went back and what happened. View only, Procurement head. */
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { customerMoneyApi, deskApi, errorMessage } from '../../src/api';
+import { customerMoneyApi, errorMessage } from '../../src/api';
 import { customerMoneyPaths } from '../../src/api/customerMoney';
 import { methodWord, moneyTone, moneyTotals, paymentStatusWord } from '../../src/lib/customerMoney';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
-import { openPdf } from '../../src/lib/openPdf';
-import { AuthImage } from '../../src/tasks/AuthImage';
 import { ALL_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
+import { Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { ProofFile } from '../../src/ui/ProofFile';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 const joined = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' · ');
@@ -29,18 +28,6 @@ function Line({ title, amount, tone, status, lines, children }: { title: string;
       {lines.filter(Boolean).map((l) => <T key={l} kind="caption">{l}</T>)}
       {children}
     </View>
-  );
-}
-
-function Proof({ transferId, file }: { transferId: string; file: { id: string; contentType: string } }) {
-  const [error, setError] = useState('');
-  const url = customerMoneyPaths.file(transferId, file.id);
-  if (file.contentType !== 'application/pdf') return <AuthImage url={url} style={{ width: '100%', height: 320 }} />;
-  return (
-    <>
-      <Button label="Payment screenshot (PDF)" icon="attach-outline" onPress={() => { setError(''); deskApi.downloadFile(url, `transfer-${file.id}.pdf`).then((uri) => openPdf(uri, 'Payment screenshot')).catch((e: unknown) => setError(errorMessage(e))); }} />
-      {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
-    </>
   );
 }
 
@@ -72,7 +59,7 @@ export default function OrderMoneyScreen() {
             p.checkedBy ? `Checked by ${joined(p.checkedBy, p.checkedAt && formatWhen(p.checkedAt))}` : '',
             p.note ? `“${p.note}”` : '', p.refunded > 0 ? `${rupees(p.refunded)} of this was refunded` : '',
           ]}>
-            {(p.files ?? []).map((f) => <Proof key={f.id} transferId={p.id} file={f} />)}
+            {(p.files ?? []).map((f) => <ProofFile key={f.id} url={customerMoneyPaths.file(p.id, f.id)} file={f} />)}
           </Line>
         ))}
         {o.attempts.map((a, i) => (

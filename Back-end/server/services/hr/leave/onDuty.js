@@ -40,7 +40,7 @@ import {
 import { encodeCursor, decodeCursor, afterClause, sortSpec } from '../../../utils/listQuery.js';
 import { recordHrAudit } from '../audit.js';
 import { getHrSettings } from '../settings.js';
-import { notifyOnDutyDecided } from '../notify/index.js';
+import { notifyAwayCancelled, notifyOnDutyDecided } from '../notify/index.js';
 import {
   countLeave, isValidDate, daysBetween, addDays, istToday,
 } from './calendar.js';
@@ -365,6 +365,7 @@ export async function cancelOnDuty(actor, requestId, { asHr = false, reason = ''
     throw fail('This request changed while you were cancelling it. Reload and try again.', 409);
   }
   if (wasApproved) await notifyAttendance(employee._id, request.from, request.to);
+  if (!sameId(employee.user, actor._id)) await notifyAwayCancelled({ employeeId: employee._id, requestId: request._id, from: request.from, to: request.to, kind: kindOf(request) });
   return { request: shapeOnDuty(updated), replay: false };
 }
 

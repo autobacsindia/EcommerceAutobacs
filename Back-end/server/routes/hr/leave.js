@@ -11,7 +11,8 @@ import {
 import {
   listLeaveTypes, createLeaveType, updateLeaveType, seedDefaultLeaveTypes,
 } from '../../services/hr/leave/types.js';
-import { listHolidays, createHoliday, deleteHoliday } from '../../services/hr/leave/holidays.js';
+import { homeDaysForMany } from '../../services/hr/leave/homeDays.js';
+import { listHolidays, createHoliday, deleteHoliday, updateHoliday, leaveOnHoliday } from '../../services/hr/leave/holidays.js';
 import {
   getBalances, adjustBalance, yearlyGrant, monthlyGrant, yearEndClose, yearEndPreview, ledgerFor,
 } from '../../services/hr/leave/balances.js';
@@ -61,7 +62,12 @@ router.get('/holidays', staffOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listHolidays({ year: yearParam(req), ...pageOpts(req) })) });
 }));
 router.post('/holidays', hrOrAdmin, asyncHandler(async (req, res) => {
-  res.status(201).json({ success: true, holiday: await createHoliday(req.user, req.body || {}, req) });
+  const holiday = await createHoliday(req.user, req.body || {}, req);
+  res.status(201).json({ success: true, holiday, onLeave: await leaveOnHoliday(holiday) });
+}));
+router.patch('/holidays/:id', hrOrAdmin, asyncHandler(async (req, res) => {
+  const holiday = await updateHoliday(req.user, req.params.id, req.body || {}, req);
+  res.json({ success: true, holiday, onLeave: await leaveOnHoliday(holiday) });
 }));
 router.delete('/holidays/:id', hrOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, holiday: await deleteHoliday(req.user, req.params.id, req) });
@@ -188,6 +194,10 @@ router.get('/employees/:employeeId/on-duty', requireEmployeeAccess('leave'), asy
 router.post('/employees/:employeeId/on-duty', hrOrAdmin, requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
   const { request, replay } = await applyOnDuty(req.user, req.employee, req.body || {}, { onBehalf: true, req });
   res.status(replay ? 200 : 201).json({ success: true, request, replay });
+}));
+// Home days for several people at once: { batchId, employeeIds, from, to, reason }.
+router.post('/on-duty/home-days', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await homeDaysForMany(req.user, req.body || {}, req)) });
 }));
 router.get('/on-duty/inbox', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await onDutyInbox(req.user, pageOpts(req))) });

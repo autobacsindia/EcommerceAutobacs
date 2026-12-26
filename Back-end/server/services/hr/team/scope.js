@@ -20,6 +20,10 @@ export const CURRENT = Object.freeze(['onboarding', 'active', 'notice']);
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const userId = (user) => new mongoose.Types.ObjectId(String(user._id));
 
+/** Does the caller look after this employee (HR, their head or their manager), or are they just a teammate? */
+export const isManaged = (actor, role, e) => role === 'hr' || (!!e.manager && String(e.manager) === String(actor._id))
+  || (role === 'head' && !!e.team && e.team === actor.staff?.team);
+
 /**
  * @param {object} actor  req.user
  * @param {'manage'|'calendar'} mode

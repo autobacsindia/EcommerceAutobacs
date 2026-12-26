@@ -12,7 +12,7 @@ import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
   AwayInput,
-  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, Announcement, AnnouncementInput, AnnouncementSeenReport,
+  EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, HolidaySaved, HomeDaysResult, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
@@ -99,7 +99,10 @@ export const hrApi = {
   listHolidays: (year: number, cursor?: string | null) =>
     apiClient.get<Page<Holiday>>(`/hr/holidays${qs({ year, cursor, limit: 50 })}`),
   /** The same day + name twice is refused (409), never a duplicate. */
-  createHoliday: (input: HolidayInput) => apiClient.post<{ holiday: Holiday }>('/hr/holidays', input, WRITE),
+  createHoliday: (input: HolidayInput) => apiClient.post<HolidaySaved>('/hr/holidays', input, WRITE),
+  /** 409 when someone changed it since `updatedAt`. */
+  updateHoliday: (id: string, updatedAt: string, input: HolidayInput) => apiClient.patch<HolidaySaved>(`/hr/holidays/${seg(id)}`, { ...input, updatedAt }, WRITE),
+  homeDays: (input: { batchId: string; employeeIds: string[]; from: string; to: string; reason: string }) => apiClient.post<HomeDaysResult>('/hr/on-duty/home-days', input, WRITE),
   deleteHoliday: (id: string) => apiClient.delete<{ holiday: Holiday }>(`/hr/holidays/${seg(id)}`, WRITE),
   listShifts: (cursor?: string | null) => apiClient.get<Page<Shift>>(`/hr/shifts${qs({ active: 'all', cursor, limit: 50 })}`),
   updateShift: (id: string, rev: number, input: Partial<Pick<Shift,

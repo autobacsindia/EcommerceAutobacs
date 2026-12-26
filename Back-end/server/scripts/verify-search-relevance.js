@@ -150,6 +150,32 @@ const GOLDEN = [
     minResults: 5,
     note: 'single-token colour — rung 0 is one token here, so this is where the new field can over-recall',
   },
+  // ── Two-word part names (2026-12-26) ───────────────────────────────────────
+  {
+    q: 'innova crysta tail lamp',
+    topMatches: /crysta/i,
+    mustInclude: /crysta.*tail lights/i,
+    maxResults: 12,
+    minResults: 5,
+    expectRelaxLevel: 0,
+    note: 'was 2 results — the products named "Tail Light" were missing',
+  },
+  {
+    q: 'hilux head lamp',
+    topMatches: /hilux/i,
+    mustInclude: /hilux/i,
+    maxResults: 20,
+    minResults: 3,
+    expectRelaxLevel: 0,
+    note: 'was relaxed to a BMW F20 headlight and Hilux TAIL lights',
+  },
+  {
+    q: 'thar side steps running boards',
+    allMatch: /thar/i,
+    maxResults: 10,
+    minResults: 3,
+    note: 'was 1 of the 4 Thar side steps',
+  },
   {
     q: 'zzzznonexistentproduct',
     maxResults: 0,

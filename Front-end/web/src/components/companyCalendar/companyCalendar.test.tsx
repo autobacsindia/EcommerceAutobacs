@@ -1,0 +1,244 @@
+/** The company calendar page: the three views, filters, adding once, single dates, a clash, and the header button. */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import apiClient from '@/lib/api-client';
+import CompanyCalendar from './CompanyCalendar';
+import CompanyCalendarLink from './CompanyCalendarLink';
+import { valueText } from './CompanyEventPopup';
+import { hoursFor, placeDay } from './timeLayout';
+import { groupByDay, whenText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type FeedItem, type HrItem } from './types';
+
+let params = new URLSearchParams();
+const mockRouter = { replace: jest.fn() };
+jest.mock('next/navigation', () => ({ usePathname: () => '/team/company-calendar', useSearchParams: () => params, useRouter: () => mockRouter }));
+jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
+let mockOn = false;
+jest.mock('@/lib/features/useFeature', () => ({ useFeature: () => mockOn }));
+const api = apiClient as unknown as Record<'get' | 'post' | 'patch' | 'put' | 'delete', jest.Mock>;
+
+const TODAY = '2026-12-28'; // a Monday
+const ID = 'a'.repeat(24);
+const occ = (over: Partial<CompanyOccurrence> = {}): CompanyOccurrence => ({
+  key: `company:${ID}:${TODAY}`, kind: 'company', id: ID, title: 'Monthly review', category: 'meeting', repeat: '', rev: 0, mine: false,
+  audience: { mode: 'all', teams: [], label: 'Everyone' }, can: { edit: true }, onDay: TODAY, day: TODAY, endDay: TODAY, time: '11:00', endTime: '12:00', moved: false, ...over,
+});
+const full = (over: Partial<CompanyEvent> = {}): CompanyEvent => ({
+  kind: 'company', id: ID, title: 'Monthly review', category: 'meeting', kindLabel: 'Meeting', description: 'Bring numbers', repeat: '', repeatUntil: null, day: TODAY, endDay: TODAY, time: '11:00', endTime: '12:00',
+  exceptions: [], audience: { mode: 'all', teams: [], label: 'Everyone', people: [] }, reminderMin: 30, rev: 0, can: { edit: true }, cancelled: false, cancelNote: '', createdByName: 'Owner', updatedByName: '', updatedAt: '', ...over,
+});
+const ADMIN: CompanyFeed['you'] = { id: 'u1', name: 'Owner', team: '', role: 'admin', canAdd: ['meeting', 'event', 'deadline', 'announcement', 'hr_event'], sales: true };
+const JOE: CompanyFeed['you'] = { id: 'u2', name: 'Joe', team: 'accounts', role: 'employee', canAdd: [], sales: false };
+const HEAD: CompanyFeed['you'] = { id: 'u3', name: 'Boss', team: 'accounts', role: 'head', canAdd: ['meeting', 'event', 'deadline'], sales: false };
+const PEOPLE = { success: true, teams: [{ key: 'accounts', label: 'Accounts' }], people: [{ id: 'u3', name: 'Boss', team: 'accounts' }, { id: 'u2', name: 'Joe', team: 'accounts' }] };
+
+const serve = (items: FeedItem[], you = ADMIN, one: CompanyEvent = full(), over: Partial<CompanyFeed> = {}) => api.get.mockImplementation(async (url: string) => {
+  if (url.endsWith('/people')) return PEOPLE;
+  if (url.endsWith('/history')) return { success: true, next: null, changes: [{ rev: 1, at: '2026-12-26T05:00:00Z', who: 'Owner', note: '', action: 'edited', changes: [{ field: 'startTime', from: '11:00', to: '14:00' }] }] };
+  if (url.includes('/events/')) return { success: true, event: one };
+  return { success: true, from: '', to: '', today: TODAY, items, missing: [], capped: [], you, ...over };
+});
+/** Writes answer `event`; the "this clashes with" check answers on its own. */
+const answerPosts = (event: CompanyEvent, clash = { holidays: [] as { day: string; name: string }[], away: [] as string[] }) => api.post.mockImplementation(async (url: string) => (url.endsWith('/clashes') ? { success: true, ...clash } : { success: true, outcome: 'saved', event }));
+const writes = () => api.post.mock.calls.filter(([url]) => !url.endsWith('/clashes'));
+const show = async () => {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CompanyCalendar /></QueryClientProvider>);
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+};
+const grid = () => within(screen.getByTestId('month-grid'));
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: new Date('2026-12-28T06:30:00Z'), doNotFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'queueMicrotask', 'nextTick', 'setImmediate', 'performance'] });
+  params = new URLSearchParams(); localStorage.clear(); mockOn = false;
+  Object.values(api).forEach((f) => f.mockReset()); mockRouter.replace.mockReset();
+});
+afterEach(() => jest.useRealTimers());
+
+it('month, week and day ask for just those days, and the view is remembered', async () => {
+  serve([occ()]);
+  await show();
+  expect(api.get).toHaveBeenCalledWith('/staff/company-calendar?from=2026-11-30&to=2027-01-03');
+  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2026-12-28&to=2027-01-03'));
+  fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-10'));
+  fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-04'));
+  expect(localStorage.getItem('company-calendar-view')).toBe('day');
+});
+
+it('an event over several days is on each day; ticks hide a type', async () => {
+  serve([occ({ title: 'Stock count', category: 'event', time: null, endTime: null, endDay: '2026-12-30' }), occ({ key: 'k2', title: 'Talk' })]);
+  await show();
+  expect(grid().getAllByRole('button', { name: /^Event, Stock count/ })).toHaveLength(3);
+  fireEvent.click(screen.getAllByRole('checkbox', { name: 'Company events' })[0]);
+  expect(grid().queryByRole('button', { name: /Stock count/ })).toBeNull();
+  expect(grid().getByRole('button', { name: /^Meeting, Talk/ })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('company-calendar-hidden')!)).toEqual(['event']);
+});
+
+it('an employee can look but not add or change, and sees no sales filter', async () => {
+  serve([occ({ can: { edit: false } })], JOE, full({ can: { edit: false } }));
+  await show();
+  expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: 'Sales calendar' })).toBeNull();
+  fireEvent.click(grid().getByRole('button', { name: /^Meeting, Monthly review/ }));
+  expect(await screen.findByText('Bring numbers')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.queryByText('History of changes')).toBeNull();
+});
+
+it('a double tap on Save sends one event', async () => {
+  serve([]);
+  answerPosts(full());
+  await show();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+  const box = within(await screen.findByRole('dialog', { name: 'New on the calendar' }));
+  fireEvent.click(box.getByRole('button', { name: 'Save' }));
+  expect(box.getByRole('alert')).toHaveTextContent('Add a title.');
+  fireEvent.change(box.getByLabelText('Title'), { target: { value: 'All hands' } });
+  fireEvent.click(box.getByRole('button', { name: 'Save' }));
+  fireEvent.click(box.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  expect(writes()).toHaveLength(1);
+  expect(api.post).toHaveBeenCalledWith('/staff/company-calendar/events', expect.objectContaining({ kind: 'meeting', title: 'All hands', day: TODAY, endDay: TODAY, audience: { mode: 'all', teams: [], people: [] }, clientId: expect.any(String) }));
+});
+
+it('a head is offered their own team only', async () => {
+  serve([], HEAD);
+  await show();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+  const box = within(await screen.findByRole('dialog', { name: 'New on the calendar' }));
+  expect(box.queryByRole('radio', { name: 'Everyone' })).toBeNull();
+  expect(box.getByRole('radio', { name: 'My team' })).toHaveAttribute('aria-checked', 'true');
+  expect(box.queryByRole('radio', { name: 'HR event' })).toBeNull();
+  fireEvent.click(box.getByRole('radio', { name: 'Chosen people' }));
+  expect(await box.findByRole('checkbox', { name: 'Joe' })).toBeInTheDocument();
+});
+
+it('one date of a repeating event: only its day and time are sent', async () => {
+  serve([occ({ repeat: 'weekly' })], ADMIN, full({ repeat: 'weekly', rev: 4 }));
+  api.patch.mockResolvedValue({ success: true, outcome: 'saved', event: full({ repeat: 'weekly', rev: 5 }) });
+  await show();
+  fireEvent.click(grid().getByRole('button', { name: /^Meeting, Monthly review/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Only Mon 28 Dec' }));
+  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:30' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}`, { rev: 4, onDay: TODAY, day: TODAY, startTime: '09:30', endTime: '12:00' }));
+});
+
+it('someone else saved first: nothing is lost, and saving again uses the new version', async () => {
+  serve([occ()]);
+  api.patch.mockRejectedValueOnce({ rawData: { outcome: 'changed', event: full({ title: 'Their title', rev: 7 }) } });
+  api.patch.mockResolvedValueOnce({ success: true, outcome: 'saved', event: full({ rev: 8 }) });
+  await show();
+  fireEvent.click(grid().getByRole('button', { name: /^Meeting, Monthly review/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My title' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText(/It is now “Their title”/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save mine' }));
+  await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ rev: 7, title: 'My title' })));
+});
+
+it('cancelling asks first and sends the reason', async () => {
+  serve([occ()]);
+  answerPosts(full({ cancelled: true, rev: 1 }));
+  await show();
+  fireEvent.click(grid().getByRole('button', { name: /^Meeting, Monthly review/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel event' }));
+  expect(writes()).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Rain' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel it' }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}/cancel`, { rev: 0, note: 'Rain' }));
+});
+
+it('a notice opens a cancelled event and says so', async () => {
+  params = new URLSearchParams(`event=${ID}`);
+  serve([], JOE, full({ cancelled: true, cancelNote: 'Rain', updatedByName: 'Owner', can: { edit: false } }));
+  await show();
+  expect(await screen.findByText('This event was cancelled by Owner. Reason: Rain')).toBeInTheDocument();
+  expect(mockRouter.replace).toHaveBeenCalledWith('/team/company-calendar', { scroll: false });
+});
+
+it('says what could not be loaded', async () => {
+  serve([], ADMIN, full(), { missing: ['sales'] });
+  await show();
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the sales calendar just now');
+});
+
+it('the header button: hidden from staff until switched on, always there for an admin', () => {
+  const { rerender } = render(<CompanyCalendarLink href="/team/company-calendar" />);
+  expect(screen.queryByRole('link')).toBeNull();
+  rerender(<CompanyCalendarLink href="/admin/company-calendar" isAdmin />);
+  expect(screen.getByRole('link', { name: 'Company calendar' })).toHaveAttribute('href', '/admin/company-calendar');
+  mockOn = true;
+  rerender(<CompanyCalendarLink href="/hr/calendar" />);
+  expect(screen.getByRole('link', { name: 'Company calendar' })).toHaveAttribute('href', '/hr/calendar');
+});
+
+it('overlapping meetings sit side by side, the next one gets the full width; hours widen when needed', () => {
+  const t = (time: string, endTime: string | null = null) => ({ time, endTime });
+  const placed = placeDay([t('10:00', '11:00'), t('10:30', '11:30'), t('12:00')], 9);
+  expect(placed.map((p) => [p.lane, p.lanes])).toEqual([[0, 2], [1, 2], [0, 1]]);
+  expect(placed[0]).toMatchObject({ top: 48, height: 48 });
+  expect(hoursFor([t('07:30', '08:00'), t('20:00', '21:15')])).toEqual({ from: 7, to: 22 });
+});
+
+it('dates and history values read in plain words', () => {
+  expect(whenText({ day: TODAY, endDay: '2026-12-30', time: null, endTime: null })).toBe('Mon 28 Dec to Wed 30 Dec');
+  expect(valueText('startTime', '')).toBe('all day');
+  expect(valueText('reminderMin', 60)).toBe('1 hour before');
+  expect(valueText('repeat', '')).toBe('Does not repeat');
+  expect(groupByDay([occ()], ['2026-12-27', TODAY]).get('2026-12-27')).toEqual([]);
+});
+
+describe('HR records', () => {
+  const hrItem = (over: Partial<HrItem> = {}): HrItem => ({ key: 'holiday:1', kind: 'hr', category: 'holiday', id: ID, title: 'Holi', day: TODAY, endDay: TODAY, time: null, endTime: null, half: false, mine: false, can: { edit: false }, ...over });
+  const HR: CompanyFeed['you'] = { id: 'u9', name: 'Hema', team: 'hr', role: 'hr', canAdd: ['hr_event'], hr: true, sales: false };
+
+  it('an employee reads a holiday and a teammate away, with nothing to change', async () => {
+    serve([hrItem(), hrItem({ key: 'leave:2', category: 'leave', id: '', title: 'Joe: Away', person: 'Joe' })], JOE);
+    await show();
+    fireEvent.click(grid().getByRole('button', { name: 'Holiday, Holi' }));
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0]);
+    fireEvent.click(grid().getByRole('button', { name: 'Away, Joe: Away' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create' })).toBeNull();
+  });
+
+  it('HR adds a holiday from the calendar and is told who was already on leave', async () => {
+    serve([], HR);
+    api.get.mockImplementation(async (url: string) => (url.startsWith('/hr/sites') ? { items: [], nextCursor: null } : url.endsWith('/people') ? PEOPLE : { success: true, from: '', to: '', today: TODAY, items: [], missing: [], capped: [], you: HR }));
+    api.post.mockImplementation(async (url: string) => (url === '/hr/holidays' ? { holiday: { id: 'h1', date: TODAY, year: 2026, name: 'Holi', sites: [], optional: false }, onLeave: [{ name: 'Joe', number: 'LV-1' }] } : { holidays: [], away: [] }));
+    await show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Holiday' }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Holi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
+    expect(await screen.findByText(/Joe already had approved leave on this day/)).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith('/hr/holidays', { date: TODAY, name: 'Holi', optional: false, sites: [] }, expect.anything());
+  });
+
+  it('HR changes one month\'s salary date, sending the date they saw', async () => {
+    serve([hrItem({ key: 'salary:2026-12', category: 'salary', id: '2026-12', title: 'Salary date', can: { edit: true }, chosen: true, usual: '2026-12-07' })], HR);
+    api.put.mockResolvedValue({ success: true });
+    await show();
+    fireEvent.click(grid().getByRole('button', { name: 'Salary date, Salary date' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use the usual date' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/staff/company-calendar/salary/2026-12', { date: null, was: TODAY }));
+  });
+
+  it('the form warns about a holiday and people away, and still saves', async () => {
+    serve([], ADMIN);
+    answerPosts(full(), { holidays: [{ day: TODAY, name: 'Holi' }], away: ['Joe'] });
+    await show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+    expect(await screen.findByText('Away then: Joe.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Talk' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+  });
+});
