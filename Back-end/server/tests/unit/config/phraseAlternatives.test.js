@@ -23,6 +23,10 @@ describe('phraseAlternatives', () => {
     }
   });
 
+  it('searches the correct spelling for "headlite"', () => {
+    expect(phraseAlternatives(['headlite'])).toContainEqual(['headlight']);
+  });
+
   it('keeps the dictionary in the lowercase singular form the matcher compares', () => {
     for (const phrase of PHRASE_EQUIVALENTS.flat()) {
       expect(phrase).toBe(phrase.toLowerCase());

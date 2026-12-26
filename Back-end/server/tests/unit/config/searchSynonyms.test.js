@@ -39,4 +39,8 @@ describe('searchSynonyms.expand', () => {
     const occurrences = result.filter(t => t === 'audio').length;
     expect(occurrences).toBe(1);
   });
+
+  it('reads the misspelling "sterio" as audio', () => {
+    expect(expand('sterio')).toEqual(expect.arrayContaining(['audio', 'stereo']));
+  });
 });
