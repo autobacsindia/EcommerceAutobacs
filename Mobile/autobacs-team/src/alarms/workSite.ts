@@ -35,6 +35,27 @@ export function exitShouldRing(ctx: AlarmContext | null, now: number, insideOthe
   return !(ctx.lastExitAt && now - ctx.lastExitAt < EXIT_DEBOUNCE_MS);
 }
 
+/**
+ * What to save when the status is synced. Pure, unit-tested. The last exit is
+ * kept for the same person and day: losing it rang the alarm again on every
+ * refresh while the person was still outside.
+ */
+export function nextContext(prev: AlarmContext | null, next: AlarmContext | null): AlarmContext | null {
+  if (!next || !prev || prev.employeeId !== next.employeeId || prev.date !== next.date) return next;
+  return { ...next, ...(prev.lastExitAt ? { lastExitAt: prev.lastExitAt } : {}), ...(prev.watching ? { watching: prev.watching } : {}) };
+}
+
+/** Same key = the same circles. */
+export const watchKey = (sites: WorkSite[]) => sites.map((s) => `${s.id}:${s.lat}:${s.lng}:${s.radiusM}`).sort().join('|');
+
+// The exit task and the sync both read and rewrite the context: one at a time.
+let lock: Promise<unknown> = Promise.resolve();
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lock.then(fn, fn);
+  lock = run.catch(() => undefined);
+  return run;
+}
+
 async function insideAnySite(sites: WorkSite[]): Promise<boolean> {
   try {
     const fix = await Location.getLastKnownPositionAsync({ maxAge: LAST_FIX_MAX_AGE_MS, requiredAccuracy: 100 });
@@ -46,7 +67,9 @@ async function insideAnySite(sites: WorkSite[]): Promise<boolean> {
   }
 }
 
-export async function onWorkSiteExit(now = Date.now()): Promise<boolean> {
+export const onWorkSiteExit = (now = Date.now()): Promise<boolean> => exclusive(() => handleExit(now));
+
+async function handleExit(now: number): Promise<boolean> {
   const ctx = await readContext();
   const inside = ctx && ctx.sites.length > 1 ? await insideAnySite(ctx.sites) : false;
   if (!exitShouldRing(ctx, now, inside) || !ctx) return false;
@@ -77,23 +100,35 @@ export type WatchResult = 'watching' | 'off' | 'no_permission' | 'unsupported';
  */
 export async function syncWorkSiteWatch(ctx: AlarmContext | null, anywhereAllowed: boolean): Promise<WatchResult> {
   if (Platform.OS === 'web') return 'unsupported';
+  return exclusive(() => syncWatch(ctx, anywhereAllowed));
+}
+
+async function syncWatch(input: AlarmContext | null, anywhereAllowed: boolean): Promise<WatchResult> {
   try {
+    const ctx = nextContext(await readContext(), input);
+    const { watching, ...idle } = ctx ?? ({} as AlarmContext);
     await writeContext(ctx);
     const want = !!ctx && ctx.leftAreaOn && ctx.state === 'in' && ctx.sites.length > 0 && !anywhereAllowed;
     const running = await Location.hasStartedGeofencingAsync(WORK_SITE_TASK).catch(() => false);
     if (!want) {
       if (running) await Location.stopGeofencingAsync(WORK_SITE_TASK);
+      if (ctx) await writeContext(idle);
       return 'off';
     }
     const bg = await Location.getBackgroundPermissionsAsync();
     if (bg.status !== 'granted') {
       if (running) await Location.stopGeofencingAsync(WORK_SITE_TASK);
+      await writeContext(idle);
       return 'no_permission';
     }
+    // Starting again makes Android report "outside" again at once: only for new circles.
+    const key = watchKey(ctx.sites);
+    if (running && watching === key) return 'watching';
     await Location.startGeofencingAsync(
       WORK_SITE_TASK,
       ctx.sites.map((s) => ({ identifier: s.id, latitude: s.lat, longitude: s.lng, radius: Math.max(50, s.radiusM), notifyOnEnter: false, notifyOnExit: true })),
     );
+    await writeContext({ ...ctx, watching: key });
     return 'watching';
   } catch {
     return 'unsupported';

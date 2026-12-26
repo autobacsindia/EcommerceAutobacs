@@ -29,6 +29,7 @@ import { getDeviceId } from '../lib/device';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { pushNotificationId, pushTarget } from './routes';
 import { settingsStore } from '../settings';
+import { alarmShowing } from '../alarms/showing';
 import { popupAllowed } from '../settings/model';
 
 type NotificationsModule = typeof import('expo-notifications');
@@ -128,6 +129,19 @@ async function register(): Promise<PushResult> {
   }
 }
 
+/**
+ * Back from the phone's Settings with notifications now allowed: finish the
+ * registration. Never asks again by itself.
+ */
+export async function retryPushIfAllowed(): Promise<void> {
+  if (status !== 'denied' && status !== 'failed') return;
+  try {
+    if ((await notifications()?.getPermissionsAsync())?.status === 'granted') await registerForPush();
+  } catch {
+    // Still off; the Me screen keeps saying so.
+  }
+}
+
 export async function unregisterPush(): Promise<void> {
   if (Platform.OS === 'web') return;
   // The next person on a shared phone must not see your unread count.
@@ -173,7 +187,7 @@ export function usePushTaps(enabled: boolean, onOpened?: (id: string) => void): 
       const id = pushNotificationId(data);
       if (id) opened.current?.(id);
       const to = pushTarget(data);
-      if (to) router.push(to);
+      if (to && !alarmShowing(to)) router.push(to);
     };
     let seen = '';
     // A tap that launched the app before this screen mounted.

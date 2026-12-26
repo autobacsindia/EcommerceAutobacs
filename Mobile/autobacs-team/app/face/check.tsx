@@ -25,6 +25,7 @@ import { api, ApiError, errorMessage, errorRef, IS_MOCK, type AttendanceStatus, 
 import { useEmployee } from '../../src/auth/session';
 import { readLocation, shrinkFrame, type Reading } from '../../src/punch/capture';
 import { challengePool, queue, usePunchQueue } from '../../src/punch/PunchProvider';
+import { applyPunch } from '../../src/punch/status';
 import { deleteFrames, keepFramesForQueue } from '../../src/punch/storage';
 import { formatTime } from '../../src/lib/dates';
 import { getDeviceId, newClientId, platform } from '../../src/lib/device';
@@ -251,6 +252,7 @@ function FaceCheckContent() {
         const sent = frames;
         frames = [];
         await deleteFrames(sent);
+        applyPunch(qc, r); // Today switches (buttons, break counter) at once
         void qc.invalidateQueries({ queryKey: ['status'] });
         void qc.invalidateQueries({ queryKey: ['month'] });
         const where = r.punch.geo.verdict === 'inside' && gpsText ? gpsText.replace(/ \(.*\)$/, '') : null;

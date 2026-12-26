@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, IS_MOCK } from '../api';
+import { applyPunch } from './status';
 import { createChallengePool, createPunchQueue, type FlushReport, type QueuedPunch } from './queue';
 import { deleteFrames, fileStore, sweepOrphanFrames } from './storage';
 import { isOnline, subscribe } from '../net/connectivity';
@@ -41,6 +42,7 @@ export function PunchProvider({ employeeId, children }: { employeeId: string; ch
     setSyncing(true);
     try {
       const report = await queue.flush((input) => api.punch(input), employeeId);
+      for (const r of report.sent) applyPunch(qc, r);
       if (report.sent.length || report.refused.length) {
         void qc.invalidateQueries({ queryKey: ['status'] });
         void qc.invalidateQueries({ queryKey: ['month'] });
@@ -79,10 +81,14 @@ export function PunchProvider({ employeeId, children }: { employeeId: string; ch
     let wasOnline = isOnline();
     return subscribe(() => {
       const now = isOnline();
-      if (now && !wasOnline) void syncNow();
+      if (now && !wasOnline) {
+        void syncNow();
+        // Today may be showing the copy kept on the phone.
+        void qc.invalidateQueries({ queryKey: ['status'] });
+      }
       wasOnline = now;
     });
-  }, [syncNow]);
+  }, [syncNow, qc]);
 
   const waiting = items.some((q) => q.state === 'pending');
   useEffect(() => {
