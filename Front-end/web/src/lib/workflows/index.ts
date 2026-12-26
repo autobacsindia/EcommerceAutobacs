@@ -1,11 +1,15 @@
 /** Which guides a person sees. The one place that decides; pages call it on the server. */
 import type { Audience, Viewer, Workflow } from './types';
+import { OPERATIONS_WORKFLOWS } from './operations';
+import { PROCUREMENT_WORKFLOWS } from './procurement';
 import { SALES_WORKFLOWS } from './sales';
 import { SHARED_WORKFLOWS } from './shared';
 
 export const ALL_WORKFLOWS: readonly Workflow[] = [
   // The team's own work first, then what everyone shares.
   ...SALES_WORKFLOWS,
+  ...PROCUREMENT_WORKFLOWS,
+  ...OPERATIONS_WORKFLOWS,
   ...SHARED_WORKFLOWS,
 ];
 
