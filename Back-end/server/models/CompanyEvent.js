@@ -66,6 +66,7 @@ const CompanyEventSchema = new mongoose.Schema({
 
   reminderMin: { type: Number, default: null },
   remindAt: { type: Date, default: null },
+  remindDay: { type: String, default: '' }, // which date (onDay) that reminder is for
 
   status: { type: String, enum: ['live', 'cancelled'], default: 'live', required: true },
   cancelNote: { type: String, default: '', maxlength: CANCEL_NOTE_MAX },

@@ -7,6 +7,7 @@
 import holidayRepository from '../../repositories/hr/holidayRepository.js';
 import { fail } from './leave/common.js';
 import { addDays, daysBetween, isValidDate } from './leave/calendar.js';
+import { noteSalaryDate } from '../companyCalendar/notices.js';
 import { getHrSettings, updateHrSettings } from './settings.js';
 
 /** How far from the usual day one month's date may be set. */
@@ -42,6 +43,12 @@ export async function salaryDatesIn(from, to) {
   return out;
 }
 
+/** One month's salary date, as it stands. */
+export async function salaryDateOf(month) {
+  const [settings, closed] = await Promise.all([getHrSettings(), closedDays(addDays(`${month}-01`, -31), addDays(`${month}-01`, 62))]);
+  return salaryDateFor(month, settings, closed);
+}
+
 /** Set one month's date, or `date: null` for the usual one. `was` = the date the person saw. */
 export async function setSalaryDate(actor, month, { date, was } = {}, req = null) {
   if (!MONTH.test(month ?? '')) throw fail('Pick a month', 400);
@@ -55,5 +62,6 @@ export async function setSalaryDate(actor, month, { date, was } = {}, req = null
   const others = (settings.paydayOverrides || []).filter((o) => o.month !== month).map(({ month: m, date: d }) => ({ month: m, date: d }));
   const paydayOverrides = [...others, ...(date === null ? [] : [{ month, date }])].sort((a, b) => a.month.localeCompare(b.month)).slice(-OVERRIDES_KEPT);
   const saved = await updateHrSettings(actor, { paydayOverrides }, { rev: settings.rev || 0, reason: `Salary date for ${month}`, req });
+  await noteSalaryDate(actor, month, now.date);
   return salaryDateFor(month, saved, closed);
 }

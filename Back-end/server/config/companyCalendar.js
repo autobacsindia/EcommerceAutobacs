@@ -27,3 +27,13 @@ export const NO_END = '9999-12-31';
 export const EVENTS_CAP = 1000;
 /** How far ahead the next reminder of a repeating event is looked for. */
 export const NEXT_LOOKAHEAD_DAYS = 400;
+
+/** Edits within this many minutes are one message. */
+export const NOTICE_WAIT_MIN = 5;
+export const NOTICE_RETRY_MIN = 10;
+export const NOTICE_TRIES_MAX = 5;
+export const NOTICE_BATCH = 50;
+/** No messages in these hours, unless the event starts within QUIET_EARLY_HOURS of the morning. */
+export const QUIET_FROM = '20:00';
+export const QUIET_TO = '08:00';
+export const QUIET_EARLY_HOURS = 2;

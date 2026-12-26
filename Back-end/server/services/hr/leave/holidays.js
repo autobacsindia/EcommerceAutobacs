@@ -8,6 +8,7 @@ import holidayRepository from '../../../repositories/hr/holidayRepository.js';
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import { encodeCursor, decodeCursor, afterClause, sortSpec } from '../../../utils/listQuery.js';
+import { noteHoliday } from '../../companyCalendar/notices.js';
 import { recordHrAudit, diffFields } from '../audit.js';
 import { isValidDate, yearOf } from './calendar.js';
 import {
@@ -71,12 +72,14 @@ export async function updateHoliday(actor, id, input = {}, req = null) {
   const changes = diffFields(auditable(before), auditable(set));
   if (!changes.length) return shapeHoliday(before);
   try {
-    return shapeHoliday(await inTransaction(async (session) => {
+    const saved = shapeHoliday(await inTransaction(async (session) => {
       const row = await holidayRepository.updateIfSame(id, seen, set, session);
       if (!row) throw fail('Someone changed this holiday just now. Reload and try again.', 409);
       await recordHrAudit({ action: 'holiday.updated', entity: 'HrHoliday', entityId: row._id, actor, req, session, changes });
       return row;
     }));
+    await noteHoliday(actor, 'changed', saved, before);
+    return saved;
   } catch (err) {
     if (isDup(err)) throw fail(`${set.name} on ${set.date} is already a holiday`, 409);
     throw err;
@@ -87,7 +90,7 @@ export async function createHoliday(actor, input = {}, req = null) {
   const doc = { ...readHoliday(input), createdBy: actor._id };
   const { date, name } = doc;
   try {
-    return shapeHoliday(await inTransaction(async (session) => {
+    const saved = shapeHoliday(await inTransaction(async (session) => {
       const row = await holidayRepository.create(doc, session);
       await recordHrAudit({
         action: 'holiday.created', entity: 'HrHoliday', entityId: row._id, actor, req, session,
@@ -95,6 +98,8 @@ export async function createHoliday(actor, input = {}, req = null) {
       });
       return row;
     }));
+    await noteHoliday(actor, 'added', saved);
+    return saved;
   } catch (err) {
     if (isDup(err)) throw fail(`${name} on ${date} is already a holiday`, 409);
     throw err;
@@ -103,7 +108,7 @@ export async function createHoliday(actor, input = {}, req = null) {
 
 export async function deleteHoliday(actor, id, req = null) {
   if (!isId(id)) throw fail('Holiday not found', 404);
-  return inTransaction(async (session) => {
+  const gone = await inTransaction(async (session) => {
     const row = await holidayRepository.deleteById(id, session);
     if (!row) throw fail('Holiday not found', 404);
     await recordHrAudit({
@@ -112,6 +117,8 @@ export async function deleteHoliday(actor, id, req = null) {
     });
     return shapeHoliday(row);
   });
+  await noteHoliday(actor, 'removed', gone);
+  return gone;
 }
 
 const appliesTo = (h, siteIds) => !h.sites?.length || h.sites.some((s) => siteIds.has(String(s)));

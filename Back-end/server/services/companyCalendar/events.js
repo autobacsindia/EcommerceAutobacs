@@ -14,7 +14,8 @@ import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { addDays, checkTimes, daysBetween, readDay, readEventDay, readReminder, readTime, todayIST } from '../salesCalendar/when.js';
 import { longText, oneLine, oneOf } from '../salesCalendar/text.js';
 import { assertStaff, canEdit, canSee, fail, idOf, isInvited, kindsFor, ownerTeamFor, seesPeople } from './access.js';
-import { daySpan, hasAnyDate, isRuleDay, nextRemindAt, occurrences } from './occurrences.js';
+import { daySpan, hasAnyDate, isRuleDay, nextReminder, occurrences } from './occurrences.js';
+import { eventNotice } from './notices.js';
 import { readAudience } from './people.js';
 
 const gone = () => fail('This event is no longer on the calendar.', 404);
@@ -145,9 +146,9 @@ export async function createEvent(actor, body = {}) {
     createdByName: actor.name || '',
   };
   checkWhen(doc);
-  Object.assign(doc, daySpan(doc), { remindAt: nextRemindAt(doc, now) });
+  Object.assign(doc, daySpan(doc), nextReminder(doc, now));
   try {
-    return { outcome: 'saved', event: shapeFull(await repo.create(doc, log(actor, 'created', diff(null, doc))), actor) };
+    return { outcome: 'saved', event: shapeFull(await repo.create(doc, log(actor, 'created', diff(null, doc)), eventNotice(actor, null, _id, now)), actor) };
   } catch (err) {
     // The second of two simultaneous taps: the first one's _id is already there.
     const winner = err?.code === 11000 ? await repo.findById(_id) : null;
@@ -160,8 +161,8 @@ export async function createEvent(actor, body = {}) {
 async function save(actor, e, set, entry) {
   const next = { ...e, ...set };
   const saved = await repo.update(e._id, e.rev, {
-    ...set, ...daySpan(next), remindAt: nextRemindAt(next), updatedByName: actor.name || '',
-  }, entry);
+    ...set, ...daySpan(next), ...nextReminder(next), updatedByName: actor.name || '',
+  }, entry, eventNotice(actor, e, e._id));
   if (saved) return { outcome: 'saved', event: shapeFull(saved, actor) };
   return { outcome: 'changed', event: shapeFull(await loadVisible(actor, idOf(e._id)), actor) };
 }
