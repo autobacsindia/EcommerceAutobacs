@@ -148,7 +148,7 @@ export function mockWorkOrder(id: string): WorkOrder {
       items: o.items.map((it) => ({ name: it.name, quantity: it.quantity })),
       steps: [{ status: 'in_transit', label: 'In transit', note: '', at: ago(10), by: 'Operations' }],
       eta: { date: ahead(48).slice(0, 10), setBy: 'Operations', setAt: ago(10) }, etaState: 'upcoming',
-      canEdit: true,
+      canEdit: true, canUndoDelivered: process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'operations',
       photos: [{ id: 'ph1', url: 'https://placehold.co/400x400/png?text=Parcel', contentType: 'image/png', name: 'parcel.jpg' }],
     }],
   };

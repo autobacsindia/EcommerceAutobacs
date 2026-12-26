@@ -11,13 +11,13 @@ import { colors, radius } from '../theme';
 
 const isRemote = (url: string) => url.startsWith('/') || /^https?:/i.test(url);
 
-export function AuthImage({ url, style, onPress }: { url: string; style?: StyleProp<ImageStyle>; onPress?: () => void }) {
+export function AuthImage({ url, style, onPress, fit = 'cover' }: { url: string; fit?: 'cover' | 'contain'; style?: StyleProp<ImageStyle>; onPress?: () => void }) {
   const remote = isRemote(url);
   const q = useQuery({ queryKey: ['file-src', url], queryFn: () => tasksApi.fileSource(url), enabled: remote, staleTime: 5 * 60_000 });
   const [failed, setFailed] = useState(false);
   const src = remote ? q.data : { uri: url, headers: {} };
   const box: StyleProp<ImageStyle> = [{ width: 96, height: 96, borderRadius: radius.sm, backgroundColor: colors.line }, style];
   if (!src || failed || q.error) return <View style={box as never} />;
-  const img = <Image source={src} style={box} resizeMode="cover" onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
+  const img = <Image source={src} style={box} resizeMode={fit} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
   return onPress ? <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel="Open photo">{img}</Pressable> : img;
 }

@@ -6,6 +6,7 @@
  *   canSetEta         procurement / operations: the expected delivery date
  *                     (sends the date on screen as previousDate, same reason)
  *   canMarkDelivered  operations: delivered (asks once more first)
+ *   canUndoDelivered  operations: it was marked delivered by mistake (asks once more first)
  * After any answer — saved or refused — the order is read again.
  */
 import { useState } from 'react';
@@ -18,7 +19,7 @@ import { Button, Field, T } from '../ui';
 import { DateField } from '../ui/DateField';
 
 type Parcel = WorkOrder['parcels'][number];
-type Mode = null | 'step' | 'eta' | 'delivered';
+type Mode = null | 'step' | 'eta' | 'delivered' | 'undo';
 
 export function ParcelActions({ orderId, parcel }: { orderId: string; parcel: Parcel }) {
   const qc = useQueryClient();
@@ -36,6 +37,7 @@ export function ParcelActions({ orderId, parcel }: { orderId: string; parcel: Pa
         });
       }
       if (m === 'eta') return workApi.setParcelEta(orderId, parcel.id, { date, previousDate: parcel.eta?.date ?? null });
+      if (m === 'undo') return workApi.undoDelivered(orderId, parcel.id);
       return workApi.markDelivered(orderId, parcel.id);
     },
     onSuccess: () => {
@@ -49,7 +51,7 @@ export function ParcelActions({ orderId, parcel }: { orderId: string; parcel: Pa
     ]),
   });
 
-  if (!parcel.canAddStep && !parcel.canSetEta && !parcel.canMarkDelivered) return null;
+  if (!parcel.canAddStep && !parcel.canSetEta && !parcel.canMarkDelivered && !parcel.canUndoDelivered) return null;
 
   const error = save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null;
   const back = <Button label="Back" onPress={() => { setMode(null); save.reset(); }} style={{ flex: 1 }} disabled={save.isPending} />;
@@ -98,6 +100,19 @@ export function ParcelActions({ orderId, parcel }: { orderId: string; parcel: Pa
       </View>
     );
   }
+  if (mode === 'undo') {
+    return (
+      <View style={{ gap: spacing.sm }}>
+        <T kind="bodyBold">Put parcel {parcel.sequence} back in transit?</T>
+        <T kind="small">Only if it was marked delivered by mistake. The customer keeps the email they already got. Their loyalty points stay, and none are given twice.</T>
+        {error}
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {back}
+          <Button label="Yes, undo" variant="danger" loading={save.isPending} onPress={() => save.mutate('undo')} style={{ flex: 1 }} />
+        </View>
+      </View>
+    );
+  }
   if (mode === 'delivered') {
     return (
       <View style={{ gap: spacing.sm }}>
@@ -118,6 +133,7 @@ export function ParcelActions({ orderId, parcel }: { orderId: string; parcel: Pa
         {parcel.canSetEta ? <Button label={parcel.eta ? 'Change date' : 'Set date'} icon="calendar-outline" onPress={() => setMode('eta')} style={{ flex: 1 }} /> : null}
       </View>
       {parcel.canMarkDelivered ? <Button label="Mark delivered" variant="primary" icon="checkmark-circle-outline" onPress={() => setMode('delivered')} /> : null}
+      {parcel.canUndoDelivered ? <Button label="Undo delivered" icon="arrow-undo-outline" onPress={() => setMode('undo')} /> : null}
     </View>
   );
 }

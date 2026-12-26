@@ -180,9 +180,13 @@ export type BankTransfer = {
   statusLabel: string;
   recordedBy: string;
   recordedAt: string;
-  files: { id: string; name: string }[];
+  files: { id: string; name: string; contentType?: string }[];
+  /** Set when it was paid in several payments: each with its own UTR. */
+  payments?: { reference: string; amount: number; paidOn: string }[];
   can: { confirm: boolean; reject: boolean };
 };
+/** A transfer's screenshot, served with the app's login. */
+export const transferFile = (id: string, fileId: string) => `/api/v1/staff/bank-transfers/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`;
 export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'all';
 export type BankTransferPage = { transfers: BankTransfer[]; nextCursor: string | null; summary?: { count: number } };
 
@@ -265,6 +269,8 @@ export interface WorkApi {
   addParcelStep(orderId: string, shipmentId: string, input: { status: ParcelStepStatus; note: string; expectedSteps: number }): Promise<WorkOrder>;
   setParcelEta(orderId: string, shipmentId: string, input: { date: string; previousDate: string | null }): Promise<WorkOrder>;
   markDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
+  /** Operations: a parcel marked delivered by mistake goes back in transit. */
+  undoDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
 }
 
 export type WorkDeps = {
@@ -343,5 +349,7 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
       (await http.put<{ order: WorkOrder }>(`${paths.parcel(orderId, shipmentId)}/eta`, { date, previousDate })).order,
     markDelivered: async (orderId, shipmentId) =>
       (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/delivered`, { shipmentId })).order,
+    undoDelivered: async (orderId, shipmentId) =>
+      (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/undo-delivered`, { shipmentId })).order,
   };
 }
