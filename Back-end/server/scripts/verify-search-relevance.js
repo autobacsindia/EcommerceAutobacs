@@ -177,6 +177,19 @@ const GOLDEN = [
     note: 'was 1 of the 4 Thar side steps',
   },
   {
+    q: 'sterio',
+    topMatches: /android|stereo|infotainment/i,
+    minResults: 3,
+    maxResults: 20,
+    note: 'common misspelling of stereo — was 0 results',
+  },
+  {
+    q: 'headlite',
+    topMatches: /head ?(light|lamp)/i,
+    minResults: 20,
+    note: 'common misspelling of headlight — was 0 results',
+  },
+  {
     q: 'zzzznonexistentproduct',
     maxResults: 0,
     expectRelaxLevel: 0,
