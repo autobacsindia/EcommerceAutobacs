@@ -9,7 +9,7 @@ import ProductCard from '../components/ProductCard';
 import { spacing } from '../theme';
 import { ProductCardSkeleton, SectionHeader } from '../ui';
 
-export const RAIL_CARD_W = 164;
+export const RAIL_CARD_W = 152;
 const GAP = spacing.md;
 
 function ProductRail({
@@ -77,7 +77,7 @@ function Gap() {
 export default memo(ProductRail);
 
 const s = StyleSheet.create({
-  section: { marginTop: spacing.xxl },
+  section: { marginTop: spacing.xl },
   row: { flexDirection: 'row', gap: GAP, paddingHorizontal: spacing.lg, overflow: 'hidden' },
   // Vertical padding so the card shadow is not clipped by the list.
   list: { paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },

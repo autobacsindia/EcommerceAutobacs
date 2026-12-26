@@ -14,16 +14,16 @@ import { PressScale, Shimmer } from '../ui';
 import { iconForCategory } from './rules';
 
 
-const TILE = 66;
+const TILE = 60;
 
 function CategoryIcons({ categories, loading }: { categories: Category[]; loading?: boolean }) {
   const router = useRouter();
   if (loading) {
     return (
-      <View style={[s.row, { paddingHorizontal: spacing.lg }]}>
+      <View style={[s.row, { paddingHorizontal: spacing.lg - 10 }]}>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={s.item}>
-            <Shimmer width={TILE} height={TILE - 8} radius={radius.lg} />
+            <Shimmer width={TILE} height={TILE - 6} radius={radius.lg} />
             <Shimmer width={56} height={10} style={{ marginTop: 8 }} />
           </View>
         ))}
@@ -44,7 +44,7 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
           accessibilityLabel={c.name}
         >
           <View style={s.tile}>
-            <MaterialCommunityIcons name={iconForCategory(c) as keyof typeof MaterialCommunityIcons.glyphMap} size={30} color={colors.green} />
+            <MaterialCommunityIcons name={iconForCategory(c) as keyof typeof MaterialCommunityIcons.glyphMap} size={26} color={colors.green} />
           </View>
           <Text style={s.label} numberOfLines={2}>{c.name}</Text>
         </PressScale>
@@ -56,12 +56,13 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
 export default memo(CategoryIcons);
 
 const s = StyleSheet.create({
-  wrap: { marginTop: spacing.lg },
-  row: { flexDirection: 'row', gap: spacing.sm + 2, paddingHorizontal: spacing.lg, paddingTop: 2, paddingBottom: 6 },
-  item: { width: TILE + 8, alignItems: 'center' },
+  wrap: { marginTop: spacing.md },
+  // Items are wider than their tile (room for "Accessories"), so the row starts 10 earlier.
+  row: { flexDirection: 'row', paddingHorizontal: spacing.lg - 10, paddingTop: 2, paddingBottom: 6 },
+  item: { width: TILE + 20, alignItems: 'center' },
   tile: {
     width: TILE,
-    height: TILE - 8,
+    height: TILE - 6,
     borderRadius: radius.lg,
     backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth,
@@ -70,5 +71,5 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...elevation.e2,
   },
-  label: { marginTop: 6, fontFamily: font.medium, fontSize: fs(12), lineHeight: fs(15), color: colors.ink, textAlign: 'center' },
+  label: { marginTop: 6, fontFamily: font.medium, fontSize: fs(11.5), lineHeight: fs(14), color: colors.ink, textAlign: 'center' },
 });

@@ -90,7 +90,7 @@ export default function BrandStrip() {
 }
 
 const s = StyleSheet.create({
-  section: { marginTop: spacing.xxl },
+  section: { marginTop: spacing.xl },
   row: { flexDirection: 'row', gap: GAP, paddingHorizontal: spacing.lg },
   clip: { overflow: 'hidden', paddingVertical: spacing.xs },
   track: { flexDirection: 'row', gap: GAP, paddingLeft: spacing.lg },

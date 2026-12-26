@@ -18,7 +18,7 @@ import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { api } from './api/client';
-import { colors } from './theme';
+import { colors, fs } from './theme';
 import { GARAGE_3D } from './features';
 
 export const FEATURE_APP = 'customer-app';
@@ -112,8 +112,8 @@ export function FeatureScreen({ feature, name, fallback = true, children }: { fe
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  title: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  text: { marginTop: 8, fontSize: 14, textAlign: 'center' },
+  title: { fontSize: fs(17), fontWeight: '600', textAlign: 'center' },
+  text: { marginTop: 8, fontSize: fs(14), textAlign: 'center' },
 });
 
 /** Tests only. */

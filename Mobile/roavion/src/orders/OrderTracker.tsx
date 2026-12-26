@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { CHROME_FONT_SCALE, colors, font, spacing, fs } from '../theme';
+import { colors, font, spacing, fs } from '../theme';
 import { trackerProgress, trackerSteps } from './tracker';
 
 const DOT = 18;
@@ -75,7 +75,6 @@ export function OrderTracker({ status }: { status: string }) {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
-                maxFontSizeMultiplier={CHROME_FONT_SCALE}
               >
                 {st.label}
               </Text>
