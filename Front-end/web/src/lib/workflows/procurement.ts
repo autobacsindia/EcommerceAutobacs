@@ -90,7 +90,7 @@ export const PROCUREMENT_WORKFLOWS: Workflow[] = [
     keywords: 'split supplier parts swap change reason',
     steps: [
       { title: 'Choose what you need', icon: 'decide', link: P, do: ['Open the order and look at the product.'], choices: [{ when: 'Two suppliers for one item', then: 'Press **Split across suppliers** and add each part.' }, { when: 'Another supplier instead', then: 'Press **Change supplier**, pick the new one and choose the reason.' }] },
-      { title: 'Check the old payment', icon: 'wallet', link: PAY, do: ['See what happened to the first request.'], choices: [{ when: 'It was still waiting', then: 'It is cancelled by itself.' }, { when: 'It was approved or on hold', then: 'Ask Accounts to decline it first. The change is blocked until then.' }, { when: 'It was paid', then: 'The old supplier owes us. See “Get money back from a supplier”.' }] },
+      { title: 'Check the old payment', icon: 'wallet', link: PAY, do: ['See what happened to the first request.'], choices: [{ when: 'It was still waiting', then: 'It is cancelled by itself.' }, { when: 'It was approved or on hold', then: 'Ask Accounts to decline it. An approved one they must put on hold first. The change is blocked until then.' }, { when: 'It was paid', then: 'The old supplier owes us. See “Get money back from a supplier”.' }] },
       { title: 'Pay and ship each part', icon: 'truck', link: P, do: ['Each part has its own payment and its own parcel.'], notes: [{ kind: 'rule', text: 'A part can ship only after it is paid. One item can have 6 active parts at most.' }] },
       { title: 'Accounts reviews', icon: 'approve', by: 'Accounts', do: ['They look at the change afterwards and approve or reject it.'], notes: [{ kind: 'rule', text: 'The change works at once. A rejection is a note for you to act on. It does not undo the change.' }] },
     ],
@@ -146,7 +146,7 @@ export const PROCUREMENT_WORKFLOWS: Workflow[] = [
     summary: 'For a returned item, or a paid order the supplier could not send.',
     keywords: 'supplier claim credit note refund replacement owes us',
     steps: [
-      { title: 'Find the claim', icon: 'search', link: RET, do: ['For a returned item: open **Returns** and press **Supplier returns**. A claim opens by itself when the item passes the check.', 'For a paid item that was cancelled: open the payment and press **Supplier must refund**.'] },
+      { title: 'Find the claim', icon: 'search', link: RET, do: ['It works in two ways.'], choices: [{ when: 'A customer returned the item', then: 'Open **Returns** and press **Supplier returns**. The claim opens by itself when the item passes the check. Go on with the next steps.' }, { when: 'A paid item was cancelled, or the supplier changed', then: 'Open the payment, press **Supplier must refund**, then **Send to accounts**. When the money is back, press **Supplier refunded**. You are done; the next steps are only for returns.' }] },
       { title: 'Ask the supplier', icon: 'phone', link: RET, do: ['Send them the photos and ask for the money, a credit note or a new item.'], notes: [{ kind: 'time', text: 'Get an answer within 2 office days.' }] },
       { title: 'Record the answer', icon: 'edit', link: RET, do: ['Press **Supplier accepted** or **Supplier rejected**.', 'If they accepted, record what they promised and the amount.'], notes: [{ kind: 'rule', text: 'A rejection needs a note. The customer’s refund never waits for the supplier.' }] },
       { title: 'Chase until it comes', icon: 'clock', link: RET, do: ['Open **Suppliers owe us** to see the totals.'] },
@@ -173,7 +173,7 @@ export const PROCUREMENT_WORKFLOWS: Workflow[] = [
       { title: 'Make the enquiry', icon: 'plus', link: ENQ, do: ['Open **Supplier enquiries** and press **New enquiry**.', 'Add the items and the suppliers, then press **Save and send**.'] },
       { title: 'Send it yourself', icon: 'send', link: ENQ, do: ['Press **Open WhatsApp** for each supplier and send the message there.'], notes: [{ kind: 'rule', text: 'The panel sends nothing by itself. It only opens WhatsApp with the text ready.' }] },
       { title: 'Record each answer', icon: 'edit', link: ENQ, do: ['Press **Record reply** and type the price, GST, stock and days.'], notes: [{ kind: 'time', text: 'Chase suppliers who did not answer within 2 office days.' }] },
-      { title: 'Compare and choose', icon: 'trophy', link: ENQ, do: ['Compare the quotes, pick the supplier and press **Close enquiry**.'], notes: [{ kind: 'rule', text: 'Choosing here does not order or pay anything. Do that on the order.' }] },
+      { title: 'Compare and choose', icon: 'trophy', link: ENQ, do: ['Compare the quotes. Press **Close**, pick the supplier, then press **Close enquiry**.'], notes: [{ kind: 'rule', text: 'Choosing here does not order or pay anything. Do that on the order.' }] },
     ],
   },
   {
