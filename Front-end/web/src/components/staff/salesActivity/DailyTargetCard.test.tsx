@@ -28,7 +28,8 @@ it('shows done of target, how many are left, the streak, badges and the week', a
   get.mockResolvedValue(day);
   renderCard();
   expect(await screen.findByRole('img', { name: '32 of 50 follow-ups done today' })).toBeInTheDocument();
-  expect(screen.getByText('New leads taken 12 / 50')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: '12 of 50 new leads taken today' })).toBeInTheDocument();
+  expect(screen.getByText('38 more new leads to take')).toBeInTheDocument();
   expect(screen.getByText('3 follow-ups overdue')).toBeInTheDocument();
   expect(screen.getByText('18 left to reach 50')).toBeInTheDocument();
   expect(screen.getByText('5 workdays in a row at the target')).toBeInTheDocument();
@@ -54,6 +55,20 @@ it('target done: says so', async () => {
   expect(await screen.findByText('Target done for today')).toBeInTheDocument();
 });
 
+it('new leads: one left, done, and extra', async () => {
+  get.mockResolvedValue({ ...day, taken: 49, takenLeft: 1 });
+  const one = renderCard();
+  expect(await screen.findByText('1 more new lead to take')).toBeInTheDocument();
+  one.unmount();
+  get.mockResolvedValue({ ...day, taken: 50, takenLeft: 0 });
+  const done = renderCard();
+  expect(await screen.findByText('New leads done for today')).toBeInTheDocument();
+  done.unmount();
+  get.mockResolvedValue({ ...day, taken: 53, takenLeft: 0 });
+  renderCard();
+  expect(await screen.findByText('New leads done, 3 extra')).toBeInTheDocument();
+});
+
 it('a failed load says so instead of showing zero', async () => {
   get.mockRejectedValue(new Error('down'));
   renderCard();
@@ -64,7 +79,7 @@ it('a failed load says so instead of showing zero', async () => {
 it('says nothing about overdue when that count failed, and "Nothing overdue" at zero', async () => {
   get.mockResolvedValue({ ...day, overdue: null });
   const { unmount } = renderCard();
-  await screen.findByText('New leads taken 12 / 50');
+  await screen.findByText('38 more new leads to take');
   expect(screen.queryByText(/overdue/i)).not.toBeInTheDocument();
   unmount();
   get.mockResolvedValue({ ...day, overdue: 0 });
