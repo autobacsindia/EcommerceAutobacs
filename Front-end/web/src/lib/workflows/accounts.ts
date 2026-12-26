@@ -57,7 +57,7 @@ export const ACCOUNTS_WORKFLOWS: Workflow[] = [
     summary: 'The customer sent more than the order, for example for packing.',
     keywords: 'extra payment delivery packing price change margin',
     steps: [
-      { title: 'Open the order', icon: 'cart', link: ORD, do: ['Find the order and open it.'] },
+      { title: 'Open the order', icon: 'cart', link: ORD, do: ['Find it under **Order processing**, or under **Delivered** if it has arrived.'] },
       { title: 'Record it', icon: 'edit', link: ORD, do: ['Press **Record money already received**.', 'Choose the purpose, then type the amount, UTR and date, and add the screenshot.'], notes: [{ kind: 'rule', text: '“Price change” includes 18% GST and counts in the margin. Delivery, packing and other do not.' }] },
       { title: 'Check the list', icon: 'list', link: { href: '/team/extra-received', label: 'Extra payments received' }, do: ['Open **Extra payments received** to see all of them with totals.'] },
       { title: 'Correct a mistake', icon: 'return', link: ORD, do: ['On the order press **Edit**, or void the entry with a reason.'] },
@@ -68,8 +68,8 @@ export const ACCOUNTS_WORKFLOWS: Workflow[] = [
     summary: 'Approve the customer type, and allow shipping before payment.',
     keywords: 'gstin business credit ship before payment due overdue type',
     steps: [
-      { title: 'Check the type', icon: 'shield', link: LATER, do: ['Open **B2B / B2C · Pay later**. For a business, check the company name and GSTIN.', 'Then approve it as B2B or as B2C.'] },
-      { title: 'Allow it to ship first?', icon: 'decide', link: LATER, do: ['Only if the customer agreed to pay after the parcel leaves, press **Ship before payment…** and write the reason.'], notes: [{ kind: 'stop', text: 'Not possible for a customer who already has an overdue order.' }, { kind: 'tip', text: 'There is no limit on the amount. For a big order, ask the admin first.' }] },
+      { title: 'Check the type', icon: 'shield', link: LATER, do: ['Open **B2B / B2C · Pay later**. For a business, check the company name and GSTIN.', 'Under **B2B / B2C to approve**, check what GTM chose, write a note and approve it. Wrong type? Change it with a reason first.'] },
+      { title: 'Allow it to ship first?', icon: 'decide', link: LATER, do: ['Only if the customer agreed to pay after the parcel leaves: open **Not paid — ship before payment**, press **Ship before payment…** and write the reason.'], notes: [{ kind: 'stop', text: 'Not possible for a customer who already has an overdue order.' }, { kind: 'tip', text: 'There is no limit on the amount. For a big order, ask the admin first.' }] },
       { title: 'The system asks for the money', icon: 'bell', by: 'The system', do: ['After shipping, the customer gets a payment link and reminders.'], notes: [{ kind: 'time', text: 'They have 3 days to pay after the parcel leaves.' }] },
       { title: 'Follow it until paid', icon: 'eye', link: LATER, do: ['Watch the unpaid list and ask GTM to call.', 'Paid by bank? Confirm it in Bank transfers.'] },
       { title: 'Change a type later', icon: 'edit', link: { href: '/team/customers', label: 'Customers · B2B / B2C' }, do: ['Open **Customers · B2B / B2C**, press **Change** and give a reason.'], notes: [{ kind: 'rule', text: 'Business customers do not get coupons or offers.' }] },
@@ -104,7 +104,7 @@ export const ACCOUNTS_WORKFLOWS: Workflow[] = [
     summary: 'The customer paid too much, but keeps the item.',
     keywords: 'price correction goodwill wrong price offer partial refund',
     steps: [
-      { title: 'Ask for it on the order', icon: 'edit', link: ORD, do: ['Open the order and press **Send money back**. Choose the reason, type the amount and write a note.'] },
+      { title: 'Ask for it on the order', icon: 'edit', link: ORD, do: ['Find the order under **Order processing**, or under **Delivered** if it has arrived.', 'Press **Send money back**. Choose the reason, type the amount and write a note.'] },
       { title: 'A second person approves', icon: 'approve', link: APP, by: 'Another Accounts person or admin', do: ['They open Approvals and approve or reject it.'], notes: [{ kind: 'stop', text: 'You cannot approve your own.' }] },
       { title: 'Send the money yourself', icon: 'bank', link: ORD, do: ['Send it by bank, or as a refund in the Razorpay website.'], notes: [{ kind: 'rule', text: 'Approving does not send money. A person must send it.' }] },
       { title: 'Record it', icon: 'check', link: ORD, do: ['On the order press **Record payout** and type the reference and date.'], notes: [{ kind: 'tip', text: 'An approved one that is not yet paid shows only on its order. Finish it the same day.' }] },
@@ -151,7 +151,7 @@ export const ACCOUNTS_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'See what we owe', icon: 'receipt', link: PAY, do: ['Open **Payments**, then **We owe suppliers**. Look at **Overdue** and **Due this week**.'] },
       { title: 'Approve credit entries', icon: 'coins', link: PAY, do: ['Open **Supplier credit**. Check the proof and approve or decline.'], notes: [{ kind: 'stop', text: 'You cannot approve one you raised. Only the admin can write money off.' }] },
-      { title: 'Confirm money for returns', icon: 'return', link: RET, do: ['Open **Returns**, then **Suppliers owe us**.', 'Say if the money is in our bank or taken off a bill, and press **Confirm received**.'] },
+      { title: 'Confirm money for returns', icon: 'return', link: RET, do: ['Open **Returns**, then **Suppliers owe us**. Press the return number to open the return.', 'There, say if the money is in our bank or taken off a bill, and press **Confirm received**.'] },
       { title: 'Correct a supplier', icon: 'edit', link: SUP, do: ['Open **Suppliers** to correct details or stop using one, with a reason.'], notes: [{ kind: 'stop', text: 'Only Procurement can add a new supplier for its orders.' }] },
     ],
   },
