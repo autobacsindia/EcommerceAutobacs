@@ -39,10 +39,10 @@ function ErrorCard({ e, canResolve }: { e: SiteError; canResolve: boolean }) {
       {canResolve ? (
         open ? (
           <View style={{ gap: spacing.sm }}>
-            <Field label={next === 'resolved' ? 'What fixed it? (optional)' : 'Why open it again? (optional)'} value={note} onChangeText={setNote} multiline maxLength={500} />
+            <Field label={next === 'resolved' ? 'What fixed it? (for example the pull request number)' : 'Why open it again? (optional)'} value={note} onChangeText={setNote} multiline maxLength={500} />
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <Button label="Back" onPress={() => setOpen(false)} style={{ flex: 1 }} disabled={save.isPending} />
-              <Button label={next === 'resolved' ? 'Mark fixed' : 'Open again'} variant="primary" onPress={() => save.mutate()} loading={save.isPending} style={{ flex: 1 }} />
+              <Button label={next === 'resolved' ? 'Mark fixed' : 'Open again'} variant="primary" onPress={() => save.mutate()} loading={save.isPending} disabled={next === 'resolved' && !note.trim()} style={{ flex: 1 }} />
             </View>
           </View>
         ) : (

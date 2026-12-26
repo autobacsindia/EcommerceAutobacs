@@ -230,7 +230,7 @@ export default function EnquiryScreen() {
 
       <Button label={showMessage ? 'Hide the message' : 'See the message'} variant="ghost" onPress={() => setShowMessage(!showMessage)} />
       {showMessage ? <Card><T kind="small">{enquiryMessage(e, e.suppliers[0]?.name)}</T></Card> : null}
-      <T kind="caption" style={{ textAlign: 'center' }}>New enquiries, editing an enquiry and item photos: RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>Item photos: RV web.</T>
     </Screen>
   );
 }
