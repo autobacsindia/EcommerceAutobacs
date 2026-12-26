@@ -2,7 +2,7 @@
 import { conflictOf, createCalendarApi } from '../src/api/calendar';
 import { ApiError, type Http } from '../src/api/http';
 import {
-  changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, layersFor, newForm, step, viewDays, whenText, withKind,
+  aboutRow, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, layersFor, newForm, step, viewDays, whenText, withKind,
   type CompanyEvent, type CompanyItem, type HrItem, type You,
 } from '../src/calendar/model';
 import { notificationLook } from '../src/notifications/inbox';
@@ -51,6 +51,8 @@ test('words', () => {
   expect(detailText(holiday({ optional: true }))).toBe('Holiday · Optional');
   expect(changeLine({ field: 'startTime', from: '11:00', to: '' })).toBe('Start: 11:00 am → all day');
   expect(changeLine({ field: 'date', from: '2026-12-28', to: null })).toBe('Date: Mon 28 Dec → cancelled');
+  expect(changeLine({ field: 'salaryDate', from: 'The usual date', to: '2027-01-06' })).toBe('Salary date: The usual date → Wed 6 Jan');
+  expect(aboutRow({ key: 'k', kind: 'leave', title: 'Joe', day: '2026-12-28', endDay: '2026-12-29', at: '', who: '', note: '', action: 'approved', changes: [] })).toBe('Leave or on-duty, Mon 28 Dec to Tue 29 Dec');
   expect(layersFor(you())).not.toContain('sales');
   expect(layersFor(you({ sales: true }))).toContain('sales');
 });

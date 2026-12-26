@@ -55,15 +55,22 @@ export function canEdit(u, e) {
 }
 export const canSee = (u, e) => isInvited(u, e) || canEdit(u, e);
 
+/** The Mongo twin of canEdit; null = nothing. */
+export function editQuery(u) {
+  if (isAdminUser(u)) return {};
+  const or = [];
+  if (isHeadUser(u)) or.push({ ownerTeam: teamOf(u), kind: { $ne: 'hr_event' } });
+  if (isHrUser(u)) or.push({ ownerTeam: STAFF_TEAMS.HR, kind: 'hr_event' });
+  return or.length ? { $or: or } : null;
+}
+
 /** The Mongo twin of canSee. */
 export function scopeQuery(u) {
   if (isAdminUser(u)) return {};
   const team = teamOf(u);
   const or = [{ 'audience.mode': 'all' }, { 'audience.mode': 'people', 'audience.people.user': u._id }];
   if (team) or.push({ 'audience.mode': 'teams', 'audience.teams': team });
-  if (isHeadUser(u)) or.push({ ownerTeam: team, kind: { $ne: 'hr_event' } });
-  if (isHrUser(u)) or.push({ ownerTeam: STAFF_TEAMS.HR, kind: 'hr_event' });
-  return { $or: or };
+  return { $or: [...or, ...(editQuery(u)?.$or ?? [])] };
 }
 
 /** Who else is on an HR event is nobody else's business: an appraisal, an exit talk. */

@@ -181,6 +181,7 @@ function Gate() {
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
         <Stack.Screen name="calendar/index" options={{ title: 'Company calendar' }} />
         <Stack.Screen name="calendar/[id]" options={{ title: 'Calendar' }} />
+        <Stack.Screen name="calendar/history" options={{ title: 'History of changes' }} />
         <Stack.Screen name="calendar/edit" options={{ title: 'Add to the calendar', presentation: 'modal' }} />
         <Stack.Screen name="calendar/hr" options={{ title: 'HR', presentation: 'modal' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />

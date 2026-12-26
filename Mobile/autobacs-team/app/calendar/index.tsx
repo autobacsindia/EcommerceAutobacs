@@ -78,6 +78,7 @@ export default function CompanyCalendarScreen() {
             )) : (
               <Card style={{ paddingVertical: spacing.sm }}>{byDay.get(day)?.length ? list(day, '') : <EmptyState icon="calendar-outline" title="Nothing planned" message={hidden.length ? 'Some types are hidden above.' : undefined} />}</Card>
             )}
+            {you?.canAdd.length ? <Button label="History of changes" icon="time-outline" variant="ghost" onPress={() => router.push('/calendar/history' as Href)} /> : null}
           </>
         )}
       </Screen>

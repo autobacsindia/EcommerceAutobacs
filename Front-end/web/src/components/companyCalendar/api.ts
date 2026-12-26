@@ -1,9 +1,9 @@
 'use client';
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
-import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, PickList } from './types';
+import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, HistoryPage, PickList } from './types';
 
 const BASE = '/staff/company-calendar';
 
@@ -25,6 +25,14 @@ export const useCompanyHistory = (id: string, enabled: boolean) => useQuery({
   queryKey: staffKeys.companyEventHistory(id),
   queryFn: () => apiClient.get<{ changes: Change[]; next: number | null }>(`${BASE}/events/${id}/history`),
   enabled,
+  staleTime: 0,
+});
+/** The whole calendar's history, for the people who run it. */
+export const useCalendarHistory = () => useInfiniteQuery({
+  queryKey: staffKeys.companyHistory(),
+  queryFn: ({ pageParam }) => apiClient.get<HistoryPage>(`${BASE}/history${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ''}`),
+  initialPageParam: '',
+  getNextPageParam: (last) => last.next ?? undefined,
   staleTime: 0,
 });
 export const usePickList = () => useQuery({

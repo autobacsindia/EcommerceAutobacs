@@ -4,7 +4,7 @@
  * (Front-end/web/src/components/companyCalendar). Pure: tests/companyCalendar.test.ts.
  */
 import type { IconName } from '../ui';
-import { addDays, formatClock, formatDay, shiftMonth } from '../lib/dates';
+import { addDays, formatClock, formatDay, formatMonth, shiftMonth } from '../lib/dates';
 import { weekStart } from '../lib/teamCalendar';
 
 export type CompanyKind = 'meeting' | 'event' | 'deadline' | 'announcement' | 'hr_event';
@@ -47,6 +47,13 @@ export type Change = {
   action: 'created' | 'edited' | 'date_changed' | 'date_cancelled' | 'ended' | 'cancelled';
   changes: { field: string; from: unknown; to: unknown }[];
 };
+
+/** One line of the whole calendar's history. */
+export type HistoryRow = Omit<Change, 'rev' | 'action'> & {
+  key: string; kind: 'event' | 'holiday' | 'salary' | 'leave' | 'home'; title: string; eventId?: string; day?: string; endDay?: string; month?: string;
+  action: Change['action'] | 'removed' | 'approved';
+};
+export type HistoryPage = { changes: HistoryRow[]; next: string | null };
 
 export type Layer = CompanyKind | HrItem['category'] | 'sales' | 'task';
 type Look = { label: string; one: string; main: string; icon: IconName };
@@ -222,12 +229,17 @@ export function clashAsk(f: EventForm, only = false): Record<string, unknown> | 
 
 // ── history ──────────────────────────────────────────────────────────────────
 
-export const ACTIONS: Record<Change['action'], string> = {
-  created: 'Added', edited: 'Changed', date_changed: 'Moved one date', date_cancelled: 'Cancelled one date', ended: 'Cancelled the coming dates', cancelled: 'Cancelled',
+export const ACTIONS: Record<HistoryRow['action'], string> = {
+  removed: 'Removed', approved: 'Approved', created: 'Added', edited: 'Changed', date_changed: 'Moved one date', date_cancelled: 'Cancelled one date', ended: 'Cancelled the coming dates', cancelled: 'Cancelled',
 };
 const FIELDS: Record<string, string> = {
-  kind: 'Type', title: 'Title', description: 'Details', day: 'Day', endDay: 'Last day', startTime: 'Start', endTime: 'End', repeat: 'Repeat', repeatUntil: 'Repeat until', reminderMin: 'Reminder', audience: 'For', date: 'Date',
+  kind: 'Type', title: 'Title', description: 'Details', day: 'Day', endDay: 'Last day', startTime: 'Start', endTime: 'End', repeat: 'Repeat', repeatUntil: 'Repeat until', reminderMin: 'Reminder', audience: 'For', date: 'Date', name: 'Name', optional: 'Type', sites: 'Where', salaryDate: 'Salary date',
 };
+const HISTORY_KINDS: Record<HistoryRow['kind'], string> = { event: 'Event', holiday: 'Holiday', salary: '', leave: 'Leave or on-duty', home: 'Work from home' };
+/** What a history line is about: its kind and its days or month. */
+export const aboutRow = (r: HistoryRow) => [
+  HISTORY_KINDS[r.kind], r.month ? formatMonth(r.month) : r.day ? `${formatDay(r.day)}${r.endDay && r.endDay !== r.day ? ` to ${formatDay(r.endDay)}` : ''}` : '',
+].filter(Boolean).join(', ');
 const spell = (s: string) => (/^\d{2}:\d{2}$/.test(s) ? formatClock(s) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? formatDay(s) : s);
 function valueText(field: string, v: unknown): string {
   if (field === 'reminderMin') return reminderLabel(typeof v === 'number' ? v : null);

@@ -1,5 +1,5 @@
 /** What the calendar screens read, and who may open them. Every answer comes from the server. */
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi } from '../api';
 import { useCapabilities } from '../auth/capabilities';
 import { useFeature } from '../featureFlags';
@@ -18,6 +18,9 @@ export const useFeed = (from: string, to: string, enabled = true) => useQuery({
 });
 export const useEvent = (id: string) => useQuery({ queryKey: eventKey(id), queryFn: () => calendarApi.event(id), staleTime: 0, enabled: !!id });
 export const useHistory = (id: string, enabled: boolean) => useQuery({ queryKey: [ROOT, 'history', id], queryFn: () => calendarApi.history(id), staleTime: 0, enabled });
+export const useAllHistory = () => useInfiniteQuery({
+  queryKey: [ROOT, 'history-all'], queryFn: ({ pageParam }) => calendarApi.allHistory(pageParam), initialPageParam: '', getNextPageParam: (last) => last.next ?? undefined, staleTime: 0,
+});
 export const usePickList = () => useQuery({ queryKey: [ROOT, 'people'], queryFn: () => calendarApi.people(), staleTime: 5 * 60_000 });
 /** A failed check shows nothing: it is only a note. */
 export const useClashes = (ask: object | null) => useQuery({
