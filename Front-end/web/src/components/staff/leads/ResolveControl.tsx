@@ -157,7 +157,7 @@ export default function ResolveControl<R>({ path, what, resolved, extra, onSaved
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={missing || resolve.isPending}
           className="inline-flex items-center gap-1.5 rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50">
-          {resolve.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Resolve {what}
+          {resolve.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} {what === 'chat' ? 'Resolve chat' : 'Resolve lead'}
         </button>
         <button type="button" onClick={close} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
       </div>

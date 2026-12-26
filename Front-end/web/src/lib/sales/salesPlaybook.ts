@@ -165,6 +165,7 @@ export const PANEL_STEPS: PanelStep[] = [
       'If the lead is still open, pick the next date: 1 hour, tomorrow, 3, 7 or 15 days.',
       `A late Meta follow-up needs a reason. The GTM head is told after ${R.overdueHeadHours} hours, the admin and the Marketing head after ${R.overdueAdminHours} hours.`,
       'A website lead counts as won only when the order is paid.',
+      'Nobody needs to contact this customer again? Press Resolve and pick why. It moves to the Resolved tab with its full history, and you can open it again.',
     ],
     links: [{ href: '/team/follow-ups', label: 'Follow-ups' }],
   },
@@ -438,7 +439,7 @@ export const FOLLOW_UP: FollowUpStep[] = [
   { when: 'Next day', what: 'Answer the doubt they raised.', example: 'I checked your question about highway use — yes, it suits it.' },
   { when: 'Day 3', what: 'Share one helpful thing: a photo, a detail, the return rule.', example: 'Sharing a photo of the kit fitted on the same model.' },
   { when: 'Day 7', what: 'Ask if anything has changed: the car, the budget or the date.', example: 'Is the trip still planned? I can check the timing for you again.' },
-  { when: 'Day 15', what: 'One last polite check, only if they are happy to hear from us. Then record Converted or Not interested.', example: 'I will not disturb you further. Message me any time and I will pick it up from here.' },
+  { when: 'Day 15', what: 'One last polite check, only if they are happy to hear from us. Then record Converted or Not interested. Not interested moves the lead to Resolved.', example: 'I will not disturb you further. Message me any time and I will pick it up from here.' },
 ];
 
 /** After they buy. */
@@ -485,7 +486,7 @@ export const ETIQUETTE: EtiquetteGroup[] = [
       'Write short messages. One question at a time.',
       'Type important details (price, timing) instead of sending a voice note.',
       'Send the quotation PDF from the panel — not a price typed in chat.',
-      'If they say "stop" or "not interested", thank them and stop.',
+      'If they say "stop" or "not interested", thank them, stop and resolve the lead.',
       'Check spelling of the name and the car before you send.',
     ],
   },
