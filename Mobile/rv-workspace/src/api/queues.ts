@@ -6,12 +6,16 @@
  *   Returns          GET  /staff/returns?queue=…                       (the steps on one return: api/supply.ts)
  *   Extra charges    GET  /staff/extra-charges?tab=…, POST /:id/approve|reject (accounts; server can.decide)
  *   Pay later        GET  /staff/pay-later?view=due|paid                (read only)
+ *   B2B / B2C        GET  /staff/sales-type-checks?view=check|b2b_unpaid|approved
+ *                    POST /staff/orders/:id/sales-type-check { note } · /sales-type-change { to, reason, buyer? }
+ *   Ship before pay  GET / POST /staff/orders/:id/pay-later { reason }   (accounts and the admin)
  *   Suppliers        GET  /suppliers?status=&q=&after=                  (list rows never keep the full account number; add/edit: api/supply.ts)
  *   Enquiries        GET  /supplier-enquiries?status=&after=            (one enquiry, send, close: api/supply.ts)
  *   Website errors   GET  /client-errors, PATCH /client-errors/:id/status (developer, admin)
  * Kept on RV web on purpose: making/editing an enquiry and typing in quotes. (Shipping with photos is
  * in api/desk.ts; refunds, return refunds and supplier payments in api/money.ts.)
  */
+import type { SalesTypeView, typeChangeBody } from '../lib/shipBeforePay';
 import type { Http } from './http';
 
 const enc = encodeURIComponent;
@@ -110,9 +114,51 @@ export type PayLaterRow = {
   amount: number;
   customer: { name: string; phone?: string; city?: string };
   salesPerson?: string;
-  payLater?: { label?: string; dueAt?: string | null; overdueDays?: number | null } | null;
+  paidAt?: string | null;
+  bankTransferPending?: boolean;
+  payLater?: PayLaterState | null;
 };
-export type PayLaterPage = { orders: PayLaterRow[]; nextCursor: string | null; summary?: { owed: number; count: number; overdue: number } };
+/** The pay-later block the server puts on an order (utils/payLater.js shapePayLater). */
+export type PayLaterState = {
+  label: string;
+  due: boolean;
+  approvedAt: string;
+  approvedBy: string;
+  reason: string;
+  dispatchedAt: string | null;
+  dueAt: string | null;
+  overdueDays: number;
+  payUrl: string | null;
+  linkBlocked: string | null;
+  reminders: number;
+};
+type TypeLabel = 'B2B' | 'B2C';
+/** B2B / B2C on a GTM order, with the server's reason and accounts' check (services/salesTypeService.js). */
+export type SalesTypeInfo = {
+  type: 'b2b' | 'b2c';
+  label: TypeLabel;
+  reason: string;
+  company: { legalName: string; gstin: string } | null;
+  check: {
+    status: 'pending' | 'approved'; byName?: string; role?: string; at?: string | null; note?: string;
+    changes?: { fromLabel: TypeLabel; toLabel: TypeLabel; byName?: string; role?: string; at: string | null; reason: string; payLaterNote?: string | null }[];
+  } | null;
+  alert?: string | null;
+};
+export type SalesTypeChangeOption = { to: 'b2b' | 'b2c'; toLabel: TypeLabel; allowed: boolean; why: string | null };
+export type SalesTypeRow = {
+  id: string; orderNumber: string; createdAt: string; status: string; paymentStatus: string; amount: number;
+  customer: { name: string; phone: string; city: string }; salesPerson: string; bankTransferPending: boolean;
+  salesType: SalesTypeInfo; typeChange?: SalesTypeChangeOption | null;
+};
+/** `canCheck`: the server lets this person approve and change (accounts, admin). The GTM head only looks. */
+export type SalesTypePage = { orders: SalesTypeRow[]; nextCursor: string | null; canCheck?: boolean };
+/** Can this order ship before payment, or where it stands. */
+export type PayLaterOption = {
+  salesType?: SalesTypeInfo | null; typeChange?: SalesTypeChangeOption | null;
+  canApprove: boolean; why?: string | null; approved?: PayLaterRow; dueDays: number; owed?: number;
+};
+export type PayLaterPage = { orders: PayLaterRow[]; nextCursor: string | null; summary?: { owed: number; count: number; overdue: number; dueDays?: number } };
 
 // ── suppliers / enquiries ────────────────────────────────────────────────────
 
@@ -191,6 +237,8 @@ export const queuePaths = {
   returns: (queue: ReturnQueue, cursor?: string | null) => withQuery('/staff/returns', { queue, cursor }),
   extras: (tab: ExtraTab, cursor?: string | null) => withQuery('/staff/extra-charges', { tab, cursor }),
   payLater: (view: 'due' | 'paid', cursor?: string | null) => withQuery('/staff/pay-later', { view, cursor }),
+  salesTypes: (view: SalesTypeView, cursor?: string | null) => withQuery('/staff/sales-type-checks', { view, cursor }),
+  orderPay: (id: string, what: 'pay-later' | 'sales-type-check' | 'sales-type-change') => `/staff/orders/${enc(id)}/${what}`,
   suppliers: (o: { q?: string; after?: string | null; status?: SupplierStatus }) => withQuery('/suppliers', { status: o.status ?? 'active', q: word(o.q), after: o.after }),
   enquiries: (status: EnquiryStatus, after?: string | null) => withQuery('/supplier-enquiries', { status, after }),
   siteErrors: (status: 'open' | 'resolved', cursor?: string | null) => withQuery('/client-errors', { status, cursor }),
@@ -205,6 +253,12 @@ export interface QueuesApi {
   extras(tab: ExtraTab, cursor?: string | null): Promise<ExtraPage>;
   decideExtra(id: string, decision: 'approve' | 'reject', note: string): Promise<void>;
   payLater(view: 'due' | 'paid', cursor?: string | null): Promise<PayLaterPage>;
+  salesTypes(view: SalesTypeView, cursor?: string | null): Promise<SalesTypePage>;
+  payLaterOption(orderId: string): Promise<PayLaterOption>;
+  /** The order ships unpaid. It is marked paid only when the money is confirmed. */
+  approvePayLater(orderId: string, reason: string): Promise<void>;
+  approveSalesType(orderId: string, note: string): Promise<void>;
+  changeSalesType(orderId: string, body: ReturnType<typeof typeChangeBody>): Promise<void>;
   suppliers(o: { q?: string; after?: string | null; status?: SupplierStatus }): Promise<SupplierPage>;
   enquiries(status: EnquiryStatus, after?: string | null): Promise<EnquiryPage>;
   siteErrors(status: 'open' | 'resolved', cursor?: string | null): Promise<SiteErrorPage>;
@@ -224,6 +278,11 @@ export function createQueuesApi(http: Http): QueuesApi {
       await http.post(`/staff/extra-charges/${enc(id)}/${decision}`, note.trim() ? { note: note.trim() } : {});
     },
     payLater: (view, cursor) => http.get<PayLaterPage>(queuePaths.payLater(view, cursor)),
+    salesTypes: (view, cursor) => http.get<SalesTypePage>(queuePaths.salesTypes(view, cursor)),
+    payLaterOption: (id) => http.get<PayLaterOption>(queuePaths.orderPay(id, 'pay-later')),
+    async approvePayLater(id, reason) { await http.post(queuePaths.orderPay(id, 'pay-later'), { reason: reason.trim() }); },
+    async approveSalesType(id, note) { await http.post(queuePaths.orderPay(id, 'sales-type-check'), { note: note.trim() }); },
+    async changeSalesType(id, body) { await http.post(queuePaths.orderPay(id, 'sales-type-change'), body); },
     async suppliers(o) {
       const page = await http.get<SupplierPage>(queuePaths.suppliers(o));
       return { ...page, suppliers: (page.suppliers ?? []).map(listRow) };

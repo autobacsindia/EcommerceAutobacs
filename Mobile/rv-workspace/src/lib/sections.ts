@@ -88,7 +88,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'gst-invoices', group: 'money', icon: 'document-attach-outline', label: 'GST invoices', hint: 'Dispatched orders waiting for their GST invoice', href: '/gst-invoices', show: access.gstInvoices },
     { id: 'extra-charges', group: 'money', icon: 'cash-outline', label: 'Extra charges', hint: 'Extra amounts on paid orders', href: '/extra-charges', show: access.extraCharges },
     { id: 'extra-received', group: 'money', icon: 'download-outline', label: 'Extra payments received', hint: 'Money customers paid outside the website', href: '/extra-received', show: access.extraReceived },
-    { id: 'pay-later', group: 'money', icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Shipped before payment — what is owed', href: '/pay-later', show: access.payLater },
+    { id: 'pay-later', group: 'money', icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Approve B2B / B2C, ship before payment, and what is owed', href: '/pay-later', show: access.payLater },
     // ── suppliers ──
     { id: 'suppliers', group: 'suppliers', icon: 'business-outline', label: 'Suppliers', hint: access.supplierEdit ? 'Add, edit and how we pay them' : 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
     { id: 'enquiries', group: 'suppliers', icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Ask suppliers for prices, see replies, close', href: '/enquiries', show: access.enquiries },

@@ -60,8 +60,9 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
     case 'extra_charges':
       return screen(access.extraCharges, '/extra-charges');
     case 'ship_before_payment':
+      return screen(access.payLater, { pathname: '/pay-later', params: { view: 'b2b_unpaid' } });
     case 'sales_type':
-      return screen(access.payLater, '/pay-later');
+      return screen(access.payLater, { pathname: '/pay-later', params: { view: 'check' } });
     case 'return_refunds':
       return screen(access.refunds, '/refunds');
     case 'return_checks':
