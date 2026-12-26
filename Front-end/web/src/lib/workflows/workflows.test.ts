@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { navFor } from '@/app/team/TeamLayoutClient';
+import { HR_NAV } from '@/components/hr/HrLayoutClient';
 import { ALL_WORKFLOWS, workflowFor, workflowsFor } from './index';
 import type { Viewer, Workflow } from './types';
 
@@ -20,10 +21,10 @@ const ROLES: [string, Viewer][] = [
   ...['procurement', 'operations', 'accounts', 'hr', 'marketing', 'developer'].flatMap((t): [string, Viewer][] => [[`${t} member`, staff(t)], [`${t} head`, staff(t, true)]]),
 ];
 
-/** The pages this person has in the menu, plus the calendar, whose link is the icon at the top. */
+/** The pages this person has in the menu, plus the calendar, whose link is the icon at the top. HR has two panels. */
 function menuOf(v: Viewer): Set<string> {
   if (v.role === 'admin') return new Set();
-  return new Set([...navFor(v.team, v.isHead, v.canSell).map((i) => i.href), '/team/company-calendar']);
+  return new Set([...navFor(v.team, v.isHead, v.canSell).map((i) => i.href), '/team/company-calendar', ...(v.team === 'hr' ? [...HR_NAV.map((i) => i.href), '/hr/calendar'] : [])]);
 }
 const linksOf = (w: Workflow) => [w.page, ...w.steps.flatMap((s) => (s.link ? [s.link.href] : []))];
 const pageFile = (href: string) => path.join(SRC, 'app', href, 'page.tsx');
