@@ -35,7 +35,7 @@ export const MARKETING_WORKFLOWS: Workflow[] = [
     summary: 'Three short looks that find problems before customers call.',
     keywords: 'errors messages failed email whatsapp morning',
     steps: [
-      { title: 'Did messages go out?', icon: 'mail', link: at('customer-messages', 'Messages sent to customers'), do: ['Open **Messages sent to customers** and press **Failed today**.'], notes: [{ kind: 'rule', text: 'You can only read here. If a banner says the email credit is finished, tell the admin at once.' }] },
+      { title: 'Did messages go out?', icon: 'mail', link: at('customer-messages', 'Messages sent to customers'), do: ['Open **Messages sent to customers** and press **Failed today**.'], notes: [{ kind: 'rule', text: 'You can only read here. If many messages failed today, tell the admin at once.' }] },
       { title: 'Any website errors?', icon: 'bug', link: at('site-errors', 'Website errors'), do: ['Open **Website errors** and look at **Open**. You see payment, checkout and careers problems.', 'If one stops customers from buying, tell the Developer team in chat.'], notes: [{ kind: 'stop', text: 'Only the Developer team and the admin can mark an error as solved.' }] },
       { title: 'Look at the website', icon: 'globe', link: BAN, do: ['Open the home page on your phone. Check that the banners and prices are right.'] },
     ],
@@ -48,7 +48,7 @@ export const MARKETING_WORKFLOWS: Workflow[] = [
       { title: 'Open Leads', icon: 'inbox', link: LEADS, do: ['Open **Leads** and find the new ones.'], notes: [{ kind: 'time', text: 'A new lead should be taken within 2 office hours.' }] },
       { title: 'Give it to a seller', icon: 'user', link: LEADS, do: ['Assign it to a person in GTM, or tell them in Team chat that it is free. They normally pick their own.'] },
       { title: 'Spoke to them yourself?', icon: 'phone', link: LEADS, do: ['Press **Log a contact**, choose call, email or note, and save it.'] },
-      { title: 'Close it', icon: 'check', link: LEADS, do: ['Move it to won or lost. If you cannot continue, press **Release**.'] },
+      { title: 'Close it', icon: 'check', link: LEADS, do: ['If they will not buy, mark it lost. It turns to won by itself when their order is paid.', 'If you cannot continue, press **Release**.'] },
     ],
   },
   {
@@ -102,7 +102,7 @@ export const MARKETING_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Choose what is missing', icon: 'decide', link: at('categories', 'Categories'), do: ['Search first, also among the inactive ones.'], choices: [{ when: 'A maker, like a tyre company', then: 'Open **Brands** and press **Add Brand**.' }, { when: 'A kind of product', then: 'Open **Categories** and press **Add Category**.' }, { when: 'A car model', then: 'Open **Vehicles** and press **Add Vehicle**.' }] },
       { title: 'Fill and save', icon: 'edit', link: at('brands', 'Brands'), do: ['Add the name, picture and short text.'], notes: [{ kind: 'rule', text: 'Categories have two levels only: a main one and one below it.' }] },
-      { title: 'Join the products', icon: 'box', link: at('vehicles', 'Vehicles'), do: ['For a vehicle press **Manage Products** and tick what fits.'] },
+      { title: 'Join the products', icon: 'box', link: at('vehicles', 'Vehicles'), do: ['For a vehicle, press the box icon in its row and tick what fits.'] },
       { title: 'Hide an old one', icon: 'pause', link: at('brands', 'Brands'), do: ['Switch it off. Customers no longer see it.'], notes: [{ kind: 'stop', text: 'Only the admin can delete.' }] },
     ],
   },
@@ -140,7 +140,7 @@ export const MARKETING_WORKFLOWS: Workflow[] = [
       { title: 'Set the discount', icon: 'tag', link: CAMP, do: ['Add discount tiers by cart size, or tiers by product. Not both.'] },
       { title: 'Set the limits', icon: 'shield', link: CAMP, do: ['Fill the most one order can save, how many times it works, and the dates.', 'Choose everyone or **Invited customers only**.'], notes: [{ kind: 'rule', text: 'A campaign for everyone must have a limit.' }] },
       { title: 'Try the Calculator', icon: 'calculator', link: CAMP, do: ['Press **Calculator** and test a small, a middle and a big cart.'] },
-      { title: 'Go live, then turn off', icon: 'rocket', link: CAMP, do: ['Press **Go live**. When it is over, press **Turn off**.'], notes: [{ kind: 'rule', text: 'If something is missing, the system refuses and tells you what.' }] },
+      { title: 'Go live, then turn off', icon: 'rocket', link: CAMP, do: ['Go back to the **Campaigns** list and press **Go live**. When it is over, press **Turn off** there.'], notes: [{ kind: 'rule', text: 'If something is missing, the system refuses and tells you what.' }] },
     ],
   },
   {
@@ -225,13 +225,13 @@ export const MARKETING_WORKFLOWS: Workflow[] = [
     ],
   },
   {
-    id: 'record-money-received', title: 'Record extra money or a refund made outside', group: HEAD_WORK, icon: 'wallet', for: HEAD, page: '/team/marketing/orders',
+    id: 'record-money-received', title: 'Record extra money received', group: HEAD_WORK, icon: 'wallet', for: HEAD, page: '/team/marketing/orders',
     summary: 'For money that already moved, not for new payments.',
     keywords: 'extra received refund razorpay check mark refunded head',
     steps: [
-      { title: 'Which one is it?', icon: 'decide', link: ORD, do: ['Look at what really happened.'], choices: [{ when: 'The customer paid us extra', then: 'Open the order and press **Record money already received**.' }, { when: 'We already sent a refund by hand', then: 'On the order’s team page press **Check Razorpay**, or **Mark as refunded** for a bank transfer.' }] },
+      { title: 'Which one is it?', icon: 'decide', link: ORD, do: ['Look at what really happened.'], choices: [{ when: 'The customer paid us extra', then: 'Open the order and press **Record money already received**.' }, { when: 'We already sent a refund by hand', then: 'Tell Accounts the order number, the amount and the reference. They record it.' }] },
       { title: 'Add the proof', icon: 'upload', link: ORD, do: ['Type the amount, date and reason, and add the screenshot.'], notes: [{ kind: 'rule', text: 'It counts at once. The customer sees the reason you write.' }] },
-      { title: 'Check the list', icon: 'list', link: at('extra-received', 'Extra payments received'), do: ['Open **Extra payments received** to see all entries. Correct a wrong one with a reason.'], notes: [{ kind: 'stop', text: 'You cannot send a refund yourself. Accounts or the admin does.' }] },
+      { title: 'Check the list', icon: 'list', link: at('extra-received', 'Extra payments received'), do: ['Open **Extra payments received** to see all entries. To fix a wrong one, open its order and press **Edit**, or void it with a reason.'], notes: [{ kind: 'stop', text: 'You cannot send a refund yourself. Accounts or the admin does.' }] },
     ],
   },
 ];
