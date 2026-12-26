@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { FOLLOW_UP_STATUS_KEYS } from '../config/leadConstants.js';
 import AutoAssignSchema from './shared/autoAssignSchema.js';
+import LeadResolutionSchema from './shared/leadResolutionSchema.js';
 
 /**
  * MetaLead — one row of the "sales lead sheet" Google Sheet, shown on the Meta
@@ -36,7 +37,7 @@ const EditSchema = new mongoose.Schema(
 
 const FollowUpEntrySchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['claim', 'release', 'reassign', 'follow_up', 'reschedule', 'late_reason', 'explain_ask', 'explain_answer', 'quotation'], required: true },
+    type: { type: String, enum: ['claim', 'release', 'reassign', 'follow_up', 'reschedule', 'late_reason', 'explain_ask', 'explain_answer', 'quotation', 'resolve', 'reopen'], required: true },
     at: { type: Date, default: Date.now },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     byName: { type: String, default: '' },
@@ -115,6 +116,10 @@ const MetaLeadSchema = new mongoose.Schema(
     // Given out automatically (services/leadAutoAssign): who, until when, which round.
     autoAssign: { type: AutoAssignSchema, default: undefined },
 
+    // Closed by the team: off every list, count and reminder until reopened
+    // (services/leadResolveService.js). Read it through META_LEAD_OPEN / META_LEAD_RESOLVED.
+    resolution: { type: LeadResolutionSchema, default: null },
+
     // When the next follow-up is due (null = none asked: free, or closed). Set by
     // taking a lead and by every follow-up; services/metaLeadDeadlineService.js
     // reminds before it and escalates after it.
@@ -157,6 +162,8 @@ MetaLeadSchema.index({ tab: 1, sortAt: -1, _id: -1 }); // one tab, newest first
 MetaLeadSchema.index({ followingUpBy: 1, sortAt: -1, _id: -1 }); // Unclaimed / Mine / a person
 MetaLeadSchema.index({ followUpStatus: 1, sortAt: -1, _id: -1 }); // by follow-up status
 MetaLeadSchema.index({ phoneKey: 1 }); // the same customer on another tab
+// The Resolved list, newest first. Not needed for it to work, only to stay fast.
+MetaLeadSchema.index({ 'resolution.at': -1, _id: -1 }, { name: 'meta_lead_resolved' });
 // Waiting to be written to the sheet: a handful of rows at any moment.
 MetaLeadSchema.index({ sheetDirty: 1 }, { partialFilterExpression: { sheetDirty: true }, name: 'meta_lead_sheet_dirty' });
 // Deadlines: the minute sweep, "due / overdue", per person.

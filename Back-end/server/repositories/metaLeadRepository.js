@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import MetaLead from '../models/MetaLead.js';
 import MetaLeadSyncState from '../models/MetaLeadSyncState.js';
+import { META_LEAD_OPEN, META_LEAD_RESOLVED } from '../config/leadConstants.js';
 
 const STATE_ID = 'sheet';
 const LIST_FIELDS = {
@@ -9,7 +10,7 @@ const LIST_FIELDS = {
   phoneKey: 1, removedFromSheetAt: 1, followingUpBy: 1, followingUpName: 1, followingUpAt: 1, followUpStatus: 1, followUpStatusAt: 1,
 };
 Object.assign(LIST_FIELDS, {
-  nextFollowUpAt: 1, lateReason: 1, lateReasonFor: 1, reschedules: 1, explanation: 1, sheetDirty: 1, sheetWriteError: 1,
+  nextFollowUpAt: 1, lateReason: 1, lateReasonFor: 1, reschedules: 1, explanation: 1, sheetDirty: 1, sheetWriteError: 1, resolution: 1,
 });
 const DETAIL_FIELDS = { ...LIST_FIELDS, fields: 1, editedFields: 1, edits: { $slice: -50 }, followUpLog: { $slice: -50 } };
 // What the sync compares. Never the follow-up fields: it has no business reading them.
@@ -34,7 +35,7 @@ const NO_MESSAGES = { reminderSentFor: null, escalatedHeadFor: null, escalatedMa
 const WRITE_FIELDS = {
   sheetKey: 1, metaLeadId: 1, tab: 1, rowNumber: 1, leadDate: 1, dateRaw: 1, name: 1, phone: 1, email: 1, product: 1, campaign: 1,
   salesPerson: 1, status: 1, followUp1: 1, followUp2: 1, fields: 1, editedFields: 1, removedFromSheetAt: 1,
-  followingUpName: 1, followUpStatus: 1, followUpLog: { $slice: -20 }, nextFollowUpAt: 1, lateReason: 1,
+  followingUpName: 1, followUpStatus: 1, followUpLog: { $slice: -20 }, nextFollowUpAt: 1, lateReason: 1, resolution: 1,
   sheetWanted: 1, sheetChangedAt: 1,
 };
 const SHEET_WRITE_BATCH = 300;
@@ -45,6 +46,7 @@ const after = { new: true, projection: DETAIL_FIELDS };
   history line written by a person since (automatic lines carry no `by`).
 */
 const untouchedMeta = (ownerId, seenAt) => ({
+  ...META_LEAD_OPEN,
   followingUpBy: ownerId,
   'autoAssign.at': seenAt,
   'autoAssign.dueAt': { $type: 'date' },
@@ -77,7 +79,7 @@ const metaLeadRepository = {
   tabCounts: () => MetaLead.aggregate([{ $group: { _id: '$tab', rows: { $sum: 1 } } }, { $project: { _id: 0, name: '$_id', rows: 1 } }, { $sort: { name: 1 } }]),
 
   /** Other enquiries from these phones, for the "also enquired" note. */
-  findByPhoneKeys: (keys) => MetaLead.find({ phoneKey: { $in: keys } }, { phoneKey: 1, tab: 1, product: 1, followingUpName: 1 }).limit(RELATED_LIMIT).lean(),
+  findByPhoneKeys: (keys) => MetaLead.find({ phoneKey: { $in: keys } }, { phoneKey: 1, tab: 1, product: 1, followingUpName: 1, followUpStatus: 1, resolution: 1 }).limit(RELATED_LIMIT).lean(),
 
   /** Everyone holding a lead right now, for the "by person" filter. */
   holders: () => MetaLead.aggregate([
@@ -88,7 +90,7 @@ const metaLeadRepository = {
 
   /** Take a free lead. Null = someone else got there first. */
   claim: (id, { userId, name, at, entry, nextAt = null }) => MetaLead.findOneAndUpdate(
-    { _id: id, followingUpBy: null },
+    { _id: id, followingUpBy: null, ...META_LEAD_OPEN },
     {
       $set: { followingUpBy: userId, followingUpName: name, followingUpAt: at, nextFollowUpAt: nextAt, ...NO_MESSAGES, ...toSheet(at) },
       $inc: bumpSheet,
@@ -105,13 +107,13 @@ const metaLeadRepository = {
   // `sortAt` (the lead's own date) bounds the scan on { followingUpBy, sortAt }: without
   // it every unclaimed lead ever was read each minute (measured: 10,000 docs → 250).
   findAutoAssignCandidates: (from, limit) => MetaLead.find(
-    { followingUpBy: null, sortAt: { $gte: from }, autoAssign: { $exists: false }, removedFromSheetAt: null, createdAt: { $gte: from } },
+    { followingUpBy: null, ...META_LEAD_OPEN, sortAt: { $gte: from }, autoAssign: { $exists: false }, removedFromSheetAt: null, createdAt: { $gte: from } },
     { _id: 1, name: 1, tab: 1, product: 1, phone: 1, createdAt: 1 },
   ).sort({ createdAt: 1, _id: 1 }).limit(limit).lean(),
 
   /** Give a free, never-handed-out lead its first owner. Null = taken or handed out meanwhile. */
   autoClaim: (id, { userId, name, at, nextAt, autoAssign, entry }) => MetaLead.findOneAndUpdate(
-    { _id: id, followingUpBy: null, autoAssign: { $exists: false } },
+    { _id: id, followingUpBy: null, ...META_LEAD_OPEN, autoAssign: { $exists: false } },
     {
       $set: {
         followingUpBy: userId, followingUpName: name, followingUpAt: at, nextFollowUpAt: nextAt, autoAssign,
@@ -169,7 +171,7 @@ const metaLeadRepository = {
     stays (the customer is still waiting) and the new person gets its messages.
   */
   moveOwner: (id, fromUserId, to, entry) => MetaLead.findOneAndUpdate(
-    { _id: id, followingUpBy: fromUserId },
+    { _id: id, followingUpBy: fromUserId, ...META_LEAD_OPEN },
     {
       $set: {
         followingUpBy: to?.userId ?? null, followingUpName: to?.name ?? '', followingUpAt: to?.at ?? null,
@@ -182,11 +184,11 @@ const metaLeadRepository = {
   ).lean(),
 
   /** Save a follow-up, only if owner and last follow-up are what the caller saw. Null = they changed. */
-  recordFollowUp: (id, { ownerId, seenAt, status, at, entry, nextAt = null, late = null }) => MetaLead.findOneAndUpdate(
-    { _id: id, followingUpBy: ownerId, followUpStatusAt: seenAt ?? null },
+  recordFollowUp: (id, { ownerId, seenAt, status, at, entry, nextAt = null, late = null, resolution = null }) => MetaLead.findOneAndUpdate(
+    { _id: id, followingUpBy: ownerId, followUpStatusAt: seenAt ?? null, ...META_LEAD_OPEN },
     {
       $set: {
-        followUpStatus: status, followUpStatusAt: at, nextFollowUpAt: nextAt, ...NO_MESSAGES, ...toSheet(at),
+        followUpStatus: status, followUpStatusAt: at, nextFollowUpAt: nextAt, resolution, ...NO_MESSAGES, ...toSheet(at),
         ...(late && { lateReason: late.reason, lateReasonFor: late.dueAt }),
       },
       $inc: bumpSheet,
@@ -195,9 +197,41 @@ const metaLeadRepository = {
     after,
   ).lean(),
 
+  /**
+   * Close an open lead, only if it is still with `ownerId` (null = nobody). The deadline
+   * goes, so no reminder, overdue count or calendar entry is left. Null = it changed.
+   */
+  resolve: (id, { ownerId, resolution, entry }) => MetaLead.findOneAndUpdate(
+    { _id: id, followingUpBy: ownerId, ...META_LEAD_OPEN },
+    {
+      $set: { resolution, nextFollowUpAt: null, ...NO_MESSAGES, ...toSheet(resolution.at) },
+      $inc: bumpSheet,
+      $push: logEntry(entry),
+    },
+    after,
+  ).lean(),
+
+  /**
+   * Open a resolved lead again for `owner` ({ userId, name, at } or null = free). An old
+   * "Not interested" goes with it: that alone would keep the lead closed. Null = it changed.
+   */
+  reopen: (id, { ownerId, owner, keepStatus, nextAt, at, entry }) => MetaLead.findOneAndUpdate(
+    { _id: id, followingUpBy: ownerId, ...META_LEAD_RESOLVED },
+    {
+      $set: {
+        resolution: null, nextFollowUpAt: nextAt, ...NO_MESSAGES, ...toSheet(at),
+        followingUpBy: owner?.userId ?? null, followingUpName: owner?.name ?? '', followingUpAt: owner?.at ?? null,
+        ...(!keepStatus && { followUpStatus: null, followUpStatusAt: null }),
+      },
+      $inc: bumpSheet,
+      $push: logEntry(entry),
+    },
+    after,
+  ).lean(),
+
   /** Move the next follow-up, only if it is still what the caller saw. Null = it changed. */
   reschedule: (id, { ownerId, seenNextAt, nextAt, at, entry, late = null }) => MetaLead.findOneAndUpdate(
-    { _id: id, followingUpBy: ownerId, nextFollowUpAt: seenNextAt ?? null },
+    { _id: id, followingUpBy: ownerId, nextFollowUpAt: seenNextAt ?? null, ...META_LEAD_OPEN },
     {
       $set: { nextFollowUpAt: nextAt, ...NO_MESSAGES, ...toSheet(at), ...(late && { lateReason: late.reason, lateReasonFor: late.dueAt }) },
       $inc: { ...bumpSheet, reschedules: 1 },
@@ -208,7 +242,7 @@ const metaLeadRepository = {
 
   /** Ask for an explanation, only if none is open. Null = one already is. */
   askExplanation: (id, explanation, entry) => MetaLead.findOneAndUpdate(
-    { _id: id, $or: [{ explanation: null }, { 'explanation.answeredAt': { $type: 'date' } }] },
+    { _id: id, ...META_LEAD_OPEN, $or: [{ explanation: null }, { 'explanation.answeredAt': { $type: 'date' } }] },
     { $set: { explanation }, $push: logEntry(entry) },
     after,
   ).lean(),
@@ -241,10 +275,10 @@ const metaLeadRepository = {
 
   // Sales inbox badge: rows nobody has taken yet that arrived since `since`, counted
   // no further than `cap`. Served by { followingUpBy, sortAt, _id }.
-  countFreeSince: (since, cap) => MetaLead.countDocuments({ followingUpBy: null, sortAt: { $gte: since } }).limit(cap),
+  countFreeSince: (since, cap) => MetaLead.countDocuments({ followingUpBy: null, ...META_LEAD_OPEN, sortAt: { $gte: since } }).limit(cap),
   countOverdue: (now, ownerId) => MetaLead.countDocuments({ nextFollowUpAt: { $type: 'date', $lt: now }, ...(ownerId ? { followingUpBy: ownerId } : { followingUpBy: { $ne: null } }) }),
   countDueBy: (until, ownerId) => MetaLead.countDocuments({ nextFollowUpAt: { $type: 'date', $lt: until }, followingUpBy: ownerId }),
-  countOpenExplanations: (ownerId) => MetaLead.countDocuments({ followingUpBy: ownerId, 'explanation.askedAt': { $type: 'date' }, 'explanation.answeredAt': null }),
+  countOpenExplanations: (ownerId) => MetaLead.countDocuments({ followingUpBy: ownerId, ...META_LEAD_OPEN, 'explanation.askedAt': { $type: 'date' }, 'explanation.answeredAt': null }),
 
   /** Team activity: every history entry in [from, to), newest first. */
   activity: (from, to) => MetaLead.aggregate([
@@ -279,7 +313,7 @@ const metaLeadRepository = {
 
   /** Per person right now: held, overdue, due before `until`, explanations open. */
   holdings: (now, until) => MetaLead.aggregate([
-    { $match: { followingUpBy: { $ne: null } } },
+    { $match: { followingUpBy: { $ne: null }, ...META_LEAD_OPEN } },
     { $group: {
       _id: '$followingUpBy',
       name: { $last: '$followingUpName' },

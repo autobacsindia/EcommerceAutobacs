@@ -33,7 +33,7 @@ import { planPanelLayout, LAYOUT_VERSION } from './metaLeadSheetLayout.js';
 import { PANEL_COLUMNS, parseTab, tabLayout } from '../utils/metaLeadSheet.js';
 import { richTextToPlain } from '../utils/richText.js';
 import { sheetDateTime } from '../utils/officeHours.js';
-import { FOLLOW_UP_STATUSES } from '../config/leadConstants.js';
+import { FOLLOW_UP_STATUSES, RESOLVE_REASONS } from '../config/leadConstants.js';
 import { agreeing, SAME_ENQUIRY } from './metaLeadSync.js';
 // Namespace import: many tests replace queues.js with a partial mock, and a
 // missing named export would stop this whole module from loading.
@@ -60,12 +60,13 @@ const lastNote = (log = []) => {
 
 /** The panel's own columns for one lead. Deterministic: the same lead always gives the same cells. */
 export function panelValues(lead) {
-  const status = lead.followUpStatus ? (FOLLOW_UP_STATUSES[lead.followUpStatus] ?? '') : '';
+  const followUp = lead.followUpStatus ? (FOLLOW_UP_STATUSES[lead.followUpStatus] ?? '') : '';
+  const status = lead.resolution ? `Resolved: ${RESOLVE_REASONS[lead.resolution.reason] ?? 'closed'}` : followUp;
   return {
     leadId: String(lead._id),
     followingUp: lead.followingUpName ?? '',
     status,
-    note: clip(lastNote(lead.followUpLog)),
+    note: clip(lead.resolution?.note || lastNote(lead.followUpLog)),
     nextBy: sheetDateTime(lead.nextFollowUpAt),
     lateReason: clip(lead.lateReason),
     updatedAt: sheetDateTime(lead.sheetChangedAt),

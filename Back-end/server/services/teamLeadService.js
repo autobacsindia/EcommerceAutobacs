@@ -46,6 +46,7 @@ import { callsForPhone } from './calls/callLogService.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 import { readNextAt, readReason } from './metaLeadDeadlineService.js';
 import { istMidnight } from './followUp/officeClock.js';
+import { resolvedView } from './leadResolution.js';
 import { alertLeadGiven, markLeadOpened } from './leadAutoAssign/leadAlerts.js';
 
 const DAY_MS = 24 * 3_600_000;
@@ -232,7 +233,10 @@ export function rowOf(lead, actor, now = new Date(), items = undefined) {
     // The next follow-up the team set (website leads go overdue like Meta leads).
     nextFollowUp: nextFollowUpOf(lead, rep, now),
     // Followed up on but nothing logged for a week: the head decides (no auto-release).
-    quietDays: rep && quietDays >= LEAD_QUIET_DAYS ? quietDays : 0,
+    quietDays: rep && quietDays >= LEAD_QUIET_DAYS && OPEN_LEAD_STATUSES.includes(lead.status) ? quietDays : 0,
+    // Null unless closed without a sale; then { at, by, reason, label, note }.
+    resolved: lead.status === 'lost' ? resolvedView(lead.resolution, { fallbackText: lead.lostReason || '', fallbackAt: lastUpdateAt }) : null,
+    canResolve: canReassign(actor) || (canFollowUp(actor) && !!ownerUserId && ownerUserId === idOf(actor._id)),
     contact,
   };
 }
@@ -244,7 +248,7 @@ export const TEAM_LEAD_SORTS = {
   newest: { field: 'createdAt', dir: -1, type: 'date' },
   updated: { field: 'updatedAt', dir: -1, type: 'date' },
 };
-export const TEAM_LEAD_VIEWS = ['all', 'free', 'mine', 'person'];
+export const TEAM_LEAD_VIEWS = ['all', 'free', 'mine', 'person', 'resolved'];
 export const TEAM_LEAD_STATUS_FILTERS = ['open', 'all', ...LEAD_STATUSES];
 /** "Follow-up" filter: the newest status recorded, or 'none' for leads with none yet. */
 export const TEAM_LEAD_FOLLOW_UP_FILTERS = ['none', ...FOLLOW_UP_STATUS_KEYS];
@@ -282,8 +286,11 @@ function searchClause(q) {
  * a menu tab: the WhatsApp chats screen links to it from a chat's lead, so the lead's
  * history and Follow up are still one click away. See config/leadConstants.js.
  */
-export const TEAM_LEAD_CHANNELS = ['website', 'whatsapp'];
-const channelClause = (channel) => (channel === 'whatsapp' ? WHATSAPP_ONLY_LEAD : WEBSITE_LEAD);
+export const TEAM_LEAD_CHANNELS = ['website', 'whatsapp', 'any'];
+const channelClause = (channel) => {
+  if (channel === 'any') return null; // the sales inbox's Resolved tab: both kinds
+  return channel === 'whatsapp' ? WHATSAPP_ONLY_LEAD : WEBSITE_LEAD;
+};
 
 /**
  * ?source=cart_abandoned or ?source=payment_failed,payment_cancelled — only leads that
@@ -324,7 +331,7 @@ function dateClause(from, to) {
 }
 
 /**
- * GET /staff/leads?view=all|free|mine|person&rep=&status=open|all|new|…&q=&sort=score|newest|updated
+ * GET /staff/leads?view=all|free|mine|person|resolved&rep=&status=open|all|new|…&q=&sort=score|newest|updated
  *   &channel=website|whatsapp&from=YYYY-MM-DD&to=YYYY-MM-DD&cursor=
  * Keyset-paged (never skip). Dormant sign-ups (the admin "Nurture" bucket) are not
  * on the sheet: they are a marketing list, not people to ring.
@@ -333,7 +340,9 @@ export async function listTeamLeads(actor, params = {}) {
   assertView(actor);
   const f = plainQuery(params);
   const view = TEAM_LEAD_VIEWS.includes(f.view) ? f.view : 'all';
-  const sortName = Object.hasOwn(TEAM_LEAD_SORTS, f.sort || '') ? f.sort : 'score';
+  // Resolved: leads closed without a sale, by anyone (or ?rep=), last touched first (they all score 0).
+  const resolved = view === 'resolved';
+  const sortName = resolved ? 'updated' : Object.hasOwn(TEAM_LEAD_SORTS, f.sort || '') ? f.sort : 'score';
   const sources = parseLeadSources(f.source);
   const myRep = await salesRepRepository.findByUser(actor._id);
 
@@ -347,7 +356,10 @@ export async function listTeamLeads(actor, params = {}) {
   else if (view === 'mine') {
     if (!myRep) return { leads: [], nextCursor: null, sort: sortName, you: youOf(actor, null) };
     owner = { assignedRep: myRep._id };
-  } else if (view === 'person') {
+  } else if (resolved && f.rep === 'me') { // the sales inbox's "My leads"
+    if (!myRep) return { leads: [], nextCursor: null, sort: sortName, you: youOf(actor, null) };
+    owner = { assignedRep: myRep._id };
+  } else if (view === 'person' || (resolved && f.rep)) {
     if (!isObjectId(f.rep)) throw fail('Pick a person.', 400);
     owner = { assignedRep: new mongoose.Types.ObjectId(f.rep) };
   }
@@ -358,7 +370,7 @@ export async function listTeamLeads(actor, params = {}) {
     // unless the list asks for exact sources, which say their own channel.
     sources ? sourceClause(sources) : channelClause(f.channel),
     dateClause(f.from, f.to),
-    statusClause(f.status),
+    resolved ? { status: 'lost' } : statusClause(f.status),
     owner,
     followUpClause(f.followUp),
     searchClause(f.q),
@@ -409,7 +421,7 @@ export async function teamLeadPeople(actor) {
 const HISTORY_LABELS = {
   note: 'Note', call: 'Call', email: 'E-mail', sms: 'SMS', status_change: 'Status changed',
   claim: 'Started following up', assignment: 'Owner changed', conversion: 'Converted to order',
-  follow_up: 'Follow-up', quotation: 'Quotation made',
+  follow_up: 'Follow-up', quotation: 'Quotation made', resolve: 'Resolved', reopen: 'Opened again',
 };
 
 /** A history line's label: a follow-up shows its status ("No response"). */
@@ -422,7 +434,7 @@ async function rowWithItems(lead, actor) {
   return rowOf(lead, actor, new Date(), lines.get(idOf(lead._id)));
 }
 
-async function loadRow(leadId, actor) {
+export async function teamLeadRow(leadId, actor) {
   const lead = await leadRepository.teamDetail(leadId, 1);
   if (!lead) throw fail('Lead not found.', 404);
   return rowWithItems(lead, actor);
@@ -476,7 +488,7 @@ export async function followUp(actor, leadId) {
   if (!canFollowUp(actor)) throw fail('Only the GTM team and admin can follow up on leads.', 403);
   const rep = await salesRepRepository.findOrCreateForUser(actor);
   const won = await leadRepository.claimForTeam(leadId, { repId: rep._id, actorId: actor._id, openStatuses: OPEN_LEAD_STATUSES });
-  const lead = await loadRow(leadId, actor);
+  const lead = await teamLeadRow(leadId, actor);
   if (won) {
     await recordLeadTaken({ user: actor, source: 'lead', subjectId: leadId });
     return { outcome: 'claimed', lead };
@@ -499,7 +511,7 @@ export async function releaseLead(actor, leadId) {
     fromRepId: rep._id, toRepId: null, actorId: actor._id, action: 'release',
     notes: mine ? `${rep.name} stopped following up` : `${actor.name || 'Admin'} took the lead off ${rep.name}`,
   });
-  const lead = await loadRow(leadId, actor);
+  const lead = await teamLeadRow(leadId, actor);
   return { outcome: moved ? 'released' : 'changed', lead };
 }
 
@@ -524,7 +536,7 @@ export async function reassignLead(actor, leadId, userId) {
   });
   // Their phone, at once (best effort, never slows the answer).
   if (moved) void alertLeadGiven({ source: 'website', leadId: idOf(current._id), name: current.name, primarySource: current.primarySource }, target._id, actor);
-  const lead = await loadRow(leadId, actor);
+  const lead = await teamLeadRow(leadId, actor);
   return { outcome: moved ? 'reassigned' : 'changed', lead };
 }
 
@@ -577,7 +589,7 @@ export async function updateLeadDetails(actor, leadId, body = {}) {
   if (body.seen && typeof body.seen === 'object') {
     // Only the fields the caller says it saw are compared.
     const same = (f) => !Object.hasOwn(body.seen, f) || String(body.seen[f] ?? '') === String(now[f] ?? '');
-    if (!['name', 'phone', 'email'].every(same)) return { outcome: 'changed', lead: await loadRow(leadId, actor) };
+    if (!['name', 'phone', 'email'].every(same)) return { outcome: 'changed', lead: await teamLeadRow(leadId, actor) };
   }
 
   const set = {};
@@ -589,15 +601,15 @@ export async function updateLeadDetails(actor, leadId, body = {}) {
     set[field] = value;
     changes.push({ field: DETAIL_LABELS[field], from: now[field] ?? '', to: value ?? '' });
   }
-  if (!changes.length) return { outcome: 'unchanged', lead: await loadRow(leadId, actor) };
+  if (!changes.length) return { outcome: 'unchanged', lead: await teamLeadRow(leadId, actor) };
   const after = { ...now, ...set };
   if (!after.phone && !after.email) throw fail('Keep at least a phone number or an e-mail.', 400);
 
   const saved = await leadRepository.applyDetailsEdit(leadId, now, set, {
     at: new Date(), by: actor._id, byName: actor.name || actor.email || '', changes,
   }, LEAD_EDITS_KEPT);
-  if (!saved) return { outcome: 'changed', lead: await loadRow(leadId, actor) };
-  return { outcome: 'saved', lead: await loadRow(leadId, actor) };
+  if (!saved) return { outcome: 'changed', lead: await teamLeadRow(leadId, actor) };
+  return { outcome: 'saved', lead: await teamLeadRow(leadId, actor) };
 }
 
 // ── Follow-up status ──────────────────────────────────────────────────────────
@@ -676,7 +688,7 @@ export async function recordFollowUp(actor, leadId, body = {}) {
     entry: { type: 'follow_up', by: actor._id, rep: mine ? rep._id : null, at: now, notes: note, meta: { status, via: 'team', ...(nextAt && { nextAt }) } },
     set,
   });
-  if (!saved) return { outcome: 'changed', lead: await loadRow(leadId, actor) };
+  if (!saved) return { outcome: 'changed', lead: await teamLeadRow(leadId, actor) };
   // The daily target (services/salesActivityService.js decides whether it counts). Never throws.
   await recordFollowUpOutcome({ user: actor, source: 'lead', subjectId: String(leadId), phone: current.phone, outcome: status, at: now });
 
@@ -686,7 +698,8 @@ export async function recordFollowUp(actor, leadId, body = {}) {
   try {
     const opts = { actorId: actor._id, repId: mine ? rep._id : null };
     if (status === 'not_interested') {
-      await leadSyncService.applyLeadStatus(leadId, 'lost', { ...opts, lostReason: richTextToPlain(note).replace(/\s+/g, ' ').slice(0, 500) || 'Not interested', notes: 'Closed: not interested' });
+      await leadSyncService.applyLeadStatus(leadId, 'lost', { ...opts, lostReason: richTextToPlain(note).replace(/\s+/g, ' ').slice(0, 500) || 'Not interested', notes: 'Closed: not interested',
+        resolution: { at: now, by: actor._id, byName: actor.name || '', reason: 'not_interested', note: richTextToPlain(note).trim().slice(0, FOLLOW_UP_NOTE_MAX) } });
     } else if (status === 'converted' && current.status !== 'qualified') {
       await leadSyncService.applyLeadStatus(leadId, 'qualified', { ...opts, notes: 'Converted — closes as won when the order is paid' });
     } else if (REACHED.has(status) && current.status === 'new') {
@@ -696,7 +709,7 @@ export async function recordFollowUp(actor, leadId, body = {}) {
     console.error('[teamLeads] follow-up status move failed:', err?.message);
     warning = 'Follow-up saved, but the lead status did not update. Pick the status again.';
   }
-  return { outcome: 'saved', lead: await loadRow(leadId, actor), ...(warning && { warning }) };
+  return { outcome: 'saved', lead: await teamLeadRow(leadId, actor), ...(warning && { warning }) };
 }
 
 /**
@@ -727,5 +740,5 @@ export async function rescheduleLead(actor, leadId, body = {}) {
     entry: { type: 'note', by: actor._id, rep: mine ? rep._id : null, at: now, notes: `Next follow-up moved: ${reason}`, meta: { via: 'team', nextAt } },
     set: { nextFollowUpAt: nextAt, nextFollowUpSetAt: now },
   });
-  return { outcome: saved ? 'rescheduled' : 'changed', lead: await loadRow(leadId, actor) };
+  return { outcome: saved ? 'rescheduled' : 'changed', lead: await teamLeadRow(leadId, actor) };
 }

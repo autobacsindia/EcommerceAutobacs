@@ -223,7 +223,7 @@ describe('tab badges', () => {
 
 describe('row mapping', () => {
   it('maps each source to one row shape', () => {
-    expect(svc.fromMeta({ id: 'm', name: '', product: 'Jimny lift', leadDate: '2026-12-18', followUpStatus: 'converted' }))
+    expect(svc.fromMeta({ id: 'm', name: '', product: 'Jimny lift', leadDate: '2026-12-18', followUpStatus: { status: 'converted', label: 'Converted' } }))
       .toMatchObject({ kind: 'meta', name: 'Meta lead', preview: 'Meta form · Jimny lift', status: 'won' });
     expect(svc.fromChat({ phone: '+919800000000', name: '', preview: { dir: 'out', text: 'Sent' }, lastMessageAt: new Date(), needsHuman: false }))
       .toMatchObject({ name: '+919800000000', preview: 'You: Sent', status: 'chat', waiting: false });

@@ -170,6 +170,27 @@ export const META_LEAD_FIRST_FOLLOW_UP_MIN = 60; // office minutes after taking 
 export const META_LEAD_NEXT_MAX_DAYS = 60; // furthest a next follow-up may be set
 export const META_LEAD_REASON_MIN = 5; // characters: "ok" is not a reason
 export const META_LEAD_REASON_MAX = 500;
+/*
+  Resolve (owner 2026-12-27): the team closes a lead it no longer needs to contact.
+  On a website lead this IS status `lost` (there is no second closed state); on a Meta
+  lead it is `resolution`. The label is served to the website and the app, so both
+  always show the same words. `other` needs a note.
+*/
+export const RESOLVE_REASONS = Object.freeze({
+  not_interested: 'Not interested',
+  wrong_number: 'Wrong number',
+  bought_elsewhere: 'Bought elsewhere',
+  already_bought: 'Already bought from us',
+  duplicate: 'Duplicate',
+  other: 'Other',
+});
+export const RESOLVE_REASON_KEYS = Object.keys(RESOLVE_REASONS);
+// A Meta lead marked "Not interested" before Resolve existed counts as resolved too:
+// no data was rewritten for it, so both clauses must stay.
+export const META_LEAD_RESOLVED = Object.freeze({ $or: [{ 'resolution.at': { $type: 'date' } }, { followUpStatus: 'not_interested' }] });
+export const META_LEAD_OPEN = Object.freeze({ 'resolution.at': null, followUpStatus: { $ne: 'not_interested' } });
+export const isMetaLeadResolved = (d) => !!d?.resolution?.at || d?.followUpStatus === 'not_interested';
+
 // These close the lead: no next follow-up is asked for.
 export const FOLLOW_UP_CLOSING = Object.freeze(['converted', 'not_interested']);
 
