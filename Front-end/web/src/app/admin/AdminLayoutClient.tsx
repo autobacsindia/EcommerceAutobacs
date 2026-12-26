@@ -8,6 +8,7 @@ import PanelShell from '@/components/panel/PanelShell';
 import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
 import NotificationBell from '@/components/notifications/NotificationBell';
+import CompanyCalendarLink from '@/components/companyCalendar/CompanyCalendarLink';
 import ViewWebsiteLink from '@/components/panel/ViewWebsiteLink';
 import { ADMIN_NAV, activeAdminHref, allAdminNavItems, navOpenKey, readOpenGroups, writeOpenGroups } from './adminNav';
 import CallProvider from '@/components/calls/CallProvider';
@@ -107,6 +108,7 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
           <>
             {/* Company revenue and sales live in Analytics (CompanyFiguresCards), not here:
                 the owner wants them off the header that every admin page shows. */}
+            <CompanyCalendarLink href="/admin/company-calendar" isAdmin />
             <ViewWebsiteLink />
             {/* Chat has its own button so it is one click from anywhere in admin. */}
             <Link
@@ -117,7 +119,8 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
               }`}
             >
               <MessagesSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              Chat
+              {/* Phones: the icon alone, so the page title keeps its room. */}
+              <span className="sr-only sm:not-sr-only">Chat</span>
               {chatUnread > 0 && (
                 <span className="rounded-full bg-blue-600 px-1.5 text-xs font-bold leading-5 text-white" aria-label={`${chatUnread} unread`}>
                   {chatUnread > 99 ? '99+' : chatUnread}

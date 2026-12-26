@@ -22,7 +22,7 @@ import {
  */
 const SHOWN_PER_DAY = 3;
 const DOTS = 3;
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const HIDDEN_KEY = 'sales-calendar-hidden';
 const ICON_BTN = 'rounded-lg p-2 text-gray-700 hover:bg-gray-100';
@@ -183,7 +183,7 @@ export default function SalesCalendar() {
   );
 }
 
-function MonthPicker({ first, onPick }: { first: string; onPick: (first: string) => void }) {
+export function MonthPicker({ first, onPick }: { first: string; onPick: (first: string) => void }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(Number(first.slice(0, 4)));
   const box = useRef<HTMLDivElement>(null);
@@ -252,7 +252,7 @@ type GridProps = {
 
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 /** Arrow keys walk the days; Tab goes on to what is in them. */
-function walk(e: KeyboardEvent<HTMLButtonElement>, day: string, days: string[], setPicked: (d: string) => void) {
+export function walk(e: KeyboardEvent<HTMLButtonElement>, day: string, days: string[], setPicked: (d: string) => void) {
   const by = STEPS[e.key];
   if (!by) return;
   const next = addDays(day, by);
@@ -261,7 +261,7 @@ function walk(e: KeyboardEvent<HTMLButtonElement>, day: string, days: string[], 
   setPicked(next);
   e.currentTarget.closest('[data-grid]')?.querySelector<HTMLElement>(`[data-daybtn="${next}"]`)?.focus();
 }
-const daySpoken = (d: string, n: number, today: string) => `${d === today ? 'Today, ' : ''}${longDayLabel(d)}, ${n === 0 ? 'nothing' : n === 1 ? '1 item' : `${n} items`}`;
+export const daySpoken = (d: string, n: number, today: string) => `${d === today ? 'Today, ' : ''}${longDayLabel(d)}, ${n === 0 ? 'nothing' : n === 1 ? '1 item' : `${n} items`}`;
 
 /** Wide screens. */
 function MonthGrid({ days, month, today, byDay, picked, setPicked, dim, onItem, onDay, onEmpty }: GridProps & {

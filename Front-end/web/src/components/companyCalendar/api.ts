@@ -1,0 +1,44 @@
+'use client';
+
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import apiClient from '@/lib/api-client';
+import { staffKeys } from '@/hooks/queries/keys';
+import type { Change, CompanyEvent, CompanyFeed, EventWrite, PickList } from './types';
+
+const BASE = '/staff/company-calendar';
+
+/** The days on screen. Re-read every minute and on return to the tab: RV Team and colleagues write here too. */
+export const useCompanyFeed = (from: string, to: string) => useQuery({
+  queryKey: staffKeys.companyCalendar(from, to),
+  queryFn: () => apiClient.get<CompanyFeed>(`${BASE}?from=${from}&to=${to}`),
+  placeholderData: keepPreviousData,
+  staleTime: 0,
+  refetchInterval: 60_000,
+  refetchOnWindowFocus: true,
+});
+export const useCompanyEvent = (id: string) => useQuery({
+  queryKey: staffKeys.companyEvent(id),
+  queryFn: () => apiClient.get<{ event: CompanyEvent }>(`${BASE}/events/${id}`).then((r) => r.event),
+  staleTime: 0,
+});
+export const useCompanyHistory = (id: string, enabled: boolean) => useQuery({
+  queryKey: staffKeys.companyEventHistory(id),
+  queryFn: () => apiClient.get<{ changes: Change[]; next: number | null }>(`${BASE}/events/${id}/history`),
+  enabled,
+  staleTime: 0,
+});
+export const usePickList = () => useQuery({
+  queryKey: staffKeys.companyPeople(),
+  queryFn: () => apiClient.get<PickList>(`${BASE}/people`),
+  staleTime: 5 * 60_000,
+});
+
+export const createCompanyEvent = (body: object) => apiClient.post<EventWrite>(`${BASE}/events`, body);
+export const updateCompanyEvent = (id: string, body: object) => apiClient.patch<EventWrite>(`${BASE}/events/${id}`, body);
+export const cancelCompanyEvent = (id: string, body: object) => apiClient.post<EventWrite>(`${BASE}/events/${id}/cancel`, body);
+
+/** The 409 body: someone saved first, and this is the event as it now is. */
+export const conflictOf = (e: unknown): CompanyEvent | null => {
+  const body = (e as { rawData?: EventWrite })?.rawData;
+  return body?.outcome === 'changed' && body.event ? body.event : null;
+};
