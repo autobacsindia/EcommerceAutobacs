@@ -27,7 +27,8 @@ import { rupees } from '../../src/lib/format';
 import { isoOfWhen, whenOf, type When } from '../../src/lib/marketingForms';
 import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
-import { APPROVALS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
+import { MoveToCourier } from '../../src/payments/MoveToCourier';
+import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { AttachmentStrip } from '../../src/ui/Attachments';
@@ -331,6 +332,7 @@ export default function PaymentDetail() {
       <Files r={r} />
 
       {r.ownRequestNote ? <Notice tone="warn">{r.ownRequestNote}</Notice> : null}
+      {mode === null ? <MoveToCourier key={r.id} r={r} onSaved={(next) => { qc.setQueryData([...PAYMENT_KEY, id], next); for (const queryKey of [PAYMENT_KEY, MY_PAYMENTS_KEY, COURIERS_KEY, HOME_KEY]) void qc.invalidateQueries({ queryKey }); }} /> : null}
       {any ? (
         <Section title="What you can do">
           {act.error && mode !== 'pay' ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(act.error)}</T> : null}

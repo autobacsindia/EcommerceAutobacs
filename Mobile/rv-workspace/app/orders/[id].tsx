@@ -27,6 +27,7 @@ import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
 import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
+import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess } from '../../src/auth/session';
@@ -88,6 +89,7 @@ function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }
   const pay = useOrderPayments(o.id, supplierMoney);
   return (
     <>
+      <ShipsFrom order={o} />
       <Section title="Items">
         {o.lines.map((l, i) => (
           <View key={l.itemId}>

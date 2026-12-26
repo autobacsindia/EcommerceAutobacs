@@ -80,6 +80,17 @@ export type ParcelProof = { id: string; url: string; contentType: string; name: 
 
 export type ParcelStep = { status: string; label: string; note: string; at: string; by: string };
 
+export type WorkShipsFrom = {
+  /** Sent back with a confirm; the server refuses if someone else confirmed since. null: never confirmed. */
+  rev: number | null;
+  canConfirm: boolean;
+  confirmedAt: string | null;
+  confirmedBy: string;
+  customer: { from: string; to: string } | null;
+  lines: { itemId: string; settable: boolean; places: { own: boolean; supplierName: string; confirmedCity: string; suggestedCity: string }[] }[];
+};
+export type ShipsFromBody = { rev: number | null; places: { itemId: string; city: string; own?: true; supplierName?: string }[] };
+
 /** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
 export type WorkOrder = {
   id: string;
@@ -147,6 +158,8 @@ export type WorkOrder = {
   /** A GTM seller, operations or the admin may raise a return on this order (something was delivered). */
   canRaiseReturn?: boolean;
   /** Procurement (or admin) may ship items from the supplier with a proof photo. */
+  /** The city the customer reads. Absent while the feature is switched off on the server. */
+  shipsFrom?: WorkShipsFrom | null;
   canShip?: boolean;
   /** Procurement (or admin) may dispatch "Our warehouse" items (partner + tracking). */
   canDispatchOwn?: boolean;

@@ -27,7 +27,7 @@ describe('accessFor mirrors the RV web menu', () => {
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
       couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: false,
       followUps: true, calls: true, salesReport: true, salesCoupons: true,
-      salesInbox: true, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: false, productQuestions: true,
+      salesInbox: true, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: false, productQuestions: true, allPayments: false,
     });
   });
 
@@ -83,7 +83,7 @@ describe('accessFor mirrors the RV web menu', () => {
         profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false, roavPointsAll: false, salesPlaybook: false,
         couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
         followUps: false, calls: false, salesReport: false, salesCoupons: false,
-        salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: team === 'marketing', qrCoupons: team === 'marketing', qrEdit: team === 'marketing', productQuestions: false,
+        salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: team === 'marketing', qrCoupons: team === 'marketing', qrEdit: team === 'marketing', productQuestions: false, allPayments: false,
       });
     }
   });
@@ -101,7 +101,7 @@ describe('accessFor mirrors the RV web menu', () => {
       profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
       followUps: false, calls: true, salesReport: true, salesCoupons: false,
-      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
     });
   });
 });

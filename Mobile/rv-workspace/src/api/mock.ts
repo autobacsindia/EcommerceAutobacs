@@ -109,6 +109,13 @@ const WORK: WorkOrder = {
     { itemId: 'l2', name: 'Reverse camera', sku: 'CAM-R1', variantLabel: null, quantity: 1, price: 0, stage: 'own_stock', stageLabel: 'Our warehouse', actions: ['dispatch_own'], unshipped: 1 },
   ],
   parcels: [],
+  shipsFrom: {
+    rev: null, canConfirm: process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'procurement', confirmedAt: null, confirmedBy: '', customer: null,
+    lines: [
+      { itemId: 'l1', settable: true, places: [{ own: false, supplierName: 'Demo Supplier', confirmedCity: '', suggestedCity: 'Coimbatore' }] },
+      { itemId: 'l2', settable: true, places: [{ own: true, supplierName: '', confirmedCity: '', suggestedCity: 'Kochi' }] },
+    ],
+  },
   // Demo procurement view: both dispatch forms show.
   canShip: true,
   canDispatchOwn: true,
@@ -160,6 +167,22 @@ export function createMockOrdersApi(): OrdersApi {
     async workOrder(id) {
       await wait();
       return mockWorkOrder(id);
+    },
+    async shipsFromCities() { return ['Bengaluru', 'Chennai', 'Coimbatore', 'Hyderabad', 'Kochi', 'Mumbai', 'Pune', 'Thrissur']; },
+    async confirmShipsFrom(id, body) {
+      await wait();
+      const o = mockWorkOrder(id);
+      const s = o.shipsFrom!;
+      const cityFor = (itemId: string, own: boolean, name: string) => body.places.find((x) => x.itemId === itemId && !!x.own === own && (own || x.supplierName === name))?.city;
+      const next: WorkOrder = {
+        ...o,
+        shipsFrom: {
+          ...s, rev: (s.rev ?? 0) + 1, confirmedAt: new Date().toISOString(), confirmedBy: 'Demo Staff', customer: { from: [...new Set(body.places.map((p) => p.city))].join(', '), to: o.city },
+          lines: s.lines.map((l) => ({ ...l, places: l.places.map((p) => ({ ...p, confirmedCity: cityFor(l.itemId, p.own, p.supplierName) ?? p.confirmedCity })) })),
+        },
+      };
+      setMockWorkOrder(next);
+      return next;
     },
     async salesOrder(id) {
       await wait();

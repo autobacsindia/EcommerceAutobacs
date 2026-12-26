@@ -26,6 +26,7 @@ export function mockCan(status: PayStatus, paidByCredit = false): PayCan {
     hold: decides && status === 'approved',
     release: decides && status === 'on_hold',
     cancel: status === 'submitted' && (admin || !decides),
+    moveToCourier: (decides || VIEWER === 'operations' || VIEWER === 'procurement') && (status === 'submitted' || status === 'approved'),
   };
 }
 
@@ -130,6 +131,11 @@ export function createMockPayDeskApi(): PayDeskApi {
       if (action === 'hold') return move(r.id, 'on_hold', 'on_hold', note, { decisionNote: note, hold: { note, byName: 'Demo' } });
       if (action === 'release') return move(r.id, 'approved', 'released', '', { hold: null });
       return move(r.id, 'cancelled', 'cancelled');
+    },
+    async moveToCourier(r, courierPartnerId) {
+      await wait(250);
+      const cur = rows.find((x) => x.id === r.id)!;
+      return move(r.id, cur.status, 'edited', '', { categoryLabel: 'Courier', payee: { name: `Courier partner ${courierPartnerId}`, method: 'upi', upiId: 'demo@upi' }, can: { ...cur.can, moveToCourier: false } });
     },
     async pay(r, input) {
       await wait(400);
