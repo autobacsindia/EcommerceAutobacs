@@ -199,13 +199,15 @@ it('accounts gets one "Refunds" item plus "Returns", and no "Return refunds" or 
 
 /* ── Menus by daily work: order + headings (owner-approved 2026-12-09) ───── */
 
-const TOP = ['Hot soup', 'Tasks', 'My delays', 'Weekly scorecard', 'Team chat', 'Sprocket'];
+const TOP = ['Hot soup', 'Tasks', 'My delays', 'Weekly scorecard', 'Team chat', 'Sprocket', 'Workflows'];
 const MORE = ['Lessons', 'Training', 'Handover', 'Past members', 'My team', 'Help'];
 const MARKETING = ['Sales calendar', 'Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Instagram auto-DM', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'QR coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
 // The flat menu before this change (Dashboard aside): nobody may gain or lose a page.
 // + 'Weekly scorecard' (item 11, 2026-12-20): a new page for every team, added on purpose.
+// + 'Approvals' for every head (2026-12-27): they could use the page but had no link to it.
+// + 'Workflows' (2026-12-27): step-by-step guides for every team, added on purpose.
 // + 'Sales calendar' (2026-12-21): a new page for GTM and Marketing, added on purpose.
-const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Weekly scorecard'];
+const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Weekly scorecard', 'Workflows'];
 const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'QR coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Instagram auto-DM'];
 
 type Role = { name: string; args: [team: string, isHead?: boolean, canSell?: boolean]; visible: string[]; more: string[]; before: string[] };
@@ -218,10 +220,10 @@ const ROLES: Role[] = [
   },
   {
     name: 'GTM head', args: ['sales', true, true],
-    visible: [...TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Sales team report', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Approvals', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Sales team report', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
     // Only the GTM head also gets the customer service ratings (read only).
     more: ['Past sales', ...MORE.slice(0, 4), 'Service ratings', ...MORE.slice(4)],
-    before: [...OLD_TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Sales team report', 'Service ratings', ...MORE],
+    before: [...OLD_TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Sales team report', 'Service ratings', 'Approvals', ...MORE],
   },
   {
     name: 'GTM customer support', args: ['sales', false, false],
@@ -327,6 +329,15 @@ it('each team sees its own headings, in order, once the menu is open; a group wi
   expect(headings('marketing', true)).toEqual(['Needs my action', 'Check every day', 'Catalogue', 'Offers', 'Content', 'Money', 'Other']);
   expect(headings('developer')).toEqual(['Website', 'Other']);
   expect(headings('hr')).toEqual(['Other']);
+});
+
+it('every team head gets "Approvals" under its own heading; members only in Accounts', () => {
+  pathname = '/team';
+  const has = (team: string, isHead: boolean) => menuLabels(team, isHead, false).some((l) => l.href === '/team/approvals');
+  for (const team of ['sales', 'procurement', 'operations', 'marketing', 'developer', 'hr', 'accounts']) {
+    expect([team, has(team, true)]).toEqual([team, true]);
+    expect([team, has(team, false)]).toEqual([team, team === 'accounts']);
+  }
 });
 
 it('"Payment due" (ship before payment) shows for accounts and the GTM head only', () => {
