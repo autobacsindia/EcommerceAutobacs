@@ -175,3 +175,9 @@ it('"Find a page" filters every link by name, old name or plain word, and says w
   expect(box).toHaveValue('');
   expect(screen.getByRole('link', { name: /^Dashboard$/ })).toBeInTheDocument();
 });
+
+it.each([['/admin/company-calendar', 'Company calendar'], ['/admin/profile', 'My profile']])('titles %s, which opens from outside the menu', (path, title) => {
+  pathname = path;
+  shell();
+  expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+});
