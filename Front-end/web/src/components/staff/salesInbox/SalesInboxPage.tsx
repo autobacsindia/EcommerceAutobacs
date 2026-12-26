@@ -75,6 +75,7 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
 function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
   const chip = STATUS_CHIP[row.status];
   const queryClient = useQueryClient();
+  const { phone } = row;
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
       <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
@@ -84,8 +85,8 @@ function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
           <p className="truncate font-semibold text-gray-900">{row.name}</p>
           <p className="truncate text-xs text-gray-500">{[KIND_BADGE[row.kind].label, row.phone, row.owner ? (row.owner.mine ? 'Yours' : row.owner.name) : 'Nobody has it yet'].filter(Boolean).join(' · ')}</p>
         </div>
-        {row.phone && (
-          <a href={`tel:${row.phone}`} onClick={() => noteCallTap('whatsapp', row.phone, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+        {phone && (
+          <a href={`tel:${phone}`} onClick={() => noteCallTap('whatsapp', phone, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
             <Phone className="h-4 w-4 text-emerald-700" /> Call
           </a>
         )}
