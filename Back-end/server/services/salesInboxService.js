@@ -166,10 +166,10 @@ export function fromChat(r) {
     phone: r.phone,
     preview: p.dir === 'out' && text ? `You: ${text}` : text,
     at: at(r.lastMessageAt),
-    status: r.needsHuman ? 'needs_reply' : 'chat',
+    status: r.resolved ? 'lost' : r.needsHuman ? 'needs_reply' : 'chat',
     owner: r.owner ? { name: r.owner.name, mine: false } : null,
     // The customer wrote last: someone owes them a reply.
-    waiting: p.dir === 'in',
+    waiting: !r.resolved && p.dir === 'in',
     followUp: null,
     resolved: r.resolved || null,
     overdue: false,
@@ -189,9 +189,9 @@ export function fromDm(r) {
     ...(r.username ? { username: r.username } : {}),
     preview: p.dir === 'out' && text ? `${p.state === 'sent' ? 'You' : 'Not sent'}: ${text}` : text,
     at: at(r.lastMessageAt),
-    status: r.needsHuman ? 'needs_reply' : 'chat',
+    status: r.resolved ? 'lost' : r.needsHuman ? 'needs_reply' : 'chat',
     owner: r.owner ? { name: r.owner.name, mine: false } : null,
-    waiting: p.dir === 'in' || (r.needsHuman && p.state !== 'sent'),
+    waiting: !r.resolved && (p.dir === 'in' || (r.needsHuman && p.state !== 'sent')),
     followUp: null,
     resolved: r.resolved || null,
     overdue: false,
@@ -225,7 +225,7 @@ function markMine(row, actor, ownerId) {
 
 // ── Sources ───────────────────────────────────────────────────────────────────
 
-/** On the Resolved tab a row's time is when it was closed. */
+/** On the Resolved tab a lead's time is when it was closed. Chats page by their last message, so they keep that. */
 const byClosed = (row) => ({ ...row, at: at(row.resolved?.at) ?? row.at });
 
 /** Each source: may this person read it, and one page of it as inbox rows. */
