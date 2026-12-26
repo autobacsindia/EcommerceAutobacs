@@ -1,5 +1,7 @@
 /** Which guides a person sees. The one place that decides; pages call it on the server. */
 import type { Audience, Viewer, Workflow } from './types';
+import { ACCOUNTS_WORKFLOWS } from './accounts';
+import { HR_WORKFLOWS } from './hr';
 import { OPERATIONS_WORKFLOWS } from './operations';
 import { PROCUREMENT_WORKFLOWS } from './procurement';
 import { SALES_WORKFLOWS } from './sales';
@@ -10,6 +12,8 @@ export const ALL_WORKFLOWS: readonly Workflow[] = [
   ...SALES_WORKFLOWS,
   ...PROCUREMENT_WORKFLOWS,
   ...OPERATIONS_WORKFLOWS,
+  ...ACCOUNTS_WORKFLOWS,
+  ...HR_WORKFLOWS,
   ...SHARED_WORKFLOWS,
 ];
 
