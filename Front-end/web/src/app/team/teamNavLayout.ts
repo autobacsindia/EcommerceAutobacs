@@ -41,7 +41,7 @@ const TEAM_EXTRA_MORE: Record<string, readonly string[]> = {
  * "what am I holding" list. `/hr` is only ever given to the HR team, whose whole
  * job is in that panel.
  */
-const TOP: readonly string[] = ['/team', '/hr', '/team/hot-soup', '/team/tasks', '/team/delays', '/team/scorecard', '/team/chat', '/team/sprocket'];
+const TOP: readonly string[] = ['/team', '/hr', '/team/hot-soup', '/team/tasks', '/team/delays', '/team/scorecard', '/team/chat', '/team/sprocket', '/team/workflows'];
 
 /** The bottom of every menu, just above "More". Anything unplaced follows these. */
 const OTHER_TITLE = 'Other';
@@ -50,9 +50,13 @@ const OTHER: readonly string[] = ['/team/problems', '/team/payments'];
 const m = (page: string) => `${MARKETING_BASE}/${page}`;
 
 /** Each team's own work, in the order the work flows. */
+/** Team heads only: leave, overtime and task dates to decide (a member has no such link). */
+const HEAD_ACTION = { title: 'Needs my action', hrefs: ['/team/approvals'] };
+
 const TEAM_GROUPS: Record<string, readonly Group[]> = {
   // GTM: a lead comes in → quote → order → money and returns after the sale.
   sales: [
+    HEAD_ACTION,
     // The playbook (how to talk to a lead) is every GTM member's, support included,
     // so it sits with the leads rather than under the sellers-only "Selling".
     { title: 'Leads', hrefs: ['/team/calendar', '/team/sales-inbox', '/team/follow-ups', '/team/sales-report', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/questions', '/team/calls', '/team/sales/qr-coupons', '/team/sales-playbook'] },
@@ -62,6 +66,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   ],
   // Supplier enquiries carry their own hot-soup deadline, so they sit beside Orders.
   procurement: [
+    HEAD_ACTION,
     { title: 'Orders', hrefs: ['/team/procurement', '/team/supplier-enquiries', '/team/deliveries', '/team/returns', '/team/orders/delivered'] },
     { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/partners', '/team/couriers'] },
     { title: 'Tools', hrefs: ['/team/price-calculator', '/team/shipping-calculator'] },
@@ -76,6 +81,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   ],
   // Returns need action; Delivered is a finished list.
   operations: [
+    HEAD_ACTION,
     { title: 'Orders', hrefs: ['/team/deliveries', '/team/orders', '/team/returns', '/team/orders/delivered'] },
     { title: 'Couriers', hrefs: ['/team/couriers'] },
     { title: 'Website', hrefs: ['/team/installers'] },
@@ -89,7 +95,9 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
     { title: 'Content', hrefs: [m('blog'), m('seo')] },
     { title: 'Money', hrefs: [m('extra-received')] },
   ],
+  hr: [HEAD_ACTION],
   developer: [
+    HEAD_ACTION,
     { title: 'Website', hrefs: ['/team/site-errors', '/team/features'] },
   ],
 };

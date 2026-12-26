@@ -151,10 +151,10 @@ export const PANEL_STEPS: PanelStep[] = [
   {
     title: 'A new lead reaches you',
     points: [
-      'New website and Meta leads are given to the team in turn, during office hours. You get an alert.',
-      `Contact the customer within ${R.leadTouchMinutes} office minutes. A lead from the night or Sunday is given at 10 AM, and you have ${R.leadOvernightTouchMinutes} minutes.`,
+      'New website and Meta leads are free for anyone to take. Open the lead and press "Take lead".',
+      `Contact the customer within ${R.leadTouchMinutes} office minutes.`,
       'It counts when you save a follow-up, press Call, or send a WhatsApp message from the panel.',
-      'Not contacted in time? It moves once to the next person. If they miss it too, the GTM head is told.',
+      'Not contacted in time? The GTM head is told.',
     ],
     links: [{ href: '/team/sales-inbox', label: 'Sales inbox' }, { href: '/team/leads', label: 'Website leads' }, { href: '/team/meta-leads', label: 'Meta leads' }],
   },
@@ -195,7 +195,7 @@ export const PANEL_STEPS: PanelStep[] = [
       'Or share our bank details or UPI QR and record the transfer. Accounts confirms it.',
       'Ready to pay without a quotation? Use Payment first.',
       `Tried to pay on the website and could not? Open Follow-ups, Website, "Rescue" and send a fresh link. One customer can get one every ${R.rescueGapDays} days.`,
-      `Buying on the website? Make a one-time coupon, up to ${R.approvalAbovePercent}% off. The sale is credited to you once it is paid.`,
+      `Buying on the website? Make a one-time coupon: up to 5% off, and never more than ₹2,500. The sale is credited to you once it is paid.`,
     ],
     links: [{ href: '/team/sales/pay-first', label: 'Payment first' }, { href: '/team/bank-transfers', label: 'Bank transfers' }, { href: '/team/sales/coupons', label: 'Coupons' }],
   },

@@ -34,6 +34,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'past-members': 'left former resigned ex staff',
   members: 'my team people colleagues staff',
   help: 'faq how to guide',
+  workflows: 'how to guide steps process my job responsibilities learn new joiner',
   profile: 'my account photo name',
   orders: 'paid processing in progress',
   'orders/delivered': 'completed finished done',

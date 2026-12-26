@@ -1,0 +1,39 @@
+/* The step map of a workflow guide. One column on a phone; from 720px of room the steps
+   snake (left to right, then back), 3 or 4 to a row. The numbers come from the component
+   as --c3/--r3/--c4/--r4, so the page is right in the server's HTML with no measuring. */
+.wf-box { container-type: inline-size; }
+.wf-flow { display: grid; row-gap: 34px; --wf-line: var(--color-blue-600); }
+.wf-node { position: relative; min-width: 0; }
+
+/* The arrow to the next step: a line and a head, drawn in the gap after the card. */
+.wf-arrow { position: absolute; pointer-events: none; color: var(--wf-line); left: 32px; top: 100%; width: 2.5px; height: 28px; background: currentColor; }
+.wf-arrow::after { content: ''; position: absolute; width: 0; height: 0; border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; left: -4.75px; top: 100%; margin-top: -3px; }
+/* On a phone the open step's details sit under its card, so the arrow leaves from them. */
+.wf-detail { position: relative; margin-top: -22px; }
+.wf-node[data-open='true'] > .wf-arrow { display: none; }
+
+@container (min-width: 720px) {
+  .wf-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 46px 44px; }
+  .wf-node { grid-column: var(--c3); grid-row: var(--r3); }
+  .wf-detail { grid-column: 1 / -1; grid-row: var(--d3); margin-top: -14px; }
+  .wf-detail > .wf-arrow { display: none; }
+  .wf-node[data-open='true'] > .wf-arrow { display: block; }
+  .wf-arrow { left: 50%; height: 40px; }
+  .wf-node[data-d3='right'] > .wf-arrow, .wf-node[data-d3='left'] > .wf-arrow { top: 50%; width: 38px; height: 2.5px; }
+  .wf-node[data-d3='right'] > .wf-arrow { left: 100%; }
+  .wf-node[data-d3='left'] > .wf-arrow { left: auto; right: 100%; }
+  .wf-node[data-d3='right'] > .wf-arrow::after { border: 6px solid transparent; border-left: 8px solid currentColor; border-right: 0; left: 100%; top: -4.75px; margin: 0 0 0 -3px; }
+  .wf-node[data-d3='left'] > .wf-arrow::after { border: 6px solid transparent; border-right: 8px solid currentColor; border-left: 0; left: auto; right: 100%; top: -4.75px; margin: 0 -3px 0 0; }
+}
+@container (min-width: 1000px) {
+  .wf-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wf-node { grid-column: var(--c4); grid-row: var(--r4); }
+  .wf-detail { grid-row: var(--d4); }
+  .wf-node[data-d4='down'] > .wf-arrow { left: 50%; right: auto; top: 100%; width: 2.5px; height: 40px; }
+  .wf-node[data-d4='down'] > .wf-arrow::after { border: 6px solid transparent; border-top: 8px solid currentColor; border-bottom: 0; left: -4.75px; right: auto; top: 100%; margin: -3px 0 0; }
+  .wf-node[data-d4='right'] > .wf-arrow, .wf-node[data-d4='left'] > .wf-arrow { top: 50%; width: 38px; height: 2.5px; }
+  .wf-node[data-d4='right'] > .wf-arrow { left: 100%; right: auto; }
+  .wf-node[data-d4='left'] > .wf-arrow { left: auto; right: 100%; }
+  .wf-node[data-d4='right'] > .wf-arrow::after { border: 6px solid transparent; border-left: 8px solid currentColor; border-right: 0; left: 100%; right: auto; top: -4.75px; margin: 0 0 0 -3px; }
+  .wf-node[data-d4='left'] > .wf-arrow::after { border: 6px solid transparent; border-right: 8px solid currentColor; border-left: 0; left: auto; right: 100%; top: -4.75px; margin: 0 -3px 0 0; }
+}
