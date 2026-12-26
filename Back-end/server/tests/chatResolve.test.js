@@ -63,6 +63,8 @@ describe.each([
     expect(await listed(a)).toEqual([]);
     expect(await listed(a, 'all')).toEqual([]);
     expect(await listed(a, 'resolved')).toEqual([param]);
+    // Closed: nobody is waiting for us, though the customer wrote last.
+    expect((await a.get('sales-inbox?tab=resolved').expect(200)).body.rows[0]).toMatchObject({ status: 'lost', waiting: false });
     expect(await listed(a, 'resolved', 'mine')).toEqual([param]);
     expect((await a.get('sales-inbox/counts').expect(200)).body.tabs[tab]).toBe(0);
     expect(globalThis.fetch).not.toHaveBeenCalled();
