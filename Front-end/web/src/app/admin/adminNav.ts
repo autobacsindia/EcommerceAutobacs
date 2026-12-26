@@ -215,7 +215,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/shipping-calculator', label: 'Shipping calculator', icon: Truck },
       // The printable slips a project offers in "Create slip" (delivery slip, driver authorisation…).
       { href: '/admin/slip-templates', label: 'Slip templates', icon: Printer, keywords: 'print' },
-      { href: '/admin/workflows', label: 'How things work (workflows)', icon: Zap, keywords: 'process' },
+      { href: '/admin/workflows', label: 'Workflows (how to do each job)', icon: Zap, keywords: 'process guide steps help how things work' },
     ],
   },
   /*

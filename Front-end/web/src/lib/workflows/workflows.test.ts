@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { navFor } from '@/app/team/TeamLayoutClient';
+import { allAdminNavItems } from '@/app/admin/adminNav';
 import { HR_NAV } from '@/components/hr/HrLayoutClient';
 import { ALL_WORKFLOWS, workflowFor, workflowsFor } from './index';
 import type { Viewer, Workflow } from './types';
@@ -19,11 +20,13 @@ const staff = (team: string, isHead = false, canSell = false): Viewer => ({ role
 const ROLES: [string, Viewer][] = [
   ['GTM head', staff('sales', true, true)], ['GTM lead / executive', staff('sales', false, true)], ['GTM customer support', staff('sales')],
   ...['procurement', 'operations', 'accounts', 'hr', 'marketing', 'developer'].flatMap((t): [string, Viewer][] => [[`${t} member`, staff(t)], [`${t} head`, staff(t, true)]]),
+  ['admin', { role: 'admin' }],
 ];
 
 /** The pages this person has in the menu, plus the calendar, whose link is the icon at the top. HR has two panels. */
 function menuOf(v: Viewer): Set<string> {
-  if (v.role === 'admin') return new Set();
+  // The payroll page is in the HR panel, which an admin may open (lib/hr/access.ts).
+  if (v.role === 'admin') return new Set([...allAdminNavItems().map((i) => i.href), '/hr/payroll']);
   return new Set([...navFor(v.team, v.isHead, v.canSell).map((i) => i.href), '/team/company-calendar', ...(v.team === 'hr' ? [...HR_NAV.map((i) => i.href), '/hr/calendar'] : [])]);
 }
 const linksOf = (w: Workflow) => [w.page, ...w.steps.flatMap((s) => (s.link ? [s.link.href] : []))];
