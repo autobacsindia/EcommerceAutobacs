@@ -17,6 +17,7 @@ import { workApi, type BankTransfer } from '../src/api';
 import type { TransferStatus } from '../src/api/work';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
+import { TransferProof } from '../src/payments/TransferProof';
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, Screen, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
@@ -45,7 +46,7 @@ function Row({ t }: { t: BankTransfer }) {
       <T>Reference <T kind="bodyBold">{t.reference || '—'}</T></T>
       <T kind="small">Paid on {t.paidOn ? formatDay(t.paidOn.slice(0, 10)) : '—'} · recorded by {t.recordedBy} {formatWhen(t.recordedAt)}</T>
       {t.note ? <T kind="small">Note: {t.note}</T> : null}
-      {t.files.length ? <T kind="caption">{t.files.length} screenshot{t.files.length > 1 ? 's' : ''} — open on RV web.</T> : null}
+      <TransferProof t={t} />
     </Card>
   );
 }

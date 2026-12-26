@@ -27,10 +27,12 @@ import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
 import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
+import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess } from '../../src/auth/session';
 import { gstInvoiceKey, orderPaymentsKey } from '../../src/work/keys';
+import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
@@ -87,6 +89,7 @@ function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }
   const pay = useOrderPayments(o.id, supplierMoney);
   return (
     <>
+      <ShipsFrom order={o} />
       <Section title="Items">
         {o.lines.map((l, i) => (
           <View key={l.itemId}>
@@ -206,6 +209,9 @@ export default function OrderScreen() {
         {address ? <T kind="small">{address}</T> : null}
         <ContactButtons phone={o.customer.phone} email={o.customer.email} />
       </Section>
+
+      {/* A GTM order's B2B / B2C check and "Ship before payment" (accounts and the admin, as on RV web). */}
+      {kind === 'work' && access.approvals && o.source === 'sales' ? <OrderSalesType orderId={o.id} /> : null}
 
       {workOrder ? (
         <WorkView o={workOrder} supplierMoney={access.supplierCredit} />

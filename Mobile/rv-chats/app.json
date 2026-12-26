@@ -2,7 +2,7 @@
   "expo": {
     "name": "RV Chat",
     "slug": "rv-chats",
-    "version": "1.7.1",
+    "version": "1.7.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "rvchats",

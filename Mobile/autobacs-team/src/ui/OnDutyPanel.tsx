@@ -15,20 +15,21 @@ import { api, errorMessage, type AwayKind, type OnDutyRequest, type OnDutySessio
 import { formatDay, istDate } from '../lib/dates';
 import { newClientId } from '../lib/device';
 import { leaveChip } from '../lib/labels';
-import { AWAY_LABEL, awayKind, onDutyWhen, validateOnDuty, type OnDutyErrors } from '../lib/onDutyForm';
+import { AWAY_LABEL, awayKind, latestRequest, onDutyWhen, validateOnDuty, type OnDutyErrors } from '../lib/onDutyForm';
 import { colors, font, spacing } from '../theme';
 import { Button, Card, Chip, Field, Li, Row, Segmented, T } from '.';
 import { DateField } from './DateField';
 
-const KEY = ['leave', 'on-duty'] as const;
+/** My work-from-home and on-duty requests (also read by Today, refreshed by the Leave tab). */
+export const ON_DUTY_KEY = ['leave', 'on-duty'] as const;
 
 export function OnDutyPanel({ startWith = null }: { startWith?: AwayKind | null }) {
-  const mine = useQuery({ queryKey: KEY, queryFn: () => api.myOnDuty() });
+  const mine = useQuery({ queryKey: ON_DUTY_KEY, queryFn: () => api.myOnDuty() });
   const [open, setOpen] = useState<AwayKind | null>(startWith);
   return (
     <>
       {open ? (
-        <OnDutyForm startKind={open} onClose={() => setOpen(null)} />
+        <OnDutyForm startKind={open} items={mine.data?.items ?? []} onClose={() => setOpen(null)} />
       ) : (
         <Card style={{ gap: 6 }}>
           <T kind="label">Working away from the office?</T>
@@ -48,7 +49,7 @@ export function OnDutyPanel({ startWith = null }: { startWith?: AwayKind | null 
   );
 }
 
-function OnDutyForm({ startKind, onClose }: { startKind: AwayKind; onClose: () => void }) {
+function OnDutyForm({ startKind, items, onClose }: { startKind: AwayKind; items: OnDutyRequest[]; onClose: () => void }) {
   const qc = useQueryClient();
   const today = istDate();
   const [kind, setKind] = useState<AwayKind>(startKind);
@@ -71,7 +72,7 @@ function OnDutyForm({ startKind, onClose }: { startKind: AwayKind; onClose: () =
       requestId.current = null;
       setReason('');
       setPlace('');
-      void qc.invalidateQueries({ queryKey: KEY });
+      void qc.invalidateQueries({ queryKey: ON_DUTY_KEY });
     },
   });
 
@@ -88,7 +89,9 @@ function OnDutyForm({ startKind, onClose }: { startKind: AwayKind; onClose: () =
   };
 
   if (sent) {
-    const chip = leaveChip(sent.status);
+    // The answer may be in by now: show the list's copy, not the one from when it was sent.
+    const now = latestRequest(sent, items);
+    const chip = leaveChip(now.status);
     return (
       <Card style={{ gap: 6 }}>
         <Row>
@@ -158,7 +161,7 @@ function OnDutyList({ items }: { items: OnDutyRequest[] }) {
   const cancel = useMutation({
     mutationFn: (id: string) => api.cancelOnDuty(id),
     meta: { haptic: true },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ON_DUTY_KEY }),
     onError: (err) => Alert.alert('Could not cancel', errorMessage(err)),
   });
   return (

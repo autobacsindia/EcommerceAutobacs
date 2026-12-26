@@ -235,6 +235,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.whatsappChats}>
         <Stack.Screen name="whatsapp-chats" options={{ title: 'WhatsApp chats' }} />
         <Stack.Screen name="whatsapp-chat/[phone]" options={{ title: 'WhatsApp chat' }} />
+        <Stack.Screen name="instagram-chat/[id]" options={{ title: 'Instagram chat' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.calls}>
         <Stack.Screen name="calls" options={{ title: 'Calls' }} />
@@ -244,6 +245,16 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesCoupons}>
         <Stack.Screen name="sales-coupons" options={{ title: 'Gift coupons' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.allPayments}>
+        <Stack.Screen name="all-payments" options={{ title: 'All payments' }} />
+        <Stack.Screen name="customer-money/[id]" options={{ title: 'Customer money' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.qrCoupons}>
+        <Stack.Screen name="qr-coupons" options={{ title: 'QR coupons' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.productQuestions}>
+        <Stack.Screen name="product-questions" options={{ title: 'Product questions' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesPlaybook}>
         <Stack.Screen name="sales-playbook" options={{ title: 'Sales playbook' }} />

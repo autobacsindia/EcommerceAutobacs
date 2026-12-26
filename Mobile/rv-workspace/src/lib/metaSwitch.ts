@@ -14,7 +14,9 @@ export function followUpTabsFor(metaOn: boolean): readonly FollowUpTab[] {
   return FOLLOW_UP_TABS.filter((t) => t.key !== 'meta').map((t) => (t.subs ? { ...t, subs: t.subs.filter((s) => s.key !== 'meta') } : t));
 }
 
-export const inboxTabsFor = (metaOn: boolean) => (metaOn ? INBOX_TABS : INBOX_TABS.filter((t) => t.key !== 'meta'));
+/** Instagram shows only while the server reads Instagram messages: it then sends a count for it (RV web visibleTabs). */
+export const inboxTabsFor = (metaOn: boolean, counts?: InboxCounts['tabs']) =>
+  INBOX_TABS.filter((t) => (t.key !== 'meta' || metaOn) && (t.key !== 'instagram' || counts?.instagram !== undefined));
 
 export function inboxRowsFor(rows: InboxRow[], metaOn: boolean): InboxRow[] {
   if (metaOn) return rows;
@@ -26,7 +28,7 @@ export function inboxTabCountsFor(counts: InboxCounts | undefined, metaOn: boole
   const tabs = counts?.tabs ?? {};
   if (metaOn || !counts) return tabs;
   const { meta: _meta, ...rest } = tabs;
-  return { ...rest, all: Math.min((rest.website ?? 0) + (rest.whatsapp ?? 0) + (rest.calls ?? 0), counts.cap) };
+  return { ...rest, all: Math.min((rest.website ?? 0) + (rest.whatsapp ?? 0) + (rest.instagram ?? 0) + (rest.calls ?? 0), counts.cap) };
 }
 
 export function calendarMonthFor(m: CalendarMonth, metaOn: boolean): CalendarMonth {

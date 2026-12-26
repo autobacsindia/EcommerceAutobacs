@@ -10,8 +10,9 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
-import { deadlineLine, nextChoices } from '../../src/lib/leads';
+import { cameIn, deadlineLine, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { EditMetaLead, MoveLead } from '../../src/leads/ManageLead';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -62,7 +63,7 @@ function MetaLeadScreenContent() {
           {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : <Chip label="Not followed up yet" tone="warn" />}
           {l.status ? <Chip label={l.status} tone="grey" /> : null}
         </View>
-        <T kind="caption">Lead from {l.leadDate ? formatWhen(l.leadDate) : l.dateRaw || '—'}</T>
+        <T kind="caption">{cameIn(l)}</T>
       </Card>
 
       {l.contactHidden ? (
@@ -98,6 +99,7 @@ function MetaLeadScreenContent() {
             ))}
           </View>
         ) : null}
+        {you.canManage ? <MoveLead kind="meta" id={id} holder={l.followingUp?.name ?? null} /> : null}
         {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
       </Card>
 
@@ -115,6 +117,7 @@ function MetaLeadScreenContent() {
         <T style={{ color: colors.warn }}>{record.message.text}</T>
       ) : null}
 
+      {you.canEdit ? <EditMetaLead lead={l} /> : null}
       <LeadQuotes kind="meta" id={id} />
       <LeadHistory lines={l.history ?? []} />
     </Screen>

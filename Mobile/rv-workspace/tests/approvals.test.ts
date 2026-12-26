@@ -35,7 +35,8 @@ describe('approvalTarget', () => {
     expect(approvalTarget('supplier_credit', accounts)).toEqual({ kind: 'tab', tab: 'credit' });
     expect(approvalTarget('supplier_changes', accounts)).toEqual({ kind: 'tab', tab: 'changes' });
     expect(approvalTarget('extra_charges', accounts)).toEqual({ kind: 'screen', href: '/extra-charges' });
-    expect(approvalTarget('sales_type', accounts)).toEqual({ kind: 'screen', href: '/pay-later' });
+    expect(approvalTarget('sales_type', accounts)).toEqual({ kind: 'screen', href: { pathname: '/pay-later', params: { view: 'check' } } });
+    expect(approvalTarget('ship_before_payment', accounts)).toEqual({ kind: 'screen', href: { pathname: '/pay-later', params: { view: 'b2b_unpaid' } } });
     expect(approvalTarget('return_refunds', accounts)).toEqual({ kind: 'screen', href: '/refunds' });
     expect(approvalTarget('out_of_stock_refunds', accounts)).toEqual({ kind: 'screen', href: { pathname: '/work-queue', params: { queue: 'refunds' } } });
     expect(approvalTarget('price_corrections', accounts)).toEqual({ kind: 'web' });

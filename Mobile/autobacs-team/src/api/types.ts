@@ -99,6 +99,8 @@ export type TodayPerson = {
   late: boolean;
   lateMinutes: number;
   firstIn: string | null;
+  /** Clocked in on an approved home day. Older servers omit it. */
+  workFromHome?: boolean;
   shift: { start: string; end: string };
 };
 

@@ -7,15 +7,17 @@ export function dayChip(d: { status: DayStatus; onDuty?: string | null; workFrom
   label: string;
   tone: Tone;
 } {
+  // A day worked from home says so, however the hours turned out.
+  const home = d.workFromHome ? ' · home' : '';
   if (d.needsReview && d.firstIn && !d.lastOut) return { label: 'No clock-out', tone: 'bad' };
   if (d.needsReview) return { label: 'With HR', tone: 'warn' };
   if (d.onDuty && d.status === 'present') return { label: d.onDuty === 'full' ? 'On duty' : 'On duty ½ + present', tone: 'ok' };
   switch (d.status) {
     case 'present':
-      if (d.isLate) return { label: `Late ${formatMinutes(d.lateMinutes).replace(/^0h /, '')}`, tone: 'warn' };
-      return { label: d.workFromHome ? 'On time · home' : 'On time', tone: 'ok' };
+      if (d.isLate) return { label: `Late ${formatMinutes(d.lateMinutes).replace(/^0h /, '')}${home}`, tone: 'warn' };
+      return { label: `On time${home}`, tone: 'ok' };
     case 'half_day':
-      return { label: 'Half day', tone: 'warn' };
+      return { label: `Half day${home}`, tone: 'warn' };
     case 'absent':
       return { label: 'Absent', tone: 'bad' };
     case 'leave':

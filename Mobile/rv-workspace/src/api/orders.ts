@@ -9,7 +9,7 @@
  * Lists are keyset-cursor pages, never offsets.
  */
 import type { Http } from './http';
-import type { OrderPage, SalesOrder, WorkOrder } from './types';
+import type { OrderPage, SalesOrder, ShipsFromBody, WorkOrder } from './types';
 
 export type OrderList = 'mine' | 'on_hold' | 'processing' | 'delivered';
 
@@ -19,6 +19,9 @@ export type OrderListOpts = { cursor?: string | null; q?: string; anyStage?: boo
 export interface OrdersApi {
   list(list: OrderList, opts: OrderListOpts): Promise<OrderPage>;
   workOrder(id: string): Promise<WorkOrder>;
+  /** Procurement: the city the customer reads. The server messages them about 5 minutes later. */
+  confirmShipsFrom(id: string, body: ShipsFromBody): Promise<WorkOrder>;
+  shipsFromCities(): Promise<string[]>;
   salesOrder(id: string): Promise<SalesOrder>;
 }
 
@@ -41,6 +44,8 @@ export function createOrdersApi(http: Http): OrdersApi {
   return {
     list: (list, opts) => http.get<OrderPage>(orderListPath(list, opts)),
     workOrder: async (id) => (await http.get<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}`)).order,
+    confirmShipsFrom: async (id, body) => (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}/ships-from`, body)).order,
+    shipsFromCities: async () => (await http.get<{ cities: string[] }>('/suppliers/ships-from-cities')).cities,
     salesOrder: async (id) => (await http.get<{ order: SalesOrder }>(`/staff/sales/orders/${enc(id)}`)).order,
   };
 }

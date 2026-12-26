@@ -4,16 +4,18 @@
  *   Marketing head,   "To check": verify (stars + points, suggested by the
  *   admin               server's policy, capped at its maxPoints) or reject
  *                       with a reason. Nobody checks their own (server rule).
- * Sending a new screenshot stays on RV web (it needs the phone's gallery).
+ *   GTM               send a new screenshot (src/reviews/SubmitReview.tsx); the
+ *                       Sales inbox opens it with the customer filled in
  * Who may do what is GET /google-reviews/policy; the server re-checks each
  * decision against the review's version, so a stale one is refused.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, teamsApi, type GoogleReview, type ReviewPolicy, type ReviewStatus } from '../src/api';
 import { formatWhen } from '../src/lib/dates';
+import { SubmitReview } from '../src/reviews/SubmitReview';
 import { AuthImage } from '../src/tasks/AuthImage';
 import { REVIEWS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
@@ -99,6 +101,7 @@ function ReviewCard({ r, policy, checking }: { r: GoogleReview; policy: ReviewPo
 }
 
 export default function GoogleReviews() {
+  const from = useLocalSearchParams<{ send?: string; name?: string; phone?: string; order?: string }>();
   const qc = useQueryClient();
   const policy = useQuery({ queryKey: [...REVIEWS_KEY, 'policy'], queryFn: () => teamsApi.reviewPolicy(), staleTime: 10 * 60_000 });
   const p = policy.data;
@@ -130,6 +133,9 @@ export default function GoogleReviews() {
       {p.canReview && p.canSubmit ? (
         <Segmented value={view} onChange={setView} options={[{ value: 'mine', label: 'Mine' }, { value: 'check', label: 'To check' }]} />
       ) : null}
+      {p.canSubmit && mine ? (
+        <SubmitReview policy={p} startOpen={from.send === '1'} start={{ customerName: from.name ?? '', customerPhone: from.phone ?? '', orderRef: from.order ?? '' }} />
+      ) : null}
       {mine ? (
         <Segmented
           value={status}
@@ -141,10 +147,9 @@ export default function GoogleReviews() {
         query={list}
         what="Google reviews"
         rowsOf={(pg) => pg.reviews}
-        empty={<Empty icon="star-outline" title={mine ? 'No reviews sent' : 'Nothing to check'} hint={mine ? 'Send a customer’s Google review screenshot from RV web to earn points.' : undefined} />}
+        empty={<Empty icon="star-outline" title={mine ? 'No reviews sent' : 'Nothing to check'} hint={mine ? 'Send a customer’s Google review screenshot to earn points.' : undefined} />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((r) => <ReviewCard key={r.id} r={r} policy={p} checking={!mine} />)}</View>}
       />
-      {p.canSubmit ? <T kind="caption" style={{ textAlign: 'center' }}>Send a new review screenshot on RV web.</T> : null}
     </Screen>
   );
 }

@@ -1,4 +1,4 @@
-import { ApiError, createHttp, errorMessage, type TokenPair, type TokenStore } from '../src/api/http';
+import { ApiError, createHttp, errorMessage, OFFLINE_MESSAGE, type TokenPair, type TokenStore } from '../src/api/http';
 
 /** The ApiError a call rejected with (fails the test if it resolved). */
 const failure = (p: Promise<unknown>): Promise<ApiError> =>
@@ -234,4 +234,9 @@ describe('API client', () => {
       expect(w.headers['X-XSRF-TOKEN']).toBe('c');
     });
   });
+});
+
+test('no internet: never promises that the phone will send it later', () => {
+  expect(OFFLINE_MESSAGE).toMatch(/No internet/);
+  expect(OFFLINE_MESSAGE).not.toMatch(/phone will try/i);
 });

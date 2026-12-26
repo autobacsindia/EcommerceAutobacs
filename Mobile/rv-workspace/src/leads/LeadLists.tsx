@@ -4,17 +4,19 @@
  * follow-up record). Query keys start with ['leads', kind] so a follow-up written
  * anywhere refreshes both screens.
  */
-import { Pressable, View } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { errorMessage, leadsApi, type LeadView, type MetaLead, type WebsiteLead } from '../api';
+import { errorMessage, leadsApi, type LeadSort, type LeadView, type MetaLead, type WebsiteLead } from '../api';
 import { formatWhen } from '../lib/dates';
 import { rupees } from '../lib/format';
-import { deadlineLine } from '../lib/leads';
+import { cameIn, deadlineLine, emptyLeads } from '../lib/leads';
 import { colors } from '../theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, T } from '../ui';
 import { ListSkeleton } from '../ui/kit';
+import { useScreenFocused } from '../ui/useScreenFocused';
 
 export type MetaView = LeadView | 'overdue' | 'today';
 
@@ -55,6 +57,7 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
         <View style={{ flex: 1, gap: 4 }}>
           <T kind="bodyBold" numberOfLines={1}>{l.name || 'No name'}</T>
           <T kind="small" numberOfLines={1}>{[l.product, l.tab].filter(Boolean).join(' · ')}</T>
+          <T kind="caption">{cameIn(l)}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <Following f={l.followingUp} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
@@ -67,12 +70,39 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
   );
 }
 
-export function WebsiteList({ view, q, source }: { view: LeadView; q: string; source: string }) {
+/** New leads arrive all day: check while the list is in front, when coming back to it, and when the app is reopened. */
+const LEADS_POLL_MS = 60_000;
+function useLeadsPoll(kind: 'website' | 'meta'): number | false {
+  const qc = useQueryClient();
+  const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: ['leads', kind] }));
+  useEffect(() => {
+    if (!focused) return undefined;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void qc.invalidateQueries({ queryKey: ['leads', kind] });
+    });
+    return () => sub.remove();
+  }, [focused, kind, qc]);
+  return focused ? LEADS_POLL_MS : false;
+}
+
+function NoLeads({ view, filtered, onSeeFree }: { view: MetaView; filtered: boolean; onSeeFree: () => void }) {
+  const e = emptyLeads(view, filtered);
+  return (
+    <Card style={{ gap: 10 }}>
+      <T kind="small">{e.text}</T>
+      {e.seeFree ? <Button label="See free leads" icon="people-outline" onPress={onSeeFree} /> : null}
+    </Card>
+  );
+}
+
+export function WebsiteList({ view, q, source, sort = 'newest', onSeeFree }: { view: LeadView; q: string; source: string; sort?: LeadSort; onSeeFree: () => void }) {
+  const poll = useLeadsPoll('website');
   const query = useInfiniteQuery({
-    queryKey: ['leads', 'website', view, q, source],
-    queryFn: ({ pageParam }) => leadsApi.websiteList({ view, cursor: pageParam, q, source }),
+    queryKey: ['leads', 'website', view, q, source, sort],
+    queryFn: ({ pageParam }) => leadsApi.websiteList({ view, cursor: pageParam, q, source, sort }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: poll,
   });
   if (query.isPending) return <ListSkeleton />;
   if (query.error && !query.data) {
@@ -81,7 +111,7 @@ export function WebsiteList({ view, q, source }: { view: LeadView; q: string; so
     );
   }
   const rows = query.data.pages.flatMap((p) => p.leads);
-  if (!rows.length) return <Card><T kind="small">No leads here.</T></Card>;
+  if (!rows.length) return <NoLeads view={view} filtered={!!q || !!source} onSeeFree={onSeeFree} />;
   return (
     <>
       <Card style={{ paddingVertical: 4 }}>{rows.map((l, i) => <WebsiteLine key={l.id} l={l} last={i === rows.length - 1} />)}</Card>
@@ -90,7 +120,8 @@ export function WebsiteList({ view, q, source }: { view: LeadView; q: string; so
   );
 }
 
-export function MetaList({ view, q, tab }: { view: MetaView; q: string; tab?: string }) {
+export function MetaList({ view, q, tab, onSeeFree }: { view: MetaView; q: string; tab?: string; onSeeFree: () => void }) {
+  const poll = useLeadsPoll('meta');
   const due = view === 'overdue' || view === 'today' ? view : undefined;
   const base: LeadView = due ? 'mine' : (view as LeadView);
   const query = useInfiniteQuery({
@@ -98,6 +129,7 @@ export function MetaList({ view, q, tab }: { view: MetaView; q: string; tab?: st
     queryFn: ({ pageParam }) => leadsApi.metaList({ view: base, due, cursor: pageParam, q, tab }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: poll,
   });
   if (query.isPending) return <ListSkeleton />;
   if (query.error && !query.data) {
@@ -106,7 +138,7 @@ export function MetaList({ view, q, tab }: { view: MetaView; q: string; tab?: st
     );
   }
   const rows = query.data.pages.flatMap((p) => p.leads);
-  if (!rows.length) return <Card><T kind="small">{due ? 'Nothing due. Well done.' : 'No leads here.'}</T></Card>;
+  if (!rows.length) return <NoLeads view={view} filtered={!!q || !!tab} onSeeFree={onSeeFree} />;
   return (
     <>
       <Card style={{ paddingVertical: 4 }}>{rows.map((l, i) => <MetaLine key={l.id} l={l} last={i === rows.length - 1} />)}</Card>

@@ -13,7 +13,7 @@ import { Image, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
-import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities';
+import { canApproveAnything, useCapabilityState } from '../../src/auth/capabilities';
 import { canSeeStaff } from '../../src/lib/staff';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
@@ -27,7 +27,7 @@ import { FeatureScreen } from '../../src/featureFlags';
 const KEY = (s: Section) => ['approvals', s] as const;
 
 function ApprovalsContent() {
-  const caps = useCapabilities();
+  const { caps, ready } = useCapabilityState();
   const sections = visibleSections(caps);
   const [picked, setPicked] = useState<Section | null>(null);
   const section = picked && sections.includes(picked) ? picked : sections[0];
@@ -35,6 +35,14 @@ function ApprovalsContent() {
   // Pull down: fetch the open section again (others refresh when opened).
   const refresh = () => qc.refetchQueries({ queryKey: ['approvals'], type: 'active' });
 
+  if (!ready) {
+    return (
+      <Screen>
+        <T kind="h1">Approvals</T>
+        <SkeletonList rows={3} />
+      </Screen>
+    );
+  }
   if (!canApproveAnything(caps) || !section) {
     return (
       <Screen>

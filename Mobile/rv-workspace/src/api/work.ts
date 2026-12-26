@@ -81,7 +81,20 @@ export const PROBLEM_OUTCOMES: { value: ProblemOutcome; label: string }[] = [
 
 export type QuotationStatus = 'open' | 'on_hold' | 'accepted' | 'cancelled' | 'expired';
 /** The list's tabs (`approval` = waiting for a discount decision). */
-export type QuotationTab = 'open' | 'on_hold' | 'approval' | 'accepted';
+export type QuotationTab = 'open' | 'carkart' | 'on_hold' | 'approval' | 'accepted' | 'cancelled' | 'all';
+/** A request from a bulk buyer's Partner app (server partnerView). */
+export type CarkartRequest = {
+  companyName: string;
+  /** The buyer's own note. */
+  note: string;
+  requestedAt: string;
+  /** No seller has taken it yet. */
+  unclaimed: boolean;
+  /** The buyer can see and accept the current version. */
+  shared: boolean;
+  sharedAt: string | null;
+  sharedByName: string | null;
+};
 export type Quotation = {
   id: string;
   number: string;
@@ -116,6 +129,8 @@ export type Quotation = {
   salesPerson: string | null;
   orderId: string | null;
   createdAt: string;
+  /** Only on a Carkart buyer's request. */
+  partner?: CarkartRequest | null;
 };
 export type QuotationPage = { quotations: Quotation[]; nextCursor: string | null; summary?: { count: number; total: number | null } };
 
@@ -165,9 +180,13 @@ export type BankTransfer = {
   statusLabel: string;
   recordedBy: string;
   recordedAt: string;
-  files: { id: string; name: string }[];
+  files: { id: string; name: string; contentType?: string }[];
+  /** Set when it was paid in several payments: each with its own UTR. */
+  payments?: { reference: string; amount: number; paidOn: string }[];
   can: { confirm: boolean; reject: boolean };
 };
+/** A transfer's screenshot, served with the app's login. */
+export const transferFile = (id: string, fileId: string) => `/api/v1/staff/bank-transfers/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`;
 export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'all';
 export type BankTransferPage = { transfers: BankTransfer[]; nextCursor: string | null; summary?: { count: number } };
 
@@ -197,7 +216,7 @@ export const paths = {
   problems: (o: { tab: ProblemTab; cursor?: string | null; q?: string }) =>
     withQuery('/staff/problems', { tab: o.tab, q: word(o.q), cursor: o.cursor }),
   quotations: (o: { tab?: QuotationTab; cursor?: string | null; q?: string }) =>
-    withQuery('/staff/sales/quotations', { status: o.tab, q: word(o.q), cursor: o.cursor }),
+    withQuery('/staff/sales/quotations', { status: o.tab === 'all' ? null : o.tab, q: word(o.q), cursor: o.cursor }),
   payments: (cursor?: string | null) => withQuery('/payment-requests', { status: 'submitted', cursor }),
   bankTransfers: (cursor?: string | null, status: TransferStatus = 'pending') => withQuery('/staff/bank-transfers', { status, cursor }),
   overview: (team?: string) => withQuery('/staff/tasks/overview', { team }),
@@ -250,6 +269,8 @@ export interface WorkApi {
   addParcelStep(orderId: string, shipmentId: string, input: { status: ParcelStepStatus; note: string; expectedSteps: number }): Promise<WorkOrder>;
   setParcelEta(orderId: string, shipmentId: string, input: { date: string; previousDate: string | null }): Promise<WorkOrder>;
   markDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
+  /** Operations: a parcel marked delivered by mistake goes back in transit. */
+  undoDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
 }
 
 export type WorkDeps = {
@@ -328,5 +349,7 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
       (await http.put<{ order: WorkOrder }>(`${paths.parcel(orderId, shipmentId)}/eta`, { date, previousDate })).order,
     markDelivered: async (orderId, shipmentId) =>
       (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/delivered`, { shipmentId })).order,
+    undoDelivered: async (orderId, shipmentId) =>
+      (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/undo-delivered`, { shipmentId })).order,
   };
 }

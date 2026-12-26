@@ -25,6 +25,13 @@ export const PICKABLE_STATUSES: { value: Exclude<TaskStatus, 'waiting'>; label: 
 export type Person = { id: string | null; name: string };
 export type TaskFile = { url: string; name: string; mime: string; size: number; kind: string };
 
+type DateAsk = { status: 'pending' | 'approved' | 'rejected'; dueOn: string; waitingOn?: string | null; requestedBy: Person; decidedBy: Person | null };
+export type DueApproval = DateAsk & { note: string };
+export type LateRequest = DateAsk & {
+  late: boolean; atStart?: boolean; reasonLabel: string; note: string; dueTime: string | null;
+  approvedDue?: string | null; decisionNote?: string;
+};
+
 export type TaskRow = {
   id: string;
   code: string;
@@ -55,7 +62,16 @@ export type TaskRow = {
     follow?: boolean;
     /** May choose who else follows it: whoever gave it, the team head, the admin. */
     followers?: boolean;
+    /** Doing it: may ask for a new date. */
+    askNewDate?: boolean;
+    /** Gave it, heads the team, or admin: answers a new-date request. Never whoever asked. */
+    decideNewDate?: boolean;
+    /** Answers a due date that needs a manager's yes. */
+    approveDue?: boolean;
   };
+  misses?: number;
+  dueApproval?: DueApproval | null;
+  lateRequest?: LateRequest | null;
   /** People kept in the loop: they hear about its updates and comments without doing it. */
   followers?: Person[];
 };
@@ -167,6 +183,11 @@ export interface TasksApi {
   task(id: string): Promise<Task>;
   setStatus(task: Pick<Task, 'id' | 'rev'>, status: Exclude<TaskStatus, 'waiting'>): Promise<Task>;
   accept(task: Pick<Task, 'id' | 'rev'>): Promise<Task>;
+  /** Nothing moves until whoever gave it approves. */
+  askNewDate(task: Pick<Task, 'id' | 'rev'>, ask: { reason: string; note: string; dueOn: string; dueTime: string | null }): Promise<Task>;
+  /** With a date: approves that one instead. */
+  decideNewDate(task: Pick<Task, 'id' | 'rev'>, d: { decision: 'approve' | 'reject'; note?: string; dueOn?: string; dueTime?: string | null }): Promise<Task>;
+  decideDue(task: Pick<Task, 'id' | 'rev'>, d: { decision: 'approve' | 'reject'; note?: string }): Promise<Task>;
   /** Add / remove followers (person ids). null = you unfollowed a task you can no longer see. */
   setFollowers(taskId: string, change: { add?: string[]; remove?: string[] }): Promise<Task | null>;
   tickStep(taskId: string, itemId: string, done: boolean): Promise<Task>;
@@ -275,6 +296,9 @@ export function createTasksApi({ http, isWeb, baseUrl, downloadPdf }: Deps): Tas
     task: async (id) => (await http.get<{ task: Task }>(`${BASE}/${enc(id)}`)).task,
     setStatus: async (t, status) => (await http.patch<{ task: Task }>(`${BASE}/${enc(t.id)}`, { rev: t.rev, status })).task,
     accept: async (t) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/accept`, { rev: t.rev })).task,
+    askNewDate: async (t, { dueTime, ...ask }) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/new-date`, { rev: t.rev, ...ask, ...(dueTime ? { dueTime } : {}) })).task,
+    decideNewDate: async (t, { dueTime, ...d }) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/new-date/decision`, { rev: t.rev, ...d, ...(dueTime ? { dueTime } : {}) })).task,
+    decideDue: async (t, d) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/due-approval`, { rev: t.rev, ...d })).task,
     setFollowers: async (taskId, change) => (await http.patch<{ task: Task | null }>(`${BASE}/${enc(taskId)}/followers`, change)).task,
     tickStep: async (taskId, itemId, done) =>
       (await http.patch<{ task: Task }>(`${BASE}/${enc(taskId)}/checklist/${enc(itemId)}`, { done })).task,

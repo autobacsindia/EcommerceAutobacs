@@ -75,7 +75,6 @@ export default function Returns() {
         empty={<Empty icon="return-down-back-outline" title="No returns here" />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((r, i) => <Row key={r.id} r={r} last={i === rows.length - 1} toRefund={queue === 'refund' && access.refunds} />)}</Card>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Raising or editing a return: RV web.</T>
     </Screen>
   );
 }
