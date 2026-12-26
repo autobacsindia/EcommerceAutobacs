@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage, gtmApi, type ChatDetail } from '../../src/api';
 import { useAccess } from '../../src/auth/session';
 import { CHAT_POLL_MS, SALES_INBOX_KEY, SUMMARY_POLL_MS, WA_LISTS_KEY, WA_PEOPLE_KEY, WA_SUMMARY_KEY, waChatKey } from '../../src/chats/keys';
+import { ChatBanner } from '../../src/chats/ChatBanner';
 import { ChatBubble } from '../../src/chats/ChatBubble';
 import { ReplyBox } from '../../src/chats/ReplyBox';
 import { formatWhen } from '../../src/lib/dates';
@@ -32,17 +33,6 @@ import { FilterChip } from '../../src/ui/premium';
 import { useScreenFocused } from '../../src/ui/useScreenFocused';
 
 const NEAR_BOTTOM_PX = 120;
-
-function Banner({ tone, icon, text }: { tone: 'info' | 'warn' | 'bad'; icon: keyof typeof Ionicons.glyphMap; text: string }) {
-  const fg = tone === 'info' ? colors.info : tone === 'warn' ? colors.warn : colors.bad;
-  const bg = tone === 'info' ? colors.infoSoft : tone === 'warn' ? colors.warnSoft : colors.badSoft;
-  return (
-    <View style={{ flexDirection: 'row', gap: 8, backgroundColor: bg, borderRadius: 10, padding: 10 }}>
-      <Ionicons name={icon} size={16} color={fg} style={{ marginTop: 2 }} />
-      <T kind="small" style={{ color: fg, flex: 1 }}>{text}</T>
-    </View>
-  );
-}
 
 /** Whose chat this is; the GTM head / admin can move it (the server's canMove). */
 function Owner({ chat, onError }: { chat: ChatDetail; onError: (m: string) => void }) {
@@ -222,14 +212,14 @@ export default function WhatsAppChat() {
           </Card>
         ) : null}
 
-        {firstReplyStyle && welcome ? <Banner tone="info" icon="hardware-chip-outline" text={welcome} /> : null}
-        {aiLine && !c.paused ? <Banner tone="info" icon="hardware-chip-outline" text={aiLine} /> : null}
+        {firstReplyStyle && welcome ? <ChatBanner tone="info" icon="hardware-chip-outline" text={welcome} /> : null}
+        {aiLine && !c.paused ? <ChatBanner tone="info" icon="hardware-chip-outline" text={aiLine} /> : null}
         {c.paused && !firstReplyStyle && !aiOff ? (
-          <Banner tone="warn" icon="alert-circle-outline" text={
+          <ChatBanner tone="warn" icon="alert-circle-outline" text={
             `${name} is paused on this chat${c.handoff ? `: ${c.handoff.label}.` : '.'}${c.handoff?.summary ? ` ${c.handoff.summary}` : ''} Reply below. Give the chat back when you are done.${aiLine ? ` ${aiLine}` : ''}`
           } />
         ) : null}
-        {error ? <Banner tone="bad" icon="alert-circle-outline" text={error} /> : null}
+        {error ? <ChatBanner tone="bad" icon="alert-circle-outline" text={error} /> : null}
         {q.error ? <T kind="caption" style={{ color: colors.warn }}>Could not refresh: {errorMessage(q.error)} Showing what was loaded.</T> : null}
 
         {!c.messages.length ? <T kind="small">No messages yet.</T> : null}

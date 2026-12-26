@@ -16,6 +16,7 @@ import { View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type LeadView } from '../src/api';
 import { useAccess } from '../src/auth/session';
+import { FIRST_LEAD_VIEW } from '../src/lib/leads';
 import { projectTabOf, subOf, tabOf } from '../src/lib/followUps';
 import { followUpTabsFor } from '../src/lib/metaSwitch';
 import { MetaList, WebsiteList } from '../src/leads/LeadLists';
@@ -32,13 +33,13 @@ import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
 const VIEWS: { value: LeadView; label: string }[] = [
-  { value: 'mine', label: 'Mine' },
-  { value: 'free', label: 'Free' },
   { value: 'all', label: 'All' },
+  { value: 'free', label: 'Free' },
+  { value: 'mine', label: 'Mine' },
 ];
 
 /** Project enquiries from Meta ads: the sheet tab named for them (RV web PROJECT_TAB). */
-function ProjectMetaLeads({ view }: { view: LeadView }) {
+function ProjectMetaLeads({ view, onSeeFree }: { view: LeadView; onSeeFree: () => void }) {
   const tabs = useQuery({ queryKey: ['leads', 'meta', 'tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), staleTime: 5 * 60_000 });
   if (tabs.isPending) return <ListSkeleton />;
   if (tabs.error && !tabs.data) return <ErrorState message={errorMessage(tabs.error)} onRetry={() => void tabs.refetch()} />;
@@ -48,7 +49,7 @@ function ProjectMetaLeads({ view }: { view: LeadView }) {
       {!tab ? (
         <Card><T kind="small" style={{ color: colors.warn }}>No sheet tab is named for project enquiries yet, so every Meta lead is shown.</T></Card>
       ) : null}
-      <MetaList view={view} q="" tab={tab || undefined} />
+      <MetaList view={view} q="" tab={tab || undefined} onSeeFree={onSeeFree} />
     </>
   );
 }
@@ -58,7 +59,7 @@ export default function FollowUps() {
   const tabs = followUpTabsFor(useAccess().metaLeads);
   const [tabKey, setTabKey] = useState<string>(tabs[1].key);
   const [subKey, setSubKey] = useState<string | null>(null);
-  const [view, setView] = useState<LeadView>('mine');
+  const [view, setView] = useState<LeadView>(FIRST_LEAD_VIEW);
   const tab = tabOf(tabKey, tabs);
   const sub = subOf(tab, subKey);
   const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: WA_KEY }));
@@ -69,6 +70,7 @@ export default function FollowUps() {
     () => qc.invalidateQueries({ queryKey: RESCUE_KEY }),
   );
   const pick = (key: string) => { setTabKey(key); setSubKey(null); };
+  const seeFree = () => setView('free');
   const rescue = tab.key === 'website' && sub?.key === 'rescue';
   const showsLeadList = tab.key !== 'waplify' && !rescue;
 
@@ -90,12 +92,12 @@ export default function FollowUps() {
       {/* key: a new tab is a new list (fresh paging), never the old one's pages. */}
       <View key={`${tab.key}:${sub?.key ?? ''}`} style={{ gap: spacing.sm }}>
         {tab.key === 'waplify' ? <ChatInbox focused={focused} /> : null}
-        {tab.key === 'meta' ? <MetaList view={view} q="" /> : null}
-        {tab.key === 'rexa' ? <WebsiteList view={view} q="" source="whatsapp_chat" /> : null}
-        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} /> : null}
-        {tab.key === 'projects' && sub && !sub.source ? <ProjectMetaLeads view={view} /> : null}
+        {tab.key === 'meta' ? <MetaList view={view} q="" onSeeFree={seeFree} /> : null}
+        {tab.key === 'rexa' ? <WebsiteList view={view} q="" source="whatsapp_chat" onSeeFree={seeFree} /> : null}
+        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} onSeeFree={seeFree} /> : null}
+        {tab.key === 'projects' && sub && !sub.source ? <ProjectMetaLeads view={view} onSeeFree={seeFree} /> : null}
         {rescue ? <CheckoutRescueList /> : null}
-        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} /> : null}
+        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} onSeeFree={seeFree} /> : null}
       </View>
     </Screen>
   );

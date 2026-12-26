@@ -32,7 +32,8 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Service ratings (read only, by month) | GTM head, admin | `/order-ratings/panel/monthly?month=` |
 | Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
-| Leads: Website / Meta | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
+| Leads: Website / Meta (open on All, newest first; new leads belong to nobody until taken) | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
+| Instagram chat, from the Sales inbox (read, reply, pause the AI, move, hide) | GTM, admin | `/staff/instagram-chats` |
 | My delays | everyone | `/staff/delays/me` |
 | Payments: my requests (+ cancel while waiting), raise an expense (+ Custom payment for accounts/operations) | everyone (the server scopes types and lists) | `/payment-requests`, `/payment-requests/expense-options`, `POST /payment-requests/expenses`, `POST /payment-requests/:id/cancel` |
 | My Roav Points (read only) | GTM | `/incentives/me`, `/incentives/me/orders` |

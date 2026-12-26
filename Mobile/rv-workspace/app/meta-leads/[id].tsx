@@ -10,7 +10,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
-import { deadlineLine, nextChoices } from '../../src/lib/leads';
+import { cameIn, deadlineLine, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
@@ -62,7 +62,7 @@ function MetaLeadScreenContent() {
           {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : <Chip label="Not followed up yet" tone="warn" />}
           {l.status ? <Chip label={l.status} tone="grey" /> : null}
         </View>
-        <T kind="caption">Lead from {l.leadDate ? formatWhen(l.leadDate) : l.dateRaw || '—'}</T>
+        <T kind="caption">{cameIn(l)}</T>
       </Card>
 
       {l.contactHidden ? (

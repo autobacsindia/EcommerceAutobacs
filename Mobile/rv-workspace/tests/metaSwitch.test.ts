@@ -12,10 +12,20 @@ describe('switched on', () => {
   test('every list is the same object, untouched', () => {
     const rows = [row('a', 'meta')];
     expect(followUpTabsFor(true)).toBe(FOLLOW_UP_TABS);
-    expect(inboxTabsFor(true)).toBe(INBOX_TABS);
+    expect(inboxTabsFor(true, { instagram: 0 })).toEqual(INBOX_TABS);
     expect(inboxRowsFor(rows, true)).toBe(rows);
     expect(inboxTabCountsFor({ tabs: { all: 9, meta: 4 }, cap: 100, newDays: 7 }, true)).toEqual({ all: 9, meta: 4 });
   });
+});
+
+test('the Instagram tab shows only while the server counts Instagram, Meta switch on or off', () => {
+  for (const metaOn of [true, false]) {
+    const keys = (c?: Parameters<typeof inboxTabsFor>[1]) => inboxTabsFor(metaOn, c).map((t) => t.key);
+    expect(keys()).not.toContain('instagram');
+    expect(keys({ whatsapp: 2 })).not.toContain('instagram');
+    expect(keys({ instagram: 0 })).toContain('instagram');
+  }
+  expect(inboxTabCountsFor({ tabs: { all: 9, meta: 4, whatsapp: 3, instagram: 2 }, cap: 100, newDays: 7 }, false).all).toBe(5);
 });
 
 describe('switched off', () => {

@@ -13,10 +13,12 @@ import type {
 } from './types';
 
 export type LeadView = 'all' | 'free' | 'mine';
+/** Website leads: the server sorts by its priority score unless told otherwise. */
+export type LeadSort = 'newest' | 'score';
 export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string };
 
 export interface LeadsApi {
-  websiteList(opts: { view: LeadView; status?: 'open' | 'all'; cursor?: string | null; q?: string; source?: string }): Promise<WebsiteLeadPage>;
+  websiteList(opts: { view: LeadView; status?: 'open' | 'all'; cursor?: string | null; q?: string; source?: string; sort?: LeadSort }): Promise<WebsiteLeadPage>;
   website(id: string): Promise<WebsiteLeadDetail>;
   websiteTake(id: string): Promise<LeadWrite<WebsiteLead>>;
   websiteRelease(id: string): Promise<LeadWrite<WebsiteLead>>;
@@ -35,13 +37,14 @@ const enc = encodeURIComponent;
 
 export function leadListPath(
   kind: 'website' | 'meta',
-  { view, status = 'open', due, cursor, q, source, tab }: { view: LeadView; status?: 'open' | 'all'; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; source?: string; tab?: string },
+  { view, status = 'open', due, cursor, q, source, tab, sort }: { view: LeadView; status?: 'open' | 'all'; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; source?: string; tab?: string; sort?: LeadSort },
 ): string {
   const qs = new URLSearchParams({ view });
   // Website leads: open ones (new / contacted / qualified), like the panel's default; the app-wide search asks for all.
   if (kind === 'website') qs.set('status', status);
   // One lead signal (Rexa, project enquiries, failed checkout…); the server checks it.
   if (kind === 'website' && source) qs.set('source', source);
+  if (kind === 'website' && sort) qs.set('sort', sort);
   if (kind === 'meta' && due) qs.set('due', due);
   // One Meta sheet tab (Follow-ups → Project enquiries → From Meta ads).
   if (kind === 'meta' && tab) qs.set('tab', tab.slice(0, 120));

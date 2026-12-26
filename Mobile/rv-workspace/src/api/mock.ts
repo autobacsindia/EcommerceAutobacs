@@ -190,7 +190,7 @@ const web: WebsiteLeadDetail[] = [
 ];
 const meta: MetaLeadDetail[] = [
   {
-    id: 'm1', tab: 'Suspension', leadDate: ago(6), dateRaw: '', name: 'Joseph K', phone: '9800000021', email: '', contactHidden: false,
+    id: 'm1', tab: 'Suspension', leadDate: ago(6), dateRaw: '', dateHasTime: true, name: 'Joseph K', phone: '9800000021', email: '', contactHidden: false,
     product: 'Old Man Emu kit', campaign: 'Hilux Dec', status: '', followUpStatus: { status: 'no_response', label: 'No response', at: ago(5) },
     followingUp: { userId: 'u-me', name: 'Demo Staff', at: ago(6), mine: true }, quietDays: 0,
     nextFollowUp: { at: ago(1), overdue: true, overdueMinutes: 60, dueSoon: false, lateReasonNeeded: true },

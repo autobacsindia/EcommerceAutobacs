@@ -235,6 +235,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.whatsappChats}>
         <Stack.Screen name="whatsapp-chats" options={{ title: 'WhatsApp chats' }} />
         <Stack.Screen name="whatsapp-chat/[phone]" options={{ title: 'WhatsApp chat' }} />
+        <Stack.Screen name="instagram-chat/[id]" options={{ title: 'Instagram chat' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.calls}>
         <Stack.Screen name="calls" options={{ title: 'Calls' }} />

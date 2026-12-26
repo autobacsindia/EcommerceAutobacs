@@ -266,7 +266,10 @@ export type MetaLead = {
   id: string;
   tab: string;
   leadDate: string | null;
+  /** What the sheet says when it is not a date we can read. */
   dateRaw: string;
+  /** False: the sheet gave a day only. */
+  dateHasTime?: boolean;
   name: string;
   phone: string;
   email: string;

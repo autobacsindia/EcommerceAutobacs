@@ -168,7 +168,7 @@ export type * from './ops';
 export type * from './gtm';
 export type * from './scorecard';
 export type { OrderList } from './orders';
-export type { LeadView, FollowUpInput } from './leads';
+export type { LeadSort, LeadView, FollowUpInput } from './leads';
 export type {
   BankTransfer, BankTransferPage, InboxItem, InboxPage, ParcelStepStatus, PaymentPage, PaymentRequest, Problem, ProblemOutcome,
   ProblemPage, ProblemRow, ProblemStatus, ProblemTab, Quotation, QuotationPage, QuotationStatus, QuotationTab, TaskSummary,

@@ -1,10 +1,10 @@
 /**
  * Sales inbox (RV web /team/sales-inbox): every lead source in one WhatsApp-style
- * list — All · WhatsApp · Meta ads · Calls · Website · Partners · Reviews — with
+ * list — All · WhatsApp · Instagram · Meta ads · Calls · Website · Partners · Reviews — with
  * the red "new waiting" number per tab, amber "late" follow-ups, Everyone / My
  * leads, and a search. Newest first, cursor paging.
  *
- * A row opens the same record RV web opens beside the list: the WhatsApp chat,
+ * A row opens the same record RV web opens beside the list: the WhatsApp or Instagram chat,
  * the website / partner lead card, the Meta lead card, or Calls (recording and
  * Called back). Reviews: delivered customers with no Google review on file —
  * call or message them, then upload the screenshot.
@@ -23,7 +23,7 @@ import { useAccess } from '../src/auth/session';
 import { SALES_INBOX_KEY } from '../src/chats/keys';
 import { formatDay, formatWhen, istDate } from '../src/lib/dates';
 import {
-  askedText, badgeText, INBOX_REFRESH_MS, inboxTarget, KIND_ICON, KIND_LABEL, ownerLine, reviewChatPhone, rowTime, STATUS_CHIP,
+  askedText, badgeText, INBOX_REFRESH_MS, inboxTarget, kindIcon, kindLabel, ownerLine, reviewChatPhone, rowTime, STATUS_CHIP,
   type InboxTab, type InboxView,
 } from '../src/lib/salesInbox';
 import { inboxRowsFor, inboxTabCountsFor, inboxTabsFor } from '../src/lib/metaSwitch';
@@ -49,8 +49,8 @@ function KindAvatar({ name, kind }: { name: string; kind: InboxRow['kind'] }) {
       <View style={{
         position: 'absolute', right: -2, bottom: -2, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.green,
         borderWidth: 2, borderColor: colors.card, alignItems: 'center', justifyContent: 'center',
-      }} accessibilityLabel={KIND_LABEL[kind]}>
-        <Ionicons name={KIND_ICON[kind] as IconName} size={11} color={colors.onPrimary} />
+      }} accessibilityLabel={kindLabel(kind)}>
+        <Ionicons name={kindIcon(kind) as IconName} size={11} color={colors.onPrimary} />
       </View>
     </View>
   );
@@ -58,12 +58,14 @@ function KindAvatar({ name, kind }: { name: string; kind: InboxRow['kind'] }) {
 
 function LeadLine({ row }: { row: InboxRow }) {
   const chip = STATUS_CHIP[row.status];
-  const sub = ownerLine(row);
+  const target = inboxTarget(row);
+  const sub = target ? ownerLine(row) : 'Open this one on RV web, or update the app';
   return (
     <Pressable
-      onPress={() => router.push(inboxTarget(row))}
+      onPress={() => { if (target) router.push(target); }}
+      disabled={!target}
       accessibilityRole="button"
-      accessibilityLabel={`${KIND_LABEL[row.kind]}: ${row.name}`}
+      accessibilityLabel={`${kindLabel(row.kind)}: ${row.name}`}
       style={({ pressed }) => ({ flexDirection: 'row', gap: spacing.md, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line, opacity: pressed ? 0.7 : 1 })}
     >
       <KindAvatar name={row.name} kind={row.kind} />
@@ -156,19 +158,20 @@ export default function SalesInbox() {
   const qc = useQueryClient();
   const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: SALES_INBOX_KEY }));
   const metaOn = useAccess().metaLeads;
-  const shownTabs = inboxTabsFor(metaOn);
   const [picked, setTab] = useState<InboxTab>('all');
-  const tab = picked === 'meta' && !metaOn ? 'all' : picked;
   const [view, setView] = useState<InboxView>('all');
   const [text, setText] = useState('');
   const search = useDebounced(text.trim(), 300);
-  const reviews = tab === 'reviews';
   const pull = usePullRefresh(
     () => qc.invalidateQueries({ queryKey: SALES_INBOX_KEY }),
     () => qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY }),
   );
 
   const counts = useQuery({ queryKey: [...SALES_INBOX_KEY, 'counts'], queryFn: () => gtmApi.inboxCounts(), refetchInterval: focused ? INBOX_REFRESH_MS : false });
+  const shownTabs = inboxTabsFor(metaOn, counts.data?.tabs);
+  // A tab the server or a switch has taken away falls back to All.
+  const tab = shownTabs.some((t) => t.key === picked) ? picked : 'all';
+  const reviews = tab === 'reviews';
   const list = useInfiniteQuery({
     queryKey: [...SALES_INBOX_KEY, 'list', tab, view, search],
     queryFn: ({ pageParam }) => gtmApi.inbox({ tab, view, q: search, cursor: pageParam }),
