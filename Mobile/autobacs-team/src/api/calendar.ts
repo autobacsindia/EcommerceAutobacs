@@ -1,5 +1,5 @@
 /** The company calendar API (/staff/company-calendar), and the HR writes the calendar offers to HR. */
-import type { Change, Clashes, CompanyEvent, EventWrite, Feed, PickList } from '../calendar/model';
+import type { Change, Clashes, CompanyEvent, EventWrite, Feed, HistoryPage, PickList } from '../calendar/model';
 import { ApiError, type Http } from './http';
 
 const BASE = '/staff/company-calendar';
@@ -14,6 +14,8 @@ export interface CalendarApi {
   feed(from: string, to: string): Promise<Feed>;
   event(id: string): Promise<CompanyEvent>;
   history(id: string): Promise<Change[]>;
+  /** Every change this person may see, newest first. '' = the first page. */
+  allHistory(cursor: string): Promise<HistoryPage>;
   people(): Promise<PickList>;
   clashes(ask: object): Promise<Clashes>;
   create(body: object): Promise<EventWrite>;
@@ -32,6 +34,7 @@ export function createCalendarApi(http: Http): CalendarApi {
     feed: (from, to) => http.get<Feed>(`${BASE}?from=${enc(from)}&to=${enc(to)}`),
     event: async (id) => (await http.get<{ event: CompanyEvent }>(`${BASE}/events/${enc(id)}`)).event,
     history: async (id) => (await http.get<{ changes: Change[] }>(`${BASE}/events/${enc(id)}/history`)).changes ?? [],
+    allHistory: (cursor) => http.get<HistoryPage>(`${BASE}/history${cursor ? `?cursor=${enc(cursor)}` : ''}`),
     people: () => http.get<PickList>(`${BASE}/people`),
     clashes: (ask) => http.post<Clashes>(`${BASE}/clashes`, ask),
     create: (body) => http.post<EventWrite>(`${BASE}/events`, body),

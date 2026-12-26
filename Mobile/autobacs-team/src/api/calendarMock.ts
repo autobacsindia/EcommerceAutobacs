@@ -40,6 +40,7 @@ export function createMockCalendar(): CalendarApi {
     },
     async event(id) { await wait(); return find(id); },
     async history() { await wait(); return [{ rev: 0, at: new Date().toISOString(), who: 'Meera Sample', note: '', action: 'created', changes: [] }]; },
+    async allHistory() { await wait(); return { changes: [{ key: 'x', kind: 'event', eventId: 'a'.repeat(24), title: 'Weekly review', at: new Date().toISOString(), who: 'Meera Sample', action: 'edited', note: '', changes: [{ field: 'startTime', from: '10:00', to: '11:00' }] }], next: null }; },
     async people() { await wait(); return { teams: [{ key: 'accounts', label: 'Accounts' }, { key: 'hr', label: 'HR' }], people: [{ id: 'e2', name: 'Ravi Sample', team: 'accounts' }, { id: 'e3', name: 'Neha Sample', team: 'hr' }] }; },
     async clashes(ask) { await wait(); const { day, endDay } = ask as { day: string; endDay: string }; return { holidays: facts.filter((f) => f.category === 'holiday' && f.day >= day && f.day <= endDay).map((f) => ({ day: f.day, name: f.title })), away: [] }; },
     async create(body) { await wait(); return put(event(String(Date.now()).padStart(24, '0'), read(body as Record<string, unknown>))); },

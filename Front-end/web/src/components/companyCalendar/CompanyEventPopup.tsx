@@ -12,7 +12,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { cancelCompanyEvent, conflictOf, useCompanyEvent, useCompanyHistory } from './api';
 import CompanyEventForm from './CompanyEventForm';
-import { LAYERS, repeatLabel, whenText, type Change, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type Repeat } from './types';
+import { LAYERS, repeatLabel, whenText, type Change, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type HistoryRow, type Repeat } from './types';
 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[6.5rem_1fr] gap-2 text-sm"><dt className="text-gray-600">{label}</dt><dd className="min-w-0 break-words text-gray-900">{children}</dd></div>
@@ -101,11 +101,11 @@ function CancelBox({ event, one, busy, onYes, onBack }: { event: CompanyEvent; o
   );
 }
 
-const ACTIONS: Record<Change['action'], string> = {
-  created: 'Added', edited: 'Changed', date_changed: 'Moved one date', date_cancelled: 'Cancelled one date', ended: 'Cancelled the coming dates', cancelled: 'Cancelled',
+const ACTIONS: Record<HistoryRow['action'], string> = {
+  removed: 'Removed', approved: 'Approved', created: 'Added', edited: 'Changed', date_changed: 'Moved one date', date_cancelled: 'Cancelled one date', ended: 'Cancelled the coming dates', cancelled: 'Cancelled',
 };
 const FIELDS: Record<string, string> = {
-  kind: 'Type', title: 'Title', description: 'Details', day: 'Day', endDay: 'Last day', startTime: 'Start', endTime: 'End', repeat: 'Repeat', repeatUntil: 'Repeat until', reminderMin: 'Reminder', audience: 'For', date: 'Date',
+  kind: 'Type', title: 'Title', description: 'Details', day: 'Day', endDay: 'Last day', startTime: 'Start', endTime: 'End', repeat: 'Repeat', repeatUntil: 'Repeat until', reminderMin: 'Reminder', audience: 'For', date: 'Date', name: 'Name', optional: 'Type', sites: 'Where', salaryDate: 'Salary date',
 };
 /** A stored value in words. */
 export function valueText(field: string, v: unknown): string {
@@ -120,6 +120,14 @@ export function valueText(field: string, v: unknown): string {
   if (field === 'date') return s.split(' ').map((w) => (/^\d{4}-/.test(w) ? dayLabel(w) : /^\d{2}:\d{2}$/.test(w) ? formatDueTime(w) : w)).join(' ');
   return s;
 }
+/** When, what and who, then the reason and each value before and after. */
+export const ChangeText = ({ c }: { c: Pick<HistoryRow, 'at' | 'who' | 'action' | 'note' | 'changes'> }) => (
+  <>
+    <span className="text-gray-600">{formatDateTimeIST(c.at)}</span> · <b>{ACTIONS[c.action]}</b>, {c.who || 'Someone'}
+    {c.note && <span className="block text-gray-700">Reason: {c.note}</span>}
+    {c.action !== 'created' && c.changes.map((x) => <span key={x.field} className="block break-words text-gray-700">{FIELDS[x.field] ?? x.field}: {valueText(x.field, x.from)} → {x.to == null && x.field === 'date' ? 'cancelled' : valueText(x.field, x.to)}</span>)}
+  </>
+);
 function History({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
   const q = useCompanyHistory(id, open);
@@ -131,9 +139,7 @@ function History({ id }: { id: string }) {
       <ul className="mt-2 space-y-2.5 text-gray-800">
         {q.data?.changes.map((c) => (
           <li key={c.rev}>
-            <span className="text-gray-600">{formatDateTimeIST(c.at)}</span> · <b>{ACTIONS[c.action]}</b>, {c.who || 'Someone'}
-            {c.note && <span className="block text-gray-700">Reason: {c.note}</span>}
-            {c.action !== 'created' && c.changes.map((x) => <span key={x.field} className="block break-words text-gray-700">{FIELDS[x.field] ?? x.field}: {valueText(x.field, x.from)} → {x.to == null && x.field === 'date' ? 'cancelled' : valueText(x.field, x.to)}</span>)}
+            <ChangeText c={c} />
           </li>
         ))}
       </ul>

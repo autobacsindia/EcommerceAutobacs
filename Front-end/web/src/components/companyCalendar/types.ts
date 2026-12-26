@@ -46,6 +46,13 @@ export type Change = {
   changes: { field: string; from: unknown; to: unknown }[];
 };
 
+/** One line of the whole calendar's history (services/companyCalendar/history.js). */
+export type HistoryRow = Omit<Change, 'rev' | 'action'> & {
+  key: string; kind: 'event' | 'holiday' | 'salary' | 'leave' | 'home'; title: string; eventId?: string; day?: string; endDay?: string; month?: string;
+  action: Change['action'] | 'removed' | 'approved';
+};
+export type HistoryPage = { changes: HistoryRow[]; next: string | null };
+
 /** What the ticks on the left show and hide. */
 export type Layer = CompanyKind | HrItem['category'] | 'sales' | 'task';
 type Look = { label: string; one: string; main: string; soft: string; ink: string; icon: LucideIcon };

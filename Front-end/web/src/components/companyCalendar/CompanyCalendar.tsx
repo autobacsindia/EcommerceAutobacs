@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, History, Plus } from 'lucide-react';
 import { useRefreshCalendar } from '@/components/staff/calendar/api';
 import ItemPopup from '@/components/staff/calendar/ItemPopup';
 import Popup, { PLAIN, PRIMARY } from '@/components/staff/calendar/Popup';
@@ -13,6 +13,7 @@ import { addDays, addMonths, dayLabel, longDayLabel, monthGrid, monthLabel, mont
 import { useCompanyFeed } from './api';
 import AddPopup from './AddPopup';
 import CompanyEventPopup from './CompanyEventPopup';
+import HistoryPanel from './HistoryPanel';
 import HrItemPopup from './HrItemPopup';
 import { ItemList } from './ItemChip';
 import MonthView from './MonthView';
@@ -32,6 +33,7 @@ const ICON_BTN = 'rounded-lg p-2 text-gray-700 hover:bg-gray-100';
 type Open =
   | { kind: 'create'; day: string; time?: string }
   | { kind: 'day'; day: string }
+  | { kind: 'history' }
   | { kind: 'company'; id: string; on?: CompanyOccurrence }
   | { kind: 'hr'; item: HrItem }
   | { kind: 'sales'; item: SalesItem };
@@ -138,6 +140,7 @@ export default function CompanyCalendar() {
         <div role="group" aria-label="View" className="ml-auto flex rounded-lg border border-gray-300 bg-white p-0.5">
           {VIEWS.map((v) => <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className="min-h-9 rounded-md px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 aria-pressed:bg-[#0a6b3b] aria-pressed:text-[#ffffff]">{v.label}</button>)}
         </div>
+        {canAdd && <button type="button" onClick={() => show({ kind: 'history' })} className={PLAIN}><History aria-hidden className="h-4 w-4" /> History</button>}
         {/* Phones have the round + button instead. The wrapper hides it: PRIMARY sets its own display. */}
         {canAdd && <div className="hidden sm:block"><button type="button" onClick={() => show({ kind: 'create', day: picked < today ? today : picked })} className={PRIMARY}><Plus className="h-4 w-4" /> Create</button></div>}
       </header>
@@ -182,6 +185,9 @@ export default function CompanyCalendar() {
           <ItemList items={byDay.get(open.day) ?? []} onOpen={openItem} />
           {canAdd && open.day >= today && <button type="button" data-autofocus onClick={() => show({ kind: 'create', day: open.day })} className={`${PRIMARY} mt-4`}><Plus className="h-4 w-4" /> Add to this day</button>}
         </Popup>
+      )}
+      {open?.kind === 'history' && (
+        <Popup title="History of changes" onClose={close}><HistoryPanel onOpen={(id) => show({ kind: 'company', id })} /></Popup>
       )}
       {open?.kind === 'company' && you && (
         <Popup title="Company calendar" onClose={close}><CompanyEventPopup id={open.id} on={open.on} you={you} onChanged={changed} onDirty={setDirty} onClose={close} /></Popup>
