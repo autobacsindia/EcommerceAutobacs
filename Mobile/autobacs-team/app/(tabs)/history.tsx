@@ -11,7 +11,9 @@ import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Row
 
 export default function History() {
   const thisMonth = istMonth();
-  const [month, setMonth] = useState(thisMonth);
+  // null = the current month, so the tab moves on by itself on the 1st.
+  const [picked, setMonth] = useState<string | null>(null);
+  const month = picked ?? thisMonth;
   const q = useQuery({ queryKey: ['month', month], queryFn: () => api.month(month) });
   const days = [...(q.data?.days ?? [])].sort((a, b) => b.date.localeCompare(a.date));
 
@@ -23,7 +25,10 @@ export default function History() {
         </Pressable>
         <T kind="h1">{formatMonth(month)}</T>
         <Pressable
-          onPress={() => setMonth(shiftMonth(month, 1))}
+          onPress={() => {
+            const next = shiftMonth(month, 1);
+            setMonth(next >= thisMonth ? null : next);
+          }}
           disabled={month >= thisMonth}
           accessibilityRole="button"
           accessibilityLabel="Next month"
@@ -36,7 +41,7 @@ export default function History() {
 
       {q.isPending ? (
         <SkeletonList rows={5} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         (q.error as { notAvailable?: boolean }).notAvailable ? (
           <ComingSoon what="Your attendance history" />
         ) : (

@@ -43,7 +43,7 @@ export default function Marks() {
 
       {q.isPending ? (
         <SkeletonList rows={4} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (
         <>

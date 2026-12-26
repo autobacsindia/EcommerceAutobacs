@@ -9,6 +9,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, IS_MOCK, type Employee } from '../api';
 import { unregisterPush } from '../push/push';
 import { stopAlarms } from '../alarms/stop';
+import { isOnline, subscribe } from '../net/connectivity';
+import { offlineCopy } from '../punch/status';
+import type { KnownEmployee } from './offlineCopy';
 
 type Phase = 'loading' | 'signedOut' | 'signedIn';
 
@@ -51,6 +54,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const dropLocal = useCallback(() => {
     setSignedIn(false);
+    void offlineCopy.clear();
     qc.clear(); // nothing of the previous person stays on screen
   }, [qc]);
 
@@ -59,17 +63,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => be.onSignedOut(null);
   }, [be, dropLocal]);
 
-  const me = useQuery({
+  const me = useQuery<KnownEmployee>({
     queryKey: ME_KEY,
-    queryFn: () => api.me(),
+    queryFn: () => offlineCopy.employee(() => api.me()),
     enabled: signedIn === true,
-    staleTime: 5 * 60_000,
+    staleTime: (q) => (q.state.data?.offlineCopy ? 0 : 5 * 60_000),
     retry: (n, err) => !(err instanceof ApiError && err.status > 0 && err.status < 500) && n < 2,
   });
+
+  // Opened with no signal: get the real record as soon as the server answers.
+  const fromPhone = !!me.data?.offlineCopy;
+  const { refetch: refetchMe } = me;
+  useEffect(() => {
+    if (!fromPhone) return;
+    return subscribe(() => {
+      if (isOnline()) void refetchMe();
+    });
+  }, [fromPhone, refetchMe]);
 
   const signIn = useCallback(
     async (identifier: string, password: string) => {
       await api.login(identifier, password);
+      await offlineCopy.clear();
       qc.removeQueries();
       setSignedIn(true);
     },
@@ -79,6 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = useCallback(
     async (code: string, verifier: string) => {
       await api.loginWithGoogle(code, verifier);
+      await offlineCopy.clear();
       qc.removeQueries();
       setSignedIn(true);
     },

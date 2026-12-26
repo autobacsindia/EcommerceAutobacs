@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -64,13 +64,14 @@ function MySalary() {
  * tax). Hidden until there is at least one released payslip, or on an older
  * server without the route.
  */
-function SalaryStatement() {
+function SalaryStatement({ version }: { version: string }) {
   const q = useQuery({ queryKey: STATEMENT_YEARS_KEY, queryFn: () => api.salaryStatementYears(), staleTime: 10 * 60_000 });
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'view' | 'share' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // One download per year per visit; View and Share reuse it.
+  // View and Share reuse one download, until a payslip is released or the screen is pulled down.
   const files = useRef(new Map<string, string>());
+  useEffect(() => files.current.clear(), [version]);
 
   if (q.isPending) return null;
   if (q.error) {
@@ -150,15 +151,20 @@ function PayslipsContent() {
     getNextPageParam: (last) => last.nextCursor ?? null,
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const [pulls, setPulls] = useState(0);
+  const refresh = () => {
+    setPulls((n) => n + 1);
+    return Promise.all([q.refetch(), qc.refetchQueries({ queryKey: SALARY_KEY }), qc.refetchQueries({ queryKey: STATEMENT_YEARS_KEY })]);
+  };
   return (
-    <Screen onRefresh={() => Promise.all([q.refetch(), qc.refetchQueries({ queryKey: SALARY_KEY }), qc.refetchQueries({ queryKey: STATEMENT_YEARS_KEY })])}>
+    <Screen onRefresh={refresh}>
       <T kind="h1">Pay</T>
       <MySalary />
-      <SalaryStatement />
+      <SalaryStatement version={`${items[0]?.id ?? ''}-${pulls}`} />
       <T kind="h2">Payslips</T>
       {q.isPending ? (
         <SkeletonList rows={4} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         (q.error as { notAvailable?: boolean }).notAvailable ? (
           <ComingSoon what="Your payslips" />
         ) : (

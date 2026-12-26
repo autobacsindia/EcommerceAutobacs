@@ -19,13 +19,15 @@ import { api, IS_MOCK, type AlarmAnswerInput, type AttendanceStatus } from '../a
 import { isOnline, subscribe } from '../net/connectivity';
 import { notifications } from '../push/push';
 import { alarmTarget } from '../push/routes';
+import { alarmShowing } from './showing';
 import { scheduleRings, silenceShown } from './native';
 import { localAnswers, openLeftArea, type Waiting } from './outbox';
-import { ringsToSchedule, signature, withQueuedPunches } from './plan';
+import { ringsToSchedule, signature, toLite, withQueuedPunches } from './plan';
 import { usePunchQueue } from '../punch/PunchProvider';
 import { outbox } from './store';
 import { syncWorkSiteWatch, type WatchResult } from './workSite';
 import { useFeature } from '../featureFlags';
+import { readStatus } from '../punch/status';
 
 type Value = {
   waiting: Waiting[];
@@ -43,7 +45,7 @@ const Ctx = createContext<Value | null>(null);
 
 export function AlarmProvider({ employeeId, children }: { employeeId: string; children: ReactNode }) {
   const qc = useQueryClient();
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.status(), refetchInterval: 5 * 60_000 });
+  const status = useQuery({ queryKey: ['status'], queryFn: readStatus, refetchInterval: 5 * 60_000 });
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [watch, setWatch] = useState<WatchResult | null>(null);
   const [scheduled, setScheduled] = useState(0);
@@ -102,7 +104,7 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
   const serverStatus: AttendanceStatus | undefined = status.data;
   // Punches still waiting to send count already (an offline break still rings when it is over).
   const s = useMemo(
-    () => (serverStatus ? withQueuedPunches(serverStatus, queued.map((q) => ({ type: q.input.type, at: q.input.at ?? q.createdAt, state: q.state }))) : undefined),
+    () => (serverStatus ? withQueuedPunches(serverStatus, toLite(queued)) : undefined),
     [serverStatus, queued],
   );
   useEffect(() => {
@@ -131,7 +133,7 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
     if (!N) return;
     const sub = N.addNotificationReceivedListener((n) => {
       const to = alarmTarget(n.request.content.data);
-      if (to) router.push(to);
+      if (to && !alarmShowing(to)) router.push(to);
       void reload(); // a left-site event was just saved by the task
     });
     return () => sub.remove();

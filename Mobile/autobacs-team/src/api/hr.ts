@@ -3,6 +3,7 @@
  * real one below (talks to /api/v1) and the demo one in mock.ts (sample people
  * only, for previews while the backend branches are unmerged).
  */
+import { withClockSkew } from '../punch/dayClock';
 import { statementFileName } from '../lib/payDocs';
 import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
@@ -340,7 +341,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     },
     logout: () => http.logout(),
     me: async () => (await http.get<{ employee: Employee }>('/hr/me')).employee,
-    status: () => http.get<AttendanceStatus>('/hr/me/attendance/status'),
+    status: async () => withClockSkew(await http.get<AttendanceStatus>('/hr/me/attendance/status'), Date.now()),
     month: (month) => http.get<MonthView>(`/hr/me/attendance?month=${encodeURIComponent(month)}`),
     challenge: async (purpose) =>
       // `poses`: this app knows the three-photo set-up (an older server ignores it).

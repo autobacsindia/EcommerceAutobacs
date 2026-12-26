@@ -47,7 +47,7 @@ export default function AnnouncementScreen() {
     <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       {q.isPending ? (
         <SkeletonList rows={3} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : a ? (
         <Card style={{ gap: spacing.md }}>

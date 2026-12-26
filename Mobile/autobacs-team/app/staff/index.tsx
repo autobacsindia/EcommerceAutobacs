@@ -92,7 +92,7 @@ export default function StaffList() {
 
       {list.isPending ? (
         <SkeletonList rows={6} />
-      ) : list.error ? (
+      ) : list.error && !list.data ? (
         <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
       ) : rows.length ? (
         <Card style={{ paddingVertical: 4 }}>
