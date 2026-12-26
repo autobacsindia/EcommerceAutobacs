@@ -149,7 +149,7 @@ export const HR_WORKFLOWS: Workflow[] = [
     summary: 'The old salary stays in the history.',
     keywords: 'salary raise increment basic pf esi',
     steps: [
-      { title: 'Get the approval in writing', icon: 'approve', by: 'Admin', do: ['Ask the admin before you change any salary.'], notes: [{ kind: 'tip', text: 'The system does not ask a second person. So keep the admin’s message.' }] },
+      { title: 'Be sure of the amount', icon: 'shield', link: EMP, do: ['Check the new amount and the month it starts.'], notes: [{ kind: 'rule', text: 'Nobody is asked to approve a salary change. The admin sees it only when approving the payroll.' }, { kind: 'tip', text: 'So agree on it with the admin before you type it.' }] },
       { title: 'Open the person', icon: 'user', link: EMP, do: ['Go to the **Salary** card and press **Add salary** or **New salary**.'] },
       { title: 'Fill it', icon: 'edit', link: EMP, do: ['Choose the month it starts. Fill the lines and write why.', 'Press **Save salary**.'], notes: [{ kind: 'stop', text: 'You cannot set your own salary.' }] },
       { title: 'Check it', icon: 'eye', link: PAYROLL, do: ['In the next payroll, open the person and press **Explain** to see how it was worked out.'] },
