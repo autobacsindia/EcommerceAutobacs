@@ -57,6 +57,8 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'calendar', group: 'sales', icon: 'calendar-outline', label: 'Sales calendar', hint: 'Follow-ups, dues, meetings and tasks by date', href: '/calendar', show: access.calendar },
     { id: 'calls', group: 'sales', icon: 'call-outline', label: 'Calls', hint: 'Customers’ calls to the business number: to call back, answered, missed', href: '/calls', show: access.calls },
     { id: 'sales-coupons', group: 'sales', icon: 'pricetags-outline', label: 'Gift coupons', hint: 'A one-time website code for one customer’s mobile number', href: '/sales-coupons', show: access.salesCoupons },
+    { id: 'qr-coupons', group: 'sales', icon: 'qr-code-outline', label: 'QR coupons', hint: 'Show the QR, see who scanned it and who bought', href: '/qr-coupons', show: access.qrCoupons },
+    { id: 'product-questions', group: 'sales', icon: 'help-circle-outline', label: 'Product questions', hint: 'Answer what customers ask on product pages', href: '/product-questions', show: access.productQuestions },
     { id: 'sales-report', group: 'sales', icon: 'bar-chart-outline', label: 'Sales team report', hint: 'Each person’s follow-ups, messages, calls, reply time and closing rate', href: '/sales-report', show: access.salesReport },
     { id: 'customers', group: 'sales', icon: 'people-outline', label: 'Customers · B2B / B2C', hint: 'Website customers: business or personal, GST details', href: '/customers', show: access.customers },
     { id: 'past-sales', group: 'sales', icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
