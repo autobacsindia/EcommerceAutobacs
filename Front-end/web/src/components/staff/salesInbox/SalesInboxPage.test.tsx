@@ -107,6 +107,20 @@ it('a WhatsApp row opens the chat; a website lead opens the Website leads card f
   expect(screen.getByText('Nobody has it yet', { exact: false })).toBeInTheDocument();
 });
 
+it('pressing Call on a missed-call row counts it, so "No response" can count too', async () => {
+  const post = apiClient.post as jest.Mock;
+  post.mockReset();
+  post.mockResolvedValue({ counted: true });
+  const answer = get.getMockImplementation()!;
+  get.mockImplementation((path: string) => (path.startsWith('/staff/sales-inbox?')
+    ? Promise.resolve({ rows: [row({ key: 'call:C1', kind: 'call', id: 'C1', name: 'Missed Caller' })], nextCursor: null, tab: 'all', view: 'all', sources: [], searchSkipsCalls: false })
+    : answer(path)));
+  renderPage();
+  fireEvent.click(await screen.findByText('Missed Caller'));
+  fireEvent.click(await screen.findByRole('link', { name: 'Call' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/sales-activity/calls', { source: 'whatsapp', id: '+919800000001' }));
+});
+
 describe('helpers', () => {
   it('badge text, initials and WhatsApp-style times', () => {
     expect(badgeText(0, 100)).toBe('');

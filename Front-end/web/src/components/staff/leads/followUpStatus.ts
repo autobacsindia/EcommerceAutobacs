@@ -8,7 +8,7 @@ export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string;
   { value: 'responded', label: 'Responded', hint: 'Spoke to the customer', tone: 'bg-blue-50 text-blue-800 border-blue-200' },
   { value: 'whatsapp', label: 'WhatsApp', hint: 'Talked on WhatsApp', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   { value: 'converted', label: 'Converted', hint: 'Agreed to buy — closes as Won once the order is paid', tone: 'bg-green-100 text-green-900 border-green-300' },
-  { value: 'no_response', label: 'No response', hint: 'Did not pick up or reply', tone: 'bg-amber-50 text-amber-900 border-amber-200' },
+  { value: 'no_response', label: 'No response', hint: 'Did not pick up or reply. Counts toward today’s target only if you pressed Call here, or sent them a message from the panel, today', tone: 'bg-amber-50 text-amber-900 border-amber-200' },
   { value: 'not_interested', label: 'Not interested', hint: 'Closes the lead as Lost', tone: 'bg-red-50 text-red-800 border-red-200' },
   { value: 'other', label: 'Others', hint: 'Type what happened', tone: 'bg-gray-100 text-gray-800 border-gray-300' },
 ];

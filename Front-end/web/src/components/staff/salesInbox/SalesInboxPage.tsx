@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, Phone, Search } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
+import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import { ChatView } from '@/components/staff/whatsapp/WhatsAppChatsPage';
 import { useLiveWhatsApp } from '@/components/staff/whatsapp/useLiveWhatsApp';
 import InstagramChatView from '@/components/staff/instagram/InstagramChatView';
@@ -73,6 +74,7 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
 /** The right side for a call: who, when, and the Calls page for the recording and Called back. */
 function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
   const chip = STATUS_CHIP[row.status];
+  const queryClient = useQueryClient();
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-gray-50">
       <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-4 py-3">
@@ -83,7 +85,7 @@ function LeadPane({ row, onBack }: { row: InboxRow; onBack: () => void }) {
           <p className="truncate text-xs text-gray-500">{[KIND_BADGE[row.kind].label, row.phone, row.owner ? (row.owner.mine ? 'Yours' : row.owner.name) : 'Nobody has it yet'].filter(Boolean).join(' · ')}</p>
         </div>
         {row.phone && (
-          <a href={`tel:${row.phone}`} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+          <a href={`tel:${row.phone}`} onClick={() => noteCallTap('whatsapp', row.phone, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
             <Phone className="h-4 w-4 text-emerald-700" /> Call
           </a>
         )}
