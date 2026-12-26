@@ -100,7 +100,8 @@ async function dueItems(actor, span, owners, now) {
   });
 }
 
-async function taskItems(actor, range, now) {
+/** The viewer's own open tasks; the company calendar shows these to every team. */
+export async function taskItems(actor, range, now) {
   const today = todayIST(now);
   const clock = timeIST(now);
   const rows = await staffTaskRepository.page(
@@ -116,7 +117,7 @@ async function taskItems(actor, range, now) {
   }));
 }
 
-const byWhen = (a, b) => a.day.localeCompare(b.day) || (a.time || '').localeCompare(b.time || '') || a.key.localeCompare(b.key);
+export const byWhen = (a, b) => a.day.localeCompare(b.day) || (a.time || '').localeCompare(b.time || '') || a.key.localeCompare(b.key);
 
 export async function calendarFeed(actor, params = {}) {
   const role = assertCalendar(actor);

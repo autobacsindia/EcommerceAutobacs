@@ -67,6 +67,8 @@ export const FEATURE_FLAGS = Object.freeze({
     f('whatsapp-chats', 'WhatsApp chats', 'Customer WhatsApp conversations in the panel.'),
     f('google-reviews', 'Google reviews', 'The Google reviews screen.'),
     f('calendar', 'Sales calendar', 'Follow-ups, dues, meetings and tasks by date.'),
+    // Off until the owner has seen it; admins see it either way.
+    f('company-calendar', 'Company calendar', 'The calendar for every team: meetings, holidays, leave, salary date and events. Admins always see it.', { defaultEnabled: false }),
   ],
   'customer-app': [
     // Off by default: owner 2026-12-11 — only one sample car so far. It also needs an app
@@ -87,6 +89,7 @@ export const FEATURE_FLAGS = Object.freeze({
     f('payslips', 'Payslips', 'Viewing and sharing payslips.'),
     f('approvals', 'Approvals', 'Heads approving leave and requests.'),
     f('team-calendar', 'Team calendar', 'Who is in or on leave.'),
+    f('company-calendar', 'Company calendar', 'Meetings, holidays, leave, salary date and events for every team. Admins always see it.', { defaultEnabled: false }),
     f('alarm', 'Alarm', 'The clock-in reminder alarm.'),
     f('documents', 'Documents', 'Employee documents.'),
   ],
