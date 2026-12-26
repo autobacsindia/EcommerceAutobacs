@@ -6,31 +6,34 @@ import { AlarmClock, Award, Flame, Info, MessageCircle, Phone, Target, UserPlus 
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import {
-  COUNT_RULE, leftText, progressOf, streakText, weekdayOf, type MyDay,
+  COUNT_RULE, leftText, newLeadsText, progressOf, streakText, weekdayOf, type MyDay,
 } from './salesActivity';
 
 const RING = 2 * Math.PI * 42;
 
-/** The progress ring: how much of today's target is done. */
-function Ring({ done, target }: { done: number; target: number }) {
+/** A progress ring with its name under it: how much of today's target is done. */
+function Ring({ done, target, label, what }: { done: number; target: number; label: string; what: string }) {
   const p = progressOf(done, target);
   const complete = p >= 1;
   return (
-    <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0" role="img" aria-label={`${done} of ${target} follow-ups done today`}>
-      <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="10" className="text-gray-100" />
-      <circle
-        cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round"
-        strokeDasharray={RING} strokeDashoffset={RING * (1 - p)} transform="rotate(-90 50 50)"
-        className={`transition-[stroke-dashoffset] duration-700 ${complete ? 'text-emerald-500' : 'text-red-600'}`}
-      />
-      <text x="50" y="48" textAnchor="middle" className="fill-gray-900 text-[22px] font-bold">{done}</text>
-      <text x="50" y="66" textAnchor="middle" className="fill-gray-500 text-[11px]">of {target}</text>
-    </svg>
+    <div className="flex shrink-0 flex-col items-center gap-1">
+      <svg viewBox="0 0 100 100" className="h-28 w-28" role="img" aria-label={`${done} of ${target} ${what} today`}>
+        <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="10" className="text-gray-100" />
+        <circle
+          cx="50" cy="50" r="42" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round"
+          strokeDasharray={RING} strokeDashoffset={RING * (1 - p)} transform="rotate(-90 50 50)"
+          className={`transition-[stroke-dashoffset] duration-700 ${complete ? 'text-emerald-500' : 'text-red-600'}`}
+        />
+        <text x="50" y="48" textAnchor="middle" className="fill-gray-900 text-[22px] font-bold">{done}</text>
+        <text x="50" y="66" textAnchor="middle" className="fill-gray-500 text-[11px]">of {target}</text>
+      </svg>
+      <span aria-hidden className="text-xs font-semibold text-gray-700">{label}</span>
+    </div>
   );
 }
 
 /**
- * GTM: today's follow-up target, game-style — the ring, how many are left, the streak,
+ * GTM: today's targets, game-style — a ring each for follow-ups and new leads, how many are left, the streak,
  * badges and the last 7 days. Updates when a follow-up, message or call is recorded
  * (those invalidate staffKeys.salesActivity) and every minute. Badges are for fun only:
  * they are not Roav Points.
@@ -51,10 +54,13 @@ export default function DailyTargetCard({ compact = false }: { compact?: boolean
   const d = q.data;
   const maxWeek = Math.max(d.target, ...d.week.map((w) => w.followUps), 1);
   return (
-    <section aria-label="Today's follow-up target" className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <section aria-label="Today's targets" className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-4">
-        <Ring done={d.followUps} target={d.target} />
-        <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="mx-auto flex gap-4 sm:mx-0">
+          <Ring done={d.followUps} target={d.target} label="Follow-ups" what="follow-ups done" />
+          <Ring done={d.taken} target={d.takenTarget} label="New leads" what="new leads taken" />
+        </div>
+        <div className="min-w-0 flex-1 basis-56 space-y-1.5">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-gray-900">
             <Target className="h-4 w-4 text-red-600" aria-hidden /> Today&apos;s follow-ups
           </p>
@@ -65,7 +71,7 @@ export default function DailyTargetCard({ compact = false }: { compact?: boolean
           </p>
           <p className="flex flex-wrap gap-3 text-sm">
             <span className={`inline-flex items-center gap-1 font-medium ${d.takenLeft <= 0 ? 'text-emerald-700' : 'text-gray-800'}`}>
-              <UserPlus className="h-4 w-4" aria-hidden />New leads taken {d.taken} / {d.takenTarget}
+              <UserPlus className="h-4 w-4" aria-hidden />{newLeadsText(d)}
             </span>
             {d.overdue !== null && (
               <span className={`inline-flex items-center gap-1 font-medium ${d.overdue > 0 ? 'text-red-700' : 'text-emerald-700'}`}>

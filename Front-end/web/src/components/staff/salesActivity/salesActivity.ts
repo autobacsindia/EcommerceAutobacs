@@ -38,6 +38,12 @@ export function leftText(d: Pick<MyDay, 'followUps' | 'target' | 'left'>): strin
   return `${d.left} left to reach ${d.target}`;
 }
 
+/** The new-leads line beside the rings. */
+export function newLeadsText(d: Pick<MyDay, 'taken' | 'takenTarget' | 'takenLeft'>): string {
+  if (d.takenLeft > 0) return `${d.takenLeft} more new lead${d.takenLeft === 1 ? '' : 's'} to take`;
+  return d.taken > d.takenTarget ? `New leads done, ${d.taken - d.takenTarget} extra` : 'New leads done for today';
+}
+
 export function streakText(streak: number, capped: boolean): string {
   if (streak <= 0) return 'No streak yet: reach the target today to start one';
   return `${capped ? `${streak}+` : streak} workday${streak === 1 ? '' : 's'} in a row at the target`;
@@ -58,11 +64,12 @@ export function noteCallTap(source: ActivitySource, id: string, onDone?: () => v
 
 export type PersonActivity = {
   id: string; name: string; head: boolean;
-  totals: { followUps: number; messages: number; calls: number };
+  totals: { followUps: number; messages: number; calls: number; taken?: number };
   daysAtTarget: number; workdays: number; averagePerWorkday: number;
   days: DayCounts[];
 };
-export type TeamActivity = { from: string; to: string; target: number; people: PersonActivity[] };
+/** `takenTarget`: the new-leads target; missing from a server that is one release behind. */
+export type TeamActivity = { from: string; to: string; target: number; takenTarget?: number; people: PersonActivity[] };
 export type GtmMetricsPerson = {
   userId: string; name: string;
   replyTime: { replies: number; avgOfficeMinutes: number | null };

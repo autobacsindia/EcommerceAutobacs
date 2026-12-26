@@ -226,7 +226,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * GET /staff/sales-activity/team?from=YYYY-MM-DD&to=YYYY-MM-DD — per GTM member, per
- * India day: follow-ups, messages, call taps; totals and days at target. Admin + GTM
+ * India day: follow-ups, new leads taken, messages, call taps; totals and days at target. Admin + GTM
  * head only. Default: today. At most MAX_REPORT_DAYS days.
  */
 export async function teamActivity(user, params = {}, now = new Date()) {
@@ -268,7 +268,7 @@ export async function teamActivity(user, params = {}, now = new Date()) {
       days,
     };
   });
-  return { from: fromDay, to: toDay, target: target.dailyFollowUps, people };
+  return { from: fromDay, to: toDay, target: target.dailyFollowUps, takenTarget: target.dailyNewLeads, people };
 }
 
 /** GET /staff/sales-activity/target — anyone in GTM may read it. */
