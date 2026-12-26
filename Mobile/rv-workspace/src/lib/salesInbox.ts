@@ -7,9 +7,9 @@
  */
 import type { Href } from 'expo-router';
 
-export type InboxTab = 'all' | 'whatsapp' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
+export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
 export type InboxView = 'all' | 'mine';
-export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'call';
+export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'instagram' | 'call';
 export type InboxStatus = 'new' | 'follow_up' | 'won' | 'lost' | 'needs_reply' | 'chat' | 'call_back' | 'missed' | 'call';
 
 export interface InboxRow {
@@ -65,6 +65,7 @@ export const INBOX_REFRESH_MS = 30_000;
 export const INBOX_TABS: readonly { key: InboxTab; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Every lead, newest first.' },
   { key: 'whatsapp', label: 'WhatsApp', hint: 'Customer chats. The red number is chats that need a person.' },
+  { key: 'instagram', label: 'Instagram', hint: 'Instagram messages. The red number is chats that need a person.' },
   { key: 'meta', label: 'Meta ads', hint: 'Meta lead forms. The red number is new forms nobody has taken; amber is follow-ups past their time.' },
   { key: 'calls', label: 'Calls', hint: 'Exotel calls. The red number is calls waiting for a call back.' },
   { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken; amber is follow-ups past their time.' },
@@ -91,11 +92,18 @@ export function badgeText(n: number | undefined, cap: number): string {
 }
 
 export const KIND_LABEL: Record<InboxKind, string> = {
-  whatsapp: 'WhatsApp', meta: 'Meta ads', call: 'Call', website: 'Website', partner: 'Partner',
+  whatsapp: 'WhatsApp', instagram: 'Instagram', meta: 'Meta ads', call: 'Call', website: 'Website', partner: 'Partner',
 };
 export const KIND_ICON: Record<InboxKind, string> = {
-  whatsapp: 'logo-whatsapp', meta: 'logo-facebook', call: 'call', website: 'globe-outline', partner: 'construct-outline',
+  whatsapp: 'logo-whatsapp', instagram: 'logo-instagram', meta: 'logo-facebook', call: 'call', website: 'globe-outline', partner: 'construct-outline',
 };
+
+/**
+ * The server may add a lead source before the app knows it (it did with Instagram).
+ * Such a row still shows, under a plain name, and never opens the wrong record.
+ */
+export const kindLabel = (kind: string): string => KIND_LABEL[kind as InboxKind] ?? 'New source';
+export const kindIcon = (kind: string): string => KIND_ICON[kind as InboxKind] ?? 'chatbubble-ellipses-outline';
 
 export type ChipTone = 'info' | 'warn' | 'ok' | 'grey' | 'bad';
 export const STATUS_CHIP: Record<InboxStatus, { text: string; tone: ChipTone } | null> = {
@@ -124,21 +132,24 @@ export function rowTime(iso: string | null, now = new Date()): string {
 /** The grey line under a row: whose it is, and the other sources the same person came from. */
 export function ownerLine(row: Pick<InboxRow, 'owner' | 'also'>): string {
   const who = row.owner ? (row.owner.mine ? 'Yours' : row.owner.name) : '';
-  const also = row.also?.length ? `also ${row.also.map((k) => KIND_LABEL[k]).join(', ')}` : '';
+  const also = row.also?.length ? `also ${row.also.map(kindLabel).join(', ')}` : '';
   return [who, also].filter(Boolean).join(' · ');
 }
 
 /**
  * Where a row opens in the app — the same record RV web opens beside the list:
  * a WhatsApp chat, the website / partner lead card, the Meta lead card, or Calls
- * (recording and Called back live there).
+ * (recording and Called back live there). Null: a source this app does not know yet.
  */
-export function inboxTarget(row: Pick<InboxRow, 'kind' | 'id'>): Href {
+export function inboxTarget(row: Pick<InboxRow, 'kind' | 'id'>): Href | null {
   switch (row.kind) {
     case 'whatsapp': return { pathname: '/whatsapp-chat/[phone]', params: { phone: row.id } };
+    case 'instagram': return { pathname: '/instagram-chat/[id]', params: { id: row.id } };
     case 'meta': return { pathname: '/meta-leads/[id]', params: { id: row.id } };
     case 'call': return '/calls';
-    default: return { pathname: '/leads/[id]', params: { id: row.id } };
+    case 'website':
+    case 'partner': return { pathname: '/leads/[id]', params: { id: row.id } };
+    default: return null;
   }
 }
 

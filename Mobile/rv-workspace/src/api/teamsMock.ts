@@ -116,6 +116,12 @@ export function createMockTeamsApi(): TeamsApi {
       await wait();
       return { reviews: reviews.filter((r) => status === 'all' || r.status === status), nextCursor: null };
     },
+    async submitReview(form) {
+      await wait();
+      const review: GoogleReview = { id: `g-${reviews.length + 1}`, status: 'pending', customerName: form.customerName || form.customerPhone, orderNumber: form.orderRef || null, claimedStars: form.claimedStars, createdAt: new Date().toISOString(), version: 1, submittedBy: { name: 'Demo Staff' }, mine: true };
+      reviews = [review, ...reviews];
+      return review;
+    },
     async verifyReview(r, { stars, points }) {
       await wait();
       reviews = reviews.map((x) => (x.id === r.id ? { ...x, status: 'verified', stars, points, version: x.version + 1 } : x));

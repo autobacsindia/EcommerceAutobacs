@@ -11,6 +11,24 @@ import { approvalBlocks } from './sales';
 
 type Q = { status: string; approval?: { state: string } | null };
 
+type Carkart = { status: string; partner?: { unclaimed: boolean; shared: boolean } | null };
+
+/** The status chip: a Carkart request the buyer cannot see yet says so (RV web quotationStatus). */
+export function quotationChip(q: Carkart): { label: string; waiting: boolean } | null {
+  if (!q.partner || q.status !== 'open' || q.partner.shared) return null;
+  return { label: q.partner.unclaimed ? 'New request' : 'Not shared with the buyer yet', waiting: true };
+}
+
+/** What a Carkart request needs next. `take`: nothing else works until a seller has it. */
+export function carkartStep(q: Carkart & Pick<Q, 'approval'>): 'take' | 'approval' | 'share' | 'shared' | null {
+  const p = q.partner;
+  if (!p) return null;
+  if (p.unclaimed) return q.status === 'open' || q.status === 'expired' ? 'take' : null;
+  if (q.status !== 'open') return null;
+  if (p.shared) return 'shared';
+  return approvalBlocks(q.approval) ? 'approval' : 'share';
+}
+
 /** RV web's buttons on one quotation. */
 export function quotationActions(q: Q): { editable: boolean; canCancel: boolean; canHold: boolean; canAccept: boolean; needsApproval: boolean } {
   const open = q.status === 'open';

@@ -44,7 +44,6 @@ export type SalesProduct = {
   variants: { id: string; label: string; price: number; available: boolean }[];
 };
 
-/** One quotation as GET /staff/sales/quotations/:id sends it — the list shape plus what the form needs. */
 export type SalesQuotation = Omit<Quotation, 'customer' | 'items'> & {
   customer: { name?: string; phone?: string; email?: string; city?: string; alternatePhone?: string; whatsappOptIn?: boolean };
   items: (Quotation['items'][number] & { product?: string | null; variantId?: string | null })[];
@@ -136,6 +135,7 @@ export const salesPaths = {
   requestApproval: (id: string) => `${Q}/${enc(id)}/approval/request`,
   acceptQuotation: (id: string) => `${Q}/${enc(id)}/accept`,
   cancelQuotation: (id: string) => `${Q}/${enc(id)}/cancel`,
+  carkart: (id: string, what: 'claim' | 'share') => `${Q}/${enc(id)}/${what}`,
   holdQuotation: (id: string) => `${Q}/${enc(id)}/hold`,
   resumeQuotation: (id: string) => `${Q}/${enc(id)}/resume`,
   customers: (o: { filter: CustomerFilter; q?: string; cursor?: string | null; limit?: number }) =>
@@ -164,6 +164,8 @@ export interface SalesApi {
   /** The client agreed: the server re-checks prices and stock and creates the order. Answers with its id only. */
   acceptQuotation(id: string): Promise<{ orderId: string }>;
   cancelQuotation(id: string): Promise<void>;
+  /** A Carkart request: take it (the first seller wins), or show this version to the buyer in their app. */
+  carkartRequest(id: string, what: 'claim' | 'share'): Promise<SalesQuotation>;
   /** "On hold — customer thinking" until a follow-up day (YYYY-MM-DD). Prices stay as they are. */
   holdQuotation(id: string, body: { until: string; note: string }): Promise<void>;
   resumeQuotation(id: string): Promise<void>;
@@ -195,6 +197,7 @@ export function createSalesApi(http: Http): SalesApi {
       (await http.post<{ quotation: SalesQuotation }>(salesPaths.requestApproval(id), { reason: reason.trim() })).quotation,
     acceptQuotation: async (id) => ({ orderId: (await http.post<{ orderId: string }>(salesPaths.acceptQuotation(id), {})).orderId }),
     cancelQuotation: async (id) => { await http.post(salesPaths.cancelQuotation(id), {}); },
+    carkartRequest: async (id, what) => (await http.post<{ quotation: SalesQuotation }>(salesPaths.carkart(id, what), {})).quotation,
     holdQuotation: async (id, body) => { await http.post(salesPaths.holdQuotation(id), { until: body.until, note: body.note.trim() }); },
     resumeQuotation: async (id) => { await http.post(salesPaths.resumeQuotation(id), {}); },
     customers: (o) => http.get<CustomerPage>(salesPaths.customers(o)),

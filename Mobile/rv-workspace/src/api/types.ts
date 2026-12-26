@@ -80,6 +80,17 @@ export type ParcelProof = { id: string; url: string; contentType: string; name: 
 
 export type ParcelStep = { status: string; label: string; note: string; at: string; by: string };
 
+export type WorkShipsFrom = {
+  /** Sent back with a confirm; the server refuses if someone else confirmed since. null: never confirmed. */
+  rev: number | null;
+  canConfirm: boolean;
+  confirmedAt: string | null;
+  confirmedBy: string;
+  customer: { from: string; to: string } | null;
+  lines: { itemId: string; settable: boolean; places: { own: boolean; supplierName: string; confirmedCity: string; suggestedCity: string }[] }[];
+};
+export type ShipsFromBody = { rev: number | null; places: { itemId: string; city: string; own?: true; supplierName?: string }[] };
+
 /** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
 export type WorkOrder = {
   id: string;
@@ -147,6 +158,8 @@ export type WorkOrder = {
   /** A GTM seller, operations or the admin may raise a return on this order (something was delivered). */
   canRaiseReturn?: boolean;
   /** Procurement (or admin) may ship items from the supplier with a proof photo. */
+  /** The city the customer reads. Absent while the feature is switched off on the server. */
+  shipsFrom?: WorkShipsFrom | null;
   canShip?: boolean;
   /** Procurement (or admin) may dispatch "Our warehouse" items (partner + tracking). */
   canDispatchOwn?: boolean;
@@ -266,7 +279,10 @@ export type MetaLead = {
   id: string;
   tab: string;
   leadDate: string | null;
+  /** What the sheet says when it is not a date we can read. */
   dateRaw: string;
+  /** False: the sheet gave a day only. */
+  dateHasTime?: boolean;
   name: string;
   phone: string;
   email: string;
@@ -279,7 +295,16 @@ export type MetaLead = {
   quietDays: number;
   nextFollowUp: { at: string; overdue: boolean; overdueMinutes: number; dueSoon: boolean; lateReasonNeeded: boolean } | null;
 };
-export type MetaLeadDetail = MetaLead & { history: LeadHistoryLine[] };
+export type MetaLeadDetail = MetaLead & {
+  history: LeadHistoryLine[];
+  /** Sent back with an edit; the server refuses if someone else saved since. */
+  revision?: number;
+  salesPerson?: string; followUp1?: string; followUp2?: string;
+  /** The sheet's other columns, by their real names. */
+  extras?: { label: string; value: string; readOnly: boolean }[];
+};
+export type LeadPerson = { userId: string; name: string };
+export type LeadContact = { name: string; phone: string; email: string };
 export type MetaLeadYou = { userId: string; canEdit: boolean; canFollowUp: boolean; canManage: boolean; canReview: boolean };
 /** `tabs`: the sheet's tab names (the server's tabChoices), for the Tab filter. */
 export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou; tabs?: { name: string; rows: number }[] };

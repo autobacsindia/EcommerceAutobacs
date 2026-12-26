@@ -1,4 +1,4 @@
-import { asksNextDate, deadlineLine, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
+import { asksNextDate, cameIn, deadlineLine, emptyLeads, FIRST_LEAD_VIEW, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
 import { followUpBody, leadListPath } from '../src/api/leads';
 
 const form = (f: Partial<FollowUpForm>): FollowUpForm => ({ status: '', note: '', nextAt: '', lateReason: '', ...f });
@@ -60,6 +60,37 @@ test('deadline line', () => {
   expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 45 }, fmt)).toBe('Overdue by 45 min');
   expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 130 }, fmt)).toBe('Overdue by 2 h');
   expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 3000 }, fmt)).toBe('Overdue by 2 d');
+});
+
+describe('new leads are visible', () => {
+  // 26 Dec 2026: the lists opened on Mine, and new leads belong to nobody, so sales saw "No leads here."
+  test('lists open on All', () => expect(FIRST_LEAD_VIEW).toBe('all'));
+  test('an empty Mine points to the free leads, searched or not; other views do not', () => {
+    for (const filtered of [false, true]) expect(emptyLeads('mine', filtered)).toMatchObject({ seeFree: true, text: expect.stringContaining('Free') });
+    for (const v of ['all', 'free', 'overdue', 'today'] as const) expect(emptyLeads(v).seeFree).toBe(false);
+    expect(emptyLeads('all', true).text).toContain('match');
+  });
+  test('website leads can be asked for newest first (the server’s default is its score); Meta is always newest first', () => {
+    expect(leadListPath('website', { view: 'all', sort: 'newest' })).toBe('/staff/leads?view=all&status=open&sort=newest');
+    expect(leadListPath('meta', { view: 'all', sort: 'newest' })).toBe('/staff/meta-leads?view=all');
+  });
+});
+
+describe('a Meta lead says when it came in', () => {
+  const now = new Date('2026-12-26T06:00:00Z');
+  const at = (leadDate: string | null, dateHasTime = true, dateRaw = '') => cameIn({ leadDate, dateHasTime, dateRaw }, now);
+  test('today, an earlier day, and last year, in India time', () => {
+    expect(at('2026-12-26T05:10:00Z')).toBe('Came in today, 10:40 am');
+    expect(at('2026-12-25T18:45:00Z')).toBe('Came in today, 12:15 am'); // already the 26th in India
+    expect(at('2026-12-05T10:00:00Z')).toBe('Came in 5 Dec, 3:30 pm');
+    expect(at('2025-12-05T10:00:00Z')).toBe('Came in 5 Dec 2025, 3:30 pm');
+  });
+  test('a day without a time shows no made-up time', () => expect(at('2026-12-04T18:30:00Z', false)).toBe('Came in 5 Dec'));
+  test('undated or unreadable: what the sheet says, or "No date"', () => {
+    expect(at(null)).toBe('No date');
+    expect(at(null, false, 'last week')).toBe('Date in the sheet: last week');
+    expect(at('nonsense')).toBe('No date');
+  });
 });
 
 describe('lead requests', () => {

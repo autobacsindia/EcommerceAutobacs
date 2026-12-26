@@ -1,7 +1,7 @@
 import { createSalesApi, salesPaths, type SalesProduct, type SalesQuotation } from '../src/api/sales';
 import { createMockSalesApi } from '../src/api/salesMock';
 import {
-  accountChangeProblems, accountTypeBody, addProduct, altMobileProblem, approvalBlocks, customLine, discountRuleProblem, editState, emptyForm,
+  MAX_QTY, maxQuantity, lineProblem as quantityProblem, accountChangeProblems, accountTypeBody, addProduct, altMobileProblem, approvalBlocks, customLine, discountRuleProblem, editState, emptyForm,
   formFromQuotation, formProblem, isDeepDiscount, lineProblem, mobileProblem, moveLine, normalizeMobile, quotationBody, quotationMessage,
   type FormLine, type QuotationForm,
 } from '../src/lib/sales';
@@ -106,6 +106,20 @@ describe('quotation lines', () => {
     expect(moveLine([a, b], 0, 1).map((l) => l.key)).toEqual(['b', 'a']);
     expect(moveLine([a, b], 0, -1)).toEqual([a, b]);
     expect(moveLine([a, b], 1, 1)).toEqual([a, b]);
+  });
+});
+
+describe('quantity limits are the server’s', () => {
+  test('100 a line; a Carkart quotation takes 10,000', () => {
+    expect(maxQuantity()).toBe(MAX_QTY);
+    expect(maxQuantity({ partner: null })).toBe(100);
+    expect(maxQuantity({ partner: { companyName: 'Carkart buyer' } })).toBe(10_000);
+    expect(addProduct([line({ quantity: 100 })], product, undefined, 10_000)[0].quantity).toBe(101);
+    expect(addProduct([line({ quantity: 10_000 })], product, undefined, 10_000)[0].quantity).toBe(10_000);
+  });
+  test('an emptied quantity box must be filled before saving', () => {
+    expect(quantityProblem(line({ quantity: 0 }))).toBe('Enter the quantity');
+    expect(quantityProblem(line({ quantity: 1 }))).toBe('');
   });
 });
 

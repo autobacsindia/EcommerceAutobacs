@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type SalesProduct, type SalesQuotation } from '../api';
 import { rupees } from '../lib/format';
 import {
-  MAX_QTY, addProduct, customLine, editState, formProblem, isDeepDiscount, lineProblem, moveLine, offerOf, quotationBody,
+  MAX_QTY, addProduct, maxQuantity, customLine, editState, formProblem, isDeepDiscount, lineProblem, moveLine, offerOf, quotationBody,
   type FormLine, type QuotationForm,
 } from '../lib/sales';
 import type { QuoteLeadRef } from '../lib/leadQuote';
@@ -94,8 +94,8 @@ function ProductPicker({ onPick, onCustom }: { onPick: (p: SalesProduct, v?: Sal
   );
 }
 
-function LineCard({ line, index, count, onChange, onMove, onRemove }: {
-  line: FormLine; index: number; count: number;
+function LineCard({ line, index, count, max, onChange, onMove, onRemove }: {
+  line: FormLine; index: number; count: number; max: number;
   onChange: (patch: Partial<FormLine>) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
 }) {
   const problem = lineProblem(line);
@@ -107,9 +107,15 @@ function LineCard({ line, index, count, onChange, onMove, onRemove }: {
       {!line.custom ? <T kind="caption">Website price {rupees(line.listPrice)} each (the server re-checks it when you save)</T> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Button label="−" onPress={() => onChange({ quantity: Math.max(1, line.quantity - 1) })} disabled={line.quantity <= 1} style={{ minWidth: 48 }} />
-        <T kind="h2" style={{ minWidth: 36, textAlign: 'center' }}>{line.quantity}</T>
-        <Button label="+" onPress={() => onChange({ quantity: Math.min(MAX_QTY, line.quantity + 1) })} disabled={line.quantity >= MAX_QTY} style={{ minWidth: 48 }} />
-        <T kind="small" style={{ flex: 1 }}>Quantity</T>
+        {max > MAX_QTY ? (
+          // A bulk order: typed, not tapped a thousand times. Empty while typing reads "Enter the quantity".
+          <View style={{ flex: 1 }}>
+            <Field label={`Quantity (up to ${max.toLocaleString('en-IN')})`} value={line.quantity ? String(line.quantity) : ''} keyboardType="number-pad"
+              onChangeText={(v) => onChange({ quantity: Math.min(max, Number(digitsOnly(v)) || 0) })} />
+          </View>
+        ) : <T kind="h2" style={{ minWidth: 36, textAlign: 'center' }}>{line.quantity}</T>}
+        <Button label="+" onPress={() => onChange({ quantity: Math.min(max, line.quantity + 1) })} disabled={line.quantity >= max} style={{ minWidth: 48 }} />
+        {max > MAX_QTY ? null : <T kind="small" style={{ flex: 1 }}>Quantity</T>}
       </View>
       <Field
         label={line.custom ? 'Price each (₹)' : 'Offer price each (₹) — leave empty for the website price'}
@@ -145,6 +151,7 @@ export function QuotationFormView({ initial, quotation, payFirst = false, lead }
   const [asking, setAsking] = useState<string[] | null>(null);
   const seq = useRef(0);
   const editing = !!quotation;
+  const max = maxQuantity(quotation);
   const edit = quotation ? editState(quotation) : { allowed: true, reason: '', reopening: false, needsNotPaidCheck: false };
   const b2b = f.saleType === 'b2b';
   const set = (patch: Partial<QuotationForm>) => { setF((x) => ({ ...x, ...patch })); setError(''); setAsking(null); };
@@ -285,7 +292,7 @@ export function QuotationFormView({ initial, quotation, payFirst = false, lead }
 
       <Section title="Products">
         <ProductPicker
-          onPick={(p, v) => setLines((lines) => addProduct(lines, p, v))}
+          onPick={(p, v) => setLines((lines) => addProduct(lines, p, v, max))}
           onCustom={(name) => setLines((lines) => [...lines, customLine(name, Date.now() + (seq.current += 1))])}
         />
         {f.lines.length === 0 ? <T kind="small">No items yet. Search above to add one.</T> : null}
@@ -295,6 +302,7 @@ export function QuotationFormView({ initial, quotation, payFirst = false, lead }
             line={l}
             index={i}
             count={f.lines.length}
+            max={max}
             onChange={(patch) => setLines((lines) => lines.map((x) => (x.key === l.key ? { ...x, ...patch } : x)))}
             onMove={(d) => setLines((lines) => moveLine(lines, i, d))}
             onRemove={() => setLines((lines) => lines.filter((x) => x.key !== l.key))}

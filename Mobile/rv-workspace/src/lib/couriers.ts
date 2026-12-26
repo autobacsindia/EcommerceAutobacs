@@ -51,6 +51,9 @@ export function courierPayLine(p: Pick<CourierPartner, 'payment'>): string {
   return `${pay.bankName || 'Bank'} · ${pay.accountName} · A/c ${pay.accountNumber || pay.accountMasked} · ${pay.ifsc || pay.swift}`;
 }
 
+/** The pay line when a payment can be moved to this partner; '' when nothing usable is saved (a QR with no picture). */
+export const movePayLine = (p: Pick<CourierPartner, 'payment'>): string => (p.payment.method === 'qr' && !p.payment.hasQr ? '' : courierPayLine(p));
+
 // ── record a payment ─────────────────────────────────────────────────────────
 
 /** What RV web's RecordCourierPayment refuses before sending; '' = fine. */

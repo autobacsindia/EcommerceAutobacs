@@ -8,6 +8,7 @@
  *   POST /payment-requests/:id/cancel                                     who raised it, their head, the admin
  *   POST /payment-requests/:id/pay  (multipart)                           the admin only — RECORDS a payment
  *        method, reference, transactionAt, rupees | paidFrom+sentAmount+accountLabel, note, payVersion, proof
+ *   POST /payment-requests/:id/courier-partner { courierPartnerId, rev }  an expense that is a courier charge (can.moveToCourier)
  *   GET  /payment-requests/:id/slip · /files/:fileId                      the slip / receipt PDF, a bill or screenshot
  *
  * The workflow is the server's: a team raises → accounts (or the admin) approves →
@@ -47,6 +48,8 @@ export type PayFile = { id: string; kind: 'bill' | 'qr' | 'proof'; name?: string
 export type PayCan = {
   approve?: boolean; decline?: boolean; pay?: boolean; hold?: boolean; release?: boolean; cancel?: boolean;
   credit?: boolean; edit?: boolean; editPayment?: boolean; linkOrder?: boolean; linkProject?: boolean;
+  /** An ordinary expense that is really a courier charge. */
+  moveToCourier?: boolean;
 };
 
 /** paymentRequestService shape() — only what this screen reads. */
@@ -291,6 +294,8 @@ export interface PayDeskApi {
   act(r: Pick<PayDetail, 'id' | 'rev'>, action: PayAction, note?: string, acceptBelowMargin?: boolean): Promise<PayDetail>;
   /** The admin records a payment already made from the bank. Moves no money. */
   pay(r: Pick<PayDetail, 'id' | 'currency' | 'foreignAmount' | 'payVersion'>, input: PayInput): Promise<PayDetail>;
+  /** The amount and approval stay; the server swaps in the partner's saved pay details. `rev`: refused if it changed since. */
+  moveToCourier(r: Pick<PayDetail, 'id' | 'rev'>, courierPartnerId: string): Promise<PayDetail>;
   /** Admin only: one page of everything waiting for the admin to pay. Read-only. */
   toPay(type: string, cursor: string | null): Promise<ToPayPage>;
 }
@@ -306,6 +311,7 @@ export function createPayDeskApi({ http, isWeb }: { http: Http; isWeb: boolean }
       for (let i = 0; i < input.proof.length; i++) await withPhoto(form, input.proof[i], isWeb, 'proof', i + 1);
       return (await http.upload<{ request: PayDetail }>(payPaths.act(r.id, 'pay'), form)).request;
     },
+    moveToCourier: async (r, courierPartnerId) => (await http.post<{ request: PayDetail }>(`${PR}/${encodeURIComponent(r.id)}/courier-partner`, { courierPartnerId, rev: r.rev })).request,
     toPay: (type, cursor) => http.get<ToPayPage>(toPayPath(type, cursor)),
   };
 }

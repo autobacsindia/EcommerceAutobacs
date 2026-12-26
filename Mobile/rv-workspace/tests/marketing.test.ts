@@ -51,7 +51,7 @@ describe('marketing: the web panel’s own requests', () => {
 describe('marketing: what the screens print', () => {
   test('every RV web marketing area is listed once, in the web’s order', () => {
     expect(MARKETING_AREAS.map((a) => a.label)).toEqual([
-      'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns',
+      'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'QR coupons', 'Campaigns',
       'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Instagram auto-DM', 'Consultations', 'Messages sent to customers', 'Website errors',
     ]);
     // The marketing offers open on the phone now.

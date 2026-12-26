@@ -3,13 +3,22 @@
  * returns, extra charges, suppliers and errors, in memory. Nothing is sent
  * anywhere. Amounts are fixed demo figures, never worked out here.
  */
-import type { QueuesApi } from './queues';
+import type { PayLaterState, SalesTypeRow, QueuesApi } from './queues';
 import { mockReturnRows, mockSupplierRows } from './supplyMock';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 export function createMockQueuesApi(): QueuesApi {
+  /** Orders let ship before payment in this demo, with the reason. */
+  const shipFirst: Record<string, string> = {};
+  const payLaterState = (label: string, reason: string, dueAt: string | null): PayLaterState => ({ label, due: true, approvedAt: ago(30), approvedBy: 'Demo Staff', reason, dispatchedAt: dueAt ? ago(40) : null, dueAt, overdueDays: 0, payUrl: null, linkBlocked: null, reminders: 0 });
+  let typeRows: SalesTypeRow[] = [
+    { id: 'st1', orderNumber: 'AB-10431', createdAt: ago(5), status: 'awaiting_payment', paymentStatus: 'pending', amount: 45000, customer: { name: 'Demo Spares', phone: '+91 98000 00401', city: 'Kochi' }, salesPerson: 'Rahul', bankTransferPending: false,
+      salesType: { type: 'b2b', label: 'B2B', reason: 'Business order at B2B item prices.', company: { legalName: 'Demo Spares Pvt Ltd', gstin: '32ABCDE1234F1Z5' }, check: { status: 'pending' } }, typeChange: { to: 'b2c', toLabel: 'B2C', allowed: true, why: null } },
+    { id: 'st2', orderNumber: 'AB-10425', createdAt: ago(28), status: 'awaiting_payment', paymentStatus: 'pending', amount: 12500, customer: { name: 'Leela Das', phone: '+91 98000 00402', city: 'Thrissur' }, salesPerson: 'Rahul', bankTransferPending: false,
+      salesType: { type: 'b2c', label: 'B2C', reason: 'Retail order, no offer applied.', company: null, check: { status: 'approved', byName: 'Demo Staff', at: ago(20), note: 'Checked' } }, typeChange: { to: 'b2b', toLabel: 'B2B', allowed: true, why: null } },
+  ];
   return {
     async work(queue) {
       await wait();
@@ -48,9 +57,39 @@ export function createMockQueuesApi(): QueuesApi {
       return { nextCursor: null, extras: [{ id: 'x1', orderNumber: 'AB-10418', customer: { name: 'Karthik Rao', city: 'Mysuru' }, salesPerson: 'Rahul (GTM)', amount: 2500, reason: 'Fitting at partner garage', status: 'awaiting_accounts', statusLabel: 'Waiting for accounts', requestedAt: ago(4), can: { decide: true } }] };
     },
     async decideExtra() { await wait(); },
-    async payLater() {
+    async payLater(view) {
       await wait();
-      return { nextCursor: null, summary: { owed: 120000, count: 1, overdue: 0 }, orders: [{ id: 'o9', orderNumber: 'AB-10360', amount: 120000, customer: { name: 'Shree Motors', city: 'Hubli' }, salesPerson: 'Priya (Head)', payLater: { label: 'Due in 15 days', dueAt: ago(-24 * 9), overdueDays: 0 } }] };
+      const all = view === 'due' ? [{ id: 'o9', orderNumber: 'AB-10360', amount: 120000, customer: { name: 'Shree Motors', city: 'Hubli' }, salesPerson: 'Priya (Head)', payLater: payLaterState('Shipped – payment due', 'Regular customer', ago(-24 * 9)) }] : [];
+      return { nextCursor: null, summary: { owed: 120000, count: 1, overdue: 0, dueDays: 15 }, orders: all };
+    },
+    async salesTypes(view) {
+      await wait();
+      return { nextCursor: null, canCheck: true, orders: typeRows.filter((r) => (view === 'check' ? r.salesType.check?.status === 'pending' : r.salesType.check?.status === 'approved' && (view === 'approved' || !shipFirst[r.id]))) };
+    },
+    async payLaterOption(id) {
+      await wait();
+      const r = typeRows.find((x) => x.id === id);
+      const base = { dueDays: 15, salesType: r?.salesType ?? null, typeChange: r?.typeChange ?? null };
+      if (!r) return { ...base, canApprove: false, why: null };
+      if (shipFirst[id]) return { ...base, canApprove: false, approved: { id, orderNumber: r.orderNumber, amount: r.amount, customer: r.customer, payLater: payLaterState('Ship before payment', shipFirst[id], null) } };
+      return r.salesType.check?.status === 'approved' ? { ...base, canApprove: true, owed: 120000 } : { ...base, canApprove: false, why: 'accounts has not approved the type yet' };
+    },
+    async approvePayLater(id, reason) { await wait(); shipFirst[id] = reason.trim(); },
+    async approveSalesType(id, note) {
+      await wait();
+      typeRows = typeRows.map((r) => (r.id === id ? { ...r, salesType: { ...r.salesType, check: { status: 'approved', byName: 'Demo Staff', at: ago(0), note: note.trim() } } } : r));
+    },
+    async changeSalesType(id, body) {
+      await wait();
+      typeRows = typeRows.map((r) => {
+        if (r.id !== id) return r;
+        const [fromLabel, toLabel] = body.to === 'b2b' ? ['B2C', 'B2B'] as const : ['B2B', 'B2C'] as const;
+        const check = r.salesType.check!;
+        return {
+          ...r, typeChange: { to: body.to === 'b2b' ? 'b2c' : 'b2b', toLabel: fromLabel, allowed: true, why: null },
+          salesType: { ...r.salesType, type: body.to, label: toLabel, company: body.buyer ?? null, check: { ...check, changes: [...(check.changes ?? []), { fromLabel, toLabel, byName: 'Demo Staff', at: ago(0), reason: body.reason }] } },
+        };
+      });
     },
     async suppliers(o) {
       await wait();
