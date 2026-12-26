@@ -5,7 +5,8 @@
  * one of them; these only stop an obviously incomplete form. Tested in
  * tests/leads.test.ts.
  */
-import type { FollowUpStatus } from '../api/types';
+import type { FollowUpStatus, MetaLead } from '../api/types';
+import { formatWhen, istDate } from './dates';
 
 export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string; hint: string }[] = [
   { value: 'responded', label: 'Responded', hint: 'Spoke to the customer' },
@@ -90,6 +91,18 @@ export function nextChoices(now: Date = new Date()): NextChoice[] {
   out.push({ key: 'tomorrow', label: 'Tomorrow 11 am', at: istAt(now, 1, 11) });
   out.push({ key: 'three', label: 'In 3 days', at: istAt(now, 3, 11) });
   return out;
+}
+
+/**
+ * When a Meta lead came in (India time). Its product is the ad form's name, which can
+ * carry an older date ("Ford form 05/12/2026"), so the row must say this itself.
+ */
+export function cameIn(l: Pick<MetaLead, 'leadDate' | 'dateRaw' | 'dateHasTime'>, now: Date | number = Date.now()): string {
+  if (!l.leadDate || Number.isNaN(Date.parse(l.leadDate))) return l.dateRaw ? `Date in the sheet: ${l.dateRaw}` : 'No date';
+  const [day, time] = formatWhen(l.leadDate, now).split(', ');
+  const year = istDate(new Date(l.leadDate)).slice(0, 4);
+  const label = year === istDate(now).slice(0, 4) ? day : `${day} ${year}`;
+  return `Came in ${label === 'Today' ? 'today' : label}${l.dateHasTime ? `, ${time}` : ''}`;
 }
 
 /** "Due 3 Dec, 4:30 pm" / "Overdue by 2 h" — the Meta lead's deadline in one line. */

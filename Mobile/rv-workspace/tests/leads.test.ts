@@ -1,4 +1,4 @@
-import { asksNextDate, deadlineLine, emptyLeads, FIRST_LEAD_VIEW, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
+import { asksNextDate, cameIn, deadlineLine, emptyLeads, FIRST_LEAD_VIEW, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
 import { followUpBody, leadListPath } from '../src/api/leads';
 
 const form = (f: Partial<FollowUpForm>): FollowUpForm => ({ status: '', note: '', nextAt: '', lateReason: '', ...f });
@@ -73,6 +73,23 @@ describe('new leads are visible', () => {
   test('website leads can be asked for newest first (the server’s default is its score); Meta is always newest first', () => {
     expect(leadListPath('website', { view: 'all', sort: 'newest' })).toBe('/staff/leads?view=all&status=open&sort=newest');
     expect(leadListPath('meta', { view: 'all', sort: 'newest' })).toBe('/staff/meta-leads?view=all');
+  });
+});
+
+describe('a Meta lead says when it came in', () => {
+  const now = new Date('2026-12-26T06:00:00Z');
+  const at = (leadDate: string | null, dateHasTime = true, dateRaw = '') => cameIn({ leadDate, dateHasTime, dateRaw }, now);
+  test('today, an earlier day, and last year, in India time', () => {
+    expect(at('2026-12-26T05:10:00Z')).toBe('Came in today, 10:40 am');
+    expect(at('2026-12-25T18:45:00Z')).toBe('Came in today, 12:15 am'); // already the 26th in India
+    expect(at('2026-12-05T10:00:00Z')).toBe('Came in 5 Dec, 3:30 pm');
+    expect(at('2025-12-05T10:00:00Z')).toBe('Came in 5 Dec 2025, 3:30 pm');
+  });
+  test('a day without a time shows no made-up time', () => expect(at('2026-12-04T18:30:00Z', false)).toBe('Came in 5 Dec'));
+  test('undated or unreadable: what the sheet says, or "No date"', () => {
+    expect(at(null)).toBe('No date');
+    expect(at(null, false, 'last week')).toBe('Date in the sheet: last week');
+    expect(at('nonsense')).toBe('No date');
   });
 });
 

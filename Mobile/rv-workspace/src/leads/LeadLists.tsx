@@ -4,14 +4,15 @@
  * follow-up record). Query keys start with ['leads', kind] so a follow-up written
  * anywhere refreshes both screens.
  */
-import { Pressable, View } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, leadsApi, type LeadSort, type LeadView, type MetaLead, type WebsiteLead } from '../api';
 import { formatWhen } from '../lib/dates';
 import { rupees } from '../lib/format';
-import { deadlineLine, emptyLeads } from '../lib/leads';
+import { cameIn, deadlineLine, emptyLeads } from '../lib/leads';
 import { colors } from '../theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, T } from '../ui';
 import { ListSkeleton } from '../ui/kit';
@@ -56,6 +57,7 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
         <View style={{ flex: 1, gap: 4 }}>
           <T kind="bodyBold" numberOfLines={1}>{l.name || 'No name'}</T>
           <T kind="small" numberOfLines={1}>{[l.product, l.tab].filter(Boolean).join(' · ')}</T>
+          <T kind="caption">{cameIn(l)}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <Following f={l.followingUp} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
@@ -68,11 +70,19 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
   );
 }
 
-/** New leads arrive all day: check while the list is in front, and when coming back to it. */
+/** New leads arrive all day: check while the list is in front, when coming back to it, and when the app is reopened. */
 const LEADS_POLL_MS = 60_000;
 function useLeadsPoll(kind: 'website' | 'meta'): number | false {
   const qc = useQueryClient();
-  return useScreenFocused(() => void qc.invalidateQueries({ queryKey: ['leads', kind] })) ? LEADS_POLL_MS : false;
+  const focused = useScreenFocused(() => void qc.invalidateQueries({ queryKey: ['leads', kind] }));
+  useEffect(() => {
+    if (!focused) return undefined;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void qc.invalidateQueries({ queryKey: ['leads', kind] });
+    });
+    return () => sub.remove();
+  }, [focused, kind, qc]);
+  return focused ? LEADS_POLL_MS : false;
 }
 
 function NoLeads({ view, filtered, onSeeFree }: { view: MetaView; filtered: boolean; onSeeFree: () => void }) {
