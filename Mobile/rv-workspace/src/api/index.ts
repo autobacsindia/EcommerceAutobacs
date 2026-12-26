@@ -4,6 +4,8 @@
  */
 import { Platform } from 'react-native';
 import { createLeadsApi, type LeadsApi } from './leads';
+import { createResolveApi, type ResolveApi } from './resolve';
+import { createMockResolveApi } from './resolveMock';
 import { createMockLeadsApi, createMockOrdersApi, createMockStaffApi } from './mock';
 import { createOrdersApi, type OrdersApi } from './orders';
 import { createStaffApi, type StaffApi } from './staff';
@@ -68,6 +70,8 @@ const real = (): Real => require('./client') as typeof import('./client');
 export const staffApi: StaffApi = IS_MOCK ? createMockStaffApi() : createStaffApi(real().http);
 export const ordersApi: OrdersApi = IS_MOCK ? createMockOrdersApi() : createOrdersApi(real().http);
 export const leadsApi: LeadsApi = IS_MOCK ? createMockLeadsApi() : createLeadsApi(real().http);
+/** Resolve / Open again on leads and customer chats. */
+export const resolveApi: ResolveApi = IS_MOCK ? createMockResolveApi() : createResolveApi(real().http);
 /** Home numbers, notifications, problems, quotations, approvals, parcel updates. */
 export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
 
@@ -179,6 +183,7 @@ export type * from './gtm';
 export type * from './scorecard';
 export type * from './promo';
 export type * from './customerMoney';
+export type { ResolutionEntry, Resolved, ResolveInfo, ResolveKind } from './resolve';
 export type { OrderList } from './orders';
 export type { LeadSort, LeadView, FollowUpInput } from './leads';
 export type {

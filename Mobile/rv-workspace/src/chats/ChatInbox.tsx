@@ -1,7 +1,7 @@
 /**
  * The WhatsApp chat list (RV web WhatsAppChatsPage): the assistant's banner, a
- * search by name or number, All · My chats · Waiting for a reply · Hidden (GTM
- * head and admin), newest first with cursor paging. A chat opens on its own
+ * search by name or number, All · My chats · Waiting for a reply · Resolved ·
+ * Hidden (GTM head and admin), newest first with cursor paging. A chat opens on its own
  * screen (app/whatsapp-chat/[phone]) to read and reply.
  *
  * Shown by the WhatsApp chats screen and by Follow-ups → Waplify (RV web shows
@@ -70,6 +70,7 @@ export function ChatInbox({ focused }: { focused: boolean }) {
     { key: 'all', label: 'All chats' },
     { key: 'mine', label: 'My chats' },
     { key: 'needs_human', label: 'Waiting for a reply', count: waiting || undefined },
+    { key: 'resolved', label: 'Resolved' },
     ...(access.whatsappHide ? [{ key: 'hidden' as const, label: 'Hidden' }] : []),
   ];
 

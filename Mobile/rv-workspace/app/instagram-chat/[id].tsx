@@ -17,6 +17,7 @@ import { useAccess } from '../../src/auth/session';
 import { ChatBanner } from '../../src/chats/ChatBanner';
 import { InstagramReply } from '../../src/chats/InstagramReply';
 import { CHAT_POLL_MS, DM_PEOPLE_KEY, DM_SUMMARY_KEY, dmKey, SALES_INBOX_KEY, SUMMARY_POLL_MS } from '../../src/chats/keys';
+import { ResolveCard } from '../../src/leads/Resolve';
 import { formatTime, formatWhen } from '../../src/lib/dates';
 import { dmBody, modeLine, whoWrote, writtenByAi, type InstagramChat } from '../../src/lib/instagram';
 import { loaded } from '../../src/lib/queryState';
@@ -175,6 +176,7 @@ export default function InstagramChatScreen() {
           </View>
         </Card>
 
+        <ResolveCard kind="instagram" id={id} resolved={c.resolved} canResolve={c.canResolve} log={c.resolutionLog} lastInboundAt={c.lastInboundAt} refresh={[dmKey(id)]} />
         {confirmHide && !c.hidden ? (
           <Card style={{ gap: spacing.sm }}>
             <T kind="small">Hide this chat from the list for everyone? Nothing is deleted, and it comes back by itself when the customer writes again.</T>
@@ -184,7 +186,7 @@ export default function InstagramChatScreen() {
             </View>
           </Card>
         ) : null}
-        {c.hidden ? (
+        {c.hidden && !c.resolved ? (
           <Card style={{ gap: spacing.sm }}>
             <T kind="small">Hidden from the list{c.hidden.byName ? ` by ${c.hidden.byName}` : ''}. It comes back when the customer writes again.</T>
             {c.canHide ? <Button label="Show in the list again" loading={act.isPending} onPress={() => act.mutate({ action: 'unhide' })} /> : null}

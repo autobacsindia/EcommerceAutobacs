@@ -13,6 +13,7 @@ import { formatWhen } from '../../src/lib/dates';
 import { cameIn, deadlineLine, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { EditMetaLead, MoveLead } from '../../src/leads/ManageLead';
+import { ResolveCard } from '../../src/leads/Resolve';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -52,6 +53,7 @@ function MetaLeadScreenContent() {
   if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const { lead: l, you } = q.data;
   const mine = !!l.followingUp?.mine;
+  const closed = !!l.resolved;
   const due = deadlineLine(l.nextFollowUp, formatWhen);
   const msg = take.message ?? release.message ?? reschedule.message;
 
@@ -68,7 +70,7 @@ function MetaLeadScreenContent() {
         <T kind="caption">{cameIn(l)}</T>
       </Card>
 
-      {l.contactHidden ? (
+      {l.contactHidden && !closed ? (
         <Card><T kind="small">Phone and email show once you follow up on this lead.</T></Card>
       ) : l.phone || l.email ? (
         <Card style={{ gap: spacing.sm }}>
@@ -81,10 +83,10 @@ function MetaLeadScreenContent() {
         <T kind="label">Following up</T>
         <T>{l.followingUp ? (mine ? 'You are following up on this lead.' : `${l.followingUp.name} is following up.`) : 'Nobody yet.'}</T>
         {due ? <T kind="bodyBold" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
-        {!l.followingUp && you.canFollowUp ? (
+        {!l.followingUp && you.canFollowUp && !closed ? (
           <Button label="Follow up — make it mine" variant="primary" icon="hand-left-outline" loading={take.isPending} onPress={() => take.mutate(undefined)} />
         ) : null}
-        {mine && !recording ? (
+        {mine && !closed && !recording ? (
           <View style={{ gap: spacing.sm }}>
             <Button label="Record follow-up" variant="primary" onPress={() => { record.clearMessage(); setRecording(true); setMoving(false); }} />
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -93,7 +95,7 @@ function MetaLeadScreenContent() {
             </View>
           </View>
         ) : null}
-        {moving ? (
+        {moving && !closed ? (
           <View style={{ gap: spacing.sm }}>
             <T kind="small">Move the next follow-up to:</T>
             {choices.map((c) => (
@@ -101,11 +103,11 @@ function MetaLeadScreenContent() {
             ))}
           </View>
         ) : null}
-        {you.canManage ? <MoveLead kind="meta" id={id} holder={l.followingUp?.name ?? null} /> : null}
+        {you.canManage && !closed ? <MoveLead kind="meta" id={id} holder={l.followingUp?.name ?? null} /> : null}
         {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
       </Card>
 
-      {recording ? (
+      {recording && !closed ? (
         <FollowUpForm
           hasDeadline
           lateReasonNeeded={!!l.nextFollowUp?.lateReasonNeeded}
@@ -120,7 +122,8 @@ function MetaLeadScreenContent() {
       ) : null}
 
       {you.canEdit ? <EditMetaLead lead={l} /> : null}
-      <LeadQuotes kind="meta" id={id} />
+      <ResolveCard kind="meta" id={id} resolved={l.resolved} canResolve={l.canResolve} refresh={[key, LIST]} />
+      <LeadQuotes kind="meta" id={id} closed={closed} />
       <LeadHistory lines={l.history ?? []} />
     </Screen>
   );

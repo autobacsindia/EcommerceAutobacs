@@ -5,6 +5,7 @@
  * whatever the server sent, in rupees; the app only formats it, never adds,
  * multiplies or discounts anything itself.
  */
+import type { Resolved } from './resolve';
 
 // ── who is signed in ─────────────────────────────────────────────────────────
 
@@ -258,6 +259,9 @@ export type WebsiteLead = {
   /** When the next follow-up is due. Absent from an older server. */
   nextFollowUp?: { at: string; overdue: boolean } | null;
   contact: { phone: string | null; email: string | null; name?: string } | null;
+  /** Closed by the team; null while open. Both absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
 };
 
 export type LeadHistoryLine = {
@@ -296,6 +300,9 @@ export type MetaLead = {
   followUpStatus: { status: FollowUpStatus; label: string; at: string | null } | null;
   quietDays: number;
   nextFollowUp: { at: string; overdue: boolean; overdueMinutes: number; dueSoon: boolean; lateReasonNeeded: boolean } | null;
+  /** Closed by the team; null while open. Both absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
 };
 export type MetaLeadDetail = MetaLead & {
   history: LeadHistoryLine[];
