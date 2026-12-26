@@ -242,6 +242,24 @@ If the delivery agent asks for money, please call or WhatsApp us immediately on 
 ```
 Samples: Asha · AB-1A2B3C4D · +91 98954 13505
 
+## Ready to submit
+
+### 21. `order_delivered_v2` — delivered, with the fitting suggestion
+Asked for by the owner, 27 Dec 2026. #5 plus one fixed sentence; same three variables.
+Category: Utility. Language: English. If Meta suggests Marketing, do not accept it: tell
+the developer. Until it is approved **and** named in Railway, #5 keeps going out.
+Sent: when the last parcel of an order is delivered. Earlier parcels of a split order, and
+orders where we do the fitting ourselves, still get #5, so keep #5 approved.
+Railway name: `WHATSAPP_TEMPLATE_DELIVERED_FITTING` (no default)
+```
+Hi {{1}}, your Autobacs India order {{2}} has been delivered. We highly recommend having your parts fitted by a qualified and reputed garage.
+
+If anything is not right with your order, contact us here: {{3}}
+
+This is an automatic update about your order.
+```
+Samples: Asha · AB-1A2B3C4D · https://autobacsindia.com/contact
+
 ## Not on WhatsApp (yet)
 
 The "delivery details changed" email has no WhatsApp message yet.

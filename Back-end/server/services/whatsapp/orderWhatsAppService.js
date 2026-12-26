@@ -48,6 +48,7 @@ import { delayDateLine, parseDelayKey } from '../../utils/parcelDelay.js';
 import { shipsFromNotice } from '../../utils/shipsFrom.js';
 import { switchedOff } from '../shipsFromSwitch.js';
 import { NO_EXTRA_PAYMENT } from '../../utils/noExtraPayment.js';
+import { showFittingAdvice } from '../../utils/fittingAdvice.js';
 import { customerOwesUs } from '../customerBalance.js';
 import { companyInfo } from '../../config/company.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
@@ -135,8 +136,15 @@ const cancelReason = (order) => {
  * it carries. review_request has two templates (config/whatsapp.js): the Google one
  * while GOOGLE_REVIEW_URL is set and that template is named, else the plain one. Null
  * template = not approved/named yet, so nothing is sent.
+ *
+ * `fitting`: this delivered message should carry the fitting suggestion
+ * (utils/fittingAdvice.js). Used only once its template is named; same variables, so the
+ * present `delivered` template keeps going out until then.
  */
-export function templateFor(cfg, status) {
+export function templateFor(cfg, status, { fitting = false } = {}) {
+  if (status === 'delivered' && fitting && cfg.templates.delivered_fitting) {
+    return { template: cfg.templates.delivered_fitting, google: null };
+  }
   if (status !== 'review_request') return { template: cfg.templates[status] || null, google: null };
   const google = getGoogleReviewUrl();
   if (google && cfg.templates.review_request_google) return { template: cfg.templates.review_request_google, google };
@@ -341,7 +349,9 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
 
   // A progress event whose template has not been approved yet sends nothing rather
   // than a template name Meta would reject (config/whatsapp.js OPTIONAL_TEMPLATES).
-  const picked = templateFor(cfg, status);
+  const picked = templateFor(cfg, status, {
+    fitting: status === 'delivered' && showFittingAdvice(order, shipment),
+  });
   if (!picked.template) return { status: 'no-template' };
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;

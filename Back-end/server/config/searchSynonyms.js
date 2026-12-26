@@ -13,7 +13,9 @@
 
 export const SYNONYM_GROUPS = [
   ['lights', 'light', 'lighting', 'lamp', 'lamps', 'led', 'headlight', 'headlights', 'taillight', 'taillights', 'foglight', 'foglights', 'fog lamp', 'drl', 'ambient light', 'ambient lights'],
-  ['audio', 'sound', 'sound system', 'speaker', 'speakers', 'subwoofer', 'sub', 'amplifier', 'amp', 'stereo', 'head unit'],
+  // 'sterio' is a misspelling: no product name says "stereo", so typo tolerance has
+  // nothing to match and only this group's category lookup can answer it.
+  ['audio', 'sound', 'sound system', 'speaker', 'speakers', 'subwoofer', 'sub', 'amplifier', 'amp', 'stereo', 'sterio', 'head unit'],
   // Spelling variants of "body kit" only. bumper / spoiler / splitter / diffuser
   // were previously in this group as mutual synonyms, which meant a search for
   // "spoiler" also returned every bumper (and vice-versa) — they are DISTINCT
@@ -112,7 +114,8 @@ export const ATLAS_SYNONYM_MAPPINGS = [
  */
 export const PHRASE_EQUIVALENTS = [
   ['tail light', 'tail lamp', 'taillight'],
-  ['head light', 'head lamp', 'headlight', 'headlamp'],
+  // "headlite" is a misspelling too many letters away for the typo tolerance.
+  ['head light', 'head lamp', 'headlight', 'headlamp', 'headlite'],
   ['fog light', 'fog lamp', 'foglight'],
   ['side step', 'running board', 'sidestep'],
 ];
