@@ -9,8 +9,8 @@ import { firstTime } from '@/components/staff/calendar/EventForm';
 import { FIELD, LABEL, PLAIN, PRIMARY, Problem } from '@/components/staff/calendar/Popup';
 import { REMINDERS } from '@/components/staff/calendar/types';
 import { newClientId } from '@/components/tasks/types';
-import { longDayLabel } from '@/lib/monthGrid';
-import { conflictOf, createCompanyEvent, updateCompanyEvent, usePickList } from './api';
+import { dayLabel, longDayLabel } from '@/lib/monthGrid';
+import { conflictOf, createCompanyEvent, updateCompanyEvent, useClashes, usePickList } from './api';
 import { KIND_HINTS, LAYERS, REPEATS, type AudienceMode, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type Repeat } from './types';
 
 const DATE = 'w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm';
@@ -93,6 +93,10 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
     : !f.allDay && !several && f.endTime && f.endTime <= f.startTime ? 'The end time must be after the start time.'
     : !only && f.mode === 'teams' && !f.teams.length ? 'Pick at least one team.'
     : !only && f.mode === 'people' && !f.people.length ? 'Pick at least one person.' : '';
+  // A changed form over an old event keeps people who have since left, which the check would refuse: it then says nothing.
+  const audience = { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? [...f.people].sort() : [] };
+  const lastDay = several ? f.endDay : f.day;
+  const clash = useClashes(!f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
   const [tried, setTried] = useState(false);
   const flip = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
 
@@ -189,6 +193,13 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
           <div><label htmlFor="cc-details" className={LABEL}>Details (optional)</label>
             <textarea id="cc-details" rows={3} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} className={FIELD} /></div>
         </>
+      )}
+      {!!clash && (clash.holidays.length > 0 || clash.away.length > 0) && (
+        <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          {clash.holidays.map((h) => <p key={h.day + h.name}>{dayLabel(h.day)} is a holiday: {h.name}.</p>)}
+          {clash.away.length > 0 && <p>Away then: {clash.away.slice(0, 6).join(', ')}{clash.away.length > 6 && ` and ${clash.away.length - 6} more`}.</p>}
+          <p>You can still save.</p>
+        </div>
       )}
       <Problem>{(tried && problem) || (save.isError && !conflictOf(save.error) && errorMessage(save.error, 'Could not save. Check your internet and press Save again.'))}</Problem>
       <div className="flex flex-wrap gap-2">

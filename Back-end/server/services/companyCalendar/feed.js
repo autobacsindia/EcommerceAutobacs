@@ -3,6 +3,7 @@
  * weeks, from every record that has one. Read only.
  *
  *   company   models/CompanyEvent.js                        scope: access.js
+ *   holidays, salary, away    HR's records                  what each may know: hrFacts.js
  *   sales     the sales calendar, exactly as it answers     GTM, Marketing, admin
  *   tasks     the viewer's own open tasks (inside `sales` for those who have it)
  *
@@ -10,12 +11,13 @@
  */
 import repo from '../../repositories/companyEventRepository.js';
 import { EVENTS_CAP } from '../../config/companyCalendar.js';
-import { isAdminUser, isHrUser } from '../../middleware/hrAuth.js';
+import { isAdminUser, isHrOrAdmin, isHrUser } from '../../middleware/hrAuth.js';
 import { calendarRole } from '../salesCalendar/access.js';
 import { byWhen, calendarFeed, taskItems } from '../salesCalendar/feed.js';
 import { readRange, todayIST } from '../salesCalendar/when.js';
 import { assertStaff, fail, idOf, isHeadUser, kindsFor, scopeQuery, teamOf } from './access.js';
 import { shapeOccurrence } from './events.js';
+import { awayItems, holidayItems, salaryItems } from './hrFacts.js';
 import { occurrences } from './occurrences.js';
 
 async function companyItems(actor, range) {
@@ -39,6 +41,9 @@ export async function companyFeed(actor, params = {}) {
   const now = new Date();
   const sources = {
     company: companyItems(actor, range),
+    holidays: holidayItems(actor, range).then((items) => ({ items })),
+    salary: salaryItems(actor, range).then((items) => ({ items })),
+    away: awayItems(actor, range),
     ...(calendarRole(actor) ? { sales: salesItems(actor, range) } : { tasks: ownTasks(actor, range, now) }),
   };
   const names = Object.keys(sources);
@@ -62,7 +67,7 @@ export async function companyFeed(actor, params = {}) {
     you: {
       id: idOf(actor._id), name: actor.name || '', team: teamOf(actor),
       role: isAdminUser(actor) ? 'admin' : isHrUser(actor) ? 'hr' : isHeadUser(actor) ? 'head' : 'employee',
-      canAdd: kindsFor(actor), sales: !!calendarRole(actor),
+      canAdd: kindsFor(actor), hr: isHrOrAdmin(actor), sales: !!calendarRole(actor),
     },
   };
 }

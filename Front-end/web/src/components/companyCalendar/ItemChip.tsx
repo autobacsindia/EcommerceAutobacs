@@ -1,16 +1,16 @@
 import { formatDueTime } from '@/components/tasks/types';
-import { allDayOn, lookOf, spoken, timeText, type FeedItem } from './types';
+import { allDayOn, itemTime, lookOf, spoken, type FeedItem } from './types';
 
 type Props = { item: FeedItem; onOpen: (i: FeedItem) => void };
-const isDone = (i: FeedItem) => i.kind !== 'company' && i.done;
-const isLate = (i: FeedItem) => i.kind !== 'company' && i.late && !i.done;
+const isDone = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.done;
+const isLate = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.late && !i.done;
 
 /** One line in a month cell or the all-day row. Colour, and an icon so colour is never the only sign. */
 export function Chip({ item, onOpen }: Props) {
   const look = lookOf(item);
   const solid = allDayOn(item);
   return (
-    <button type="button" onClick={() => onOpen(item)} title={`${look.one}: ${item.title} · ${timeText(item)}`} aria-label={spoken(item)}
+    <button type="button" onClick={() => onOpen(item)} title={[`${look.one}: ${item.title}`, itemTime(item)].filter(Boolean).join(' · ')} aria-label={spoken(item)}
       style={solid ? { background: look.main, color: '#ffffff' } : { background: look.soft, color: look.ink }}
       className={`flex w-full min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-left text-xs font-medium hover:brightness-95 ${isDone(item) ? 'line-through opacity-60' : ''}`}>
       <look.icon aria-hidden className="h-3 w-3 shrink-0" />
@@ -33,7 +33,7 @@ export function ItemList({ items, onOpen, empty = 'Nothing on this day.' }: { it
               <span aria-hidden className="mt-0.5 rounded-lg p-1.5" style={{ background: look.soft, color: look.ink }}><look.icon className="h-4 w-4" /></span>
               <span className="min-w-0">
                 <span className={`block break-words text-sm font-semibold text-gray-900 ${isDone(i) ? 'line-through opacity-60' : ''}`}>{i.title}</span>
-                <span className="block text-xs text-gray-600">{isLate(i) && <b className="text-red-700">Late · </b>}{timeText(i)} · {look.one}{i.kind === 'company' && ` · ${i.audience.label}`}</span>
+                <span className="block text-xs text-gray-600">{isLate(i) && <b className="text-red-700">Late · </b>}{[itemTime(i), look.one, i.kind === 'company' ? i.audience.label : ''].filter(Boolean).join(' · ')}</span>
               </span>
             </button>
           </li>

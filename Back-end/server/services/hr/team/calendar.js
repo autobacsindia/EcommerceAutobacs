@@ -2,14 +2,15 @@
  * Team calendar: who in my scope is on APPROVED leave, and which days are
  * holidays, over a week or a month — so people avoid planning clashing leave.
  *
- * Privacy: each entry is name + team + leave type + date + half/full. The
+ * Privacy: each entry is name + team + date + half/full. The leave TYPE goes only to
+ * the person, their head or manager, and HR; a teammate gets "Away". The
  * leave REASON, document and decision notes are never read (the repository
  * does not even project them).
  */
 import AppError from '../../../utils/AppError.js';
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import { isValidDate, daysBetween, eachDate } from '../leave/calendar.js';
-import { teamScope } from './scope.js';
+import { teamScope, isManaged } from './scope.js';
 import { loadFacts } from './facts.js';
 import { holidaysFor } from './rules.js';
 
@@ -17,6 +18,8 @@ export const MAX_SPAN_DAYS = 62;
 export const MAX_SCOPE = 2000;
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
+
+const seesLeaveType = (actor, role, self, e) => (!!self && String(self._id) === String(e._id)) || isManaged(actor, role, e);
 
 export async function teamCalendar(actor, { from, to, team } = {}) {
   if (!isValidDate(from) || !isValidDate(to) || to < from) throw fail('from/to must be YYYY-MM-DD with from ≤ to', 400);
@@ -46,7 +49,7 @@ export async function teamCalendar(actor, { from, to, team } = {}) {
         team: e.team || '',
         date: d.date,
         half: d.halves === 1,
-        leaveType: types.get(String(r.leaveType)) || 'Leave',
+        leaveType: seesLeaveType(actor, role, self, e) ? types.get(String(r.leaveType)) || 'Leave' : 'Away',
         me: !!self && String(self._id) === String(e._id),
       });
     }

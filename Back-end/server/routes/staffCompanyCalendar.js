@@ -10,14 +10,18 @@
  *   POST  /events { clientId, … }   make one; the same clientId again answers the first
  *   PATCH /events/:id { rev, onDay?, … }        409 with the current one if someone saved first
  *   POST  /events/:id/cancel { rev, onDay?, note? }
+ *   PUT   /salary/:month { date|null, was }    HR and admin: one month's salary date
  *
+ * Holidays, leave and home days are changed on HR's own routes (routes/hr/leave.js).
  * Until the owner switches it on (Feature switches: company-calendar), only admins get in.
  */
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
-import { isAdminUser } from '../middleware/hrAuth.js';
+import { hrOrAdmin, isAdminUser } from '../middleware/hrAuth.js';
+import { setSalaryDate } from '../services/hr/salaryDate.js';
 import { isFeatureOn } from '../services/featureFlagService.js';
 import { companyFeed } from '../services/companyCalendar/feed.js';
+import { clashesFor } from '../services/companyCalendar/clashes.js';
 import { pickList } from '../services/companyCalendar/people.js';
 import { cancelEvent, createEvent, eventHistory, getEvent, updateEvent } from '../services/companyCalendar/events.js';
 import { fail } from '../services/companyCalendar/access.js';
@@ -56,6 +60,12 @@ router.patch('/events/:id', asyncHandler(async (req, res) => {
 }));
 router.post('/events/:id/cancel', asyncHandler(async (req, res) => {
   answer(res, await cancelEvent(req.user, req.params.id, req.body || {}));
+}));
+/** A read, sent as POST because of the list of people. */
+router.post('/clashes', asyncHandler(async (req, res) => { res.json({ success: true, ...(await clashesFor(req.user, req.body || {})) }); }));
+router.put('/salary/:month', hrOrAdmin, asyncHandler(async (req, res) => {
+  const { date, was } = req.body || {};
+  res.json({ success: true, salary: await setSalaryDate(req.user, req.params.month, { date, was }, req) });
 }));
 
 export default router;

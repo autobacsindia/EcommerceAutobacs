@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
-import type { Change, CompanyEvent, CompanyFeed, EventWrite, PickList } from './types';
+import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, PickList } from './types';
 
 const BASE = '/staff/company-calendar';
 
@@ -32,6 +32,16 @@ export const usePickList = () => useQuery({
   queryFn: () => apiClient.get<PickList>(`${BASE}/people`),
   staleTime: 5 * 60_000,
 });
+
+/** `ask` null = nothing to check yet. A failed check shows nothing: it is only a note. */
+export const useClashes = (ask: object | null) => useQuery({
+  queryKey: staffKeys.companyClashes(JSON.stringify(ask)),
+  queryFn: () => apiClient.post<Clashes>(`${BASE}/clashes`, ask),
+  enabled: !!ask,
+  retry: false,
+  staleTime: 60_000,
+});
+export const setSalaryDate = (month: string, body: { date: string | null; was: string }) => apiClient.put<{ success: boolean }>(`${BASE}/salary/${month}`, body);
 
 export const createCompanyEvent = (body: object) => apiClient.post<EventWrite>(`${BASE}/events`, body);
 export const updateCompanyEvent = (id: string, body: object) => apiClient.patch<EventWrite>(`${BASE}/events/${id}`, body);

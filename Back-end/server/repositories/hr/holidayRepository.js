@@ -7,8 +7,12 @@ const holidayRepository = {
     const [row] = await HrHoliday.create([doc], session ? { session } : {});
     return row.toObject();
   },
+  /** Compare-and-set on `updatedAt`: null = changed or deleted since it was read. */
+  updateIfSame: (id, updatedAt, set, session = null) => HrHoliday.findOneAndUpdate({ _id: id, updatedAt }, { $set: set }, { new: true, runValidators: true, session }).lean(),
+  /** Every holiday in [from, to], optional ones too (the calendar). */
+  allInRange: (from, to) => HrHoliday.find({ date: { $gte: from, $lte: to } }).select('date name sites optional updatedAt').sort({ date: 1 }).limit(400).lean(),
   deleteById: (id, session = null) => HrHoliday.findOneAndDelete({ _id: id }, { session }).lean(),
-  page: (query, { sort, limit }) => HrHoliday.find(query).select('date year name sites optional').sort(sort).limit(limit).lean(),
+  page: (query, { sort, limit }) => HrHoliday.find(query).select('date year name sites optional updatedAt').sort(sort).limit(limit).lean(),
   /** Non-optional holidays in [from, to] (bounded: at most a year's worth). */
   inRange: (from, to) => HrHoliday.find({ date: { $gte: from, $lte: to }, optional: false })
     .select('date name sites').sort({ date: 1 }).limit(400).lean(),
