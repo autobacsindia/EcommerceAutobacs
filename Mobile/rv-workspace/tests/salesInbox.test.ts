@@ -1,5 +1,5 @@
 /** The sales inbox on the phone: RV web's paths, badges, labels, and where each row opens. */
-import { askedText, badgeText, inboxListPath, inboxTarget, ownerLine, reviewAskedPath, reviewChatPhone, reviewListPath, rowTime, STATUS_CHIP } from '../src/lib/salesInbox';
+import { askedText, badgeText, inboxListPath, inboxTarget, kindIcon, kindLabel, ownerLine, reviewAskedPath, reviewChatPhone, reviewListPath, rowTime, STATUS_CHIP, type InboxRow } from '../src/lib/salesInbox';
 
 test('list paths are RV web’s', () => {
   expect(inboxListPath({ tab: 'all', view: 'all' })).toBe('/staff/sales-inbox?tab=all');
@@ -22,6 +22,16 @@ test('each row opens the record RV web opens', () => {
   expect(inboxTarget({ kind: 'website', id: 'w1' })).toEqual({ pathname: '/leads/[id]', params: { id: 'w1' } });
   expect(inboxTarget({ kind: 'partner', id: 'p1' })).toEqual({ pathname: '/leads/[id]', params: { id: 'p1' } });
   expect(inboxTarget({ kind: 'call', id: 'c1' })).toBe('/calls');
+  // Not the lead screen: an Instagram chat id is not a lead id.
+  expect(inboxTarget({ kind: 'instagram', id: 'ig1' })).toEqual({ pathname: '/instagram-chat/[id]', params: { id: 'ig1' } });
+});
+
+test('a lead source this app does not know yet still shows, and opens nothing wrong', () => {
+  const kind = 'telegram' as unknown as InboxRow['kind'];
+  expect(inboxTarget({ kind, id: 't1' })).toBeNull();
+  expect(kindLabel(kind)).toBe('New source');
+  expect(kindIcon(kind)).toBeTruthy();
+  expect(ownerLine({ owner: null, also: [kind, 'instagram'] })).toBe('also New source, Instagram');
 });
 
 test('labels', () => {

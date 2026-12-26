@@ -11,6 +11,7 @@ import type { RescueRow } from '../lib/followUps';
 import { DEFAULT_RULES, type SalesCoupon } from '../lib/salesCoupons';
 import { addDays, istDate } from '../lib/dates';
 import type { ChatDetail, ChatMessage, ChatRow } from '../lib/whatsapp';
+import type { InstagramChat } from '../lib/instagram';
 import type { InboxRow, ReviewRow } from '../lib/salesInbox';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -118,6 +119,7 @@ const findChat = (phone: string) => {
 const sentKeys = new Set<string>();
 const inboxRows: InboxRow[] = [
   { key: 'whatsapp:+919800000401', kind: 'whatsapp', id: '+919800000401', name: 'Nikhil R', phone: '+919800000401', preview: 'ഇത് എന്റെ കാറാണ്…', at: ago(0.2), status: 'needs_reply', owner: { name: 'You', mine: true }, waiting: true, followUp: null, also: ['website'] },
+  { key: 'ig:ig1', kind: 'instagram', id: 'ig1', name: 'Meera S', phone: null, preview: 'Price for Thar bumper?', at: ago(0.5), status: 'needs_reply', owner: null, waiting: true, followUp: null },
   { key: 'meta:ml1', kind: 'meta', id: 'ml1', name: 'Arun K', phone: '+919800000403', preview: 'Thar · roof rack', at: ago(2), status: 'new', owner: null, waiting: true, followUp: null },
   { key: 'call:c1', kind: 'call', id: 'c1', name: 'Nikhil R', phone: '+919800000301', preview: 'Missed call', at: ago(1), status: 'call_back', owner: { name: 'You', mine: true }, waiting: true, followUp: null },
   { key: 'website:w2', kind: 'website', id: 'w2', name: 'Sreeja P', phone: '+919800000303', preview: 'Abandoned cart · ₹6,400', at: ago(28), status: 'follow_up', owner: { name: 'Divya', mine: false }, waiting: false, followUp: 'Asked to call tomorrow', overdue: true },
@@ -125,6 +127,17 @@ const inboxRows: InboxRow[] = [
 const reviews: ReviewRow[] = [
   { key: 'review:o1', kind: 'review', id: 'o1', orderRef: 'AB-10422', name: 'Joseph M', phone: '9800000404', deliveredAt: ago(72), at: ago(72), lastAsk: null },
 ];
+
+let dm: InstagramChat = {
+  id: 'ig1', name: 'Meera S', username: 'meera.demo', profileUrl: 'https://www.instagram.com/', paused: false, needsHuman: true,
+  handoff: { reason: 'price', label: 'Asked for a price', summary: 'Wants a bumper for a Thar.', at: ago(0.5), leadId: null },
+  lastMessageAt: ago(0.5), owner: null, lead: null, ai: null, canMove: true, canHide: true, hidden: null,
+  reply: { allowed: true, windowOpen: true, windowClosesAt: ago(-23) },
+  messages: [
+    { id: 'd1', dir: 'in', by: 'customer', text: 'Price for Thar bumper?', type: 'text', state: 'answered', note: null, tools: [], at: ago(0.5) },
+    { id: 'd2', dir: 'in', by: 'customer', text: '', type: 'image', state: 'skipped', note: null, tools: [], at: ago(0.5) },
+  ],
+};
 
 let target = { dailyFollowUps: 15, dailyNewLeads: 5, updatedAt: ago(200), updatedByName: 'Admin' };
 
@@ -288,10 +301,30 @@ export function createMockGtmApi(): GtmApi {
     async translateReply(_phone, text, language) { await wait(); return { text: `(${language}) ${text}`, language: language === 'ml' ? 'Malayalam' : language }; },
     async mediaSource() { return { uri: 'https://picsum.photos/seed/rvws-chat/600/400', headers: {} }; },
 
-    async inboxCounts() { await wait(); return { tabs: { all: 3, whatsapp: 1, meta: 1, calls: 1, website: 0, reviews: reviews.length }, cap: 100, newDays: 7, overdue: { website: 1 } }; },
+    async dmSummary() { await wait(); return { mode: 'live', assistantName: 'Sprocket', salesWaitMinutes: 5, pauseResumeHours: 12 }; },
+    async dmPeople() { await wait(); return [{ userId: 'u-me', name: 'You', head: true }, { userId: 'u2', name: 'Divya', head: false }]; },
+    async dm() { await wait(); return dm; },
+    async dmAction(_id, action) {
+      await wait();
+      dm = action === 'hide' || action === 'unhide'
+        ? { ...dm, hidden: action === 'hide' ? { at: new Date().toISOString(), byName: 'You' } : null }
+        : { ...dm, paused: action === 'pause' };
+      return dm;
+    },
+    async moveDm(_id, userId) { await wait(); dm = { ...dm, owner: { id: userId, name: userId === 'u2' ? 'Divya' : 'You' } }; return dm; },
+    async sendDm(_id, text, clientKey) {
+      await wait();
+      if (sentKeys.has(clientKey)) return { outcome: 'duplicate', chat: dm };
+      sentKeys.add(clientKey);
+      const at = new Date().toISOString();
+      dm = { ...dm, needsHuman: false, messages: [...dm.messages, { id: clientKey, dir: 'out', by: 'staff', staffName: 'You', text, type: 'text', state: 'sent', note: null, tools: [], at }] };
+      return { outcome: 'sent', chat: dm };
+    },
+
+    async inboxCounts() { await wait(); return { tabs: { all: 4, whatsapp: 1, instagram: 1, meta: 1, calls: 1, website: 0, reviews: reviews.length }, cap: 100, newDays: 7, overdue: { website: 1 } }; },
     async inbox(o) {
       await wait();
-      const kinds: Record<string, string[]> = { whatsapp: ['whatsapp'], meta: ['meta'], calls: ['call'], website: ['website'], partners: ['partner'] };
+      const kinds: Record<string, string[]> = { whatsapp: ['whatsapp'], instagram: ['instagram'], meta: ['meta'], calls: ['call'], website: ['website'], partners: ['partner'] };
       let rows = o.tab === 'all' ? inboxRows : inboxRows.filter((r) => kinds[o.tab]?.includes(r.kind));
       if (o.view === 'mine') rows = rows.filter((r) => r.owner?.mine);
       const q = o.q.trim().toLowerCase();

@@ -5,14 +5,14 @@
  *             stuck at payment, abandoned cart, cancelled orders (?source=)
  *   Meta      Facebook/Meta form leads with a "next follow-up by" (/staff/meta-leads)
  * Who sees which is lib/roles.ts; who may follow up is the server's answer.
- * Views: All · Free (nobody following up) · Mine. Meta adds Overdue / Due today.
+ * Views: All · Free (nobody following up) · Mine. Opens on All, newest first. Meta adds Overdue / Due today.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { type LeadView } from '../../src/api';
-import { useMe, useAccess } from '../../src/auth/session';
-import { LEAD_SOURCES } from '../../src/lib/leads';
+import { type LeadSort, type LeadView } from '../../src/api';
+import { useAccess } from '../../src/auth/session';
+import { FIRST_LEAD_VIEW, LEAD_SOURCES } from '../../src/lib/leads';
 import { MetaList, WebsiteList, type MetaView } from '../../src/leads/LeadLists';
 import { spacing } from '../../src/theme';
 import { Field, Screen, Segmented, T } from '../../src/ui';
@@ -27,20 +27,20 @@ function LeadsTabContent() {
   const [picked, setKind] = useState<Kind>(kinds[0] ?? 'website');
   // The Meta switch can go off while this tab is open.
   const kind = kinds.includes(picked) ? picked : kinds[0] ?? 'website';
-  // The admin follows up no leads, so “Mine” is always empty for them: open on All.
-  const [view, setView] = useState<MetaView>(useMe().role === 'admin' ? 'all' : 'mine');
+  const [view, setView] = useState<MetaView>(FIRST_LEAD_VIEW);
+  const [sort, setSort] = useState<LeadSort>('newest');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [source, setSource] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   const views: { value: MetaView; label: string }[] = [
-    { value: 'mine', label: 'Mine' },
-    { value: 'free', label: 'Free' },
     { value: 'all', label: 'All' },
+    { value: 'free', label: 'Free' },
+    { value: 'mine', label: 'Mine' },
     ...(kind === 'meta' ? [{ value: 'overdue' as const, label: 'Overdue' }, { value: 'today' as const, label: 'Today' }] : []),
   ];
-  const safeView: MetaView = kind === 'website' && (view === 'overdue' || view === 'today') ? 'mine' : view;
+  const safeView: MetaView = kind === 'website' && (view === 'overdue' || view === 'today') ? FIRST_LEAD_VIEW : view;
 
   if (!kinds.length) return <FeatureOff name="Leads" />;
   return (
@@ -65,6 +65,12 @@ function LeadsTabContent() {
           {LEAD_SOURCES.map((o) => <FilterChip key={o.value || 'all'} label={o.label} on={source === o.value} onPress={() => setSource(o.value)} />)}
         </ChipRow>
       ) : null}
+      {kind === 'website' ? (
+        <ChipRow>
+          <FilterChip label="Newest first" on={sort === 'newest'} onPress={() => setSort('newest')} />
+          <FilterChip label="Hottest first" on={sort === 'score'} onPress={() => setSort('score')} />
+        </ChipRow>
+      ) : null}
       <View style={{ gap: spacing.xs }}>
         <Field
           label="Search"
@@ -79,7 +85,7 @@ function LeadsTabContent() {
           autoCorrect={false}
         />
       </View>
-      {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} /> : <MetaList view={safeView} q={q} />}
+      {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} sort={sort} onSeeFree={() => setView('free')} /> : <MetaList view={safeView} q={q} onSeeFree={() => setView('free')} />}
     </Screen>
   );
 }

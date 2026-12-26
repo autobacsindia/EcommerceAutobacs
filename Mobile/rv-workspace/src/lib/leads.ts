@@ -16,6 +16,28 @@ export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string;
   { value: 'other', label: 'Others', hint: 'Type what happened' },
 ];
 
+/**
+ * Lead lists open on All, as on RV web. New leads belong to nobody until someone
+ * takes them (automatic hand-out is off since 21 Dec 2026), so a list that opened
+ * on Mine showed a salesperson nothing.
+ */
+export const FIRST_LEAD_VIEW = 'all' as const;
+
+/** What an empty list says. `seeFree`: offer the leads nobody has taken. */
+export function emptyLeads(view: 'all' | 'free' | 'mine' | 'overdue' | 'today', filtered = false): { text: string; seeFree: boolean } {
+  if (view === 'overdue' || view === 'today') return { text: 'Nothing due. Well done.', seeFree: false };
+  if (view === 'mine') {
+    return {
+      text: filtered
+        ? 'None of your leads match. New leads nobody has taken yet are under Free.'
+        : 'You are not following up on any lead yet. New leads nobody has taken yet are under Free.',
+      seeFree: true,
+    };
+  }
+  if (filtered) return { text: 'No leads match. Try fewer words or another source.', seeFree: false };
+  return { text: view === 'free' ? 'Every open lead has someone following up.' : 'No leads yet.', seeFree: false };
+}
+
 export const FOLLOW_UP_NOTE_MAX = 500;
 /** Meta leads: these end the follow-ups, so no "next follow-up by" is asked. */
 export const CLOSING_STATUSES: readonly FollowUpStatus[] = ['converted', 'not_interested'];

@@ -20,6 +20,9 @@
  *                  POST /:phone/reply-photo  multipart photo, caption?, clientKey  (a real customer message)
  *                  POST /:phone/messages/:id/translate · /:phone/translate-reply { text, language } (sends nothing)
  *                  GET  /:phone/messages/:id/media   (photos, with the Bearer header)
+ *   Instagram      GET  /staff/instagram-chats/summary · /people · /:id
+ *                  POST /:id/pause|resume|hide|unhide · /:id/owner { userId }
+ *                  POST /:id/reply { text, clientKey }   (a real customer message)
  *   Sales inbox    GET  /staff/sales-inbox?tab=&view=&q=&cursor= · /counts · /reviews?cursor=
  *                  POST /staff/sales-inbox/reviews/:orderId/asked { via }
  *                  GET/POST /staff/sales-inbox/reviews/:orderId/whatsapp · GET …/reviews/stats
@@ -36,6 +39,7 @@ import {
   CHATS, chatListPath, chatPath, mediaPath,
   type ChatDetail, type ChatFilter, type ChatPage, type ChatPerson, type ChatSummary, type SendResult, type TemplateList, type TranslateResult,
 } from '../lib/whatsapp';
+import { DMS, dmPath, type DmSendResult, type InstagramChat, type InstagramSummary } from '../lib/instagram';
 import {
   inboxListPath, reviewAskedPath, reviewListPath,
   type InboxCounts, type InboxPage, type InboxTab, type InboxView, type LastAsk, type ReviewPage,
@@ -99,6 +103,14 @@ export interface GtmApi {
   /** The photo on a message, with this person's sign-in (never a public link). */
   mediaSource(phone: string, messageId: string): Promise<{ uri: string; headers: Record<string, string> }>;
 
+  dmSummary(): Promise<InstagramSummary>;
+  dmPeople(): Promise<ChatPerson[]>;
+  dm(id: string): Promise<InstagramChat>;
+  dmAction(id: string, action: 'pause' | 'resume' | 'hide' | 'unhide'): Promise<InstagramChat>;
+  moveDm(id: string, userId: string): Promise<InstagramChat>;
+  /** A REAL Instagram message to the customer. `clientKey`: one per message, so a retry sends once. */
+  sendDm(id: string, text: string, clientKey: string): Promise<DmSendResult>;
+
   inboxCounts(): Promise<InboxCounts>;
   inbox(o: { tab: InboxTab; view: InboxView; q: string; cursor?: string | null }): Promise<InboxPage>;
   reviews(cursor?: string | null): Promise<ReviewPage>;
@@ -159,6 +171,13 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
     translateMessage: (phone, messageId) => http.post<TranslateResult>(`${chatPath(phone)}/messages/${enc(messageId)}/translate`, {}),
     translateReply: (phone, text, language) => http.post<{ text: string; language: string }>(`${chatPath(phone)}/translate-reply`, { text, language }),
     mediaSource: async (phone, messageId) => ({ uri: fileUrl(baseUrl, mediaPath(phone, messageId)), headers: await http.authHeader() }),
+
+    dmSummary: () => http.get<InstagramSummary>(`${DMS}/summary`),
+    dmPeople: async () => (await http.get<{ people: ChatPerson[] }>(`${DMS}/people`)).people,
+    dm: async (id) => (await http.get<{ chat: InstagramChat }>(dmPath(id))).chat,
+    dmAction: async (id, action) => (await http.post<{ chat: InstagramChat }>(`${dmPath(id)}/${action}`, {})).chat,
+    moveDm: async (id, userId) => (await http.post<{ chat: InstagramChat }>(`${dmPath(id)}/owner`, { userId })).chat,
+    sendDm: (id, text, clientKey) => http.post<DmSendResult>(`${dmPath(id)}/reply`, { text, clientKey }),
 
     inboxCounts: () => http.get<InboxCounts>('/staff/sales-inbox/counts'),
     inbox: (o) => http.get<InboxPage>(inboxListPath(o)),

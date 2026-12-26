@@ -5,6 +5,9 @@ export const WA_SUMMARY_KEY = [...WA_KEY, 'summary'] as const;
 export const WA_TEMPLATES_KEY = [...WA_KEY, 'templates'] as const;
 export const WA_PEOPLE_KEY = [...WA_KEY, 'people'] as const;
 export const waChatKey = (phone: string) => [...WA_KEY, 'chat', phone] as const;
+export const DM_SUMMARY_KEY = ['instagram-chats', 'summary'] as const;
+export const DM_PEOPLE_KEY = ['instagram-chats', 'people'] as const;
+export const dmKey = (id: string) => ['instagram-chats', 'chat', id] as const;
 export const SALES_INBOX_KEY = ['sales-inbox'] as const;
 
 /**

@@ -1,4 +1,4 @@
-import { asksNextDate, deadlineLine, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
+import { asksNextDate, deadlineLine, emptyLeads, FIRST_LEAD_VIEW, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
 import { followUpBody, leadListPath } from '../src/api/leads';
 
 const form = (f: Partial<FollowUpForm>): FollowUpForm => ({ status: '', note: '', nextAt: '', lateReason: '', ...f });
@@ -60,6 +60,20 @@ test('deadline line', () => {
   expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 45 }, fmt)).toBe('Overdue by 45 min');
   expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 130 }, fmt)).toBe('Overdue by 2 h');
   expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 3000 }, fmt)).toBe('Overdue by 2 d');
+});
+
+describe('new leads are visible', () => {
+  // 26 Dec 2026: the lists opened on Mine, and new leads belong to nobody, so sales saw "No leads here."
+  test('lists open on All', () => expect(FIRST_LEAD_VIEW).toBe('all'));
+  test('an empty Mine points to the free leads, searched or not; other views do not', () => {
+    for (const filtered of [false, true]) expect(emptyLeads('mine', filtered)).toMatchObject({ seeFree: true, text: expect.stringContaining('Free') });
+    for (const v of ['all', 'free', 'overdue', 'today'] as const) expect(emptyLeads(v).seeFree).toBe(false);
+    expect(emptyLeads('all', true).text).toContain('match');
+  });
+  test('website leads can be asked for newest first (the server’s default is its score); Meta is always newest first', () => {
+    expect(leadListPath('website', { view: 'all', sort: 'newest' })).toBe('/staff/leads?view=all&status=open&sort=newest');
+    expect(leadListPath('meta', { view: 'all', sort: 'newest' })).toBe('/staff/meta-leads?view=all');
+  });
 });
 
 describe('lead requests', () => {
