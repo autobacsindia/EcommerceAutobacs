@@ -5,6 +5,8 @@
 import { Platform } from 'react-native';
 import { createHrApi, type HrApi } from './hr';
 import { createMockApi } from './mock';
+import { createCalendarApi, type CalendarApi } from './calendar';
+import { createMockCalendar } from './calendarMock';
 import { downloadToCache, readFileBytes } from '../punch/storage';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_TEAM_MOCK === '1';
@@ -17,6 +19,12 @@ function realApi(): HrApi {
 }
 
 export const api: HrApi = IS_MOCK ? createMockApi() : realApi();
+
+function realCalendar(): CalendarApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createCalendarApi((require('./client') as typeof import('./client')).http);
+}
+export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendar() : realCalendar();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */
 export function pingApi(): Promise<boolean> {

@@ -396,7 +396,7 @@ export function createMockApi(): HrApi {
       };
     },
 
-    capabilities: async () => ({ canApprove: { leave: true, fixDay: true, overtime: true }, canSeeToday: true, isHr: true, isHead: false }),
+    capabilities: async () => ({ canApprove: { leave: true, fixDay: true, overtime: true }, canSeeToday: true, isHr: true, isHead: false, isAdmin: true }),
     documents: async () => {
       await wait();
       return {

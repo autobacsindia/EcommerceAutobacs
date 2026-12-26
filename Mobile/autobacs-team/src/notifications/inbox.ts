@@ -76,6 +76,8 @@ const LOOK: Record<string, { icon: IconName; tone: Tone }> = {
   clock_out_reminder: { icon: 'log-out-outline', tone: 'info' },
   task_assigned: { icon: 'checkbox-outline', tone: 'grey' },
   task_mentioned: { icon: 'at-outline', tone: 'grey' },
+  calendar: { icon: 'calendar-outline', tone: 'info' },
+  calendar_reminder: { icon: 'alarm-outline', tone: 'info' },
   announcement: { icon: 'megaphone-outline', tone: 'info' },
 };
 
