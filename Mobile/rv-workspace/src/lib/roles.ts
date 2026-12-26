@@ -129,6 +129,12 @@ export type Access = {
   whatsappHide: boolean;
   /** Sales calendar (RV web /team/calendar, /admin/calendar): GTM, Marketing and the admin (server calendarRole). */
   calendar: boolean;
+  /** QR coupons — results, people and the QR (server canView: GTM, marketing, admin). */
+  qrCoupons: boolean;
+  /** Make, change, pause and stop QR campaigns (server adminOrMarketing). */
+  qrEdit: boolean;
+  /** Product questions — answer or hide them (navFor: GTM; the server's questionStaff = GTM + admin). */
+  productQuestions: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -142,7 +148,7 @@ export const NO_ACCESS: Access = {
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false,
-  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -167,7 +173,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
-      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true,
     };
   }
   const s = me.staff;
@@ -268,6 +274,9 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     whatsappChats: sales,
     whatsappHide: salesHead === true,
     calendar: sales || team === 'marketing',
+    qrCoupons: sales || team === 'marketing',
+    qrEdit: team === 'marketing',
+    productQuestions: sales,
   };
 }
 

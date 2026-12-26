@@ -7,14 +7,14 @@ import type { BannerState, Coupon, FestivalTheme, FestivalThemeBody } from '../a
 
 export type MarketingAreaKey =
   | 'products' | 'brands' | 'categories' | 'vehicles' | 'orders' | 'extra-received' | 'blog' | 'seo' | 'coupons'
-  | 'campaigns' | 'spin' | 'promo-banners' | 'festival-theme' | 'leads' | 'instagram-autodm' | 'consultation' | 'customer-messages' | 'site-errors';
+  | 'qr-campaigns' | 'campaigns' | 'spin' | 'promo-banners' | 'festival-theme' | 'leads' | 'instagram-autodm' | 'consultation' | 'customer-messages' | 'site-errors';
 
 export type MarketingArea = {
   key: MarketingAreaKey;
   label: string;
   text: string;
   /** The app screen, or null when the area stays on RV web. */
-  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/marketing/campaigns' | '/marketing/spin' | '/marketing/instagram' | '/extra-received' | '/site-errors' | '/customer-messages'
+  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/marketing/campaigns' | '/marketing/spin' | '/marketing/instagram' | '/extra-received' | '/site-errors' | '/customer-messages' | '/qr-coupons'
     | '/marketing/products' | '/marketing/brands' | '/marketing/categories' | '/marketing/vehicles' | '/marketing/blog' | '/marketing/seo' | null;
   /** Why it stays on RV web (shown under the row). */
   webOnly?: string;
@@ -30,6 +30,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { key: 'blog', label: 'Blog & media', text: 'Edit and publish blog posts, approve comments. New posts, the gallery and videos are on RV web.', href: '/marketing/blog' },
   { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: '/marketing/seo' },
   { key: 'coupons', label: 'Coupons', text: 'Make and edit discount codes, and switch them on or off.', href: '/marketing/coupons' },
+  { key: 'qr-campaigns', label: 'QR coupons', text: 'QR codes for posts and posters: people scan, get a personal coupon, and you see who bought.', href: '/qr-coupons' },
   { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits and dates. The discount ladders and invite lists are on RV web.', href: '/marketing/campaigns' },
   { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes, stock and the live odds — publish, switch off, clone.', href: '/marketing/spin' },
   { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — make, edit, switch on or off.', href: '/marketing/banners' },
