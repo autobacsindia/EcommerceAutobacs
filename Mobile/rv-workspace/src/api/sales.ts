@@ -45,6 +45,20 @@ export type SalesProduct = {
 };
 
 /** One quotation as GET /staff/sales/quotations/:id sends it — the list shape plus what the form needs. */
+/** Back-end services/partnerQuotationService.js. */
+export type CarkartRequest = {
+  companyName: string;
+  /** The buyer's own note. */
+  note: string;
+  requestedAt: string;
+  /** No seller has taken it yet. */
+  unclaimed: boolean;
+  /** The buyer can see and accept the current version. */
+  shared: boolean;
+  sharedAt: string | null;
+  sharedByName: string | null;
+};
+
 export type SalesQuotation = Omit<Quotation, 'customer' | 'items'> & {
   customer: { name?: string; phone?: string; email?: string; city?: string; alternatePhone?: string; whatsappOptIn?: boolean };
   items: (Quotation['items'][number] & { product?: string | null; variantId?: string | null })[];
@@ -53,6 +67,8 @@ export type SalesQuotation = Omit<Quotation, 'customer' | 'items'> & {
     billingAddress: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string } | null;
   };
   updatedAt?: string;
+  /** Sent by a Carkart bulk buyer from the Partner app; null / absent otherwise. */
+  partner?: CarkartRequest | null;
   /** Only on a single accepted quotation. */
   editAfterAccept?: { allowed: boolean; reason: string | null; payDetailsShared: boolean };
 };

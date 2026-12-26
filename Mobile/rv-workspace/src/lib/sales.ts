@@ -75,7 +75,11 @@ export type QuotationForm = {
   confirmNotPaid: boolean;
 };
 
+/** The most units on one line, as the server enforces it (salesQuotationService editInput). */
 export const MAX_QTY = 100;
+/** A Carkart buyer orders in bulk: only their quotation, and only the server's `partner` says it is one. */
+export const MAX_BULK_QTY = 10_000;
+export const maxQuantity = (q?: { partner?: unknown } | null): number => (q?.partner ? MAX_BULK_QTY : MAX_QTY);
 
 export function emptyForm(): QuotationForm {
   return {
@@ -133,11 +137,11 @@ export function formFromQuotation(q: SalesQuotation): QuotationForm {
   };
 }
 
-/** Picking a product again adds one more of it (up to 100), as on RV web. */
-export function addProduct(lines: FormLine[], p: SalesProduct, v?: SalesProduct['variants'][number]): FormLine[] {
+/** Picking a product again adds one more of it (up to `max`), as on RV web. */
+export function addProduct(lines: FormLine[], p: SalesProduct, v?: SalesProduct['variants'][number], max = MAX_QTY): FormLine[] {
   const key = `${p.id}:${v?.id ?? ''}`;
   if (lines.some((l) => l.key === key)) {
-    return lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(MAX_QTY, l.quantity + 1) } : l));
+    return lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(max, l.quantity + 1) } : l));
   }
   return [...lines, {
     key, custom: false, productId: p.id, variantId: v?.id ?? null, name: v ? `${p.name} — ${v.label}` : p.name,
@@ -165,6 +169,7 @@ export function offerOf(l: FormLine): number {
 }
 
 export function lineProblem(l: FormLine): string {
+  if (l.quantity < 1) return 'Enter the quantity';
   const o = offerOf(l);
   if (l.custom) {
     if (l.name.trim().length < 2) return 'Name this item';

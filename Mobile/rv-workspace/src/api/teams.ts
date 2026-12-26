@@ -11,6 +11,7 @@
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
 import type { Http } from './http';
+import { reviewFields, type ReviewForm } from '../lib/reviewSubmit';
 import { withPhoto } from './tasks';
 import type { Frame } from './types';
 
@@ -148,7 +149,7 @@ export type RoavOrderPage = { orders: RoavOrder[]; nextCursor: string | null };
 
 // ── Google reviews ───────────────────────────────────────────────────────────
 
-export type ReviewPolicy = { canSubmit: boolean; canReview: boolean; maxPoints: number; suggestedByStars?: Record<string, number> };
+export type ReviewPolicy = { canSubmit: boolean; canReview: boolean; maxPoints: number; maxScreenshotBytes?: number; suggestedByStars?: Record<string, number> };
 export type ReviewStatus = 'pending' | 'verified' | 'rejected' | 'all';
 export type GoogleReview = {
   id: string;
@@ -217,6 +218,8 @@ export interface TeamsApi {
 
   reviewPolicy(): Promise<ReviewPolicy>;
   reviews(o: { mine: boolean; status: ReviewStatus; cursor?: string | null }): Promise<ReviewPage>;
+  /** `submitId`: one per form, so a retry never makes a second review. */
+  submitReview(form: ReviewForm, screenshot: Frame, submitId: string): Promise<GoogleReview>;
   verifyReview(r: Pick<GoogleReview, 'id' | 'version'>, input: { stars: number; points: number }): Promise<void>;
   rejectReview(r: Pick<GoogleReview, 'id' | 'version'>, reason: string): Promise<void>;
 }
@@ -245,6 +248,12 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
 
     reviewPolicy: () => http.get<ReviewPolicy>('/google-reviews/policy'),
     reviews: (o) => http.get<ReviewPage>(teamPaths.reviews(o)),
+    async submitReview(form, screenshot, submitId) {
+      const f = new FormData();
+      for (const [k, v] of reviewFields(form, submitId)) f.append(k, v);
+      await withPhoto(f, screenshot, isWeb, 'screenshot');
+      return (await http.upload<{ review: GoogleReview }>('/google-reviews', f)).review;
+    },
     verifyReview: async (r, { stars, points }) => {
       await http.post(`/google-reviews/${enc(r.id)}/verify`, { stars, points, expectedVersion: r.version });
     },

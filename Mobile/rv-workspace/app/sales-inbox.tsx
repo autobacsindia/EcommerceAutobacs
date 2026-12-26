@@ -124,7 +124,7 @@ function ReviewLine({ row }: { row: InboxReviewRow }) {
                 router.push({ pathname: '/whatsapp-chat/[phone]', params: { phone: reviewChatPhone(row.phone) } });
               }} />
             ) : null}
-            {access.googleReviews ? <Button label="Upload the review screenshot" icon="cloud-upload-outline" onPress={() => router.push('/google-reviews')} /> : null}
+            {access.googleReviews ? <Button label="Upload the review screenshot" icon="cloud-upload-outline" onPress={() => router.push({ pathname: '/google-reviews', params: { send: '1', name: row.name ?? '', phone: row.phone, order: row.orderRef } })} /> : null}
           </View>
           <ReviewWhatsApp orderId={row.id} />
           {asked.error ? <T kind="small" style={{ color: colors.bad }}>Could not save that you asked: {errorMessage(asked.error)} The call itself is fine.</T> : null}
