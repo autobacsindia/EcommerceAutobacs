@@ -60,7 +60,7 @@ describe('saving and loading settings', () => {
   test('changing one group of pop-ups keeps the others', async () => {
     const s = createSettingsStore(memoryStore().store);
     await s.update({ popups: { ...DEFAULT_SETTINGS.popups, pay: false } });
-    expect(s.get().popups).toEqual({ leave: true, pay: false, team: true, tasks: true });
+    expect(s.get().popups).toEqual({ leave: true, pay: false, team: true, calendar: true, tasks: true });
   });
 
   test('a broken or unreadable file falls back to the defaults instead of crashing', async () => {
@@ -158,7 +158,7 @@ describe('pop-ups while the app is open', () => {
     expect(popupAllowed(s, null)).toBe(true);
   });
   test('attendance alarms always pop up', () => {
-    const allOff = { ...DEFAULT_SETTINGS, popups: { leave: false, pay: false, team: false, tasks: false } };
+    const allOff = { ...DEFAULT_SETTINGS, popups: { leave: false, pay: false, team: false, calendar: false, tasks: false } };
     expect(popupAllowed(allOff, { alarm: 'true', path: '/alarm?kind=clock_in' })).toBe(true);
   });
 });

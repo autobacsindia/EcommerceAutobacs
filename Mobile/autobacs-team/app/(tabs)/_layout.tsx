@@ -1,4 +1,4 @@
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { router, Tabs, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,13 +10,14 @@ import { haptic, Logo, type IconName } from '../../src/ui';
 import { badgeLabel } from '../../src/notifications/inbox';
 import { useUnreadCount } from '../../src/notifications/useInbox';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { useCalendarOpen } from '../../src/calendar/hooks';
 
 /** Tab → its feature switch (Back-end config/featureFlags.js, app 'rv-team'). */
 const TAB_FEATURE: Record<string, string> = { leave: 'leave', approvals: 'approvals', payslips: 'payslips' };
 
 const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolean }[] = [
   { name: 'index', title: 'Today', icon: 'time-outline' },
-  { name: 'history', title: 'History', icon: 'calendar-outline' },
+  { name: 'history', title: 'History', icon: 'list-outline' },
   { name: 'leave', title: 'Leave', icon: 'leaf-outline' },
   // Heads and HR only — and only when the server says so (GET /hr/me/app).
   { name: 'approvals', title: 'Approvals', icon: 'checkmark-done-outline', approverOnly: true },
@@ -27,6 +28,8 @@ const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolea
 function Header() {
   const insets = useSafeAreaInsets();
   const employee = useEmployee();
+  const calendar = useCalendarOpen();
+  const { width } = useWindowDimensions();
   const initials = employee.name
     .split(/\s+/)
     .map((p) => p[0])
@@ -46,9 +49,11 @@ function Header() {
         alignItems: 'center',
       }}
     >
-      <Logo />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Gear />
+      {/* Four round buttons and the full name do not fit side by side on the narrowest phones. */}
+      <Logo wordmark={!calendar || width >= 360} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: calendar ? 8 : 10 }}>
+        {calendar ? <HeaderIcon icon="calendar-outline" label="Company calendar" to={'/calendar' as Href} /> : null}
+        <HeaderIcon icon="settings-outline" label="Settings" to={'/settings' as Href} />
         <Bell />
       <Pressable
         onPress={() => router.navigate('/me')}
@@ -63,23 +68,23 @@ function Header() {
   );
 }
 
-/** Settings: look, sounds, notifications, cache, help. */
-function Gear() {
+/** A round header button: the calendar, or Settings. */
+function HeaderIcon({ icon, label, to }: { icon: IconName; label: string; to: Href }) {
   return (
     <Pressable
       onPress={() => {
         haptic.light();
-        router.push('/settings' as Href);
+        router.push(to);
       }}
       accessibilityRole="button"
-      accessibilityLabel="Settings"
+      accessibilityLabel={label}
       hitSlop={8}
       style={({ pressed }) => ({
         width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
         backgroundColor: pressed ? colors.line : colors.card, borderWidth: 1, borderColor: colors.line,
       })}
     >
-      <Ionicons name="settings-outline" size={18} color={colors.ink} />
+      <Ionicons name={icon} size={18} color={colors.ink} />
     </Pressable>
   );
 }

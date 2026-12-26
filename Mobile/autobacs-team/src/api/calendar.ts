@@ -1,0 +1,52 @@
+/** The company calendar API (/staff/company-calendar), and the HR writes the calendar offers to HR. */
+import type { Change, Clashes, CompanyEvent, EventWrite, Feed, PickList } from '../calendar/model';
+import { ApiError, type Http } from './http';
+
+const BASE = '/staff/company-calendar';
+const enc = encodeURIComponent;
+
+export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };
+export type HolidaySaved = { onLeave?: { name: string }[] };
+export type HomeDaysInput = { batchId: string; employeeIds: string[]; from: string; to: string; reason: string };
+export type HomeDaysResult = Record<'added' | 'waiting' | 'skipped', { id: string; name: string; why?: string }[]>;
+
+export interface CalendarApi {
+  feed(from: string, to: string): Promise<Feed>;
+  event(id: string): Promise<CompanyEvent>;
+  history(id: string): Promise<Change[]>;
+  people(): Promise<PickList>;
+  clashes(ask: object): Promise<Clashes>;
+  create(body: object): Promise<EventWrite>;
+  update(id: string, body: object): Promise<EventWrite>;
+  cancel(id: string, body: { rev: number; onDay?: string; note: string }): Promise<EventWrite>;
+  /** `was` = the date on screen, so two people cannot overwrite each other. null = back to the usual date. */
+  setSalaryDate(month: string, date: string | null, was: string): Promise<void>;
+  addHoliday(input: HolidayInput): Promise<HolidaySaved>;
+  changeHoliday(id: string, updatedAt: string, input: HolidayInput): Promise<HolidaySaved>;
+  removeHoliday(id: string): Promise<void>;
+  addHomeDays(input: HomeDaysInput): Promise<HomeDaysResult>;
+}
+
+export function createCalendarApi(http: Http): CalendarApi {
+  return {
+    feed: (from, to) => http.get<Feed>(`${BASE}?from=${enc(from)}&to=${enc(to)}`),
+    event: async (id) => (await http.get<{ event: CompanyEvent }>(`${BASE}/events/${enc(id)}`)).event,
+    history: async (id) => (await http.get<{ changes: Change[] }>(`${BASE}/events/${enc(id)}/history`)).changes ?? [],
+    people: () => http.get<PickList>(`${BASE}/people`),
+    clashes: (ask) => http.post<Clashes>(`${BASE}/clashes`, ask),
+    create: (body) => http.post<EventWrite>(`${BASE}/events`, body),
+    update: (id, body) => http.patch<EventWrite>(`${BASE}/events/${enc(id)}`, body),
+    cancel: (id, body) => http.post<EventWrite>(`${BASE}/events/${enc(id)}/cancel`, body),
+    setSalaryDate: async (month, date, was) => { await http.put(`${BASE}/salary/${enc(month)}`, { date, was }); },
+    addHoliday: (input) => http.post<HolidaySaved>('/hr/holidays', input),
+    changeHoliday: (id, updatedAt, input) => http.patch<HolidaySaved>(`/hr/holidays/${enc(id)}`, { ...input, updatedAt }),
+    removeHoliday: async (id) => { await http.del(`/hr/holidays/${enc(id)}`); },
+    addHomeDays: (input) => http.post<HomeDaysResult>('/hr/on-duty/home-days', input),
+  };
+}
+
+/** The 409 answer: someone saved first, and this is the event as it now is. */
+export function conflictOf(err: unknown): CompanyEvent | null {
+  if (!(err instanceof ApiError) || err.extra.outcome !== 'changed') return null;
+  return (err.extra.event as CompanyEvent | undefined) ?? null;
+}
