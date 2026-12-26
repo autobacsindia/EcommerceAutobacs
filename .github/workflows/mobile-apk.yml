@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [rv-chats, autobacs-team, rv-workspace]
+        app: [autobacs-team]
     defaults:
       run:
         working-directory: Mobile/${{ matrix.app }}
@@ -195,8 +195,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: rv-workspace, package: in.autobacs.workspace }
-          - { app: rv-chats, package: in.autobacs.rvchats }
           - { app: autobacs-team, package: in.autobacs.team }
     steps:
       - uses: actions/download-artifact@v8

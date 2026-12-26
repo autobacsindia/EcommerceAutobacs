@@ -21,7 +21,7 @@
  */
 import { useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type CompOffSummary, type LeaveBalance, type LeaveRequest } from '../../src/api';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
 import { newClientId } from '../../src/lib/device';
@@ -40,7 +40,7 @@ import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 import { ON_DUTY_KEY, OnDutyPanel } from '../../src/ui/OnDutyPanel';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { FeatureScreen } from '../../src/featureFlags';
 
 const year = () => Number(istDate().slice(0, 4));
@@ -48,7 +48,14 @@ const year = () => Number(istDate().slice(0, 4));
 function LeaveContent() {
   const qc = useQueryClient();
   const balances = useQuery({ queryKey: ['leave', 'balances', year()], queryFn: () => api.leaveBalances(year()) });
-  const mine = useQuery({ queryKey: ['leave', 'mine'], queryFn: () => api.myLeave() });
+  // Newest first, 25 a page; "Show older" fetches the rest.
+  const mine = useInfiniteQuery({
+    queryKey: ['leave', 'mine'],
+    queryFn: ({ pageParam }) => api.myLeave(pageParam ?? undefined),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor ?? null,
+  });
+  const requests = mine.data?.pages.flatMap((p) => p.items) ?? [];
   // An older server has no comp-off route: the card just stays hidden.
   const compOff = useQuery({ queryKey: COMP_OFF_KEY, queryFn: () => api.myCompOff(), retry: false });
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
@@ -60,19 +67,19 @@ function LeaveContent() {
     <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' })])}>
       <T kind="h1">Leave & work from home</T>
       {/* From Today's "Working away?" card: the on-duty form first, not under the leave form. */}
-      {startWith ? <OnDutyPanel key={startWith} startWith={startWith} /> : null}
+      {startWith ? <OnDutyPanel key={startWith} startWith={startWith} onClosed={() => router.setParams({ home: undefined, onDuty: undefined })} /> : null}
       {balances.isPending ? (
         <SkeletonList rows={3} />
       ) : notAvailable ? (
         <ComingSoon what="Leave" />
-      ) : balances.error ? (
+      ) : balances.error && !balances.data ? (
         <ErrorState message={errorMessage(balances.error)} onRetry={() => void balances.refetch()} />
       ) : (
         <>
           <Balances items={balances.data.filter((b) => b.leaveType.paid)} />
           <CompOffCard summary={compOff.data} />
           {balances.data.some((b) => b.leaveType.active) ? (
-            <ApplyForm balances={balances.data} />
+            <ApplyForm balances={balances.data} requests={requests} />
           ) : (
             // No leave type set up: the form had nothing to pick and only said "Pick a leave type."
             <Card>
@@ -83,7 +90,10 @@ function LeaveContent() {
       )}
       {startWith ? null : <OnDutyPanel />}
       {mine.data ? (
-        <Past items={mine.data.items} />
+        <>
+          <Past items={requests} />
+          {mine.hasNextPage ? <Button label="Show older" variant="ghost" loading={mine.isFetchingNextPage} onPress={() => void mine.fetchNextPage()} /> : null}
+        </>
       ) : mine.error && !notAvailable ? (
         // Used to vanish silently: the person thought they had no past requests.
         <ErrorState message={`Could not load your requests. ${errorMessage(mine.error)}`} onRetry={() => void mine.refetch()} />
@@ -168,17 +178,20 @@ function useAttachCertificate(onDone?: (r: LeaveRequest) => void) {
   });
 }
 
-function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
+function ApplyForm({ balances, requests }: { balances: LeaveBalance[]; requests: LeaveRequest[] }) {
   const qc = useQueryClient();
   const types = balances.map((b) => b.leaveType).filter((t) => t.active);
   const tomorrow = addDays(istDate(), 1);
   const [typeId, setTypeId] = useState<string | null>(types[0]?.id ?? null);
-  const [from, setFrom] = useState(tomorrow);
-  const [to, setTo] = useState(tomorrow);
+  // Until a date is picked the form follows tomorrow: this tab stays open for days.
+  const [dates, setDates] = useState<{ from: string; to: string } | null>(null);
+  const { from, to } = dates ?? { from: tomorrow, to: tomorrow };
   const [part, setPart] = useState<DayPart>('full');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<LeaveErrors>({});
-  const [sent, setSent] = useState<LeaveRequest | null>(null);
+  const [sentAs, setSent] = useState<LeaveRequest | null>(null);
+  // The refreshed list knows the answer; the copy from sending would say "waiting" for ever.
+  const sent = sentAs && (requests.find((r) => r.id === sentAs.id) ?? sentAs);
   const [cert, setCert] = useState<PickedFile | null>(null);
   const attach = useAttachCertificate((r) => setSent(r));
   // One id per filled-in form: a double tap or a retry of the SAME form is one
@@ -254,6 +267,7 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
         <T kind="small">
           Sent. Counts as {halfDaysToDays(sent.halfDays)} {sent.halfDays === 2 ? 'day' : 'days'}. You will see the answer here.
         </T>
+        {whyRejected(sent) ? <T kind="small">“{whyRejected(sent)}”</T> : null}
         {sent.needsManagement ? (
           <T kind="small" style={{ color: colors.warn }}>
             Someone from your team is off on these days, so management will decide.
@@ -276,7 +290,7 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
             />
           </View>
         ) : null}
-        <Button label="Apply for more leave" variant="ghost" onPress={() => { setSent(null); attach.reset(); }} />
+        <Button label="Apply for more leave" variant="ghost" onPress={() => { setSent(null); setDates(null); setPart('full'); attach.reset(); }} />
       </Card>
     );
   }
@@ -295,10 +309,10 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
       {errors.leaveType ? <T style={{ color: colors.bad }}>{errors.leaveType}</T> : null}
       <Row style={{ gap: spacing.md, alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
-          <DateField label="From" value={from} onChange={(v) => { setFrom(v); if (to < v) setTo(v); }} error={errors.from} />
+          <DateField label="From" value={from} onChange={(v) => setDates({ from: v, to: to < v ? v : to })} error={errors.from} />
         </View>
         <View style={{ flex: 1 }}>
-          <DateField label="To" value={to} min={from} onChange={setTo} error={errors.to} />
+          <DateField label="To" value={to} min={from} onChange={(v) => setDates({ from, to: v })} error={errors.to} />
         </View>
       </Row>
       <Segmented
@@ -408,6 +422,9 @@ function TypePicker({ types, value, onChange }: { types: LeaveBalance['leaveType
   );
 }
 
+/** The reason given with a rejection (the approver was told this person sees it). */
+const whyRejected = (r: LeaveRequest) => (r.status === 'rejected' ? r.decisions?.[r.decisions.length - 1]?.note || '' : '');
+
 function Past({ items }: { items: LeaveRequest[] }) {
   const qc = useQueryClient();
   const cancel = useMutation({
@@ -425,6 +442,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
       </T>
       {items.map((r, i) => {
         const chip = leaveChip(r.status, r.needsManagement);
+        const rejectedWhy = whyRejected(r);
         const cancellable = r.status === 'pending_head' || r.status === 'pending_hr';
         return (
           <Li key={r.id} last={i === items.length - 1}>
@@ -433,6 +451,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
                 {(r.leaveTypeName ?? 'Leave').replace(/ leave$/i, '')} · {formatDay(r.from)}
                 {r.to !== r.from ? ` – ${formatDay(r.to)}` : ''}
               </T>
+              {rejectedWhy ? <T kind="caption">“{rejectedWhy}”</T> : null}
               {cancellable ? (
                 <Text
                   onPress={() =>

@@ -20,7 +20,7 @@ const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolea
   { name: 'history', title: 'History', icon: 'list-outline' },
   { name: 'leave', title: 'Leave', icon: 'leaf-outline' },
   // Heads and HR only — and only when the server says so (GET /hr/me/app).
-  { name: 'approvals', title: 'Approvals', icon: 'checkmark-done-outline', approverOnly: true },
+  { name: 'approvals', title: 'Approve', icon: 'checkmark-done-outline', approverOnly: true },
   { name: 'payslips', title: 'Pay', icon: 'document-text-outline' },
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
 ];
