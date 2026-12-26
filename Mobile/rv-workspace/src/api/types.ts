@@ -295,7 +295,16 @@ export type MetaLead = {
   quietDays: number;
   nextFollowUp: { at: string; overdue: boolean; overdueMinutes: number; dueSoon: boolean; lateReasonNeeded: boolean } | null;
 };
-export type MetaLeadDetail = MetaLead & { history: LeadHistoryLine[] };
+export type MetaLeadDetail = MetaLead & {
+  history: LeadHistoryLine[];
+  /** Sent back with an edit; the server refuses if someone else saved since. */
+  revision?: number;
+  salesPerson?: string; followUp1?: string; followUp2?: string;
+  /** The sheet's other columns, by their real names. */
+  extras?: { label: string; value: string; readOnly: boolean }[];
+};
+export type LeadPerson = { userId: string; name: string };
+export type LeadContact = { name: string; phone: string; email: string };
 export type MetaLeadYou = { userId: string; canEdit: boolean; canFollowUp: boolean; canManage: boolean; canReview: boolean };
 /** `tabs`: the sheet's tab names (the server's tabChoices), for the Tab filter. */
 export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou; tabs?: { name: string; rows: number }[] };

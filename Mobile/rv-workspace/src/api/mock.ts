@@ -200,7 +200,7 @@ const web: WebsiteLeadDetail[] = [
     detail: { total: 12999, itemCount: 2, productName: null, makeModel: 'Toyota Hilux', city: 'Kozhikode', orderNumber: null,
       items: [{ name: 'LED fog lamps', variantLabel: null, quantity: 1, removed: false }, { name: 'Mud flaps', variantLabel: 'Set of 4', quantity: 1, removed: false }] },
     followUpStatus: null, hasPurchased: false, returning: true, createdAt: ago(3), lastUpdateAt: ago(3),
-    followingUp: null, quietDays: 0, contact: { phone: '9800000011', email: 'vivek@example.test' }, history: [],
+    followingUp: null, quietDays: 0, contact: { name: 'Vivek S', phone: '9800000011', email: 'vivek@example.test' }, history: [],
   },
   {
     id: 'l2', name: 'Meera P', status: 'contacted', source: 'consultation',
@@ -214,6 +214,7 @@ const web: WebsiteLeadDetail[] = [
 const meta: MetaLeadDetail[] = [
   {
     id: 'm1', tab: 'Suspension', leadDate: ago(6), dateRaw: '', dateHasTime: true, name: 'Joseph K', phone: '9800000021', email: '', contactHidden: false,
+    revision: 1, salesPerson: '', extras: [{ label: 'which_vehicle_do_you_own?', value: 'Hilux', readOnly: false }],
     product: 'Old Man Emu kit', campaign: 'Hilux Dec', status: '', followUpStatus: { status: 'no_response', label: 'No response', at: ago(5) },
     followingUp: { userId: 'u-me', name: 'Demo Staff', at: ago(6), mine: true }, quietDays: 0,
     nextFollowUp: { at: ago(1), overdue: true, overdueMinutes: 60, dueSoon: false, lateReasonNeeded: true },
@@ -236,11 +237,20 @@ const logged = (input: FollowUpInput) => ({
   followUpStatus: { status: input.status, label: FOLLOW_UP_OPTIONS.find((o) => o.value === input.status)?.label ?? input.status, at: new Date().toISOString() },
 });
 
+const SELLERS = [{ userId: 'u-me', name: 'Demo Staff' }, { userId: 'u-2', name: 'Demo Seller' }];
+const given = (userId: string) => ({ repId: userId, userId, name: SELLERS.find((s) => s.userId === userId)!.name, at: new Date().toISOString(), mine: userId === 'u-me' });
+
 export function createMockLeadsApi(): LeadsApi {
   const filter = <L extends { followingUp: { mine: boolean } | null }>(rows: L[], view: string) =>
     rows.filter((l) => (view === 'mine' ? l.followingUp?.mine : view === 'free' ? !l.followingUp : true));
   const named = (q?: string) => (l: { name: string }) => !q || l.name.toLowerCase().includes(q.toLowerCase());
   return {
+    websitePeople: async () => SELLERS,
+    websiteMove: async (id, userId) => write(web, id, (l) => ({ ...l, followingUp: given(userId) })),
+    websiteEdit: async (id, next) => write(web, id, (l) => ({ ...l, name: next.name, contact: next })),
+    metaPeople: async () => SELLERS,
+    metaMove: async (id, userId) => write(meta, id, (l) => ({ ...l, followingUp: given(userId) })),
+    metaEdit: async (id, { revision, changes, extras }) => write(meta, id, (l) => ({ ...l, ...changes, revision: revision + 1, extras: l.extras?.map((x) => ({ ...x, value: extras[x.label] ?? x.value })) })),
     async websiteList({ view, q }) {
       await wait();
       return { leads: filter(web, view).filter(named(q)), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };

@@ -33,6 +33,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
 | Leads: Website / Meta (open on All, newest first; new leads belong to nobody until taken) | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
+| On a lead: move it to someone, edit its details (Meta: the date stays on RV web) | GTM head, admin move; the person following up may edit a website lead; + marketing head edits Meta (server decides) | `POST …/:id/reassign`, `PATCH …/:id`, `GET …/people` |
 | Instagram chat, from the Sales inbox (read, reply, pause the AI, move, hide) | GTM, admin | `/staff/instagram-chats` |
 | My delays | everyone | `/staff/delays/me` |
 | Payments: my requests (+ cancel while waiting), raise an expense (+ Custom payment for accounts/operations) | everyone (the server scopes types and lists) | `/payment-requests`, `/payment-requests/expense-options`, `POST /payment-requests/expenses`, `POST /payment-requests/:id/cancel` |
