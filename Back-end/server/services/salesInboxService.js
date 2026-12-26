@@ -51,7 +51,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Pages fetched from one source for one inbox page, at most (a guard, never reached in practice). */
 const MAX_FETCHES = 8;
 
-export const INBOX_TABS = Object.freeze(['all', 'whatsapp', 'instagram', 'meta', 'calls', 'website', 'partners']);
+export const INBOX_TABS = Object.freeze(['all', 'whatsapp', 'instagram', 'meta', 'calls', 'website', 'partners', 'resolved']);
 export const INBOX_VIEWS = Object.freeze(['all', 'mine']);
 const PARTNER_SOURCE = 'partner_application';
 
@@ -63,6 +63,8 @@ const TAB_SOURCES = Object.freeze({
   calls: ['calls'],
   website: ['website'],
   partners: ['partners'],
+  // Closed by the team, whatever they came from (services/leadResolveService.js).
+  resolved: ['website', 'meta'],
 });
 
 /** Plain-words reason for a website lead, shown as the row's preview. */
@@ -123,14 +125,15 @@ export function fromLead(r, kind) {
     owner: r.followingUp ? { name: r.followingUp.name, mine: !!r.followingUp.mine } : null,
     waiting: false,
     followUp: r.followUpStatus?.label || null,
+    resolved: r.resolved || null,
     // The next follow-up the team set has passed (as on Meta leads).
     overdue: !!r.nextFollowUp?.overdue,
   };
 }
 
 function metaStatus(r) {
-  if (r.followUpStatus === 'converted') return 'won';
-  if (r.followUpStatus === 'not_interested') return 'lost';
+  if (r.resolved) return 'lost';
+  if (r.followUpStatus?.status === 'converted') return 'won';
   return r.followingUp ? 'follow_up' : 'new';
 }
 
@@ -147,6 +150,7 @@ export function fromMeta(r) {
     owner: r.followingUp ? { name: r.followingUp.name, mine: !!r.followingUp.mine } : null,
     waiting: false,
     followUp: null,
+    resolved: r.resolved || null,
     overdue: !!r.nextFollowUp?.overdue,
   };
 }
@@ -219,15 +223,21 @@ function markMine(row, actor, ownerId) {
 
 // ── Sources ───────────────────────────────────────────────────────────────────
 
+/** On the Resolved tab a row's time is when it was closed. */
+const byClosed = (row) => ({ ...row, at: at(row.resolved?.at) ?? row.at });
+
 /** Each source: may this person read it, and one page of it as inbox rows. */
-function sourcesFor(actor, { view, q }) {
+function sourcesFor(actor, { view, q, resolved = false }) {
   const mine = view === 'mine';
   return {
     website: {
       can: canViewLeads(actor),
       page: async (cursor) => {
-        const r = await listTeamLeads(actor, { view: mine ? 'mine' : 'all', sort: 'updated', q, cursor });
-        return { rows: r.leads.map((l) => fromLead(l, l.source === PARTNER_SOURCE ? 'partner' : 'website')), next: r.nextCursor };
+        const r = await listTeamLeads(actor, resolved
+          ? { view: 'resolved', channel: 'any', ...(mine && { rep: 'me' }), q, cursor }
+          : { view: mine ? 'mine' : 'all', sort: 'updated', q, cursor });
+        const rows = r.leads.map((l) => fromLead(l, l.source === PARTNER_SOURCE ? 'partner' : 'website'));
+        return { rows: resolved ? rows.map(byClosed) : rows, next: r.nextCursor };
       },
     },
     partners: {
@@ -240,8 +250,11 @@ function sourcesFor(actor, { view, q }) {
     meta: {
       can: canViewMetaLeads(actor),
       page: async (cursor) => {
-        const r = await listMetaLeads(actor, { view: mine ? 'mine' : 'all', q, cursor });
-        return { rows: r.leads.map(fromMeta), next: r.nextCursor };
+        const r = await listMetaLeads(actor, resolved
+          ? { view: 'resolved', ...(mine && { owner: String(actor._id) }), q, cursor }
+          : { view: mine ? 'mine' : 'all', q, cursor });
+        const rows = r.leads.map(fromMeta);
+        return { rows: resolved ? rows.map(byClosed) : rows, next: r.nextCursor };
       },
     },
     whatsapp: {
@@ -305,7 +318,7 @@ export async function listInbox(actor, params = {}) {
   const tab = INBOX_TABS.includes(f.tab) ? f.tab : 'all';
   const view = INBOX_VIEWS.includes(f.view) ? f.view : 'all';
   const q = typeof f.q === 'string' ? f.q.trim().slice(0, 100) : '';
-  const all = sourcesFor(actor, { view, q });
+  const all = sourcesFor(actor, { view, q, resolved: tab === 'resolved' });
   const keys = TAB_SOURCES[tab].filter((k) => all[k].can);
   const saved = decodeInboxCursor(f.cursor, tab);
 

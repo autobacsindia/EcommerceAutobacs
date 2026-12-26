@@ -108,6 +108,7 @@ class LeadSyncService {
     lead.followUpStatus = undefined;
     lead.followUpStatusAt = undefined;
     lead.lostReason = '';
+    lead.resolution = null;
     lead.convertedOrder = null;
     lead.convertedAt = null;
     lead.cycleStartedAt = now;
@@ -643,7 +644,7 @@ class LeadSyncService {
    * difference so it can't ping-pong). Pass `mirror:false` when the change
    * originated FROM the consultation admin, to avoid writing back.
    */
-  async applyLeadStatus(leadId, status, { actorId, repId, notes, lostReason, convertedOrder, meta, mirror = true } = {}) {
+  async applyLeadStatus(leadId, status, { actorId, repId, notes, lostReason, convertedOrder, resolution, meta, mirror = true } = {}) {
     const lead = await leadRepository.findById(leadId);
     if (!lead) return null;
     if (lead.status === status && !convertedOrder) return lead; // no-op guard (loop safety)
@@ -655,6 +656,8 @@ class LeadSyncService {
       if (convertedOrder) lead.convertedOrder = convertedOrder;
     }
     if (status === 'lost' && lostReason) lead.lostReason = lostReason;
+    // Only a lost lead is resolved; any other status opens or wins it.
+    lead.resolution = status === 'lost' ? (resolution ?? lead.resolution ?? null) : null;
     if (status === 'contacted' && !lead.lastContactedAt) {
       lead.lastContactedAt = new Date();
       if (actorId) lead.contactedBy = actorId;
@@ -674,6 +677,12 @@ class LeadSyncService {
 
     if (mirror) await this._mirrorToConsultation(lead, status);
     return lead;
+  }
+
+  /** The consultation behind a lead that was closed or reopened by leadResolveService. */
+  async mirrorStatus(leadId) {
+    const lead = await leadRepository.findById(leadId);
+    if (lead) await this._mirrorToConsultation(lead, lead.status);
   }
 
   /** Write the mapped status onto the lead's Consultation source, if different. */

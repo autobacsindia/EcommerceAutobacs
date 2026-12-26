@@ -180,6 +180,7 @@ class LeadRepository extends BaseRepository {
     followUpStatus: 1, followUpStatusAt: 1,
     status: 1, leadScore: 1, hasPurchased: 1, reopenCount: 1, assignedRep: 1, assignedAt: 1,
     lastContactedAt: 1, nextFollowUpAt: 1, nextFollowUpSetAt: 1, createdAt: 1, updatedAt: 1,
+    lostReason: 1, resolution: 1,
     // Only the newest history line: enough for "last update" and the quiet tag.
     activities: { $slice: -1 },
   };
@@ -359,6 +360,40 @@ class LeadRepository extends BaseRepository {
       { $set: set, $push: { activities: entry } },
       { new: true, projection: { _id: 1 } }
     ).lean();
+  }
+
+  /**
+   * Close an open lead as lost, only if it is still with `ownerRepId` (null = nobody).
+   * One write: status, reason and history can never disagree. Null = it changed.
+   */
+  async resolveTeam(leadId, { ownerRepId, openStatuses, resolution, lostReason, entry }) {
+    return Lead.findOneAndUpdate(
+      { _id: leadId, assignedRep: ownerRepId, status: { $in: openStatuses } },
+      {
+        // A closed lead scores 0 (utils/leadScore.js) and owes nobody a follow-up.
+        $set: { status: 'lost', resolution, lostReason, leadScore: 0, nextFollowUpAt: null, nextFollowUpSetAt: null },
+        $push: { activities: entry },
+      },
+      { new: true, projection: { _id: 1 } },
+    ).lean();
+  }
+
+  /** Open a lost lead again, only if it is still lost and with `ownerRepId`. Null = it changed. */
+  async reopenTeam(leadId, { ownerRepId, set, clearFollowUpStatus, entry }) {
+    return Lead.findOneAndUpdate(
+      { _id: leadId, assignedRep: ownerRepId, status: 'lost' },
+      {
+        $set: { resolution: null, lostReason: '', ...set },
+        ...(clearFollowUpStatus && { $unset: { followUpStatus: 1, followUpStatusAt: 1 } }),
+        $push: { activities: entry },
+      },
+      { new: true, projection: { _id: 1 } },
+    ).lean();
+  }
+
+  /** This customer's OTHER open leads (same phone), counted no further than `cap`. */
+  countOpenForPhones(phones, openStatuses, exceptId, cap) {
+    return Lead.countDocuments({ phone: { $in: phones }, status: { $in: openStatuses }, ...(exceptId && { _id: { $ne: exceptId } }) }).limit(cap);
   }
 
   /**
