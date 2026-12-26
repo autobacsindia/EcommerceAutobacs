@@ -1,4 +1,5 @@
 /** Shapes of /api/staff/instagram-chats (Back-end services/instagram/dmPanelService.js). */
+import type { Resolved } from '@/components/staff/leads/ResolveControl';
 import {
   isAiMessage, reactionText, senderLabel, typeLabel,
   type AiTiming, type ChatHandoff, type ChatMessage, type ChatMode, type ChatOwner,
@@ -18,6 +19,10 @@ export interface InstagramChat {
   ai: AiTiming | null;
   canMove: boolean;
   canHide: boolean;
+  /** Absent from an older server. */
+  canResolve?: boolean;
+  resolved?: Resolved | null;
+  lastInboundAt?: string | null;
   hidden: { at: string; byName: string } | null;
   reply: { allowed: boolean; windowOpen: boolean; windowClosesAt: string | null };
   messages: ChatMessage[];

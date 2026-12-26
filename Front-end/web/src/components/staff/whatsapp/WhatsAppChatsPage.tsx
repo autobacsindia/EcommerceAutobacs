@@ -13,6 +13,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { useAuth } from '@/context/AuthContext';
 import ReplyBox from './ReplyBox';
+import ResolveControl, { ResolvedNote } from '@/components/staff/leads/ResolveControl';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
@@ -156,6 +157,13 @@ export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone
     onError: (e: unknown) => setError(errorMessage(e, 'Could not hide this chat. Please try again.')),
   });
   const chat = q.data?.chat;
+  const saved = (res: { chat: ChatDetail }) => {
+    setError('');
+    queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
+    queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChatLists() });
+    queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChatSummary() });
+    queryClient.invalidateQueries({ queryKey: staffKeys.salesInbox() });
+  };
   // first_reply (the default): Sprocket sends ONE welcome per new chat; there is no
   // assistant to "pause" afterwards, so the panel shows that welcome's status instead.
   const firstReplyStyle = style === 'first_reply';
@@ -229,6 +237,14 @@ export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone
               : (chat.paused ? `Give back to ${assistantName}` : "I'll handle this (pause AI)")}
           </button>
         )}
+        {chat.canResolve && (
+          <ResolveControl<{ chat: ChatDetail }> path={path} what="chat" resolved={chat.resolved} extra={{ lastInboundAt: chat.lastInboundAt ?? null }}
+            onSaved={saved}
+            onError={(e) => {
+              setError(errorMessage(e, 'Could not save that. Please try again.'));
+              queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });
+            }} />
+        )}
         {chat.canHide && !chat.hidden && !confirmHide && (
           <button
             type="button"
@@ -247,7 +263,8 @@ export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone
           <button type="button" onClick={() => setConfirmHide(false)} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5">Cancel</button>
         </div>
       )}
-      {chat.hidden && (
+      {chat.resolved && <div className="px-3 pb-3"><ResolvedNote resolved={chat.resolved} hint="It comes back when the customer writes again." /></div>}
+      {chat.hidden && !chat.resolved && (
         <p className="flex flex-wrap items-center gap-2 bg-gray-50 p-3 text-sm text-gray-800">
           <EyeOff className="h-4 w-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -299,7 +316,7 @@ export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone
 /** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
 export default function WhatsAppChatsPage() {
   useLiveWhatsApp();
-  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human' | 'hidden'>('all');
+  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human' | 'hidden' | 'resolved'>('all');
   const { user } = useAuth();
   // Same rule as the server (canHideChats): the admin and the GTM head.
   const canHide = user?.role === 'admin' || (user?.staff?.team === 'sales' && !!user?.staff?.isHead);
@@ -394,6 +411,7 @@ export default function WhatsAppChatsPage() {
             <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
               Waiting for a reply{waiting > 0 ? ` (${waiting})` : ''}
             </button>
+            <button type="button" role="tab" aria-selected={filter === 'resolved'} onClick={() => setFilter('resolved')} className={pill(filter === 'resolved')}>Resolved</button>
             {canHide && (
               <button type="button" role="tab" aria-selected={filter === 'hidden'} onClick={() => setFilter('hidden')} className={pill(filter === 'hidden')}>Hidden</button>
             )}
@@ -434,7 +452,7 @@ export default function WhatsAppChatsPage() {
             {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
             {!q.isLoading && !q.isError && rows.length === 0 && (
               <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-                {search ? `No chat matches "${search}".` : filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No customer is waiting for a reply.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
+                {search ? `No chat matches "${search}".` : filter === 'hidden' ? 'No hidden chats.' : filter === 'resolved' ? 'No resolved chats.' : filter === 'needs_human' ? 'No customer is waiting for a reply.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
               </p>
             )}
             <ul className="space-y-2">

@@ -19,6 +19,7 @@ const VIEWS = [
   { value: 'all', label: 'All' },
   { value: 'free', label: 'Unclaimed' },
   { value: 'mine', label: 'Mine' },
+  { value: 'resolved', label: 'Resolved' },
 ] as const;
 const FOLLOW_UP_FILTERS = [
   ...FOLLOW_UP_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
@@ -34,6 +35,7 @@ const EMPTY_TEXT: Record<string, string> = {
   mine: 'You are not following up on any lead yet. Pick one from All or Unclaimed.',
   free: 'Every lead has someone following up.',
   all: 'No Meta leads yet.',
+  resolved: 'No resolved leads here yet.',
 };
 
 /** Enquiries from the sales lead sheet, and the team's follow-ups on them. The server decides who may do what; filters live in the address. Wrap in <Suspense>. */
@@ -43,18 +45,19 @@ export default function MetaLeadsList({ tabMatch }: {
 } = {}) {
   const { values: v, set, clear } = useListParams({ view: 'all', owner: '', followUp: '', due: '', tab: '', q: '', show: '', open: '' });
   const [details, setDetails] = useState<MetaLead | null>(null);
-  const view = v.owner ? 'all' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
+  const resolved = v.view === 'resolved';
+  const view = v.owner && !resolved ? 'all' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
     ...(view !== 'all' ? { view } : {}),
     ...(v.owner ? { owner: v.owner } : {}),
     ...(v.followUp ? { followUp: v.followUp } : {}),
-    ...(v.due ? { due: v.due } : {}),
+    ...(v.due && !resolved ? { due: v.due } : {}),
     ...(v.tab ? { tab: v.tab } : {}),
     ...(v.q ? { q: v.q } : {}),
     // ?open=<id> (a hot-soup link): the server lists just that lead.
     ...(v.open ? { id: v.open } : {}),
   };
-  const filtered = !!(v.owner || v.followUp || v.due || v.tab || v.q);
+  const filtered = !!(v.owner || v.followUp || (v.due && !resolved) || v.tab || v.q);
 
   const q = useInfiniteQuery({
     queryKey: staffKeys.metaLeadList(params),
@@ -92,8 +95,8 @@ export default function MetaLeadsList({ tabMatch }: {
       )}
       <div role="tablist" aria-label="Which leads" className="flex flex-wrap gap-2">
         {VIEWS.map((tab) => (
-          <button key={tab.value} type="button" role="tab" aria-selected={!showActivity && view === tab.value && !v.owner} onClick={() => set({ view: tab.value, owner: '', show: '' })}
-            className={pill(!showActivity && view === tab.value && !v.owner)}>
+          <button key={tab.value} type="button" role="tab" aria-selected={!showActivity && view === tab.value && (!v.owner || resolved)} onClick={() => set({ view: tab.value, owner: '', show: '' })}
+            className={pill(!showActivity && view === tab.value && (!v.owner || resolved))}>
             {tab.label}
           </button>
         ))}
@@ -132,7 +135,7 @@ export default function MetaLeadsList({ tabMatch }: {
         <ListSelect label="Person" value={v.owner} onChange={(x) => set({ owner: x })} allLabel="Anyone"
           options={(people.data?.people ?? []).map((p) => ({ value: p.userId, label: p.name }))} />
         <ListSelect label="Follow-up" value={v.followUp} onChange={(x) => set({ followUp: x })} allLabel="Any follow-up" options={FOLLOW_UP_FILTERS} />
-        <ListSelect label="Due" value={v.due} onChange={(x) => set({ due: x })} allLabel="Any deadline" options={DUE_FILTERS} />
+        {!resolved && <ListSelect label="Due" value={v.due} onChange={(x) => set({ due: x })} allLabel="Any deadline" options={DUE_FILTERS} />}
         <ListSelect label="Tab" value={v.tab} onChange={(x) => set({ tab: x })} allLabel="All tabs"
           options={(first?.tabs ?? []).map((t) => ({ value: t.name, label: `${t.name} (${t.rows})` }))} />
         {filtered && <ListClear onClear={() => clear(['view', 'show'])} />}

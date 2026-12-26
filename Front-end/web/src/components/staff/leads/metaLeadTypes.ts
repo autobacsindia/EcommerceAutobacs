@@ -1,5 +1,6 @@
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import type { FollowUpStatus } from './followUpStatus';
+import type { Resolved } from './ResolveControl';
 
 /** One Meta lead as /staff/meta-leads sends it (services/metaLeadService.js rowOf). */
 export type MetaLead = {
@@ -23,6 +24,9 @@ export type MetaLead = {
   sheet: { waiting: boolean; problem: 'not_in_sheet' | 'ambiguous' | null };
   others: { tab: string; product: string; followingUp: string | null }[];
   inWebsiteLeads: boolean;
+  /** Closed by the team; null while open. Both absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
 };
 export type MetaLeadExplanation = {
   question: string; askedBy: string; askedAt: string;

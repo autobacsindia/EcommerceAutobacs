@@ -6,6 +6,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil, MessageCircle } from 'lucide-react';
 import EditLeadDetails from './EditLeadDetails';
+import ResolveControl, { ResolvedNote, type Resolved } from './ResolveControl';
 import { LeadQuotesList, MakeQuoteButton } from './LeadQuotes';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -62,7 +63,9 @@ export type TeamLead = {
   quietDays: number;
   /** When the next follow-up is due (set on every follow-up that leaves it open). Absent from an older server. */
   nextFollowUp?: { at: string; overdue: boolean } | null;
-  /** Only for the person following up, the GTM head and admin. */
+  /** Closed without a sale; null while open. Both absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
   /** Only for people who may see (and edit) it. `name` is the stored name, '' when unknown. */
   contact: { phone: string | null; email: string | null; name?: string } | null;
 };
@@ -93,6 +96,7 @@ const VIEWS = [
   { value: 'all', label: 'All' },
   { value: 'free', label: 'Free' },
   { value: 'mine', label: 'Mine' },
+  { value: 'resolved', label: 'Resolved' },
 ] as const;
 const STATUSES = [
   { value: 'open', label: 'Open leads' },
@@ -100,7 +104,7 @@ const STATUSES = [
   { value: 'contacted', label: 'Contacted' },
   { value: 'qualified', label: 'Qualified' },
   { value: 'won', label: 'Won' },
-  { value: 'lost', label: 'Lost' },
+  { value: 'lost', label: 'Resolved' },
   { value: 'all', label: 'Every status' },
 ];
 const FOLLOW_UP_FILTERS = [
@@ -248,7 +252,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-base font-semibold text-gray-900">{lead.name}</p>
             {lead.source && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${LEAD_SOURCE_COLORS[lead.source]}`}>{LEAD_SOURCE_LABELS[lead.source]}</span>}
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${LEAD_STATUS_COLORS[lead.status]}`}>{LEAD_STATUS_LABELS[lead.status]}</span>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${LEAD_STATUS_COLORS[lead.status]}`}>{lead.resolved ? 'Resolved' : LEAD_STATUS_LABELS[lead.status]}</span>
             {lead.hasPurchased && <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">Bought before</span>}
             {lead.returning && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-800">Came back</span>}
             {fu && lead.followUpStatus && (
@@ -304,6 +308,8 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
       {notice && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900">{notice}</p>}
       {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
 
+      {lead.resolved && <ResolvedNote resolved={lead.resolved} />}
+
       {contact && (contact.phone || contact.email) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {contact.phone && (
@@ -346,8 +352,8 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
             <MessageSquarePlus className="h-4 w-4" /> Update follow-up
           </button>
         )}
-        {f && (f.mine || you.canReassign) && <MakeQuoteButton kind="lead" leadId={lead.id} />}
-        {f && (f.mine || you.canReassign) && (
+        {f && (f.mine || you.canReassign) && !lead.resolved && <MakeQuoteButton kind="lead" leadId={lead.id} />}
+        {f && (f.mine || you.canReassign) && !closed && (
           <button type="button" disabled={busy}
             onClick={() => { if (window.confirm(f.mine ? 'Stop following up? The lead goes back to Free for anyone to take.' : `Take this lead off ${f.name}? It goes back to Free.`)) release.mutate(); }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
@@ -365,6 +371,9 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
               {reassign.isPending ? 'Moving…' : 'Move'}
             </button>
           </span>
+        )}
+        {lead.canResolve && lead.status !== 'won' && (
+          <ResolveControl<WriteResult> path={path} what="lead" resolved={lead.resolved} onSaved={done} onError={settle('Could not save that. Please try again.')} />
         )}
       </div>
 
@@ -415,12 +424,14 @@ export default function TeamLeadsList({ source = '' }: {
   // WhatsApp-only leads are not on Website leads; a chat's "Lead:" link opens them with ?channel=whatsapp.
   // A Follow-ups tab names its own sources, which say their channel.
   const whatsapp = !source && v.channel === 'whatsapp';
-  const view = v.rep ? 'person' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
+  const resolved = v.view === 'resolved';
+  const view = resolved ? 'resolved' : v.rep ? 'person' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
     view,
     ...(v.rep ? { rep: v.rep } : {}),
-    ...(v.status && v.status !== 'open' ? { status: v.status } : {}),
-    ...(v.sort && v.sort !== 'score' ? { sort: v.sort } : {}),
+    // Resolved is its own list: last closed first, whatever status or sort was picked before.
+    ...(!resolved && v.status && v.status !== 'open' ? { status: v.status } : {}),
+    ...(!resolved && v.sort && v.sort !== 'score' ? { sort: v.sort } : {}),
     ...(v.followUp ? { followUp: v.followUp } : {}),
     ...(v.q ? { q: v.q } : {}),
     // India days, filtered on the server (both ends included).
@@ -431,7 +442,7 @@ export default function TeamLeadsList({ source = '' }: {
     // ?open=<id> (a hot-soup link): the server lists just that lead.
     ...(v.open ? { id: v.open } : {}),
   };
-  const filtered = !!(v.q || v.rep || v.followUp || v.from || v.to || (v.status && v.status !== 'open'));
+  const filtered = !!(v.q || v.rep || v.followUp || v.from || v.to || (!resolved && v.status && v.status !== 'open'));
 
   const q = useInfiniteQuery({
     queryKey: staffKeys.leadList(params),
@@ -479,11 +490,11 @@ export default function TeamLeadsList({ source = '' }: {
       <div role="search" aria-label="Search and filter leads" className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <ListSearch value={v.q} onChange={(text) => set({ q: text.trim() })} label="Search leads" placeholder="Search name, phone or e-mail" />
-          <ListSelect label="Person" value={v.rep} onChange={(x) => set({ rep: x, view: x ? 'person' : 'all' })} allLabel="Anyone"
+          <ListSelect label="Person" value={v.rep} onChange={(x) => set({ rep: x, ...(resolved ? {} : { view: x ? 'person' : 'all' }) })} allLabel="Anyone"
             options={(people.data?.people ?? []).map((p) => ({ value: p.repId, label: p.name }))} />
-          <ListSelect label="Status" value={v.status || 'open'} onChange={(x) => set({ status: x })} options={STATUSES} />
+          {!resolved && <ListSelect label="Status" value={v.status || 'open'} onChange={(x) => set({ status: x })} options={STATUSES} />}
           <ListSelect label="Follow-up" value={v.followUp} onChange={(x) => set({ followUp: x })} allLabel="Any follow-up" options={FOLLOW_UP_FILTERS} />
-          <ListSelect label="Sort" value={v.sort || 'score'} onChange={(x) => set({ sort: x })} options={SORTS} />
+          {!resolved && <ListSelect label="Sort" value={v.sort || 'score'} onChange={(x) => set({ sort: x })} options={SORTS} />}
           {/* Picking only the first day shows that one day; pick a second day for a range. */}
           <ListDateRange label="Came in on" from={v.from} to={v.to}
             onChange={(from, to) => set({ from, to: from && !v.from && !to ? from : to })}>
@@ -502,7 +513,8 @@ export default function TeamLeadsList({ source = '' }: {
         <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
           {filtered ? 'No leads match — try fewer words or clear the filters.'
             : view === 'mine' ? 'You are not following up on any lead yet. Pick one from All or Free.'
-              : view === 'free' ? 'Every open lead has someone following up.' : 'No leads yet.'}
+              : view === 'free' ? 'Every open lead has someone following up.'
+                : resolved ? 'No resolved leads here yet.' : 'No leads yet.'}
         </p>
       )}
 
