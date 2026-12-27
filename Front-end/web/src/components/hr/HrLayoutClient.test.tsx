@@ -17,8 +17,9 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ logout: jest.fn(),
 jest.mock('@/components/panel/ViewWebsiteLink', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/panel/PanelShell', () => ({
   __esModule: true,
-  default: ({ sections, children }: { sections: { items: { href: string; label: string; count?: number; active: boolean }[] }[]; children: React.ReactNode }) => (
+  default: ({ sections, heading, children }: { heading: React.ReactNode; sections: { items: { href: string; label: string; count?: number; active: boolean }[] }[]; children: React.ReactNode }) => (
     <div>
+      {heading}
       <nav>{sections.flatMap((section) => section.items).map((i) => <a key={i.href} href={i.href} aria-current={i.active ? 'page' : undefined}>{i.label}{i.count ? ` (${i.count})` : ''}</a>)}</nav>
       {children}
     </div>
@@ -71,4 +72,15 @@ it('marks Careers active on the applications sub-page', async () => {
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('link', { name: 'Careers' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('titles the company calendar, which opens from the top bar and not the menu', () => {
+  mockPath = '/hr/calendar';
+  leaveInbox.mockResolvedValue({ items: [], nextCursor: null });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+      <HrLayoutClient userName="HR" isAdmin={false}><p>page</p></HrLayoutClient>
+    </QueryClientProvider>,
+  );
+  expect(screen.getByRole('heading', { name: 'Company calendar' })).toBeTruthy();
 });
