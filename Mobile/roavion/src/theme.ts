@@ -12,6 +12,7 @@
  */
 
 import { BOOT } from './settings';
+import { fitText } from './settings/textFit';
 import { buildColors, buildSlideTones, palette } from './themeColors';
 
 export { alpha, forest, mix, palette, type ColorTokens, type SlideTone } from './themeColors';
@@ -31,10 +32,15 @@ export const colors = buildColors(scheme);
 export const slideTones = buildSlideTones(scheme);
 
 /**
- * Settings → Text size. Wrap every literal font size / line height:
- * `fontSize: fs(15)`. "Normal" is ×1, so light-mode default output is unchanged.
+ * Every literal font size / line height goes through this: `fontSize: fs(15)`.
+ * It fits text to the phone's width, applies Settings → Text size, and limits
+ * how far the phone's own font setting can grow it (src/settings/textFit.ts).
+ * A size that skips `fs` is a size that breaks the layout on somebody's phone.
  */
-export const fs = (n: number): number => Math.round(n * BOOT.textScale * 2) / 2;
+export const fs = (n: number): number => fitText(n, { screen: BOOT.screenScale, choice: BOOT.textScale, os: BOOT.osFactor });
+
+/** For text already sized from its box (the home banner): only the phone-setting limit. */
+export const fsBox = (n: number): number => Math.round(n * BOOT.osFactor * 2) / 2;
 
 /** The logo's three slanted stripes, in order. */
 export const stripes = [palette.green, palette.white, palette.steel] as const;
@@ -159,11 +165,3 @@ export function inr(amount: number | null | undefined): string {
   const n = Number(amount ?? 0);
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
-
-/**
- * Largest Android/iOS font scale applied to text inside FIXED-SIZE chrome
- * (buttons, pills, badges, tab labels, single-line inputs). Body text still
- * grows with the phone's setting; only the bits with a fixed height are capped
- * so "Largest" text never clips a button label or overflows a 32-pt pill.
- */
-export const CHROME_FONT_SCALE = 1.25;

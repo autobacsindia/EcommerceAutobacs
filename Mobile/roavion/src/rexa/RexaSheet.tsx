@@ -1,7 +1,7 @@
 /**
  * Rexa's chat — the website's panel (Front-end/web/src/components/rexa/
  * RexaChat.tsx) as a full-screen sheet: the same dark header with her face and
- * status line, the welcome with her full body (Santa Rexa spins in December),
+ * status line, the welcome with her full body (Santa Rexa waves in December),
  * "Pick your ride" chips and starters, the same bubbles, product cards, links
  * and composer. Colours are the website's (#0f1111 ink, #d8232a red).
  *
@@ -27,7 +27,7 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import { font, fs, inr } from '../theme';
 import { WHATSAPP_URL } from '../support';
 import { askRexa, getRexaStatus } from './api';
-import { RexaDancer, RexaFace, Snow } from './RexaFace';
+import { RexaBody, RexaFace, Snow } from './RexaFace';
 import {
   MAX_CHARS, MAX_KEPT_TURNS, REXA, historyFrom, moodAfterReply, moodForDraft, orderRoute, percentOff, phaseText,
   productRoute, searchRoute, wordsFor, type RexaCard, type RexaLook, type RexaMood, type RexaStatus, type Turn,
@@ -271,15 +271,15 @@ function Welcome({
 }: { look: RexaLook; words: ReturnType<typeof wordsFor>; firstName: string | null; signedIn: boolean; onAsk: (q: string) => void }) {
   const { height } = useWindowDimensions();
   const tall = height >= 860;
-  const bodyH = look === 'christmas' ? (tall ? 196 : 160) : (tall ? 190 : 150);
-  const bodyW = look === 'christmas' ? (tall ? 96 : 78) : (tall ? 111 : 88);
+  const bodyH = look === 'christmas' ? (tall ? 230 : 190) : (tall ? 190 : 150);
+  const bodyW = look === 'christmas' ? (tall ? 110 : 92) : (tall ? 111 : 88);
   return (
     <Animated.View entering={FadeIn.duration(300)} style={s.welcome}>
       <View style={s.bodyWrap}>
         <View pointerEvents="none" style={[s.bodyGlow, { width: 210, height: 210, borderRadius: 105, top: -20, opacity: 0.5 }]} />
         <View pointerEvents="none" style={[s.bodyGlow, { width: 150, height: 150, borderRadius: 75, top: 10 }]} />
         {look === 'christmas' && <Snow width={bodyW + 64} height={bodyH} />}
-        <RexaDancer look={look} width={bodyW} height={bodyH} />
+        <RexaBody look={look} width={bodyW} height={bodyH} />
       </View>
       <Text style={s.greet}>{words.greeting(firstName)}</Text>
       <Text style={s.intro}>{words.intro(signedIn)}</Text>
@@ -476,7 +476,7 @@ const s = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { color: '#fff', fontFamily: font.bold, fontSize: fs(15) },
   aiBadge: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 },
-  aiText: { color: 'rgba(255,255,255,0.7)', fontFamily: font.bold, fontSize: 9, letterSpacing: 1.5 },
+  aiText: { color: 'rgba(255,255,255,0.7)', fontFamily: font.bold, fontSize: fs(9), letterSpacing: 1.5 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   statusText: { color: 'rgba(255,255,255,0.7)', fontFamily: font.regular, fontSize: fs(12), flexShrink: 1 },
@@ -491,7 +491,7 @@ const s = StyleSheet.create({
   bodyGlow: { position: 'absolute', backgroundColor: 'rgba(216,35,42,0.09)' },
   greet: { marginTop: 16, fontFamily: font.heading, fontSize: fs(20), color: INK, textAlign: 'center', letterSpacing: -0.3 },
   intro: { marginTop: 4, maxWidth: 304, fontFamily: font.regular, fontSize: fs(14), lineHeight: fs(21), color: '#525252', textAlign: 'center' },
-  pick: { marginTop: 16, fontFamily: font.bold, fontSize: 10.5, letterSpacing: 1.9, color: '#a3a3a3' },
+  pick: { marginTop: 16, fontFamily: font.bold, fontSize: fs(10.5), letterSpacing: 1.9, color: '#a3a3a3' },
   rides: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   ride: { backgroundColor: INK, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   rideText: { color: '#fff', fontFamily: font.bold, fontSize: fs(12) },
@@ -530,21 +530,21 @@ const s = StyleSheet.create({
   cardImgBox: { width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
   cardImg: { position: 'absolute', top: 8, left: 8, right: 8, bottom: 8 },
   offPill: { position: 'absolute', left: 8, top: 8, backgroundColor: RED, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  offText: { color: '#fff', fontFamily: font.bold, fontSize: 10 },
+  offText: { color: '#fff', fontFamily: font.bold, fontSize: fs(10) },
   cardBody: { padding: 10, gap: 4, flex: 1 },
-  brand: { fontFamily: font.bold, fontSize: 10, letterSpacing: 1, color: '#a3a3a3' },
+  brand: { fontFamily: font.bold, fontSize: fs(10), letterSpacing: 1, color: '#a3a3a3' },
   cardName: { fontFamily: font.medium, fontSize: fs(13), lineHeight: fs(17), color: INK },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingTop: 2 },
   price: { fontFamily: font.bold, fontSize: fs(15), color: INK },
-  mrp: { fontFamily: font.regular, fontSize: 11, color: '#a3a3a3', textDecorationLine: 'line-through' },
+  mrp: { fontFamily: font.regular, fontSize: fs(11), color: '#a3a3a3', textDecorationLine: 'line-through' },
   stock: { alignSelf: 'flex-start', borderRadius: 999, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2 },
-  stockText: { fontFamily: font.bold, fontSize: 10 },
+  stockText: { fontFamily: font.bold, fontSize: fs(10) },
   moreTile: { width: 160, flex: 1, minHeight: 240, borderRadius: 20, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 },
   moreIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: RED, alignItems: 'center', justifyContent: 'center' },
   moreTitle: { color: '#fff', fontFamily: font.bold, fontSize: fs(14) },
-  moreSub: { color: 'rgba(255,255,255,0.7)', fontFamily: font.regular, fontSize: 11 },
+  moreSub: { color: 'rgba(255,255,255,0.7)', fontFamily: font.regular, fontSize: fs(11) },
   moreRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 42, paddingRight: 4 },
-  moreHint: { fontFamily: font.regular, fontSize: 11, color: GREY, flexShrink: 1 },
+  moreHint: { fontFamily: font.regular, fontSize: fs(11), color: GREY, flexShrink: 1 },
   showAll: {
     flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6,
     shadowColor: RED, shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3,
@@ -566,9 +566,9 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(0,0,0,0.1)',
     shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1,
   },
-  input: { flex: 1, maxHeight: 112, minHeight: 36, paddingVertical: 8, fontFamily: font.regular, fontSize: 16, color: INK },
+  input: { flex: 1, maxHeight: 112, minHeight: 36, paddingVertical: 8, fontFamily: font.regular, fontSize: fs(16), color: INK },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 4, marginTop: 6 },
-  footNote: { flex: 1, fontFamily: font.regular, fontSize: 10.5, color: '#a3a3a3' },
-  footTeam: { fontFamily: font.bold, fontSize: 10.5, color: '#128c4a' },
+  footNote: { flex: 1, fontFamily: font.regular, fontSize: fs(10.5), color: '#a3a3a3' },
+  footTeam: { fontFamily: font.bold, fontSize: fs(10.5), color: '#128c4a' },
 });

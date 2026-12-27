@@ -292,6 +292,8 @@ export async function myStatus(employee, now = new Date()) {
   const state = stateAfter(punches);
   return {
     date,
+    // The live clocks in the app run on this, not on a phone clock that may be wrong.
+    now: now.toISOString(),
     face,
     manualAttendance: !!employee.manualAttendance,
     // An approved home day opens the fence for that day. Apps already installed read
@@ -305,6 +307,8 @@ export async function myStatus(employee, now = new Date()) {
       end: shift.end,
       weeklyOff: shift.weeklyOff,
       graceMinutes: shift.graceMinutes || 0,
+      // Break minutes a day that count as worked time, so the app's live clock follows computeDay.
+      breakAllowanceMinutes: shift.breakAllowanceMinutes || 0,
     },
     sites: sites.map((s) => ({
       id: String(s._id), name: s.name, lat: s.lat, lng: s.lng, radiusM: s.radiusM,

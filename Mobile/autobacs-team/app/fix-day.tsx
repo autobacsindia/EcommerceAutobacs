@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, errorMessage, type Correction, type PunchType } from '../src/api';
+import { api, ApiError, errorMessage, type AttendanceStatus, type Correction, type PunchType } from '../src/api';
 import { addDays, formatDay, formatTime, istDate, istInstant, isRealDate } from '../src/lib/dates';
 import { newClientId } from '../src/lib/device';
 import { colors, spacing } from '../src/theme';
@@ -79,7 +79,10 @@ export default function FixDay() {
   const today = istDate();
   const [date, setDate] = useState(addDays(today, -1));
   const [punchType, setPunchType] = useState<PunchType>('out');
-  const [time, setTime] = useState('19:00');
+  // Starts at the person's own shift time for what they are fixing, until they pick a time.
+  const shift = qc.getQueryData<AttendanceStatus>(['status'])?.shift;
+  const [picked, setTime] = useState<string | null>(null);
+  const time = picked ?? (punchType === 'in' ? shift?.start ?? '10:00' : shift?.end ?? '18:00');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);

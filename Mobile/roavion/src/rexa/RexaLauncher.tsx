@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  Easing, FadeIn, FadeOut, SlideInRight, SlideOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming,
+  Easing, FadeIn, FadeInRight, FadeOut, FadeOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
 import { font, fs } from '../theme';
 import { haptic } from '../ui';
@@ -18,7 +18,7 @@ import { RexaFace } from './RexaFace';
 import { RexaSheet } from './RexaSheet';
 import { useRexaLook, useRexaStatus } from './useRexa';
 
-const SIZE = 62;
+const SIZE = 56;
 /** The label shows once per app session, not on every tab visit. */
 let labelShown = false;
 
@@ -56,7 +56,7 @@ export function RexaLauncher({ bottom, right = 14 }: { bottom: number; right?: n
     <>
       <View pointerEvents="box-none" style={[s.wrap, { bottom, right }]}>
         {label && !open && (
-          <Animated.View entering={reduce ? FadeIn : SlideInRight.duration(300)} exiting={reduce ? FadeOut : SlideOutRight.duration(250)} style={s.label}>
+          <Animated.View entering={reduce ? FadeIn : FadeInRight.duration(300)} exiting={reduce ? FadeOut : FadeOutRight.duration(200)} style={s.label}>
             <Text style={s.labelText}>Ask Rexa ✨</Text>
           </Animated.View>
         )}

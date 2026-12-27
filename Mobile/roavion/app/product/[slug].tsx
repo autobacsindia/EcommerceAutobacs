@@ -108,7 +108,7 @@ export default function ProductScreen() {
   const { width, height } = useWindowDimensions();
   // Square-ish on phones; on a tablet (or a short landscape window) the photo
   // stops at ~55% of the screen so the price and Add to cart stay in view.
-  const galleryH = Math.round(Math.min(width * 1.02, Math.max(320, height * 0.55)));
+  const galleryH = Math.round(Math.min(width + spacing.xxl, Math.max(320, height * 0.55)));
   const toast = useToast();
   const { addItem, cartBusy, cart, customer, garage } = useApp();
   const [photo, setPhoto] = useState(0);
@@ -356,9 +356,11 @@ export default function ProductScreen() {
               )}
               {photos.length > 1 && (
                 <View style={s.dots} accessibilityLabel={`Photo ${photo + 1} of ${photos.length}`}>
-                  {photos.map((_, i) => (
-                    <View key={i} style={[s.dot, i === photo && s.dotOn]} />
-                  ))}
+                  {photos.length > MAX_DOTS ? (
+                    <Text style={s.photoCount}>{photo + 1} / {photos.length}</Text>
+                  ) : (
+                    photos.map((_, i) => <View key={i} style={[s.dot, i === photo && s.dotOn]} />)
+                  )}
                 </View>
               )}
             </View>
@@ -668,6 +670,9 @@ export default function ProductScreen() {
   );
 }
 
+/** More photos than this shows "3 / 12": a long row of dots ran off the edge. */
+const MAX_DOTS = 6;
+
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   gallery: { backgroundColor: colors.card },
@@ -679,6 +684,10 @@ const s = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 5, alignItems: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.chrome },
   dotOn: { backgroundColor: colors.ink, width: 18 },
+  photoCount: {
+    fontFamily: font.bold, fontSize: fs(11), color: colors.ink, overflow: 'hidden',
+    paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: alpha(colors.card, 0.85),
+  },
 
   topBar: {
     position: 'absolute', top: 0, left: 0, right: 0,

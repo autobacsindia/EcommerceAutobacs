@@ -30,10 +30,10 @@ import { PressScale, SectionHeader, Shimmer } from '../ui';
 const BADGE = require('../../assets/icon.png');
 const TEAM_NAME = 'Autobacs India';
 
-export const REEL_W = 118;
+export const REEL_W = 110;
 /** Owner's final mockup (2026-12-13): shorter cards that share one row with the stories. */
 export const REEL_H = Math.round(REEL_W * 1.55);
-const STORY = 66;
+const STORY = 56;
 
 // ── stories row ─────────────────────────────────────────────────────────────
 
@@ -114,7 +114,7 @@ function ReelStories({ reels, onOpen }: { reels: Reel[]; onOpen: (id: string | n
       <PressScale onPress={() => router.push('/reels/new')} haptic="light" style={s.story} accessibilityLabel="Post a reel">
         <View style={s.postRing}>
           <View style={s.postPlusBig}>
-            <Ionicons name="add" size={24} color={colors.white} />
+            <Ionicons name="add" size={20} color={colors.white} />
           </View>
         </View>
         <Text style={s.storyName} numberOfLines={2}>Post a reel</Text>
@@ -257,7 +257,7 @@ export default function ShopTheReel() {
 }
 
 const s = StyleSheet.create({
-  section: { marginTop: spacing.xxl },
+  section: { marginTop: spacing.xl },
 
   stories: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   storiesInline: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', height: REEL_H, marginRight: spacing.xs },
@@ -265,7 +265,7 @@ const s = StyleSheet.create({
     width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.chrome,
     alignItems: 'center', justifyContent: 'center',
   },
-  postPlusBig: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  postPlusBig: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   story: { width: RING + 4, alignItems: 'center', gap: 6 },
   ring: {
     width: RING,

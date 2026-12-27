@@ -3,9 +3,9 @@
  * cache, version, help and sign out. Everything is saved on this phone
  * (src/settings) and survives restarts; nothing here is sent to the server.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, Linking, Platform, Switch, View } from 'react-native';
-import { router, type Href } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { refreshScreenData } from '../src/lib/freshness';
@@ -47,9 +47,12 @@ export default function SettingsScreen() {
   const qc = useQueryClient();
   const [msg, setMsg] = useState<string | null>(null);
   const [song, setSong] = useState(false);
-  useEffect(() => {
-    void savedTone().then((t) => setSong(!!t));
-  }, []);
+  // On every return: the tone may just have been changed on its own screen.
+  useFocusEffect(
+    useCallback(() => {
+      void savedTone().then((t) => setSong(!!t));
+    }, []),
+  );
 
   const web = Platform.OS === 'web';
   const enabled = qc.getQueryData<AttendanceStatus>(['status'])?.alarms?.enabled;

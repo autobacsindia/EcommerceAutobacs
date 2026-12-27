@@ -12,6 +12,7 @@ import { api, errorMessage } from '../../src/api';
 import { getDeviceId } from '../../src/lib/device';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Screen, T, type IconName } from '../../src/ui';
+import { readStatus } from '../../src/punch/status';
 
 /** Version of the text below. Must equal the server's FACE_CONSENT_VERSION. */
 export const CONSENT_TEXT_VERSION = '2026-11-v1';
@@ -25,7 +26,7 @@ const POINTS: { icon: IconName; text: string }[] = [
 ];
 
 export default function Consent() {
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.status() });
+  const status = useQuery({ queryKey: ['status'], queryFn: readStatus });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const serverVersion = status.data?.face.currentConsentVersion;

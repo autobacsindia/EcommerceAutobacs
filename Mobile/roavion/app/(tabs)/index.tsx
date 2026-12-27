@@ -180,7 +180,7 @@ export default function HomeScreen() {
 
         <CategoryPhotos categories={topCategories} loading={categories.isLoading} />
 
-        <DealsBar style={{ marginTop: spacing.xxl }} />
+        <DealsBar style={{ marginTop: spacing.xl }} />
 
         {carName && carQuery ? (
           <ProductRail
@@ -246,17 +246,17 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     marginHorizontal: spacing.lg,
-    marginTop: spacing.xxl,
-    padding: spacing.lg,
+    marginTop: spacing.xl,
+    padding: spacing.md,
     borderRadius: radius.lg,
     backgroundColor: colors.greenFaint,
     borderWidth: 1,
     borderColor: colors.greenSoft,
   },
   addCarIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: colors.green,
     alignItems: 'center',
     justifyContent: 'center',

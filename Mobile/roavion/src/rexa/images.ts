@@ -2,7 +2,7 @@
  * Rexa's pictures — the website's own files (Front-end/web/public/images/rexa),
  * bundled so she shows instantly and offline. Regular look: 9 drawn faces (the
  * newer moods borrow the closest, as on the website). Christmas: a face per mood
- * plus four turn-around views for her spin.
+ * plus the website's 3D waving clip for the welcome screen.
  */
 import type { RexaLook, RexaMood } from './rules';
 
@@ -48,17 +48,10 @@ export function moodImage(mood: RexaMood, look: RexaLook): Asset {
 
 export const REXA_FULL = require('../../assets/rexa/full.webp') as Asset;
 
-export type BodyFrame = { src: Asset; key: string; flip: boolean };
-const front: BodyFrame = { src: require('../../assets/rexa/xmas/front.webp'), key: 'front', flip: false };
-const threeQuarter: BodyFrame = { src: require('../../assets/rexa/xmas/three-quarter.webp'), key: 'tq', flip: false };
-const side: BodyFrame = { src: require('../../assets/rexa/xmas/side.webp'), key: 'side', flip: false };
-const back: BodyFrame = { src: require('../../assets/rexa/xmas/back.webp'), key: 'back', flip: false };
-
-/** A full 360° turn: front → her left → back → her right → front. */
-export const XMAS_SPIN: readonly BodyFrame[] = [
-  front, threeQuarter, side, back, { ...side, flip: true }, { ...threeQuarter, flip: true }, front,
-];
-export const XMAS_VIEWS: readonly BodyFrame[] = [front, threeQuarter, side, back];
+/** Santa Rexa waving: the website's own 4 s, 12 fps loop with a clear background (192×400). */
+export const XMAS_WAVE = require('../../assets/rexa/xmas/intro.webp') as Asset;
+/** Its first frame, for people who turn motion off. */
+export const XMAS_WAVE_STILL = require('../../assets/rexa/xmas/intro-still.webp') as Asset;
 
 export const MOOD_LABEL: Record<RexaMood, string> = {
   greeting: 'Rexa winking hello', idle: 'Rexa', thinking: 'Rexa thinking', looking: 'Rexa looking it up',

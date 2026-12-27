@@ -23,13 +23,13 @@ import { DateField } from './DateField';
 /** My work-from-home and on-duty requests (also read by Today, refreshed by the Leave tab). */
 export const ON_DUTY_KEY = ['leave', 'on-duty'] as const;
 
-export function OnDutyPanel({ startWith = null }: { startWith?: AwayKind | null }) {
+export function OnDutyPanel({ startWith = null, onClosed }: { startWith?: AwayKind | null; onClosed?: () => void }) {
   const mine = useQuery({ queryKey: ON_DUTY_KEY, queryFn: () => api.myOnDuty() });
   const [open, setOpen] = useState<AwayKind | null>(startWith);
   return (
     <>
       {open ? (
-        <OnDutyForm startKind={open} items={mine.data?.items ?? []} onClose={() => setOpen(null)} />
+        <OnDutyForm startKind={open} items={mine.data?.items ?? []} onClose={() => { setOpen(null); onClosed?.(); }} />
       ) : (
         <Card style={{ gap: 6 }}>
           <T kind="label">Working away from the office?</T>

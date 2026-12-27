@@ -229,7 +229,9 @@ export type FaceStatus = {
 
 export type WorkSite = { id: string; name: string; lat: number; lng: number; radiusM: number };
 
-export type Shift = { id: string | null; name: string; start: string; end: string; weeklyOff: number[]; graceMinutes?: number };
+export type Shift = { id: string | null; name: string; start: string; end: string; weeklyOff: number[]; graceMinutes?: number;
+  /** Break minutes a day that count as worked time (older servers omit it: 60, the server's default). */
+  breakAllowanceMinutes?: number };
 
 // ── attendance alarms ────────────────────────────────────────────────────────
 
@@ -290,6 +292,10 @@ export type AlarmPlan = {
 /** GET /me/attendance/status — everything the Today screen needs, one call. */
 export type AttendanceStatus = {
   date: string;
+  /** The server's clock when it answered (older servers omit it). */
+  now?: string;
+  /** Set by this app on arrival: server clock minus phone clock, so live timers are right on a phone whose time is wrong. */
+  clockSkewMs?: number;
   face: FaceStatus;
   manualAttendance: boolean;
   /** True for field staff, and for everyone on an approved work-from-home day. */
@@ -486,6 +492,8 @@ export type LeaveRequest = {
   /** Server-set: this leave needs a medical certificate before HR can approve it. */
   documentRequired?: boolean;
   certificate?: { documentId: string; fileName: string; mimeType: string; at: string } | null;
+  /** Each answer so far, oldest first; `note` is the reason given with a rejection. */
+  decisions?: { step: string; decision: Decision; byName: string; at: string; note: string }[];
   createdAt: string;
 };
 

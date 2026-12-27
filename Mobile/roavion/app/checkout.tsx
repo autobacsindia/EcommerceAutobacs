@@ -544,7 +544,7 @@ export default function CheckoutScreen() {
               })}
             </ScrollView>
           )}
-          <View style={{ marginTop: spacing.lg }}>
+          <View style={s.fields}>
             {([
               ['fullName', 'Full name', 'e.g. Rahul Sharma'],
               ['phone', 'Mobile number', '10-digit mobile number'],
@@ -555,7 +555,7 @@ export default function CheckoutScreen() {
               ['state', 'State', 'e.g. Kerala'],
               ['postalCode', 'PIN code', '6-digit PIN'],
             ] as [keyof Address, string, string][]).map(([key, label, placeholder]) => (
-              <View key={key}>
+              <View key={key} style={key === 'city' || key === 'state' ? s.halfField : s.wholeField}>
                 <Text style={s.label}>{label}</Text>
                 <TextInput
                   value={address[key]}
@@ -794,10 +794,14 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
+  fields: { marginTop: spacing.lg, flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md },
+  // Two of these plus the gap fit one line, so City and State share a line on every width.
+  wholeField: { width: '100%' },
+  halfField: { flexBasis: '45%', flexGrow: 1 },
   label: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink2, marginBottom: 6 },
   input: {
     backgroundColor: colors.page, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
-    paddingHorizontal: spacing.md, height: 50, fontFamily: font.regular, fontSize: fs(15),
+    paddingHorizontal: spacing.md, height: 46, fontFamily: font.regular, fontSize: fs(15),
     color: colors.ink, marginBottom: spacing.md,
   },
   inputFocus: { backgroundColor: colors.card, borderColor: colors.green, borderWidth: 1.5 },

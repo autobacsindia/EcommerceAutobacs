@@ -277,6 +277,7 @@ export function createMockApi(): HrApi {
         id: `p${punches.length + 1}`, clientPunchId: input.clientPunchId, type: input.type, at: input.at ?? new Date().toISOString(),
         date: today(), source: 'app', offline: input.offline, status: 'accepted', site: 'w1',
         geo: { verdict: 'inside', distanceM: 40, accuracyM: input.accuracyM }, face: { verdict: 'match', score: 0.82, livenessPassed: true }, reviewNote: '',
+        breakKind: input.breakKind ?? null,
       };
       punches.push(p);
       seen.set(p.clientPunchId, p);

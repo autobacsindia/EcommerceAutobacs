@@ -8,14 +8,15 @@
  * the phone at once (the alarm stops and reschedules) and sent to the server,
  * which shows it to HR and the team head.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import type { AlarmChoice, AlarmKind, AttendanceStatus, PunchType, RingKind } from '../src/api';
 import { useAlarms } from '../src/alarms/AlarmProvider';
 import { buildAnswer, CHOICES, HEADLINE, OVERTIME_OPTIONS, suggestArrival } from '../src/alarms/answers';
+import { markAlarmShowing } from '../src/alarms/showing';
 import { silenceShown } from '../src/alarms/native';
 import { istDate } from '../src/lib/dates';
 import { faceSetup } from '../src/lib/faceSetup';
@@ -33,6 +34,7 @@ export default function Alarm() {
   const qc = useQueryClient();
   const status = qc.getQueryData<AttendanceStatus>(['status']);
   const { answer, openLeft } = useAlarms();
+  useFocusEffect(useCallback(() => markAlarmShowing(kind), [kind]));
   // Stop the sound as soon as someone is looking at it.
   useEffect(() => {
     void silenceShown();
@@ -59,7 +61,7 @@ export default function Alarm() {
   const punch = (type: PunchType) => {
     haptic.light();
     if (faceReady) router.replace({ pathname: '/face/check', params: { purpose: 'punch', type } });
-    else router.replace('/');
+    else router.dismissTo('/');
   };
 
   const submit = async () => {
@@ -105,9 +107,9 @@ export default function Alarm() {
               <Button label="Ask HR to fix the day" variant="primary" icon="create-outline" onPress={() => router.replace('/fix-day')} style={{ alignSelf: 'stretch' }} />
             ) : null}
             {choice === 'not_coming' ? (
-              <Button label="Apply for leave" variant="primary" icon="calendar-outline" onPress={() => router.replace('/leave')} style={{ alignSelf: 'stretch' }} />
+              <Button label="Apply for leave" variant="primary" icon="calendar-outline" onPress={() => router.dismissTo('/leave')} style={{ alignSelf: 'stretch' }} />
             ) : null}
-            <Button label="Done" variant={choice === 'forgot' || choice === 'left_for_day' || choice === 'not_coming' ? 'ghost' : 'primary'} onPress={() => router.replace('/')} style={{ alignSelf: 'stretch' }} />
+            <Button label="Done" variant={choice === 'forgot' || choice === 'left_for_day' || choice === 'not_coming' ? 'ghost' : 'primary'} onPress={() => router.dismissTo('/')} style={{ alignSelf: 'stretch' }} />
           </Card>
         </FadeIn>
       </Screen>
@@ -130,7 +132,7 @@ export default function Alarm() {
       {kind === 'break_over' ? (
         <>
           <Button label="End my break" variant="primary" icon="cafe-outline" onPress={() => punch('break_end')} />
-          <Button label="Not now" variant="ghost" onPress={() => router.replace('/')} />
+          <Button label="Not now" variant="ghost" onPress={() => router.dismissTo('/')} />
         </>
       ) : null}
 

@@ -7,7 +7,7 @@
  * link cannot open them.
  */
 import { useEffect, useState } from 'react';
-import { Appearance, Text, useColorScheme, View } from 'react-native';
+import { Appearance, AppState, Text, useColorScheme, View } from 'react-native';
 import { router, Stack, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -20,7 +20,7 @@ import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { PunchProvider } from '../src/punch/PunchProvider';
 import { AlarmProvider } from '../src/alarms/AlarmProvider';
-import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
+import { registerForPush, retryPushIfAllowed, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useMarkRead } from '../src/notifications/useInbox';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { wireAppFocus } from '../src/lib/freshness';
@@ -129,7 +129,12 @@ function Gate() {
   // can change, and the server moves it if someone else used this phone.
   const ready = phase === 'signedIn' && !!employee;
   useEffect(() => {
-    if (ready && !IS_MOCK) void registerForPush();
+    if (!ready || IS_MOCK) return;
+    void registerForPush();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void retryPushIfAllowed();
+    });
+    return () => sub.remove();
   }, [ready, employee?.id]);
   // A tapped push opens its screen and counts as read in the bell list.
   const markRead = useMarkRead();

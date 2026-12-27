@@ -1,20 +1,15 @@
 /**
- * Rexa's face (round) and her full-body "dancer" for the welcome screen — the
- * website's RexaChat Face and RexaDancer, rebuilt with Reanimated.
- *
- * Dancer: she sways to her own beat and, in her Christmas look, spins a full
- * 360° every few seconds by flipping through four drawn views (front,
- * three-quarter, side, back). All four are mounted from the start, so a spin
- * never flashes an empty frame. Tap her to make her spin. Reduced motion: she
- * stands still, front on.
+ * Rexa's face (round) and her full body for the welcome screen, the same as
+ * the website's RexaChat Face and RexaVideo. Christmas: the 3D waving clip on
+ * a loop. Regular: her photo card, swaying gently. Reduced motion: both still.
  */
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
+import { memo, useEffect } from 'react';
+import { StyleSheet, View, type ImageStyle, type StyleProp } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, {
-  Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming,
+  Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
-import { MOOD_LABEL, REXA_FULL, XMAS_SPIN, XMAS_VIEWS, moodImage } from './images';
+import { MOOD_LABEL, REXA_FULL, XMAS_WAVE, XMAS_WAVE_STILL, moodImage } from './images';
 import type { RexaLook, RexaMood } from './rules';
 
 export const RexaFace = memo(function RexaFace({
@@ -31,85 +26,43 @@ export const RexaFace = memo(function RexaFace({
   );
 });
 
-const SPIN_FRAME_MS = 110;
-const SPIN_EVERY_MS = 4800;
-
-export function RexaDancer({ look, width, height }: { look: RexaLook; width: number; height: number }) {
+export function RexaBody({ look, width, height }: { look: RexaLook; width: number; height: number }) {
   const reduce = useReducedMotion();
-  const canSpin = look === 'christmas';
-  const [frame, setFrame] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const sway = useSharedValue(0);
-
-  const spin = useCallback(() => {
-    if (!canSpin || timer.current || reduce) return;
-    let i = 0;
-    timer.current = setInterval(() => {
-      i += 1;
-      if (i >= XMAS_SPIN.length) {
-        if (timer.current) clearInterval(timer.current);
-        timer.current = null;
-        setFrame(0);
-        return;
-      }
-      setFrame(i);
-    }, SPIN_FRAME_MS);
-  }, [canSpin, reduce]);
+  const wave = look === 'christmas';
 
   useEffect(() => {
-    if (reduce) return undefined;
+    if (reduce || wave) return undefined;
     sway.value = withRepeat(withSequence(
-      withTiming(1, { duration: 800, easing: Easing.inOut(Easing.sin) }),
-      withTiming(-1, { duration: 800, easing: Easing.inOut(Easing.sin) }),
+      withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.sin) }),
+      withTiming(-1, { duration: 1200, easing: Easing.inOut(Easing.sin) }),
     ), -1, true);
-    if (!canSpin) return undefined;
-    const first = setTimeout(spin, 900);
-    const every = setInterval(spin, SPIN_EVERY_MS);
-    return () => {
-      clearTimeout(first);
-      clearInterval(every);
-      if (timer.current) clearInterval(timer.current);
-      timer.current = null;
-    };
-  }, [canSpin, reduce, spin, sway]);
+    return () => cancelAnimation(sway);
+  }, [reduce, wave, sway]);
 
   const groove = useAnimatedStyle(() => ({
-    transform: [{ translateY: -Math.abs(sway.value) * 4 }, { rotate: `${sway.value * 2.5}deg` }],
+    transform: [{ translateY: -Math.abs(sway.value) * 4 }, { rotate: `${sway.value * 2}deg` }],
   }));
-  const floor = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 - Math.abs(sway.value) * 0.15 }] }));
 
-  const current = XMAS_SPIN[frame];
-
+  if (wave) {
+    return (
+      <Animated.View entering={reduce ? undefined : FadeInDown.duration(500)} style={{ width, height }}>
+        <View style={s.floor} />
+        <Image
+          source={reduce ? XMAS_WAVE_STILL : XMAS_WAVE}
+          accessibilityLabel="Rexa, the Autobacs shopping assistant, waving hello"
+          autoplay
+          contentFit="contain"
+          contentPosition="bottom"
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    );
+  }
   return (
-    <Pressable
-      onPress={spin}
-      accessibilityRole="imagebutton"
-      accessibilityLabel="Rexa, the Autobacs shopping assistant. Tap to make her spin"
-      style={{ width, height }}
-    >
-      <Animated.View style={[s.floor, floor]} />
-      {canSpin ? (
-        <Animated.View style={[StyleSheet.absoluteFill, groove]}>
-          {XMAS_VIEWS.map((v) => (
-            <Image
-              key={v.key}
-              source={v.src}
-              contentFit="contain"
-              contentPosition="bottom"
-              style={[
-                StyleSheet.absoluteFill,
-                { opacity: current.key === v.key ? 1 : 0 },
-                current.key === v.key && current.flip ? { transform: [{ scaleX: -1 }] } : null,
-              ]}
-            />
-          ))}
-        </Animated.View>
-      ) : (
-        <Animated.View style={[s.card, groove]}>
-          <Image source={REXA_FULL} contentFit="cover" style={StyleSheet.absoluteFill} />
-        </Animated.View>
-      )}
-    </Pressable>
+    <Animated.View style={[s.card, { width, height }, groove]}>
+      <Image source={REXA_FULL} accessibilityLabel="Rexa, the Autobacs shopping assistant" contentFit="cover" style={StyleSheet.absoluteFill} />
+    </Animated.View>
   );
 }
 
@@ -142,11 +95,10 @@ function Flake({ left, height, delay }: { left: number; height: number; delay: n
 
 const s = StyleSheet.create({
   floor: {
-    position: 'absolute', bottom: -2, left: '15%', width: '70%', height: 10, borderRadius: 999,
-    backgroundColor: 'rgba(0,0,0,0.22)',
+    position: 'absolute', bottom: -3, left: '18%', width: '64%', height: 7, borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.12)',
   },
   card: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: '#c9c9ce',

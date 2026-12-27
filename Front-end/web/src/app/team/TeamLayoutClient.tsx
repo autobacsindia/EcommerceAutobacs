@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, CalendarDays, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageCircleQuestion, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight, QrCode } from 'lucide-react';
+import { AlarmClock, CalendarDays, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageCircleQuestion, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight, QrCode, Workflow } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -35,12 +35,15 @@ const PASSWORD_PATH = '/team/password';
 // Which pages fold under "More", and the order and headings of the rest: teamNavLayout.ts.
 export { TEAM_MORE_HREFS };
 
-function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
+/** Exported for lib/workflows/workflows.test.ts: a guide may only link to a page its reader has here. */
+export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   const nav: NavItem[] = [
     { href: '/team', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/team/chat', label: 'Team chat', icon: MessagesSquare },
     // Every team: the read-only AI assistant (today's briefing, quick look-ups).
     { href: '/team/sprocket', label: 'Sprocket', icon: SprocketIcon },
+    // Every team: step-by-step guides to this person's own jobs (lib/workflows).
+    { href: '/team/workflows', label: 'Workflows', icon: Workflow },
     // Every team: heads give tasks to their team, members keep their own.
     { href: '/team/tasks', label: 'Tasks', icon: ListTodo },
     // Every team: what each person owns that is late, due today or pending.
@@ -109,7 +112,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'operations') nav.push({ href: '/team/installers', label: 'Installers', icon: MapPin });
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
   // Every approval the Marketing head may decide, in one place (owner, 2026-12-12) — the server picks the kinds.
-  if (team === 'marketing' && isHead) nav.push({ href: '/team/approvals', label: 'Approvals', icon: ClipboardCheck });
+  // Every head decides leave, overtime and task dates there (Accounts has the link already).
+  if (isHead && team !== 'accounts') nav.push({ href: '/team/approvals', label: 'Approvals', icon: ClipboardCheck });
   // The Marketing head answers out-of-stock website orders (no seller, no sales head) — the server's can.decide.
   if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.
@@ -232,7 +236,7 @@ export default function TeamLayoutClient({
     icon,
     // Marketing screens and tasks have detail pages (a coupon, a campaign, one task) under them.
     active: pathname === href
-      || ((href.startsWith(`${MARKETING_BASE}/`) || href === '/team/tasks' || href === '/team/problems') && pathname.startsWith(`${href}/`)),
+      || ((href.startsWith(`${MARKETING_BASE}/`) || href === '/team/tasks' || href === '/team/problems' || href === '/team/workflows') && pathname.startsWith(`${href}/`)),
     count: href === '/team/chat' ? unread : undefined,
   }));
   const current = items.find((i) => i.active);

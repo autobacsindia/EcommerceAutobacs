@@ -12,7 +12,7 @@ import { windowDates, windowDays, type DeliveryWindow } from './delivery';
 import { totalSavingFromMrp, type FestivalOfferResult } from './festivalOffer';
 import { countdownText, saleCountdown, showEmi } from './productRules';
 
-/** "Delivered by Wed 2 Dec – Sat 5 Dec" + "7–10 days · we keep you updated throughout". */
+/** "Delivered by Wed 2 Dec – Sat 5 Dec" + "7–10 days · we keep you updated". */
 export function DeliveryEstimateLine({ window: w }: { window: DeliveryWindow | null | undefined }) {
   // Read once per mount: the dates move only at midnight, and a re-render must not shift them.
   const [now] = useState(() => Date.now());
@@ -25,7 +25,7 @@ export function DeliveryEstimateLine({ window: w }: { window: DeliveryWindow | n
           <View style={{ flex: 1 }}>
             <Text style={s.deliveryTitle} numberOfLines={1}>Delivered by {windowDates(w, now)}</Text>
             <Text style={s.deliverySub} numberOfLines={1}>
-              {w.heavy ? `Heavy item · ${windowDays(w)}` : windowDays(w)} · we keep you updated throughout
+              {w.heavy ? `Heavy item · ${windowDays(w)}` : windowDays(w)} · we keep you updated
             </Text>
           </View>
         </>

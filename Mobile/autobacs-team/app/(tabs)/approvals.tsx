@@ -8,7 +8,7 @@
  * accepted the decision and the list was fetched again. "Someone else decided
  * first" (409) refreshes the list and says so.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -79,20 +79,41 @@ function ApprovalsContent() {
 
 // ── shared ────────────────────────────────────────────────────────────────────
 
-function useDecide<T>(section: Section, fn: (item: T, decision: Decision, note: string, extra: number) => Promise<unknown>) {
+/**
+ * One decision in flight per card, each on its own. A card stays busy until the
+ * list has been fetched again, so it cannot be pressed twice on the way out.
+ */
+function useDecide<T>(section: Section, idOf: (item: T) => string, fn: (item: T, decision: Decision, note: string, extra: number) => Promise<unknown>) {
   const qc = useQueryClient();
-  return useMutation({
+  const inFlight = useRef(new Set<string>());
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [errors, setErrors] = useState<Record<string, unknown>>({});
+  const m = useMutation({
     mutationFn: ({ item, decision, note, extra }: { item: T; decision: Decision; note: string; extra: number }) => fn(item, decision, note, extra),
     meta: { haptic: true },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: KEY(section) });
-    },
+    onSettled: () => qc.invalidateQueries({ queryKey: KEY(section) }),
   });
+  const decide = async (item: T, decision: Decision, note: string, extra = 0) => {
+    const id = idOf(item);
+    if (inFlight.current.has(id)) return;
+    inFlight.current.add(id);
+    setBusy(new Set(inFlight.current));
+    setErrors((e) => ({ ...e, [id]: null }));
+    try {
+      await m.mutateAsync({ item, decision, note, extra });
+    } catch (err) {
+      setErrors((e) => ({ ...e, [id]: err }));
+    } finally {
+      inFlight.current.delete(id);
+      setBusy(new Set(inFlight.current));
+    }
+  };
+  return { decide, busy: (id: string) => busy.has(id), error: (id: string) => (errors[id] ? conflictText(errors[id]) : null) };
 }
 
-function ListState({ q, what, children }: { q: { isPending: boolean; error: unknown; refetch: () => unknown }; what: string; children: () => React.ReactNode }) {
+function ListState({ q, what, children }: { q: { isPending: boolean; error: unknown; data?: unknown; refetch: () => unknown }; what: string; children: () => React.ReactNode }) {
   if (q.isPending) return <SkeletonList rows={4} />;
-  if (q.error) {
+  if (q.error && !q.data) {
     if (q.error instanceof ApiError && q.error.notAvailable) return <ComingSoon what={what} />;
     return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   }
@@ -159,7 +180,7 @@ function DecisionCard({
 
 function LeaveList() {
   const q = useQuery({ queryKey: KEY('leave'), queryFn: () => api.leaveInbox() });
-  const m = useDecide<{ id: string; rev?: number }>('leave', (r, d, note) => api.decideLeave(r.id, d, note, r.rev));
+  const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideLeave(r.id, d, note, r.rev));
   return (
     <ListState q={q} what="Leave approvals">
       {() =>
@@ -167,9 +188,9 @@ function LeaveList() {
           q.data.items.map((r) => (
             <DecisionCard
               key={r.id}
-              busy={m.isPending && m.variables?.item.id === r.id}
-              error={m.error && m.variables?.item.id === r.id ? conflictText(m.error) : null}
-              onDecide={(d, note) => m.mutate({ item: r, decision: d, note, extra: 0 })}
+              busy={m.busy(r.id)}
+              error={m.error(r.id)}
+              onDecide={(d, note) => void m.decide(r, d, note)}
             >
               <Row>
                 <T kind="bodyBold" style={{ flex: 1 }}>
@@ -214,7 +235,7 @@ function LeaveList() {
  */
 function OnDutyInboxList() {
   const q = useQuery({ queryKey: [...KEY('leave'), 'on-duty'], queryFn: () => api.onDutyInbox() });
-  const m = useDecide<{ id: string; rev?: number }>('leave', (r, d, note) => api.decideOnDuty(r.id, d, note, r.rev));
+  const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideOnDuty(r.id, d, note, r.rev));
   if (q.isPending || !q.data?.items.length) {
     return q.error && !(q.error instanceof ApiError && q.error.notAvailable) ? (
       <ErrorState message={`Could not load work from home and on-duty requests. ${errorMessage(q.error)}`} onRetry={() => void q.refetch()} />
@@ -225,9 +246,9 @@ function OnDutyInboxList() {
       {q.data.items.map((r) => (
         <DecisionCard
           key={r.id}
-          busy={m.isPending && m.variables?.item.id === r.id}
-          error={m.error && m.variables?.item.id === r.id ? conflictText(m.error) : null}
-          onDecide={(d, note) => m.mutate({ item: r, decision: d, note, extra: 0 })}
+          busy={m.busy(r.id)}
+          error={m.error(r.id)}
+          onDecide={(d, note) => void m.decide(r, d, note)}
         >
           <Row>
             <T kind="bodyBold" style={{ flex: 1 }}>
@@ -263,7 +284,7 @@ function EmployeeLabel({ id }: { id?: string }) {
 
 function FixDayList() {
   const q = useQuery({ queryKey: KEY('fixDay'), queryFn: () => api.pendingCorrections() });
-  const m = useDecide<{ id: string; rev?: number }>('fixDay', (c, d, note) => api.decideCorrection(c.id, d, note, c.rev));
+  const m = useDecide<{ id: string; rev?: number }>('fixDay', (x) => x.id, (c, d, note) => api.decideCorrection(c.id, d, note, c.rev));
   return (
     <ListState q={q} what="Fix-day requests">
       {() =>
@@ -271,9 +292,9 @@ function FixDayList() {
           q.data.items.map((c) => (
             <DecisionCard
               key={c.id}
-              busy={m.isPending && m.variables?.item.id === c.id}
-              error={m.error && m.variables?.item.id === c.id ? conflictText(m.error) : null}
-              onDecide={(d, note) => m.mutate({ item: c, decision: d, note, extra: 0 })}
+              busy={m.busy(c.id)}
+              error={m.error(c.id)}
+              onDecide={(d, note) => void m.decide(c, d, note)}
             >
               <EmployeeLabel id={c.employee} />
               <T>
@@ -295,7 +316,7 @@ function FixDayList() {
 function OvertimeList() {
   const q = useQuery({ queryKey: KEY('overtime'), queryFn: () => api.pendingOvertime() });
   const [minutes, setMinutes] = useState<Record<string, number>>({});
-  const m = useDecide<import('../../src/api').OvertimeItem>('overtime', (o, d, note, mins) => api.decideOvertime(o, d, mins, note));
+  const m = useDecide<import('../../src/api').OvertimeItem>('overtime', (o) => o.dayId, (o, d, note, mins) => api.decideOvertime(o, d, mins, note));
   return (
     <ListState q={q} what="Overtime approvals">
       {() =>
@@ -306,9 +327,9 @@ function OvertimeList() {
             return (
               <DecisionCard
                 key={o.dayId}
-                busy={m.isPending && m.variables?.item.dayId === o.dayId}
-                error={m.error && m.variables?.item.dayId === o.dayId ? conflictText(m.error) : null}
-                onDecide={(d, note) => m.mutate({ item: o, decision: d, note, extra: chosen })}
+                busy={m.busy(o.dayId)}
+                error={m.error(o.dayId)}
+                onDecide={(d, note) => void m.decide(o, d, note, chosen)}
                 extra={
                   <Row style={{ gap: spacing.sm }}>
                     <Button label={`−${OT_STEP} min`} variant="ghost" onPress={() => set(chosen - OT_STEP)} disabled={chosen <= 0} />
@@ -359,7 +380,7 @@ function PunchPhoto({ id }: { id: string }) {
 
 function FacePunchList() {
   const q = useQuery({ queryKey: KEY('facePunch'), queryFn: () => api.reviewPunches() });
-  const m = useDecide<{ id: string }>('facePunch', (p, d, note) => api.decidePunch(p.id, d, note));
+  const m = useDecide<{ id: string }>('facePunch', (x) => x.id, (p, d, note) => api.decidePunch(p.id, d, note));
   return (
     <ListState q={q} what="Face-check queue">
       {() =>
@@ -369,9 +390,9 @@ function FacePunchList() {
             {q.data.items.map((p) => (
               <DecisionCard
                 key={p.id}
-                busy={m.isPending && m.variables?.item.id === p.id}
-                error={m.error && m.variables?.item.id === p.id ? conflictText(m.error) : null}
-                onDecide={(d, note) => m.mutate({ item: p, decision: d, note, extra: 0 })}
+                busy={m.busy(p.id)}
+                error={m.error(p.id)}
+                onDecide={(d, note) => void m.decide(p, d, note)}
               >
                 <EmployeeLabel id={p.employee} />
                 <T>

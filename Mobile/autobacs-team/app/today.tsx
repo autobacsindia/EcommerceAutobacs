@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type TodayGroup } from '../src/api';
 import { formatClock, formatDay, formatTime } from '../src/lib/dates';
 import { TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
@@ -14,13 +14,14 @@ import { Button, Card, Chip, EmptyState, ErrorState, haptic, Li, Screen, Skeleto
 
 export default function TodayScreen() {
   const [group, setGroup] = useState<TodayGroup>('not_in');
+  const qc = useQueryClient();
   const s = useQuery({ queryKey: ['team-today'], queryFn: () => api.todaySummary(), refetchInterval: 60_000 });
 
   return (
-    <Screen edges={['bottom']} onRefresh={() => s.refetch()}>
+    <Screen edges={['bottom']} onRefresh={() => qc.refetchQueries({ queryKey: ['team-today'], type: 'active' })}>
       {s.isPending ? (
         <SkeletonList rows={3} />
-      ) : s.error ? (
+      ) : s.error && !s.data ? (
         <ErrorState message={errorMessage(s.error)} onRetry={() => void s.refetch()} />
       ) : (
         <>
@@ -68,10 +69,11 @@ function People({ group }: { group: TodayGroup }) {
     queryFn: ({ pageParam }) => api.todayPeople(group, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: 60_000, // with the counts above, so the two agree
   });
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
   if (q.isPending) return <SkeletonList rows={4} />;
-  if (q.error) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  if (q.error && !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   return (
     <>
       <T kind="h2">{groupLabel(group)}</T>

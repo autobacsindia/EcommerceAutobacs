@@ -124,8 +124,8 @@ function ProductCard({
         </View>
 
         <View style={s.tileBody}>
-          {/* Always present (blank when not on sale) so names line up across a rail. */}
-          <View style={s.dealLine}>
+          {/* Left out when there is nothing to say; tileBody's minHeight keeps prices level. */}
+          {(onSale || !!product.brand) && <View style={s.dealLine}>
             {onSale ? (
               <>
                 <View style={s.offChip}>
@@ -134,9 +134,9 @@ function ProductCard({
                 <Text style={s.dealLabel}>Deal</Text>
               </>
             ) : (
-              <Text style={s.brand} numberOfLines={1}>{product.brand || ' '}</Text>
+              <Text style={s.brand} numberOfLines={1}>{product.brand}</Text>
             )}
-          </View>
+          </View>}
           <Text style={s.name} numberOfLines={2}>{product.name}</Text>
           <FitBadge vehicleIds={product.vehicleIds} />
           <Rating rating={product.rating} count={product.reviews} compact />
@@ -154,7 +154,7 @@ function ProductCard({
             style={s.add}
             accessibilityLabel={`Add ${product.name} to cart`}
           >
-            {adding ? <StripeLoader size="sm" onDark /> : <Ionicons name="add" size={20} color={colors.white} />}
+            {adding ? <StripeLoader size="sm" onDark /> : <Ionicons name="add" size={18} color={colors.white} />}
           </PressScale>
         )}
       </View>
@@ -163,6 +163,9 @@ function ProductCard({
 }
 
 export default memo(ProductCard);
+
+const DEAL_LINE_H = 18;
+const NAME_LINE = fs(18);
 
 const s = StyleSheet.create({
   tile: {
@@ -176,22 +179,23 @@ const s = StyleSheet.create({
   // The website's `.st-tile-media`: grey well, photo contained.
   well: { backgroundColor: colors.well, margin: 6, marginBottom: 0, borderRadius: radius.md, overflow: 'hidden' },
   tileImage: { width: '100%' },
-  tileBody: { paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: 4 },
+  tileBody: { paddingHorizontal: spacing.sm + 2, paddingTop: spacing.sm + 2, gap: 4, minHeight: spacing.sm + 2 + DEAL_LINE_H + 4 + NAME_LINE * 2 },
   tileFoot: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
+    paddingHorizontal: spacing.sm + 2,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm + 2,
   },
   tilePrices: { flex: 1, minWidth: 0 },
 
-  badge: { position: 'absolute', top: spacing.sm, left: spacing.sm },
-  zeroBadge: { position: 'absolute', top: spacing.sm, right: spacing.sm },
+  badge: { position: 'absolute', top: 6, left: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  // Bottom-left: the top corner is the rank badge's, and on a narrow card the two collided.
+  zeroBadge: { position: 'absolute', bottom: 6, left: 6, paddingHorizontal: 6, paddingVertical: 2 },
 
-  dealLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 },
+  dealLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: DEAL_LINE_H },
   offChip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: colors.red },
   offChipText: { fontFamily: font.bold, fontSize: fs(11), color: colors.white },
   dealLabel: { fontFamily: font.bold, fontSize: fs(11.5), color: colors.red },
@@ -205,8 +209,8 @@ const s = StyleSheet.create({
   soldOverlayText: { fontFamily: font.bold, fontSize: fs(12), color: colors.red },
 
   add: {
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 32,
     borderRadius: radius.pill,
     backgroundColor: colors.green,
     alignItems: 'center',
@@ -226,6 +230,6 @@ const s = StyleSheet.create({
   rowBody: { flex: 1, gap: 4, justifyContent: 'center' },
 
   brand: { fontFamily: font.bold, fontSize: fs(10), letterSpacing: 1.2, textTransform: 'uppercase', color: colors.steel },
-  name: { fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18.5), color: colors.ink, minHeight: 37 },
+  name: { fontFamily: font.medium, fontSize: fs(13.5), lineHeight: NAME_LINE, color: colors.ink, minHeight: NAME_LINE * 2 },
   soldOut: { fontFamily: font.bold, fontSize: fs(11.5), color: colors.red },
 });

@@ -25,6 +25,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
 import { useCalendarOpen } from '../../src/calendar/hooks';
+import { readStatus } from '../../src/punch/status';
 
 const LINKS: { to: Href; label: string; hint: string; icon: IconName; feature?: string }[] = [
   { to: '/announcements' as Href, label: 'Announcements', hint: 'Notices from HR', icon: 'megaphone-outline' },
@@ -46,7 +47,7 @@ const TYPE_LABEL: Record<string, string> = { full_time: 'Full time', part_time: 
  */
 function FaceCard() {
   const qc = useQueryClient();
-  const status = useQuery({ queryKey: ['status'], queryFn: () => api.status() });
+  const status = useQuery({ queryKey: ['status'], queryFn: readStatus });
   const withdraw = useMutation({
     mutationFn: () => api.withdrawFace(),
     meta: { haptic: true },

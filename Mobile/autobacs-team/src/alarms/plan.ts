@@ -14,7 +14,9 @@
  * comes back); the server tells the team head after the last one.
  * Times are India time, like the shift.
  */
-import type { AlarmAnswer, AlarmPlan, AttendanceStatus, RingKind } from '../api/types';
+import type { AlarmAnswer, AlarmPlan, AttendanceStatus, BreakKind, PunchType, RingKind } from '../api/types';
+import { addPunches } from '../punch/dayClock';
+import type { QueuedPunch } from '../punch/queue';
 
 export type Ring = {
   /** Stable per (kind, round, repeat) so a reschedule replaces, never doubles. */
@@ -158,40 +160,18 @@ export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] 
 }
 
 /** A punch saved on the phone and not sent yet (no connection). */
-export type QueuedPunchLite = { type: 'in' | 'out' | 'break_start' | 'break_end'; at: string; state: string };
+export type QueuedPunchLite = { type: PunchType; at: string; state: string; clientPunchId?: string; breakKind?: BreakKind | null };
 
-const AFTER: Record<QueuedPunchLite['type'], AttendanceStatus['today']['state']> = {
-  in: 'in',
-  out: 'out',
-  break_start: 'break',
-  break_end: 'in',
-};
+export const toLite = (items: QueuedPunch[]): QueuedPunchLite[] =>
+  items.map((q) => ({ type: q.input.type, at: q.input.at ?? q.createdAt, state: q.state, clientPunchId: q.input.clientPunchId, breakKind: q.input.breakKind }));
 
 /**
  * The status as it will be once the waiting punches reach the server. A break
- * started with no connection must still ring when it is over: the server does
- * not know about it yet, so its status alone would schedule nothing.
+ * started with no connection must still ring when it is over (and count on
+ * Today): the server does not know about it yet.
  */
 export function withQueuedPunches(s: AttendanceStatus, queued: QueuedPunchLite[]): AttendanceStatus {
-  const today = queued
-    .filter((q) => q.state === 'pending' && istDay(Date.parse(q.at)) === s.date)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  if (!today.length) return s;
-  let state = s.today.state;
-  let startedAt = s.alarms?.breaks.startedAt ?? null;
-  let used = s.alarms?.breaks.used ?? 0;
-  for (const q of today) {
-    state = AFTER[q.type];
-    if (q.type === 'break_start') {
-      startedAt = q.at;
-      used += 1;
-    } else startedAt = null;
-  }
-  return {
-    ...s,
-    today: { ...s.today, state },
-    alarms: s.alarms ? { ...s.alarms, breaks: { ...s.alarms.breaks, startedAt, used } } : s.alarms,
-  };
+  return addPunches(s, queued.filter((q) => q.state === 'pending'));
 }
 
 /** "1 of 2 breaks used" / null when there is no limit. */

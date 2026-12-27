@@ -69,7 +69,7 @@ export default function StaffMember() {
               .join(' · ')}
           </T>
         </View>
-      ) : person.error ? (
+      ) : person.error && !person.data ? (
         <ErrorState message={errorMessage(person.error)} onRetry={() => void person.refetch()} />
       ) : null}
       <Segmented options={PERSON_TABS} value={tab} onChange={setTab} />
@@ -111,7 +111,7 @@ function AttendanceTab({ id }: { id: string }) {
       </Row>
       {q.isPending ? (
         <SkeletonList rows={5} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (
         <FadeIn key={month}>
@@ -177,7 +177,7 @@ function LeaveTab({ id }: { id: string }) {
       <T kind="h2">Leave left in {year}</T>
       {balances.isPending ? (
         <SkeletonList rows={2} />
-      ) : balances.error ? (
+      ) : balances.error && !balances.data ? (
         <ErrorState message={errorMessage(balances.error)} onRetry={() => void balances.refetch()} />
       ) : balances.data.length ? (
         <Card style={{ paddingVertical: 4 }}>
@@ -203,7 +203,7 @@ function LeaveTab({ id }: { id: string }) {
       <T kind="h2">Requests</T>
       {list.isPending ? (
         <SkeletonList rows={3} />
-      ) : list.error ? (
+      ) : list.error && !list.data ? (
         <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
       ) : rows.length ? (
         <Card style={{ paddingVertical: 4 }}>
@@ -267,7 +267,7 @@ function SalaryTab({ id }: { id: string }) {
       <T kind="h2">Salary</T>
       {salary.isPending ? (
         <SkeletonList rows={2} />
-      ) : salary.error ? (
+      ) : salary.error && !salary.data ? (
         <ErrorState message={errorMessage(salary.error)} onRetry={() => void salary.refetch()} />
       ) : current ? (
         <Card style={{ paddingVertical: 4 }}>
@@ -302,7 +302,7 @@ function SalaryTab({ id }: { id: string }) {
       <T kind="h2">Payslips</T>
       {slips.isPending ? (
         <SkeletonList rows={3} />
-      ) : slips.error ? (
+      ) : slips.error && !slips.data ? (
         <ErrorState message={errorMessage(slips.error)} onRetry={() => void slips.refetch()} />
       ) : rows.length ? (
         <Card style={{ paddingVertical: 4 }}>
@@ -341,7 +341,7 @@ function SalaryTab({ id }: { id: string }) {
 function ProfileTab({ id }: { id: string }) {
   const q = useQuery({ queryKey: ['staff', id, 'profile'], queryFn: () => api.staffMember(id) });
   if (q.isPending) return <SkeletonList rows={5} />;
-  if (q.error) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  if (q.error && !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   const e = q.data;
   const rows: [string, string][] = [
     ['Code', e.employeeCode],

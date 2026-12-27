@@ -9,22 +9,16 @@ import { BUSY_ERROR, FALLBACK_ERROR, foldReply, parseSse, type HistoryTurn, type
 /** Rexa can take a while when she looks things up; give her a minute. */
 const CHAT_TIMEOUT_MS = 60_000;
 
+/** Throws when the check fails, so it is retried; a cached "off" hid Rexa for five minutes. */
 export async function getRexaStatus(signal?: AbortSignal): Promise<RexaStatus> {
-  try {
-    const body = await api.get<Partial<RexaStatus>>('/rexa/status', signal);
-    return { enabled: body.enabled === true, signedIn: body.signedIn === true, firstName: body.firstName ?? null };
-  } catch {
-    return { enabled: false, signedIn: false };
-  }
+  const body = await api.get<Partial<RexaStatus>>('/rexa/status', signal);
+  return { enabled: body.enabled === true, signedIn: body.signedIn === true, firstName: body.firstName ?? null };
 }
 
+/** Throws when the check fails: React Query then retries, where a quiet `null` was cached as "no festival". */
 export async function getFestivalTheme(signal?: AbortSignal): Promise<PublicFestivalTheme | null> {
-  try {
-    const body = await api.get<{ theme?: PublicFestivalTheme | null }>('/festival-theme/active', signal);
-    return body.theme ?? null;
-  } catch {
-    return null;
-  }
+  const body = await api.get<{ theme?: PublicFestivalTheme | null }>('/festival-theme/active', signal);
+  return body.theme ?? null;
 }
 
 /** One question → her whole reply. Never throws (except on abort): failures become an error reply. */

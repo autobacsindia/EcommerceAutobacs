@@ -328,6 +328,9 @@ describe('status carries the alarm plan', () => {
     });
     expect(typeof res.body.alarms.quietDays).toBe('object');
     expect(res.body.shift.graceMinutes).toEqual(expect.any(Number));
+    // The app's live clock: the server's time, and how much break time counts as worked.
+    expect(res.body.shift.breakAllowanceMinutes).toBe(60);
+    expect(Math.abs(Date.parse(res.body.now) - Date.now())).toBeLessThan(60_000);
   });
 });
 

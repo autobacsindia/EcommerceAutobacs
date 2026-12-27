@@ -50,7 +50,7 @@ export function DocumentList({ employeeId, emptyMessage }: { employeeId: string;
     <>
       {q.isPending ? (
         <SkeletonList rows={4} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         (q.error as { notAvailable?: boolean }).notAvailable ? (
           <ComingSoon what="Documents" />
         ) : (

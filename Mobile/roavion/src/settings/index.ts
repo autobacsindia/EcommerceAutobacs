@@ -10,9 +10,10 @@
  * (src/theme.ts), so changing them shows after the app is reopened.
  */
 import { useSyncExternalStore } from 'react';
-import { Appearance, Platform } from 'react-native';
+import { Appearance, Dimensions, PixelRatio, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { createSettingsStore, memoryStorage, type SyncStorage } from './core';
+import { osTextFactor, screenTextScale } from './textFit';
 import { resolveScheme, TEXT_SCALE, type Scheme, type Settings, type TextSize } from './rules';
 
 export * from './rules';
@@ -43,12 +44,16 @@ export const phoneScheme = (): string | null => {
 };
 
 /** What this run of the app started with. */
-export const BOOT: Readonly<{ scheme: Scheme; textSize: TextSize; textScale: number }> = (() => {
+export const BOOT: Readonly<{ scheme: Scheme; textSize: TextSize; textScale: number; screenScale: number; osFactor: number }> = (() => {
   const s = store.get();
+  // The window on web (a browser tab), the whole screen on a phone.
+  const screen = Dimensions.get(Platform.OS === 'web' ? 'window' : 'screen');
   return Object.freeze({
     scheme: resolveScheme(s.appearance, phoneScheme()),
     textSize: s.textSize,
     textScale: TEXT_SCALE[s.textSize],
+    screenScale: screenTextScale(Math.min(screen.width, screen.height)),
+    osFactor: osTextFactor(PixelRatio.getFontScale()),
   });
 })();
 

@@ -50,7 +50,7 @@ function TeamCalendarScreenContent() {
       </Row>
       {q.isPending ? (
         <SkeletonList rows={5} />
-      ) : q.error ? (
+      ) : q.error && !q.data ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (
         <>
