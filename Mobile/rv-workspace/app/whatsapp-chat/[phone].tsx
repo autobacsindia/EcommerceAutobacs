@@ -21,6 +21,7 @@ import { CHAT_POLL_MS, SALES_INBOX_KEY, SUMMARY_POLL_MS, WA_LISTS_KEY, WA_PEOPLE
 import { ChatBanner } from '../../src/chats/ChatBanner';
 import { ChatBubble } from '../../src/chats/ChatBubble';
 import { ReplyBox } from '../../src/chats/ReplyBox';
+import { ResolveCard } from '../../src/leads/Resolve';
 import { formatWhen } from '../../src/lib/dates';
 import { dialable } from '../../src/lib/format';
 import { loaded } from '../../src/lib/queryState';
@@ -194,6 +195,7 @@ export default function WhatsAppChat() {
           </View>
         </Card>
 
+        <ResolveCard kind="whatsapp" id={phone} resolved={c.resolved} canResolve={c.canResolve} log={c.resolutionLog} lastInboundAt={c.lastInboundAt} refresh={[waChatKey(phone), WA_LISTS_KEY, WA_SUMMARY_KEY]} />
         {confirmHide && !c.hidden ? (
           <Card style={{ gap: spacing.sm }}>
             <T kind="small">Hide this chat from the list for everyone? Nothing is deleted, and it comes back by itself when the customer writes again.</T>
@@ -203,7 +205,7 @@ export default function WhatsAppChat() {
             </View>
           </Card>
         ) : null}
-        {c.hidden ? (
+        {c.hidden && !c.resolved ? (
           <Card style={{ gap: spacing.sm }}>
             <T kind="small">
               Hidden from the list{c.hidden.byName ? ` by ${c.hidden.byName}` : ''}, {formatWhen(c.hidden.at)}. It comes back when the customer writes again.

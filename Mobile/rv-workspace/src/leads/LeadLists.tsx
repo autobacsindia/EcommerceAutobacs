@@ -13,6 +13,7 @@ import { errorMessage, leadsApi, type LeadSort, type LeadView, type MetaLead, ty
 import { formatWhen } from '../lib/dates';
 import { rupees } from '../lib/format';
 import { cameIn, deadlineLine, emptyLeads } from '../lib/leads';
+import { resolvedLine } from '../lib/resolve';
 import { colors } from '../theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, T } from '../ui';
 import { ListSkeleton } from '../ui/kit';
@@ -20,7 +21,8 @@ import { useScreenFocused } from '../ui/useScreenFocused';
 
 export type MetaView = LeadView | 'overdue' | 'today';
 
-function Following({ f }: { f: { name: string; mine: boolean } | null }) {
+function Following({ f, closed }: { f: { name: string; mine: boolean } | null; closed: boolean }) {
+  if (!f && closed) return null;
   if (!f) return <Chip label="Free" tone="ok" />;
   return <Chip label={f.mine ? 'Yours' : f.name} tone={f.mine ? 'info' : 'grey'} icon="person-outline" />;
 }
@@ -35,8 +37,9 @@ function WebsiteLine({ l, last }: { l: WebsiteLead; last: boolean }) {
         <View style={{ flex: 1, gap: 4 }}>
           <T kind="bodyBold" numberOfLines={1}>{l.name || 'No name'}</T>
           {what ? <T kind="small" numberOfLines={2}>{what}</T> : null}
+          {l.resolved ? <T kind="caption">{resolvedLine(l.resolved, formatWhen)}</T> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <Following f={l.followingUp} />
+            <Following f={l.followingUp} closed={!!l.resolved} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
             {due ? <T kind="caption" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
             {l.quietDays > 0 ? <Chip label={`Quiet ${l.quietDays} d`} tone="warn" /> : null}
@@ -58,8 +61,9 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
           <T kind="bodyBold" numberOfLines={1}>{l.name || 'No name'}</T>
           <T kind="small" numberOfLines={1}>{[l.product, l.tab].filter(Boolean).join(' · ')}</T>
           <T kind="caption">{cameIn(l)}</T>
+          {l.resolved ? <T kind="caption">{resolvedLine(l.resolved, formatWhen)}</T> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <Following f={l.followingUp} />
+            <Following f={l.followingUp} closed={!!l.resolved} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
             {due ? <T kind="caption" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
           </View>

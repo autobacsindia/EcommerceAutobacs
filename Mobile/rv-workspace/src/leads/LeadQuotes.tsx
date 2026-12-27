@@ -16,8 +16,9 @@ import { QUOTATION_TONE } from '../work/tones';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, Li, T } from '../ui';
 
-export function LeadQuotes({ kind, id }: { kind: QuoteLeadKind; id: string }) {
-  const seller = useAccess().newQuotation;
+/** `closed`: the lead is resolved, so its quotations show but no new one is offered. */
+export function LeadQuotes({ kind, id, closed = false }: { kind: QuoteLeadKind; id: string; closed?: boolean }) {
+  const seller = useAccess().newQuotation && !closed;
   // Under QUOTATIONS_KEY, so a new or edited quotation refreshes this list too.
   const q = useQuery({ queryKey: [...QUOTATIONS_KEY, 'lead', kind, id], queryFn: () => salesApi.leadQuotations(kind, id), staleTime: 30_000 });
   const rows = q.data ?? [];

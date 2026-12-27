@@ -3,6 +3,7 @@
  * leads, in memory. Nothing is sent anywhere; the app shows a DEMO DATA ribbon.
  * EXPO_PUBLIC_WS_MOCK_TEAM picks whose view to preview (sales head by default).
  */
+import type { Resolved } from './resolve';
 import { ApiError } from './http';
 import { mockSellingOrder } from './dealMock';
 import { FOLLOW_UP_OPTIONS } from '../lib/leads';
@@ -240,9 +241,15 @@ const logged = (input: FollowUpInput) => ({
 const SELLERS = [{ userId: 'u-me', name: 'Demo Staff' }, { userId: 'u-2', name: 'Demo Seller' }];
 const given = (userId: string) => ({ repId: userId, userId, name: SELLERS.find((s) => s.userId === userId)!.name, at: new Date().toISOString(), mine: userId === 'u-me' });
 
+export function mockSetLeadResolved(kind: 'website' | 'meta', id: string, resolved: Resolved | null) {
+  const line = { id: `r${Date.now()}`, type: resolved ? 'resolve' : 'reopen', label: resolved ? `Resolved: ${resolved.label}` : 'Opened again', at: new Date().toISOString(), who: 'Demo Staff', notes: resolved?.note ?? '' };
+  if (kind === 'website') write(web, id, (l) => ({ ...l, resolved, status: resolved ? 'lost' : 'contacted', history: [line, ...l.history] }));
+  else write(meta, id, (l) => ({ ...l, resolved, history: [line, ...l.history] }));
+}
+
 export function createMockLeadsApi(): LeadsApi {
-  const filter = <L extends { followingUp: { mine: boolean } | null }>(rows: L[], view: string) =>
-    rows.filter((l) => (view === 'mine' ? l.followingUp?.mine : view === 'free' ? !l.followingUp : true));
+  const filter = <L extends { followingUp: { mine: boolean } | null; resolved?: Resolved | null }>(rows: L[], view: string) =>
+    rows.filter((l) => !!l.resolved === (view === 'resolved')).map((l) => ({ ...l, canResolve: true })).filter((l) => (view === 'mine' ? l.followingUp?.mine : view === 'free' ? !l.followingUp : true));
   const named = (q?: string) => (l: { name: string }) => !q || l.name.toLowerCase().includes(q.toLowerCase());
   return {
     websitePeople: async () => SELLERS,
@@ -259,7 +266,7 @@ export function createMockLeadsApi(): LeadsApi {
       await wait();
       const l = web.find((x) => x.id === id);
       if (!l) throw new ApiError('Lead not found.', 404);
-      return l;
+      return { ...l, canResolve: true };
     },
     websiteTake: async (id) => write(web, id, (l) => ({ ...l, followingUp: mine })),
     websiteRelease: async (id) => write(web, id, (l) => ({ ...l, followingUp: null })),
@@ -274,7 +281,7 @@ export function createMockLeadsApi(): LeadsApi {
       await wait();
       const l = meta.find((x) => x.id === id);
       if (!l) throw new ApiError('Lead not found.', 404);
-      return { lead: l, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true } };
+      return { lead: { ...l, canResolve: true }, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true } };
     },
     metaTake: async (id) => write(meta, id, (l) => ({ ...l, followingUp: mine })),
     metaRelease: async (id) => write(meta, id, (l) => ({ ...l, followingUp: null, nextFollowUp: null })),
