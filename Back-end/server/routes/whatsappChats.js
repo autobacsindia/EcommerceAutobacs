@@ -1,4 +1,5 @@
 import express from 'express';
+import { addChatResolveRoutes } from './leadResolve.js';
 import multer from 'multer';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
@@ -216,5 +217,8 @@ router.post('/:phone/owner', asyncHandler(async (req, res) => {
   const chat = await moveChat(req.params.phone, req.user, req.body?.userId);
   return res.json({ success: true, chat });
 }));
+
+// GET/POST …/:id/resolve { reason, note?, lastInboundAt? } | POST …/:id/reopen
+addChatResolveRoutes(router, 'whatsapp');
 
 export default router;

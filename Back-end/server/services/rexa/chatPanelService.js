@@ -1,7 +1,8 @@
+import { resolvedView } from '../leadResolution.js';
 import conversations from '../../repositories/whatsappConversationRepository.js';
 import leadRepository from '../../repositories/leadRepository.js';
 import { toE164India, normalizePhone } from '../../utils/identity.js';
-import { OPEN_LEAD_STATUSES, isWhatsAppOnlyLead } from '../../config/leadConstants.js';
+import { OPEN_LEAD_STATUSES, isWhatsAppOnlyLead, RESOLVE_REASONS } from '../../config/leadConstants.js';
 import { assistantConfig, HANDOFF_LABELS } from '../../config/whatsappAssistant.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
@@ -153,6 +154,7 @@ const rowOf = (c) => ({
   needsHuman: !!c.needsHuman,
   handoff: handoffOf(c),
   hidden: !!c.hiddenAt,
+  resolved: chatResolved(c),
   lastMessageAt: c.lastMessageAt,
   lastInboundAt: c.lastInboundAt,
   owner: ownerOf(c),
@@ -193,13 +195,14 @@ export function searchOf(q) {
 }
 
 /** One page of chats, newest first. filter: needs_human | mine (needs `user`). */
-export async function listChats({ filter, cursor, limit, user = null, q = '' } = {}) {
+export async function listChats({ filter, mine = false, cursor, limit, user = null, q = '' } = {}) {
   const size = pageSize(limit);
   const rows = await conversations.list({
     search: searchOf(q),
     needsHuman: filter === 'needs_human',
     hidden: filter === 'hidden',
-    owner: filter === 'mine' && user?._id ? user._id : null,
+    resolved: filter === 'resolved',
+    owner: (mine || filter === 'mine') && user?._id ? user._id : null,
     cursor: decodeCursor(cursor),
     limit: size,
   });
@@ -239,6 +242,7 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     // "Hide chat": off the list until the customer writes again (admin / GTM head).
     hidden: c.hiddenAt ? { at: c.hiddenAt, byName: c.hiddenByName || '' } : null,
     canHide: canHideChats(user),
+    ...resolutionOf(c, user),
     reply: {
       allowed: !!user && canReplyToChat(user, c),
       windowOpen: windowOpen(c, now),
@@ -274,6 +278,24 @@ export async function mayReply(rawPhone, user) {
 
 /** Admin and the GTM head may hide a chat from the list (and bring it back). */
 export const canHideChats = (user) => user?.role === 'admin' || gtmRoleOf(user) === 'head';
+
+/** The chat's own person, the GTM head or the admin; a chat nobody has: the head or admin. */
+export const canResolveChat = (user, c) => canHideChats(user)
+  || (canSeeChats(user) && !!c?.owner && idOf(c.owner) === idOf(user._id));
+
+/** Who closed the chat, when and why; null while it is open. */
+export function chatResolved(c) {
+  return c.resolution?.at ? resolvedView(c.resolution) : null;
+}
+
+/** What an open chat shows about being resolved: now, before, and whether this person may. */
+export const resolutionOf = (c, user) => ({
+  resolved: chatResolved(c),
+  canResolve: canResolveChat(user, c),
+  resolutionLog: (c.resolutionLog || []).slice().reverse().map((e) => ({
+    type: e.type, at: e.at, by: e.byName || null, label: RESOLVE_REASONS[e.reason] || null, note: e.note || '',
+  })),
+});
 
 /** Hide (or unhide) a chat on the list. null when there is no such chat. */
 export async function setChatHidden(rawPhone, hidden, user) {

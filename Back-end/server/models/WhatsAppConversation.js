@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import LeadResolutionSchema from './shared/leadResolutionSchema.js';
 import { HANDOFF_REASONS } from '../config/whatsappAssistant.js';
 
 /**
@@ -172,6 +173,22 @@ export const WhatsAppConversationSchema = new mongoose.Schema(
     // again — recordInbound clears it. Nothing is deleted; "Hidden" lists them.
     hiddenAt: { type: Date, default: null },
     hiddenByName: { type: String, default: '' },
+    // "Resolve": the team is done with this chat. `hiddenAt` is set with it, so every
+    // list and count that skips hidden chats skips it too; the customer writing again
+    // clears both. The log keeps each resolve and reopen.
+    resolution: { type: LeadResolutionSchema, default: null },
+    resolutionLog: {
+      type: [{
+        _id: false,
+        type: { type: String, enum: ['resolve', 'reopen'], required: true },
+        at: { type: Date, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        byName: { type: String, default: '' },
+        reason: { type: String, default: '' },
+        note: { type: String, default: '' },
+      }],
+      default: undefined,
+    },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: true, versionKey: false },

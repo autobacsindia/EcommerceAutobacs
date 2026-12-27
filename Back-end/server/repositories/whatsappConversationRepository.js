@@ -14,10 +14,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const expiryFrom = (at) => new Date(at.getTime() + CONVERSATION_TTL_DAYS * DAY_MS);
 const MAX_INBOUND_IDS = 200;
 const MAX_OUTBOUND_KEYS = 200;
+const MAX_RESOLUTION_LOG = 50;
+const pushResolution = (entry) => ({ resolutionLog: { $each: [entry], $slice: -MAX_RESOLUTION_LOG } });
 const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
 
 const LIST_FIELDS = {
-  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, hiddenAt: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
+  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, hiddenAt: 1, resolution: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
   // The last message only — the list shows a one-line preview.
   messages: { $slice: -1 },
 };
@@ -88,8 +90,8 @@ const buildRepository = (Conversation, { listFields, searchFields }) => ({
       $push: { messages: pushMessage(message), inboundIds: { $each: [waId], $slice: -MAX_INBOUND_IDS } },
       $set: {
         lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
-        // The customer wrote again: a hidden chat comes back to the list.
-        hiddenAt: null,
+        // The customer wrote again: a hidden or resolved chat comes back to the list.
+        hiddenAt: null, resolution: null,
         // No AI answers this chat: it now waits for someone from the team ("Waiting for
         // a reply" tab + badge) until a staff or Waplify-inbox reply clears it. Not for a
         // reaction (👍), which needs no answer.
@@ -593,13 +595,15 @@ const buildRepository = (Conversation, { listFields, searchFields }) => ({
    * The panel list, newest first. Keyset on (lastMessageAt, _id) — never skip.
    * @param {{ needsHuman?: boolean, owner?: ObjectId|null, cursor?: {at: Date, id: string}|null, limit: number }} args
    */
-  list({ needsHuman = false, owner = null, hidden = false, cursor = null, limit, search = null }) {
+  list({ needsHuman = false, owner = null, hidden = false, resolved = false, cursor = null, limit, search = null }) {
     const found = searchFilter(search, searchFields);
     const filter = {
       // The search's own $or must not collide with the cursor's.
       ...(found.$or ? { $and: [{ $or: found.$or }] } : found),
       // Hidden chats only in the "Hidden" list; `null` also matches chats from before the field.
-      hiddenAt: hidden ? { $type: 'date' } : null,
+      // A resolved chat is hidden too, but has its own list.
+      hiddenAt: hidden || resolved ? { $type: 'date' } : null,
+      ...(resolved ? { 'resolution.at': { $type: 'date' } } : hidden ? { resolution: null } : {}),
       ...(needsHuman ? { needsHuman: true } : {}),
       ...(owner ? { owner } : {}),
       ...(cursor
@@ -621,8 +625,28 @@ const buildRepository = (Conversation, { listFields, searchFields }) => ({
   /** Hide / unhide on the panel list (who and when). null when there is no such chat. */
   setHidden: (phone, hidden, byName = '', at = new Date()) => Conversation.findOneAndUpdate(
     { _id: phone },
-    { $set: hidden ? { hiddenAt: at, hiddenByName: String(byName).slice(0, 100) } : { hiddenAt: null, hiddenByName: '' } },
+    { $set: hidden ? { hiddenAt: at, hiddenByName: String(byName).slice(0, 100) } : { hiddenAt: null, hiddenByName: '', resolution: null } },
     { new: true },
+  ).lean(),
+
+  /**
+   * Close a chat, only if it is still open, still with the owner the caller saw, and the
+   * customer has not written since. Null = something changed. Never sends anything.
+   */
+  resolve: (id, { owner, lastInboundAt, resolution }) => Conversation.findOneAndUpdate(
+    { _id: id, resolution: null, owner: owner ?? null, lastInboundAt: lastInboundAt ?? null },
+    {
+      $set: { resolution, hiddenAt: resolution.at, hiddenByName: resolution.byName, needsHuman: false },
+      $push: pushResolution({ type: 'resolve', ...resolution }),
+    },
+    { new: true, projection: { _id: 1 } },
+  ).lean(),
+
+  /** Put a resolved chat back on the list. Null = it was not resolved any more. */
+  reopen: (id, { by, byName, at }) => Conversation.findOneAndUpdate(
+    { _id: id, 'resolution.at': { $type: 'date' } },
+    { $set: { resolution: null, hiddenAt: null, hiddenByName: '' }, $push: pushResolution({ type: 'reopen', at, by, byName }) },
+    { new: true, projection: { _id: 1 } },
   ).lean(),
 });
 
@@ -636,7 +660,7 @@ export const VISIBLE_WRITES = Object.freeze([
   'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
   'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
   'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed', 'confirmUnconfirmedStaffSend',
-  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden',
+  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden', 'resolve', 'reopen',
 ]);
 
 /**

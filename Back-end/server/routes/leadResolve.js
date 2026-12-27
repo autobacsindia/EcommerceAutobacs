@@ -10,6 +10,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { validateLeadResolve, validateTeamLeadId } from '../validators/staffLeads.validator.js';
 import { resolveInfo, resolveLead, reopenLead } from '../services/leadResolveService.js';
+import { chatResolveInfo, resolveChat, reopenChat } from '../services/chatResolveService.js';
 
 const CONFLICT = {
   sold: 'This lead is already sold.',
@@ -31,5 +32,23 @@ export function addResolveRoutes(router, kind) {
   }));
   router.post('/:id/reopen', validateTeamLeadId, validateRequest, asyncHandler(async (req, res) => {
     answer(res, await reopenLead(kind, req.user, req.params.id));
+  }));
+}
+
+const CHAT_CONFLICT = { changed: 'This chat changed just now. The customer may have written. Check it and try again.' };
+const chatAnswer = (res, { outcome, chat }) => (CHAT_CONFLICT[outcome]
+  ? res.status(409).json({ success: false, outcome, message: CHAT_CONFLICT[outcome], chat })
+  : res.json({ success: true, outcome, chat }));
+
+/** The same three routes on customer chats. @param {'whatsapp' | 'instagram'} channel */
+export function addChatResolveRoutes(router, channel) {
+  router.get('/:id/resolve', asyncHandler(async (req, res) => {
+    res.json({ success: true, ...(await chatResolveInfo(channel, req.user, req.params.id)) });
+  }));
+  router.post('/:id/resolve', asyncHandler(async (req, res) => {
+    chatAnswer(res, await resolveChat(channel, req.user, req.params.id, req.body));
+  }));
+  router.post('/:id/reopen', asyncHandler(async (req, res) => {
+    chatAnswer(res, await reopenChat(channel, req.user, req.params.id));
   }));
 }

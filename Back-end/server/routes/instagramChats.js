@@ -1,4 +1,5 @@
 import express from 'express';
+import { addChatResolveRoutes } from './leadResolve.js';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit, whatsappReplyRateLimit } from '../middleware/rateLimitMiddleware.js';
@@ -60,5 +61,8 @@ router.post('/:id/reply', whatsappReplyRateLimit, asyncHandler(async (req, res) 
   if (outcome === 'failed') return res.status(502).json({ success: false, message: reason, outcome, checking: !!checking, chat });
   return res.json({ success: true, outcome, chat });
 }));
+
+// GET/POST …/:id/resolve { reason, note?, lastInboundAt? } | POST …/:id/reopen
+addChatResolveRoutes(router, 'instagram');
 
 export default router;
