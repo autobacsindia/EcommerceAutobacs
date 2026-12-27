@@ -14,7 +14,7 @@ import AppError from '../utils/AppError.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import leadRepository from '../repositories/leadRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
-import { FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, LEAD_QUIET_DAYS, NURTURE_SOURCE } from '../config/leadConstants.js';
+import { FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, LEAD_QUIET_DAYS, NURTURE_SOURCE, META_LEAD_OPEN, META_LEAD_RESOLVED, isMetaLeadResolved } from '../config/leadConstants.js';
 import { and, isObjectId, keysetPage, plainQuery, searchWords, searchClauses } from '../utils/listQuery.js';
 import { normalizePhone, phoneSearchPattern } from '../utils/identity.js';
 import { columnOfLabel } from '../utils/metaLeadSheet.js';
@@ -23,6 +23,7 @@ import { requestMetaLeadSheetWrite } from './metaLeadSheetWriter.js';
 import { deadlineOf } from './metaLeadDeadlineService.js';
 import { istEndOfDay, formatIsoDateIST } from '../utils/datetime.js';
 import { istMidnight } from './followUp/officeClock.js';
+import { resolvedView } from './leadResolution.js';
 import { markLeadOpened } from './leadAutoAssign/leadAlerts.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -39,7 +40,11 @@ export const META_LEAD_EDITABLE = Object.freeze({
   salesPerson: 'Sales person', status: 'Status', followUp1: 'Follow-up 1', followUp2: 'Follow-up 2',
 });
 const SHOWN_COLUMNS = new Set(['date', 'name', 'phone', 'email', 'product', 'campaign', 'salesPerson', 'status', 'followUp1', 'followUp2']);
-const SORTS = { newest: { field: 'sortAt', dir: -1, type: 'date' } };
+const SORTS = {
+  newest: { field: 'sortAt', dir: -1, type: 'date' },
+  // Resolved: last closed first. Old "Not interested" rows carry no date and come after.
+  resolved: { field: 'resolution.at', dir: -1, type: 'date', fallback: ['followUpStatusAt'] },
+};
 
 const isAdmin = (u) => u?.role === 'admin';
 const isMarketingHead = (u) => u?.role === 'staff' && u.staff?.active === true && u.staff.team === STAFF_TEAMS.MARKETING && u.staff.isHead === true;
@@ -115,7 +120,10 @@ export function rowOf(d, actor, related = NO_RELATED, now = new Date()) {
     followUpStatus: d.followUpStatus && FOLLOW_UP_STATUSES[d.followUpStatus]
       ? { status: d.followUpStatus, label: FOLLOW_UP_STATUSES[d.followUpStatus], at: d.followUpStatusAt ?? null }
       : null,
-    quietDays: quietDaysOf(d, now),
+    quietDays: isMetaLeadResolved(d) ? 0 : quietDaysOf(d, now),
+    // Null while open; { at, by, reason, label, note } once resolved.
+    resolved: isMetaLeadResolved(d) ? resolvedView(d.resolution, { fallbackReason: 'not_interested', fallbackAt: d.followUpStatusAt }) : null,
+    canResolve: canManageMetaLeads(actor) || (canFollowUpMetaLeads(actor) && isMine(d, actor)),
     nextFollowUp: deadlineOf(d, now),
     lateReason: d.lateReason ? { text: d.lateReason, forDeadline: d.lateReasonFor ?? null } : null,
     reschedules: d.reschedules ?? 0,
@@ -137,6 +145,7 @@ const HISTORY_LABELS = {
   claim: 'Started following up', release: 'Stopped following up', reassign: 'Moved',
   reschedule: 'Moved the next follow-up', late_reason: 'Reason for being late',
   explain_ask: 'Asked for an explanation', explain_answer: 'Explained', quotation: 'Quotation made',
+  resolve: 'Resolved', reopen: 'Opened again',
 };
 const historyOf = (d) => [...(d.followUpLog ?? [])].reverse().map((e) => ({
   type: e.type,
@@ -187,7 +196,7 @@ export async function relatedFor(docs) {
     docs.forEach((d) => {
       const others = rows.filter((r) => d.phoneKey && r.phoneKey === d.phoneKey && String(r._id) !== String(d._id));
       out.set(String(d._id), {
-        others: others.slice(0, RELATED_SHOWN).map((r) => ({ tab: r.tab, product: r.product ?? '', followingUp: r.followingUpName || null })),
+        others: others.slice(0, RELATED_SHOWN).map((r) => ({ tab: r.tab, product: r.product ?? '', followingUp: r.followingUpName || null, resolved: isMetaLeadResolved(r) })),
         inWebsiteLeads: sitePhones.has(d.phoneKey) || siteEmails.has(String(d.email ?? '').trim().toLowerCase()),
       });
     });
@@ -245,7 +254,7 @@ function syncInfo(state) {
   };
 }
 
-const VIEWS = ['all', 'free', 'mine'];
+const VIEWS = ['all', 'free', 'mine', 'resolved'];
 
 function ownerClause(f, actor) {
   if (isObjectId(f.owner)) return { followingUpBy: f.owner };
@@ -294,7 +303,7 @@ function tabClause(v, state) {
   return { tab: { $in: [...names] } };
 }
 
-/** GET /staff/meta-leads?view=all|free|mine&owner=&followUp=&tab=&q=&cursor= — keyset-paged, newest first; undated rows last. */
+/** GET /staff/meta-leads?view=all|free|mine|resolved&owner=&followUp=&tab=&q=&cursor= — keyset-paged, newest first; undated rows last. */
 export async function listMetaLeads(actor, params = {}) {
   assertViewMetaLeads(actor);
   const f = plainQuery(params);
@@ -303,13 +312,14 @@ export async function listMetaLeads(actor, params = {}) {
   const state = await metaLeadRepository.getState();
   // ?id= — one lead (a hot-soup link): other filters dropped. Access was checked above.
   const query = isObjectId(f.id) ? { _id: String(f.id) } : and(
+    view === 'resolved' ? META_LEAD_RESOLVED : META_LEAD_OPEN,
     tabClause(f.tab, state),
     ownerClause({ ...f, view }, actor),
     followUpClause(f.followUp),
     dueClause(f.due),
     searchClause(f.q),
   );
-  const { items, ...page } = await keysetPage({ query, sorts: SORTS, sortName: 'newest', cursor: f.cursor, pageSize: META_LEADS_PAGE_SIZE, find: (q, o) => metaLeadRepository.page(q, o) });
+  const { items, ...page } = await keysetPage({ query, sorts: SORTS, sortName: view === 'resolved' && !isObjectId(f.id) ? 'resolved' : 'newest', cursor: f.cursor, pageSize: META_LEADS_PAGE_SIZE, find: (q, o) => metaLeadRepository.page(q, o) });
   const related = await relatedFor(items);
   const now = new Date();
   return {

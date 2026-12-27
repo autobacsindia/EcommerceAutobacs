@@ -7,7 +7,7 @@ import LeadAlertConfig from '../models/LeadAlertConfig.js';
 import Lead from '../models/Lead.js';
 import MetaLead from '../models/MetaLead.js';
 import SalesRep from '../models/SalesRep.js';
-import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
+import { OPEN_LEAD_STATUSES, isMetaLeadResolved } from '../config/leadConstants.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const isDup = (e) => e?.code === 11000;
@@ -88,9 +88,9 @@ const leadAlertRepository = {
    */
   async leadState(source, leadId) {
     if (source === 'meta') {
-      const doc = await MetaLead.findById(leadId, { followingUpBy: 1, removedFromSheetAt: 1, name: 1, product: 1, tab: 1 }).lean();
+      const doc = await MetaLead.findById(leadId, { followingUpBy: 1, removedFromSheetAt: 1, name: 1, product: 1, tab: 1, followUpStatus: 1, resolution: 1 }).lean();
       if (!doc) return { open: false, owner: '' };
-      return { open: !doc.removedFromSheetAt, owner: idOf(doc.followingUpBy), name: doc.name, product: doc.product, tab: doc.tab };
+      return { open: !doc.removedFromSheetAt && !isMetaLeadResolved(doc), owner: idOf(doc.followingUpBy), name: doc.name, product: doc.product, tab: doc.tab };
     }
     const doc = await Lead.findById(leadId, { assignedRep: 1, status: 1, name: 1, primarySource: 1 }).lean();
     if (!doc) return { open: false, owner: '' };

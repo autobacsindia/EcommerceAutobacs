@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { SOURCE_TYPES, LEAD_STATUSES, FOLLOW_UP_STATUS_KEYS } from "../config/leadConstants.js";
 import AutoAssignSchema from "./shared/autoAssignSchema.js";
+import LeadResolutionSchema from "./shared/leadResolutionSchema.js";
 
 /**
  * Lead — the Sales CRM's single source of truth for a prospect.
@@ -70,7 +71,7 @@ const LeadActivitySchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["note", "call", "email", "sms", "status_change", "claim", "assignment", "conversion", "follow_up", "quotation"],
+      enum: ["note", "call", "email", "sms", "status_change", "claim", "assignment", "conversion", "follow_up", "quotation", "resolve", "reopen"],
       required: true,
     },
     // `by` = the User (shared admin console operator) who performed the action —
@@ -120,6 +121,9 @@ const LeadSchema = new mongoose.Schema(
     // when the lead is claimed, released or reopened, and by any other date writer.
     nextFollowUpSetAt: { type: Date, default: null },
     lostReason: { type: String, default: "" },
+    // Closed by the team (status `lost`): who, when, why. Null when open, and on leads
+    // closed before Resolve existed or from the admin CRM (those have only lostReason).
+    resolution: { type: LeadResolutionSchema, default: null },
     // The newest follow-up status recorded on the GTM sheet (FOLLOW_UP_STATUSES) and
     // when. The full list lives in `activities` (type 'follow_up', meta.status);
     // this copy drives the badge and the "Follow-up" filter without reading history.
