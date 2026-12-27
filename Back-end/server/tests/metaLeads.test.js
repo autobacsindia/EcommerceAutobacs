@@ -526,11 +526,14 @@ describe('API', () => {
       const one = await request(app).post(`${BASE}/${id}/follow-ups`).set(a).send({ status: 'no_response', nextAt: NEXT, note: 'Rang twice' }).expect(200);
       expect(one.body.lead.followUpStatus).toMatchObject({ status: 'no_response', label: 'No response' });
       await request(app).post(`${BASE}/${id}/follow-ups`).set(a).send({ status: 'not_interested' }).expect(200);
+      // "Not interested" closes the lead: nothing more is recorded until it is opened again.
+      await request(app).post(`${BASE}/${id}/follow-ups`).set(a).send({ status: 'responded', nextAt: NEXT }).expect(409);
+      await request(app).post(`${BASE}/${id}/reopen`).set(a).send({}).expect(200);
       const fixed = await request(app).post(`${BASE}/${id}/follow-ups`).set(a).send({ status: 'responded', nextAt: NEXT }).expect(200);
       expect(fixed.body.lead.followUpStatus.status).toBe('responded');
       const open = await request(app).get(`${BASE}/${id}`).set(a).expect(200);
-      expect(open.body.lead.history.map((h) => h.label)).toEqual(['Responded', 'Not interested', 'No response', 'Started following up']);
-      expect(open.body.lead.history[2]).toMatchObject({ who: 'Exec', notes: 'Rang twice', followUpStatus: 'no_response' });
+      expect(open.body.lead.history.map((h) => h.label)).toEqual(['Responded', 'Opened again', 'Not interested', 'No response', 'Started following up']);
+      expect(open.body.lead.history[3]).toMatchObject({ who: 'Exec', notes: 'Rang twice', followUpStatus: 'no_response' });
     });
 
     test('a double click is one follow-up', async () => {

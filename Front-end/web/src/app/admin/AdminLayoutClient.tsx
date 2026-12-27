@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
 import NotificationBell from '@/components/notifications/NotificationBell';
 import CompanyCalendarLink from '@/components/companyCalendar/CompanyCalendarLink';
+import { offMenuTitle } from '@/components/panel/offMenuTitles';
 import ViewWebsiteLink from '@/components/panel/ViewWebsiteLink';
 import { ADMIN_NAV, activeAdminHref, allAdminNavItems, navOpenKey, readOpenGroups, writeOpenGroups } from './adminNav';
 import CallProvider from '@/components/calls/CallProvider';
@@ -103,7 +104,7 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
         // The live auth user once loaded, so a name or photo change shows without a reload.
         user={{ name: user?.name || userName, photoUrl: user?.avatarUrl, profileHref: '/admin/profile', role: 'Admin' }}
         onLogout={handleLogout}
-        heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{pageLabel || 'Admin'}</h2>}
+        heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{offMenuTitle(pathname) || pageLabel || 'Admin'}</h2>}
         actions={
           <>
             {/* Company revenue and sales live in Analytics (CompanyFiguresCards), not here:

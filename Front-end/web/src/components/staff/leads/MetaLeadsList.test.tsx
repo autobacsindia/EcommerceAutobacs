@@ -85,7 +85,7 @@ test('recording a status posts it; Others needs a note', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: /Update follow-up/ }));
   fireEvent.click(screen.getByRole('radio', { name: 'Not interested' }));
-  expect(screen.getByText(/You can change this later/)).toBeInTheDocument();
+  expect(screen.getByText(/It moves to Resolved/)).toBeInTheDocument();
   expect(screen.queryByText(/Closes the lead as Lost/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: 'Others' }));
   expect(screen.getByRole('button', { name: /Save follow-up/ })).toBeDisabled();
@@ -325,4 +325,19 @@ test('opened from a hot-soup link: lists just that lead, and Show all Meta leads
   expect(listUrls().at(-1)).toContain('id=65a0000000000000000000bb');
   fireEvent.click(screen.getByRole('button', { name: 'Show all Meta leads' }));
   await waitFor(() => expect(listUrls().at(-1)).not.toContain('id='));
+});
+
+test('a resolved Meta lead: its own list, who closed it, Open again and nothing else to work on', async () => {
+  addressBar.reset('/team/meta-leads', 'view=resolved&due=overdue');
+  mockApi(page([lead({
+    canResolve: true, followingUp: { userId: 'u1', name: 'Priya', at: null, mine: true },
+    resolved: { at: '2026-12-27T06:00:00.000Z', by: 'Priya', reason: 'duplicate', label: 'Duplicate', note: '' },
+  })]));
+  show();
+  const card = await screen.findByTestId('meta-lead-card');
+  expect(within(card).getByText(/by Priya/)).toHaveTextContent('Duplicate');
+  expect(within(card).getByRole('button', { name: 'Open again' })).toBeInTheDocument();
+  expect(within(card).queryByRole('button', { name: /Take lead|Update follow-up|Stop following up/ })).not.toBeInTheDocument();
+  const asked = api.get.mock.calls.map((c) => String(c[0])).find((u) => u.startsWith('/staff/meta-leads?'));
+  expect(asked).toBe('/staff/meta-leads?view=resolved');
 });

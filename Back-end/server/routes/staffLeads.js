@@ -7,6 +7,7 @@
  *   follow up                   GTM head, GTM leads, admin
  *   stop following up           the person following up, GTM head, admin
  *   reassign                    GTM head, admin
+ *   resolve / reopen            the person following up, GTM head, admin
  *   record a follow-up status   the person following up, GTM head, admin
  */
 import express from 'express';
@@ -18,8 +19,10 @@ import {
 import {
   listTeamLeads, teamLeadPeople, getTeamLead, followUp, releaseLead, reassignLead, recordFollowUp, updateLeadDetails, rescheduleLead,
 } from '../services/teamLeadService.js';
+import { addResolveRoutes } from './leadResolve.js';
 
 const router = express.Router();
+addResolveRoutes(router, 'lead'); // GET/POST /:id/resolve, POST /:id/reopen
 
 // @route  GET /staff/leads?view=all|free|mine|person&rep=&status=&q=&sort=&cursor=
 router.get('/', validateTeamLeadList, validateRequest, asyncHandler(async (req, res) => {

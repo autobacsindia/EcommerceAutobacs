@@ -342,3 +342,27 @@ describe('date filter and WhatsApp leads (2026-12-12)', () => {
     await waitFor(() => expect(lastQuery().get('channel')).toBeNull());
   });
 });
+
+describe('Resolved', () => {
+  const RESOLVED = { at: '2026-12-27T06:00:00.000Z', by: 'Priya', reason: 'wrong_number', label: 'Wrong number', note: '' };
+
+  it('the Resolved pill asks for its own list, keeping a picked person and no status or sort', async () => {
+    addressBar.reset('/team/leads', 'rep=r2&status=contacted&sort=newest&view=resolved');
+    serve([{ leads: [LEAD({ status: 'lost', resolved: RESOLVED, canResolve: true })], nextCursor: null }]);
+    renderList();
+    const card = await screen.findByTestId('lead-card');
+    const asked = Object.fromEntries(new URLSearchParams(listCalls()[0].split('?')[1]));
+    expect(asked).toEqual({ view: 'resolved', rep: 'r2' });
+    expect(within(card).getByText(/by Priya/)).toHaveTextContent('Wrong number');
+    expect(within(card).getByRole('button', { name: 'Open again' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /Take lead|Update follow-up|Stop following up/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Status')).not.toBeInTheDocument();
+  });
+
+  it('Resolve shows only where the server allows it', async () => {
+    serve([{ leads: [LEAD({ canResolve: true, resolved: null }), LEAD({ id: 'l2', canResolve: false }), LEAD({ id: 'l3' })], nextCursor: null }]);
+    renderList();
+    const cards = await screen.findAllByTestId('lead-card');
+    expect(cards.map((c) => !!within(c).queryByRole('button', { name: 'Resolve' }))).toEqual([true, false, false]);
+  });
+});

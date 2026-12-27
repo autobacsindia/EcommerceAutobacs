@@ -25,8 +25,8 @@ import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import { FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX } from '../config/leadConstants.js';
-import { FOLLOW_UP_CLOSING } from '../config/leadConstants.js';
-import { cleanRichTextWithin } from '../utils/richText.js';
+import { FOLLOW_UP_CLOSING, isMetaLeadResolved } from '../config/leadConstants.js';
+import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import {
   assertViewMetaLeads, canFollowUpMetaLeads, canManageMetaLeads, canEditMetaLeads, presentRow,
 } from './metaLeadService.js';
@@ -95,6 +95,7 @@ export async function takeMetaLead(actor, id) {
   }
   const doc = await load(id);
   const lead = await presentRow(doc, actor);
+  if (lead.resolved) return { outcome: 'closed', lead };
   return { outcome: lead.followingUp?.mine ? 'already_yours' : 'taken', lead };
 }
 
@@ -102,6 +103,7 @@ export async function takeMetaLead(actor, id) {
 export async function releaseMetaLead(actor, id) {
   assertViewMetaLeads(actor);
   const doc = await load(id);
+  if (isMetaLeadResolved(doc)) return { outcome: 'closed', lead: await presentRow(doc, actor) };
   if (!doc.followingUpBy) return { outcome: 'already_free', lead: await presentRow(doc, actor) };
   const mine = idOf(doc.followingUpBy) === idOf(actor._id);
   if (!mine && !canManageMetaLeads(actor)) throw fail('Only the person following up, the GTM head or admin can do this.', 403);
@@ -120,6 +122,7 @@ export async function reassignMetaLead(actor, id, userId) {
   const target = gtm.find((u) => idOf(u._id) === String(userId) && gtmRoleOf(u) !== null);
   if (!target) throw fail('Pick someone in the GTM team.', 400);
   const doc = await load(id);
+  if (isMetaLeadResolved(doc)) return { outcome: 'closed', lead: await presentRow(doc, actor) };
   if (idOf(doc.followingUpBy) === idOf(target._id)) return { outcome: 'unchanged', lead: await presentRow(doc, actor) };
 
   const at = new Date();
@@ -165,11 +168,16 @@ export async function recordMetaLeadFollowUp(actor, id, body = {}) {
   const now = new Date();
   // A double click or a retried request records one follow-up, not two.
   if (isRepeat(doc, actor, status, note, now)) return { outcome: 'duplicate', lead: await presentRow(doc, actor) };
+  if (isMetaLeadResolved(doc)) return { outcome: 'closed', lead: await presentRow(doc, actor) };
   const nextAt = FOLLOW_UP_CLOSING.includes(status) ? null : readNextAt(body.nextAt, now);
   const late = lateFor(doc, body.lateReason, actor, now);
   const dueAt = doc.nextFollowUpAt ?? undefined;
   const done = await metaLeadRepository.recordFollowUp(id, {
     ownerId: doc.followingUpBy, seenAt: doc.followUpStatusAt, status, at: now, nextAt, late,
+    // "Not interested" closes the lead, exactly as on website leads.
+    resolution: status === 'not_interested'
+      ? { at: now, by: actor._id, byName: actor.name ?? '', reason: 'not_interested', note: richTextToPlain(note).trim().slice(0, FOLLOW_UP_NOTE_MAX) }
+      : null,
     entry: entryBy(actor, now, {
       type: 'follow_up', status, notes: note, nextAt: nextAt ?? undefined, dueAt,
       late: dueAt ? now > new Date(dueAt) : undefined, minutesSinceClaim: minutesSinceClaim(doc, now),
@@ -193,6 +201,7 @@ export async function recordMetaLeadFollowUp(actor, id, body = {}) {
 export async function rescheduleMetaLead(actor, id, body = {}) {
   assertViewMetaLeads(actor);
   const doc = await load(id);
+  if (isMetaLeadResolved(doc)) return { outcome: 'closed', lead: await presentRow(doc, actor) };
   if (!doc.followingUpBy) return { outcome: 'not_following', lead: await presentRow(doc, actor) };
   if (!mayWorkOn(doc, actor)) throw fail('Only the person following up, the GTM head or admin can change this.', 403);
   const now = new Date();
@@ -213,6 +222,7 @@ export async function askMetaLeadExplanation(actor, id, body = {}) {
   if (!canEditMetaLeads(actor)) throw fail('Only the admin, the Marketing head and the GTM head can ask for an explanation.', 403);
   const question = readReason(body.question, 'your question');
   const doc = await load(id);
+  if (isMetaLeadResolved(doc)) throw fail('This lead is resolved. Open it again first.', 400);
   if (!doc.followingUpBy) throw fail('Nobody is following up on this lead.', 400);
   if (idOf(doc.followingUpBy) === idOf(actor._id)) throw fail('You are following up on this lead yourself.', 400);
   const at = new Date();

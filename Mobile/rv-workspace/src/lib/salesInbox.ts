@@ -7,7 +7,7 @@
  */
 import type { Href } from 'expo-router';
 
-export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
+export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews' | 'resolved';
 export type InboxView = 'all' | 'mine';
 export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'instagram' | 'call';
 export type InboxStatus = 'new' | 'follow_up' | 'won' | 'lost' | 'needs_reply' | 'chat' | 'call_back' | 'missed' | 'call';
@@ -71,6 +71,7 @@ export const INBOX_TABS: readonly { key: InboxTab; label: string; hint: string }
   { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken; amber is follow-ups past their time.' },
   { key: 'partners', label: 'Partners', hint: 'Garages and dealers who applied to partner with us.' },
   { key: 'reviews', label: 'Reviews', hint: 'Delivered customers with no Google review on file. The red number is customers still to ask. Ask them, then upload the screenshot.' },
+  { key: 'resolved', label: 'Resolved', hint: 'Leads and chats the team has closed. Open one to see its history or to open it again.' },
 ];
 
 const enc = encodeURIComponent;
@@ -110,7 +111,7 @@ export const STATUS_CHIP: Record<InboxStatus, { text: string; tone: ChipTone } |
   new: { text: 'New', tone: 'info' },
   follow_up: { text: 'Follow-up', tone: 'warn' },
   won: { text: 'Won', tone: 'ok' },
-  lost: { text: 'Lost', tone: 'grey' },
+  lost: { text: 'Resolved', tone: 'grey' },
   needs_reply: { text: 'Needs reply', tone: 'bad' },
   call_back: { text: 'Call back', tone: 'bad' },
   missed: { text: 'Missed', tone: 'bad' },

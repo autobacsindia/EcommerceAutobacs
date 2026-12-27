@@ -11,6 +11,7 @@ import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
 import NotificationBell from '@/components/notifications/NotificationBell';
 import PanelShell from '@/components/panel/PanelShell';
 import CompanyCalendarLink from '@/components/companyCalendar/CompanyCalendarLink';
+import { offMenuTitle } from '@/components/panel/offMenuTitles';
 import ViewWebsiteLink from '@/components/panel/ViewWebsiteLink';
 import { TEAM_MORE_HREFS, layoutTeamNav } from './teamNavLayout';
 import ChampionBanner from '@/components/incentives/ChampionBanner';
@@ -267,7 +268,7 @@ export default function TeamLayoutClient({
         searchable
         // Tasks wants the room.
         tightPage={pathname === '/team/tasks' || pathname.startsWith('/team/tasks/')}
-        heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{current?.label || `${teamLabel} Team`}</h2>}
+        heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{current?.label || offMenuTitle(pathname) || `${teamLabel} Team`}</h2>}
         // Everything waiting on this team in one place — approvals, refunds,
         // unread chat — so nobody opens each page to check. Every team gets the
         // website one click away, to check a product or a price as a customer sees it.

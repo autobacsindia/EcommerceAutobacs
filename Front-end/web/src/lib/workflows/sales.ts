@@ -74,7 +74,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
           { when: 'They want to buy', then: 'Pick **Converted**, then make a quotation. On a website lead the sale counts as won only when the order is paid.' },
           { when: 'They are still thinking', then: 'Pick **Responded** and set the next date.' },
           { when: 'They did not answer', then: 'Pick **No response** and set the next date.' },
-          { when: 'They do not want it', then: 'Pick **Not interested** and write why. The lead closes.' },
+          { when: 'They do not want it', then: 'Pick **Not interested** and write why. The lead closes and moves to **Resolved**.' },
         ],
         notes: [{ kind: 'rule', text: '**Others** needs a note.' }],
       },
@@ -128,6 +128,35 @@ export const SALES_WORKFLOWS: Workflow[] = [
     ],
   },
   {
+    id: 'resolve-a-lead', title: 'Close a lead for good', group: LEADS, icon: 'check', for: GTM, page: '/team/leads',
+    summary: 'When nobody needs to contact this customer again, resolve it.',
+    keywords: 'resolve resolved close finish done wrong number duplicate spam reopen open again lost',
+    steps: [
+      {
+        title: 'Check that you are done', icon: 'eye', link: WEB_LEADS,
+        do: ['Open the lead or the chat and read its history.'],
+        choices: [
+          { when: 'They may still buy later', then: 'Do not resolve it. Set the next follow-up instead.' },
+          { when: 'Wrong number, duplicate, bought elsewhere or not interested', then: 'Resolve it.' },
+        ],
+      },
+      {
+        title: 'Press Resolve', icon: 'check', link: WEB_LEADS,
+        do: ['Press **Resolve** and pick the reason. Add a note if it helps.', 'Press **Resolve lead**. On a WhatsApp or Instagram chat it says **Resolve chat**.'],
+        screen: { title: 'Why are you resolving this lead?', items: ['*Not interested', 'Wrong number', 'Bought elsewhere', 'Duplicate', 'Other'] },
+        notes: [
+          { kind: 'rule', text: '**Other** needs a note. Only the person following up, the GTM head or the admin can resolve.' },
+          { kind: 'tip', text: 'Only this one closes. Another lead, a chat or a quotation of the same customer stays open.' },
+        ],
+      },
+      {
+        title: 'Find it again', icon: 'inbox', link: WEB_LEADS,
+        do: ['Press the **Resolved** tab. You see who closed it, when and why, with its full history.', 'Press **Open again** if the customer comes back.'],
+        notes: [{ kind: 'rule', text: 'Nothing is deleted from a lead. A resolved chat opens again by itself when the customer writes.' }],
+      },
+    ],
+  },
+  {
     id: 'reach-daily-target', title: 'Reach your daily target', group: LEADS, icon: 'target', for: GTM, page: '/team/follow-ups',
     summary: 'What counts, what does not, and how to fill both rings.',
     keywords: 'sales target ring streak badge count follow-ups new leads why not counted',
@@ -152,7 +181,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
       },
       {
         title: 'Know what does not count', icon: 'warn', link: FOLLOW_UPS,
-        do: ['Opening a lead without contacting anyone.', 'Only changing the date.', 'Making a quotation.', 'A reply typed in the Waplify app instead of this panel.', 'The same customer again on the same day.'],
+        do: ['Opening a lead without contacting anyone.', 'Only changing the date.', 'Making a quotation.', 'Resolving a lead or a chat.', 'A reply typed in the Waplify app instead of this panel.', 'The same customer again on the same day.'],
         notes: [{ kind: 'tip', text: 'Example: you call Ravi at 11, 2 and 5. That is 1 follow-up. Call three different customers and it is 3.' }],
       },
       {
@@ -168,7 +197,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     keywords: 'facebook instagram ads sheet late reason move follow-up explanation',
     steps: [
       { title: 'Take it', icon: 'hand', link: META, do: ['Open **Meta leads**, press **Unclaimed**, then **Take lead**.'], notes: [{ kind: 'time', text: 'The first follow-up is due in 60 office minutes.' }] },
-      { title: 'Contact and save', icon: 'phone', link: META, do: ['Call or message the customer.', 'Press **Update follow-up** and pick a result.'], notes: [{ kind: 'rule', text: 'Every result needs a next date, except **Converted** and **Not interested**. Those two close the lead.' }] },
+      { title: 'Contact and save', icon: 'phone', link: META, do: ['Call or message the customer.', 'Press **Update follow-up** and pick a result.'], notes: [{ kind: 'rule', text: 'Every result needs a next date, except **Converted** and **Not interested**. **Not interested** also moves the lead to **Resolved**.' }] },
       {
         title: 'Need another time?', icon: 'calendar', link: META,
         do: ['Press **Move follow-up**, pick the new time and write why.'],

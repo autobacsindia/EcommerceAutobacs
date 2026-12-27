@@ -14,6 +14,7 @@ import { deadlineLine } from '../../src/lib/leads';
 import { rupees } from '../../src/lib/format';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { EditContact, MoveLead } from '../../src/leads/ManageLead';
+import { ResolveCard } from '../../src/leads/Resolve';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -60,7 +61,7 @@ function WebsiteLeadScreenContent() {
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">{l.name || 'No name'}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          <Chip label={l.status} tone={l.status === 'won' ? 'ok' : l.status === 'lost' ? 'bad' : 'info'} />
+          <Chip label={l.resolved ? 'resolved' : l.status} tone={l.status === 'won' ? 'ok' : l.status === 'lost' ? 'grey' : 'info'} />
           {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
           {l.returning ? <Chip label="Came back" tone="grey" /> : null}
           {l.hasPurchased ? <Chip label="Has bought before" tone="ok" /> : null}
@@ -87,7 +88,7 @@ function WebsiteLeadScreenContent() {
 
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Following up</T>
-        <T>{l.followingUp ? (mine ? 'You are following up on this lead.' : `${l.followingUp.name} is following up.`) : 'Nobody yet.'}</T>
+        <T>{!l.followingUp ? (closed ? 'Nobody.' : 'Nobody yet.') : mine ? `You ${closed ? 'were' : 'are'} following up on this lead.` : `${l.followingUp.name} ${closed ? 'was' : 'is'} following up.`}</T>
         {due ? <T kind="bodyBold" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
         {l.quietDays > 0 ? <T kind="small" style={{ color: colors.warn }}>Nothing recorded for {l.quietDays} days.</T> : null}
         {!l.followingUp && !closed ? (
@@ -103,7 +104,7 @@ function WebsiteLeadScreenContent() {
         {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
       </Card>
 
-      {recording ? (
+      {recording && !closed ? (
         <FollowUpForm
           hasDeadline
           lateReasonNeeded={false}
@@ -117,7 +118,8 @@ function WebsiteLeadScreenContent() {
         <T style={{ color: colors.warn }}>{record.message.text}</T>
       ) : null}
 
-      <LeadQuotes kind="lead" id={id} />
+      {l.status !== 'won' ? <ResolveCard kind="website" id={id} resolved={l.resolved} canResolve={l.canResolve} refresh={[key, LIST]} /> : null}
+      <LeadQuotes kind="lead" id={id} closed={!!l.resolved} />
       <LeadHistory lines={l.history ?? []} />
     </Screen>
   );

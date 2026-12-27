@@ -5,7 +5,8 @@
  *             stuck at payment, abandoned cart, cancelled orders (?source=)
  *   Meta      Facebook/Meta form leads with a "next follow-up by" (/staff/meta-leads)
  * Who sees which is lib/roles.ts; who may follow up is the server's answer.
- * Views: All · Free (nobody following up) · Mine. Opens on All, newest first. Meta adds Overdue / Due today.
+ * Views: All · Free (nobody following up) · Mine · Resolved (closed by the team). Opens
+ * on All, newest first. Meta adds Overdue / Due today, which are parts of Mine.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -38,9 +39,10 @@ function LeadsTabContent() {
     { value: 'all', label: 'All' },
     { value: 'free', label: 'Free' },
     { value: 'mine', label: 'Mine' },
-    ...(kind === 'meta' ? [{ value: 'overdue' as const, label: 'Overdue' }, { value: 'today' as const, label: 'Today' }] : []),
+    { value: 'resolved', label: 'Resolved' },
   ];
-  const safeView: MetaView = kind === 'website' && (view === 'overdue' || view === 'today') ? FIRST_LEAD_VIEW : view;
+  const due = view === 'overdue' || view === 'today';
+  const safeView: MetaView = kind === 'website' && due ? FIRST_LEAD_VIEW : view;
 
   if (!kinds.length) return <FeatureOff name="Leads" />;
   return (
@@ -59,13 +61,19 @@ function LeadsTabContent() {
       {kinds.length > 1 ? (
         <Segmented value={kind} onChange={setKind} options={[{ value: 'website', label: 'Website' }, { value: 'meta', label: 'Meta' }]} />
       ) : null}
-      <Segmented value={safeView} onChange={setView} options={views} />
+      <Segmented value={safeView === 'overdue' || safeView === 'today' ? 'mine' : safeView} onChange={setView} options={views} />
+      {kind === 'meta' && safeView !== 'resolved' ? (
+        <ChipRow>
+          <FilterChip label="My overdue" on={view === 'overdue'} onPress={() => setView(view === 'overdue' ? 'mine' : 'overdue')} />
+          <FilterChip label="My due today" on={view === 'today'} onPress={() => setView(view === 'today' ? 'mine' : 'today')} />
+        </ChipRow>
+      ) : null}
       {kind === 'website' ? (
         <ChipRow>
           {LEAD_SOURCES.map((o) => <FilterChip key={o.value || 'all'} label={o.label} on={source === o.value} onPress={() => setSource(o.value)} />)}
         </ChipRow>
       ) : null}
-      {kind === 'website' ? (
+      {kind === 'website' && safeView !== 'resolved' ? (
         <ChipRow>
           <FilterChip label="Newest first" on={sort === 'newest'} onPress={() => setSort('newest')} />
           <FilterChip label="Hottest first" on={sort === 'score'} onPress={() => setSort('score')} />

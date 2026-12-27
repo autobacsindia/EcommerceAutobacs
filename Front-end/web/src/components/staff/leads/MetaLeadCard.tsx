@@ -14,6 +14,7 @@ import RichText from '@/components/ui/RichText';
 import FollowUpRecorder, { type FollowUpWrite } from './FollowUpRecorder';
 import { LeadQuotesList, MakeQuoteButton } from './LeadQuotes';
 import { DeadlineChip, ExplanationBox, MoveDeadline, MoveIcon } from './MetaLeadDeadline';
+import ResolveControl, { ResolvedNote } from './ResolveControl';
 import { followUpOption } from './followUpStatus';
 import { CLOSING_STATUSES, metaLeadDate, type MetaLead, type MetaLeadDetail, type MetaLeadPage, type MetaLeadPeople, type MetaLeadYou } from './metaLeadTypes';
 
@@ -27,8 +28,7 @@ function patchRow(queryClient: ReturnType<typeof useQueryClient>, lead: MetaLead
   }));
 }
 
-// A Meta lead has no Won / Lost of its own: the status is simply the latest word.
-const HINTS = { converted: 'Agreed to buy', not_interested: 'Does not want it. You can change this later' };
+const HINTS = { converted: 'Agreed to buy' };
 
 const secondaryButton = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 
@@ -104,7 +104,8 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
   const busy = follow.isPending || release.isPending || reassign.isPending;
 
   const f = lead.followingUp;
-  const mayRecord = !!f && (f.mine || you.canManage);
+  const closed = !!lead.resolved;
+  const mayRecord = !!f && (f.mine || you.canManage) && !closed;
   const fu = lead.followUpStatus ? followUpOption(lead.followUpStatus.status) : null;
   const onRecorded = (res: Write) => {
     patchRow(queryClient, res.lead);
@@ -153,19 +154,21 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
                 </p>
               )}
             </div>
-          ) : you.canFollowUp ? (
+          ) : you.canFollowUp && !closed ? (
             <button type="button" disabled={busy} onClick={() => follow.mutate()}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">
               {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Take lead
             </button>
           ) : (
-            <p className="text-sm text-gray-500">Unclaimed</p>
+            <p className="text-sm text-gray-500">{closed ? 'Closed' : 'Unclaimed'}</p>
           )}
         </div>
       </div>
 
       {notice && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900">{notice}</p>}
       {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+
+      {lead.resolved && <ResolvedNote resolved={lead.resolved} />}
 
       {lead.nextFollowUp?.lateReasonNeeded && f?.mine && (
         <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2.5 text-sm text-red-800">
@@ -190,7 +193,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
           )}
         </div>
       )}
-      {lead.contactHidden && !f && you.canFollowUp && <p className="mt-2 text-xs text-gray-500">Click Take lead to see the phone number.</p>}
+      {lead.contactHidden && !f && !closed && you.canFollowUp && <p className="mt-2 text-xs text-gray-500">Click Take lead to see the phone number.</p>}
 
       {(lead.others.length > 0 || lead.inWebsiteLeads) && (
         <p className="mt-2 flex items-start gap-1.5 text-sm text-indigo-800">
@@ -223,14 +226,14 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
         <button type="button" onClick={onDetails} aria-label={`${you.canEdit ? 'Edit' : 'View'} ${lead.name || 'lead'}`} className={secondaryButton}>
           <FileText className="h-4 w-4" aria-hidden /> {you.canEdit ? 'Edit details' : 'Details'}
         </button>
-        {f && (f.mine || you.canManage) && <MakeQuoteButton kind="meta" leadId={lead.id} />}
-        {f && (f.mine || you.canManage) && (
+        {mayRecord && <MakeQuoteButton kind="meta" leadId={lead.id} />}
+        {f && mayRecord && (
           <button type="button" disabled={busy} className={secondaryButton}
             onClick={() => { if (window.confirm(f.mine ? 'Stop following up? The lead goes back to Unclaimed for anyone to take.' : `Take this lead off ${f.name}? It goes back to Unclaimed.`)) release.mutate(); }}>
             <UserRoundX className="h-4 w-4" aria-hidden /> {f.mine ? 'Stop following up' : 'Make free'}
           </button>
         )}
-        {you.canManage && members && members.length > 0 && (
+        {you.canManage && !closed && members && members.length > 0 && (
           <span className="inline-flex flex-wrap items-center gap-2">
             <select aria-label="Move this lead to" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className={listField}>
               <option value="">Move to…</option>
@@ -240,6 +243,9 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
               {reassign.isPending ? 'Moving…' : 'Move'}
             </button>
           </span>
+        )}
+        {lead.canResolve && (
+          <ResolveControl<Write> path={path} what="lead" resolved={lead.resolved} onSaved={done} onError={settle('Could not save that. Please try again.')} />
         )}
       </div>
 

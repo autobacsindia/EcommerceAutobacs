@@ -17,7 +17,7 @@ import { instagramConfig } from '../../config/instagramAutoDm.js';
 import { DM_MAX_PARTS, getInstagramAiMode, instagramAssistantConfig } from '../../config/instagramAssistant.js';
 import { OPEN_LEAD_STATUSES } from '../../config/leadConstants.js';
 import {
-  aiTimingOf, canHideChats, canReplyToChat, decodeCursor, encodeCursor, handoffOf, messageOf, ownerOf, pageSize, previewOf,
+  aiTimingOf, canHideChats, canReplyToChat, chatResolved, resolutionOf, decodeCursor, encodeCursor, handoffOf, messageOf, ownerOf, pageSize, previewOf,
   windowClosesAt, windowOpen,
 } from '../rexa/chatPanelService.js';
 import { salesTeam } from '../leadAutoAssign/rotation.js';
@@ -63,17 +63,19 @@ const rowOf = (c) => ({
   lastMessageAt: c.lastMessageAt,
   owner: ownerOf(c),
   preview: previewOf(c),
+  resolved: chatResolved(c),
 });
 
-/** One page of chats, newest first (cursor). filter: mine | hidden. */
-export async function listDms({ filter, cursor, limit, user = null, q = '' } = {}) {
+/** One page of chats, newest first (cursor). filter: mine | hidden | resolved. */
+export async function listDms({ filter, mine = false, cursor, limit, user = null, q = '' } = {}) {
   const size = pageSize(limit);
   const text = String(q || '').trim().replace(/^@/, '').slice(0, 50);
   const rows = await conversations.list({
     search: text ? { text } : null,
     needsHuman: false,
     hidden: filter === 'hidden',
-    owner: filter === 'mine' && user?._id ? user._id : null,
+    resolved: filter === 'resolved',
+    owner: (mine || filter === 'mine') && user?._id ? user._id : null,
     cursor: decodeCursor(cursor, (id) => CHAT_RE.test(id)),
     limit: size,
   });
@@ -94,12 +96,14 @@ export async function getDm(id, { user, now = new Date() }) {
   return {
     ...rowOf(c),
     preview: undefined,
+    lastInboundAt: c.lastInboundAt || null,
     profileUrl: profileUrl(c),
     handoff: handoffOf(c),
     lead: await leadOf(id),
     ai: aiTimingOf(c, now, instagramAssistantConfig()),
     canMove: canHideChats(user), // the same people: the admin and the GTM head
     canHide: canHideChats(user),
+    ...resolutionOf(c, user),
     hidden: c.hiddenAt ? { at: c.hiddenAt, byName: c.hiddenByName || '' } : null,
     reply: { allowed: canReplyToChat(user, c), windowOpen: windowOpen(c, now), windowClosesAt: windowClosesAt(c, now) },
     messages: (c.messages || []).slice(-SHOWN_MESSAGES).map((m) => messageOf(m, now)),

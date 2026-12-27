@@ -537,3 +537,10 @@ describe('feature switches', () => {
     expect(document.documentElement.dataset.ffTeamOff).toBeUndefined();
   });
 });
+
+it.each([['/team/company-calendar', 'Company calendar'], ['/team/profile', 'My profile']])('%s, opened from outside the menu, still gets its own page title', (path, title) => {
+  pathname = path;
+  shell(false);
+  expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'GTM Team' })).toBeNull();
+});

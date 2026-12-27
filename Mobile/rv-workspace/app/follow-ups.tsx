@@ -36,6 +36,7 @@ const VIEWS: { value: LeadView; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'free', label: 'Free' },
   { value: 'mine', label: 'Mine' },
+  { value: 'resolved', label: 'Resolved' },
 ];
 
 /** Project enquiries from Meta ads: the sheet tab named for them (RV web PROJECT_TAB). */

@@ -1,6 +1,6 @@
 /** The GTM sales inbox: types and small helpers (the API is GET /staff/sales-inbox). */
 
-export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews';
+export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews' | 'resolved';
 export type InboxView = 'all' | 'mine';
 export type InboxKind = 'website' | 'partner' | 'meta' | 'whatsapp' | 'instagram' | 'call';
 export type InboxStatus = 'new' | 'follow_up' | 'won' | 'lost' | 'needs_reply' | 'chat' | 'call_back' | 'missed' | 'call';
@@ -52,6 +52,7 @@ export const INBOX_TABS: ReadonlyArray<{ key: InboxTab; label: string; hint: str
   { key: 'website', label: 'Website', hint: 'Checkout, cart, enquiry and quote leads. The red number is new ones nobody has taken; amber is follow-ups past their time.' },
   { key: 'partners', label: 'Partners', hint: 'Garages and dealers who applied to partner with us.' },
   { key: 'reviews', label: 'Reviews', hint: 'Delivered customers with no Google review on file. The red number is customers still to ask. Ask them, then upload the screenshot.' },
+  { key: 'resolved', label: 'Resolved', hint: 'Leads and chats the team has closed. Open one to see its history or to open it again.' },
 ];
 
 /** Instagram shows only while the server reads Instagram messages: it then sends a count for it. */
@@ -93,7 +94,7 @@ export const STATUS_CHIP: Record<InboxStatus, { text: string; className: string 
   new: { text: 'New', className: 'bg-blue-100 text-blue-800' },
   follow_up: { text: 'Follow-up', className: 'bg-amber-100 text-amber-900' },
   won: { text: 'Won', className: 'bg-emerald-100 text-emerald-800' },
-  lost: { text: 'Lost', className: 'bg-gray-100 text-gray-600' },
+  lost: { text: 'Resolved', className: 'bg-gray-100 text-gray-600' },
   needs_reply: { text: 'Needs reply', className: 'bg-red-100 text-red-800' },
   call_back: { text: 'Call back', className: 'bg-red-100 text-red-800' },
   missed: { text: 'Missed', className: 'bg-red-50 text-red-700' },

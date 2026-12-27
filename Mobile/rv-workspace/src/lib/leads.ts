@@ -13,7 +13,7 @@ export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string;
   { value: 'whatsapp', label: 'WhatsApp', hint: 'Talked on WhatsApp' },
   { value: 'converted', label: 'Converted', hint: 'Agreed to buy — closes as Won once the order is paid' },
   { value: 'no_response', label: 'No response', hint: 'Did not pick up or reply. Counts toward today’s target only if you pressed Call here, or sent them a message from the app or panel, today' },
-  { value: 'not_interested', label: 'Not interested', hint: 'Closes the lead as Lost' },
+  { value: 'not_interested', label: 'Not interested', hint: 'Closes the lead. It moves to Resolved' },
   { value: 'other', label: 'Others', hint: 'Type what happened' },
 ];
 
@@ -25,8 +25,9 @@ export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string;
 export const FIRST_LEAD_VIEW = 'all' as const;
 
 /** What an empty list says. `seeFree`: offer the leads nobody has taken. */
-export function emptyLeads(view: 'all' | 'free' | 'mine' | 'overdue' | 'today', filtered = false): { text: string; seeFree: boolean } {
+export function emptyLeads(view: 'all' | 'free' | 'mine' | 'resolved' | 'overdue' | 'today', filtered = false): { text: string; seeFree: boolean } {
   if (view === 'overdue' || view === 'today') return { text: 'Nothing due. Well done.', seeFree: false };
+  if (view === 'resolved') return { text: filtered ? 'No resolved leads match.' : 'No resolved leads here yet.', seeFree: false };
   if (view === 'mine') {
     return {
       text: filtered

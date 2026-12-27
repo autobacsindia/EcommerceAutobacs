@@ -7,6 +7,7 @@
  *
  * The server decides who may reply and whether Instagram's 24-hour window is open.
  */
+import type { ResolutionEntry, Resolved } from '../api/resolve';
 import {
   isAiMessage, reactionText, senderLabel, typeLabel,
   type AiTiming, type ChatHandoff, type ChatMessage, type ChatMode, type ChatOwner,
@@ -26,6 +27,11 @@ export interface InstagramChat {
   ai: AiTiming | null;
   canMove: boolean;
   canHide: boolean;
+  /** Resolved by the team (`hidden` is then set too). All absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
+  resolutionLog?: ResolutionEntry[];
+  lastInboundAt?: string | null;
   hidden: { at: string; byName: string } | null;
   reply: { allowed: boolean; windowOpen: boolean; windowClosesAt: string | null };
   messages: ChatMessage[];
