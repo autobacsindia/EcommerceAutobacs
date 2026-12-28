@@ -53,14 +53,14 @@ export const setCourierActive = (id: string, active: boolean) =>
   apiClient.post<{ partner: CourierPartner }>(`/courier-partners/${encodeURIComponent(id)}/active`, { active });
 
 export const COURIER_TABS = [
+  { value: 'all', label: 'All' },
+  { value: 'incomplete', label: 'Details missing' },
   { value: 'pending', label: 'Pending' },
   { value: 'waiting', label: 'Waiting for accounts' },
   { value: 'approved', label: 'Approved — to pay' },
   { value: 'on_hold', label: 'On hold' },
   { value: 'paid', label: 'Paid' },
   { value: 'closed', label: 'Declined / cancelled' },
-  { value: 'incomplete', label: 'Details missing' },
-  { value: 'all', label: 'All' },
 ] as const;
 
 export type CourierPaymentsPage = { requests: PaymentRequest[]; nextCursor: string | null; tab: string };

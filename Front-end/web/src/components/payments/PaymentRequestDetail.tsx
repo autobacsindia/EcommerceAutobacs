@@ -349,7 +349,8 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                   <dd className="min-w-0 text-gray-900"><RichText value={r.description} /></dd>
                 </div>
               )}
-              <Row k="Pay by" v={payByLine(r.payee)} />
+              {/* Paid already: nothing left to pay, so no "how to pay them". */}
+              {!r.paidAlready && <Row k="Pay by" v={payByLine(r.payee)} />}
               {r.payee.method === 'card' && <Row k="Name on card" v={r.payee.cardName} />}
               <Row k="Payee phone" v={r.payee.phone} />
               {!!r.missing?.length && <Row k="Still missing" v={r.missing.join(', ')} />}
