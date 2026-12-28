@@ -11,7 +11,7 @@
  * decides the type; the screen updates only from the server's answer.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field } from '../src/account/AuthShell';
@@ -26,6 +26,7 @@ import { WHATSAPP_URL } from '../src/support';
 import { colors, spacing, type } from '../src/theme';
 import { ErrorState, LoadingState, PremiumButton, haptic, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 export default function BusinessScreen() {
   return (

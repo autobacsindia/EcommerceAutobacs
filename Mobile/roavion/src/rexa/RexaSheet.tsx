@@ -13,7 +13,14 @@
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance,
+  Linking,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  useWindowDimensions,
+  type ScrollViewInstance,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +39,7 @@ import {
   MAX_CHARS, MAX_KEPT_TURNS, REXA, historyFrom, moodAfterReply, moodForDraft, orderRoute, percentOff, phaseText,
   productRoute, searchRoute, wordsFor, type RexaCard, type RexaLook, type RexaMood, type RexaStatus, type Turn,
 } from './rules';
+import { Pressable, Text } from '../ui/selectable';
 
 const INK = '#0f1111';
 const RED = '#d8232a';

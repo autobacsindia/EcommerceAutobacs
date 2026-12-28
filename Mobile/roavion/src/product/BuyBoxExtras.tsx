@@ -4,13 +4,14 @@
  * offer tag and the EMI explainer. Display only — none of them prices anything.
  */
 import { useEffect, useState } from 'react';
-import { LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LayoutAnimation, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { rupeesExact } from '../checkout/summary';
 import { windowDates, windowDays, type DeliveryWindow } from './delivery';
 import { totalSavingFromMrp, type FestivalOfferResult } from './festivalOffer';
 import { countdownText, saleCountdown, showEmi } from './productRules';
+import { Pressable, Text } from '../ui/selectable';
 
 /** "Delivered by Wed 2 Dec – Sat 5 Dec" + "7–10 days · we keep you updated". */
 export function DeliveryEstimateLine({ window: w }: { window: DeliveryWindow | null | undefined }) {

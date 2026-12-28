@@ -9,7 +9,7 @@
  * formatting only, nothing is computed here.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { SizedImage } from '../../src/media/SizedImage';
@@ -24,6 +24,7 @@ import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { ErrorState, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const GAP = spacing.sm + 2;

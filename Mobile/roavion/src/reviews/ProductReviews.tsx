@@ -6,7 +6,7 @@
  * rest of the product page is unaffected.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchReviewSummary, fetchReviews } from '../api/reviews';
@@ -15,6 +15,7 @@ import { PremiumButton, SectionHeader } from '../ui';
 import { useApp } from '../store';
 import { REVIEWS_PREVIEW } from './rules';
 import { ReviewCard, SummaryBlock, WriteReviewSheet } from './ReviewParts';
+import { Text } from '../ui/selectable';
 
 export function ProductReviews({ productId, productName, slug }: { productId: string; productName: string; slug: string }) {
   const router = useRouter();

@@ -16,7 +16,7 @@
  * The price chip shows what the server sent — never computed here.
  */
 import { memo, useCallback, useMemo, type ReactNode } from 'react';
-import { FlatList, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native';
+import { FlatList, StyleSheet, View, type ListRenderItemInfo } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { SizedImage } from '../media/SizedImage';
@@ -26,6 +26,7 @@ import type { Reel } from '../api/reels';
 import { useReelFeed } from '../reels/useReels';
 import { alpha, colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
+import { Text } from '../ui/selectable';
 
 const BADGE = require('../../assets/icon.png');
 const TEAM_NAME = 'Autobacs India';

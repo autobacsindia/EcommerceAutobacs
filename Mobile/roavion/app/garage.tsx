@@ -7,7 +7,7 @@
  * on the device.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { DEFAULT_SHOWROOM_CAR, showroomCarFor } from '../src/garage/slots';
 import { vehicleKey, vehicleName } from '../src/garage/vehicles';
 import { useApp } from '../src/store';
 import { useGarage3d } from '../src/featureFlags';
+import { Text } from '../src/ui/selectable';
 
 export default function GarageScreen() {
   const GARAGE_3D = useGarage3d();

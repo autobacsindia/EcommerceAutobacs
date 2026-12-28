@@ -11,7 +11,7 @@
  * where the finger landed (never unlikes — Instagram's convention).
  */
 import { memo, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -24,6 +24,7 @@ import { ReelProductCard } from './ReelProductCard';
 import { useFollowing } from './localPrefs';
 import { alpha, colors, font, palette, radius, spacing, fs } from '../theme';
 import { PressScale, StripeLoader, haptic, useReduceMotion } from '../ui';
+import { Pressable, Text } from '../ui/selectable';
 
 const DOUBLE_TAP_MS = 260;
 const BURST = 6;

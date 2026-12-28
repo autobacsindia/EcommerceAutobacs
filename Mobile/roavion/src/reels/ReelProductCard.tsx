@@ -8,12 +8,13 @@
  * the feed screen (attribution first, then the cart API). Products with
  * variants say "Choose option" and open the product page.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SizedImage } from '../media/SizedImage';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReelProduct } from '../api/reels';
 import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { PremiumButton, Price, PressScale, Rating } from '../ui';
+import { Text } from '../ui/selectable';
 
 const STOCK: Record<ReelProduct['availability'], { label: string; color: string }> = {
   in: { label: 'In stock', color: colors.success },

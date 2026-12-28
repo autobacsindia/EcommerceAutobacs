@@ -5,7 +5,7 @@
  * Reading is open to everyone; writing, voting and editing need a signed-in customer.
  */
 import { useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import { useApp } from '../../src/store';
 import { REVIEW_SORTS, mergeReviewPages, type ReviewSort } from '../../src/reviews/rules';
 import { ReviewCard, SummaryBlock, WriteReviewSheet } from '../../src/reviews/ReviewParts';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 function ReviewsScreenContent() {
   const { productId, name } = useLocalSearchParams<{ productId: string; name?: string }>();

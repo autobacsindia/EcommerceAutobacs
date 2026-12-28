@@ -4,7 +4,7 @@
  * existing screens pick up the new look without code changes. New code should
  * import from `src/ui` directly (PremiumButton, Price, Rating, Shimmer…).
  */
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image, type ImageStyle } from 'expo-image';
 import { useSizedImage } from '../media/useSizedImage';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +21,7 @@ import {
   Shimmer,
   type BadgeTone,
 } from '../ui';
+import { Pressable, Text } from '../ui/selectable';
 
 export { ProductCardSkeleton } from '../ui';
 

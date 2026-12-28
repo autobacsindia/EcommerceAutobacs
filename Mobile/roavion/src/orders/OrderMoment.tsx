@@ -11,13 +11,14 @@
  *   • the scene box is a fixed 16:9, so nothing jumps while it loads
  *   • the team's note is plain text, never put into the drawing
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { useReduceMotion } from '../ui';
 import { momentCopy, momentSignature, type MomentTone, type OrderMomentData } from './momentCopy';
 import { usePlayOnce } from './momentMemory';
 import { SCENE_BG } from './momentHtml';
 import MomentScene from './MomentScene';
+import { Text } from '../ui/selectable';
 
 // The app's own pill tones (theme.ts allows only brand hues): go = green,
 // care = gold, calm = grey. The website uses its own palette for the same three.

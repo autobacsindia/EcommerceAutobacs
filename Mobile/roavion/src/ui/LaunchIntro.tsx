@@ -11,7 +11,7 @@
  * true) or after a fast refresh.
  */
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, {
   Easing,
@@ -24,6 +24,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { colors, font, motion, palette, fs } from '../theme';
+import { Text } from './selectable';
 
 let played = false;
 

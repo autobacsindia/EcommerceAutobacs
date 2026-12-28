@@ -9,7 +9,7 @@
  * Save button is disabled while saving, so a double tap sends one request.
  */
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import { avatarProblem } from '../src/account/avatarRules';
 import { alpha, colors, font, fs, palette, spacing, type } from '../src/theme';
 import { EmptyState, PremiumButton, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 export default function EditProfileScreen() {
   const router = useRouter();

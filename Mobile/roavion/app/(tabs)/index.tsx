@@ -11,7 +11,7 @@
  * skeleton. Nothing here computes a price: cards show what the server sent.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Animated, RefreshControl, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Animated, RefreshControl, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueries } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +34,7 @@ import { colors, font, forest, radius, spacing, type, fs } from '../../src/theme
 import { PressScale, Stripes } from '../../src/ui';
 import { useApp } from '../../src/store';
 import { useFeature } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 /** Map a web banner link to an app route; anything unknown opens the offers list. */
 function bannerRoute(linkPath?: string | null): string {

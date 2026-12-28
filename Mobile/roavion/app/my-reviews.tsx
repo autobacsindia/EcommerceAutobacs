@@ -7,7 +7,7 @@
  * says so before and after saving.
  */
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +21,7 @@ import { Pill, SignedIn, accountStyles } from '../src/account/AccountParts';
 import { colors, font, fs, radius, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, Sheet, StripeLoader, haptic, useToast } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable, Text } from '../src/ui/selectable';
 
 function MyReviewsScreenContent() {
   return (
