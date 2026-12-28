@@ -5,7 +5,7 @@
  *
  *   railway run node scripts/add-company-days-2027.js --by=<admin or HR email>            # dry run
  *   railway run node scripts/add-company-days-2027.js --by=<email> --apply                # write
- *   … --first-onam=home     11 September as a work-from-home day instead of a holiday
+ *   … --first-onam=holiday|home     once 11 September is decided; without it the day says "to be decided"
  *
  * Safe to run again: a day that already has a company-wide entry is left alone and listed.
  * Undo: HR removes a day on the Holidays page (or the calendar); the salary day is under HR settings.
@@ -14,7 +14,8 @@ import mongoose from 'mongoose';
 import { pathToFileURL } from 'node:url';
 
 export const SALARY_DAY = 5;
-export const daysFor2027 = (firstOnam = 'holiday') => [
+/** `firstOnam` left out: not decided yet (owner, 2026-12-28), so it is a holiday whose name says so until HR changes it. */
+export const daysFor2027 = (firstOnam) => [
   ['2027-01-01', "New Year's Day"],
   ['2027-01-26', 'Republic Day'],
   ['2027-03-06', 'Maha Shivaratri'],
@@ -22,7 +23,7 @@ export const daysFor2027 = (firstOnam = 'holiday') => [
   ['2027-04-15', 'Vishu'],
   ['2027-05-01', 'May Day / Labour Day'],
   ['2027-08-15', 'Independence Day'],
-  ['2027-09-11', 'First Onam', firstOnam],
+  ['2027-09-11', firstOnam ? 'First Onam' : 'First Onam: holiday or work from home, to be decided', firstOnam],
   ['2027-09-12', 'Thiruvonam (Second Onam)'],
   ['2027-09-13', 'Third Onam: company celebration day'],
   ['2027-10-02', 'Mahatma Gandhi Jayanti'],
@@ -68,7 +69,7 @@ async function main() {
   const actor = await User.findOne({ email: arg('by').toLowerCase() });
   if (!actor || !isHrOrAdmin(actor)) throw new Error('--by must be an admin or HR login');
   console.log(`Database: ${mongoose.connection.name}. ${apply ? 'WRITING' : 'Dry run, nothing is written'}.`);
-  const out = await addDays2027({ actor, firstOnam: arg('first-onam') === 'home' ? 'work_from_home' : 'holiday', apply });
+  const out = await addDays2027({ actor, firstOnam: { home: 'work_from_home', holiday: 'holiday' }[arg('first-onam')], apply });
   console.log(`${out.added} ${apply ? 'added' : 'to add'}, ${out.kept} already there.`);
 }
 

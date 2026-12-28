@@ -21,7 +21,7 @@ const { isHoliday } = await import('../services/hr/leave/holidays.js');
 const { calendarFacts, isHomeDay } = await import('../services/hr/attendance/calendar.js');
 const { isCompanyHoliday, isCompanyHomeDay, setCompanyDays } = await import('../config/companyHolidays.js');
 const { addDays, todayIST } = await import('../services/salesCalendar/when.js');
-const { addDays2027 } = await import('../scripts/add-company-days-2027.js');
+const { addDays2027, daysFor2027 } = await import('../scripts/add-company-days-2027.js');
 const { runs } = await import('../services/companyCalendar/hrFacts.js');
 const { default: cacheService } = await import('../services/cacheService.js');
 const { featureCacheKey } = await import('../config/featureFlags.js');
@@ -159,6 +159,7 @@ describe('scripts/add-company-days-2027.js', () => {
     const run = (over) => addDays2027({ actor: hr.user, log: () => {}, ...over });
     await HrHoliday.create({ date: '2027-12-25', year: 2027, name: 'Christmas', createdBy: CREATOR });
     expect(await run()).toMatchObject({ added: 13, kept: 1 });
+    expect(daysFor2027().find((d) => d.date === '2027-09-11')).toMatchObject({ kind: 'holiday', name: expect.stringMatching(/to be decided/) });
     expect(await HrHoliday.countDocuments()).toBe(1);
     await run({ apply: true, firstOnam: 'work_from_home' });
     expect(await run({ apply: true })).toMatchObject({ added: 0, kept: 14, salaryDay: 5 });
