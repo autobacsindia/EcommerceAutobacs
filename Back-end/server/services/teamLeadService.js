@@ -40,6 +40,7 @@ import {
 } from '../config/leadConstants.js';
 import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, istDayStart, istRange } from '../utils/listQuery.js';
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
+import { compactPhone, emailClause, isPhoneText, noMatch, phoneClause } from '../utils/contactSearch.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
 import { callsForPhone } from './calls/callLogService.js';
@@ -269,19 +270,15 @@ function statusClause(status) {
   return LEAD_STATUSES.includes(status) ? { status } : { status: { $in: OPEN_LEAD_STATUSES } };
 }
 
-function searchClause(q) {
+function searchClause(q, actor, myRep) {
+  // The same rule as seesContact: parts of a hidden number or address find nothing.
+  const scope = { seesAll: isAdmin(actor) || isGtmHead(actor), own: myRep ? { assignedRep: myRep._id } : null };
   // A phone number typed with spaces or a +91 ("+91 98765 43210") is one number, not three words.
-  const compact = String(q ?? '').replace(/[\s\-().]/g, '');
-  if (/^\+?\d{4,15}$/.test(compact)) {
-    const pattern = phoneSearchPattern(compact);
-    if (pattern) return { phone: { $regex: pattern } };
-  }
+  const compact = compactPhone(q);
+  if (isPhoneText(q) && phoneSearchPattern(compact)) return phoneClause(compact, scope) ?? noMatch();
   const words = searchWords(q);
   if (!words.length) return null;
-  return and(searchClauses(words, ['name', 'email'], (w) => {
-    const pattern = phoneSearchPattern(w);
-    return pattern ? [{ phone: { $regex: pattern } }] : [];
-  }));
+  return and(searchClauses(words, ['name'], (w) => [emailClause(w, scope), phoneClause(w, scope)].filter(Boolean)));
 }
 
 /**
@@ -377,7 +374,7 @@ export async function listTeamLeads(actor, params = {}) {
     resolved ? { status: 'lost' } : statusClause(f.status),
     owner,
     followUpClause(f.followUp),
-    searchClause(f.q),
+    searchClause(f.q, actor, myRep),
   );
   const { items, ...page } = await keysetPage({
     query, sorts: TEAM_LEAD_SORTS, sortName, cursor: f.cursor, pageSize: TEAM_LEADS_PAGE_SIZE,
