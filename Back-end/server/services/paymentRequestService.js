@@ -1826,6 +1826,8 @@ export async function markPaid(actor, id, { method, reference, note, transaction
  *     UTR / screenshot claim: that is the same save, so it gets the first record
  *     back, never "UTR already used" (addManualPayment, around saveManualPayment).
  *   - Linking an order or another payment is information only: neither is changed.
+ *   - Paid to a saved courier partner (`courierPartnerId`): category COURIER_CATEGORY with
+ *     the partner linked, like every courier payment — for procurement / operations only.
  *   - Audit-logged; later corrections go through editPayment (reason + history).
  */
 export async function addManualPayment(actor, input = {}, proofFiles = [], req) {
@@ -1843,7 +1845,12 @@ async function saveManualPayment(actor, input, proofFiles, req) {
   if (!mayDecide(actor)) throw fail('Only accounts or the admin can add a payment made outside the panel.', 403);
   const team = String(input.team || '');
   if (!EXPENSE_TEAMS.includes(team)) throw fail('Choose the team the payment was for.', 400);
-  const category = checkCategory(team, input.category);
+  // Paid to a saved courier partner: an ordinary courier payment (its category and partner,
+  // never a typed one), so it counts in that partner's paid total.
+  const courierId = String(input.courierPartnerId ?? '').trim();
+  if (courierId && !couriers.COURIER_TEAMS.includes(team)) throw fail('A courier payment is for procurement or operations — choose one of those teams.', 400);
+  if (courierId && filled(input.supplierId)) throw fail('A courier payment is paid to its courier partner, not a supplier.', 400);
+  const category = courierId ? COURIER_CATEGORY : checkCategory(team, input.category);
   if (filled(input.currency) && String(input.currency).trim().toUpperCase() !== BASE_CURRENCY) throw fail('Add payment is for rupee payments only.', 400);
   const amount = cleanAmount(input.amount);
   if (input.method === 'razorpay') throw fail('Razorpay payments are recorded by themselves — Add payment is only for money paid outside Razorpay.', 400);
@@ -1858,7 +1865,8 @@ async function saveManualPayment(actor, input, proofFiles, req) {
   const uploads = (Array.isArray(proofFiles) ? proofFiles : [proofFiles]).filter((f) => f?.buffer?.length);
   // Cash often has no screenshot: then the note says why (and what it was).
   if (!uploads.length && richTextLength(description) < 5) throw fail('Attach the payment screenshot, or say in the note why there is none (for example: paid in cash).', 400);
-  checkNote(team, category, description);
+  // The courier partner already says what it was for.
+  if (!courierId) checkNote(team, category, description);
   const oneLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const paidFrom = oneLine(input.paidFrom);
   const paidBy = oneLine(input.paidBy);
@@ -1870,8 +1878,11 @@ async function saveManualPayment(actor, input, proofFiles, req) {
     if (seen) return shape(seen, actor);
   }
 
-  const linked = await expenseSupplier(input, null);
-  const payee = linked ? linked.payee : cleanPayee(input.payee, { optional: true });
+  const courier = courierId ? (await couriers.payeeFor(courierId)).partner : null;
+  const linked = courier ? null : await expenseSupplier(input, null);
+  // Already paid: who the courier is, never where to send money.
+  const payee = courier ? { name: courier.name, method: '', phone: courier.phone || '' }
+    : linked ? linked.payee : cleanPayee(input.payee, { optional: true });
   if (!payee?.name) throw fail('Enter who was paid.', 400);
   const link = await expenseOrderLink(input.orderId);
   let relatedPayment;
@@ -1916,6 +1927,7 @@ async function saveManualPayment(actor, input, proofFiles, req) {
         amount, currency: BASE_CURRENCY, foreignAmount: null, fxRate: null,
         category, description, payee,
         ...(linked ? { supplier: linked.supplier._id } : {}),
+        ...(courier ? { courierPartner: courier._id } : {}),
         files: stored,
         approvedBy: actor._id,
         approvedAt: now,
@@ -1936,7 +1948,7 @@ async function saveManualPayment(actor, input, proofFiles, req) {
   }
   auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, {
     kind: 'expense', manual: true, status: 'paid', amount, method: how, reference: ref, team, category,
-    transactionAt: txAt, ...(linked ? { supplierId: idOf(linked.supplier._id) } : {}), ...(link.order ? { orderId: idOf(link.order) } : {}),
+    transactionAt: txAt, ...(linked ? { supplierId: idOf(linked.supplier._id) } : {}), ...(courier ? { courierPartnerId: idOf(courier._id) } : {}), ...(link.order ? { orderId: idOf(link.order) } : {}),
     ...(relatedPayment ? { relatedPayment: relatedPayment.number } : {}),
   });
   await tellChat(doc, 'paid', `🧾 ${actor.name || 'Accounts'} added a payment made outside the panel: ${what(doc)} — ${inr(amount)} by ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.`);

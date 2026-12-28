@@ -39,6 +39,7 @@ const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const { default: PaymentProofClaim } = await import('../models/PaymentProofClaim.js');
+const { default: CourierPartner } = await import('../models/CourierPartner.js');
 const { default: Payment } = await import('../models/Payment.js');
 const { default: AuditLog } = await import('../models/AuditLog.js');
 const { default: paymentRequestRepository } = await import('../repositories/paymentRequestRepository.js');
@@ -60,6 +61,7 @@ async function signIn(email) {
   const csrf = csrfFrom(res);
   return {
     get: (url) => agent.get(`${BASE}${url}`),
+    json: (url, body) => agent.post(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
     form: (url, fields = {}, files = [], method = 'post') => {
       let r = agent[method](`${BASE}${url}`).set('X-XSRF-TOKEN', csrf);
       for (const [k, v] of Object.entries(fields)) r = r.field(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -279,5 +281,69 @@ describe('Accounts adds a payment made outside the panel (owner 2026-12-15)', ()
     expect(ok.status).toBe(200);
     expect(ok.body.request.payment.reference).toBe('HDFC55554444');
     expect(ok.body.request.manual.addedByName).toBe('Anu');
+  });
+
+  describe('paid to a saved courier partner (owner 2026-12-28)', () => {
+    let dtdc;
+    beforeEach(async () => {
+      const made = await ops.session.json('/courier-partners', { name: 'DTDC Express', phone: '9876500011', payment: { method: 'upi', upiId: 'dtdc@okhdfc' } });
+      expect(made.status).toBe(201);
+      dtdc = made.body.partner;
+    });
+    const toCourier = (over = {}) => ({ courierPartnerId: dtdc.id, category: '', payee: {}, description: '', ...over });
+    const totals = async () => (await accounts.session.get(`/courier-partners/${dtdc.id}`)).body.partner.totals;
+
+    test('saved as a courier payment and counted once in what that partner was paid', async () => {
+      const res = await add(accounts.session, toCourier({ amount: 850, payee: { name: 'Someone Else' }, category: 'other' }));
+      expect(res.status).toBe(201);
+      expect(res.body.request).toMatchObject({ status: 'paid', category: 'courier_partner', courierPartner: { id: dtdc.id }, amount: 850 });
+      expect(res.body.request.payee.name).toBe('DTDC Express');
+      const saved = await PaymentRequest.findById(res.body.request.id).lean();
+      expect(saved.supplier).toBeFalsy();
+      expect(saved.payee.upiId).toBeFalsy(); // nothing left to pay
+      expect(await totals()).toMatchObject({ paid: 850, outstanding: 0, pendingCount: 0 });
+      const list = await accounts.session.get(`/courier-partners/payments?tab=paid&partner=${dtdc.id}`);
+      expect(list.body.requests.map((r) => r.id)).toEqual([res.body.request.id]);
+    });
+
+    test('a double click is one record, and one amount in the total', async () => {
+      const f = fields(toCourier({ amount: 850 }));
+      const [a, b] = await Promise.all([1, 2].map(() => accounts.session.form('/payment-requests/manual', f, shot())));
+      expect([a.status, b.status]).toEqual([201, 201]);
+      expect(a.body.request.id).toBe(b.body.request.id);
+      expect((await totals()).paid).toBe(850);
+    });
+
+    test('a UTR or screenshot the team already recorded for the courier is refused', async () => {
+      process.env.PAY_PROOF_CHECK = 'on';
+      const theirs = await ops.session.form('/courier-partners/expenses', {
+        courierPartnerId: dtdc.id, amount: 850, paid: 'true', method: 'upi', reference: 'UPI5566778899', clientId: 'ops-courier-1',
+      }, shot());
+      expect(theirs.status).toBe(201);
+      const sameRef = await add(accounts.session, toCourier({ amount: 850, reference: 'UPI5566778899' }), shot(JPEG2));
+      expect(sameRef.status).toBe(409);
+      expect(sameRef.body.message).toMatch(/already used/);
+      const sameShot = await add(accounts.session, toCourier({ amount: 850 }), shot());
+      expect(sameShot.status).toBe(409);
+      expect(sameShot.body.message).toMatch(/screenshot is already used/);
+      expect((await totals()).paid).toBe(0);
+    });
+
+    test('refused: another team, a supplier as well, an unknown or inactive partner, and anyone but accounts', async () => {
+      const team = await add(accounts.session, toCourier({ team: 'marketing' }));
+      expect(team.status).toBe(400);
+      expect(team.body.message).toMatch(/procurement or operations/);
+      const both = await add(accounts.session, toCourier({ supplierId: String(new mongoose.Types.ObjectId()) }));
+      expect(both.status).toBe(400);
+      expect(both.body.message).toMatch(/not a supplier/);
+      expect((await add(accounts.session, toCourier({ courierPartnerId: String(new mongoose.Types.ObjectId()) }))).status).toBe(400);
+      expect((await add(accounts.session, toCourier({ courierPartnerId: 'nope' }))).status).toBe(400);
+      expect((await add(ops.session, toCourier())).status).toBe(403);
+      await CourierPartner.updateOne({ _id: dtdc.id }, { active: false });
+      expect((await add(accounts.session, toCourier())).status).toBe(409);
+      // Typing the category without picking a partner is still not a courier payment.
+      expect((await add(accounts.session, { category: 'courier_partner' })).status).toBe(400);
+      expect(await PaymentRequest.countDocuments()).toBe(0);
+    });
   });
 });
