@@ -43,6 +43,8 @@ import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/ide
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
 import { callsForPhone } from './calls/callLogService.js';
+import { dmForLead } from './instagram/dmPanelService.js';
+import { readsInstagramDms } from '../config/instagramAssistant.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 import { readNextAt, readReason } from './metaLeadDeadlineService.js';
 import { istMidnight } from './followUp/officeClock.js';
@@ -86,7 +88,9 @@ function instagramOf(lead) {
   if (!ig.length) return null;
   const username = ig.map((s) => s.snapshot?.instagramUsername).find((u) => typeof u === 'string' && u) || null;
   const keywords = [...new Set(ig.map((s) => s.snapshot?.keyword).filter((k) => typeof k === 'string' && k))];
-  return { username, keywords };
+  // They wrote to us: the id that opens their chat. A commenter alone has no chat.
+  const dm = ig.find((s) => s.type === 'instagram_dm' && /^\d{3,32}$/.test(String(s.snapshot?.instagramUserId ?? '')));
+  return { username, keywords, chatId: dm && readsInstagramDms() ? String(dm.snapshot.instagramUserId) : null };
 }
 
 /** The one short line describing what the customer did, from the strongest signal's snapshot. */
@@ -468,11 +472,13 @@ export async function getTeamLead(actor, leadId) {
   const signals = (lead.sources || []).map((s) => ({ type: s.type, at: s.capturedAt }));
   // Their WhatsApp chat with us, for the people who can open the chats page.
   // Their phone calls to the business number and the orders on that phone (Calls page).
-  const [whatsapp, phone] = await Promise.all([
+  const chatId = instagramOf(lead)?.chatId;
+  const [whatsapp, phone, instagramChat] = await Promise.all([
     canSeeChats(actor) && lead.phone ? chatForLeadPhone(lead.phone) : null,
     lead.phone ? callsForPhone(actor, lead.phone) : null,
+    canSeeChats(actor) && chatId ? dmForLead(chatId) : null,
   ]);
-  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp, phone } };
+  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp, phone, instagramChat } };
 }
 
 // ── Writes ────────────────────────────────────────────────────────────────────

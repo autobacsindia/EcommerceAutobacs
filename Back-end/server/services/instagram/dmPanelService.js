@@ -64,6 +64,8 @@ const rowOf = (c) => ({
   owner: ownerOf(c),
   preview: previewOf(c),
   resolved: chatResolved(c),
+  // Until when the panel may reply (Instagram's 24 hours); null = that time is over.
+  replyUntil: windowClosesAt(c),
 });
 
 /** One page of chats, newest first (cursor). filter: mine | hidden | resolved. */
@@ -81,6 +83,13 @@ export async function listDms({ filter, mine = false, cursor, limit, user = null
   });
   const page = rows.slice(0, size);
   return { chats: page.map(rowOf), nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]) : null };
+}
+
+/** The chat behind an Instagram lead, for its card: when, waiting or not, and until when we may reply. */
+export async function dmForLead(chatId, now = new Date()) {
+  const c = await conversations.summaryOf(`ig:${chatId}`);
+  if (!c) return null;
+  return { id: chatId, needsHuman: !!c.needsHuman, lastMessageAt: c.lastMessageAt, preview: previewOf(c), profileUrl: profileUrl(c), replyUntil: windowClosesAt(c, now) };
 }
 
 async function leadOf(id) {

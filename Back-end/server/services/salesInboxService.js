@@ -195,6 +195,7 @@ export function fromDm(r) {
     followUp: null,
     resolved: r.resolved || null,
     overdue: false,
+    replyUntil: r.replyUntil ?? null,
   };
 }
 
