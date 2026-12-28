@@ -23,6 +23,7 @@ import {
 import { salesTeam } from '../leadAutoAssign/rotation.js';
 import { recordPanelReply } from '../gtmMetricsService.js';
 import { sendDm, splitForInstagram, InstagramDmError } from './dmChannel.js';
+import { profileUrl } from './leadDm.js';
 
 const SHOWN_MESSAGES = 80;
 const KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -37,7 +38,6 @@ const notMine = (conv) => fail(`This chat is ${ownerOf(conv)?.name || 'someone e
 export const chatIdFromParam = (raw) => (ID_RE.test(String(raw ?? '')) ? `ig:${raw}` : null);
 const publicId = (id) => String(id).replace(/^ig:/, '');
 const nameOf = (c) => c.contactName || (c.username ? `@${c.username}` : 'Instagram customer');
-const profileUrl = (c) => (/^[A-Za-z0-9._]{1,60}$/.test(c.username || '') ? `https://www.instagram.com/${c.username}/` : null);
 
 /** Is the AI on, and how long it waits. The badge count comes from the inbox counts. */
 export function dmSummary() {
@@ -83,13 +83,6 @@ export async function listDms({ filter, mine = false, cursor, limit, user = null
   });
   const page = rows.slice(0, size);
   return { chats: page.map(rowOf), nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]) : null };
-}
-
-/** The chat behind an Instagram lead, for its card: when, waiting or not, and until when we may reply. */
-export async function dmForLead(chatId, now = new Date()) {
-  const c = await conversations.summaryOf(`ig:${chatId}`);
-  if (!c) return null;
-  return { id: chatId, needsHuman: !!c.needsHuman, lastMessageAt: c.lastMessageAt, preview: previewOf(c), profileUrl: profileUrl(c), replyUntil: windowClosesAt(c, now) };
 }
 
 async function leadOf(id) {
