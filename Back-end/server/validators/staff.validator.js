@@ -218,6 +218,22 @@ export const validatePriceCorrectionRaise = [
   body('note').isString().isLength({ max: 500 }).withMessage('The note cannot exceed 500 characters'),
   body('clientKey').isString().isLength({ min: 8, max: 64 }).withMessage('The form key is missing'),
 ];
+/** Product changes (services/productChangeService.js). Shape only: the service has the rules. */
+export const validateProductChangeLine = [
+  param('id').custom(isObjectId).withMessage('Invalid order id'),
+  param('itemId').custom(isObjectId).withMessage('Invalid item id'),
+  body('product').custom(isObjectId).withMessage('Choose the new product'),
+  body('variantId').optional({ values: 'falsy' }).custom(isObjectId).withMessage('Choose the option of the new product'),
+  body('quantity').isInt({ min: 1, max: 100 }).withMessage('The quantity must be a whole number from 1 to 100'),
+];
+export const validateProductChangeId = [
+  param('id').custom(isObjectId).withMessage('Invalid order id'),
+  param('changeId').custom(isObjectId).withMessage('Invalid change id'),
+];
+export const validateProductChangeFile = [
+  ...validateProductChangeId,
+  param('fileId').custom(isObjectId).withMessage('Invalid file id'),
+];
 export const validatePriceCorrectionPay = [
   ...validatePriceCorrectionId,
   body('method').isString().isLength({ max: 40 }).withMessage('Choose how the money was sent'),

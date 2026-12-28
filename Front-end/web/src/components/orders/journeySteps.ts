@@ -45,6 +45,7 @@ const LABEL: Record<StepKey, string> = {
   shipped: 'Dispatched',
   delivered: 'Delivered',
   customer_decision: 'Out of stock — ask customer',
+  customer_payment: 'Product changed — customer to pay first',
   accounts_approval: 'Refund — waiting for accounts',
   // The server sends the real label ("Cancelled — refund not sent yet" / "Cancelled — refunded"):
   // a line is cancelled when Accounts approves, which is before any money has moved.
@@ -60,7 +61,8 @@ const BRANCH: StepKey[] = ['customer_decision', 'accounts_approval', 'cancelled'
 /** The history actions that move a line INTO each step (Back-end services/teamWorkflowService.js). */
 const ARRIVES_BY: Record<StepKey, string[]> = {
   paid: ['entered'],
-  stock_check: ['entered', 'customer_waits', 'stock_undone', 'decision_undone'],
+  // A changed product starts again from New Order.
+  stock_check: ['entered', 'customer_waits', 'stock_undone', 'decision_undone', 'product_changed', 'product_change_paid', 'product_change_absorbed'],
   // A changed supplier puts the item back to "to order" from the new one.
   to_ship: ['stock_in_stock', 'supplier_changed'],
   own_stock: ['stock_own_stock'],
@@ -68,7 +70,8 @@ const ARRIVES_BY: Record<StepKey, string[]> = {
   with_supplier: ['stock_ordered'],
   shipped: ['shipped', 'shipped_own'], // narrowed per path in arrival()
   delivered: ['delivered'],
-  customer_decision: ['stock_out_of_stock', 'refund_rejected'],
+  customer_decision: ['stock_out_of_stock', 'refund_rejected', 'product_change_undone'],
+  customer_payment: ['product_change_unpaid'],
   accounts_approval: ['refund_requested'],
   cancelled: ['refund_approved', 'refund_sent'],
   returned: [], // a return is recorded on the order and its return, not in the team workflow history
@@ -116,6 +119,8 @@ const ROUTE_CODES = new Map<string, boolean | null>([
   ['payment_pending', false],
   ['stock_undone', null],
   ['decision_undone', null],
+  ['product_changed', null],
+  ['product_change_unpaid', null],
 ]);
 
 /**
@@ -162,7 +167,9 @@ export function buildJourney(order: JourneyOrder): JourneyLine[] {
     const returned = stage === 'returned';
     const basePath = viaWarehouse ? WAREHOUSE_PATH : SUPPLIER_PATH;
     const path: StepKey[] = returned ? [...basePath, 'returned'] : basePath;
-    const inBranch = BRANCH.includes(stage);
+    // Changed to a dearer product: out of stock, then waiting for the customer's money.
+    const branchPath: StepKey[] = stage === 'customer_payment' ? ['customer_decision', 'customer_payment'] : BRANCH;
+    const inBranch = branchPath.includes(stage);
     const wentOutOfStock = history.some((h) => h.code === 'stock_out_of_stock' && h.itemId === line.itemId);
 
     // On the branch, the normal path stopped at New Order.
@@ -183,7 +190,7 @@ export function buildJourney(order: JourneyOrder): JourneyLine[] {
     if (inBranch) {
       // A cancellation that never went through "out of stock" (an admin cancel)
       // is the last step alone, not a three-step story that did not happen.
-      const keys = stage === 'cancelled' && !wentOutOfStock ? (['cancelled'] as StepKey[]) : BRANCH;
+      const keys = stage === 'cancelled' && !wentOutOfStock ? (['cancelled'] as StepKey[]) : branchPath;
       const b = keys.indexOf(stage);
       branch = keys.map((key, i) => step(history, line.itemId, key,
         i < b || (i === b && stage === 'cancelled') ? 'done' : i === b ? 'current' : 'upcoming'));

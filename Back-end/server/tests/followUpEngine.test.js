@@ -311,6 +311,7 @@ describe('owner', () => {
   it('orderHref: a customer decision opens Customer decisions on that order (team); every other stage opens that order', () => {
     const id = new mongoose.Types.ObjectId();
     expect(orderHref(id, 'staff', 'customer_decision')).toBe(`/team/decisions?order=${id}`);
+    expect(orderHref(id, 'staff', 'customer_payment')).toBe(`/team/decisions?order=${id}`);
     expect(orderHref(id, 'staff', 'to_ship')).toBe(`/team/orders/${id}`);
     expect(orderHref(id, 'staff')).toBe(`/team/orders/${id}`);
     expect(orderHref(id, 'admin', 'customer_decision')).toBe(`/admin/orders?order=${id}`);

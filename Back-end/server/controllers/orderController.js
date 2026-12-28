@@ -6,6 +6,7 @@ import {
   VISIBLE_TO_CUSTOMER, groupByOrder, orderTotalWithPriceChanges, priceUpdateOf, productReceivedPaise, rowExtras,
 } from '../utils/extraCharge.js';
 import { orderNet, withoutRawCorrections } from '../utils/orderNet.js';
+import { customerProductChanges } from '../utils/productChange.js';
 import { shipsFromForCustomer } from '../services/shipsFromView.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
@@ -288,13 +289,18 @@ function customerSafeOrder(raw) {
     gstInvoice: _gstInvoice,
     // Price corrections carry staff names, internal notes and bank references; the
     // customer gets `net` below (amounts, the reason label, paid or on its way).
-    priceCorrections: _priceCorrections, ...customerSafe
+    priceCorrections: _priceCorrections,
+    // Changed products carry staff names, notes, reasons and proof files; the customer
+    // gets `productChanges` below (old name, new name, date).
+    productChanges: _productChanges, ...customerSafe
   } = order;
   // A quotation's % discount: the customer sees the percent and amount; the reason
   // and who gave it stay with staff.
   if (order.salesDiscount?.percent) {
     customerSafe.salesDiscount = { percent: order.salesDiscount.percent, amount: order.salesDiscount.amount };
   }
+  const changes = customerProductChanges(order);
+  if (changes.length) customerSafe.productChanges = changes;
   return customerSafe;
 }
 

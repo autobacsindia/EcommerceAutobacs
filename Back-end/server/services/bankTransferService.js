@@ -44,6 +44,7 @@ import { MAX_ATTACHMENTS } from '../config/attachments.js';
 import { postSystemMessage } from './chatService.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
 import { afterExtraPaid } from './extraChargeEffects.js';
+import { applyPaidProductChange } from './productChangeSettlement.js';
 import { isOrderClosed, liveLink, sellsThisOrder } from '../utils/extraCharge.js';
 import { paidAtFor } from '../utils/orderListDate.js';
 import { orderNumber } from './invoiceService.js';
@@ -703,6 +704,7 @@ async function settleExtraTransfer(t, actor, session) {
     extra.refund = { status: 'due', dueReason: `Paid after the order was ${order.status}` };
     extra.history.push({ at: now, action: 'refund_due', note: extra.refund.dueReason });
   }
+  await applyPaidProductChange(extra, order, { session, paidAt: extra.paidAt });
   await extra.save({ session });
   if (extra.user) await userRepository.incrementSpend(extra.user, { amountPaise: paise(extra.amount) }, session);
   return idOf(extra._id);

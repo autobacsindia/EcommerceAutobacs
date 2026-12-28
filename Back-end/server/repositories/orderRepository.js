@@ -2294,7 +2294,9 @@ class OrderRepository extends BaseRepository {
     + 'shippingCost tax discount couponDiscount karmaDiscount couponCode gatewayOffer '
     + 'shippingAddress user salesUser guestEmail shipments cancellations workflow payment spinReward '
     // Money sent back, for the row's final amount (utils/orderNet.js).
-    + 'priceCorrections refundDetails.status refundDetails.amount refundDetails.notes';
+    + 'priceCorrections refundDetails.status refundDetails.amount refundDetails.notes '
+    // Changed products: which supplier payments were for the old one.
+    + 'productChanges';
 
   /**
    * One page of the open work queue, keyset-paged on (workflow.enteredAt, _id) —

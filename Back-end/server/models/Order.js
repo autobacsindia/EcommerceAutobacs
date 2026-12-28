@@ -5,6 +5,7 @@ import {
   CORRECTION_REASON_VALUES, CORRECTION_STATUS_VALUES, MAX_CORRECTION_NOTE_CHARS,
   MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, CORRECTION_PAYOUT_METHODS, DELIVERY_FEE_REASON,
 } from "../config/priceCorrection.js";
+import { AGREEMENT_CHANNEL_VALUES, MAX_NOTE_CHARS, SETTLEMENT_VALUES } from '../config/productChange.js';
 import { PARCEL_STEP_VALUES, MAX_STEP_NOTE } from "../utils/parcelSteps.js";
 import { stampListDate } from "../utils/orderListDate.js";
 
@@ -361,6 +362,11 @@ const OrderSchema = new mongoose.Schema({
         // Out of stock: the sales person asked the customer and they want their money back.
         refundRequestedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         refundRequestedAt: Date,
+        // The product was changed to a dearer one and the customer has not paid the
+        // difference yet: nothing is bought or shipped. Cleared in the same transaction
+        // that marks the extra charge paid (utils/productChange.js).
+        customerPaymentAt: Date,
+        customerPaymentExtra: { type: mongoose.Schema.Types.ObjectId, ref: "OrderExtraCharge" },
         // Accounts' approval. On approval the line is cancelled through
         // cancellationService, whose refund record then waits for an admin.
         accountsApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
@@ -1600,6 +1606,79 @@ const OrderSchema = new mongoose.Schema({
     cancelReason: { type: String, maxlength: MAX_CORRECTION_NOTE_CHARS },
     // Once-only guard for the Payment.refundAmount $inc (not idempotent by nature).
     paymentIncremented: { type: Boolean, default: false },
+  }],
+
+  /**
+   * Products changed on this order after the customer agreed (the first one was out of
+   * stock). The order keeps its number and the line keeps its id; `items[]` shows the new
+   * product and every change stays here, append-only: what it was, what it became, who,
+   * when, and how the customer said yes. Written only by services/productChangeService.js.
+   *
+   * MONEY: on a paid order `totalAmount`, `subtotal`, `tax` and `discount` are never
+   * rewritten, and the line keeps the amount it was charged at. The difference is its own
+   * record: an OrderExtraCharge (customer pays more) or a priceCorrection (money goes back).
+   */
+  productChanges: [{
+    clientKey: { type: String, required: true }, // the form's one-time key
+    lineId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    from: {
+      product: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+      custom: Boolean,
+      variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
+      variantLabel: { type: String, default: null },
+      name: String,
+      image: String,
+      quantity: { type: Number, required: true },
+      price: { type: Number, required: true }, // unit price ON THE LINE (what was charged for it)
+      listPrice: { type: Number, default: null },
+      festivalOffer: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    },
+    // The line's team-workflow record as it was, so an undone change puts it back.
+    fromWorkflow: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    to: {
+      product: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
+      custom: Boolean,
+      variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
+      variantLabel: { type: String, default: null },
+      name: String,
+      image: String,
+      quantity: { type: Number, required: true },
+      price: { type: Number, required: true }, // unit price ON THE LINE (what was charged for it)
+      listPrice: { type: Number, default: null },
+      festivalOffer: { type: mongoose.Schema.Types.Mixed, default: undefined },
+    },
+    catalogPrice: { type: Number, required: true }, // the new product's own unit price that day
+    // Integer paise, whole line, GST included: what the line came to, and the new product's amount.
+    currentPaise: { type: Number, required: true },
+    newPaise: { type: Number, required: true },
+    differencePaise: { type: Number, required: true }, // new − current
+    settlement: { type: String, enum: SETTLEMENT_VALUES, required: true },
+    absorbReason: { type: String, maxlength: MAX_NOTE_CHARS },
+    absorbedByName: String,
+    extraCharge: { type: mongoose.Schema.Types.ObjectId, ref: "OrderExtraCharge" },
+    extraSequence: Number,
+    correctionId: mongoose.Schema.Types.ObjectId,
+    agreement: {
+      how: { type: String, enum: AGREEMENT_CHANNEL_VALUES, required: true },
+      at: { type: Date, required: true },
+      note: { type: String, maxlength: MAX_NOTE_CHARS },
+      proof: [{ publicId: String, provider: String, contentType: String, bytes: Number, name: String }],
+    },
+    // Supplier payments made for the OLD product: they stay its record, never the new one's cost.
+    supplierRequests: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+    // Accounts had already uploaded a GST invoice, so it has to be replaced.
+    hadGstInvoice: Boolean,
+    by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    byName: String,
+    at: { type: Date, required: true },
+    // Taken back before the customer paid the difference: the line is the old product again.
+    undoneAt: Date,
+    undoneBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    undoneByName: String,
+    undoReason: { type: String, maxlength: MAX_NOTE_CHARS },
+    // The customer's email about it (services/productChangeEmailService.js): one claim, one send.
+    emailClaimedAt: Date,
+    emailedAt: Date,
   }],
 
   trackingNumber: String,

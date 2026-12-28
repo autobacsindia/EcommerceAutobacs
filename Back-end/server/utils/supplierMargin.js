@@ -22,6 +22,7 @@
 import { refundableForLines } from '../services/refundMathService.js';
 import { toPaise } from './money.js';
 import { requestPartReplaced } from './supplierParts.js';
+import { isSupersededFor } from './productChange.js';
 
 export const BASE_CURRENCY = 'INR';
 /** A supplier request still counts as a cost while it is one of these. */
@@ -158,6 +159,10 @@ export function lineCosts(order, requests, dealsById = new Map(), extraSalePaise
     }
     const shares = bill == null ? null : allocate(bill, itemIds, sales);
     for (const id of itemIds) {
+      // Paid for the product this line had before it was changed: the supplier owes that
+      // back, and it is not the new product's cost. Its share is still worked out, so the
+      // payment's other items keep theirs.
+      if (isSupersededFor(order, r, id)) continue;
       const line = touch(id);
       if (shares) line.costPaise += shares.get(id);
       else line.unknown = true;

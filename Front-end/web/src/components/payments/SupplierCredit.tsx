@@ -61,6 +61,14 @@ export function OwesBadge({ balances }: { balances?: CreditBalance[] }) {
   );
 }
 
+/** Why a paid supplier owes the money back (the server decides which). */
+const REFUND_WHY: Record<string, { after: string; because: string }> = {
+  cancelled: { after: 'Cancelled after paying', because: 'The customer cancelled after we paid.' },
+  supplier_changed: { after: 'Supplier changed after paying', because: 'We changed supplier after paying this one.' },
+  product_changed: { after: 'Product changed after paying', because: 'The customer took another product after we paid for this one.' },
+  out_of_stock: { after: 'Out of stock after paying', because: 'The product is out of stock after we paid for it.' },
+};
+
 /**
  * On a paid supplier payment whose items the customer cancelled — or whose supplier
  * procurement changed (staff/work/SupplierParts): "Supplier must refund"
@@ -75,8 +83,7 @@ export function SupplierRefundLine({ requestId, refund, currency, bill }: {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const changed = refund.why === 'supplier_changed';
-  const after = changed ? 'Supplier changed after paying' : 'Cancelled after paying';
+  const { after, because } = REFUND_WHY[refund.why ?? 'cancelled'] ?? REFUND_WHY.cancelled;
   if (refund.claim) return <ClaimProgress requestId={requestId} claim={refund.claim} />;
   if (!refund.savedSupplier) {
     return <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{after}. Save this supplier in the directory to record the refund they owe.</p>;
@@ -105,7 +112,7 @@ export function SupplierRefundLine({ requestId, refund, currency, bill }: {
   }
   return (
     <form onSubmit={submit} aria-label="Supplier must refund" className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
-      <p className="text-emerald-900">{changed ? 'We changed supplier after paying this one.' : 'The customer cancelled after we paid.'} How much must the supplier give back? (at most {money(bill, currency)})</p>
+      <p className="text-emerald-900">{because} How much must the supplier give back? (at most {money(bill, currency)})</p>
       <div className="flex flex-wrap gap-2">
         <input aria-label={`Refund amount (${currency})`} className={`${input} max-w-[10rem]`} required type="number" min="0.01" max={bill} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
         <input aria-label="Note" className={`${input} flex-1`} maxLength={1000} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />

@@ -51,10 +51,28 @@ export async function afterExtraPaid(extraId) {
       `💰 ${extra.orderNumber} — extra charge of ${inr(extra.amount)} received: ${extra.reason}.`
       + (extra.refund?.status === 'due' ? ' The order is closed or the extra was cancelled, so this money must go back: Admin → Refunds.' : ''),
       { mentionSeller: true });
+    if (extra.productChange?.lineId && !extra.refund) await afterProductChangePaid(extra);
   } catch (err) {
     console.error('[ExtraCharge] after-paid step failed (ignored):', err.message);
     Sentry.captureException(err, { extra: { extraId: String(extraId) } });
   }
+}
+
+/**
+ * The difference for a changed product is in: procurement may buy the new product now.
+ * The money already moved with the payment (productChangeSettlement.js); this only makes
+ * the margin and Roav Points follow at once (their sweeps would) and tells the team.
+ */
+async function afterProductChangePaid(extra) {
+  const orderId = idOf(extra.order);
+  (await queues()).enqueueNotification('post-team-chat-update', {
+    event: 'product_change_paid', orderId, itemId: idOf(extra.productChange.lineId), note: inr(extra.amount),
+  });
+  const [{ refreshOrder }, { processOrderById }] = await Promise.all([
+    import('./supplierMarginService.js'), import('./incentives/ledgerService.js'),
+  ]);
+  await refreshOrder(orderId);
+  await processOrderById(orderId);
 }
 
 /**
@@ -63,8 +81,8 @@ export async function afterExtraPaid(extraId) {
  * A transfer waiting for Accounts is left alone (the money may be in the bank); it is
  * settled when Accounts decides. Idempotent; the sweep re-runs it after any failure.
  */
-export async function closeExtrasForOrder(orderId, why = 'Order closed') {
-  const extras = await orderExtraChargeRepository.findByOrder(orderId);
+export async function closeExtrasForOrder(orderId, why = 'Order closed', { only = null } = {}) {
+  const extras = (await orderExtraChargeRepository.findByOrder(orderId)).filter((e) => !only || only(e));
   let changed = 0;
   for (const extra of extras) {
     const now = new Date();
@@ -110,6 +128,23 @@ export async function closeExtrasBestEffort(orderId, why) {
   } catch (err) {
     console.error(`[ExtraCharge] closing extras for order ${orderId} failed — the sweep will retry:`, err.message);
     Sentry.captureException(err, { extra: { orderId: String(orderId) } });
+  }
+}
+
+/**
+ * Some items were cancelled while the order lives on: the difference charged for a
+ * changed product goes with its item — an unpaid one is closed, a paid one is owed back.
+ */
+export async function closeProductChangeExtras(order, cancelledItemIds) {
+  const gone = new Set((cancelledItemIds || []).map(String));
+  if (!gone.size || !(order?.productChanges || []).some((c) => c.extraCharge && gone.has(idOf(c.lineId)))) return;
+  try {
+    await closeExtrasForOrder(order._id, 'The changed product was cancelled', {
+      only: (e) => e.productChange?.lineId && gone.has(idOf(e.productChange.lineId)),
+    });
+  } catch (err) {
+    console.error(`[ExtraCharge] closing product-change extras for order ${idOf(order._id)} failed:`, err.message);
+    Sentry.captureException(err, { extra: { orderId: idOf(order._id) } });
   }
 }
 

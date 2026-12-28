@@ -39,6 +39,8 @@ export const PRIVATE_PREFIXES = [
   'bank-transfers',
   // Screenshots of extra money a customer paid outside the website (services/extraReceivedService.js).
   'extra-received',
+  // Proof that a customer agreed to a changed product (services/productChangeService.js).
+  'product-changes',
   // Proof for changing who is credited with an order (services/orderAttributionService.js).
   'order-credit-proof',
   // Google review screenshots (services/googleReviewService.js).

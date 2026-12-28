@@ -31,6 +31,7 @@ import {
   loadWorkflowLine, refreshWorkflowOpen, workflowEvent, workflowCan, WORKFLOW_RACE, writeLineParts, getOrder, PART_STAGES,
 } from './teamWorkflowService.js';
 import { cancelForSupplierChange } from './paymentRequestService.js';
+import { isSupersededFor } from '../utils/productChange.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -62,7 +63,9 @@ async function prepare(actor, orderId, itemId) {
   const [deal] = await supplierDealRepository.findOpenForOrder(order._id, [new mongoose.Types.ObjectId(String(itemId))], 1);
   if (deal) throw fail('This item is made to order and paid in parts through its supplier deal — change it there.', 409);
   const requests = (await paymentRequestRepository.findForOrder(order._id))
-    .filter((r) => r.kind === 'supplier' && (r.itemIds || []).some((id) => idOf(id) === String(itemId)));
+    .filter((r) => r.kind === 'supplier' && (r.itemIds || []).some((id) => idOf(id) === String(itemId))
+      // Paid for the product this line had before it was changed: not this product's payment.
+      && !isSupersededFor(order, r, itemId));
   const parts = materialize(line, { newId });
   return { order, line, requests, parts };
 }

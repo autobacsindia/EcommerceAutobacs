@@ -24,7 +24,7 @@
 import mongoose from 'mongoose';
 import orderRepository from '../repositories/orderRepository.js';
 import myDelaysRepository from '../repositories/myDelaysRepository.js';
-import { workflowView, STAGE, STAGE_LABELS, STAGE_TEAM } from '../utils/teamWorkflow.js';
+import { workflowView, CUSTOMER_STAGES, STAGE, STAGE_LABELS, STAGE_TEAM } from '../utils/teamWorkflow.js';
 import { SHIPMENT_STATUS } from '../utils/orderFulfilment.js';
 import { istDay, addDays, currentOverdueReason, OVERDUE_REASONS } from '../utils/parcelEta.js';
 import { orderNumber } from './invoiceService.js';
@@ -47,6 +47,7 @@ export const DELAY_DEFAULTS = Object.freeze({
     [STAGE.PAYMENT_PENDING]: 240,
     [STAGE.WITH_SUPPLIER]: 3 * OFFICE_DAY_MIN, // no supplier-promised date is stored yet → 3 office days
     [STAGE.CUSTOMER_DECISION]: 240,
+    [STAGE.CUSTOMER_PAYMENT]: 2 * OFFICE_DAY_MIN,
     [STAGE.ACCOUNTS_APPROVAL]: OFFICE_DAY_MIN,
   }),
   /** A parcel with no expected date is late 3 office days after it left. */
@@ -223,7 +224,7 @@ export function orderSteps(order, { now, office }) {
       candidate: mover.get(line.itemId)?.by || null,
       stageTeam: team,
       // A website order's customer decision is chased by marketing too (followUp/steps.js).
-      acceptTeams: line.stage === STAGE.CUSTOMER_DECISION && !order.salesUser ? ['sales', 'marketing'] : [team],
+      acceptTeams: CUSTOMER_STAGES.has(line.stage) && !order.salesUser ? ['sales', 'marketing'] : [team],
       bucket,
       title: `${number} · ${item?.name || 'Item'}`,
       subtitle: customer,

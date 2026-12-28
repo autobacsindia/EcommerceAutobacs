@@ -133,6 +133,8 @@ const can = {
     || isHeadOf(u, STAFF_TEAMS.SALES)
     || isHeadOf(u, STAFF_TEAMS.MARKETING)
     || (onTeam(u, STAFF_TEAMS.SALES) && order.salesUser && idOf(order.salesUser) === idOf(u._id)),
+  /** Changing the product on an order: the marketing head alone (owner, 2026-12-28). Not the admin. */
+  changeProduct: (u) => isHeadOf(u, STAFF_TEAMS.MARKETING),
 };
 
 /** May this person see this order in the team panel at all? */
@@ -248,6 +250,9 @@ function lineActions(u, order, line) {
   // Accounts (or the admin) reviews a supplier change still waiting on this line.
   if (can.accounts(u) && (line.parts || []).some((p) => p.reviewStatus === 'pending')) out.push('supplier_review');
   if (line.stage === STAGE.CUSTOMER_DECISION && can.decide(u, order)) out.push('wait', 'refund');
+  // The marketing head may put another product in its place (services/productChangeService.js).
+  if (line.stage === STAGE.CUSTOMER_DECISION && can.changeProduct(u)) out.push('change_product');
+  if (line.stage === STAGE.CUSTOMER_PAYMENT && can.changeProduct(u)) out.push('settle_change');
   if (mayUndoStock(u, line)) out.push('stock_undo');
   if (undoableDecision(u, order, line)) out.push('decision_undo');
   if (line.stage === STAGE.ACCOUNTS_APPROVAL && !line.accountsApprovedAt && can.accounts(u)) out.push('approve', 'reject');
@@ -283,6 +288,11 @@ const HISTORY_LABELS = {
   payment_initiated: 'Supplier payment initiated',
   payment_undone: 'Supplier payment mark removed',
   customer_waits: 'Customer will wait for stock',
+  product_changed: 'Product changed, customer agreed',
+  product_change_unpaid: 'Product changed, customer to pay the difference first',
+  product_change_paid: 'Customer paid the difference — waiting for a stock check',
+  product_change_absorbed: 'New product given at the old price',
+  product_change_undone: 'Product change taken back',
   refund_requested: 'Customer wants a refund',
   refund_rejected: 'Refund sent back by accounts',
   refund_approved: 'Refund approved by accounts',
