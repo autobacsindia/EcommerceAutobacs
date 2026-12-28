@@ -4,9 +4,10 @@
  * alert shows three buttons at most and silently drops the rest.
  */
 import { useEffect, useState } from 'react';
-import { ActionSheetIOS, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
+import { Pressable, Text } from './selectable';
 
 export type MenuItem = { label: string; run: () => void; destructive?: boolean };
 

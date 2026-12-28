@@ -3,7 +3,7 @@
  * may manage the group (the admin, or its creator); the server checks again.
  */
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { keys } from '../../src/state/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
 import { Button, ErrorState, Loading, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function AddMembers() {
   const { id } = useLocalSearchParams<{ id: string }>();

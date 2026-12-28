@@ -4,7 +4,7 @@
  * update") are a centred card. Long-press opens the actions (ChatActions).
  */
 import { memo, useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Attachment, Message, Person } from '../api/types';
 import { BIG_EMOJI_SIZE, bigEmoji } from '../lib/bigEmoji';
@@ -23,6 +23,7 @@ import { openPhotos } from './PhotoViewer';
 import { PollCard } from './Poll';
 import { ReactionsSheet } from './ReactionsSheet';
 import { tapHaptic } from './haptics';
+import { Pressable, Text } from '../ui/selectable';
 
 type Props = {
   m: Message;

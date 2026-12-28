@@ -5,7 +5,7 @@
  * mark read) — handled by the list.
  */
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Channel } from '../api/types';
 import { badgeCount, listTime, previewLine, updatesUnread } from '../lib/format';
@@ -15,6 +15,7 @@ import { Avatar, Badge, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
 import { channelPhoto } from '../lib/channels';
 import { chatLook, type ChatLook } from '../lib/chatLook';
+import { Pressable, Text } from '../ui/selectable';
 
 /** The chat's own icon and colour (groups, spaces, between teams); null for a person. */
 export function channelIcon(c: Channel): ChatLook | null {
