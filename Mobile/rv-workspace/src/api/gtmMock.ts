@@ -7,7 +7,7 @@ import type { ReviewSent } from '../lib/reviewWhatsApp';
 import { ApiError } from './http';
 import type { GtmApi } from './gtm';
 import type { CallRow } from '../lib/calls';
-import type { OnCallSetting, PersonActivity } from '../lib/salesActivity';
+import type { OnCallSetting, PersonActivity, TargetSetting } from '../lib/salesActivity';
 import type { RescueRow } from '../lib/followUps';
 import { DEFAULT_RULES, type SalesCoupon } from '../lib/salesCoupons';
 import { addDays, istDate } from '../lib/dates';
@@ -146,7 +146,7 @@ let dm: InstagramChat = {
   ],
 };
 
-let target = { dailyFollowUps: 15, dailyNewLeads: 5, updatedAt: ago(200), updatedByName: 'Admin' };
+let target: TargetSetting = { dailyFollowUps: 15, dailyNewLeads: 5, monthlyTeamSales: 4000000, updatedAt: ago(200), updatedByName: 'Admin' };
 
 let onCall: OnCallSetting = { userId: null, name: '', updatedAt: null, updatedByName: '', choices: [{ id: 'u2', name: 'Divya' }, { id: 'u3', name: 'Rahul' }] };
 const reviewSent = new Map<string, ReviewSent>();
@@ -165,6 +165,13 @@ export function createMockGtmApi(): GtmApi {
     async teamActivity(from, to) {
       await wait();
       return { from, to, target: target.dailyFollowUps, people: [person('u1', 'Anoop', true, 88), person('u2', 'Divya', false, 64), person('u3', 'Rahul', false, 41)] };
+    },
+    async salesMonth() {
+      await wait();
+      return {
+        month: istDate().slice(0, 7), daysLeft: 4, countdown: true, target: target.monthlyTeamSales ?? 4000000, done: 874524, left: 3125476, reached: false,
+        me: { sales: 3, value: 146349 }, noSale: { days: 3, lastSaleAt: new Date(Date.now() - 5 * 86_400_000).toISOString() },
+      };
     },
     async target() { await wait(); return target; },
     async setTarget(field, value) {

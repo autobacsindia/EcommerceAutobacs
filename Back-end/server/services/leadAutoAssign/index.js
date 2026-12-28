@@ -17,6 +17,7 @@ import { currentPool } from './rotation.js';
 import { claimWaiting } from './waitingAlerts.js';
 import { sendLeadAlerts, sendWaitingAlerts } from './alerts.js';
 import { alertUnassignedLeads, sendLeadReminders } from './leadAlerts.js';
+import { alertWaitingDms } from '../instagram/dmWaitingAlerts.js';
 
 export { autoAssignOn };
 
@@ -32,6 +33,7 @@ export async function runLeadAutoAssignSweep(now = new Date(), deps = {}) {
   // A lead the hand-out could not give (off, closed, nobody available) is told to the team now.
   await alertUnassignedLeads(now, { handOutRunning: result.skipped === null }, deps);
   await sendLeadReminders(now, deps);
+  await alertWaitingDms(now, deps); // Instagram customers waiting: own rules, whether or not the hand-out is on
   return result;
 }
 

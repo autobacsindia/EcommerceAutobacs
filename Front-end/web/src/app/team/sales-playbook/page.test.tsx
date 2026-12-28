@@ -35,6 +35,7 @@ jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default:
 // The live parts have their own test (components/staff/playbook/LivePlaybook.test.tsx).
 jest.mock('@/components/staff/playbook/LivePlaybook', () => ({ DailyTargets: () => <p>targets</p>, PointsRules: () => <p>points rules</p> }));
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/incentives/MyLevelLink', () => ({ __esModule: true, default: () => null }));
 
 const APP = path.join(__dirname, '../..');
 const SRC = path.join(APP, '..');

@@ -15,6 +15,7 @@
  *   post-order-delivered { orderId }           — loyalty credit, review request
  */
 
+import { shouldReportJobFailure } from '../../utils/jobFailureReport.js';
 import { Worker } from 'bullmq';
 import { createConnection } from '../connection.js';
 import * as Sentry from '@sentry/node';
@@ -110,7 +111,7 @@ export function startOrderWorker() {
 
   worker.on('failed', (job, err) => {
     console.error(`[OrderWorker] Job failed: ${job?.id} (${job?.name}) —`, err.message);
-    if (process.env.SENTRY_DSN) {
+    if (process.env.SENTRY_DSN && shouldReportJobFailure(job, err)) {
       Sentry.withScope((scope) => {
         scope.setContext('queue_job', { jobId: job?.id, jobName: job?.name, jobData: job?.data });
         Sentry.captureException(err);

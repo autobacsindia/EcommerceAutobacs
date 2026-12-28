@@ -15,6 +15,8 @@ export type SoupItem = {
   stageLabel: string;
   title: string;
   ref: string;
+  /** This item's screen in the app (services/workspacePush/subjectPaths.js). Missing from an older server. */
+  appPath?: string;
   dueAt: string;
   heldMin: number;
   pct: number;

@@ -184,6 +184,7 @@ export const PANEL_STEPS: PanelStep[] = [
       'Each WhatsApp chat has one owner, the same in the panel and in Waplify. Only the owner, the GTM head or an admin can reply from the panel.',
       'A chat with no owner is free to take. Your reply makes it yours.',
       `More than ${R.whatsappFreeReplyHours} hours since the customer last wrote? You can send only an approved template.`,
+      `An Instagram customer? Open the lead and press "Open Instagram chat". You can reply for ${R.whatsappFreeReplyHours} hours after their last message. After that, reply in the Instagram app.`,
       'A missed call stays on the list until someone calls back.',
     ],
     links: [{ href: '/team/whatsapp-chats', label: 'WhatsApp chats' }, { href: '/team/calls', label: 'Calls' }],
@@ -218,6 +219,17 @@ export const PANEL_STEPS: PanelStep[] = [
       'Raise a return in the panel, so every team can see it.',
     ],
     links: [{ href: '/team/sales', label: 'Orders' }, { href: '/team/decisions', label: 'Customer decisions' }, { href: '/team/extra-charges', label: 'Extra charges' }, { href: '/team/returns', label: 'Returns' }],
+  },
+  {
+    title: 'Keep sales coming',
+    points: [
+      `No sale closed for ${R.noSaleDays} working days? You get a reminder, and another after every ${R.noSaleDays} more. A paid order starts the count again.`,
+      'Sundays, company holidays and your approved leave do not count.',
+      `In the last ${R.monthEndDays} days of the month, the dashboard shows the team's monthly target, what the team has sold and what is left.`,
+      'The target is for the whole GTM team together. Your own sales are shown beside it.',
+      'Your Roav Points level is in the top bar. My Roav Points shows everyone\'s points, level and sales.',
+    ],
+    links: [{ href: '/team', label: 'Dashboard' }, { href: '/team/roav-points', label: 'My Roav Points' }],
   },
   {
     title: 'Ask for the review',

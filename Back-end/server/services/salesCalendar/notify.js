@@ -16,7 +16,7 @@ async function tell(ids, event, { kind, key, title, body, byName = '' }) {
   if (!ids.length) return;
   await Promise.all([
     sendToUsers(ids.map((userId) => ({ userId, url: `${PAGE}?event=${idOf(event._id)}` })), { title, body, tag: `calendar-${idOf(event._id)}` }),
-    notifyWorkspace(ids.map((user) => ({ user, key, kind, title, text: body, byName }))),
+    notifyWorkspace(ids.map((user) => ({ user, key, kind, title, text: body, byName, event: event._id }))),
   ]);
 }
 

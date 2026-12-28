@@ -64,7 +64,7 @@ async function monthDays(employee, month, now = new Date()) {
   return (await loadMonth(employee, month, now)).days;
 }
 
-const inEmployment = (employee, date) => (!employee.joinDate || date >= employee.joinDate)
+export const inEmployment = (employee, date) => (!employee.joinDate || date >= employee.joinDate)
   && (!employee.exitDate || date <= employee.exitDate);
 
 function summarise(employee, month, days) {
@@ -122,7 +122,8 @@ export async function monthView(employee, month, now = new Date()) {
   });
   return {
     month,
-    days,
+    // `outsideEmployment`: before the joining date / after the last day. Not counted; the app must not call it Absent.
+    days: days.map((d) => (inEmployment(employee, d.date) ? d : { ...d, outsideEmployment: true })),
     summary: {
       ...summarise(employee, month, days),
       lateCount: policy.lateCount,

@@ -78,3 +78,15 @@ describe('createTapHandler (tap → one screen)', () => {
     expect(nav).toEqual(['/inbox']);
   });
 });
+
+describe('GTM alerts open the right screen', () => {
+  const gtm = staff('sales', { canSell: true });
+  test('leads, the inbox, an Instagram chat and Roav Points', () => {
+    for (const p of [`/leads/${ID}`, `/meta-leads/${ID}`, '/leads', '/sales-inbox', '/instagram-chat/9000001', '/roav-points']) expect(routeFor(p, gtm)).toBe(p);
+    expect(routeFor('/meta-leads', gtm)).toBe('/leads');
+  });
+  test('other teams, and odd paths, go to the list of notifications', () => {
+    for (const p of [`/leads/${ID}`, '/sales-inbox', '/instagram-chat/9000001', '/roav-points']) expect(routeFor(p, staff('operations'))).toBe(FALLBACK);
+    for (const p of ['/instagram-chat/../x', '/instagram-chat/abc', '/roav-points/all']) expect(routeFor(p, gtm)).toBe(FALLBACK);
+  });
+});
