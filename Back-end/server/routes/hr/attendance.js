@@ -30,6 +30,7 @@ import {
   listReviewPunches, reviewPhotoUrl, decidePunch, approveOvertime,
 } from '../../services/hr/attendance/reviewService.js';
 import { monthView, todayBoard, myStatus } from '../../services/hr/attendance/viewService.js';
+import { dayDetail } from '../../services/hr/attendance/dayDetail.js';
 import { listDevices, approveDevice, revokeDevices } from '../../services/hr/attendance/devices.js';
 import {
   issueChallenge, giveConsent, enrol, withdraw, allowReenrol, faceStatus,
@@ -107,6 +108,10 @@ router.get('/me/attendance/status', loadSelfEmployee, handle(async (req, res) =>
 }));
 router.get('/me/attendance', loadSelfEmployee, handle(async (req, res) => {
   res.json({ success: true, ...(await monthView(req.employee, req.query.month || monthOf(istDate(new Date())))) });
+}));
+// One day in full (clock-ins, breaks, place, requests). After /status, which it must not swallow.
+router.get('/me/attendance/:date', loadSelfEmployee, handle(async (req, res) => {
+  res.json({ success: true, ...(await dayDetail(req.user, req.employee, req.params.date)) });
 }));
 
 // Attendance alarms: the answer the app sends (idempotent on clientId).
@@ -187,6 +192,9 @@ router.get('/attendance-reasons', handle(async (req, res) => {
 // ── Per employee ─────────────────────────────────────────────────────────────
 router.get('/employees/:employeeId/attendance', requireEmployeeAccess('attendance'), handle(async (req, res) => {
   res.json({ success: true, ...(await monthView(req.employee, req.query.month || monthOf(istDate(new Date())))) });
+}));
+router.get('/employees/:employeeId/attendance/:date', requireEmployeeAccess('attendance'), handle(async (req, res) => {
+  res.json({ success: true, ...(await dayDetail(req.user, req.employee, req.params.date)) });
 }));
 router.post('/employees/:employeeId/attendance/:date/overtime', hrOrAdmin, requireEmployeeAccess('attendance'), handle(async (req, res) => {
   const day = await approveOvertime(req.user, req.employee._id, req.params.date, req.body || {}, req);

@@ -10,7 +10,7 @@
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type StaffPayslipRow } from '../../src/api';
@@ -32,7 +32,7 @@ import {
   type PersonTab,
 } from '../../src/lib/staff';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, EmptyState, ErrorState, FadeIn, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Button, Card, Chip, EmptyState, ErrorState, FadeIn, Li, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DocumentList } from '../../src/ui/DocumentList';
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
@@ -138,13 +138,13 @@ function AttendanceTab({ id }: { id: string }) {
                 const chip = dayChip(d);
                 const detail = dayDetail(d, formatTime);
                 return (
-                  <Li key={d.date} last={i === days.length - 1}>
+                  <LinkRow key={d.date} last={i === days.length - 1} label={`${formatDay(d.date)}, ${chip.label}. Open details`} onPress={() => router.push(`/staff-day/${id}/${d.date}`)}>
                     <View style={{ flex: 1 }}>
                       <T kind="bodyBold">{formatDay(d.date)}</T>
                       {detail ? <T kind="small">{detail}</T> : null}
                     </View>
                     <Chip label={chip.label} tone={chip.tone} />
-                  </Li>
+                  </LinkRow>
                 );
               })}
             </Card>
@@ -210,7 +210,7 @@ function LeaveTab({ id }: { id: string }) {
           {rows.map((r, i) => {
             const chip = leaveChip(r.status, r.needsManagement);
             return (
-              <Li key={r.id} last={i === rows.length - 1}>
+              <LinkRow key={r.id} last={i === rows.length - 1} label={`Leave ${formatDay(r.from)}, ${chip.label}. Open details`} onPress={() => router.push(`/request/leave/${r.id}`)}>
                 <View style={{ flex: 1 }}>
                   <T kind="bodyBold">{r.leaveTypeName ?? r.leaveTypeCode ?? r.leaveType}</T>
                   <T kind="small">
@@ -220,7 +220,7 @@ function LeaveTab({ id }: { id: string }) {
                   {r.reason ? <T kind="caption" numberOfLines={2}>{r.reason}</T> : null}
                 </View>
                 <Chip label={chip.label} tone={chip.tone} />
-              </Li>
+              </LinkRow>
             );
           })}
         </Card>

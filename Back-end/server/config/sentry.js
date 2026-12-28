@@ -28,12 +28,28 @@ function isValidDsn(value) {
   }
 }
 
+// Share of production requests whose timing is sent to Sentry. The plan allows
+// 5M spans a month and one request is many spans; at 10% it ran out in 23 days.
+export const DEFAULT_TRACES_SAMPLE_RATE = 0.01;
+
+export function resolveTracesSampleRate(env = process.env) {
+  // Number('') is 0, so a blank variable must not silently switch tracing off.
+  const raw = env.SENTRY_TRACES_SAMPLE_RATE?.trim();
+  const rate = raw ? Number(raw) : NaN;
+  if (rate >= 0 && rate <= 1) return rate;
+  return env.NODE_ENV === 'production' ? DEFAULT_TRACES_SAMPLE_RATE : 1.0;
+}
+
 /**
  * Initialize Sentry for error tracking and performance monitoring.
  * In production, a missing or placeholder DSN is a WARN-level issue —
  * errors will still be handled correctly but won't reach your observability layer.
  */
 export const initSentry = () => {
+  // app.js starts it before anything else loads; server.js calls it again once
+  // dotenv has run. A second Sentry.init would register a second client.
+  if (Sentry.isInitialized()) return;
+
   const dsn = process.env.SENTRY_DSN;
 
   if (!isValidDsn(dsn)) {
@@ -47,15 +63,17 @@ export const initSentry = () => {
 
   const release = process.env.SENTRY_RELEASE || process.env.npm_package_version;
 
+  const tracesSampleRate = resolveTracesSampleRate();
+
   Sentry.init({
     dsn,
     release,
     integrations: [
       nodeProfilingIntegration(),
     ],
-    tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
+    tracesSampleRate,
     profilesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
-    environment: process.env.NODE_ENV || 'development',
+    environment: process.env.SENTRY_ENVIRONMENT || process.env.NODE_ENV || 'development',
     beforeSend(event) {
       // Tag P1 errors so Sentry alert rules can filter on alert_level=p1
       if (isP1Error(event)) {
@@ -65,7 +83,7 @@ export const initSentry = () => {
     },
   });
 
-  console.log(`[Sentry] ✓ Initialized (env: ${process.env.NODE_ENV}, release: ${release || 'unset'}, tracesSampleRate: ${process.env.NODE_ENV === 'production' ? 0.1 : 1.0})`);
+  console.log(`[Sentry] ✓ Initialized (env: ${process.env.NODE_ENV}, release: ${release || 'unset'}, tracesSampleRate: ${tracesSampleRate})`);
 };
 
 export default Sentry;

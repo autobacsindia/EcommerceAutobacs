@@ -155,8 +155,11 @@ export interface MyTotals {
 export interface TeamPoints {
   month: string;
   status: 'open' | 'locked' | 'approved';
-  people: { name: string; role: string; points: number; isMe: boolean }[];
+  /** level … salesValue: absent from an older server. level null = below the first level. */
+  people: { name: string; role: string; points: number; isMe: boolean; level?: string | null; sales?: number; salesValue?: number }[];
   totalPoints: number;
+  totalSales?: number;
+  totalSalesValue?: number;
 }
 
 /** Admin + Accounts: the all-entries list filters (dates are IST days, `to` inclusive). */
@@ -253,6 +256,11 @@ export function monthLabel(month: string): string {
 }
 export const points = (n: number) => Math.round(n).toLocaleString('en-IN');
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** ₹4,58,849 — a sales total, no paise. */
+export const wholeRupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+/** "5 sales · ₹4,58,849" */
+export const salesText = (count: number, value: number) => `${count} ${count === 1 ? 'sale' : 'sales'} · ${wholeRupees(value)}`;
 
 /** What a ledger row was for, in plain words. */
 export function describeRow(r: LedgerRow): string {

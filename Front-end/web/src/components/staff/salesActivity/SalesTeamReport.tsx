@@ -7,6 +7,7 @@ import apiClient from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
+import { wholeRupees } from '@/lib/incentives';
 import {
   COUNT_RULE, MAX_REPORT_DAYS, RANGE_PRESETS, minutesText, rangeOf, rangeProblem, weekdayOf,
   type GtmMetrics, type OnCallSetting, type PersonActivity, type RangePreset, type TargetSetting, type TeamActivity,
@@ -42,6 +43,7 @@ export default function SalesTeamReport() {
 
       {isAdmin && <TargetEditor />}
       {isAdmin && <TargetEditor field="dailyNewLeads" />}
+      {isAdmin && <TargetEditor field="monthlyTeamSales" />}
       {isAdmin && <OnCallEditor />}
 
       <section className="rounded-lg border border-gray-200 bg-white p-4 sm:p-5">
@@ -290,15 +292,20 @@ function ReplyAndClosing() {
   );
 }
 
-type TargetField = 'dailyFollowUps' | 'dailyNewLeads';
+type TargetField = 'dailyFollowUps' | 'dailyNewLeads' | 'monthlyTeamSales';
 const TARGET_LABEL: Record<TargetField, string> = {
   dailyFollowUps: 'Daily follow-up target (each person)',
   dailyNewLeads: 'New leads to take a day (each person)',
+  monthlyTeamSales: 'Monthly sales target in ₹ (whole GTM team together)',
 };
+/** The server's limits (models/SalesTargetConfig.js). */
+const TARGET_MAX: Record<TargetField, number> = { dailyFollowUps: 500, dailyNewLeads: 500, monthlyTeamSales: 1_000_000_000 };
+const shown = (field: TargetField, n: number | undefined) => (field === 'monthlyTeamSales' ? wholeRupees(n ?? 0) : String(n));
 
-/** The admin sets a daily target (1–500) for everyone in GTM: follow-ups, or new leads taken. */
+/** The admin sets a target: daily follow-ups or new leads for each person, or the team's monthly sales. */
 function TargetEditor({ field = 'dailyFollowUps' }: { field?: TargetField }) {
   const queryClient = useQueryClient();
+  const max = TARGET_MAX[field];
   const current = useQuery({
     queryKey: staffKeys.salesTarget(),
     queryFn: () => apiClient.get<{ target: TargetSetting }>('/staff/sales-activity/target').then((r) => r.target),
@@ -311,13 +318,13 @@ function TargetEditor({ field = 'dailyFollowUps' }: { field?: TargetField }) {
       queryClient.setQueryData(staffKeys.salesTarget(), res.target);
       queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() });
       setDraft('');
-      setMessage(`Saved. It is now ${res.target[field]}.`);
+      setMessage(`Saved. It is now ${shown(field, res.target[field])}.`);
     },
     onError: (err: Error) => setMessage(err.message || 'Could not save the target.'),
   });
   const value = draft === '' ? String(current.data?.[field] ?? '') : draft;
   const n = Number(value);
-  const valid = Number.isInteger(n) && n >= 1 && n <= 500;
+  const valid = Number.isInteger(n) && n >= 1 && n <= max;
   const changed = current.data && n !== current.data[field];
 
   return (
@@ -329,18 +336,18 @@ function TargetEditor({ field = 'dailyFollowUps' }: { field?: TargetField }) {
         <label className="flex flex-col gap-1 text-sm">
           <span className="inline-flex items-center gap-1 font-semibold text-gray-900"><Target className="h-4 w-4 text-red-600" /> {TARGET_LABEL[field]}</span>
           <input
-            type="number" min={1} max={500} step={1} inputMode="numeric"
+            type="number" min={1} max={max} step={1} inputMode="numeric"
             value={value}
             onChange={(e) => { setDraft(e.target.value); setMessage(''); }}
             disabled={current.isPending}
-            className="w-28 rounded border border-gray-300 px-2 py-1"
+            className={`${field === 'monthlyTeamSales' ? 'w-40' : 'w-28'} rounded border border-gray-300 px-2 py-1`}
           />
         </label>
         <button type="submit" disabled={!valid || !changed || save.isPending}
           className="rounded-lg bg-gray-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">
           {save.isPending ? 'Saving…' : 'Save'}
         </button>
-        {!valid && value !== '' && <span role="alert" className="text-sm text-red-700">A whole number from 1 to 500.</span>}
+        {!valid && value !== '' && <span role="alert" className="text-sm text-red-700">A whole number from 1 to {max.toLocaleString('en-IN')}.</span>}
         {message && <span role="status" className="text-sm text-gray-700">{message}</span>}
       </form>
       {current.data?.updatedByName && (
