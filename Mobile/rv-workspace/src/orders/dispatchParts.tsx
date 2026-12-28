@@ -5,7 +5,7 @@
  * JPEG) or PDFs — the same "photo or PDF" the server takes on field `photo`.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { deskApi, errorMessage, type Frame, type ParcelProof, type WorkOrder } from '../api';
@@ -15,6 +15,7 @@ import { AuthImage } from '../tasks/AuthImage';
 import { colors, radius, spacing } from '../theme';
 import { Field, T } from '../ui';
 import { AttachmentStrip } from '../ui/Attachments';
+import { Pressable } from '../ui/selectable';
 
 export const CARRIERS_KEY = ['delivery-partners'] as const;
 

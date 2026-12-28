@@ -5,7 +5,7 @@
  * not shown here — it stays on the panel.
  */
 import { useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ import { ChoosePhotoButton } from '../../src/ui/Attachments';
 import { jobKey, jobTasksKey, jobUpdatesKey } from '../../src/tasks/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 type Stage = 'before' | 'after' | 'progress';
 

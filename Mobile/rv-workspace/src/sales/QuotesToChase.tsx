@@ -3,7 +3,7 @@
  * some days, longest first (the server picks them). Shows nothing when there is
  * nothing to chase.
  */
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { errorMessage, salesApi } from '../api';
@@ -13,6 +13,7 @@ import { chaseLine, chaseText } from '../lib/leadQuote';
 import { QUOTATIONS_KEY } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, Li, T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 export function QuotesToChase() {
   const q = useInfiniteQuery({

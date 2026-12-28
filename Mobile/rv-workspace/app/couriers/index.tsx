@@ -9,7 +9,7 @@
  * server's own `can` per partner (lib/roles.ts courierAdd only shapes the Add button).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, opsApi, type CourierPayment } from '../../src/api';
@@ -24,6 +24,7 @@ import { Button, Card, Chip, Screen, Segmented, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 type View_ = 'partners' | 'payments';
 const STATUS: { value: CourierStatusFilter; label: string }[] = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }];

@@ -3,9 +3,10 @@
  * needs one named (team summary, raising an expense on a team's behalf) the
  * admin picks it here. Staff never see it: their team comes from their login.
  */
-import { Pressable, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { colors, radius } from '../theme';
 import { T } from './index';
+import { Pressable } from './selectable';
 
 /** The teams the admin can pick (labels as on RV web). */
 export const TEAMS: { value: string; label: string }[] = [

@@ -4,7 +4,7 @@
  * lesson before trying again. Who sees which is the server's call.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +15,7 @@ import { colors } from '../../src/theme';
 import { Button, Card, Chip, Field, Li, Screen, Segmented, T } from '../../src/ui';
 import { PROBLEM_TONE } from '../../src/work/tones';
 import { Empty, PagedList } from '../../src/ui/kit';
+import { Pressable } from '../../src/ui/selectable';
 
 
 

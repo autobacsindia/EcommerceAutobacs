@@ -8,7 +8,7 @@
  * the visible screen's data and hides itself.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { isOnline, subscribe } from '../net/connectivity';
 import { pingApi } from '../api';
 import { colors, font, radius, spacing } from '../theme';
 import { haptic } from './haptics';
+import { Pressable, Text } from './selectable';
 
 const RECHECK_MS = 12_000;
 

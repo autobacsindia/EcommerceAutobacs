@@ -10,7 +10,7 @@
  * the admin's, on RV web.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,6 +25,7 @@ import { DateField } from '../src/ui/DateField';
 import { DetailSkeleton, Empty, PagedList, Section, StatTile } from '../src/ui/kit';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable } from '../src/ui/selectable';
 
 function PersonChip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (

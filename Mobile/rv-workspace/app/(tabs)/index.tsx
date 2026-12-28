@@ -8,7 +8,7 @@
  * /staff/tasks/summary. Nothing is worked out on the phone. Pull to refresh.
  */
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, notifyApi, soupApi, tasksApi, workApi } from '../../src/api';
@@ -34,6 +34,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { searchPlaceholder } from '../../src/lib/globalSearch';
 import { useSearchGroups } from '../../src/ui/useSearchGroups';
 import { useFeature } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 function SeeAll({ label = 'View all', onPress }: { label?: string; onPress: () => void }) {
   return (

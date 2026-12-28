@@ -8,7 +8,7 @@
  * the same page in both). `focused`: poll only while the screen is in front.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { gtmApi, type ChatRow } from '../api';
@@ -21,6 +21,7 @@ import { Card, T } from '../ui';
 import { Empty, PagedList } from '../ui/kit';
 import { Avatar, ChipRow, FilterChip, SearchBar } from '../ui/premium';
 import { useDebounced } from '../ui/useDebounced';
+import { Pressable } from '../ui/selectable';
 
 function ChatLine({ c }: { c: ChatRow }) {
   const waiting = waitingLabel(c);

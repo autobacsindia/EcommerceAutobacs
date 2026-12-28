@@ -4,7 +4,7 @@
  * one never holds up the rest. Which groups, and what they ask: lib/globalSearch.ts.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { Empty, ListSkeleton } from '../src/ui/kit';
 import { SearchBar, SectionTitle } from '../src/ui/premium';
 import { useDebounced } from '../src/ui/useDebounced';
 import { useSearchGroups } from '../src/ui/useSearchGroups';
+import { Pressable } from '../src/ui/selectable';
 
 const APIS: SearchApis = { orders: ordersApi, leads: leadsApi, sales: salesApi, tasks: tasksApi, work: workApi, marketing: marketingApi };
 

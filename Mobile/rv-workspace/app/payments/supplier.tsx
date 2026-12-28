@@ -17,7 +17,7 @@
  * currency bills, and made-to-order deals paid in parts.
  */
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +29,7 @@ import { HOME_KEY, MY_PAYMENTS_KEY, orderPaymentsKey, WORK_QUEUE_KEY } from '../
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Field, Screen, T } from '../../src/ui';
 import { showToast } from '../../src/ui/toast';
+import { Pressable } from '../../src/ui/selectable';
 
 const MAX_BILLS = 5;
 

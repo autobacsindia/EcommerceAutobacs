@@ -4,7 +4,6 @@
  *   GET /staff/training/paths?cursor     (team heads; the server shows only their own team's)
  * Open one to change its lessons and test, or to assign it.
  */
-import { Pressable } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { learnApi, type PathSummary } from '../../../src/api';
@@ -14,6 +13,7 @@ import { Button, Card, Screen, T } from '../../../src/ui';
 import { Empty, PagedList } from '../../../src/ui/kit';
 import { usePullRefresh } from '../../../src/ui/usePullRefresh';
 import { FeatureScreen } from '../../../src/featureFlags';
+import { Pressable } from '../../../src/ui/selectable';
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 

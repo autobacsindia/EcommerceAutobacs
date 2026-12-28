@@ -20,7 +20,7 @@
  *     until the server has answered, and then the listing is read again.
  */
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, partnersApi, supplyApi, type PartnerListing, type PartnerProductForm } from '../api';
@@ -36,6 +36,7 @@ import { ConfirmButton } from '../ui/ConfirmButton';
 import { Section } from '../ui/kit';
 import { useDebounced } from '../ui/useDebounced';
 import { CategoryPicker } from './CategoryPicker';
+import { Pressable } from '../ui/selectable';
 
 type Mode = 'link' | 'new';
 type Choice = { id: string; name: string; sku: string; price: number | null };

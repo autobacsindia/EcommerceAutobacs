@@ -14,7 +14,7 @@
  * supplier does the last one here).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,6 +32,7 @@ import { DetailSkeleton, Section } from '../../../src/ui/kit';
 import { FilterChip } from '../../../src/ui/premium';
 import { showToast } from '../../../src/ui/toast';
 import { ENQUIRIES_KEY, enquiryKey } from '../../../src/work/keys';
+import { Pressable } from '../../../src/ui/selectable';
 
 function useDebounced<V>(v: V, ms = 300): V {
   const [out, setOut] = useState(v);

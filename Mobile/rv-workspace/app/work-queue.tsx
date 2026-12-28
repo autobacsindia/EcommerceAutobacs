@@ -8,7 +8,7 @@
  * where the line and parcel buttons the server allows are.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +21,7 @@ import { WORK_QUEUE_KEY } from '../src/work/keys';
 import { colors } from '../src/theme';
 import { Card, Chip, Field, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { Pressable } from '../src/ui/selectable';
 
 const EMPTY: Record<WorkQueue, string> = {
   procurement: 'No orders waiting for procurement',

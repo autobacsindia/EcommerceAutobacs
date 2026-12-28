@@ -8,7 +8,7 @@
  * paid first, searchable by order number / customer like the panel.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmente
 import { ListSkeleton } from '../../src/ui/kit';
 import { MarketingOrdersList } from '../marketing/orders';
 import { loaded } from '../../src/lib/queryState';
+import { Pressable } from '../../src/ui/selectable';
 
 const ordersKey = (list: OrderList, q: string) => ['orders', list, q] as const;
 

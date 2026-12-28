@@ -5,7 +5,7 @@
  * first, their version is named and the person chooses.
  */
 import { useRef, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { calendarApi, errorMessage } from '../api';
 import {
@@ -21,6 +21,7 @@ import { DateField } from '../ui/DateField';
 import { SearchBar } from '../ui/premium';
 import { useDebounced } from '../ui/useDebounced';
 import { CALENDAR_KEY, Pill, Wrap } from './parts';
+import { Pressable } from '../ui/selectable';
 
 export function EventForm({ day, you, people, existing, moveOnly = false, onSaved, onCancel }: {
   day: string;

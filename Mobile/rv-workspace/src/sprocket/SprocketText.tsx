@@ -4,7 +4,7 @@
  * server returned that ref with this answer AND this person has a screen for it
  * (lib/sprocket refTarget) — otherwise it is not drawn at all.
  */
-import { Linking, Text, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +12,7 @@ import type { SprocketRef } from '../api/sprocket';
 import { useAccess } from '../auth/session';
 import { refTarget, toBlocks, type Inline, type RefTarget } from '../lib/sprocket';
 import { colors, font, type } from '../theme';
+import { Text } from '../ui/selectable';
 
 /** The website's address for product links: EXPO_PUBLIC_WEB_URL or expo.extra.webUrl. Unset = no product links. */
 const WEB_BASE: string | null =

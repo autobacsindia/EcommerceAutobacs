@@ -10,7 +10,7 @@
  * Read state is the server's: a line changes after the server answered.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,7 @@ import { Button, Card, Screen, Segmented, T, type IconName } from '../src/ui';
 import { PagedList } from '../src/ui/kit';
 import { Avatar, Illustrated, PressScale, SectionTitle } from '../src/ui/premium';
 import { showToast } from '../src/ui/toast';
+import { Pressable } from '../src/ui/selectable';
 
 const GROUP_LOOK: Record<string, { icon: IconName; fg: string; bg: string }> = {
   assigned: { icon: 'person-add', fg: colors.green, bg: colors.greenSoft },

@@ -5,7 +5,7 @@
  * anywhere refreshes both screens.
  */
 import { useEffect } from 'react';
-import { AppState, Pressable, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import { colors } from '../theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, T } from '../ui';
 import { ListSkeleton } from '../ui/kit';
 import { useScreenFocused } from '../ui/useScreenFocused';
+import { Pressable } from '../ui/selectable';
 
 export type MetaView = LeadView | 'overdue' | 'today';
 

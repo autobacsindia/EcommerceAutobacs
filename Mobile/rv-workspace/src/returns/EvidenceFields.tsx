@@ -8,7 +8,7 @@
  * its file — up to 100 MB; a bigger one goes as a Google Drive / YouTube link.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supplyApi } from '../api';
 import { choosePhotos, chooseVideo, PICK_FAILED } from '../files/pick';
@@ -19,6 +19,7 @@ import { evidenceProblem, RETURN_VIDEO_MAX_MB, type EvidenceRef } from '../lib/r
 import { PhotoTaker } from '../tasks/PhotoTaker';
 import { colors, spacing } from '../theme';
 import { Button, Field, T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 type Sending = { kind: 'photo' | 'video'; pct: number };
 

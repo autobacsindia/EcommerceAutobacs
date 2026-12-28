@@ -11,7 +11,7 @@
  * shows what RV web shows (name, email, phone, GST details) and logs nothing.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type AccountTypeBody, type Customer, type CustomerFilter } from '../src/api';
@@ -22,6 +22,7 @@ import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 const FILTERS: { value: CustomerFilter; label: string }[] = [
   { value: 'all', label: 'All' },

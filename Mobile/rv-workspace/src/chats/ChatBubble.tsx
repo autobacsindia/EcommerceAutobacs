@@ -9,7 +9,7 @@
  * says to open the chat on RV web.
  */
 import { useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, gtmApi, type ChatDetail, type ChatMessage } from '../api';
@@ -18,6 +18,7 @@ import { bubbleTone, canTranslate, isAiMessage, mediaKind, mediaNote, messageBod
 import { colors, radius, spacing } from '../theme';
 import { T } from '../ui';
 import { waChatKey } from './keys';
+import { Pressable } from '../ui/selectable';
 
 function ChatPhoto({ phone, m }: { phone: string; m: ChatMessage }) {
   const src = useQuery({ queryKey: [...waChatKey(phone), 'media', m.id], queryFn: () => gtmApi.mediaSource(phone, m.id), staleTime: 30 * 60_000 });

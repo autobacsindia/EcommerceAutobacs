@@ -10,7 +10,7 @@
  * call); leaving the screen stops the answer.
  */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage, sprocketApi, type SprocketBriefing } from '../src/api';
@@ -20,6 +20,7 @@ import { colors, font, radius, spacing } from '../src/theme';
 import { Button, Card, ComingSoon, ErrorState, Loading, Screen, T } from '../src/ui';
 import { FilterChip } from '../src/ui/premium';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable } from '../src/ui/selectable';
 
 const KEY = ['sprocket'] as const;
 const STATUS_KEY = [...KEY, 'status'] as const;

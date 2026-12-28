@@ -5,7 +5,7 @@
  * a search bar, a floating add button and illustrated empty states.
  */
 import { useEffect, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, gradients, radius, shadow, spacing } from '../theme';
 import { CHROME_FONT_SCALE, T, type IconName } from './index';
 import { haptic } from './haptics';
+import { Pressable, Text } from './selectable';
 
 // ── progress ring ────────────────────────────────────────────────────────────
 

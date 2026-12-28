@@ -1,10 +1,11 @@
 /** Small pieces the calendar screens share. */
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { CATEGORIES, colourKeyOf, type CalendarCategory, type CalendarHistory, type Colour } from '../lib/calendar';
 import { formatWhen } from '../lib/dates';
 import { calendarColors, colors, font, radius, spacing } from '../theme';
 import { Card, T } from '../ui';
+import { Pressable, Text } from '../ui/selectable';
 
 export const CALENDAR_KEY = ['calendar'] as const;
 export const monthKey = (from: string, to: string) => [...CALENDAR_KEY, 'month', from, to] as const;

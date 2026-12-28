@@ -14,7 +14,7 @@
  * while in front, as RV web does.
  */
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,6 +36,7 @@ import { Avatar, ChipRow, FilterChip, SearchBar } from '../src/ui/premium';
 import { useDebounced } from '../src/ui/useDebounced';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 import { useScreenFocused } from '../src/ui/useScreenFocused';
+import { Pressable } from '../src/ui/selectable';
 
 const VIEWS: { value: InboxView; label: string }[] = [
   { value: 'all', label: 'Everyone' },

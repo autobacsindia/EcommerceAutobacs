@@ -4,11 +4,12 @@
  * A just-taken local photo (file://, blob:) is shown as it is.
  */
 import { useState } from 'react';
-import { Image, Pressable, View, type ImageStyle, type StyleProp } from 'react-native';
+import { Image, View, type ImageStyle, type StyleProp } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { tasksApi } from '../api';
 import { colors, radius } from '../theme';
 import { T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 const isRemote = (url: string) => url.startsWith('/') || /^https?:/i.test(url);
 
