@@ -5,7 +5,7 @@
  * answer never makes a second task.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../api';
@@ -17,6 +17,7 @@ import { Button, Loading, T } from '../ui';
 import { Avatar } from '../ui/chat';
 import { Sheet } from '../ui/Sheet';
 import { successHaptic } from './haptics';
+import { Pressable, Text } from '../ui/selectable';
 
 const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'urgent', label: 'Urgent' },

@@ -3,12 +3,13 @@
  * that gently pops in, a short title, one helpful line and, when there is an
  * obvious next step, a button. Same look on Chats, Calls, Mentions and Search.
  */
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { tapHaptic } from '../chat/haptics';
 import { colors, font, radius, spacing } from '../theme';
 import type { IconName } from './index';
+import { Pressable, Text } from './selectable';
 
 export function EmptyState({
   icon,

@@ -5,7 +5,7 @@
  * anywhere in the app calls openPhotos().
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -21,6 +21,7 @@ import type { Photo } from '../lib/media';
 import { colors, font, spacing } from '../theme';
 import { successHaptic } from './haptics';
 import { saveToGallery, shareChatFile } from './openFile';
+import { Pressable, Text } from '../ui/selectable';
 
 const MAX_ZOOM = 5;
 const DOUBLE_TAP_ZOOM = 2.5;

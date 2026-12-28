@@ -2,7 +2,7 @@
  * Chat building blocks: avatar, unread badge, a signed-in image.
  */
 import { useState, useRef, type ReactElement } from 'react';
-import { Image, Pressable, Text, View, type ImageStyle, type StyleProp } from 'react-native';
+import { Image, View, type ImageStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { fileSource } from '../api';
@@ -10,6 +10,7 @@ import { avatarColor, initials, unreadLabel } from '../lib/format';
 import type { Tick } from '../lib/timeline';
 import { lookFor, type ChatLook } from '../lib/chatLook';
 import { colors, font, radius, scheme } from '../theme';
+import { Pressable, Text } from './selectable';
 
 export function Avatar({
   name,

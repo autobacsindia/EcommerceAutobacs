@@ -10,7 +10,7 @@
  * normal attachment path, so the server checks the bytes like any other file.
  */
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, FadeIn } from 'react-native-reanimated';
 import {
@@ -22,6 +22,7 @@ import { fileSource } from '../api';
 import { nextVoiceRate, VOICE_MAX_MS, VOICE_MIN_MS, voiceClock, type VoiceRate } from '../lib/files';
 import { colors, font } from '../theme';
 import { pressHaptic, successHaptic, tapHaptic } from './haptics';
+import { Pressable, Text } from '../ui/selectable';
 
 const VOICE: RecordingOptions = {
   extension: '.m4a',

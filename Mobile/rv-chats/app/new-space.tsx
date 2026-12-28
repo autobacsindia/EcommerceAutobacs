@@ -4,7 +4,7 @@
  * in it. Opens the new space when created.
  */
 import { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import { keys } from '../src/state/keys';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, ErrorState, Loading, T } from '../src/ui';
 import { Avatar } from '../src/ui/chat';
+import { Pressable, Text } from '../src/ui/selectable';
 
 export default function NewSpace() {
   const me = useMe();

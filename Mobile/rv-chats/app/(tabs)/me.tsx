@@ -1,6 +1,6 @@
 /** Me: who is signed in, edit profile, switch / add accounts, starred messages, notification help, and sign out. */
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, AppState, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
@@ -15,6 +15,7 @@ import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
 import { pushPermission, registerForPush, type PushPermission } from '../../src/push/push';
 import { useFeature } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function MeScreen() {
   // Feature switch "Starred" (Developer head).

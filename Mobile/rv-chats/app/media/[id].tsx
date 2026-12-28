@@ -4,7 +4,7 @@
  * messages that contain a web address (the server's own search).
  */
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -21,6 +21,7 @@ import { colors, font, spacing } from '../../src/theme';
 import { ErrorState, Loading, Segmented } from '../../src/ui';
 import { ChatImage } from '../../src/ui/chat';
 import { EmptyState } from '../../src/ui/EmptyState';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 type Tab = 'media' | 'docs' | 'links';
 const COLUMNS = 3;

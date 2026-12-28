@@ -8,7 +8,7 @@
  * retry after a dropped connection gives one copy per chat, never two.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { keys } from '../src/state/keys';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, ErrorState, Loading, T } from '../src/ui';
 import { Avatar } from '../src/ui/chat';
+import { Pressable, Text } from '../src/ui/selectable';
 
 export default function Forward() {
   const { msg } = useLocalSearchParams<{ msg: string }>();

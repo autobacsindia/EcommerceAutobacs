@@ -8,7 +8,7 @@
  * passed in by MessageList, which owns what they do.
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import { plainText } from '../lib/richText';
 import { colors, font, radius, spacing } from '../theme';
 import { EmojiGrid } from './EmojiGrid';
 import { tapHaptic } from './haptics';
+import { Pressable, Text } from '../ui/selectable';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
 
@@ -99,7 +100,10 @@ export function MessageActions({
         ) : (
           <Animated.View entering={FadeInDown.duration(180)} style={styles.preview}>
             <Text style={styles.previewBy} numberOfLines={1}>{message.sender?.id === meId ? 'You' : senderName(message)}</Text>
-            <Text style={styles.previewText} numberOfLines={4}>{preview}</Text>
+            {/* The whole message, not a cut-off copy: hold the words here to copy only part of it. */}
+            <ScrollView bounces={false} style={styles.previewScroll}>
+              <Text style={styles.previewText} selectable={!message.deleted}>{preview}</Text>
+            </ScrollView>
           </Animated.View>
         )}
 
@@ -143,6 +147,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.bubbleTheirs, borderRadius: radius.lg, padding: spacing.md, gap: 2,
   },
   previewBy: { fontFamily: font.bold, fontSize: 13, color: colors.greenText },
+  previewScroll: { maxHeight: 220 },
   previewText: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
   card: { alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: 13 },

@@ -4,9 +4,10 @@
  * a ref, so scrolling never redraws the list.
  */
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { colors, font } from '../theme';
+import { Text } from '../ui/selectable';
 
 export type FloatingDateHandle = { day: (label: string | null) => void; scrolled: () => void };
 const HIDE_AFTER_MS = 1100;

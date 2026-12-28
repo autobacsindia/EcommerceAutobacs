@@ -3,11 +3,12 @@
  * Used for reactions and for adding an emoji to a message.
  */
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { EMOJI_GROUPS, searchEmoji } from '../lib/emoji';
 import { addRecentEmoji, useRecentEmoji } from '../lib/chatPrefs';
 import { colors, font, radius, spacing } from '../theme';
+import { Pressable, Text } from '../ui/selectable';
 
 const COLS = 8;
 const RECENT = 'Recent';

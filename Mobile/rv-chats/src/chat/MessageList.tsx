@@ -7,8 +7,17 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, BackHandler, FlatList, Modal, Pressable, Share, StyleSheet, Text, TextInput, View,
-  type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps,
+  Alert,
+  BackHandler,
+  FlatList,
+  Modal,
+  Share,
+  StyleSheet,
+  TextInput,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type FlatListProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -45,6 +54,7 @@ import { TaskSheet } from './TaskSheet';
 import { canMakeTask } from '../lib/makeTask';
 import { SwipeToReply } from './SwipeToReply';
 import { useFeature } from '../featureFlags';
+import { Pressable, Text } from '../ui/selectable';
 
 export { QUICK_REACTIONS } from './MessageActions';
 

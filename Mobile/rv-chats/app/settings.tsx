@@ -9,7 +9,7 @@
  *   Storage & app  clear cache, help, version, sign out
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, AppState, Platform, StyleSheet, Switch, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,6 +31,7 @@ import { tapHaptic } from '../src/chat/haptics';
 import { canUseAppLock, confirmIdentity } from '../src/settings/AppLock';
 import { api, errorMessage } from '../src/api';
 import { pauseChoices, pausedLine } from '../src/lib/format';
+import { Pressable, Text } from '../src/ui/selectable';
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'light', label: 'Light' },

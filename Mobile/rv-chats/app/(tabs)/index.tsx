@@ -6,7 +6,7 @@
  * server's notify setting) or mark it read.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,6 +31,7 @@ import { ChatListSkeleton } from '../../src/ui/Skeleton';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { useLayout } from '../../src/ui/layout';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function Chats() {
   const q = useChannels();

@@ -5,7 +5,7 @@
  * open the chat with that person.
  */
 import { useCallback, useMemo } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage } from '../../src/api';
@@ -24,6 +24,7 @@ import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { Avatar } from '../../src/ui/chat';
 import { useLayout } from '../../src/ui/layout';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 function CallsContent() {
   const calls = useCalls();
