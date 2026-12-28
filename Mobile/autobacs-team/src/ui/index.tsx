@@ -129,6 +129,18 @@ export function Li({ children, last }: { children: ReactNode; last?: boolean }) 
   return <View style={[styles.li, last && { borderBottomWidth: 0 }]}>{children}</View>;
 }
 
+/** A list row that opens something: the whole row is tappable and ends in an arrow. */
+export function LinkRow({ children, last, onPress, label }: { children: ReactNode; last?: boolean; onPress: () => void; label: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <Li last={last}>
+        {children}
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </Li>
+    </Pressable>
+  );
+}
+
 // ── chips & buttons ──────────────────────────────────────────────────────────
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'grey';

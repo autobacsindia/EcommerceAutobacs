@@ -34,6 +34,7 @@ import { getNotificationsQueue } from '../../../queue/queues.js';
 import AppError from '../../../utils/AppError.js';
 import { sendExpoPush, ExpoTransportError, EXPO_TOKEN_RE } from './expoPush.js';
 import { unreadCount } from './inbox.js';
+import { openPathOf } from './openPath.js';
 import { adminUserIds, isAdminEmployee } from '../attendance/adminExempt.js';
 
 export const HR_PUSH_JOB = 'hr-team-push';
@@ -134,8 +135,9 @@ export async function deliverNotification(id, { fetchImpl } = {}) {
   // iOS app-icon badge = unread in the app's list (this row included). Android
   // launchers count notifications themselves. A count failure never blocks the send.
   const badge = await unreadCount({ _id: n.employee }).catch(() => undefined);
+  const openPath = openPathOf(n);
   const messages = tokens.map((to) => ({
-    to, title: n.title, body: n.body, data: { type: n.type, path: n.path, id: String(n._id) },
+    to, title: n.title, body: n.body, data: { type: n.type, path: n.path, id: String(n._id), ...(openPath ? { openPath } : {}) },
     ...(typeof badge === 'number' && badge > 0 ? { badge } : {}),
   }));
   const results = await sendExpoPush(messages, fetchImpl ? { fetchImpl } : undefined); // ExpoTransportError → retry

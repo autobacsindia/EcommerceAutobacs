@@ -116,6 +116,8 @@ export type AppNotification = {
   body: string;
   /** Where a tap goes; checked against src/push/routes.ts before use. */
   path: string;
+  /** The exact record, when there is one (older servers omit it). Used before `path`. */
+  openPath?: string | null;
   createdAt: string;
   read: boolean;
 };
@@ -215,6 +217,26 @@ export type AttendanceDay = {
   onDuty?: OnDutySession | null;
   /** Approved work from home on this day: a label only, the punches still decide the day. */
   workFromHome?: OnDutySession | null;
+  /** Before the joining date or after the last day: not counted (older servers omit it). */
+  outsideEmployment?: boolean;
+};
+
+export type DayPlace = { kind: 'site' | 'home' | 'away' | 'outside' | 'hr' | 'correction' | 'auto' | 'unknown' | string; name: string };
+export type DayPunch = { id: string; type: PunchType; at: string; status: string; offline: boolean; breakKind: string | null; place: DayPlace };
+export type RequestDecision = { step: string; decision: string; byName: string; at: string; note: string };
+
+/** GET /hr/me/attendance/:date and /hr/employees/:id/attendance/:date. */
+export type DayDetail = {
+  date: string;
+  day: AttendanceDay;
+  /** Why the day shows as it does when nobody clocked in. */
+  note: 'before_joining' | 'after_leaving' | 'before_first_punch' | string | null;
+  shift: { name: string; start: string; end: string; graceMinutes: number; breakAllowanceMinutes: number };
+  punches: DayPunch[];
+  corrections: { id: string; punchType: PunchType; at: string; status: string; createdAt: string; decidedAt: string | null; reason: string; decisionNote: string }[];
+  leave: { id: string; number: string; name: string; from: string; to: string; status: LeaveStatus; needsManagement: boolean; reason: string; decisions: RequestDecision[] }[];
+  away: { id: string; number: string; kind: AwayKind; sessionLabel: string; from: string; to: string; status: LeaveStatus; place: string; reason: string; decisions: RequestDecision[] }[];
+  alarms: { id: string; kind: string; choice: string | null; reason: string; eventAt: string; answeredAt: string | null }[];
 };
 
 export type FaceStatus = {
