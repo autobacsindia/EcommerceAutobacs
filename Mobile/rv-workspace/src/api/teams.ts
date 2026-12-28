@@ -39,6 +39,7 @@ export type DelayItem = {
   reason?: { label: string; note?: string } | null;
   order?: { id: string; number: string } | null;
   task?: { id: string; number?: number | string } | null;
+  project?: { id: string; code?: string } | null;
 };
 export type DelaySummary = { late: number; today: number; pending: number; noReason?: number; noEta?: number };
 export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; asOf?: string };

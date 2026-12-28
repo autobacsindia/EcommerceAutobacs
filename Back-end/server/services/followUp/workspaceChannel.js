@@ -11,7 +11,7 @@ export function workspaceRows(alert, key) {
     user: u._id,
     key,
     kind: alert.kind,
-    ...(alert.delay.order ? { order: alert.delay.order } : {}),
+    ...(alert.delay.order ? { order: alert.delay.order } : { subject: alert.delay.subject, ref: alert.delay.ref }),
     title: alert.push?.title || alert.title,
     text: alert.push?.body || alert.text,
     pushable: alert.level !== 'remind',

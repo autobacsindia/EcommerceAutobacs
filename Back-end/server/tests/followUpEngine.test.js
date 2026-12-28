@@ -206,7 +206,7 @@ describe('ladder', () => {
     expect(row.lateAt).toEqual(ist('2026-11-23 14:00'));
     expect(row.ownerAtLate).toMatchObject({ name: buyer.name, team: 'procurement', source: 'mover' });
     expect(pushes.map((p) => p.to)).toEqual([[String(buyer._id)]]);
-    expect(pushes[0].urls).toEqual(['/team/orders']);
+    expect(pushes[0].urls).toEqual([`/team/orders/${row.order}`]);
     // One card for one step: the due line replaces the reminder.
     expect((await lines(buyer)).map((l) => [l.state, l.text.slice(0, 7)])).toEqual([['cleared', 'Due 23 '], ['alert', 'Was due']]);
 
@@ -308,11 +308,11 @@ describe('owner', () => {
     expect(mine).toMatchObject({ team: 'sales' });
   });
 
-  it('orderHref: a customer decision opens Customer decisions on that order (team); every other stage is unchanged', () => {
+  it('orderHref: a customer decision opens Customer decisions on that order (team); every other stage opens that order', () => {
     const id = new mongoose.Types.ObjectId();
     expect(orderHref(id, 'staff', 'customer_decision')).toBe(`/team/decisions?order=${id}`);
-    expect(orderHref(id, 'staff', 'to_ship')).toBe('/team/orders');
-    expect(orderHref(id, 'staff')).toBe('/team/orders');
+    expect(orderHref(id, 'staff', 'to_ship')).toBe(`/team/orders/${id}`);
+    expect(orderHref(id, 'staff')).toBe(`/team/orders/${id}`);
     expect(orderHref(id, 'admin', 'customer_decision')).toBe(`/admin/orders?order=${id}`);
   });
 
@@ -499,7 +499,7 @@ describe('resolution', () => {
   it('when the line moves on, the row resolves (still listed as a delay) and its pop-ups clear', async () => {
     const { order, items } = await openOrder({ lines: [{ stock: 'in_stock' }], history: (its) => [ev(buyer, 'stock_in_stock', its[0]._id, '2026-11-23 10:00')] });
     await sweep('2026-11-23 14:05');
-    expect((await inbox.recentAlerts(buyer, ist('2026-11-23 14:10'))).map((a) => [a.kind, a.href])).toEqual([['followup_due', '/team/orders']]);
+    expect((await inbox.recentAlerts(buyer, ist('2026-11-23 14:10'))).map((a) => [a.kind, a.href])).toEqual([['followup_due', `/team/orders/${order._id}`]]);
 
     await Order.updateOne({ _id: order._id }, {
       $set: { 'workflow.lines.0.stock': 'ordered' },
