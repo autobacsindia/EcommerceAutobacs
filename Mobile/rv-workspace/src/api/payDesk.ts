@@ -28,7 +28,9 @@ import type { Frame } from './types';
 const enc = encodeURIComponent;
 const PR = '/payment-requests';
 
-export type PayStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled';
+export type PayStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled'
+  /** A courier payment saved before its partner or amount is known. */
+  | 'incomplete';
 export type PaidMethod = 'razorpay' | 'bank' | 'upi' | 'card' | 'other';
 /** The server's list (paymentRequestService PAID_METHODS), in the order RV web offers them. */
 export const PAID_METHODS: { value: PaidMethod; label: string }[] = [
@@ -50,6 +52,8 @@ export type PayCan = {
   credit?: boolean; edit?: boolean; editPayment?: boolean; linkOrder?: boolean; linkProject?: boolean;
   /** An ordinary expense that is really a courier charge. */
   moveToCourier?: boolean;
+  /** A courier expense with details missing, or already paid and not yet approved: its own form (app/couriers/expense). */
+  editCourierExpense?: boolean;
 };
 
 /** paymentRequestService shape() — only what this screen reads. */
@@ -88,6 +92,11 @@ export type PayDetail = {
   margin?: { below: boolean; pct: number | null; minPct: number; reason?: string; acceptedByName?: string } | null;
   bankNotice?: { at: string; byName?: string } | null;
   orderCancelled?: boolean;
+  courierPartner?: { id: string } | null;
+  /** Paid by the team before accounts saw it: approving closes it as paid. */
+  paidAlready?: { method: string; on: string | null; reference: string } | null;
+  /** What a courier payment with details missing still needs. */
+  missing?: string[];
   files: PayFile[];
   payment?: { method: string; reference?: string; paidByName?: string; paidAt?: string; transactionAt?: string | null } | null;
   decisionNote?: string;
