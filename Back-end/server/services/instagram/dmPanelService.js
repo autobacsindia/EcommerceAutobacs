@@ -23,6 +23,7 @@ import {
 import { salesTeam } from '../leadAutoAssign/rotation.js';
 import { recordPanelReply } from '../gtmMetricsService.js';
 import { sendDm, splitForInstagram, InstagramDmError } from './dmChannel.js';
+import { profileUrl } from './leadDm.js';
 
 const SHOWN_MESSAGES = 80;
 const KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -37,7 +38,6 @@ const notMine = (conv) => fail(`This chat is ${ownerOf(conv)?.name || 'someone e
 export const chatIdFromParam = (raw) => (ID_RE.test(String(raw ?? '')) ? `ig:${raw}` : null);
 const publicId = (id) => String(id).replace(/^ig:/, '');
 const nameOf = (c) => c.contactName || (c.username ? `@${c.username}` : 'Instagram customer');
-const profileUrl = (c) => (/^[A-Za-z0-9._]{1,60}$/.test(c.username || '') ? `https://www.instagram.com/${c.username}/` : null);
 
 /** Is the AI on, and how long it waits. The badge count comes from the inbox counts. */
 export function dmSummary() {
@@ -64,6 +64,8 @@ const rowOf = (c) => ({
   owner: ownerOf(c),
   preview: previewOf(c),
   resolved: chatResolved(c),
+  // Until when the panel may reply (Instagram's 24 hours); null = that time is over.
+  replyUntil: windowClosesAt(c),
 });
 
 /** One page of chats, newest first (cursor). filter: mine | hidden | resolved. */

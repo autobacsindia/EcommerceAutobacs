@@ -29,6 +29,11 @@ jest.mock('@/components/staff/whatsapp/WhatsAppChatsPage', () => ({
   ),
 }));
 
+jest.mock('@/components/staff/instagram/InstagramChatView', () => ({
+  __esModule: true,
+  default: ({ id, onBack }: { id: string; onBack: () => void }) => <div><p>Instagram chat {id}</p><button type="button" onClick={onBack}>Back</button></div>,
+}));
+
 jest.mock('@/components/staff/leads/TeamLeadsList', () => ({
   LeadCard: ({ lead, you }: { lead: { name: string }; you: { canFollowUp: boolean } }) => <li>Lead card: {lead.name}{you.canFollowUp ? ' (can follow up)' : ''}</li>,
 }));
@@ -188,4 +193,20 @@ it('the Instagram tab shows only when the server counts it', async () => {
     ? Promise.resolve({ tabs: { all: 3, instagram: 3 }, cap: 100, newDays: 7 }) : before(path)));
   renderPage();
   expect(within(await screen.findByRole('tab', { name: /Instagram/ })).getByText('3')).toBeInTheDocument();
+});
+
+it('a link opens one Instagram chat, and going back forgets it', async () => {
+  search = new URLSearchParams('tab=instagram&chat=9000001');
+  renderPage();
+  expect(await screen.findByText('Instagram chat 9000001')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.queryByText('Instagram chat 9000001')).not.toBeInTheDocument();
+  expect(replace).toHaveBeenLastCalledWith('/team/sales-inbox?tab=instagram', { scroll: false });
+});
+
+it('ignores a chat id that is not one', async () => {
+  search = new URLSearchParams('tab=instagram&chat=../x');
+  renderPage();
+  expect(await screen.findByText('Herald Winston')).toBeInTheDocument();
+  expect(screen.queryByText(/^Instagram chat/)).not.toBeInTheDocument();
 });
