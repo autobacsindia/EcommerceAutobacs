@@ -15,8 +15,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, moneyApi, teamsApi, type MyPayment, type MyPaymentTab } from '../../src/api';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, filterChoices, moneyApi, teamsApi, type MyPayment, type MyPaymentTab } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
@@ -24,6 +24,8 @@ import { HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { Empty, PagedList, ReasonBox } from '../../src/ui/kit';
+import { listFilters } from '../../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 import { ToPayList } from '../../src/ui/ToPayList';
 
 const tone = (status: string): Tone =>
@@ -140,9 +142,11 @@ export default function Payments() {
   // the admin on what is approved and waiting to be paid (RV web /admin/payments).
   const [tab, setTab] = useState<MyPaymentTab>(admin ? 'to_pay' : access.paymentsDesk ? 'to_approve' : 'open');
   const [refreshing, setRefreshing] = useState(false);
+  const choices = useQuery({ queryKey: ['filter-choices', 'payments'], queryFn: () => filterChoices('payments'), staleTime: 5 * 60_000 });
+  const list = useListFilters(listFilters.payments(choices.data, tab === 'paid' || tab === 'all'));
   const query = useInfiniteQuery({
-    queryKey: [...MY_PAYMENTS_KEY, tab],
-    queryFn: ({ pageParam }) => teamsApi.myPayments(tab, pageParam),
+    queryKey: [...MY_PAYMENTS_KEY, tab, list.query],
+    queryFn: ({ pageParam }) => teamsApi.myPayments(tab, pageParam, list.query),
     // The admin's "To pay" is the one list of everything to pay (ToPayList), not this one.
     enabled: !(admin && tab === 'to_pay'),
     initialPageParam: null as string | null,
@@ -188,13 +192,16 @@ export default function Payments() {
           options={[{ value: 'open', label: 'Open' }, { value: 'paid', label: 'Paid' }, { value: 'declined', label: 'Declined' }, { value: 'all', label: 'All' }]}
         />
       )}
-      {admin && tab === 'to_pay' ? <ToPayList /> : <PagedList
+      {admin && tab === 'to_pay' ? <ToPayList /> : <>
+      <ListFilters list={list} placeholder="PR number, payee, amount, UTR or order no." />
+      <PagedList
         query={query}
         what="Payments"
         rowsOf={(p) => p.requests}
-        empty={<Empty icon="wallet-outline" title={tab === 'open' || tab === 'to_approve' || tab === 'to_pay' ? 'Nothing waiting' : 'No payments here'} hint="Fuel, courier or a tool for work? Raise it as an expense." />}
+        empty={<Empty icon="wallet-outline" title={list.narrowed ? 'No payments match' : tab === 'open' || tab === 'to_approve' || tab === 'to_pay' ? 'Nothing waiting' : 'No payments here'} hint="Fuel, courier or a tool for work? Raise it as an expense." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <PaymentCard key={p.id} p={p} />)}</View>}
-      />}
+      />
+      </>}
       <T kind="caption" style={{ textAlign: 'center' }}>Raising a foreign bill, paying many supplier bills in one transfer and editing a request are on RV web.</T>
     </Screen>
   );

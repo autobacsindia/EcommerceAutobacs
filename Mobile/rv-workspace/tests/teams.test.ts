@@ -14,6 +14,7 @@ describe('every-team request paths (the panel’s own endpoints)', () => {
   test('my delays + cursor', () => {
     expect(teamPaths.delays()).toBe('/staff/delays/me');
     expect(teamPaths.delays('c1')).toBe('/staff/delays/me?cursor=c1');
+    expect(teamPaths.delays('c1', 'today')).toBe('/staff/delays/me?bucket=today&cursor=c1');
   });
   test('payments: "all" sends no status; cursor passes through', () => {
     expect(teamPaths.payments('open')).toBe('/payment-requests?status=open');

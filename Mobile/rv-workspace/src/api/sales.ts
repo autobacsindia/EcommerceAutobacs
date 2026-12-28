@@ -22,6 +22,7 @@
  * quotation endpoints take no version or idempotency key (RV web sends none):
  * a save answers with the quotation as it now is, and the screens show only that.
  */
+import type { ListQuery } from '../lib/listFilters';
 import { leadQuotePaths, type LeadPrefill, type LeadQuote, type QuoteChasePage, type QuoteLeadKind, type QuoteLeadRef } from '../lib/leadQuote';
 import type { Http } from './http';
 import type { Quotation } from './work';
@@ -105,7 +106,7 @@ export type PastSale = {
   history?: { at: string; by: string; action: 'created' | 'edited' | 'deleted' | 'restored'; changes: { field: string; from: string; to: string }[] }[];
 };
 export type PastSalePage = { sales: PastSale[]; nextCursor: string | null; summary?: { count: number; total: number | null; capped: boolean } };
-export type PastSaleFilters = { q?: string; from?: string; to?: string; deleted?: boolean; cursor?: string | null };
+export type PastSaleFilters = { q?: string; from?: string; to?: string; deleted?: boolean; cursor?: string | null; filters?: ListQuery };
 
 export type PastSaleBody = ReturnType<typeof pastSaleBody>;
 export type PastSaleSeller = { id: string; name: string; current: boolean };
@@ -142,7 +143,7 @@ export const salesPaths = {
     withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor, limit: o.limit ? String(o.limit) : undefined }),
   customer: (id: string) => `/staff/customers/${enc(id)}`,
   accountType: (id: string) => `/staff/customers/${enc(id)}/account-type`,
-  pastSales: (o: PastSaleFilters) => withQuery(PS, { q: o.q?.trim(), from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
+  pastSales: (o: PastSaleFilters) => withQuery(PS, { ...o.filters, q: o.q?.trim() || o.filters?.q, from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
   pastSale: (id: string) => `${PS}/${enc(id)}`,
   restorePastSale: (id: string) => `${PS}/${enc(id)}/restore`,
   pastSaleSellers: () => `${PS}/sellers`,
