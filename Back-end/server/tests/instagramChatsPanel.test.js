@@ -182,6 +182,40 @@ describe('taking over, moving, hiding', () => {
   });
 });
 
+describe('from the lead to the chat', () => {
+  const dmLead = async () => { await leadSync.upsertFromInstagramDm({ igUserId: FAN, username: 'ravi.cars', name: 'Ravi' }); return Lead.findOne().lean(); };
+  const LEADS = '/api/v1/staff/leads';
+
+  it('a lead who messaged us carries the chat id, the last message and the reply time', async () => {
+    const lead = await dmLead();
+    const a = await exec();
+    expect((await a.get(LEADS)).body.leads[0].detail.instagram).toMatchObject({ username: 'ravi.cars', chatId: FAN });
+    const { lead: open } = (await a.get(`${LEADS}/${lead._id}`)).body;
+    expect(open.instagramChat).toMatchObject({ id: FAN, needsHuman: true, preview: { text: 'Bodykit for F10?', dir: 'in' }, profileUrl: 'https://www.instagram.com/ravi.cars/' });
+    const { lastInboundAt } = await chat();
+    expect(new Date(open.instagramChat.replyUntil).getTime()).toBe(lastInboundAt.getTime() + 24 * HOUR);
+  });
+
+  it('after 24 hours the reply time is over, on the lead and in the inbox', async () => {
+    const lead = await dmLead();
+    await Instagram.updateOne({ _id: CHAT }, { $set: { lastInboundAt: new Date(Date.now() - 25 * HOUR) } });
+    const a = await exec();
+    expect((await a.get(`${LEADS}/${lead._id}`)).body.lead.instagramChat.replyUntil).toBeNull();
+    expect((await a.get(`${INBOX}?tab=instagram`)).body.rows[0].replyUntil).toBeNull();
+  });
+
+  it('no chat is offered to someone who only commented, or while Instagram messages are off', async () => {
+    const lead = await dmLead();
+    const a = await exec();
+    process.env.INSTAGRAM_AI_MODE = 'off';
+    expect((await a.get(LEADS)).body.leads[0].detail.instagram.chatId).toBeNull();
+    expect((await a.get(`${LEADS}/${lead._id}`)).body.lead.instagramChat).toBeNull();
+    process.env.INSTAGRAM_AI_MODE = 'shadow';
+    await Lead.updateOne({ _id: lead._id }, { $set: { 'sources.0.type': 'instagram_comment' } });
+    expect((await a.get(LEADS)).body.leads[0].detail.instagram.chatId).toBeNull();
+  });
+});
+
 describe('the sales inbox', () => {
   it('has an Instagram tab with its count, and one row per person on All', async () => {
     const a = await exec();

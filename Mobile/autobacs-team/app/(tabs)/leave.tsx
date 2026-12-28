@@ -37,7 +37,7 @@ import {
 } from '../../src/lib/certificate';
 import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertificate';
 import { colors, font, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 import { ON_DUTY_KEY, OnDutyPanel } from '../../src/ui/OnDutyPanel';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -446,7 +446,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
         const rejectedWhy = whyRejected(r);
         const cancellable = r.status === 'pending_head' || r.status === 'pending_hr';
         return (
-          <Li key={r.id} last={i === items.length - 1}>
+          <LinkRow key={r.id} last={i === items.length - 1} label={`${r.leaveTypeName ?? 'Leave'} ${formatDay(r.from)}, ${chip.label}. Open details`} onPress={() => router.push(`/request/leave/${r.id}`)}>
             <View style={{ flex: 1 }}>
               <T kind="bodyBold">
                 {(r.leaveTypeName ?? 'Leave').replace(/ leave$/i, '')} · {formatDay(r.from)}
@@ -484,7 +484,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
               ) : null}
             </View>
             <Chip label={chip.label} tone={chip.tone} />
-          </Li>
+          </LinkRow>
         );
       })}
     </Card>

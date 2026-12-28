@@ -18,7 +18,9 @@ export type AlarmPath = `/alarm?kind=${string}` | `/alarm?kind=${string}&cid=${s
 export type AnnouncementPath = `/announcements/${string}`;
 /** One company event (`/calendar/<24-hex>`), from a calendar notice or reminder. */
 export type CalendarPath = `/calendar/${string}`;
-export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath | AlarmPath | AnnouncementPath | CalendarPath;
+/** One exact record: my day, a team member's day, a request, a payslip. */
+export type RecordPath = `/day/${string}` | `/staff-day/${string}/${string}` | `/request/leave/${string}` | `/request/on_duty/${string}` | `/payslip/${string}`;
+export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath | AlarmPath | AnnouncementPath | CalendarPath | RecordPath;
 
 const ALARM_KINDS = ['clock_in', 'clock_out', 'left_area', 'break_over'];
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -38,10 +40,16 @@ const TASK_PATH = /^\/tasks\/([a-f\d]{24})$/i;
 const CALENDAR_PATH = /^\/calendar\/([a-f\d]{24})$/i;
 const ANNOUNCEMENT_PATH = /^\/announcements\/([a-f\d]{24})$/i;
 
+const HEX = '[a-f\\d]{24}';
+const RECORD_PATH = new RegExp(`^/(?:day/\\d{4}-\\d{2}-\\d{2}|staff-day/${HEX}/\\d{4}-\\d{2}-\\d{2}|request/(?:leave|on_duty)/${HEX}|payslip/${HEX})$`, 'i');
+
+/** `openPath` (the exact record, newer servers) when this version knows it, else `path` (its list). */
 export function pushTarget(data: unknown): PushPath | null {
   const alarm = alarmTarget(data);
   if (alarm) return alarm;
-  const path = (data as { path?: unknown } | null | undefined)?.path;
+  const d = data as { path?: unknown; openPath?: unknown } | null | undefined;
+  if (typeof d?.openPath === 'string' && RECORD_PATH.test(d.openPath)) return d.openPath as RecordPath;
+  const path = d?.path;
   if (typeof path !== 'string') return null;
   if ((PUSH_PATHS as readonly string[]).includes(path)) return path as PushPath;
   const notice = ANNOUNCEMENT_PATH.exec(path);

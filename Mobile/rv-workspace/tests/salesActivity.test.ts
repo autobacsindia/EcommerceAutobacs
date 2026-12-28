@@ -1,4 +1,6 @@
+import { isReplyUrgent, replyTimeText } from '../src/lib/instagram';
 import {
+  levelText, monthHeading, salesText, TARGET_MAX,
   leftText, minutesText, parseTarget, progressOf, rangeOf, rangeProblem, sortPeople, streakText, teamTotals, weekdayOf,
   MAX_REPORT_DAYS, type PersonActivity,
 } from '../src/lib/salesActivity';
@@ -66,5 +68,36 @@ describe('report table', () => {
     expect(parseTarget('15')).toBe(15);
     expect(parseTarget(' 500 ')).toBe(500);
     for (const bad of ['', '0', '501', '1.5', '-3', 'abc']) expect(parseTarget(bad)).toBeNull();
+  });
+});
+
+describe('sales month, level and reply time (same words as RV web)', () => {
+  const m = { month: '2026-12', daysLeft: 4, countdown: true, target: 4000000, done: 874524, left: 3125476, reached: false, me: null, noSale: null };
+  test('month heading', () => {
+    expect(monthHeading(m)).toBe('4 days left in December');
+    expect(monthHeading({ ...m, daysLeft: 1 })).toBe('Last day of December');
+    expect(monthHeading({ ...m, reached: true })).toBe('The team reached ₹40,00,000');
+  });
+  test('sales, in whole rupees', () => {
+    expect(salesText(1, 1000.4)).toBe('1 sale · ₹1,000');
+    expect(salesText(0, 0)).toBe('0 sales · ₹0');
+  });
+  test('level', () => {
+    const next = { name: 'Crank', pointsToGo: 3785 };
+    expect(levelText({ slab: null, next })).toBe('3,785 points to Crank');
+    expect(levelText({ slab: 'Crank', next: { name: 'Ignition', pointsToGo: 100 } })).toBe('Crank level · 100 points to Ignition');
+    expect(levelText({ slab: 'Apex', next: null })).toBe('Apex level · top level reached');
+    expect(levelText({ slab: null, next: null })).toBeNull();
+  });
+  test('the team target may be in lakhs; the daily ones stop at 500', () => {
+    expect(parseTarget('4000000', TARGET_MAX.monthlyTeamSales)).toBe(4000000);
+    expect(parseTarget('501')).toBeNull();
+  });
+  test('Instagram reply time', () => {
+    const now = Date.parse('2026-12-28T06:00:00Z');
+    const at = (min: number) => new Date(now + min * 60_000).toISOString();
+    expect([replyTimeText(at(330), now), replyTimeText(at(20), now), replyTimeText(at(-1), now), replyTimeText(null, now)])
+      .toEqual(['5 h left to reply', '20 min left to reply', 'Reply time over', 'Reply time over']);
+    expect([isReplyUrgent(at(60), now), isReplyUrgent(at(600), now), isReplyUrgent(null, now)]).toEqual([true, false, false]);
   });
 });

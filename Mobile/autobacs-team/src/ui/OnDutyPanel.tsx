@@ -10,6 +10,7 @@
  */
 import { useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type AwayKind, type OnDutyRequest, type OnDutySession } from '../api';
 import { formatDay, istDate } from '../lib/dates';
@@ -17,7 +18,7 @@ import { newClientId } from '../lib/device';
 import { leaveChip } from '../lib/labels';
 import { AWAY_LABEL, awayKind, latestRequest, onDutyWhen, validateOnDuty, type OnDutyErrors } from '../lib/onDutyForm';
 import { colors, font, spacing } from '../theme';
-import { Button, Card, Chip, Field, Li, Row, Segmented, T } from '.';
+import { Button, Card, Chip, Field, LinkRow, Row, Segmented, T } from '.';
 import { DateField } from './DateField';
 import { Text } from './selectable';
 
@@ -175,7 +176,7 @@ function OnDutyList({ items }: { items: OnDutyRequest[] }) {
         const cancellable = r.status === 'pending_head' || r.status === 'pending_hr';
         const rejectedWhy = r.status === 'rejected' ? r.decisions?.[r.decisions.length - 1]?.note : '';
         return (
-          <Li key={r.id} last={i === items.length - 1}>
+          <LinkRow key={r.id} last={i === items.length - 1} label={`${AWAY_LABEL[awayKind(r)]}, ${chip.label}. Open details`} onPress={() => router.push(`/request/on_duty/${r.id}`)}>
             <View style={{ flex: 1 }}>
               <T kind="bodyBold">{AWAY_LABEL[awayKind(r)]} · {onDutyWhen(r, formatDay)}</T>
               {r.place ? <T kind="caption">{r.place}</T> : null}
@@ -196,7 +197,7 @@ function OnDutyList({ items }: { items: OnDutyRequest[] }) {
               ) : null}
             </View>
             <Chip label={chip.label} tone={chip.tone} />
-          </Li>
+          </LinkRow>
         );
       })}
     </Card>

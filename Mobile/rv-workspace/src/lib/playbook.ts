@@ -8,14 +8,14 @@ import type { Access } from './roles';
 
 /**
  * A step's RV web links as app screens this person may open. Two web pages that are
- * one screen here (Website leads, Meta leads) become one button.
+ * one screen here (Website leads, Meta leads) become one button. The web Dashboard is Home here.
  */
 export function playbookLinks(links: readonly { href: string; label: string }[], access: Access): { route: HelpRoute; label: string }[] {
   const out = new Map<HelpRoute, string>();
   for (const l of links) {
     const t = helpTarget(l.href, access, { companyLogin: false });
     if (t?.kind !== 'screen' || out.has(t.route)) continue;
-    out.set(t.route, t.route === '/leads' ? 'Leads' : l.label);
+    out.set(t.route, t.route === '/leads' ? 'Leads' : t.route === '/' ? 'Home' : l.label);
   }
   return [...out].map(([route, label]) => ({ route, label }));
 }

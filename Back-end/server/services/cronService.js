@@ -12,6 +12,7 @@ import { runDeadlineSweep } from './metaLeadDeadlineService.js';
 import { runCalendarReminders } from './salesCalendar/reminders.js';
 import { runCompanyNotices, runCompanyReminders } from './companyCalendar/notices.js';
 import { runLeadAutoAssignSweep } from './leadAutoAssign/index.js';
+import { runSalesNudges } from './gtmSales/nudges.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
 import { sweepOpenRefunds } from './refundSweepService.js';
@@ -416,6 +417,14 @@ class CronService {
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'leadAutoAssign', task: autoAssign, schedule: '* * * * *', description: 'Hand new Website and Meta leads to the next salesperson' });
+
+    // GTM: no sale for 3 workdays, and the month-end countdown (services/gtmSales/nudges.js).
+    // Every 15 minutes in office hours, lock-guarded; each reminder is claimed, so it goes out once.
+    const nudges = cron.schedule('*/15 10-17 * * 1-6', () =>
+      this.withDistributedLock('cron:lock:salesNudges', 600, () => runSalesNudges()),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'salesNudges', task: nudges, schedule: '*/15 10-17 * * 1-6', description: 'GTM: no-sale and month-end reminders' });
   }
 
   /**

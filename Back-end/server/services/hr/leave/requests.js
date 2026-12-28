@@ -580,6 +580,14 @@ async function page(query, sort, sortName, { cursor, limit }) {
 /** One employee's requests, newest first. */
 export const listEmployeeLeave = (employeeId, opts = {}) => page({ employee: employeeId }, NEWEST, 'newest', opts);
 
+/** One employee's requests covering `date`, newest first; cancelled ones left out. Rides hr_leave_employee_to_from. */
+export async function leaveRequestsOn(employeeId, date) {
+  const { items } = await page({
+    employee: employeeId, to: { $gte: date }, from: { $lte: date }, status: { $ne: 'cancelled' },
+  }, NEWEST, 'newest', { limit: 10 });
+  return items;
+}
+
 /**
  * The caller's decision inbox, newest first (owner, 2026-12-10). HR/admin: everything waiting for
  * HR. A team head: requests waiting for them. Anyone else: 403.

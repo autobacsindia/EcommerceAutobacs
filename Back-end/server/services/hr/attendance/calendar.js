@@ -68,5 +68,19 @@ export async function isHomeDay(employeeId, date) {
   return (await mod.awayDaysInRange(employeeId, date, date)).workFromHome.length > 0;
 }
 
+/**
+ * Leave and on-duty/home requests covering `date`, whatever their state except
+ * cancelled: { leave, away }. For the day's detail screen, so a person sees
+ * "asked, waiting for HR" and not only what was approved.
+ */
+export async function requestsOn(employeeId, date) {
+  const mod = await leaveModule();
+  const [leave, away] = await Promise.all([
+    typeof mod?.leaveRequestsOn === 'function' ? mod.leaveRequestsOn(employeeId, date) : [],
+    typeof mod?.onDutyRequestsOn === 'function' ? mod.onDutyRequestsOn(employeeId, date) : [],
+  ]);
+  return { leave, away };
+}
+
 /** Tests only: forget the cached module (so a test can mock it). */
 export const _resetCalendarModule = () => { leaveModulePromise = null; };

@@ -1,0 +1,104 @@
+[
+  {
+    "type": "leave_decided",
+    "key": "leave:aaaaaaaaaaaaaaaaaaaaaaaa:approved",
+    "path": "/leave",
+    "openPath": "/request/leave/aaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "type": "leave_decided",
+    "key": "leave:aaaaaaaaaaaaaaaaaaaaaaaa:cancelled",
+    "path": "/leave",
+    "openPath": "/request/leave/aaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "type": "on_duty_decided",
+    "key": "on_duty:aaaaaaaaaaaaaaaaaaaaaaaa:rejected",
+    "path": "/leave",
+    "openPath": "/request/on_duty/aaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "type": "overtime_decided",
+    "key": "ot:aaaaaaaaaaaaaaaaaaaaaaaa:approved",
+    "path": "/marks",
+    "openPath": null
+  },
+  {
+    "type": "payslip_ready",
+    "key": "payslip:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": "/payslips",
+    "openPath": "/payslip/aaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "type": "payslip_ready",
+    "key": "payslip:aaaaaaaaaaaaaaaaaaaaaaaa:2026-12",
+    "path": "/payslips",
+    "openPath": null
+  },
+  {
+    "type": "missed_punch",
+    "key": "missed_out:aaaaaaaaaaaaaaaaaaaaaaaa:2026-12-19",
+    "path": "/history",
+    "openPath": "/day/2026-12-19"
+  },
+  {
+    "type": "clock_in_reminder",
+    "key": "clock_in:aaaaaaaaaaaaaaaaaaaaaaaa:2026-12-19",
+    "path": "/",
+    "openPath": null
+  },
+  {
+    "type": "clock_out_reminder",
+    "key": "clock_out:aaaaaaaaaaaaaaaaaaaaaaaa:2026-12-19",
+    "path": "/",
+    "openPath": null
+  },
+  {
+    "type": "task_assigned",
+    "key": "task:x:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": "/tasks/bbbbbbbbbbbbbbbbbbbbbbbb",
+    "openPath": null
+  },
+  {
+    "type": "task_mentioned",
+    "key": "task:x:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": "/tasks/bbbbbbbbbbbbbbbbbbbbbbbb",
+    "openPath": null
+  },
+  {
+    "type": "attendance_reason",
+    "key": "reason:aaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbb",
+    "path": "/today",
+    "openPath": null
+  },
+  {
+    "type": "attendance_unanswered",
+    "key": "alarm_head:clock_in:aaaaaaaaaaaaaaaaaaaaaaaa:2026-12-19:1:bbbbbbbbbbbbbbbbbbbbbbbb",
+    "path": "/today",
+    "openPath": "/staff-day/aaaaaaaaaaaaaaaaaaaaaaaa/2026-12-19"
+  },
+  {
+    "type": "attendance_unanswered",
+    "key": "alarm_head:left_area:aaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbb",
+    "path": "/today",
+    "openPath": null
+  },
+  {
+    "type": "announcement",
+    "key": "announcement:aaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbb",
+    "path": "/announcements/bbbbbbbbbbbbbbbbbbbbbbbb",
+    "openPath": null
+  },
+  {
+    "type": "calendar",
+    "key": "cal:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": "/calendar/bbbbbbbbbbbbbbbbbbbbbbbb",
+    "openPath": null
+  },
+  {
+    "type": "calendar_reminder",
+    "key": "calr:aaaaaaaaaaaaaaaaaaaaaaaa",
+    "path": "/calendar/bbbbbbbbbbbbbbbbbbbbbbbb",
+    "openPath": null
+  }
+]

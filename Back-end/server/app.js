@@ -7,19 +7,12 @@ import helmet from "helmet";
 import compression from "compression";
 import * as Sentry from "@sentry/node";
 import { randomUUID } from "crypto";
+import { initSentry } from "./config/sentry.js";
+import { createReportThrottle } from "./utils/reportThrottle.js";
 
 // Initialize Sentry FIRST (before any other code)
 // This ensures all errors are captured from the start
-if (process.env.SENTRY_DSN) {
-  Sentry.init({
-    dsn: process.env.SENTRY_DSN,
-    environment: process.env.SENTRY_ENVIRONMENT || "development",
-    tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE) || 0.1,
-  });
-  console.log('[Sentry] Initialized successfully');
-} else {
-  console.warn('[Sentry] DSN not configured - error tracking disabled');
-}
+initSentry();
 
 // ── Import domain router (aggregates all /api/v1/* routes) ──────────────────
 import apiRouter from './routes/index.js';
@@ -27,6 +20,7 @@ import apiRouter from './routes/index.js';
 // ── Import debug routes (development only) ──────────────────────────────────
 import debugRoutes from './routes/debug.js';
 import presenceRoutes from './routes/presence.js';
+import AppError from './utils/AppError.js';
 
 // ── Import cron service setter ──────────────────────────────────────────────
 import { setCronService } from './routes/scheduledTasks.js';
@@ -450,6 +444,7 @@ class PerformanceMetrics {
 }
 
 const performanceMetrics = new PerformanceMetrics();
+const shouldReportSlow = createReportThrottle({ windowMs: 60 * 60 * 1000 });
 
 // ── Request Logging & Performance Tracking ─────────────────────────────────
 app.use((req, res, next) => {
@@ -477,30 +472,26 @@ app.use((req, res, next) => {
         ip: req.ip
       });
 
-      // Capture in Sentry for trending
-      if (process.env.SENTRY_DSN) {
-        Sentry.withScope((scope) => {
-          scope.setTag('request_id', req.id);
-          scope.setTag('route', req.originalUrl);
-          scope.setTag('duration_ms', duration);
-          scope.setContext('performance', {
-            duration,
-            endpoint,
-            method: req.method
-          });
-          
-          // Critical: Very slow request (> 5s)
-          if (duration > 5000) {
-            console.error('[CRITICAL_SLOW_REQUEST]', {
-              requestId: req.id,
-              path: req.originalUrl,
-              duration: `${duration}ms`
-            });
-            Sentry.captureMessage('Critical slow request', { level: 'error' });
-          } else {
-            Sentry.captureMessage('Slow request', { level: 'warning' });
-          }
+      // Only very slow answers (> 5s) reach Sentry, once an hour per endpoint.
+      // Reporting every one over 1s used up the month's error allowance, which
+      // real errors share. All of them are still in the log line above.
+      if (duration > 5000) {
+        console.error('[CRITICAL_SLOW_REQUEST]', {
+          requestId: req.id,
+          path: req.originalUrl,
+          duration: `${duration}ms`
         });
+        // Full path with ids removed: route.path alone is just "/:id" for many routers.
+        const route = req.originalUrl.split('?')[0].replace(/[0-9a-f]{24}/gi, ':id');
+        if (process.env.SENTRY_DSN && shouldReportSlow(`${req.method} ${route}`)) {
+          Sentry.withScope((scope) => {
+            scope.setTag('request_id', req.id);
+            scope.setTag('route', route);
+            scope.setTag('duration_ms', duration);
+            scope.setContext('performance', { duration, endpoint, method: req.method });
+            Sentry.captureMessage('Critical slow request', { level: 'error' });
+          });
+        }
       }
     }
 
@@ -758,7 +749,9 @@ const corsOptions = {
       console.warn('[CORS BLOCKED] Unauthorized origin:', origin);
     }
     
-    return callback(new Error('Not allowed by CORS'));
+    // Our decision, not a server fault: a plain Error became a 500, and each one was
+    // reported to Sentry and raised an urgent alert. The log line above remains.
+    return callback(new AppError('Not allowed by CORS', 403));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],

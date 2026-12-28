@@ -117,6 +117,17 @@ it('the admin sets the new-leads target on its own', async () => {
   expect(put).toHaveBeenCalledWith('/staff/sales-activity/target', { dailyNewLeads: 30 });
 });
 
+it('the admin sets the whole team\'s monthly sales target in rupees', async () => {
+  put.mockResolvedValue({ target: { dailyFollowUps: 50, dailyNewLeads: 50, monthlyTeamSales: 4500000, updatedAt: null, updatedByName: 'Admin' } });
+  renderReport();
+  const input = await screen.findByLabelText(/Monthly sales target in ₹ \(whole GTM team together\)/);
+  const form = within(input.closest('form') as HTMLElement);
+  fireEvent.change(input, { target: { value: '4500000' } });
+  fireEvent.click(form.getByRole('button', { name: 'Save' }));
+  expect(await form.findByText('Saved. It is now ₹45,00,000.')).toBeInTheDocument();
+  expect(put).toHaveBeenCalledWith('/staff/sales-activity/target', { monthlyTeamSales: 4500000 });
+});
+
 it('the admin picks who is on call for after-hours leads; empty means the GTM head', async () => {
   put.mockResolvedValue({ onCall: { userId: 'u2', name: 'Babu', updatedAt: null, updatedByName: 'Admin', choices: [] } });
   renderReport();
