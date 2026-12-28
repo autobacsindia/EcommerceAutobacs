@@ -5,7 +5,7 @@
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
 import { useState } from 'react';
-import { Alert, Linking, Platform, Pressable, View } from 'react-native';
+import { Alert, Linking, Platform, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import { router, type Href } from 'expo-router';
@@ -26,6 +26,7 @@ import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
 import { useCalendarOpen } from '../../src/calendar/hooks';
 import { readStatus } from '../../src/punch/status';
+import { Pressable } from '../../src/ui/selectable';
 
 const LINKS: { to: Href; label: string; hint: string; icon: IconName; feature?: string }[] = [
   { to: '/announcements' as Href, label: 'Announcements', hint: 'Notices from HR', icon: 'megaphone-outline' },

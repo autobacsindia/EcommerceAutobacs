@@ -1,10 +1,11 @@
 /** Small pieces the calendar screens share. */
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, spacing } from '../theme';
 import { CHROME_FONT_SCALE, haptic, T, type IconName } from '../ui';
 import { detailText, lookOf, type FeedItem } from './model';
+import { Pressable, Text } from '../ui/selectable';
 
 /** The coloured square with a type's icon: white on the type's own colour, the same in both themes. */
 export function Tile({ main, icon, size = 32 }: { main: string; icon: IconName; size?: number }) {

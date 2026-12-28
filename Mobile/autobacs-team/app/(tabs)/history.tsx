@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { formatDay, formatMinutes, formatMonth, formatTime, istMonth, shiftMonth
 import { dayChip } from '../../src/lib/labels';
 import { colors } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 export default function History() {
   const thisMonth = istMonth();

@@ -7,10 +7,8 @@ import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   RefreshControl,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -24,6 +22,7 @@ import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyb
 import { colors, font, radius, spacing, type, themed } from '../theme';
 import { usePullRefresh } from './usePullRefresh';
 import { PressScale } from './motion';
+import { Pressable, Text } from './selectable';
 
 const noop = () => {};
 
@@ -41,14 +40,17 @@ export function T({
   style,
   children,
   numberOfLines,
+  selectable,
 }: {
   kind?: keyof typeof type;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   numberOfLines?: number;
+  /** Only to overrule the default (selectRule.ts): false for a secret, true for text inside a tap area. */
+  selectable?: boolean;
 }) {
   return (
-    <Text style={[type[kind], style]} numberOfLines={numberOfLines}>
+    <Text style={[type[kind], style]} numberOfLines={numberOfLines} selectable={selectable}>
       {children}
     </Text>
   );

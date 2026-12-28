@@ -4,13 +4,14 @@
  * for a 5-minute link each time, so a link never lives on the phone.
  */
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type EmployeeDocument } from '../api';
 import { formatDay, istDate } from '../lib/dates';
 import { colors, spacing } from '../theme';
 import { Card, ComingSoon, EmptyState, ErrorState, Li, SkeletonList, T } from './index';
+import { Pressable } from './selectable';
 
 const KIND: Record<string, string> = {
   offer_letter: 'Offer letter',

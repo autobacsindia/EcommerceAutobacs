@@ -1,5 +1,5 @@
 /** A holiday, an absence, a home day, the salary date, a sales item or a task: read here. HR and admin change holidays and the salary date. */
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatDay } from '../lib/dates';
@@ -7,6 +7,7 @@ import { colors, radius, spacing } from '../theme';
 import { Button, T } from '../ui';
 import { lookOf, whenText, type HrItem, type SalesItem } from './model';
 import { Tile } from './ui';
+import { Pressable } from '../ui/selectable';
 
 function hint(i: HrItem | SalesItem): string {
   if (i.kind === 'task') return 'Open RV Workspace or the staff panel to work on this task.';

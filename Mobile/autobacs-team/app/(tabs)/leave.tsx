@@ -20,7 +20,7 @@
  * that a credit covers the dates.
  */
 import { useRef, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type CompOffSummary, type LeaveBalance, type LeaveRequest } from '../../src/api';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
@@ -42,6 +42,7 @@ import { DateField } from '../../src/ui/DateField';
 import { ON_DUTY_KEY, OnDutyPanel } from '../../src/ui/OnDutyPanel';
 import { router, useLocalSearchParams } from 'expo-router';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const year = () => Number(istDate().slice(0, 4));
 

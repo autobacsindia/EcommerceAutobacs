@@ -3,7 +3,7 @@
  * Tapping something opens it; what a person may add or change is the server's answer (`you`).
  */
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router, Stack, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage } from '../../src/api';
@@ -15,6 +15,7 @@ import { FeatureOff } from '../../src/featureFlags';
 import { formatDay, formatMonth, istDate } from '../../src/lib/dates';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, EmptyState, ErrorState, haptic, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const LETTERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

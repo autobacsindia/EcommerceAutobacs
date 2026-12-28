@@ -3,7 +3,7 @@
  * Every count is the server's; the app words it (src/lib/marks.ts).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
@@ -11,6 +11,7 @@ import { formatDay, formatMonth, istMonth, shiftMonth } from '../src/lib/dates';
 import { markRows, marksVerdict, minutesText, ruleLines, totalMarks } from '../src/lib/marks';
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 const OT_CHIP: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'grey' }> = {
   approved: { label: 'Approved', tone: 'ok' },
