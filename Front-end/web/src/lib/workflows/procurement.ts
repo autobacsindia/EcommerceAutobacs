@@ -199,15 +199,15 @@ export const PROCUREMENT_WORKFLOWS: Workflow[] = [
     ],
   },
   {
-    id: 'pay-a-courier', title: 'Pay a courier partner', group: SUPPLIERS, icon: 'truck', for: [{ team: 'procurement' }, { team: 'operations' }], page: '/team/couriers',
-    summary: 'Save the courier once, then record each bill.',
+    id: 'pay-a-courier', title: 'Pay a courier partner', group: SUPPLIERS, icon: 'truck', for: [{ team: 'procurement' }, { team: 'operations' }], page: '/team/payments',
+    summary: 'Save the courier once, then record each payment.',
     keywords: 'courier partner payment bill upi qr',
     steps: [
       { title: 'Add the courier', icon: 'plus', link: COUR, do: ['Open **Courier partners** and press **Add courier partner**. Save their UPI, QR or bank details.'] },
-      { title: 'Record the bill', icon: 'receipt', link: COUR, do: ['Press **Record payment**. Type the amount and what it is for, and attach the bill.'], notes: [{ kind: 'tip', text: '**Record payment** means “please pay this”. It does not mean it is paid.' }] },
-      { title: 'Accounts approves', icon: 'approve', by: 'Accounts', do: ['They check the bill.'] },
-      { title: 'The admin pays', icon: 'bank', by: 'Admin', do: ['They can pay many bills of one courier together.'] },
-      { title: 'Follow it', icon: 'eye', link: COUR, do: ['Open the **Payments** tab on the same page.'], notes: [{ kind: 'rule', text: 'Chose the wrong courier? Cancel it and record it again.' }] },
+      { title: 'Record the payment', icon: 'receipt', link: PAY, do: ['Open **Payments**, then **Courier expenses**, and press **Add courier expense**.', 'Fill what you know: courier, amount, order, date, method, reference.', 'Choose **Already paid** or **Not paid yet**.'], notes: [{ kind: 'tip', text: 'From an order: press **Add expense for this order** and choose **Courier partner**.' }, { kind: 'rule', text: 'No courier or no amount? It waits under **Details missing** until you fill it in.' }] },
+      { title: 'Accounts approves', icon: 'approve', by: 'Accounts', do: ['They check it. One marked **Already paid** is then closed as paid.'] },
+      { title: 'The admin pays', icon: 'bank', by: 'Admin', do: ['Only the ones marked **Not paid yet**. Many bills of one courier can be paid together.'] },
+      { title: 'Follow it', icon: 'eye', link: PAY, do: ['Every one is listed under **Courier expenses**, with search and filters.'], notes: [{ kind: 'rule', text: 'Chose the wrong courier? Cancel it and record it again.' }] },
     ],
   },
 
