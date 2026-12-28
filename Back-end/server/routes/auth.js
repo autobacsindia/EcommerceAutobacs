@@ -1,6 +1,7 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import { adminSessionContext } from "../utils/adminSessionContext.js";
 import fetch from "node-fetch";
 import { getRedisClient } from "../services/redisClient.js";
 import User from "../models/User.js";
@@ -299,11 +300,12 @@ router.post("/login", loginRateLimit, validateLogin, asyncHandler(async (req, re
   
   // Bind session context for admin accounts at login time (not on first API call)
   if (user.role === 'admin') {
+    const adminContext = adminSessionContext(req);
     await User.updateOne(
       { _id: user._id },
       {
-        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
-        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
+        lastAdminIPHash: adminContext.ipHash,
+        lastAdminUAHash: adminContext.uaHash,
       }
     );
   }
@@ -1068,11 +1070,12 @@ const completeSocialLogin = async (req, res, user, provider, redirectPath = "") 
 
   // Bind session context for admin accounts (mirrors the password-login flow)
   if (user.role === 'admin') {
+    const adminContext = adminSessionContext(req);
     await User.updateOne(
       { _id: user._id },
       {
-        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
-        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
+        lastAdminIPHash: adminContext.ipHash,
+        lastAdminUAHash: adminContext.uaHash,
       }
     );
   }
@@ -1170,11 +1173,12 @@ async function sendAppSession(req, res, user) {
 
   // Bind session context for admin accounts (mirrors the password-login flow)
   if (user.role === 'admin') {
+    const adminContext = adminSessionContext(req);
     await User.updateOne(
       { _id: user._id },
       {
-        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
-        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
+        lastAdminIPHash: adminContext.ipHash,
+        lastAdminUAHash: adminContext.uaHash,
       }
     );
   }
