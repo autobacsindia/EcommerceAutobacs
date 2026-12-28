@@ -7,6 +7,7 @@ import { Plus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PaymentRequestForm, { type StockDraft } from '@/components/payments/PaymentRequestForm';
 import PaymentRequestList from '@/components/payments/PaymentRequestList';
+import CourierExpenses from '@/components/payments/CourierExpenses';
 import CustomerMoneyList from '@/components/payments/CustomerMoneyList';
 import { getExpenseOptions, paymentKeys } from '@/components/payments/api';
 import { CUSTOM } from '@/components/payments/customPayment';
@@ -79,23 +80,26 @@ function TeamPayments() {
   const seesCredit = isAccounts || team === 'procurement';
   // Overseas purchases on their way: procurement moves them; accounts, ops and GTM follow.
   const seesImports = !!team && IMPORT_VIEW_TEAMS.includes(team);
+  // Courier expenses: operations and procurement record them, accounts approves (the server checks the same).
+  const seesCouriers = isAccounts || team === 'operations' || team === 'procurement';
   // Every team's payments, to look at only: the Procurement head (the server checks the same).
   const seesEveryPayment = team === 'procurement' && user?.staff?.isHead === true;
   // Inside "All payments": what the company paid, what customers paid, what went back to them.
   const money = values.money === 'received' || values.money === 'refunds' ? values.money : 'out';
-  const tab = values.tab === 'all' && seesEveryPayment ? 'all' : values.tab === 'imports' && seesImports ? 'imports' : values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
+  const tab = values.tab === 'courier' && seesCouriers ? 'courier' : values.tab === 'all' && seesEveryPayment ? 'all' : values.tab === 'imports' && seesImports ? 'imports' : values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
   // Each tab has its own search and filters; switching starts the other one clean.
-  const show = (t: 'requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
+  const show = (t: 'requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports' | 'courier') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
   const tabs = [
     ['requests', 'Requests'],
     ...(seesEveryPayment ? [['all', 'All payments']] : []),
+    ...(seesCouriers ? [['courier', 'Courier expenses']] : []),
     ['subs', 'Subscriptions & dues'],
     // What we owe suppliers (bills we pay later) beside what suppliers owe us.
     ...(seesCredit ? [['owe', 'We owe suppliers'], ['credit', 'Supplier credit']] : []),
     // Accounts sees each month's reimbursements per person and per task (the admin also sets the fuel rate).
     ...(isAccounts ? [['reimb', 'Reimbursements']] : []),
     ...(seesImports ? [['imports', 'Imports']] : []),
-  ] as ['requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports', string][];
+  ] as ['requests' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports' | 'courier', string][];
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -107,6 +111,8 @@ function TeamPayments() {
               ? 'Every payment: what the company pays, what customers pay us, and refunds, each with its details and history. Salary and EPF stay with Accounts. To look at only.'
               : tab === 'imports'
               ? 'Overseas purchases on their way: from the supplier, through export, shipping and Indian customs, to our storage or the customer.'
+              : tab === 'courier'
+              ? 'What we paid, or owe, each courier partner. Accounts checks every one.'
               : tab === 'subs'
               ? 'Tools, subscriptions and bills, and when each is next due.'
               : tab === 'reimb'
@@ -162,6 +168,7 @@ function TeamPayments() {
         />
       )}
 
+      {tab === 'courier' && <CourierExpenses canAdd={!isAccounts} />}
       {tab === 'owe' && <SupplierBillsTab canAdd={paysBills} />}
       {tab === 'credit' && <SupplierCreditTab />}
       {tab === 'reimb' && <ReimbursementReport canSetRate={false} />}

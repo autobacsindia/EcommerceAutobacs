@@ -14,7 +14,9 @@ export type PaymentMargin = {
   /** Has the customer's money arrived? Absent when the answer did not check (just after an action). */
   customerPaid?: boolean;
 };
-export type PaymentStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled';
+export type PaymentStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled'
+  /** A courier payment saved without its partner or amount: in no list or total until filled in. */
+  | 'incomplete';
 
 /** Why a payment is on hold, and who held it and when (null unless it is on hold now). */
 export type PaymentHold = { note: string; byName: string; role: string; at: string | null };
@@ -81,6 +83,10 @@ export type PaymentRequest = {
   supplier?: { id: string } | null;
   /** A courier payment: the courier partner it is owed to (components/payments/couriers.ts). */
   courierPartner?: { id: string } | null;
+  /** A courier payment the team had already paid when recording it: '' / null where not known. Approving closes it as paid. */
+  paidAlready?: { method: string; on: string | null; reference: string } | null;
+  /** On one with details missing: which ones ("Amount"). */
+  missing?: string[];
   /** The supplier's bank details changed shortly before this was raised. */
   bankNotice?: { at: string; byName: string } | null;
   files: { id: string; kind: 'bill' | 'qr' | 'proof'; name: string; contentType: string; bytes: number }[];
@@ -125,6 +131,8 @@ export type PaymentRequest = {
     linkOrder?: boolean;
     /** An unpaid procurement / operations expense: may be put under a saved courier partner. */
     moveToCourier?: boolean;
+    /** A courier payment with details missing, or recorded as already paid: edited with its own form. */
+    editCourierExpense?: boolean;
     /** May set, change or remove its project and other ID (any kind, any status — no money changes). */
     linkProject?: boolean;
     /** May add / change / remove supplier credit on it (a waiting supplier payment). */
@@ -368,6 +376,7 @@ export const STATUS_TONE: Record<PaymentStatus, string> = {
   paid: 'bg-green-100 text-green-800',
   declined: 'bg-red-100 text-red-800',
   cancelled: 'bg-gray-200 text-gray-700',
+  incomplete: 'bg-yellow-100 text-yellow-900',
 };
 
 export const paymentKeys = {
@@ -483,7 +492,7 @@ export const setRequestCredit = (id: string, body: { useCredit?: boolean; credit
 
 /** How a payment was paid, in words ('credit' = supplier credit paid it all, nothing transferred). */
 const PAID_HOW: Record<string, string> = { credit: 'Supplier credit — nothing transferred', cash: 'Cash', cheque: 'Cheque' };
-export const paidHow = (method: string) => PAID_HOW[method] ?? method.toUpperCase();
+export const paidHow = (method?: string) => (method ? PAID_HOW[method] ?? method.toUpperCase() : 'Method not given');
 
 export const actOn = (id: string, action: 'approve' | 'decline' | 'hold' | 'release' | 'cancel', note = '', rev?: number, acceptBelowMargin = false) =>
   apiClient.post<{ request: PaymentRequest }>(`/payment-requests/${id}/${action}`, {

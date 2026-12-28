@@ -206,10 +206,11 @@ describe('accounts: courier payments', () => {
     wrap(<CourierPartners canEdit={false} />);
     await screen.findByText('Delhivery');
     fireEvent.click(screen.getByRole('tab', { name: 'Payments' }));
-    expect(await screen.findByText('PR-a')).toBeInTheDocument();
+    expect(await screen.findByText(/PR-a · Delhivery/)).toBeInTheDocument();
     expect(get.mock.calls.map((c) => c[0])).toContain('/courier-partners/payments?tab=pending');
     fireEvent.click(screen.getByRole('tab', { name: 'Paid' }));
-    fireEvent.change(screen.getByLabelText('Courier partner'), { target: { value: 'c1' } });
+    fireEvent.focus(screen.getByLabelText('Courier partner'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Delhivery' }));
     await waitFor(() => expect(get.mock.calls.map((c) => c[0])).toContain('/courier-partners/payments?tab=paid&partner=c1'));
   });
 });

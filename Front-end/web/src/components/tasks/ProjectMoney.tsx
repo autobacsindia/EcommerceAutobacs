@@ -49,7 +49,7 @@ export type MoneyPage = {
 };
 
 const STATUS_WORDS: Record<PaymentStatus, string> = {
-  submitted: 'Waiting', approved: 'Approved', on_hold: 'On hold', paid: 'Paid', declined: 'Declined', cancelled: 'Cancelled',
+  submitted: 'Waiting', approved: 'Approved', on_hold: 'On hold', paid: 'Paid', declined: 'Declined', cancelled: 'Cancelled', incomplete: 'Details missing',
 };
 
 type Viewer = { _id: string; role: string; staff?: { team?: string | null; active?: boolean } | null } | null;

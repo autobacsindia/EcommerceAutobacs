@@ -8,6 +8,8 @@ import apiClient from '@/lib/api-client';
 import { money, paymentKeys, paymentMoney, slipHref, STATUS_TONE, type OrderPayment, type OrderPayments, type SupplierDeal } from './api';
 import SupplierDealCard, { SetUpDealForm } from './SupplierDealCard';
 import PaymentRequestForm from './PaymentRequestForm';
+import CourierExpenseForm, { courierSavedText } from './CourierExpenseForm';
+import { courierKeys } from './couriers';
 import PaymentRequestDetail from './PaymentRequestDetail';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { SupplierRefundLine } from './SupplierCredit';
@@ -178,8 +180,15 @@ function useRememberedOpen(key: string): [boolean, (open: boolean) => void] {
  * linked. Accounts approves and the admin pays it as usual; it never changes what
  * the customer pays, and it never holds the order's items back from shipping.
  */
-export function OrderOtherPayments({ order, requests }: { order: WorkOrder; requests: OrderPayment[] }) {
+export function OrderOtherPayments({ order, requests, canPayCourier = false }: {
+  order: WorkOrder; requests: OrderPayment[];
+  /** Operations and procurement may record a courier's charge here too (the server decides). */
+  canPayCourier?: boolean;
+}) {
   const qc = useQueryClient();
+  const [payTo, setPayTo] = useState<'supplier' | 'courier'>('supplier');
+  const [notice, setNotice] = useState('');
+  const orderCourier = [...(order.parcels ?? [])].reverse().find((p) => p.courier && p.status !== 'lost')?.courier ?? '';
   const [raising, setRaising] = useState(false);
   const expenses = requests.filter((r) => r.kind === 'expense');
   // Owner (2026-11-21): what still needs someone stays on top — waiting, on hold,
@@ -209,7 +218,7 @@ export function OrderOtherPayments({ order, requests }: { order: WorkOrder; requ
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Other payments for this order</p>
         {!raising && (
-          <button type="button" onClick={() => setRaising(true)} className="ml-auto inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
+          <button type="button" onClick={() => { setRaising(true); setPayTo('supplier'); setNotice(''); }} className="ml-auto inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">
             <Banknote className="h-3.5 w-3.5" /> Add expense for this order
           </button>
         )}
@@ -226,7 +235,32 @@ export function OrderOtherPayments({ order, requests }: { order: WorkOrder; requ
           {showSettled && <ul id={settledId} className="mt-1 space-y-1" aria-label="Approved and closed expenses">{settled.map(row)}</ul>}
         </div>
       )}
-      {raising && (
+      {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+      {raising && canPayCourier && (
+        <fieldset className="flex flex-wrap items-center gap-2">
+          <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Who is this expense for?</legend>
+          {([['supplier', 'Supplier or other'], ['courier', 'Courier partner']] as const).map(([v, text]) => (
+            <label key={v} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${payTo === v ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
+              <input type="radio" name={`${settledId}-to`} checked={payTo === v} onChange={() => setPayTo(v)} /> {text}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {raising && payTo === 'courier' && (
+        <CourierExpenseForm
+          order={{ id: order.id, number: order.orderNumber }}
+          orderCourier={orderCourier}
+          onCancel={() => setRaising(false)}
+          onDone={(r) => {
+            setRaising(false);
+            // One with details missing is not on the order yet: say where it is.
+            setNotice(courierSavedText(r).replace('under Details missing', 'in Payments → Courier expenses → Details missing'));
+            qc.invalidateQueries({ queryKey: paymentKeys.all });
+            qc.invalidateQueries({ queryKey: courierKeys.all });
+          }}
+        />
+      )}
+      {raising && payTo === 'supplier' && (
         <PaymentRequestForm
           orderLink={{ orderId: order.id, orderNumber: order.orderNumber }}
           onCancel={() => setRaising(false)}

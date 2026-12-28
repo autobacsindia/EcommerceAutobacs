@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import CourierPartners from '@/components/payments/CourierPartners';
 
@@ -24,7 +25,8 @@ export default function TeamCouriersPage() {
             : 'Save each courier once, then record what we owe them. Accounts approves; the admin pays.'}
         </p>
       </div>
-      <CourierPartners canEdit={team !== 'accounts'} />
+      {/* Its payments keep their filters in the address (useSearchParams): inside Suspense. */}
+      <Suspense fallback={null}><CourierPartners canEdit={team !== 'accounts'} /></Suspense>
     </div>
   );
 }

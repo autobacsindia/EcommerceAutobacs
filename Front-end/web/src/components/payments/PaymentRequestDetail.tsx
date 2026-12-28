@@ -22,6 +22,7 @@ import EditPaymentRequest from './EditPaymentRequest';
 import EditPaidPayment from './EditPaidPayment';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import OrderPicker from './OrderPicker';
+import CourierExpenseForm from './CourierExpenseForm';
 import MoveToCourier from './MoveToCourier';
 import { courierKeys } from './couriers';
 import DealSummaryBox from './DealSummary';
@@ -205,7 +206,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
   const qc = useQueryClient();
   const q = useQuery({ queryKey: paymentKeys.one(id), queryFn: () => getRequest(id) });
   const [note, setNote] = useState('');
-  const [mode, setMode] = useState<null | 'decline' | 'hold' | 'pay' | 'edit' | 'editPayment'>(startEditing ? 'edit' : null);
+  const [mode, setMode] = useState<null | 'decline' | 'hold' | 'pay' | 'edit' | 'courier' | 'editPayment'>(startEditing ? 'edit' : null);
   // A foreign bill only:
   //   `from` 'inr' — paid from the Indian rupee account: `rupees` is what the bank debited
   //                  (empty = an older request's estimate stands);
@@ -351,13 +352,17 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               <Row k="Pay by" v={payByLine(r.payee)} />
               {r.payee.method === 'card' && <Row k="Name on card" v={r.payee.cardName} />}
               <Row k="Payee phone" v={r.payee.phone} />
+              {!!r.missing?.length && <Row k="Still missing" v={r.missing.join(', ')} />}
+              {r.paidAlready && r.status !== 'paid' && (
+                <Row k="Already paid" v={[paidHow(r.paidAlready.method), r.paidAlready.reference ? `ref ${r.paidAlready.reference}` : 'no reference given', r.paidAlready.on ? formatDateIST(r.paidAlready.on) : 'date not given'].join(' · ')} />
+              )}
               {r.payment && <Row k="Paid" v={`${paidHow(r.payment.method)}${r.payment.reference ? ` · ref ${r.payment.reference}` : ''} · by ${r.payment.paidByName}`} />}
               {r.manual && <Row k="Manually added" v={`by ${r.manual.addedByName} · ${formatDateTimeIST(r.manual.addedAt)} — paid outside the panel`} />}
               {r.manual?.paidFrom && <Row k="Paid from" v={r.manual.paidFrom} />}
               {r.manual?.paidBy && <Row k="Sent by" v={r.manual.paidBy} />}
               {r.manual?.relatedPayment && <Row k="Related payment" v={r.manual.relatedPayment.number} />}
               {r.paidFrom && <Row k="Paid from" v={`${accountName(r.paidFrom)} · ${money(r.paidFrom.amount, r.paidFrom.currency)} sent`} />}
-              {r.payment && <Row k="Transaction" v={formatDateTimeIST(r.payment.transactionAt || r.payment.paidAt)} />}
+              {r.payment && <Row k="Transaction" v={r.paidAlready ? (r.payment.transactionAt ? formatDateIST(r.payment.transactionAt) : 'Date not given') : formatDateTimeIST(r.payment.transactionAt || r.payment.paidAt)} />}
               {r.payment && <Row k="Recorded" v={formatDateTimeIST(r.payment.paidAt)} />}
               <Row k="Screenshot" v={proofCheckText(r.payment?.proofCheck)} />
               {r.payment?.slipRead && <div className="sm:col-span-2"><SlipSources slipRead={r.payment.slipRead} /></div>}
@@ -395,7 +400,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                 qc.invalidateQueries({ queryKey: courierKeys.all });
               }} />
             )}
-            {(r.can.approve || r.can.decline || r.can.pay || r.can.hold || r.can.release || r.can.cancel || r.can.edit || r.can.editPayment) && (
+            {(r.can.approve || r.can.decline || r.can.pay || r.can.hold || r.can.release || r.can.cancel || r.can.edit || r.can.editCourierExpense || r.can.editPayment) && (
               <div className="space-y-3 rounded-xl border border-gray-200 p-4">
                 {mode === null && (
                   <div className="flex flex-wrap gap-2">
@@ -409,6 +414,14 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                         title={r.editableUntil ? `You can edit until ${formatDateTimeIST(r.editableUntil)}` : undefined}>
                         <Pencil className="h-4 w-4" /> {r.status === 'submitted' ? 'Edit' : 'Edit & send again'}
                       </button>
+                    )}
+                    {r.can.editCourierExpense && (
+                      <button type="button" onClick={() => setMode('courier')} className={`${btn} ${r.status === 'incomplete' ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-gray-300 text-gray-800 hover:bg-gray-50'}`}>
+                        <Pencil className="h-4 w-4" /> {r.status === 'incomplete' ? 'Fill in details' : r.status === 'declined' ? 'Edit & send again' : 'Edit'}
+                      </button>
+                    )}
+                    {r.can.approve && r.paidAlready && (
+                      <p className="w-full text-sm text-gray-700">The team says this is <strong>already paid</strong>. Check it, then approve: it closes as paid and nobody pays it again.</p>
                     )}
                     {r.can.approve && r.margin?.below && (
                       <label className="flex w-full items-center gap-2 text-sm font-medium text-red-800">
@@ -451,6 +464,14 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                   }} />
                 )}
                 {mode === null && saved && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{saved}</p>}
+                {mode === 'courier' && (
+                  <CourierExpenseForm existing={r} onCancel={() => setMode(null)} onDone={(next) => {
+                    setMode(null); done(next);
+                    // It may have left "Details missing", or moved to another courier or order.
+                    qc.invalidateQueries({ queryKey: paymentKeys.all });
+                    qc.invalidateQueries({ queryKey: courierKeys.all });
+                  }} />
+                )}
                 {mode === 'edit' && (
                   <EditPaymentRequest r={r} onCancel={() => setMode(null)} onDone={(next) => { setMode(null); done(next); }} />
                 )}
