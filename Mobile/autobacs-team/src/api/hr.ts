@@ -25,6 +25,7 @@ import type {
   Challenge,
   ChallengePurpose,
   Correction,
+  DayDetail,
   ReviewPunch,
   SalaryStructure,
   CorrectionInput,
@@ -61,6 +62,11 @@ export interface HrApi {
   me(): Promise<Employee>;
   status(): Promise<AttendanceStatus>;
   month(month: string): Promise<MonthView>;
+  /** One day in full. `employeeId` = someone else's (HR, or their team head). */
+  attendanceDay(date: string, employeeId?: string): Promise<DayDetail>;
+  /** One leave request: my own, or one I may decide. */
+  leaveRequest(id: string): Promise<LeaveRequest>;
+  onDutyRequest(id: string): Promise<OnDutyRequest>;
   challenge(purpose: ChallengePurpose): Promise<Challenge>;
   consent(version: string, deviceId: string): Promise<FaceStatus>;
   enrol(challengeId: string, frames: Frame[], deviceId: string): Promise<FaceStatus>;
@@ -343,6 +349,10 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     me: async () => (await http.get<{ employee: Employee }>('/hr/me')).employee,
     status: async () => withClockSkew(await http.get<AttendanceStatus>('/hr/me/attendance/status'), Date.now()),
     month: (month) => http.get<MonthView>(`/hr/me/attendance?month=${encodeURIComponent(month)}`),
+    attendanceDay: (date, employeeId) =>
+      http.get<DayDetail>(employeeId ? `/hr/employees/${enc(employeeId)}/attendance/${enc(date)}` : `/hr/me/attendance/${enc(date)}`),
+    leaveRequest: async (id) => (await http.get<{ request: LeaveRequest }>(`/hr/leave/${enc(id)}`)).request,
+    onDutyRequest: async (id) => (await http.get<{ request: OnDutyRequest }>(`/hr/on-duty/${enc(id)}`)).request,
     challenge: async (purpose) =>
       // `poses`: this app knows the three-photo set-up (an older server ignores it).
       (await http.post<{ challenge: Challenge }>('/hr/me/face/challenge', { purpose, poses: purpose === 'enrol' })).challenge,

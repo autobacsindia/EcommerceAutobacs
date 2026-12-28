@@ -18,10 +18,14 @@ const attendancePunchRepository = {
   /** Accepted + pending punches of one day, oldest first (the sequence and the day's figures). */
   listForDay: (employeeId, date, session = null) => AttendancePunch
     .find({ employee: employeeId, date, status: { $in: ['accepted', 'pending_review'] } })
-    .select('employee clientPunchId date type at receivedAt offline status source site geo.verdict geo.distanceM face.verdict')
+    .select('employee clientPunchId date type breakKind at receivedAt offline status source site geo.verdict geo.distanceM face.verdict')
     .sort({ at: 1, _id: 1 })
     .session(session)
     .lean(),
+  /** The first day this employee ever punched ('YYYY-MM-DD'), or null. Rides hr_punch_employee_date_at. */
+  firstPunchDate: async (employeeId) => (await AttendancePunch
+    .findOne({ employee: employeeId, status: { $in: ['accepted', 'pending_review'] } })
+    .select('date').sort({ date: 1 }).lean())?.date ?? null,
   /** Accepted + pending punches for several days (one query for a day and its neighbour). */
   listForDays: (employeeId, dates, session = null) => AttendancePunch
     .find({ employee: employeeId, date: { $in: dates }, status: { $in: ['accepted', 'pending_review'] } })

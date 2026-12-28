@@ -32,7 +32,9 @@ function Line({ d, last, canOpenOrder }: { d: DelayItem; last: boolean; canOpenO
     ? () => router.push({ pathname: '/tasks/[id]', params: { id: d.task!.id } })
     : d.order?.id && canOpenOrder
       ? () => router.push({ pathname: '/orders/[id]', params: { id: d.order!.id, list: 'processing' } })
-      : null;
+      : d.project?.id
+        ? () => router.push({ pathname: '/jobs/[id]', params: { id: d.project!.id } })
+        : null;
   const body = (
     <Li last={last}>
       <View style={{ flex: 1, gap: 4 }}>

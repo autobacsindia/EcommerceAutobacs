@@ -25,6 +25,7 @@ import { resolveOwner, holdersOf, holderName, FALLBACK_SOURCES } from '../follow
 import { rowSeed } from '../followUp/rowSeed.js';
 import { orderSource } from '../followUp/orderSource.js';
 import { orderHref } from '../followUp/channels.js';
+import { subjectPath } from '../workspacePush/subjectPaths.js';
 import { SOUP_SOURCE_LIST } from './sources.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -81,6 +82,8 @@ function view(step, doc, source, owner, now, cfg) {
     lateMin: now.getTime() >= new Date(step.dueAt).getTime() ? officeMinutesBetween(step.dueAt, now, cfg.office) : 0,
     hrefAdmin: isOrder ? orderHref(doc._id, 'admin', step.stage) : fields.hrefAdmin,
     hrefTeam: isOrder ? orderHref(doc._id, 'staff', step.stage) : fields.hrefTeam,
+    // The same record in the RV Workspace app.
+    appPath: subjectPath(source.subject, doc._id),
   };
 }
 

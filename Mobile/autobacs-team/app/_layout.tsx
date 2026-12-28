@@ -179,6 +179,9 @@ function Gate() {
         <Stack.Screen name="face/consent" options={{ title: 'Set up face check' }} />
         <Stack.Screen name="face/check" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="fix-day" options={{ title: 'Ask HR to fix a day', presentation: 'modal' }} />
+        <Stack.Screen name="day/[date]" options={{ title: 'Day' }} />
+        <Stack.Screen name="staff-day/[id]/[date]" options={{ title: 'Day' }} />
+        <Stack.Screen name="request/[kind]/[id]" options={{ title: 'Request' }} />
         <Stack.Screen name="payslip/[id]" options={{ title: 'Payslip' }} />
         <Stack.Screen name="marks" options={{ title: 'Marks and overtime' }} />
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />

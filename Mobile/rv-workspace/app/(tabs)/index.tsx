@@ -20,9 +20,11 @@ import { roleLine } from '../../src/lib/roles';
 import { NOTICES_KEY } from '../../src/push/keys';
 import { useUnread } from '../../src/push/useUnread';
 import { routeFor } from '../../src/push/routes';
+import { MyLevel } from '../../src/sales/MyLevel';
+import { SalesMonthCard } from '../../src/sales/SalesMonthCard';
 import { TaskCard } from '../../src/tasks/TaskCard';
 import { TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
-import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
+import { HOME_KEY, ROAV_KEY, SALES_ACTIVITY_KEY, SUMMARY_KEY } from '../../src/work/keys';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, gradients, radius, shadow, spacing } from '../../src/theme';
 import { Card, ErrorState, Screen, T, type IconName } from '../../src/ui';
@@ -148,6 +150,7 @@ export default function Home() {
           try {
             await Promise.all([
               qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY }),
+              qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY }), qc.invalidateQueries({ queryKey: ROAV_KEY }),
               qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: NOTICES_KEY }),
             ]);
           } finally {
@@ -182,6 +185,9 @@ export default function Home() {
             </View>
           </Card>
         ) : <View style={{ marginTop: -HERO_OVERLAP }} />}
+
+        {/* GTM only: my level, no sale lately, and the last days of the month. */}
+        {access.roavPoints ? <><MyLevel /><SalesMonthCard /></> : null}
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {tasksOn ? <Quick icon="add" label="New task" solid onPress={go('/tasks/new')} /> : null}

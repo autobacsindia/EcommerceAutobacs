@@ -14,6 +14,7 @@
 import mongoose from 'mongoose';
 import teamPushRepository from '../../../repositories/hr/teamPushRepository.js';
 import AppError from '../../../utils/AppError.js';
+import { openPathOf } from './openPath.js';
 
 export const UNREAD_WINDOW_DAYS = 30;
 export const UNREAD_CAP = 100;
@@ -54,6 +55,7 @@ export async function listNotifications(employee, { cursor, limit } = {}, now = 
       title: r.title,
       body: r.body,
       path: r.path || '/',
+      openPath: openPathOf(r),
       createdAt: r.createdAt,
       read: !!r.readAt || new Date(r.createdAt).getTime() < cutoff,
     })),

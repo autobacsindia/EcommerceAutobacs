@@ -54,6 +54,7 @@
  *                                                          ProductQuestion / Review / ReturnRequest (idempotent)
  */
 
+import { shouldReportJobFailure } from '../../utils/jobFailureReport.js';
 import { Worker, UnrecoverableError } from 'bullmq';
 import { META_LEAD_SHEET_JOB, flushMetaLeadSheetWrites } from '../../services/metaLeadSheetWriter.js';
 import { hasChatUpdate, postBusinessUpdate, WORKFLOW_CHAT_JOB, RETURN_CHAT_JOB } from '../../services/chatBusinessUpdates.js';
@@ -539,7 +540,7 @@ export function startNotificationWorker() {
 
   worker.on('failed', (job, err) => {
     console.error(`[NotificationWorker] Job failed: ${job?.id} (${job?.name}) —`, err.message);
-    if (process.env.SENTRY_DSN) {
+    if (process.env.SENTRY_DSN && shouldReportJobFailure(job, err)) {
       Sentry.withScope((scope) => {
         scope.setContext('queue_job', { jobId: job?.id, jobName: job?.name, jobData: job?.data });
         Sentry.captureException(err);

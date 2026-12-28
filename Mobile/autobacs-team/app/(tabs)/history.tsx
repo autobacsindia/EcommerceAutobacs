@@ -7,7 +7,7 @@ import { api, errorMessage } from '../../src/api';
 import { formatDay, formatMinutes, formatMonth, formatTime, istMonth, shiftMonth } from '../../src/lib/dates';
 import { dayChip } from '../../src/lib/labels';
 import { colors } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, FadeIn, LinkRow, Row, Screen, SkeletonList, T } from '../../src/ui';
 
 export default function History() {
   const thisMonth = istMonth();
@@ -54,7 +54,7 @@ export default function History() {
               const chip = dayChip(d);
               const timed = d.firstIn || d.lastOut;
               return (
-                <Li key={d.date} last={i === days.length - 1}>
+                <LinkRow key={d.date} last={i === days.length - 1} label={`${formatDay(d.date)}, ${chip.label}. Open details`} onPress={() => router.push(`/day/${d.date}`)}>
                   <View style={{ flex: 1 }}>
                     <T kind="bodyBold">{formatDay(d.date)}</T>
                     {timed ? (
@@ -65,7 +65,7 @@ export default function History() {
                     ) : null}
                   </View>
                   <Chip label={chip.label} tone={chip.tone} />
-                </Li>
+                </LinkRow>
               );
             })}
           </Card>

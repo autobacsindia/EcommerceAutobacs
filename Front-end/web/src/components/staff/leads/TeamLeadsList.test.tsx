@@ -366,3 +366,20 @@ describe('Resolved', () => {
     expect(cards.map((c) => !!within(c).queryByRole('button', { name: 'Resolve' }))).toEqual([true, false, false]);
   });
 });
+
+describe('Instagram leads', () => {
+  const IG = (chatId: string | null) => LEAD({ detail: { total: null, itemCount: null, productName: null, makeModel: null, city: null, orderNumber: null, instagram: { username: 'ravi.cars', keywords: [], chatId } } });
+
+  it('a customer who messaged us has a button that opens their chat', async () => {
+    serve([{ leads: [IG('9000001')], nextCursor: null }]);
+    renderList();
+    expect(await screen.findByRole('link', { name: 'Open Instagram chat' })).toHaveAttribute('href', '/team/sales-inbox?tab=instagram&chat=9000001');
+  });
+
+  it('someone who only commented has no chat to open', async () => {
+    serve([{ leads: [IG(null)], nextCursor: null }]);
+    renderList();
+    await screen.findByTestId('lead-card');
+    expect(screen.queryByRole('link', { name: 'Open Instagram chat' })).not.toBeInTheDocument();
+  });
+});

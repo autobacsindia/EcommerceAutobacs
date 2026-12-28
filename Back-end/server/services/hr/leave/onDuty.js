@@ -382,6 +382,14 @@ async function page(query, { cursor, limit }) {
 /** One employee's on-duty requests, newest first. */
 export const listEmployeeOnDuty = (employeeId, opts = {}) => page({ employee: employeeId }, opts);
 
+/** One employee's on-duty / home requests covering `date`, newest first; cancelled ones left out. */
+export async function onDutyRequestsOn(employeeId, date) {
+  const { items } = await page({
+    employee: employeeId, to: { $gte: date }, from: { $lte: date }, status: { $ne: 'cancelled' },
+  }, { limit: 10 });
+  return items;
+}
+
 /** The caller's decision inbox (same rules as leaveInbox): HR sees the HR step, a head their step. */
 export async function onDutyInbox(actor, opts = {}) {
   if (isHrOrAdmin(actor)) {
