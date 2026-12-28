@@ -106,6 +106,7 @@ Three buckets: **A = must differ** dev vs prod (isolation/safety critical), **B 
 | `WHATSAPP_BUSINESS_ACCOUNT_ID` / `WHATSAPP_GRAPH_VERSION` / `WHATSAPP_TEMPLATE_LANGUAGE` / `WHATSAPP_TEMPLATE_*` | unset (defaults) | unset unless Meta renamed a template | see `Back-end/server/.env.example` |
 | `CAREERS_NOTIFICATION_EMAILS` / `CAREERS_FROM_EMAIL` | unset | the careers mailbox | the careers mailbox gets **employment email only** — job-application alerts go there, every store email skips it (`utils/careersMailbox.js`) |
 | `SENTRY_DSN` / `SENTRY_ENVIRONMENT` | unset / `development` | prod DSN / `production` | keep dev noise out of prod |
+| `SENTRY_TRACES_SAMPLE_RATE` | unset | unset (`0.01`) | share of requests whose timing is sent; the plan allows 5M spans a month and `0.1` used them up in 23 days |
 | `SLACK_WEBHOOK_URL` | **unset locally** | prod webhook | dev 5xx must not page the team |
 | `COOKIE_DOMAIN` / `COOKIE_SAMESITE` | unset / `lax` | `.autobacsindia.com` / set at cutover | cross-subdomain cookies only in prod |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | dev seed creds | prod seed creds (set, run `seed:admin`, remove) | separate admin per DB |
