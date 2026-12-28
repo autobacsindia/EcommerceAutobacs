@@ -3,6 +3,9 @@ import { filterQuery, isNarrowed, listFilters } from '../src/lib/listFilters';
 import { queuePaths } from '../src/api/queues';
 import { teamPaths } from '../src/api/teams';
 import { orderListPath } from '../src/api/orders';
+import { marketingPaths } from '../src/api/marketing';
+import { filterQ } from '../src/api/tasks';
+import { messagesPath, NO_MESSAGE_FILTERS } from '../src/api/customerMessages';
 import { customerMoneyPaths } from '../src/api/customerMoney';
 
 const TODAY = '2027-01-03';
@@ -41,4 +44,20 @@ test('a filter can never change which list, page or scope is asked for', () => {
 
 test('order lists carry the filters next to their stage and page', () => {
   expect(orderListPath('processing', { filters: { source: 'sales', q: 'asha' }, cursor: 'c2' })).toBe('/staff/orders/paid?source=sales&q=asha&stage=processing&cursor=c2');
+});
+
+test('marketing lists send the names their pages take', () => {
+  const orders = filterQuery(listFilters.siteOrders(), { status: 'shipped', seller: 'website', days: 'today' }, 'AB-1', TODAY);
+  expect(marketingPaths.orders(1, 'AB-1', orders)).toBe('/orders/admin/all?search=AB-1&page=1&limit=20&sortBy=listDate&sortOrder=desc&status=shipped&seller=website&startDate=2027-01-03&endDate=2027-01-03');
+  const leads = filterQuery(listFilters.siteLeads(), { sort: 'score', hasPurchased: 'false', days: 'yesterday' }, '', TODAY);
+  expect(marketingPaths.leads(2, 'all', 'active', '', leads)).toBe('/leads?assignment=all&bucket=active&sort=score&hasPurchased=false&createdFrom=2027-01-02&createdTo=2027-01-02&page=2');
+});
+
+test('tasks: a person is sent in the team view only', () => {
+  expect(filterQ({ view: 'team', assignee: 'u1', sort: 'newest' })).toBe('&state=open&sort=newest&assignee=u1');
+  expect(filterQ({ view: 'mine', assignee: 'u1' })).toBe('&state=open');
+});
+
+test('messages to customers: order number, type and order', () => {
+  expect(messagesPath({ ...NO_MESSAGE_FILTERS, order: ' AB-10391 ', type: 'order_shipped', sort: 'oldest' }, 'c1')).toBe('/customer-messages?order=AB-10391&type=order_shipped&sort=oldest&cursor=c1');
 });

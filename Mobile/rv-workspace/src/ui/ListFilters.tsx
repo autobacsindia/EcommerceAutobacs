@@ -13,8 +13,8 @@ import { FilterRow, FilterSelect } from './FilterSelect';
 import { SearchBar } from './premium';
 import { useDebounced } from './useDebounced';
 
-export function useListFilters(defs: readonly FilterDef[]) {
-  const [text, setText] = useState('');
+export function useListFilters(defs: readonly FilterDef[], startText = '') {
+  const [text, setText] = useState(startText);
   const [values, setValues] = useState<Record<string, string>>({});
   const q = useDebounced(text.trim());
   // Built from what is on screen, so the same picks always make the same cache key.
