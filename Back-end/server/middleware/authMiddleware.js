@@ -3,7 +3,7 @@ import { asyncHandler } from "./errorMiddleware.js";
 import * as Sentry from "@sentry/node";
 import { verifyTokenWithRotation } from "../utils/jwtSecretManager.js";
 import { getRedisClient } from "../services/redisClient.js";
-import crypto from 'crypto';
+import { adminSessionContext } from "../utils/adminSessionContext.js";
 
 // Protect routes - verify JWT token with rotation support
 export const protect = asyncHandler(async (req, res, next) => {
@@ -216,12 +216,7 @@ async function detectAdminContextAnomaly(req) {
   // to compare, so skip the hashing work entirely.
   if (!storedUAHash && !storedIPHash) return;
 
-  // Use cf-connecting-ip first so the value is consistent with what login stored.
-  const currentIP = req.headers['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress || 'unknown';
-  const currentUA = req.get('user-agent') || 'unknown';
-
-  const currentIPHash = crypto.createHash('sha256').update(currentIP).digest('hex');
-  const currentUAHash = crypto.createHash('sha256').update(currentUA).digest('hex');
+  const { ip: currentIP, ipHash: currentIPHash, uaHash: currentUAHash } = adminSessionContext(req);
 
   const uaChanged = !!storedUAHash && storedUAHash !== currentUAHash;
   const ipChanged = !!storedIPHash && storedIPHash !== currentIPHash;

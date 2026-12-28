@@ -32,6 +32,8 @@ test('every limit in the playbook is the one the server uses', () => {
     paymentLinkHours: serverValue('services/offlineOrderService.js', 'PAYMENT_LINK_TTL_MS') / HOUR_MS,
     rescueGapDays: serverValue('services/checkoutRescueService.js', 'RESCUE_GAP_DAYS'),
     whatsappFreeReplyHours: serverValue('services/rexa/chatPanelService.js', 'WINDOW_MS') / HOUR_MS,
+    noSaleDays: serverValue('services/gtmSales/progress.js', 'NO_SALE_DAYS'),
+    monthEndDays: serverValue('services/gtmSales/calendar.js', 'COUNTDOWN_DAYS'),
   });
 });
 

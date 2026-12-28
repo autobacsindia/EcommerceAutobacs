@@ -24,6 +24,16 @@ describe('GTM team points', () => {
     expect(document.body.textContent).not.toContain('₹');
   });
 
+  test('shows each level and the sales behind it', () => {
+    const sold = [{ ...people[0], level: 'Nitro', sales: 12, salesValue: 458849.4 }, { ...people[1], level: null, sales: 1, salesValue: 9000 }];
+    team = { data: { month: '2026-12', status: 'open', people: sold, totalPoints: 68500, totalSales: 13, totalSalesValue: 467849.4 } };
+    render(<TeamPointsList month="2026-12" />);
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('BilalNitroGTM lead67,300 pts12 sales · ₹4,58,849');
+    expect(rows[1]).toHaveTextContent('1 sale · ₹9,000');
+    expect(screen.getByText('13 sales · ₹4,67,849')).toBeInTheDocument();
+  });
+
   test('a closed month does not say the points can change', () => {
     team = { data: { month: '2026-11', status: 'approved', people, totalPoints: 68500 } };
     render(<TeamPointsList month="2026-11" />);

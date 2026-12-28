@@ -266,7 +266,12 @@ export function createMockLeadsApi(): LeadsApi {
       await wait();
       const l = web.find((x) => x.id === id);
       if (!l) throw new ApiError('Lead not found.', 404);
-      return { ...l, canResolve: true };
+      if (id !== web[0].id) return { ...l, canResolve: true };
+      // The first lead came from Instagram and is still waiting.
+      return {
+        ...l, canResolve: true, detail: { ...l.detail, instagram: { username: 'demo.customer', keywords: ['PRICE'] } },
+        instagramChat: { id: '9000001', needsHuman: true, lastMessageAt: ago(21), replyUntil: ago(-3), preview: { text: 'Is this available for my Hilux?', dir: 'in', type: 'text' } },
+      };
     },
     websiteTake: async (id) => write(web, id, (l) => ({ ...l, followingUp: mine })),
     websiteRelease: async (id) => write(web, id, (l) => ({ ...l, followingUp: null })),

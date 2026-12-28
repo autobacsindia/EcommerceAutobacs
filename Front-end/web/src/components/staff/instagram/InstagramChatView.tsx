@@ -100,7 +100,18 @@ function ReplyBox({ chat, off, onChat }: { chat: InstagramChat; off: boolean; on
   const closed = (t: string) => <p className="border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">{t}</p>;
   if (!chat.reply.allowed) return closed(`This chat is ${chat.owner?.name || 'someone else'}'s. Only they, the GTM head or the admin can reply. Ask the GTM head to move it to you.`);
   if (off) return closed('Instagram messages are switched off here. Reply in the Instagram app.');
-  if (!chat.reply.windowOpen) return closed('More than 24 hours since this customer last wrote, so Instagram does not allow a reply from here. Reply in the Instagram app.');
+  if (!chat.reply.windowOpen) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+        <p>More than 24 hours since this customer last wrote, so Instagram does not allow a reply from here. Reply in the Instagram app.</p>
+        {chat.profileUrl && (
+          <a href={chat.profileUrl} target="_blank" rel="noopener noreferrer" className={BTN}>
+            Open @{chat.username} on Instagram <ExternalLink className="h-4 w-4" aria-hidden />
+          </a>
+        )}
+      </div>
+    );
+  }
   const submit = () => { if (text.trim() && !send.isPending) send.mutate(); };
   return (
     <form onSubmit={(e) => { e.preventDefault(); submit(); }} aria-label="Reply to the customer" className="space-y-2 border-t border-gray-200 bg-white p-3">

@@ -8,6 +8,7 @@ import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, 
 import EditLeadDetails from './EditLeadDetails';
 import ResolveControl, { ResolvedNote, type Resolved } from './ResolveControl';
 import { LeadQuotesList, MakeQuoteButton } from './LeadQuotes';
+import { instagramChatHref, isReplyUrgent, replyTimeText } from '@/components/staff/instagram/replyTime';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
@@ -48,7 +49,7 @@ export type TeamLead = {
     /** A partner application's "Speed Garage (Garage)". Absent from an older server. */
     business?: string | null;
     /** An Instagram comment lead: the handle to DM back and the keywords they commented. Absent from an older server. */
-    instagram?: { username: string | null; keywords: string[] } | null;
+    instagram?: { username: string | null; keywords: string[]; /** Opens their chat; null = they only commented. */ chatId?: string | null } | null;
     /** The products, or null when the signal has none (a consultation). Absent from an older server. */
     items?: LeadItem[] | null;
   };
@@ -168,6 +169,29 @@ function LeadWhatsAppLink({ chat }: { chat: NonNullable<LeadWhatsApp> }) {
   );
 }
 
+/** Their Instagram chat (GET /staff/leads/:id), for people who can open chats. Absent from an older server. */
+type LeadInstagramChat = {
+  id: string; needsHuman: boolean; lastMessageAt: string; replyUntil: string | null;
+  preview: { text: string; dir: string; type: string } | null;
+} | null;
+
+/** Their last Instagram message, and how long we can still reply from the panel. */
+function LeadInstagramInfo({ chat }: { chat: NonNullable<LeadInstagramChat> }) {
+  const p = chat.preview;
+  return (
+    <div className="mb-3 rounded-lg border border-pink-200 bg-white p-3 text-sm">
+      <p className="font-medium text-gray-900">
+        Instagram chat · {formatDateTimeIST(chat.lastMessageAt)}
+        {chat.needsHuman && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Needs a person</span>}
+      </p>
+      {p && <p className="truncate text-gray-600">{p.dir === 'in' ? 'Customer: ' : 'Us: '}{p.text || (p.type !== 'text' ? 'Photo, voice note or post' : '')}</p>}
+      <p className={isReplyUrgent(chat.replyUntil) ? 'font-semibold text-red-700' : 'text-gray-600'}>
+        {replyTimeText(chat.replyUntil)}{chat.replyUntil ? '' : '. Reply in the Instagram app.'}
+      </p>
+    </div>
+  );
+}
+
 /** One lead with everything a salesperson does on it. Also used by the sales inbox. */
 export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: You; sellers: People['sellers']; focus?: boolean }) {
   const queryClient = useQueryClient();
@@ -185,7 +209,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
 
   const detail = useQuery({
     queryKey: staffKeys.leadOne(lead.id),
-    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp; phone?: PhoneHistory | null } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
+    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp; phone?: PhoneHistory | null; instagramChat?: LeadInstagramChat } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
     enabled: open,
   });
 
@@ -336,6 +360,12 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {lead.detail.instagram?.chatId && (
+          <a href={instagramChatHref(lead.detail.instagram.chatId)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-pink-300 bg-white px-3 py-1.5 text-sm font-medium text-pink-800 hover:bg-pink-50">
+            <MessageCircle className="h-4 w-4" aria-hidden /> Open Instagram chat
+          </a>
+        )}
         {contact && !editing && (
           <button type="button" onClick={() => setEditing(true)}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50">
@@ -387,6 +417,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
           {detail.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(detail.error, 'Could not load the history.')}</p>}
           <LeadQuotesList kind="lead" leadId={lead.id} />
           {detail.data?.lead.whatsapp && <LeadWhatsAppLink chat={detail.data.lead.whatsapp} />}
+          {detail.data?.lead.instagramChat && <LeadInstagramInfo chat={detail.data.lead.instagramChat} />}
           {detail.data?.lead.phone && <LeadPhoneHistory history={detail.data.lead.phone} />}
           {detail.data && (detail.data.lead.history.length === 0
             ? <p className="text-sm text-gray-500">Nothing logged yet.</p>

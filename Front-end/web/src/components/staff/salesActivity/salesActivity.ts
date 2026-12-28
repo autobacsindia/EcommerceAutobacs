@@ -76,7 +76,17 @@ export type GtmMetricsPerson = {
   closing: { responded: number; chats: number; leads: number; metaLeads: number; closed: number; ratePercent: number | null };
 };
 export type GtmMetrics = { days: number; definitions: { replyTime: string; closing: string }; people: GtmMetricsPerson[] };
-export type TargetSetting = { dailyFollowUps: number; dailyNewLeads: number; updatedAt: string | null; updatedByName: string };
+/** GET /staff/sales-activity/month — the GTM team's month against its target, and my part of it. */
+export type SalesMonth = {
+  month: string; daysLeft: number; countdown: boolean;
+  target: number; done: number; left: number; reached: boolean;
+  /** null for the admin. */
+  me: { sales: number; value: number } | null;
+  /** Set once I have gone 3 workdays without a sale. */
+  noSale: { days: number; lastSaleAt: string | null } | null;
+};
+
+export type TargetSetting = { dailyFollowUps: number; dailyNewLeads: number; /** Rupees, whole team. Absent from an older server. */ monthlyTeamSales?: number; updatedAt: string | null; updatedByName: string };
 
 /** Who hears about new leads nobody has, outside office hours (null = the GTM head). */
 export type OnCallSetting = {

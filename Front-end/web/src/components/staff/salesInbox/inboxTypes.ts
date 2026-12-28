@@ -1,3 +1,5 @@
+import { instagramChatHref } from '@/components/staff/instagram/replyTime';
+
 /** The GTM sales inbox: types and small helpers (the API is GET /staff/sales-inbox). */
 
 export type InboxTab = 'all' | 'whatsapp' | 'instagram' | 'meta' | 'calls' | 'website' | 'partners' | 'reviews' | 'resolved';
@@ -22,6 +24,8 @@ export interface InboxRow {
   followUp: string | null;
   /** The next follow-up the team set has passed (website and Meta leads). Absent from an older server. */
   overdue?: boolean;
+  /** Instagram: until when the panel may reply, null = over. Absent from an older server and on other rows. */
+  replyUntil?: string | null;
   /** On "All": the other sources the same person came from on this page. */
   also?: InboxKind[];
 }
@@ -118,7 +122,7 @@ export function recordHref(row: InboxRow): string {
   switch (row.kind) {
     case 'meta': return `/team/meta-leads?id=${encodeURIComponent(row.id)}`;
     case 'call': return '/team/calls';
-    case 'instagram': return '/team/sales-inbox?tab=instagram';
+    case 'instagram': return instagramChatHref(row.id);
     case 'whatsapp': return `/team/whatsapp-chats?phone=${encodeURIComponent(row.id)}`;
     default: return `/team/leads?id=${encodeURIComponent(row.id)}`;
   }
