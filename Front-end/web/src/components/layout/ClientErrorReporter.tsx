@@ -3,6 +3,8 @@
 import { useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { reportClientError, setReporterViewer } from '@/lib/reportClientError';
+// Side effect: every page loads this component, so animations are made safe before any run.
+import '@/lib/motionSupport';
 
 /**
  * Reports uncaught script errors and unhandled promise rejections to the "Website
