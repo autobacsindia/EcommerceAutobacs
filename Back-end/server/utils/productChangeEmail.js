@@ -1,7 +1,8 @@
 /**
  * "We have changed a product in your order" (services/productChangeEmailService.js decides
  * when). Provider-free: emailHandler.sendProductChanged sends it. Same frame as the other
- * order emails (utils/orderDelayEmail.js). The wording waits for the owner's approval.
+ * order emails (utils/orderDelayEmail.js). The owner approved this
+ * exact wording on 2026-12-28: show them any change to its meaning first.
  */
 import { storefrontOrigin, trackOrderUrl } from './storefrontUrl.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
@@ -13,12 +14,16 @@ const esc = (s) => String(s ?? '')
 const inr = (paise) => `₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const named = (s) => `${s.name}${s.variantLabel ? ` (${s.variantLabel})` : ''}${s.quantity > 1 ? ` × ${s.quantity}` : ''}`;
 
-/** "₹2,000 to pay" / "₹1,500 to be sent back to you" / "none" */
+/**
+ * "₹2,000 to pay" / "₹1,500 to be sent back to you" / "none": the three approved lines.
+ * null = none of them is true (an unpaid order that got cheaper: nothing is sent back),
+ * so no email goes out until the owner approves a line for it.
+ */
 export function differenceLine({ settlement, differencePaise }) {
   if (settlement === SETTLEMENT.EXTRA) return `${inr(differencePaise)} to pay`;
   if (settlement === SETTLEMENT.CORRECTION) return `${inr(differencePaise)} to be sent back to you`;
   // Not paid yet: the order's own total moved.
-  if (settlement === SETTLEMENT.REPRICED) return `${inr(differencePaise)} ${differencePaise > 0 ? 'more' : 'less'} to pay`;
+  if (settlement === SETTLEMENT.REPRICED) return differencePaise > 0 ? `${inr(differencePaise)} to pay` : null;
   return 'none';
 }
 
@@ -31,7 +36,8 @@ export function productChangeEmail({ order, user = null, change, company = {} })
   const orderUrl = origin && order.user ? `${origin}/orders/${order._id}` : trackOrderUrl();
   const heading = 'A product in your order was changed';
   const intro = `As agreed with you, we have changed a product in your order ${ref}.`;
-  const rows = [['Old', named(change.from)], ['New', named(change.to)], ['Price difference', differenceLine(change)]];
+  const rows = [['Old', named(change.from)], ['New', named(change.to)]];
+  const difference = differenceLine(change);
   const same = 'Your order number stays the same.';
 
   const text = `
@@ -42,6 +48,7 @@ ${intro}
 ${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}
 
 ${same}
+Price difference: ${difference}
 ${orderUrl ? `\nSee your order: ${orderUrl}\n` : ''}
 Questions? Email us at ${supportEmail}.
 
@@ -70,6 +77,7 @@ ${companyName}
         ${rows.map(([k, v]) => `<p style="margin:0 0 6px;font-size:15px;">${k}: <strong>${esc(v)}</strong></p>`).join('\n        ')}
       </div>
       <p>${same}</p>
+      <p>Price difference: <strong>${esc(difference)}</strong></p>
       ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:${EMAIL_BRAND.green};color:${EMAIL_BRAND.onGreen};text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">See your order</a></p>` : ''}
       <p style="font-size:13px;color:#777;margin-top:24px;">Questions? Email us at ${supportLinkHtml(supportEmail)}.</p>
     </div>

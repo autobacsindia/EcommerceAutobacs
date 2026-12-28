@@ -1,9 +1,9 @@
 /**
  * "We have changed a product in your order" — one email per change.
  *
- * SWITCHED OFF until the owner approves the wording: features screen → Website →
- * "Product changed email" (config/featureFlags.js, default off). While it is off the
- * job does nothing and marks nothing, so turning it on messages nobody about old changes.
+ * On by default (wording approved by the owner, 2026-12-28); off switch: features screen →
+ * Website → "Product changed email". While it is off the job does nothing and marks
+ * nothing, so turning it back on messages nobody about old changes.
  *
  * At most once: the change is claimed on the order before sending. A refused or failed
  * send gives the claim back, so the queue's retry can try again; a claim left by a
@@ -13,6 +13,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
 import { isFeatureOn } from './featureFlagService.js';
 import { emailUpdatesOptedOut, orderUpdatesEmailTo } from '../utils/orderUpdatesEmail.js';
+import { differenceLine } from '../utils/productChangeEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
 
 export const PRODUCT_CHANGE_EMAIL_JOB = 'send-product-change-email';
@@ -25,6 +26,7 @@ export async function emailProductChange(orderId, changeId) {
   const change = (order?.productChanges || []).find((c) => String(c._id) === String(changeId));
   if (!change || change.undoneAt) return { status: 'not-current' };
   if (change.emailedAt || change.emailClaimedAt) return { status: 'already-sent' };
+  if (!differenceLine(change)) return { status: 'no-approved-wording' };
   if (emailUpdatesOptedOut(order)) return { status: 'opted-out' };
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   const to = String(orderUpdatesEmailTo(order, user) ?? '').trim();

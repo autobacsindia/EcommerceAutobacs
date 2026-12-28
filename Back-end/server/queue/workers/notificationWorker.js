@@ -258,8 +258,8 @@ const handlers = {
     await emailDeliveryUpdate(orderId, shipmentId || null);
   },
 
-  // A product was changed after the customer agreed. Switched off until the owner approves
-  // the wording; at most once per change — see productChangeEmailService.
+  // A product was changed after the customer agreed. At most once
+  // per change — see productChangeEmailService.
   [PRODUCT_CHANGE_EMAIL_JOB]: async (job) => emailProductChange(job.data.orderId, job.data.changeId),
 
   // A parcel is running late (date moved later, or passed while in transit).

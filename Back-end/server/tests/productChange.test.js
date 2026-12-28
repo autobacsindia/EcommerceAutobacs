@@ -557,7 +557,7 @@ describe('telling the teams', () => {
   });
 });
 
-describe('the customer email (switched off until the owner approves the wording)', () => {
+describe('the customer email (on; the features screen can switch it off)', () => {
   const setup = async () => {
     const order = await makeOrder();
     const { change } = await doChange(order, await makeProduct('Roof rail Y', 7000), 2000);
@@ -566,13 +566,14 @@ describe('the customer email (switched off until the owner approves the wording)
   let send;
   beforeEach(() => { send = jest.spyOn(emailHandler, 'sendProductChanged').mockResolvedValue({ success: true }); });
   afterEach(async () => { send.mockRestore(); await clearFlags(); });
-  const turnOn = async () => {
-    await FeatureFlag.create({ app: 'storefront', key: 'product-change-email', enabled: true });
+  const turnOff = async () => {
+    await FeatureFlag.create({ app: 'storefront', key: 'product-change-email', enabled: false });
     await clearFlags();
   };
 
   it('off: sends nothing and marks nothing', async () => {
     const { order, change } = await setup();
+    await turnOff();
     expect(await emailProductChange(id(order), change.id)).toEqual({ status: 'off' });
     expect(send).not.toHaveBeenCalled();
     expect((await reload(order)).productChanges[0].emailClaimedAt).toBeUndefined();
@@ -580,7 +581,6 @@ describe('the customer email (switched off until the owner approves the wording)
 
   it('on: once per change, even when two workers race; a failure can be retried', async () => {
     const { order, change } = await setup();
-    await turnOn();
     send.mockResolvedValueOnce({ success: false, error: 'busy' });
     await expect(emailProductChange(id(order), change.id)).rejects.toThrow(/busy/);
     const r = await Promise.all([emailProductChange(id(order), change.id), emailProductChange(id(order), change.id)]);
@@ -590,7 +590,6 @@ describe('the customer email (switched off until the owner approves the wording)
 
   it('on: a change taken back is not announced', async () => {
     const { order, change } = await setup();
-    await turnOn();
     await changes.settle(mkt, id(order), change.id, { action: 'undo', reason: 'Customer said no' }, req);
     expect(await emailProductChange(id(order), change.id)).toEqual({ status: 'not-current' });
   });
@@ -598,9 +597,17 @@ describe('the customer email (switched off until the owner approves the wording)
   it('says old, new and the difference, and escapes names', () => {
     const c = { from: { name: 'X <b>', quantity: 1 }, to: { name: 'Y', variantLabel: 'Black', quantity: 2 } };
     const of = (settlement, differencePaise) => productChangeEmail({ order: { _id: oid(), shippingAddress: {} }, change: { ...c, settlement, differencePaise } });
-    expect(of('extra', 200000).text).toMatch(/Old: X <b>\nNew: Y \(Black\) × 2\nPrice difference: ₹2,000 to pay/);
+    expect(of('extra', 200000).text).toMatch(/Old: X <b>\nNew: Y \(Black\) × 2\n\nYour order number stays the same\.\nPrice difference: ₹2,000 to pay/);
     expect(of('extra', 200000).html).toContain('X &lt;b&gt;');
     expect(of('correction', -150000).text).toMatch(/₹1,500 to be sent back to you/);
     expect(of('absorbed', 200000).text).toMatch(/difference: none/);
+    expect(of('repriced', 200000).text).toMatch(/difference: ₹2,000 to pay/);
+  });
+
+  it('an unpaid order that got cheaper has no approved line yet: nothing is sent', async () => {
+    const { order, change } = await setup();
+    await Order.updateOne({ _id: order._id }, { $set: { 'productChanges.0.settlement': 'repriced', 'productChanges.0.differencePaise': -150000 } });
+    expect(await emailProductChange(id(order), change.id)).toEqual({ status: 'no-approved-wording' });
+    expect(send).not.toHaveBeenCalled();
   });
 });
