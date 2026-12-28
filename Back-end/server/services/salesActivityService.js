@@ -24,7 +24,7 @@
  * money (Roav Points turn into salary; a count that can be pushed must not).
  */
 import AppError from '../utils/AppError.js';
-import repo, { activityId, SALES_TARGET_MAX } from '../repositories/salesActivityRepository.js';
+import repo, { activityId, MONTHLY_SALES_TARGET_MAX, SALES_TARGET_MAX } from '../repositories/salesActivityRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import leadRepository from '../repositories/leadRepository.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
@@ -277,14 +277,16 @@ export async function getTarget(user) {
   return repo.target();
 }
 
-/** PUT /staff/sales-activity/target { dailyFollowUps?, dailyNewLeads? } — the admin only. */
+const TARGET_MAX = { dailyFollowUps: SALES_TARGET_MAX, dailyNewLeads: SALES_TARGET_MAX, monthlyTeamSales: MONTHLY_SALES_TARGET_MAX };
+
+/** PUT /staff/sales-activity/target { dailyFollowUps?, dailyNewLeads?, monthlyTeamSales? } — the admin only. */
 export async function setTarget(user, body = {}) {
-  if (user?.role !== 'admin') throw fail('Only the admin can change the daily target.', 403);
+  if (user?.role !== 'admin') throw fail('Only the admin can change the target.', 403);
   const values = {};
-  for (const field of ['dailyFollowUps', 'dailyNewLeads']) {
+  for (const [field, max] of Object.entries(TARGET_MAX)) {
     if (body[field] === undefined) continue;
     const n = Number(body[field]);
-    if (!Number.isInteger(n) || n < 1 || n > SALES_TARGET_MAX) throw fail(`The target must be a whole number from 1 to ${SALES_TARGET_MAX}.`, 400);
+    if (!Number.isInteger(n) || n < 1 || n > max) throw fail(`The target must be a whole number from 1 to ${max.toLocaleString('en-IN')}.`, 400);
     values[field] = n;
   }
   if (!Object.keys(values).length) throw fail('Which target should change?', 400);

@@ -325,6 +325,7 @@ export const staffKeys = {
   salesActivity: () => [...staffKeys.all, 'sales-activity'] as const,
   salesActivityMe: () => [...staffKeys.salesActivity(), 'me'] as const,
   salesActivityTeam: (from: string, to: string) => [...staffKeys.salesActivity(), 'team', from, to] as const,
+  salesMonth: () => [...staffKeys.salesActivity(), 'month'] as const,
   salesTarget: () => [...staffKeys.salesActivity(), 'target'] as const,
   leadOnCall: () => [...staffKeys.salesActivity(), 'on-call'] as const,
   gtmMetrics: (days: number) => [...staffKeys.salesActivity(), 'gtm-metrics', days] as const,

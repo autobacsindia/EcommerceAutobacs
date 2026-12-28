@@ -6,18 +6,17 @@
  */
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type AttendanceStatus, type Correction, type PunchType } from '../src/api';
 import { addDays, formatDay, formatTime, istDate, istInstant, isRealDate } from '../src/lib/dates';
+import { FIX_MAX_AGE_DAYS } from '../src/lib/dayDetail';
 import { newClientId } from '../src/lib/device';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, Field, haptic, Li, Row, Screen, Segmented, T, type Tone } from '../src/ui';
+import { Button, Card, Chip, Field, haptic, LinkRow, Row, Screen, Segmented, T, type Tone } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
-/** The server accepts fixes for this many past days (attendance correctionService). */
-const FIX_MAX_AGE_DAYS = 62;
 const MY_FIXES_KEY = ['my-corrections'] as const;
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -52,7 +51,7 @@ function MyRequests() {
           const st = STATUS[c.status] ?? { label: c.status, tone: 'grey' as Tone };
           const busy = cancel.isPending && cancel.variables?.id === c.id;
           return (
-            <Li key={c.id} last={i === items.length - 1}>
+            <LinkRow key={c.id} last={i === items.length - 1} label={`${formatDay(c.date)}, ${st.label}. Open the day`} onPress={() => router.push(`/day/${c.date}`)}>
               <View style={{ flex: 1, gap: 4, paddingRight: spacing.sm }}>
                 <T kind="bodyBold">
                   {formatDay(c.date)} · {c.punchType === 'in' ? 'Clock in' : 'Clock out'} {formatTime(c.at)}
@@ -65,7 +64,7 @@ function MyRequests() {
               {c.status === 'pending' ? (
                 <Button label="Cancel" variant="outline" loading={busy} disabled={cancel.isPending} onPress={() => cancel.mutate(c)} />
               ) : null}
-            </Li>
+            </LinkRow>
           );
         })}
       </Card>
@@ -77,7 +76,9 @@ function MyRequests() {
 export default function FixDay() {
   const qc = useQueryClient();
   const today = istDate();
-  const [date, setDate] = useState(addDays(today, -1));
+  // Opened from a day's details: that day, when it is still inside the window HR accepts.
+  const asked = useLocalSearchParams<{ date?: string }>().date ?? '';
+  const [date, setDate] = useState(isRealDate(asked) && asked <= today && asked >= addDays(today, -FIX_MAX_AGE_DAYS) ? asked : addDays(today, -1));
   const [punchType, setPunchType] = useState<PunchType>('out');
   // Starts at the person's own shift time for what they are fixing, until they pick a time.
   const shift = qc.getQueryData<AttendanceStatus>(['status'])?.shift;

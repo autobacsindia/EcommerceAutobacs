@@ -196,6 +196,33 @@ describe('phone and e-mail', () => {
   });
 });
 
+describe('search follows the phone and e-mail rule', () => {
+  const find = async (who, q) => (await request(app).get(`${BASE}/staff/leads?q=${encodeURIComponent(q)}`).set(as(who)).expect(200)).body.leads.map((l) => l.name);
+  const lead = () => makeLead({ name: 'Asha', phone: '+91 98765 43210', email: 'asha.k@mail.test', identityKey: 'phone:9876543210' });
+
+  it('a part finds nothing until the lead is yours; the whole number or address always does', async () => {
+    const doc = await lead();
+    const [mine, other] = [await gtmLead('Mine'), await gtmLead('Other')];
+    for (const part of ['9876543', '98765 432', 'asha.k', 'mail.test', 'asha.k@mail']) expect(await find(mine, part)).toEqual([]);
+    for (const whole of ['98765 43210', '+919876543210', 'ASHA.K@mail.test', 'asha']) expect(await find(mine, whole)).toEqual(['Asha']);
+    // Close to the address but not it: no hint either.
+    expect(await find(mine, 'k@mail.test')).toEqual([]);
+
+    await request(app).post(`${BASE}/staff/leads/${doc._id}/follow-up`).set(as(mine)).expect(200);
+    for (const part of ['9876543', 'asha.k']) {
+      expect(await find(mine, part)).toEqual(['Asha']);
+      expect(await find(other, part)).toEqual([]);
+    }
+  });
+
+  it('a head and an admin search by any part', async () => {
+    await lead();
+    for (const who of [await gtmHead('Head'), await login('admin')]) {
+      for (const part of ['9876543', 'asha.k', 'mail.test']) expect(await find(who, part)).toEqual(['Asha']);
+    }
+  });
+});
+
 describe('release and reassign', () => {
   it('only the owner (or head/admin) can let go; it is logged and idempotent', async () => {
     const lead = await makeLead();

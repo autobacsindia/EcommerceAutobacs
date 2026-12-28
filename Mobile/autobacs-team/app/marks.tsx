@@ -4,13 +4,14 @@
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
 import { formatDay, formatMonth, istMonth, shiftMonth } from '../src/lib/dates';
 import { markRows, marksVerdict, minutesText, ruleLines, totalMarks } from '../src/lib/marks';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
+import { Card, Chip, EmptyState, ErrorState, LinkRow, Row, Screen, SkeletonList, T } from '../src/ui';
 
 const OT_CHIP: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'grey' }> = {
   approved: { label: 'Approved', tone: 'ok' },
@@ -99,7 +100,7 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
   return (
     <Card style={{ paddingVertical: 4 }}>
       {rows.map((r, i) => (
-        <Li key={r.date} last={i === rows.length - 1}>
+        <LinkRow key={r.date} last={i === rows.length - 1} label={`${formatDay(r.date)}. Open details`} onPress={() => router.push(`/day/${r.date}`)}>
           <View style={{ flex: 1, gap: 2 }}>
             <T kind="bodyBold">{formatDay(r.date)}</T>
             <T kind="small">
@@ -116,7 +117,7 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
             {r.marks ? <Chip label={r.marks === 2 ? '2 marks' : '1 mark'} tone="warn" /> : null}
             {r.otMinutes ? <Chip label={OT_CHIP[r.otStatus]?.label ?? 'Overtime'} tone={OT_CHIP[r.otStatus]?.tone ?? 'grey'} /> : null}
           </View>
-        </Li>
+        </LinkRow>
       ))}
     </Card>
   );
