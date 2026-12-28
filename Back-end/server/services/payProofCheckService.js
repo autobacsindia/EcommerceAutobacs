@@ -154,7 +154,13 @@ export async function releaseRefClaim(oldReference, paymentRequests = [], sessio
   await paymentProofClaimRepository.deleteKeyForInSession(`utr:${key}`, ids, session);
 }
 
-function reusedMessage(claim) {
+/** Let go of a payment's own claims (UTR, screenshots) in the caller's transaction. */
+export async function releaseClaims(keys, requestId, session) {
+  const own = [new mongoose.Types.ObjectId(idOf(requestId))];
+  for (const key of keys || []) await paymentProofClaimRepository.deleteKeyForInSession(key, own, session);
+}
+
+export function reusedMessage(claim) {
   const what = claim.key.startsWith('img:') ? 'This payment screenshot' : `This UTR / reference (${claim.key.slice(4)})`;
   return `${what} is already used on ${claim.label || 'another payment'}. Check you have the right screenshot.`;
 }

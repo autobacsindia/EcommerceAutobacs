@@ -3,10 +3,11 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import {
-  concurrentUploadGuard, attachmentSizeGuard, uploadPaymentRequestFiles, uploadCourierQr, handleAttachmentError,
+  concurrentUploadGuard, attachmentSizeGuard, uploadPaymentRequestFiles, uploadCourierExpenseFiles, uploadCourierQr, handleAttachmentError,
 } from '../middleware/uploadMiddleware.js';
 import * as partners from '../services/courierPartnerService.js';
 import * as pr from '../services/paymentRequestService.js';
+import * as expenses from '../services/courierExpenseService.js';
 
 /**
  * Courier partners and what we owe them (/api/v1/courier-partners), kept apart from
@@ -30,9 +31,24 @@ router.get('/', asyncHandler(async (req, res) => {
   res.json({ success: true, ...page, partners: page.partners.map((p) => ({ ...p, totals: totals.get(p.id) })) });
 }));
 
-// GET /courier-partners/payments?tab=pending|waiting|approved|on_hold|paid|closed|all&partner=&cursor=
+// GET /courier-partners/payments?tab=pending|waiting|approved|on_hold|paid|closed|incomplete|all
+//   &partner=&q=&from=&to=&min=&max=&sort=newest|oldest|amount_desc|amount_asc&cursor=
 router.get('/payments', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await pr.courierPayments(req.user, req.query)) });
+}));
+
+// POST /courier-partners/expenses — multipart: courierPartnerId?, amount?, orderId?, paid (true|false),
+//   paidOn? (YYYY-MM-DD), method?, reference?, description?, clientId, team? (admin), bill, proof
+//   Payments → Courier expenses. Every field is optional; without a partner or an amount it
+//   is kept as "Details missing" and completed with the PUT below.
+router.post('/expenses', concurrentUploadGuard, attachmentSizeGuard, uploadCourierExpenseFiles, handleAttachmentError, asyncHandler(async (req, res) => {
+  res.status(201).json({ success: true, request: await expenses.record(req.user, req.body || {}, req.files || {}, req) });
+}));
+
+// PUT /courier-partners/expenses/:id — the same fields (one left out keeps its value), rev, formKey,
+//   and reason once it has gone to accounts
+router.put('/expenses/:id', concurrentUploadGuard, attachmentSizeGuard, uploadCourierExpenseFiles, handleAttachmentError, asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await expenses.edit(req.user, req.params.id, req.body || {}, req.files || {}, req) });
 }));
 
 // GET /courier-partners/to-pay — admin / accounts: one row per partner with approved payments

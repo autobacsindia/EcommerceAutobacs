@@ -31,7 +31,7 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
-import { checkPayProof, checkEditProof, claimPayProof, releaseRefClaim, manualNote, claimableRef } from './payProofCheckService.js';
+import { checkPayProof, checkEditProof, claimPayProof, releaseClaims, releaseRefClaim, manualNote, claimableRef } from './payProofCheckService.js';
 import { findReferenceUse } from './slipReader/slipReaderService.js';
 import { razorpayClash } from './razorpayRefGuard.js';
 import paymentProofClaimRepository from '../repositories/paymentProofClaimRepository.js';
@@ -104,6 +104,15 @@ export const STATUS_LABELS = Object.freeze({
   declined: 'Declined',
   cancelled: 'Cancelled',
 });
+/**
+ * A courier payment saved before its courier partner or amount is known (services/
+ * courierExpenseService.js). Not in STATUS_LABELS on purpose: that list is what every
+ * payments list, filter and total walks, and an unfinished one belongs in none of them.
+ * It cannot be approved, paid or added up until it is completed (then: submitted).
+ */
+export const INCOMPLETE = 'incomplete';
+const INCOMPLETE_LABEL = 'Details missing';
+export const statusLabelOf = (status) => (status === INCOMPLETE ? INCOMPLETE_LABEL : STATUS_LABELS[status]);
 
 // ── Who ───────────────────────────────────────────────────────────────────────
 
@@ -114,13 +123,13 @@ const isAccounts = (u) => onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const seesAll = (u) => isAdmin(u) || isAccounts(u);
 /** "Pay a supplier" not for one order: the admin, or any active staff member who raises expenses. */
 const mayPaySupplierStock = (u) => isAdmin(u) || (isActiveStaff(u) && EXPENSE_TEAMS.includes(u.staff.team));
-const roleOf = (u) => (isAdmin(u) ? 'admin' : u?.staff?.team || '');
+export const roleOf = (u) => (isAdmin(u) ? 'admin' : u?.staff?.team || '');
 
 /**
  * One rule for every request — any team's expense and Procurement's supplier
  * payments alike: ACCOUNTS approves or declines, the ADMIN pays.
  */
-const mayDecide = (u) => isAdmin(u) || isAccounts(u);
+export const mayDecide = (u) => isAdmin(u) || isAccounts(u);
 const mayPay = (u) => isAdmin(u);
 /*
   Hold is BOTH their business, which is why it is not simply `mayPay`.
@@ -159,7 +168,7 @@ const fromSubscription = (r) => Boolean(r.subscription?.item);
   here: a paid one's record is corrected with editPayment, its amount never.
 */
 const DECIDER_EDITABLE = Object.freeze([...EDITABLE, 'approved']);
-const mayEdit = (u, r) => resubmittable(r) && !fromSubscription(r) && (
+const mayEdit = (u, r) => resubmittable(r) && !fromSubscription(r) && !r.paidAlready && (
   mayDecide(u) ? DECIDER_EDITABLE.includes(r.status)
     : EDITABLE.includes(r.status) && idOf(r.requestedBy) === idOf(u?._id));
 /**
@@ -172,8 +181,22 @@ const mayEdit = (u, r) => resubmittable(r) && !fromSubscription(r) && (
 const CREDIT_STATUSES_DECIDER = Object.freeze(['submitted', 'approved', 'on_hold']);
 const mayChangeCredit = (u, r) => r.kind === 'supplier' && Boolean(r.supplier) && !fromSubscription(r) && credit.maySeeCredit(u)
   && (mayDecide(u) ? CREDIT_STATUSES_DECIDER.includes(r.status) : r.status === 'submitted' && idOf(r.requestedBy) === idOf(u?._id));
+/**
+ * A courier payment edited with its own form (services/courierExpenseService.js): one with
+ * details missing — anyone on the team that saved it may fill them in — or one recorded as
+ * already paid, by whoever recorded it or accounts, until accounts approves it.
+ */
+export const mayEditCourierExpense = (u, r) => r.category === COURIER_CATEGORY && (
+  r.status === INCOMPLETE
+    ? mayDecide(u) || (isActiveStaff(u) && u.staff.team === r.team)
+    : Boolean(r.paidAlready) && ['submitted', 'declined'].includes(r.status) && (mayDecide(u) || idOf(r.requestedBy) === idOf(u?._id)));
+/** What a courier payment still needs before accounts can see it, in words. */
+export const missingOf = (r) => [
+  ...(r.courierPartner ? [] : ['Courier partner']),
+  ...(Number(r.amount) > 0 ? [] : ['Amount']),
+];
 /** The compare-and-set clause for "still the version that was read" (old records have no rev). */
-const revIs = (rev) => ({ rev: Number(rev) > 0 ? Number(rev) : { $in: [0, null] } });
+export const revIs = (rev) => ({ rev: Number(rev) > 0 ? Number(rev) : { $in: [0, null] } });
 
 /** Who may link / unlink a request to an order, project or reference: who raised it, their team head, accounts, the admin. */
 const mayLinkOrder = (u, r) => seesAll(u)
@@ -208,7 +231,7 @@ const mayRead = (user, req) => canSee(user, req)
 /** Read through mayRead alone: shown with every action off. */
 const viewOnly = (user, req) => mayRead(user, req) && !canSee(user, req);
 
-const entry = (actor, action, note = '') => ({
+export const entry = (actor, action, note = '') => ({
   at: new Date(),
   by: actor._id,
   byName: actor.name || '',
@@ -221,7 +244,7 @@ const entry = (actor, action, note = '') => ({
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 
-function cleanAmount(value) {
+export function cleanAmount(value) {
   const n = round2(value);
   if (!Number.isFinite(n) || n < 1) throw fail('Enter the amount (at least ₹1).', 400);
   if (n > MAX_AMOUNT) throw fail('That amount looks too large — check it.', 400);
@@ -240,7 +263,7 @@ function checkCategory(team, value) {
 // Details may be formatted (see utils/richText.js): limits and "is it filled in"
 // count the words, not the markup.
 const DESCRIPTION_MAX = 2000;
-function cleanDetails(raw) {
+export function cleanDetails(raw) {
   const { value, tooLong } = cleanRichTextWithin(raw, DESCRIPTION_MAX);
   if (tooLong) throw fail(`Details are too long — keep them under ${DESCRIPTION_MAX} characters.`, 400);
   return value;
@@ -487,7 +510,7 @@ const moneyText = (r) => (paidFromForeign(r)
 export { cleanPayee, maskAccount };
 
 /** Cloudinary keeps PDFs as 'raw' and photos as 'image' — deletes must say which. */
-const resourceTypeOf = (f) => (f.contentType === 'application/pdf' ? 'raw' : 'image');
+export const resourceTypeOf = (f) => (f.contentType === 'application/pdf' ? 'raw' : 'image');
 
 /**
  * Check every file before anything is stored: bills and payment screenshots are
@@ -506,7 +529,7 @@ function checkFiles(files, kinds, { existing = 0 } = {}) {
 }
 
 /** Check, then store privately (a few at a time). Nothing half-saved: a failure removes what was stored. */
-async function storeFiles(files, kinds, actor, { existing = 0 } = {}) {
+export async function storeFiles(files, kinds, actor, { existing = 0 } = {}) {
   const checked = checkFiles(files, kinds, { existing });
   return storeAll(checked, async ({ file, kind, contentType, ext, name }) => {
     const ref = await putPrivateAsset({
@@ -550,7 +573,7 @@ export const MANUAL_METHODS = Object.freeze(['bank', 'upi', 'card', 'cash', 'che
 const NEEDS_REFERENCE = new Set(['bank', 'upi', 'cheque']);
 const paidMethodOf = (m) => (PAID_METHODS.includes(m) ? m : null);
 
-const nextNumber = async () => `PR-${String(await counterRepository.next('payment_request')).padStart(4, '0')}`;
+export const nextNumber = async () => `PR-${String(await counterRepository.next('payment_request')).padStart(4, '0')}`;
 
 // ── Chat ─────────────────────────────────────────────────────────────────────
 
@@ -566,7 +589,7 @@ async function admins() {
  * requester's team space (so they see it move). Best-effort: chat never blocks
  * a payment step.
  */
-async function tellChat(req, action, text, { mentionAdmins = false, mentionRequester = false } = {}) {
+export async function tellChat(req, action, text, { mentionAdmins = false, mentionRequester = false } = {}) {
   try {
     const mentions = [];
     if (mentionAdmins) mentions.push(...(await admins()).map((u) => idOf(u)));
@@ -584,7 +607,7 @@ async function tellChat(req, action, text, { mentionAdmins = false, mentionReque
   }
 }
 
-const what = (r) => (r.kind === 'supplier'
+export const what = (r) => (r.kind === 'supplier'
   ? `supplier payment ${r.number} — ${moneyText(r)} to ${r.payee.name}${r.orderNumber ? ` for ${r.orderNumber}` : ''}`
   : `${expenseLabel(r)} expense ${r.number} — ${moneyText(r)}${r.payee?.name ? ` to ${r.payee.name}` : ''}`);
 
@@ -594,6 +617,9 @@ export const expenseLabel = (r) => (r?.category === REIMBURSEMENT && r.reimburse
   : r?.category === CUSTOM && r.custom?.label
     ? `${categoryLabel(r.category)} – ${r.custom.label}`
     : categoryLabel(r?.category));
+
+/** Withdrawn by whoever raised it: before accounts decides (or before it was even complete). */
+const CANCELLABLE = Object.freeze(['submitted', INCOMPLETE]);
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -679,7 +705,9 @@ export function shape(r, viewer) {
     number: r.number,
     kind: r.kind,
     status: r.status,
-    statusLabel: STATUS_LABELS[r.status],
+    statusLabel: statusLabelOf(r.status),
+    // Saved with details missing: which ones (never on a list, total or approval until filled in).
+    missing: r.status === INCOMPLETE ? missingOf(r) : [],
     team: r.team,
     teamLabel: STAFF_TEAM_LABELS[r.team] || r.team,
     requestedBy: r.requestedByName,
@@ -730,6 +758,11 @@ export function shape(r, viewer) {
     closedBy: r.closedBy || '',
     supplier: r.supplier ? { id: idOf(r.supplier) } : null,
     courierPartner: r.courierPartner ? { id: idOf(r.courierPartner) } : null,
+    // Recorded as paid already, before accounts approved it: how, when, and the reference
+    // ('' / null where the team did not know). Approving closes it as paid with these.
+    paidAlready: r.paidAlready ? {
+      method: r.paidAlready.method || '', on: r.paidAlready.on || null, reference: r.paidAlready.reference || '',
+    } : null,
     // Supplier credit used: the bill = what is transferred + this.
     credit: r.credit?.amount ? { amount: r.credit.amount, entryId: idOf(r.credit.entry) } : null,
     // Our margin on a supplier payment for an order (supplierMarginService), as checked by the server.
@@ -774,19 +807,20 @@ export function shape(r, viewer) {
       // Only the admin pays — an approved request, or a waiting one directly
       // (the approval is recorded with the payment).
       // Never while on hold: a hold means "do not pay this yet" (release it first).
-      pay: mayPay(viewer) && PAYABLE.includes(r.status) && !r.subscription?.alreadyPaid && !creditCovers(r),
+      pay: mayPay(viewer) && PAYABLE.includes(r.status) && !r.subscription?.alreadyPaid && !r.paidAlready && !creditCovers(r),
       // Add / change / remove supplier credit on a waiting supplier payment (setCredit).
       credit: mayChangeCredit(viewer, r),
       hold: mayHold(viewer) && r.status === 'approved',
       release: mayHold(viewer) && r.status === 'on_hold',
-      cancel: r.status === 'submitted' && (idOf(r.requestedBy) === idOf(viewer?._id) || isHeadOfTeam || isAdmin(viewer)),
+      cancel: CANCELLABLE.includes(r.status) && (idOf(r.requestedBy) === idOf(viewer?._id) || isHeadOfTeam || isAdmin(viewer)),
       edit: mayEdit(viewer, r),
+      editCourierExpense: mayEditCourierExpense(viewer, r),
       // An ordinary expense that is really a courier charge: put it under its courier partner.
       moveToCourier: mayMoveToCourier(viewer, r),
       // Which order an expense was for: any status (no money changes).
-      linkOrder: r.kind === 'expense' && mayLinkOrder(viewer, r),
+      linkOrder: r.kind === 'expense' && r.status !== INCOMPLETE && mayLinkOrder(viewer, r),
       // Which project / other ID it belongs to: any kind, any status (no money changes).
-      linkProject: mayLinkOrder(viewer, r),
+      linkProject: r.status !== INCOMPLETE && mayLinkOrder(viewer, r),
       // After paying: the admin may correct how it was paid, the reference and the screenshots.
       editPayment: mayDecide(viewer) && r.status === 'paid' && r.payment?.method !== 'credit',
     },
@@ -800,7 +834,7 @@ export function shape(r, viewer) {
 // ── Raise ────────────────────────────────────────────────────────────────────
 
 /** An expense for any team (or an admin raising it on a team's behalf). */
-export async function createExpense(actor, input, uploaded, req) {
+export async function createExpense(actor, input, uploaded, req, { noteOptional = false } = {}) {
   const team = isAdmin(actor) ? String(input.team || '') : actor?.staff?.team;
   if (!isAdmin(actor) && !(isActiveStaff(actor) && EXPENSE_TEAMS.includes(team))) {
     throw fail('Only active staff raise expense requests.', 403);
@@ -816,7 +850,7 @@ export async function createExpense(actor, input, uploaded, req) {
   // A reimbursement: its details, and for Fuel the server's own amount (km × rate).
   const claim = category === REIMBURSEMENT ? await claimMoney(input) : null;
   if (claim) claims.checkClaimNote(claim.reimbursement, description);
-  else checkNote(team, category, description);
+  else if (!noteOptional) checkNote(team, category, description);
   // A custom payment (accounts): the server's own sum of its rows.
   const custom = category === CUSTOM ? customMoney(input) : null;
   const money = claim ? claim.money : custom ? custom.money : cleanMoney(team, input);
@@ -950,7 +984,7 @@ export async function raiseForSubscription(actor, spec, uploads, claim, req) {
  * for that customer): linked to the order so the order shows it. Optional; the
  * order must exist. The link is shown, never summed into the customer's money.
  */
-async function expenseOrderLink(orderId) {
+export async function expenseOrderLink(orderId) {
   if (orderId == null || orderId === '') return {};
   if (!/^[a-f0-9]{24}$/i.test(String(orderId))) throw fail('That order was not found.', 400);
   const order = await orderRepository.findForWorkflow(orderId);
@@ -981,7 +1015,7 @@ function cleanReference(raw) {
   if (text.length > REFERENCE_MAX) throw fail(`Keep the other ID under ${REFERENCE_MAX} characters.`, 400);
   return text;
 }
-const cleanClientId = (raw) => (typeof raw === 'string' && /^[\w-]{8,64}$/.test(raw) ? raw : undefined);
+export const cleanClientId = (raw) => (typeof raw === 'string' && /^[\w-]{8,64}$/.test(raw) ? raw : undefined);
 
 /**
  * A supplier payment that is not for one order's item (owner, 2026-11-24): stock,
@@ -1459,11 +1493,12 @@ async function loadIf(allowed, actor, id) {
   return r;
 }
 /** For every write. */
-const loadVisible = (actor, id) => loadIf(canSee, actor, id);
+export const loadVisible = (actor, id) => loadIf(canSee, actor, id);
 /** For reads only (detail, files, PDF): never load a request to change with this. */
 const loadReadable = (actor, id) => loadIf(mayRead, actor, id);
 
-const MOVED = 'This request has just been updated by someone else. Refresh to see where it is now.';
+const FINISH_FIRST = 'This courier payment still has details missing. Fill them in first.';
+export const MOVED = 'This request has just been updated by someone else. Refresh to see where it is now.';
 const PAY_CHANGED = 'The amount or who is paid was changed since you opened this request. Check the new details, then pay again.';
 
 const PAYEE_PINNED = Object.freeze(['name', 'method', 'upiId', 'accountNumber', 'ifsc', 'swift']);
@@ -1509,14 +1544,15 @@ async function assertOrderLive(r) {
   if (await orderGone(r)) throw fail(`${r.number}: this order (or the item) was cancelled — decline this supplier payment instead.`, 409);
 }
 
-/** A subscription expense paid already: what approving it records as the payment, or null. */
+/** A subscription expense or courier payment paid already: what approving it records as the payment, or null. */
 function alreadyPaidSet(r, now) {
-  const p = r.subscription?.alreadyPaid ? r.subscription.paid : null;
+  const p = r.subscription?.alreadyPaid ? r.subscription.paid : r.paidAlready;
   if (!p) return null;
   return {
     status: 'paid',
     payment: {
-      method: p.method, reference: p.reference || '', paidAt: now, transactionAt: p.on,
+      // Not known when it was recorded: left empty rather than guessed (accounts can add it).
+      ...(p.method ? { method: p.method } : {}), reference: p.reference || '', paidAt: now, transactionAt: p.on || null,
       paidBy: r.requestedBy, paidByName: r.requestedByName || '',
     },
   };
@@ -1590,6 +1626,20 @@ export async function approve(actor, id, { note, rev, acceptBelowMargin } = {}, 
   return shape(r, actor);
 }
 
+/**
+ * Decline / cancel. A courier payment recorded as already paid claimed its transaction
+ * reference and screenshot when it was saved: they are let go in the same transaction, so
+ * the real payment can still be recorded. Everything else moves exactly as before.
+ */
+async function transitionFreeingRefs(r0, from, set, historyEntry) {
+  if (!r0.paidAlready) return paymentRequestRepository.transition(r0._id, from, set, historyEntry);
+  return paymentRequestRepository.inTransaction(async (session) => {
+    const r = await paymentRequestRepository.transitionInSession(r0._id, from, {}, set, historyEntry, {}, session);
+    if (r) await releaseClaims(r.paidAlready?.claims, r._id, session);
+    return r;
+  });
+}
+
 export async function decline(actor, id, { note } = {}, req) {
   const r0 = await loadVisible(actor, id);   // 404s a request this person may not see
   if (!mayDecide(actor)) throw fail('Only accounts (or an admin) declines payments.', 403);
@@ -1598,7 +1648,7 @@ export async function decline(actor, id, { note } = {}, req) {
   // An approved supplier payment whose order was cancelled can no longer be paid
   // (assertOrderLive), so it may be declined straight away — no money has moved.
   const from = r0.status === 'approved' && await orderGone(r0) ? ['approved'] : ['submitted', 'on_hold'];
-  const r = await paymentRequestRepository.transition(id, from,
+  const r = await transitionFreeingRefs(r0, from,
     { status: 'declined', decisionNote: reason.slice(0, 1000) }, entry(actor, 'declined', reason));
   if (!r) throw fail(MOVED, 409);
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'declined' });
@@ -1671,6 +1721,7 @@ export async function markPaid(actor, id, { method, reference, note, transaction
   if (filled(payVersion) && String(payVersion) !== payVersionOf(r0)) throw fail(PAY_CHANGED, 409);
   if (r0.status === 'on_hold') throw fail(heldMessage(await paymentRequestRepository.findById(id) || r0), 409);
   if (r0.subscription?.alreadyPaid) throw fail(`${r0.number} was paid already (${r0.requestedByName} marked it paid) — accounts approves it, which closes it as paid.`, 409);
+  if (r0.paidAlready) throw fail(`${r0.number} was recorded as already paid by ${r0.requestedByName} — accounts approves it, which closes it as paid. Do not pay it again.`, 409);
   if (creditCovers(r0)) throw fail(`${r0.number} is paid fully from supplier credit — there is nothing to transfer. Approve it to close it as paid.`, 409);
   assertMarginApproved(r0);
   await assertOrderLive(r0);
@@ -1899,13 +1950,14 @@ export async function cancel(actor, id, { note } = {}, req) {
   if (!(isAdmin(actor) || isHead || idOf(r0.requestedBy) === idOf(actor._id))) {
     throw fail('Only the person who raised it (or their team head) can cancel it.', 403);
   }
-  const r = await paymentRequestRepository.transition(id, ['submitted'],
+  const r = await transitionFreeingRefs(r0, CANCELLABLE,
     { status: 'cancelled' }, entry(actor, 'cancelled', note));
   if (!r) throw fail('Only a request still waiting for approval can be cancelled.', 409);
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'cancelled' });
   await followOnOrder(r, actor, 'cancelled');
   await followOnSubscription(r);
-  await tellChat(r, 'cancelled', `↩️ ${r.requestedByName} cancelled ${what(r)}.`);
+  // One nobody was told about (details missing) goes quietly.
+  if (r0.status !== INCOMPLETE) await tellChat(r, 'cancelled', `↩️ ${r.requestedByName} cancelled ${what(r)}.`);
   return shape(r, actor);
 }
 
@@ -1929,7 +1981,7 @@ export async function cancelForSupplierChange(actor, id, note, req) {
 }
 
 /** Rich-text details as one short line for the edit history. */
-const plainLine = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+export const plainLine = (html) => String(html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 /** How the payee is paid, for the edit history (the account number masked). */
 const payText = (p = {}) => {
   if (p.method === 'upi') return `UPI ${p.upiId || '(their QR)'}`;
@@ -2497,7 +2549,9 @@ export function listQuery(actor, f = {}) {
   const status = STATUS_QUERY[f.status] ?? (STATUS_LABELS[f.status] ? f.status
     // The Procurement head's "All": every status by name, which is the same rows, but
     // walked in order on payment_request_status instead of read whole and sorted.
-    : everyTeam && !team && !seesAll(actor) ? { $in: Object.keys(STATUS_LABELS) } : null);
+    : everyTeam && !team && !seesAll(actor) ? { $in: Object.keys(STATUS_LABELS) }
+      // Everyone else's "All": every payment, but not one saved with details missing.
+      : { $ne: INCOMPLETE });
   const range = istRange(f.from, f.to);
   const amount = amountRange(f.min, f.max);
   const words = searchWords(String(f.q ?? '').replace(/^#/, ''));
@@ -2845,6 +2899,7 @@ export async function setCredit(actor, id, input = {}, req) {
  */
 export async function linkOrder(actor, id, { orderId } = {}, req) {
   const r0 = await loadVisible(actor, id);
+  if (r0.status === INCOMPLETE) throw fail(FINISH_FIRST, 409);
   if (r0.kind !== 'expense') throw fail("A supplier payment's order cannot be changed — it pays for that order's items.", 400);
   if (!mayLinkOrder(actor, r0)) throw fail('Only whoever raised it, their team head or accounts can link it to an order.', 403);
   const link = await expenseOrderLink(orderId);
@@ -2869,6 +2924,7 @@ export async function linkOrder(actor, id, { orderId } = {}, req) {
  */
 export async function setLinks(actor, id, input = {}, req) {
   const r0 = await loadVisible(actor, id);
+  if (r0.status === INCOMPLETE) throw fail(FINISH_FIRST, 409);
   if (!mayLinkOrder(actor, r0)) throw fail('Only whoever raised it, their team head or accounts can change what it is linked to.', 403);
   const set = {};
   const notes = [];
@@ -2924,7 +2980,7 @@ export async function forOrder(actor, orderId) {
     return { claim, canClaim: !claim && credit.mayPropose(actor), savedSupplier: Boolean(r.supplier), why };
   };
   return rows.map((r) => ({
-    id: idOf(r._id), number: r.number, status: r.status, statusLabel: STATUS_LABELS[r.status],
+    id: idOf(r._id), number: r.number, status: r.status, statusLabel: statusLabelOf(r.status),
     // Why it was declined, or held (and by whom) — the same as every other view shows.
     decisionNote: ['declined', 'on_hold'].includes(r.status) ? r.decisionNote || '' : '',
     hold: holdOf(r),
@@ -3253,30 +3309,45 @@ const COURIER_TABS = Object.freeze({
   on_hold: ['on_hold'],
   paid: ['paid'],
   closed: ['declined', 'cancelled'],
+  incomplete: [INCOMPLETE],
+  all: Object.keys(STATUS_LABELS),
 });
-const COURIER_SORTS = Object.freeze({ newest: LIST_SORTS.newest });
+const COURIER_SORTS = Object.freeze({ newest: LIST_SORTS.newest, oldest: LIST_SORTS.oldest, amount_desc: LIST_SORTS.amount_desc, amount_asc: LIST_SORTS.amount_asc });
+const COURIER_SEARCH = Object.freeze(['number', 'payee.name', 'orderNumber', 'requestedByName', 'description', 'reference', 'payment.reference', 'paidAlready.reference']);
 const isCourierTeam = (u) => couriers.COURIER_TEAMS.some((t) => onTeam(u, t));
 
 /**
  * Courier payments, newest first, cursor-paginated. Accounts and the admin see every
  * one; procurement / operations their own team's (as on Payments). `tab` pending
- * (default) | waiting | approved | on_hold | paid | closed | all; `partner` one courier
- * partner's id; `cursor` from the last page.
+ * (default) | waiting | approved | on_hold | paid | closed | incomplete (details missing)
+ * | all (every one that is complete); `partner` one courier partner's id; `q`, `from`,
+ * `to`, `min`, `max`, `sort` as on Payments; `cursor` from the last page.
  */
 export async function courierPayments(actor, params = {}) {
   if (!seesAll(actor) && !isCourierTeam(actor)) throw fail('Not authorized.', 403);
   const f = plainQuery(params);
-  const tab = f.tab === 'all' ? null : (COURIER_TABS[f.tab] ? f.tab : 'pending');
+  const tab = COURIER_TABS[f.tab] ? f.tab : 'pending';
+  const range = istRange(f.from, f.to);
+  const amount = amountRange(f.min, f.max);
+  const sortName = COURIER_SORTS[f.sort] ? f.sort : 'newest';
   if (f.partner && !isObjectId(f.partner)) throw fail('Courier partner not found.', 404);
   const query = and(
-    f.partner ? { courierPartner: new mongoose.Types.ObjectId(f.partner) } : { courierPartner: { $type: 'objectId' } },
-    tab ? { status: { $in: COURIER_TABS[tab] } } : null,
+    f.partner ? { courierPartner: new mongoose.Types.ObjectId(f.partner) }
+      // One with details missing may have no partner yet (only courier payments are ever saved so).
+      : tab === 'incomplete' ? null : { courierPartner: { $type: 'objectId' } },
+    { status: { $in: COURIER_TABS[tab] } },
     seesAll(actor) ? null : { team: actor.staff.team },
+    range ? { createdAt: range } : null,
+    amount ? { amount } : null,
+    searchClauses(searchWords(String(f.q ?? '').replace(/^#/, '')), COURIER_SEARCH, (w) => {
+      const n = amountOf(w);
+      return n ? [{ amount: n }] : [];
+    }),
   );
   const { items, ...page } = await keysetPage({
-    query, sorts: COURIER_SORTS, sortName: 'newest', cursor: f.cursor, pageSize: PAGE_SIZE, find: paymentRequestRepository.courierPage,
+    query, sorts: COURIER_SORTS, sortName, cursor: f.cursor, pageSize: PAGE_SIZE, find: paymentRequestRepository.courierPage,
   });
-  return { ...page, tab: tab || 'all', requests: (await withHoldHistory(items)).map((r) => shape(r, actor)) };
+  return { ...page, tab, requests: (await withHoldHistory(items)).map((r) => shape(r, actor)) };
 }
 
 /**
@@ -3287,13 +3358,15 @@ export async function courierPayments(actor, params = {}) {
 export async function courierTotals(actor, partnerIds = []) {
   if (!couriers.maySeeCouriers(actor)) throw fail('Not authorized.', 403);
   const ids = partnerIds.filter((id) => isObjectId(id)).map((id) => new mongoose.Types.ObjectId(id));
-  const out = new Map(ids.map((id) => [idOf(id), { waiting: 0, approved: 0, onHold: 0, outstanding: 0, paid: 0, pendingCount: 0 }]));
+  const out = new Map(ids.map((id) => [idOf(id), { waiting: 0, approved: 0, onHold: 0, outstanding: 0, paid: 0, pendingCount: 0, checking: 0 }]));
   if (!ids.length) return out;
   const key = { submitted: 'waiting', approved: 'approved', on_hold: 'onHold', paid: 'paid' };
   for (const row of await paymentRequestRepository.courierTotals(ids)) {
     const t = out.get(idOf(row._id.partner));
     const k = key[row._id.status];
     if (!t || !k) continue;
+    // Already paid by the team, waiting for accounts to check it: not owed any more.
+    if (row._id.paidAlready && k === 'waiting') { t.checking = round2(t.checking + row.amount); continue; }
     t[k] = round2(t[k] + row.amount);
     if (k !== 'paid') { t.outstanding = round2(t.outstanding + row.amount); t.pendingCount += row.n; }
   }
