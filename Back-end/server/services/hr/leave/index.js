@@ -4,6 +4,6 @@
  */
 export { leaveDaysInRange, leaveRequestsOn } from './requests.js';
 export { onDutyDaysInRange, awayDaysInRange, onDutyRequestsOn } from './onDuty.js';
-export { isHoliday, holidayDatesInRange } from './holidays.js';
+export { isHoliday, holidayDatesInRange, specialDatesInRange } from './holidays.js';
 export { yearlyGrant, monthlyGrant, yearEndClose, yearEndPreview, getBalances } from './balances.js';
 export { runCompOff, compOffSummary } from './compOff.js';

@@ -44,7 +44,7 @@ export const eventNotice = (actor, before, id, now = new Date()) => ({
 /** HR's own records are saved by HR's services; a notice that cannot be written must not undo that. */
 const jot = (row) => noticeRepo.add(row).catch((err) => console.error('[CompanyCalendar] notice not written:', err?.message));
 export const noteHoliday = (actor, action, holiday, was = null, now = new Date()) => {
-  const slim = (h) => h && { date: h.date, name: h.name, sites: (h.sites || []).map(String), optional: !!h.optional };
+  const slim = (h) => h && { date: h.date, name: h.name, kind: h.kind || 'holiday', sites: (h.sites || []).map(String), optional: !!h.optional };
   return jot({ _id: 'holidays', sendAt: later(now, NOTICE_WAIT_MIN), by: actor._id, byName: actor.name || '', item: { at: now, action, holiday: slim(holiday), was: slim(was) } });
 };
 export const noteSalaryDate = (actor, month, was, now = new Date()) => jot({ _id: `salary:${month}`, was: { date: was }, sendAt: later(now, NOTICE_WAIT_MIN), by: actor._id, byName: actor.name || '' });
@@ -143,8 +143,10 @@ async function sendHolidays(row, users, now) {
   const profiles = await employeeRepository.findByUsers(users.map((u) => u._id), 'user workSites');
   const sitesOf = new Map(profiles.map((p) => [idOf(p.user), (p.workSites || []).map(String)]));
   const forUser = (u, h) => !!h && (!h.sites.length || h.sites.some((s) => (sitesOf.get(idOf(u._id)) || []).includes(s)));
-  const line = ({ was, now: h }) => (!h ? [`Holiday removed: ${was.name}`, `${formatDayMonthIST(was.date)} is a working day again`]
-    : !was ? [`New holiday: ${h.name}`, `${formatDayMonthIST(h.date)}${h.optional ? ', optional' : ''}`]
+  const isHome = (h) => h?.kind === 'work_from_home';
+  const line = ({ was, now: h }) => (!h ? [isHome(was) ? `No longer work from home: ${was.name}` : `Holiday removed: ${was.name}`, isHome(was) ? `${formatDayMonthIST(was.date)} is a normal office day` : `${formatDayMonthIST(was.date)} is a working day again`]
+    : isHome(h) ? [`Everyone works from home: ${h.name}`, `${formatDayMonthIST(h.date)}${was && was.date !== h.date ? `, not ${formatDayMonthIST(was.date)}` : ''}`]
+    : !was || isHome(was) ? [`New holiday: ${h.name}`, `${formatDayMonthIST(h.date)}${h.optional ? ', optional' : ''}`]
       : was.date !== h.date ? [`Holiday moved: ${h.name}`, `Now ${formatDayMonthIST(h.date)}, not ${formatDayMonthIST(was.date)}`] : [`Holiday changed: ${h.name}`, formatDayMonthIST(h.date)]);
   const groups = new Map();
   for (const u of users) {

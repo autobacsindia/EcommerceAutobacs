@@ -26,7 +26,7 @@ async function leaveModule() {
  * { leaveByDate: Map(date → { halves: 1|2, paid }), holidays: Set(date),
  *   onDutyByDate: Map(date → 'full'|'first_half'|'second_half') } for [from, to].
  * On-duty = approved work away from the office; it counts as present (dayRules.computeDay).
- * `homeByDate` (same shape) = approved work from home: it only lets the punches be made
+ * `homeByDate` (same shape) = approved work from home, or a home day for the whole company: it only lets the punches be made
  * away from the site, so it is NOT an input of computeDay.
  */
 export async function calendarFacts(employeeId, from, to, siteIds = []) {
@@ -36,9 +36,9 @@ export async function calendarFacts(employeeId, from, to, siteIds = []) {
   const homeByDate = new Map();
   let holidays = new Set();
   if (!mod) return { leaveByDate, holidays, onDutyByDate, homeByDate };
-  const [leave, hol, away] = await Promise.all([
+  const [leave, special, away] = await Promise.all([
     typeof mod.leaveDaysInRange === 'function' ? mod.leaveDaysInRange(employeeId, from, to) : [],
-    typeof mod.holidayDatesInRange === 'function' ? mod.holidayDatesInRange(from, to, siteIds) : new Set(),
+    typeof mod.specialDatesInRange === 'function' ? mod.specialDatesInRange(from, to, siteIds) : {},
     typeof mod.awayDaysInRange === 'function' ? mod.awayDaysInRange(employeeId, from, to) : {},
   ]);
   for (const d of leave || []) {
@@ -55,16 +55,18 @@ export async function calendarFacts(employeeId, from, to, siteIds = []) {
   };
   collect(away?.onDuty, onDutyByDate);
   collect(away?.workFromHome, homeByDate);
-  holidays = hol instanceof Set ? hol : new Set(hol || []);
+  for (const date of special?.homeDays || []) homeByDate.set(date, 'full');
+  holidays = new Set(special?.holidays || []);
   return {
     leaveByDate, holidays, onDutyByDate, homeByDate,
   };
 }
 
-/** Is `date` an approved work-from-home day (any part of it) for this employee? */
-export async function isHomeDay(employeeId, date) {
+/** Is `date` a home day (approved for this employee, any part of it, or the whole company's)? */
+export async function isHomeDay(employeeId, date, siteIds = []) {
   const mod = await leaveModule();
   if (typeof mod?.awayDaysInRange !== 'function') return false;
+  if (typeof mod.specialDatesInRange === 'function' && (await mod.specialDatesInRange(date, date, siteIds)).homeDays.has(date)) return true;
   return (await mod.awayDaysInRange(employeeId, date, date)).workFromHome.length > 0;
 }
 

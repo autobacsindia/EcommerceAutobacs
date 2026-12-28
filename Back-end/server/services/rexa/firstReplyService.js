@@ -5,6 +5,7 @@ import { toE164India } from '../../utils/identity.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import { assistantConfig, FIRST_REPLY_CLOSED_WAIT_MS, MAX_INBOUND_CHARS } from '../../config/whatsappAssistant.js';
 import { STORE_FACTS, HOURS_TEXT } from '../../config/rexaPersona.js';
+import { backText, teamDayLines } from '../../config/teamDays.js';
 import { runLoop } from '../sprocket/claudeLoop.js';
 import { budgetExhausted, recordUsage } from '../sprocket/limits.js';
 import { sendText } from '../whatsapp/provider.js';
@@ -103,7 +104,7 @@ export function enqueueFirstReply(phone, delayMs = 0) {
 // ── writing it ──────────────────────────────────────────────────────────────
 
 /** Stable first (cached). No customer name in here: they choose it. */
-export function firstReplySystem({ teamOpen }) {
+export function firstReplySystem({ teamOpen, now = new Date() }) {
   return [
     {
       type: 'text',
@@ -122,7 +123,7 @@ ${STORE_FACTS}`,
     },
     {
       type: 'text',
-      text: `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
+      text: teamDayLines(teamOpen, now).join('\n'),
     },
   ];
 }
@@ -143,12 +144,12 @@ export function firstReplyMessages(conv) {
  * @returns {Promise<{ text: string, by: 'assistant'|'system', note?: string }>}
  */
 async function writeWelcome(conv, config, { teamOpen, now }) {
-  const fixed = (note) => ({ text: teamOpen ? WELCOME_TEXT.open : WELCOME_TEXT.closed, by: 'system', note });
+  const fixed = (note) => ({ text: teamOpen ? WELCOME_TEXT.open : WELCOME_TEXT.closed.replace(HOURS_TEXT, backText(now)), by: 'system', note });
   if (!process.env.ANTHROPIC_API_KEY) return fixed('Fixed welcome (no AI key).');
   try {
     if (await budgetExhausted(config, now)) return fixed('Fixed welcome (the AI budget is used up this month).');
     const out = await runLoop({
-      system: firstReplySystem({ teamOpen }),
+      system: firstReplySystem({ teamOpen, now }),
       messages: firstReplyMessages(conv),
       tools: [],
       runTool: async () => ({ content: 'No tools.', isError: true }),

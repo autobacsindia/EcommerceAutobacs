@@ -40,6 +40,7 @@ function decode(raw) {
 const shapeEvent = (c) => ({ key: c._id, kind: 'event', eventId: idOf(c.event), title: c.title, at: c.at, who: c.byName, action: c.action, note: c.note, changes: c.changes });
 
 const change = (field, from, to) => ({ field, from, to });
+const kindWords = (k) => (k === 'work_from_home' ? 'Everyone works from home' : 'Holiday');
 function holidayRow(a, now) {
   const get = (f) => a.changes.find((c) => c.field === f);
   if (a.action === 'holiday.deleted') {
@@ -50,6 +51,7 @@ function holidayRow(a, now) {
   const words = {
     date: (c) => change('day', c.from, c.to),
     name: (c) => change('name', c.from, c.to),
+    kind: (c) => change('kind', kindWords(c.from), kindWords(c.to)),
     optional: (c) => change('optional', c.from ? 'Optional' : 'Office closed', c.to ? 'Optional' : 'Office closed'),
     sites: (c) => change('sites', c.from?.length ? 'Some work sites' : 'All work sites', c.to?.length ? 'Some work sites' : 'All work sites'),
   };
@@ -88,7 +90,7 @@ async function shapeHr(rows) {
   const look = { requests: byId([...leave, ...duty]), people: new Map(staff.map((p) => [idOf(p._id), p.name])) };
   return rows.map((a) => ({
     key: idOf(a._id), at: a.createdAt, who: a.actorName, note: '',
-    ...(a.entity === 'HrHoliday' ? { kind: 'holiday', ...holidayRow(a, now.get(idOf(a.entityId))) }
+    ...(a.entity === 'HrHoliday' ? { kind: now.get(idOf(a.entityId))?.kind === 'work_from_home' ? 'home' : 'holiday', ...holidayRow(a, now.get(idOf(a.entityId))) }
       : a.entity === 'HrSettings' ? { kind: 'salary', ...salaryRow(a) }
         : { kind: a.action.startsWith('work_from_home') ? 'home' : 'leave', ...awayRow(a, look) }),
   }));

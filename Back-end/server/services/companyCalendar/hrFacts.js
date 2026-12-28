@@ -26,8 +26,8 @@ export async function holidayItems(actor, { from, to }) {
   const all = isHrOrAdmin(actor);
   const [rows, self] = await Promise.all([holidayRepository.allInRange(from, to), all ? null : employeeRepository.findByUser(actor._id)]);
   const mySites = new Set((self?.workSites || []).map(String));
-  return rows.filter((h) => all || !h.sites?.length || h.sites.some((s) => mySites.has(String(s)))).map((h) => base('holiday', {
-    key: `holiday:${idOf(h._id)}`, id: idOf(h._id), title: h.name, day: h.date, endDay: h.date, optional: !!h.optional, can: { edit: all },
+  return rows.filter((h) => all || !h.sites?.length || h.sites.some((s) => mySites.has(String(s)))).map((h) => base(h.kind === 'work_from_home' ? 'home' : 'holiday', {
+    key: `holiday:${idOf(h._id)}`, id: idOf(h._id), title: h.name, day: h.date, endDay: h.date, optional: !!h.optional, can: { edit: all }, ...(h.kind === 'work_from_home' ? { everyone: true } : {}),
     ...(all ? { sites: (h.sites || []).map(String), updatedAt: h.updatedAt } : {}),
   }));
 }

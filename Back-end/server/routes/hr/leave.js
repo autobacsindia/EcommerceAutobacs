@@ -59,7 +59,7 @@ router.patch('/leave-types/:id', hrOrAdmin, asyncHandler(async (req, res) => {
 
 // ── Holidays ──────────────────────────────────────────────────────────────────
 router.get('/holidays', staffOrAdmin, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await listHolidays({ year: yearParam(req), ...pageOpts(req) })) });
+  res.json({ success: true, ...(await listHolidays({ year: yearParam(req), home: req.query.home === 'true', ...pageOpts(req) })) });
 }));
 router.post('/holidays', hrOrAdmin, asyncHandler(async (req, res) => {
   const holiday = await createHoliday(req.user, req.body || {}, req);
