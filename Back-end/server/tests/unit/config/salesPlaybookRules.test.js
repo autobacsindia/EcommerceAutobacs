@@ -38,5 +38,7 @@ test('the Sales playbook quotes the limits the server enforces', () => {
     paymentLinkHours: serviceConst('services/offlineOrderService.js', 'PAYMENT_LINK_TTL_MS') / HOUR_MS,
     rescueGapDays: serviceConst('services/checkoutRescueService.js', 'RESCUE_GAP_DAYS'),
     whatsappFreeReplyHours: serviceConst('services/rexa/chatPanelService.js', 'WINDOW_MS') / HOUR_MS,
+    noSaleDays: serviceConst('services/gtmSales/progress.js', 'NO_SALE_DAYS'),
+    monthEndDays: serviceConst('services/gtmSales/calendar.js', 'COUNTDOWN_DAYS'),
   });
 });

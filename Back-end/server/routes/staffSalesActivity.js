@@ -4,6 +4,7 @@
  * in services/salesActivityService.js:
  *   GET  /me       the GTM member's own day (any GTM member, the admin)
  *   GET  /team     everyone's numbers by day / date range (admin + GTM head; 403 else)
+ *   GET  /month    the team's sales this month against its target, and my own (GTM, admin)
  *   GET  /target   the daily target (GTM, admin)
  *   PUT  /target   change it (admin only)
  *   POST /calls    a Call button tap (GTM, admin)
@@ -16,6 +17,7 @@ import {
   myDay, teamActivity, getTarget, setTarget, recordCallTap,
 } from '../services/salesActivityService.js';
 import { getOnCall, setOnCall } from '../services/leadAutoAssign/leadAlerts.js';
+import { monthForPanel } from '../services/gtmSales/progress.js';
 
 const router = express.Router();
 router.use((req, res, next) => {
@@ -30,6 +32,10 @@ router.get('/me', asyncHandler(async (req, res) => {
 
 router.get('/team', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await teamActivity(req.user, req.query)) });
+}));
+
+router.get('/month', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await monthForPanel(req.user)) });
 }));
 
 router.get('/target', asyncHandler(async (req, res) => {

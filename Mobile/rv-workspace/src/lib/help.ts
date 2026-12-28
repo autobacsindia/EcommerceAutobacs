@@ -18,7 +18,8 @@ export type HelpTarget =
 export type HelpRoute =
   | '/payments' | '/quotations' | '/quotations/new' | '/work-queue' | '/approvals' | '/training' | '/tasks' | '/suppliers' | '/orders'
   | '/refunds' | '/bank-transfers' | '/past-members' | '/password' | '/lessons' | '/leads' | '/handover' | '/extra-charges'
-  | '/quotations/pay-first' | '/sales-inbox' | '/follow-ups' | '/whatsapp-chats' | '/calls' | '/sales-coupons' | '/returns' | '/google-reviews';
+  | '/quotations/pay-first' | '/sales-inbox' | '/follow-ups' | '/whatsapp-chats' | '/calls' | '/sales-coupons' | '/returns' | '/google-reviews'
+  | '/roav-points' | '/';
 
 /** `route` may depend on the person: one RV web page can be two app screens. */
 type Rule = { route: HelpRoute | ((a: Access) => HelpRoute); show: (a: Access, o: { companyLogin: boolean }) => boolean };
@@ -54,6 +55,8 @@ const RULES: Record<string, Rule> = {
   '/team/sales/coupons': { route: '/sales-coupons', show: (a) => a.salesCoupons },
   '/team/returns': { route: '/returns', show: (a) => a.returnQueues.length > 0 },
   '/team/google-reviews': { route: '/google-reviews', show: (a) => a.googleReviews },
+  '/team/roav-points': { route: '/roav-points', show: (a) => a.roavPoints },
+  '/team': { route: '/', show: () => true },
 };
 
 /** RV web pages the Help links to that have no app screen (they stay on RV web). */

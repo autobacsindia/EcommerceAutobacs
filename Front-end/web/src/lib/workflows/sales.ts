@@ -254,6 +254,17 @@ export const SALES_WORKFLOWS: Workflow[] = [
     ],
   },
   {
+    id: 'instagram-chats', title: 'Answer an Instagram customer', group: LEADS, icon: 'chat', for: GTM, page: '/team/sales-inbox',
+    summary: 'Reply from the panel while Instagram still allows it.',
+    keywords: 'instagram dm direct message comment reply lead 24 hours',
+    steps: [
+      { title: 'Open their chat', icon: 'inbox', link: WEB_LEADS, do: ['Open the lead and press **Open Instagram chat**.', 'Or open **Sales inbox** and choose Instagram.'], notes: [{ kind: 'tip', text: 'You also get an alert when an Instagram customer is waiting for a person.' }] },
+      { title: 'Check the time left', icon: 'clock', link: WEB_LEADS, do: ['The lead shows how long you can still reply.'], notes: [{ kind: 'time', text: `You can reply for ${R.whatsappFreeReplyHours} hours after the customer’s last message. This is Instagram’s rule.` }] },
+      { title: 'Send the reply', icon: 'send', link: INBOX, do: ['Type your message and press **Send on Instagram**.'], notes: [{ kind: 'rule', text: 'Nobody owns the chat? Your reply makes it yours. If another person owns it, leave it to them.' }] },
+      { title: 'Too late to reply here?', icon: 'warn', link: INBOX, do: ['Press the link with the customer’s name to open their Instagram page, and reply in the Instagram app.', 'When they write again, you can reply from the panel again.'] },
+    ],
+  },
+  {
     id: 'call-back', title: 'Call back a missed call', group: LEADS, icon: 'phone', for: GTM, page: '/team/calls',
     summary: 'Every missed call is a customer who wanted us.',
     keywords: 'calls phone missed exotel recording',
@@ -502,6 +513,27 @@ export const SALES_WORKFLOWS: Workflow[] = [
       { title: 'Points are added', icon: 'plus', live: 'points', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Points come from the order value without GST, after the discount.', 'The rules here are the live ones. The admin can change them.'] },
       { title: 'Protect your points', icon: 'warn', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['A cancelled or refunded order takes its points back.', 'Give smaller discounts: a bigger discount leaves fewer points.', 'Good customer ratings raise the month’s total. Poor ones lower it.'] },
       { title: 'The month closes', icon: 'calendar', by: 'Admin', do: ['Points lock when the month ends. The admin checks and approves them, and then they go to payroll.'], notes: [{ kind: 'rule', text: 'A change after that goes into the next month.' }] },
+    ],
+  },
+  {
+    id: 'know-your-level', title: 'See your level and the team’s sales', group: REWARDS, icon: 'trophy', for: GTM, page: '/team/roav-points',
+    summary: 'Your level, your teammates’ points, and what everyone has sold.',
+    keywords: 'level badge crank ignition torque turbo nitro apex rank teammates points sales',
+    steps: [
+      { title: 'Look at the top bar', icon: 'star', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Your level this month is at the top of every page. Before the first level, it shows how many points are left.'], notes: [{ kind: 'rule', text: 'Levels start again on the 1st of every month.' }] },
+      { title: 'See the levels', icon: 'chart', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Press the badge. **My Roav Points** opens, with your points and the next level.'] },
+      { title: 'See your teammates', icon: 'users', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['The team list shows each person’s points, level, number of sales and sales total. The **Dashboard** has the same list.'], notes: [{ kind: 'rule', text: 'A sale is a paid order, on the day the payment was confirmed. Customer details and payouts are never shown here.' }] },
+    ],
+  },
+  {
+    id: 'reach-the-month-target', title: 'Close sales and reach the month’s target', group: REWARDS, icon: 'target', for: GTM, page: '/team',
+    summary: 'The two reminders, and what to do when you get one.',
+    keywords: 'monthly target month end days left reminder no sale closed conversion lakh countdown',
+    steps: [
+      { title: `No sale for ${R.noSaleDays} working days`, icon: 'warn', link: { href: '/team', label: 'Dashboard' }, do: [`You get a reminder on your phone and computer, and a note on the **Dashboard**. It comes again after every ${R.noSaleDays} more working days.`], notes: [{ kind: 'rule', text: 'Only a paid order counts as a sale. Sundays, company holidays and your approved leave are left out.' }, { kind: 'tip', text: 'Example: your last sale was paid on Monday. With no sale on Tuesday, Wednesday and Thursday, the reminder comes on Friday morning.' }] },
+      { title: 'Close one today', icon: 'rocket', link: WEB_LEADS, do: ['Start with the customer closest to buying: one who has a quotation or asked about payment.', 'Call them, answer their last doubt, and offer the payment link.'] },
+      { title: 'Month end is near', icon: 'calendar', link: { href: '/team', label: 'Dashboard' }, do: [`In the last ${R.monthEndDays} days, the **Dashboard** shows the days left, the team target, what the team has sold and what is left.`, 'You also get an alert at 10, 5 and 2 days left. If that is a day off, it comes the working day before.'], notes: [{ kind: 'rule', text: 'The target is for the whole GTM team together. The admin sets it.' }] },
+      { title: 'The team reaches it', icon: 'trophy', link: { href: '/team', label: 'Dashboard' }, do: ['Everyone gets one message, and the month-end alerts stop.'] },
     ],
   },
   {
