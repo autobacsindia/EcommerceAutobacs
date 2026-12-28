@@ -7,7 +7,10 @@
  * The safety rule: an error is noise only if (a) its message or stack matches a known
  * outside source below AND (b) no stack frame points into our own bundles (`/_next/`).
  * If our code is anywhere in the stack, it stays an ordinary open error, whatever the
- * message says.
+ * message says. One exception: an error THROWN inside the Instagram/Facebook app's own
+ * script (its innermost frame is `iabjs://`). Sentry wraps timers and listeners, so our
+ * bundle appears as the outermost caller of code that is not ours; from 18 Dec 2026 that
+ * put hundreds of these in Open.
  *
  * Classified on the SERVER (not only in the browser) so tabs still running an older
  * storefront build are covered too, and so the counts are kept.
@@ -56,6 +59,13 @@ export function stackHasOurCode(stack) {
   return /\/_next\//.test(String(stack || ''));
 }
 
+/** True when the innermost frame, the code that threw, is the in-app browser's own script. */
+export function thrownByInAppBrowser(stack) {
+  // Chrome puts the message first ("Error: …"), so take the first line that has a location.
+  const top = String(stack || '').split('\n').find((line) => /:\/\/|<anonymous>/.test(line));
+  return /\biabjs:\/\//.test(top || '');
+}
+
 /**
  * Reports of something the CUSTOMER chose, matched by feature + step exactly. They
  * are kept for the funnel numbers but are not website errors. Only `dismissed` is
@@ -73,6 +83,7 @@ export function classifyNoise({ message, stack, feature, step } = {}) {
   if (feature && CUSTOMER_CHOICE_STEPS[feature]?.includes(step)) return 'customer-choice';
   const msg = String(message || '');
   const stk = String(stack || '');
+  if (thrownByInAppBrowser(stk)) return 'android-in-app-browser';
   if (stackHasOurCode(stk)) return null;
   for (const rule of RULES) {
     if (rule.message && rule.message.test(msg)) return rule.id;

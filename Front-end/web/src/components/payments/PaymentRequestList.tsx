@@ -2,6 +2,7 @@
 
 import { EditedTag, ManualTag } from './EditHistory';
 import AddManualPayment from './AddManualPayment';
+import { courierKeys } from './couriers';
 import { useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
@@ -144,6 +145,11 @@ export default function PaymentRequestList({
           onDone={(r) => {
             setAdding(false);
             qc.invalidateQueries({ queryKey: [...paymentKeys.all, 'list'] });
+            if (r.courierPartner) {
+              // Its partner's paid total and the Courier expenses list changed too.
+              qc.invalidateQueries({ queryKey: courierKeys.all });
+              qc.invalidateQueries({ queryKey: [...paymentKeys.all, 'courier-payments'] });
+            }
             setOpen(r.id);
           }}
         />

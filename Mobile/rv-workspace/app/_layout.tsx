@@ -397,6 +397,7 @@ function Gate() {
         <Stack.Screen name="couriers/index" options={{ title: 'Courier partners' }} />
         <Stack.Screen name="couriers/[id]" options={{ title: 'Courier partner' }} />
         <Stack.Screen name="couriers/pay" options={{ title: 'Record a payment' }} />
+        <Stack.Screen name="couriers/expense" options={{ title: 'Courier expense' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.installers}>
         <Stack.Screen name="installers/index" options={{ title: 'Installers' }} />

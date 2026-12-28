@@ -12,6 +12,7 @@ import {
 } from '../../config/whatsappAssistant.js';
 import { isSmallTalk, isNudge, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
+import { backText, teamDayLines } from '../../config/teamDays.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
 import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limits.js';
 import { sendText } from '../whatsapp/provider.js';
@@ -176,7 +177,7 @@ export function systemBlocks(config, { teamOpen, now = new Date(), firstContact 
       type: 'text',
       text: [
         `Today is ${IST_DATE.format(now)} (India time).`,
-        `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
+        ...teamDayLines(teamOpen, now),
         origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
         ...(firstContact ? [firstContactNote] : []),
         ...(salesperson ? [salespersonNote(salesperson)] : []),
@@ -413,7 +414,7 @@ async function smallTalkWhileWaiting(channel, phone, conv, pending, ids, config,
     nudge: pending.some((m) => isNudge(m.text)),
     name: firstNameOf(conv.ownerName || conv.waplifyOwnerName),
     teamOpen: isWithinSupportHours(now),
-    hours: HOURS_TEXT,
+    hours: backText(now),
   });
   try {
     const { messageId } = await channel.send(phone, conv, text, plan, fetchImpl);
@@ -507,7 +508,7 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
   const opts = { finalAttempt, fetchImpl, since };
   const fixed = (key, reason, summary) => deliver(channel, phone, conv, ids, {
     by: 'system',
-    text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`],
+    text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`].replace(HOURS_TEXT, backText(now)),
     handoff: { reason, summary },
   }, plan, opts);
 

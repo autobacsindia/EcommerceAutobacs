@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, opsApi, type CourierPayment } from '../../src/api';
 import { useAccess } from '../../src/auth/session';
+import { courierAmountText, courierNameText } from '../../src/lib/courierExpense';
 import { COURIER_TABS, courierPayLine, type CourierPartner, type CourierStatusFilter, type CourierTab } from '../../src/lib/couriers';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
@@ -57,7 +58,7 @@ function PartnerCard({ p }: { p: CourierPartner }) {
       ) : null}
       {t ? (
         <T kind="caption">
-          {rupees(t.waiting)} waiting for accounts · {rupees(t.approved)} approved{t.onHold ? ` · ${rupees(t.onHold)} on hold` : ''} · {rupees(t.paid)} paid
+          {rupees(t.waiting)} waiting for accounts · {rupees(t.approved)} approved{t.onHold ? ` · ${rupees(t.onHold)} on hold` : ''}{t.checking ? ` · ${rupees(t.checking)} already paid, accounts checking` : ''} · {rupees(t.paid)} paid
         </T>
       ) : null}
       {toggle.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(toggle.error)}</T> : null}
@@ -84,21 +85,23 @@ function PaymentRow({ r }: { r: CourierPayment }) {
     <Pressable onPress={() => router.push({ pathname: '/payments/[id]', params: { id: r.id } })} accessibilityRole="button" accessibilityLabel={`${r.number}, ${r.statusLabel}`}>
       <Card style={{ gap: 2 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
-          <T kind="bodyBold" style={{ flex: 1 }}>{r.number} · {r.payee?.name}</T>
-          <T kind="bodyBold">{rupees(r.amount)}</T>
+          <T kind="bodyBold" style={{ flex: 1 }}>{r.number} · {courierNameText(r)}</T>
+          <T kind="bodyBold">{courierAmountText(r)}</T>
         </View>
         <T kind="caption">{formatWhen(r.createdAt)} · {r.requestedBy} ({r.teamLabel})</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          <Chip label={r.statusLabel} tone={r.status === 'paid' ? 'ok' : r.status === 'declined' || r.status === 'cancelled' ? 'grey' : 'info'} />
+          <Chip label={r.statusLabel} tone={r.status === 'paid' ? 'ok' : r.status === 'declined' || r.status === 'cancelled' ? 'grey' : r.status === 'incomplete' ? 'warn' : 'info'} />
+          {r.paidAlready && r.status !== 'paid' ? <Chip label="Already paid" tone="ok" /> : null}
           {r.hold ? <Chip label={`On hold${r.hold.reason ? `: ${r.hold.reason}` : ''}`} tone="warn" /> : null}
         </View>
+        {r.missing?.length ? <T kind="caption">Still missing: {r.missing.join(', ').toLowerCase()}</T> : null}
         {r.status === 'paid' && r.payment?.reference ? <T kind="caption">Ref {r.payment.reference}</T> : null}
       </Card>
     </Pressable>
   );
 }
 
-function Payments({ partners }: { partners: CourierPartner[] }) {
+function Payments({ partners, canAdd }: { partners: CourierPartner[]; canAdd: boolean }) {
   const [tab, setTab] = useState<CourierTab>('pending');
   const [partner, setPartner] = useState('');
   const query = useInfiniteQuery({
@@ -109,6 +112,7 @@ function Payments({ partners }: { partners: CourierPartner[] }) {
   });
   return (
     <>
+      {canAdd ? <Button label="Add courier expense" variant="primary" icon="add-circle-outline" onPress={() => router.push('/couriers/expense')} /> : null}
       <Choice value={tab} options={COURIER_TABS} onChange={setTab} />
       {partners.length ? (
         <>
@@ -149,7 +153,7 @@ export default function Couriers() {
           : 'What we owe each courier. Open a payment to approve, hold or decline it; the admin pays approved ones together.'}
       </T>
       <Segmented value={view} onChange={setView} options={[{ value: 'partners', label: 'Partners' }, { value: 'payments', label: 'Payments' }]} />
-      {view === 'payments' ? <Payments partners={partners} /> : (
+      {view === 'payments' ? <Payments partners={partners} canAdd={access.courierAdd} /> : (
         <>
           <Segmented value={status} onChange={setStatus} options={STATUS} />
           {access.courierAdd ? <Button label="Add courier partner" icon="add-circle-outline" onPress={() => router.push({ pathname: '/couriers/[id]', params: { id: 'new' } })} /> : null}

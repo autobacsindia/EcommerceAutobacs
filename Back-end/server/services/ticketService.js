@@ -22,11 +22,11 @@ import messageRepository from '../repositories/supportMessageRepository.js';
 import { messageIdFilter } from '../repositories/supportMessageRepository.js';
 import counterRepository from '../repositories/counterRepository.js';
 import { addBusinessHours } from '../utils/businessHours.js';
+import { supportHolidays } from '../config/supportHours.js';
 import {
   TICKET_COUNTER_NAME,
   FIRST_RESPONSE_SLA_HOURS,
   RESOLUTION_SLA_HOURS,
-  SUPPORT_HOLIDAYS,
   REOPEN_WINDOW_DAYS,
   LOOP_GUARD_MAX_OUTBOUND,
   LOOP_GUARD_WINDOW_MINUTES,
@@ -50,12 +50,12 @@ const computeSla = (priority, from = new Date()) => ({
   firstResponseDueAt: addBusinessHours(
     from,
     FIRST_RESPONSE_SLA_HOURS[priority] ?? FIRST_RESPONSE_SLA_HOURS.normal,
-    SUPPORT_HOLIDAYS
+    supportHolidays()
   ),
   resolutionDueAt: addBusinessHours(
     from,
     RESOLUTION_SLA_HOURS[priority] ?? RESOLUTION_SLA_HOURS.normal,
-    SUPPORT_HOLIDAYS
+    supportHolidays()
   ),
 });
 

@@ -13,7 +13,7 @@ const VIEWER = process.env.EXPO_PUBLIC_WS_MOCK_TEAM || '';
 
 const LABELS: Record<PayStatus, string> = {
   submitted: 'Waiting for accounts', approved: 'Approved — waiting for admin to pay', on_hold: 'On hold — do not pay yet',
-  paid: 'Paid', declined: 'Declined', cancelled: 'Cancelled',
+  paid: 'Paid', declined: 'Declined', cancelled: 'Cancelled', incomplete: 'Details missing',
 };
 
 export function mockCan(status: PayStatus, paidByCredit = false): PayCan {

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import CompanyEventForm from './CompanyEventForm';
-import { HolidayPanel, HomeDaysForm } from './HrForms';
+import { HolidayPanel, HomeDayTab } from './HrForms';
 import type { CompanyFeed, EventWrite } from './types';
 
 const TABS = [['event', 'Meeting or event'], ['holiday', 'Holiday'], ['home', 'Work from home']] as const;
@@ -25,7 +25,7 @@ export default function AddPopup({ day, time, you, onSaved, onHrSaved, onDirty, 
       )}
       {tab === 'event' ? <CompanyEventForm day={day} time={time} you={you} onSaved={onSaved} onDirty={onDirty} onCancel={onClose} />
         : tab === 'holiday' ? <HolidayPanel day={day} onSaved={onHrSaved} onDirty={onDirty} onClose={onClose} />
-          : <HomeDaysForm day={day} onSaved={onHrSaved} onDirty={onDirty} onClose={onClose} />}
+          : <HomeDayTab day={day} onSaved={onHrSaved} onDirty={onDirty} onClose={onClose} />}
     </div>
   );
 }

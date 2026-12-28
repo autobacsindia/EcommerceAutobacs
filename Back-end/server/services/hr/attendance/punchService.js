@@ -275,7 +275,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   }
   let fence = fenceVerdict(input, sites, { anywhereAllowed: !!employee.anywhereAllowed });
   // Read only when it matters: a punch at the site costs no extra query.
-  if (fence.verdict === 'outside' && await isHomeDay(employee._id, date)) {
+  if (fence.verdict === 'outside' && await isHomeDay(employee._id, date, employee.workSites || [])) {
     fence = fenceVerdict(input, sites, { anywhereAllowed: true });
   }
   if (fence.verdict === 'outside') {

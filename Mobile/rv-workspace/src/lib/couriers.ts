@@ -17,7 +17,9 @@ export type CourierInput = {
 };
 
 /** Rupees per partner, worked out by the server. `outstanding` = waiting + approved + on hold. */
-export type CourierTotals = { waiting: number; approved: number; onHold: number; outstanding: number; paid: number; pendingCount: number };
+export type CourierTotals = { waiting: number; approved: number; onHold: number; outstanding: number; paid: number; pendingCount: number;
+  /** Already paid by the team, waiting for accounts to check: not in `outstanding`. Absent from an older server. */
+  checking?: number };
 
 export type CourierPartner = {
   id: string; name: string; contactPerson: string; phone: string; email: string; gstin: string; address: string; notes: string;
@@ -31,6 +33,7 @@ export type CourierPartner = {
 };
 
 export const COURIER_TABS = [
+  { value: 'incomplete', label: 'Details missing' },
   { value: 'pending', label: 'Pending' },
   { value: 'waiting', label: 'Waiting for accounts' },
   { value: 'approved', label: 'Approved — to pay' },

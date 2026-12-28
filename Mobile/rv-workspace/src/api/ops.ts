@@ -11,6 +11,8 @@
  *                  GET  /courier-partners/:id/qr                    the saved QR (with the app's login)
  *                  GET  /courier-partners/payments?tab&partner&cursor   courier payments, newest first
  *                  POST /courier-partners/:id/payments  multipart amount, description, clientId, bill[]
+ *                  POST /courier-partners/expenses · PUT /courier-partners/expenses/:id  multipart (lib/courierExpense), bill[], proof[]
+ *                  GET  /payment-requests/order-lookup?q            orders an expense can be linked to
  *   Installers     GET  /installers/admin?limit&status&q&cursor     the installer map's list
  *                  GET  /installers/admin/:id                       one, for editing
  *                  POST /installers/admin/lookup { place }          pasted Google link / address → pin + address
@@ -21,6 +23,7 @@
  * Who may do what is the server's: every list and write is checked there again.
  */
 import type { Http } from './http';
+import type { PayDetail } from './payDesk';
 import type { Frame } from './types';
 import type { ImageUploadCreds } from '../files/imageUpload';
 import { withPhoto } from './tasks';
@@ -48,14 +51,19 @@ export type CourierPayment = {
   amount: number;
   payment?: { reference?: string } | null;
   hold?: { reason?: string; byName?: string } | null;
+  /** Saved with details missing (status 'incomplete'): which ones. */
+  missing?: string[];
+  /** The team had paid it already when recording it. */
+  paidAlready?: { method: string; on: string | null; reference: string } | null;
 };
+export type OrderMatch = { id: string; number: string; customer: string; total: number | null; createdAt: string };
 export type CourierPage = { partners: CourierPartner[]; nextAfter: string | null };
 export type CourierPaymentPage = { requests: CourierPayment[]; nextCursor: string | null };
 export type RecordedCourierPayment = { id: string; number: string; amount: number; payee: { name: string } };
 
 export const opsPaths = {
   approvals: '/approvals/summary',
-  couriers: (status: CourierStatusFilter, after?: string | null) => withQuery('/courier-partners', { status, after }),
+  couriers: (status: CourierStatusFilter, after?: string | null, q?: string) => withQuery('/courier-partners', { status, q, after }),
   courier: (id: string) => `/courier-partners/${enc(id)}`,
   courierActive: (id: string) => `/courier-partners/${enc(id)}/active`,
   courierQr: (id: string) => `/courier-partners/${enc(id)}/qr`,
@@ -63,6 +71,8 @@ export const opsPaths = {
   courierQrFile: (id: string, version = '') => `/api/v1/courier-partners/${enc(id)}/qr${version ? `?v=${enc(version)}` : ''}`,
   courierPayments: (tab: CourierTab, partner?: string | null, cursor?: string | null) =>
     withQuery('/courier-partners/payments', { tab, partner, cursor }),
+  courierExpense: (id?: string) => `/courier-partners/expenses${id ? `/${enc(id)}` : ''}`,
+  orderLookup: (q: string) => withQuery('/payment-requests/order-lookup', { q }),
   recordCourierPayment: (id: string) => `/courier-partners/${enc(id)}/payments`,
   installers: (o: { status: InstallerStatus; q?: string; cursor?: string | null }) =>
     withQuery('/installers/admin', { limit: '50', status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
@@ -75,13 +85,16 @@ export const opsPaths = {
 export interface OpsApi {
   approvalSummary(): Promise<ApprovalSummary>;
 
-  couriers(status: CourierStatusFilter, after?: string | null): Promise<CourierPage>;
+  couriers(status: CourierStatusFilter, after?: string | null, q?: string): Promise<CourierPage>;
   courier(id: string): Promise<CourierPartner>;
   saveCourier(body: CourierInput, id?: string): Promise<CourierPartner>;
   setCourierActive(id: string, active: boolean): Promise<CourierPartner>;
   uploadCourierQr(id: string, photo: Frame, reason: string): Promise<CourierPartner>;
   courierPayments(tab: CourierTab, partner?: string | null, cursor?: string | null): Promise<CourierPaymentPage>;
   recordCourierPayment(id: string, input: { amount: string; details: string; clientId: string; bills: Frame[] }): Promise<RecordedCourierPayment>;
+  /** Record a courier expense, or (with `id`) fill in / correct one. `fields`: lib/courierExpense courierExpenseFields. */
+  saveCourierExpense(fields: [string, string][], files: { bills: Frame[]; proofs: Frame[] }, id?: string): Promise<PayDetail>;
+  orderLookup(q: string): Promise<OrderMatch[]>;
 
   installers(o: { status: InstallerStatus; q?: string; cursor?: string | null }): Promise<InstallerPage>;
   installer(id: string): Promise<Record<string, unknown>>;
@@ -98,8 +111,8 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       return { sections: r.sections ?? [], total: r.total ?? 0 };
     },
 
-    couriers: async (status, after) => {
-      const r = await http.get<Partial<CourierPage>>(opsPaths.couriers(status, after));
+    couriers: async (status, after, q) => {
+      const r = await http.get<Partial<CourierPage>>(opsPaths.couriers(status, after, q));
       return { partners: r.partners ?? [], nextAfter: r.nextAfter ?? null };
     },
     courier: async (id) => (await http.get<{ partner: CourierPartner }>(opsPaths.courier(id))).partner,
@@ -123,6 +136,14 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
       return (await http.upload<{ request: RecordedCourierPayment }>(opsPaths.recordCourierPayment(id), form)).request;
     },
+    async saveCourierExpense(fields, { bills, proofs }, id) {
+      const form = new FormData();
+      for (const [k, v] of fields) form.append(k, v);
+      for (const [i, b] of bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
+      for (const [i, p] of proofs.entries()) await withPhoto(form, p, isWeb, 'proof', i + 1);
+      return (await http.upload<{ request: PayDetail }>(opsPaths.courierExpense(id), form, id ? 'PUT' : 'POST')).request;
+    },
+    orderLookup: async (q) => (await http.get<{ orders?: OrderMatch[] }>(opsPaths.orderLookup(q))).orders ?? [],
 
     installers: async (o) => {
       const r = await http.get<Partial<InstallerPage>>(opsPaths.installers(o));

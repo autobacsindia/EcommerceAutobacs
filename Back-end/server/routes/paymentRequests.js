@@ -88,7 +88,7 @@ router.post('/supplier', concurrentUploadGuard, attachmentSizeGuard, uploadPayme
 
 // POST /payment-requests/manual — accounts / admin: a payment already made outside the panel
 // (bank, UPI, cash, cheque, card — never Razorpay). multipart: team, category, amount, method,
-// transactionAt, reference, description, supplierId | payee(JSON), orderId?, relatedPayment?,
+// transactionAt, reference, description, supplierId | courierPartnerId | payee(JSON), orderId?, relatedPayment?,
 // paidFrom?, paidBy?, clientId, slipRead?, proof (screenshots). Born paid, tagged "manually added".
 router.post('/manual', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError, asyncHandler(async (req, res) => {
   const request = await pr.addManualPayment(req.user, { ...req.body, payee: json(req.body.payee, {}) }, req.files || [], req);

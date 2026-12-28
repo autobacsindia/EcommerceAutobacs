@@ -3,7 +3,7 @@
  * is a real sample from the live Website errors page (Nov 2026); every KEEP case is
  * something that must stay an open error.
  */
-import { classifyNoise, NOISE_RULES, stackHasOurCode } from '../utils/clientErrorNoise.js';
+import { classifyNoise, NOISE_RULES, stackHasOurCode, thrownByInAppBrowser } from '../utils/clientErrorNoise.js';
 
 const OUR_FRAME = '    at onClick (https://www.autobacsindia.com/_next/static/chunks/app/products/page-1a2b3c.js:1:2345)';
 
@@ -51,6 +51,28 @@ describe('classifyNoise — stays an open error', () => {
     expect(stackHasOurCode(OUR_FRAME)).toBe(true);
     expect(stackHasOurCode('at x (iabjs://abc:1:1)')).toBe(false);
     expect(stackHasOurCode(null)).toBe(false);
+  });
+});
+
+describe('classifyNoise — the in-app browser\'s own script, called through our Sentry wrapper', () => {
+  // Live sample, 28 Dec 2026: Sentry's timer wrapper (in our bundle) is the outermost caller.
+  const WRAPPER = '    at o (https://www.autobacsindia.com/_next/static/chunks/47561-2cd887f9afdec085.js?[query]:1:90416)';
+  const message = 'Error invoking postMessage: Java object is gone';
+  const IAB = '    at sendDataToNative (iabjs://[token]:1:11722)\n    at sendBeforeUnloadMessage (iabjs://[token]:1:15376)';
+
+  test('is filtered', () => {
+    expect(classifyNoise({ message, stack: `Error: ${message}\n${IAB}\n${WRAPPER}` })).toBe('android-in-app-browser');
+  });
+
+  test('our own code failing when the app calls it stays open', () => {
+    const stack = `TypeError: x is undefined\n${OUR_FRAME}\n${IAB}`;
+    expect(thrownByInAppBrowser(stack)).toBe(false);
+    expect(classifyNoise({ message: 'x is undefined', stack })).toBeNull();
+  });
+
+  test('an iabjs address in the message alone does not count', () => {
+    expect(thrownByInAppBrowser(`Error: failed at iabjs\n${OUR_FRAME}`)).toBe(false);
+    expect(thrownByInAppBrowser(undefined)).toBe(false);
   });
 });
 

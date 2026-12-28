@@ -10,18 +10,18 @@ import { FIELD, LABEL, PLAIN, PRIMARY, Problem } from '@/components/staff/calend
 import { newClientId } from '@/components/tasks/types';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
-import type { EmployeeListRow, Holiday, HomeDaysResult } from '@/lib/hr/types';
+import type { EmployeeListRow, Holiday, HolidayKind, HomeDaysResult } from '@/lib/hr/types';
 
 type Common = { onSaved: (text: string) => void; onDirty: () => void; onClose: () => void };
 
 /** HR's own holiday form, with the work sites loaded. */
-export function HolidayPanel({ day, existing, onSaved, onDirty, onClose }: Common & { day: string; existing?: Holiday }) {
+export function HolidayPanel({ day, existing, startAs, onSaved, onDirty, onClose }: Common & { day: string; existing?: Holiday; startAs?: HolidayKind }) {
   const sites = useQuery({ queryKey: hrKeys.sites(), queryFn: () => hrApi.listSites(), retry: false });
   // Without the sites, changing a one-site holiday would look company-wide.
   if (sites.isPending) return <p className="flex items-center gap-2 py-4 text-sm text-gray-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>;
   if (sites.isError) return <Problem>Could not load the work sites. <button type="button" className="font-semibold underline" onClick={() => sites.refetch()}>Try again</button></Problem>;
   return (
-    <HolidayForm year={Number((existing?.date ?? day).slice(0, 4))} sites={(sites.data?.items ?? []).filter((s) => s.active || existing?.sites.includes(s.id))} existing={existing} day={day} onDirty={onDirty}
+    <HolidayForm year={Number((existing?.date ?? day).slice(0, 4))} sites={(sites.data?.items ?? []).filter((s) => s.active || existing?.sites.includes(s.id))} existing={existing} day={day} startAs={startAs} onDirty={onDirty}
       onDone={(out) => (out ? onSaved(['Saved.', onLeaveText(out)].filter(Boolean).join(' ')) : onClose())} />
   );
 }
@@ -40,6 +40,21 @@ async function everyone(): Promise<EmployeeListRow[]> {
   throw new Error('There are too many people to list here.');
 }
 const names = (list: { name: string }[]) => list.map((p) => p.name).join(', ');
+
+/** A home day: for everyone (one entry HR can move or remove, new joiners included) or for some people. */
+export function HomeDayTab(props: Common & { day: string }) {
+  const [who, setWho] = useState<'all' | 'some'>('all');
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="Who works from home" className="flex flex-wrap gap-4 text-sm text-gray-800">
+        {([['all', 'Whole company'], ['some', 'Only some people']] as const).map(([key, label]) => (
+          <label key={key} className="inline-flex items-center gap-2"><input type="radio" name="home-who" checked={who === key} onChange={() => setWho(key)} />{label}</label>
+        ))}
+      </div>
+      {who === 'all' ? <HolidayPanel {...props} startAs="work_from_home" /> : <HomeDaysForm {...props} />}
+    </div>
+  );
+}
 
 /** A home day for the ticked people. HR adding it is the approval; nobody needs to ask. */
 export function HomeDaysForm({ day, onSaved, onDirty, onClose }: Common & { day: string }) {

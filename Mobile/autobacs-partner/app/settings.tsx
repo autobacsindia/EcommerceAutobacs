@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, Linking, Platform, Switch, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -151,7 +152,7 @@ export default function SettingsScreen() {
       </Section>
 
       <Section title="About" hint={`Questions: ${SUPPORT.email}`}>
-        <Row label="App version" value={`${Constants.expoConfig?.version ?? '—'}`} />
+        <Row label="App version" value={[Constants.expoConfig?.version ?? '—', Updates.updateId && !Updates.isEmbeddedLaunch ? Updates.updateId.slice(0, 7) : null].filter(Boolean).join(' · ')} />
         <Button label="Help and contact" variant="ghost" icon="help-circle-outline" onPress={() => router.push('/help')} />
       </Section>
 
