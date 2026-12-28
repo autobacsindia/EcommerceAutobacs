@@ -3,7 +3,7 @@
  * (infinite scroll), filterable by status, with the quick In/Low/Out toggle.
  */
 import { useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View, ActivityIndicator } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Field, Logo, SkeletonList, T } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 type Filter = 'all' | ListingStatus;
 const FILTERS: { value: Filter; label: string }[] = [

@@ -1,6 +1,6 @@
 /** Pieces the Carkart screens share. */
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage } from '../api';
@@ -10,6 +10,7 @@ import { Button, EmptyState, ErrorState, T } from '../ui';
 import { shopClosed } from './rules';
 import type { Break, OrderLine, Shipping } from './types';
 import type { Label, Tone } from './words';
+import { Pressable } from '../ui/selectable';
 
 const toneOf = (t: Tone) => ({
   good: { fg: colors.green, bg: colors.greenSoft }, wait: { fg: colors.gold, bg: colors.goldSoft }, bad: { fg: colors.red, bg: colors.redSoft }, plain: { fg: colors.ink2, bg: colors.page },

@@ -12,7 +12,7 @@
  * saved; unsent photos stay on screen and a retry sends only what is missing.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { confirm } from '../lib/dialog';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
@@ -27,6 +27,7 @@ import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, Chips, Field, haptic, Screen, Section, T } from '../ui';
 import { AVAILABILITY } from './status';
 import { refreshLists, storeListing } from './listingCache';
+import { Pressable } from '../ui/selectable';
 
 export const MAX_PHOTOS = 6;
 const EDITABLE: Listing['status'][] = ['draft', 'changes_requested', 'live', 'withdrawn', 'rejected'];

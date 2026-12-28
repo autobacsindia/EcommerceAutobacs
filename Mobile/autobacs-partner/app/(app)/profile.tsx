@@ -1,5 +1,5 @@
 /** Company, documents, bank (last 4 only), sign out, sign out everywhere. */
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { SUPPORT } from '../../src/lib/support';
 import { confirm } from '../../src/lib/dialog';
@@ -11,6 +11,7 @@ import { useAccount, useSession } from '../../src/auth/session';
 import { unregisterPush } from '../../src/push/push';
 import { colors, spacing, themed } from '../../src/theme';
 import { Banner, Button, Divider, Logo, Screen, Section, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 
 export default function Profile() {

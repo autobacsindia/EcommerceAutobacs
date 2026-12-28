@@ -4,7 +4,7 @@
  * cost), their products by status, and what Autobacs owes them. Every number
  * is the server's (GET /partner/dashboard).
  */
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +21,7 @@ import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Button, Card, Chips, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 /** Accounts that sell to us and buy from us: which half the tabs show. */
 const SIDES = [{ value: 'stock' as const, label: 'My stock' }, { value: 'buy' as const, label: 'Buy from Carkart' }];
