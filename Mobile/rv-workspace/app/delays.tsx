@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { teamsApi, type DelayBucket, type DelayItem } from '../src/api';
 import { useAccess } from '../src/auth/session';
@@ -66,8 +66,9 @@ export default function Delays() {
   const [filter, setFilter] = useState<Filter>('all');
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: DELAYS_KEY,
-    queryFn: ({ pageParam }) => teamsApi.delays(pageParam),
+    queryKey: [...DELAYS_KEY, filter],
+    queryFn: ({ pageParam }) => teamsApi.delays(pageParam, filter === 'all' ? undefined : filter),
+    placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -95,6 +96,7 @@ export default function Delays() {
       <PagedList
         query={query}
         what="My delays"
+        // The server pages one tab; the check here covers a server that does not know ?bucket= yet.
         rowsOf={(p) => p.items.filter((d) => filter === 'all' || d.bucket === filter)}
         empty={<Empty icon="checkmark-done-outline" title="Nothing late" hint="Everything you own is on time. Nice." />}
         render={(rows) => (

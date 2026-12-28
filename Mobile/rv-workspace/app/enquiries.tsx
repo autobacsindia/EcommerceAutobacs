@@ -13,6 +13,7 @@ import { formatDay, formatWhen } from '../src/lib/dates';
 import { ENQUIRIES_KEY } from '../src/work/keys';
 import { Button, Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { PressScale } from '../src/ui/premium';
 
 function Row({ e, last }: { e: EnquiryRow; last: boolean }) {
@@ -37,10 +38,11 @@ function Row({ e, last }: { e: EnquiryRow; last: boolean }) {
 export default function Enquiries() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<EnquiryStatus>('open');
+  const list = useListFilters([]);
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: [...ENQUIRIES_KEY, status],
-    queryFn: ({ pageParam }) => queuesApi.enquiries(status, pageParam),
+    queryKey: [...ENQUIRIES_KEY, status, list.query],
+    queryFn: ({ pageParam }) => queuesApi.enquiries(status, pageParam, list.query),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
   });
@@ -59,11 +61,12 @@ export default function Enquiries() {
         onChange={setStatus}
         options={[{ value: 'open', label: 'Open' }, { value: 'sent', label: 'Sent' }, { value: 'replied', label: 'Replied' }, { value: 'closed', label: 'Closed' }]}
       />
+      <ListFilters list={list} placeholder="Enquiry no., product or supplier" />
       <PagedList
         query={query}
         what="Supplier enquiries"
         rowsOf={(p) => p.enquiries}
-        empty={<Empty icon="chatbox-ellipses-outline" title="No enquiries here" />}
+        empty={<Empty icon="chatbox-ellipses-outline" title={list.narrowed ? 'No enquiries match' : 'No enquiries here'} />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((e, i) => <Row key={e.id} e={e} last={i === rows.length - 1} />)}</Card>}
       />
     </Screen>

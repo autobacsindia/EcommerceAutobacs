@@ -6,15 +6,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { workApi, type ProblemRow, type ProblemTab } from '../../src/api';
+import { filterChoices, workApi, type ProblemRow, type ProblemTab } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
 import { PROBLEMS_KEY } from '../../src/work/keys';
 import { colors } from '../../src/theme';
-import { Button, Card, Chip, Field, Li, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, Li, Screen, Segmented, T } from '../../src/ui';
 import { PROBLEM_TONE } from '../../src/work/tones';
 import { Empty, PagedList } from '../../src/ui/kit';
+import { listFilters } from '../../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 import { Pressable } from '../../src/ui/selectable';
 
 
@@ -41,12 +43,12 @@ function Line({ p, last }: { p: ProblemRow; last: boolean }) {
 export default function Problems() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<ProblemTab>('mine');
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const choices = useQuery({ queryKey: ['filter-choices', 'problems'], queryFn: () => filterChoices('problems'), staleTime: 5 * 60_000 });
+  const list = useListFilters(listFilters.problems(choices.data, tab === 'solved'));
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: [...PROBLEMS_KEY, tab, q],
-    queryFn: ({ pageParam }) => workApi.problems({ tab, q, cursor: pageParam }),
+    queryKey: [...PROBLEMS_KEY, tab, list.query],
+    queryFn: ({ pageParam }) => workApi.problems({ tab, filters: list.query, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -62,19 +64,12 @@ export default function Problems() {
       <Stack.Screen options={{ title: 'Problems log' }} />
       <Button label="Report a problem" variant="primary" icon="add-circle-outline" onPress={() => router.push('/problems/new')} />
       <Segmented value={tab} onChange={setTab} options={[{ value: 'mine', label: 'Mine' }, { value: 'solved', label: 'Solved' }, { value: 'all', label: 'All' }]} />
-      <Field
-        label="Search"
-        placeholder="What went wrong?"
-        value={text}
-        onChangeText={(v) => { setText(v); if (!v.trim()) setQ(''); }}
-        onSubmitEditing={() => setQ(text.trim())}
-        returnKeyType="search"
-      />
+      <ListFilters list={list} placeholder="What went wrong?" />
       <PagedList
         query={query}
         what="Problems log"
         rowsOf={(p) => p.problems}
-        empty={<Empty icon="bulb-outline" title={tab === 'solved' ? 'No solved problems yet' : 'No problems here'} hint="Hit something that slows you down? Report it so the team learns the fix." />}
+        empty={<Empty icon="bulb-outline" title={list.narrowed ? 'No problems match' : tab === 'solved' ? 'No solved problems yet' : 'No problems here'} hint="Hit something that slows you down? Report it so the team learns the fix." />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((p, i) => <Line key={p.id} p={p} last={i === rows.length - 1} />)}</Card>}
       />
     </Screen>

@@ -14,7 +14,7 @@ import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { tasksApi, errorMessage, type Job, type TaskFilter, type TaskRow } from '../../src/api';
+import { tasksApi, errorMessage, type Job, type TaskFilter, type TaskView, type TaskRow } from '../../src/api';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
 import { boardColumns, byDay, groupTasks, jobVehicle, weekOf } from '../../src/lib/tasks';
 import { TaskCard } from '../../src/tasks/TaskCard';
@@ -26,6 +26,7 @@ import { ChipRow, Fab, FilterChip, Illustrated, ProgressBar, SearchBar, SectionT
 import { haptic } from '../../src/ui/haptics';
 import { loaded } from '../../src/lib/queryState';
 import { FeatureScreen } from '../../src/featureFlags';
+import { FilterRow, FilterSelect } from '../../src/ui/FilterSelect';
 import { Pressable, Text } from '../../src/ui/selectable';
 
 type View_ = 'list' | 'board' | 'week' | 'jobs';
@@ -45,6 +46,17 @@ const QUICK: { value: Quick; label: string; icon?: keyof typeof Ionicons.glyphMa
   { value: 'urgent', label: 'Urgent', icon: 'flag' },
   { value: 'high', label: 'High', icon: 'flag-outline' },
   { value: 'done', label: 'Done', icon: 'checkmark-done' },
+];
+const WHOSE: { value: TaskView; label: string }[] = [
+  { value: 'mine', label: 'My tasks' },
+  { value: 'created', label: 'Tasks I gave' },
+  { value: 'following', label: 'Tasks I follow' },
+  { value: 'team', label: 'My team’s tasks' },
+];
+const TASK_SORTS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'updated', label: 'Recently changed' },
 ];
 const filterFor = (k: Quick, q: string): TaskFilter => ({
   ...(k === 'overdue' || k === 'today' || k === 'week' ? { due: k } : {}),
@@ -94,7 +106,7 @@ function ListView({ filter, searching }: { filter: TaskFilter; searching: boolea
       </Card>
     );
   }
-  const groups = filter.state === 'done' ? [{ key: 'done', title: 'Done', tasks: rows }] : groupTasks(rows, istDate());
+  const groups = filter.state === 'done' ? [{ key: 'done', title: 'Done', tasks: rows }] : filter.sort ? [{ key: 'sorted', title: 'Tasks', tasks: rows }] : groupTasks(rows, istDate());
   return (
     <>
       {groups.map((g) => (
@@ -265,7 +277,12 @@ function TasksTabContent() {
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   const q = useDebounced(search);
-  const filter = filterFor(view === 'board' && quick === 'done' ? 'all' : quick, q);
+  const [whose, setWhose] = useState<TaskView>('mine');
+  const [assignee, setAssignee] = useState('');
+  const [sort, setSort] = useState('');
+  const people = useQuery({ queryKey: ['task-people'], queryFn: () => tasksApi.people(), enabled: whose === 'team', staleTime: 5 * 60_000 });
+  const who: TaskFilter = { view: whose, ...(whose === 'team' && assignee ? { assignee } : {}), ...(sort ? { sort: sort as TaskFilter['sort'] } : {}) };
+  const filter = { ...filterFor(view === 'board' && quick === 'done' ? 'all' : quick, q), ...who };
 
   return (
     <View style={{ flex: 1 }}>
@@ -297,6 +314,11 @@ function TasksTabContent() {
         {view !== 'jobs' ? (
           <>
             <SearchBar value={search} onChange={setSearch} placeholder="Search tasks by title or T-number" />
+            <FilterRow active={whose !== 'mine' || !!sort} onClear={() => { setWhose('mine'); setAssignee(''); setSort(''); }}>
+              <FilterSelect label="Whose tasks" value={whose} onChange={(v) => { setWhose(v as TaskView); setAssignee(''); }} options={WHOSE} />
+              {whose === 'team' ? <FilterSelect label="Person" allLabel="Everyone" value={assignee} onChange={setAssignee} options={(people.data ?? []).map((p) => ({ value: p.id, label: p.name }))} /> : null}
+              {view === 'list' ? <FilterSelect label="Sort" allLabel="By due date" value={sort} onChange={setSort} options={TASK_SORTS} /> : null}
+            </FilterRow>
             {view !== 'week' ? (
               <ChipRow>
                 {QUICK.filter((c) => !(view === 'board' && c.value === 'done')).map((c) => (
@@ -309,7 +331,7 @@ function TasksTabContent() {
 
         {view === 'list' ? <ListView filter={filter} searching={!!q.trim()} /> : null}
         {view === 'board' ? <BoardView filter={filter} /> : null}
-        {view === 'week' ? <WeekView filter={q.trim() ? { q: q.trim() } : {}} /> : null}
+        {view === 'week' ? <WeekView filter={{ ...who, ...(q.trim() ? { q: q.trim() } : {}) }} /> : null}
         {view === 'jobs' ? <Jobs /> : null}
       </Screen>
       {view !== 'jobs' ? <Fab onPress={() => router.push('/tasks/new')} /> : null}

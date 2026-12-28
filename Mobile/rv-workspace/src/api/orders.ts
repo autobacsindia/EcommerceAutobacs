@@ -8,13 +8,14 @@
  * The server decides who sees what; a 403 here means the panel would refuse too.
  * Lists are keyset-cursor pages, never offsets.
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import type { OrderPage, SalesOrder, ShipsFromBody, WorkOrder } from './types';
 
 export type OrderList = 'mine' | 'on_hold' | 'processing' | 'delivered';
 
 /** `anyStage`: paid orders of every stage in one list (the app-wide search). */
-export type OrderListOpts = { cursor?: string | null; q?: string; anyStage?: boolean };
+export type OrderListOpts = { cursor?: string | null; q?: string; anyStage?: boolean; filters?: ListQuery };
 
 export interface OrdersApi {
   list(list: OrderList, opts: OrderListOpts): Promise<OrderPage>;
@@ -28,8 +29,8 @@ export interface OrdersApi {
 const enc = encodeURIComponent;
 
 /** The path for one list page. Exported for tests. */
-export function orderListPath(list: OrderList, { cursor, q, anyStage }: OrderListOpts = {}): string {
-  const qs = new URLSearchParams();
+export function orderListPath(list: OrderList, { cursor, q, anyStage, filters }: OrderListOpts = {}): string {
+  const qs = new URLSearchParams(filters);
   if (!anyStage && (list === 'processing' || list === 'delivered')) qs.set('stage', list);
   if (list === 'on_hold') qs.set('view', 'on_hold');
   const word = q?.trim();

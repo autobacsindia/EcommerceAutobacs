@@ -12,8 +12,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { workApi, type BankTransfer } from '../src/api';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { filterChoices, workApi, type BankTransfer } from '../src/api';
 import type { TransferStatus } from '../src/api/work';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
@@ -21,6 +21,8 @@ import { TransferProof } from '../src/payments/TransferProof';
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, Screen, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
@@ -53,9 +55,11 @@ function Row({ t }: { t: BankTransfer }) {
 
 export default function BankTransfersScreen() {
   const [status, setStatus] = useState<TransferStatus>('pending');
+  const choices = useQuery({ queryKey: ['filter-choices', 'bankTransfers'], queryFn: () => filterChoices('bankTransfers'), staleTime: 5 * 60_000 });
+  const list = useListFilters(listFilters.bankTransfers(choices.data));
   const q = useInfiniteQuery({
-    queryKey: ['bank-transfers', status],
-    queryFn: ({ pageParam }) => workApi.bankTransfers(pageParam, status),
+    queryKey: ['bank-transfers', status, list.query],
+    queryFn: ({ pageParam }) => workApi.bankTransfers(pageParam, status, list.query),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -67,12 +71,13 @@ export default function BankTransfersScreen() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityRole="tablist">
         {TABS.map((t) => <FilterChip key={t.value} label={t.label} on={status === t.value} onPress={() => setStatus(t.value)} />)}
       </View>
+      <ListFilters list={list} placeholder="Order no., customer, UTR, amount or salesman" />
       <PagedList
         query={q}
         what="Bank transfers"
         rowsOf={(p) => p.transfers}
         render={(rows: BankTransfer[]) => rows.map((t) => <Row key={t.id} t={t} />)}
-        empty={<Empty title="No bank transfers here" hint={status === 'pending' ? 'Nothing is waiting for Accounts.' : undefined} />}
+        empty={<Empty title={list.narrowed ? 'No bank transfers match' : 'No bank transfers here'} hint={!list.narrowed && status === 'pending' ? 'Nothing is waiting for Accounts.' : undefined} />}
       />
     </Screen>
   );

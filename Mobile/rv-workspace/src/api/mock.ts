@@ -159,9 +159,9 @@ export function createMockOrdersApi(): OrdersApi {
   const pick = (list: OrderList) =>
     list === 'on_hold' ? [] : list === 'delivered' ? [] : list === 'processing' ? ORDERS.filter((o) => o.paymentStatus === 'paid') : ORDERS;
   return {
-    async list(list, { q }) {
+    async list(list, { q, filters }) {
       await wait();
-      const word = (q ?? '').trim().toLowerCase();
+      const word = (q ?? filters?.q ?? '').trim().toLowerCase();
       const orders = pick(list).filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word));
       return { orders, nextCursor: null };
     },

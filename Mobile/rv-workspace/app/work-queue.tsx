@@ -19,8 +19,10 @@ import { rupees } from '../src/lib/format';
 import { WORK_QUEUE_LABELS } from '../src/lib/roles';
 import { WORK_QUEUE_KEY } from '../src/work/keys';
 import { colors } from '../src/theme';
-import { Card, Chip, Field, Li, Screen, Segmented, T } from '../src/ui';
+import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { Pressable } from '../src/ui/selectable';
 
 const EMPTY: Record<WorkQueue, string> = {
@@ -66,12 +68,11 @@ export default function WorkQueueScreen() {
   const queues = access.workQueues;
   const [picked, setPicked] = useState<WorkQueue | null>(queues.includes(params.queue as WorkQueue) ? (params.queue as WorkQueue) : null);
   const queue = picked && queues.includes(picked) ? picked : queues[0];
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const list = useListFilters(listFilters.workQueue(queue === 'deliveries'));
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: [...WORK_QUEUE_KEY, queue, q],
-    queryFn: ({ pageParam }) => queuesApi.work(queue!, { cursor: pageParam, q }),
+    queryKey: [...WORK_QUEUE_KEY, queue, list.query],
+    queryFn: ({ pageParam }) => queuesApi.work(queue!, { cursor: pageParam, filters: list.query }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled: !!queue,
@@ -91,19 +92,12 @@ export default function WorkQueueScreen() {
       {queues.length > 1 ? (
         <Segmented value={queue} onChange={setPicked} options={queues.map((v) => ({ value: v, label: WORK_QUEUE_LABELS[v] }))} />
       ) : null}
-      <Field
-        label="Search"
-        placeholder="Order number, customer or phone"
-        value={text}
-        onChangeText={(v) => { setText(v); if (!v.trim()) setQ(''); }}
-        onSubmitEditing={() => setQ(text.trim())}
-        returnKeyType="search"
-      />
+      <ListFilters list={list} placeholder="Order number, customer or phone" />
       <PagedList
         query={query}
         what={WORK_QUEUE_LABELS[queue]}
         rowsOf={(p) => p.orders}
-        empty={<Empty icon="checkmark-done-outline" title={q ? 'Nothing matches' : EMPTY[queue]} />}
+        empty={<Empty icon="checkmark-done-outline" title={list.narrowed ? 'Nothing matches' : EMPTY[queue]} />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((o, i) => <Row key={o.id} o={o} last={i === rows.length - 1} />)}</Card>}
       />
     </Screen>

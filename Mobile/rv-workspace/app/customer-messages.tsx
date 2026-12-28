@@ -17,6 +17,8 @@ import { Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { SearchBar } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { FilterRow, FilterSelect } from '../src/ui/FilterSelect';
+import { useDebounced } from '../src/ui/useDebounced';
 import { Pressable } from '../src/ui/selectable';
 
 const KEY = ['customer-messages'] as const;
@@ -53,8 +55,12 @@ function Row({ m }: { m: CustomerMessage }) {
 }
 
 export default function CustomerMessages() {
-  const [f, setF] = useState<MessageFilters>({ ...NO_MESSAGE_FILTERS, period: 'today' });
+  const [picked, setF] = useState<MessageFilters>({ ...NO_MESSAGE_FILTERS, period: 'today' });
   const [typed, setTyped] = useState('');
+  const [order, setOrder] = useState('');
+  const q = useDebounced(typed.trim());
+  const orderNo = useDebounced(order.trim());
+  const f: MessageFilters = { ...picked, q, order: orderNo };
   const set = (patch: Partial<MessageFilters>) => setF((x) => ({ ...x, ...patch }));
   const query = useInfiniteQuery({
     queryKey: [...KEY, f],
@@ -64,16 +70,19 @@ export default function CustomerMessages() {
   });
   const { refreshing, onRefresh } = usePullRefresh(() => query.refetch());
   const c = query.data?.pages[0]?.counts;
+  const types = query.data?.pages[0]?.types ?? [];
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
       <Stack.Screen options={{ title: 'Messages to customers' }} />
       <T kind="caption">Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day. Kept for 90 days. Nothing here sends a message.</T>
       <Segmented value={f.period} onChange={(period) => set({ period })} options={[{ value: 'today', label: 'Today' }, { value: 'month', label: 'This month' }, { value: '', label: '90 days' }]} />
       <Segmented value={f.channel} onChange={(channel) => set({ channel })} options={[{ value: '', label: 'Email + WhatsApp' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }]} />
-      <SearchBar value={typed} onChange={(v) => { setTyped(v); if (!v.trim()) set({ q: '' }); }} placeholder="Customer email, phone or name" />
-      {typed.trim() && typed.trim() !== f.q ? (
-        <Pressable onPress={() => set({ q: typed.trim() })} accessibilityRole="button"><T kind="label" style={{ color: colors.green }}>Search “{typed.trim()}”</T></Pressable>
-      ) : null}
+      <SearchBar value={typed} onChange={setTyped} placeholder="Customer email, phone or name" />
+      <SearchBar value={order} onChange={setOrder} placeholder="Order number" />
+      <FilterRow active={!!(f.type || f.sort)} onClear={() => set({ type: '', sort: '' })}>
+        <FilterSelect label="Message type" allLabel="Every message type" value={f.type ?? ''} onChange={(type) => set({ type })} options={types} />
+        <FilterSelect label="Sort" allLabel="Newest first" value={f.sort ?? ''} onChange={(x) => set({ sort: x as MessageFilters['sort'] })} options={[{ value: 'oldest', label: 'Oldest first' }]} />
+      </FilterRow>
       <Segmented
         value={f.status}
         onChange={(status) => set({ status })}

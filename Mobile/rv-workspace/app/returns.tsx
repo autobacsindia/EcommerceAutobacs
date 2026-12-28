@@ -18,6 +18,8 @@ import { RETURN_QUEUE_LABELS } from '../src/lib/roles';
 import { RETURNS_KEY } from '../src/work/keys';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { PressScale } from '../src/ui/premium';
 
 function Row({ r, last, toRefund }: { r: ReturnRow; last: boolean; toRefund: boolean }) {
@@ -47,10 +49,11 @@ export default function Returns() {
   const queues = access.returnQueues;
   const [picked, setPicked] = useState<ReturnQueue | null>(null);
   const queue = picked && queues.includes(picked) ? picked : queues[0];
+  const list = useListFilters(listFilters.returns());
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: [...RETURNS_KEY, queue],
-    queryFn: ({ pageParam }) => queuesApi.returns(queue!, pageParam),
+    queryKey: [...RETURNS_KEY, queue, list.query],
+    queryFn: ({ pageParam }) => queuesApi.returns(queue!, pageParam, list.query),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled: !!queue,
@@ -68,11 +71,12 @@ export default function Returns() {
       {queues.length > 1 ? (
         <Segmented value={queue} onChange={setPicked} options={queues.map((v) => ({ value: v, label: RETURN_QUEUE_LABELS[v] }))} />
       ) : null}
+      <ListFilters list={list} placeholder="Return no., order no., customer or product" />
       <PagedList
         query={query}
         what="Returns"
         rowsOf={(p) => p.returns}
-        empty={<Empty icon="return-down-back-outline" title="No returns here" />}
+        empty={<Empty icon="return-down-back-outline" title={list.narrowed ? 'No returns match' : 'No returns here'} />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((r, i) => <Row key={r.id} r={r} last={i === rows.length - 1} toRefund={queue === 'refund' && access.refunds} />)}</Card>}
       />
     </Screen>
