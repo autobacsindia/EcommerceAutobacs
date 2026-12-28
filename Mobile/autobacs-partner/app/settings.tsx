@@ -5,9 +5,10 @@
  * sign-in screens too); notification and log-out rows need a signed-in supplier.
  */
 import { useEffect, useState } from 'react';
-import { BackHandler, Linking, Platform, Pressable, Switch, View } from 'react-native';
+import { BackHandler, Linking, Platform, Switch, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,6 +21,7 @@ import { returnAfterLookChange, useSettings } from '../src/settings/SettingsProv
 import { playAlert } from '../src/sound/alertSound';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Chips, Divider, haptic, Screen, Section, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 const APPEARANCE: { value: Appearance; label: string }[] = [
   { value: 'light', label: 'Light' },
@@ -150,7 +152,7 @@ export default function SettingsScreen() {
       </Section>
 
       <Section title="About" hint={`Questions: ${SUPPORT.email}`}>
-        <Row label="App version" value={`${Constants.expoConfig?.version ?? '—'}`} />
+        <Row label="App version" value={[Constants.expoConfig?.version ?? '—', Updates.updateId && !Updates.isEmbeddedLaunch ? Updates.updateId.slice(0, 7) : null].filter(Boolean).join(' · ')} />
         <Button label="Help and contact" variant="ghost" icon="help-circle-outline" onPress={() => router.push('/help')} />
       </Section>
 

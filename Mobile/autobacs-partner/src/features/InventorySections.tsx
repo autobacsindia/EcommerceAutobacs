@@ -3,12 +3,13 @@
  * inventory: codes and tax, which cars it fits, MRP and warranty, size and
  * weight, and variants. Strings only; lib/inventoryForm turns them into API fields.
  */
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { InventoryErrors, InventoryForm } from '../lib/inventoryForm';
 import { colors, radius, spacing, themed } from '../theme';
 import { Button, Field, Section, T } from '../ui';
 import { BarcodeField } from './BarcodeField';
+import { Pressable } from '../ui/selectable';
 
 const MAX_FITMENT = 50;
 const MAX_VARIANTS = 20;

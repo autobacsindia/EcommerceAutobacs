@@ -35,3 +35,14 @@ test('EAS project id comes through for push tokens', () => {
   const out = withPush(base, { EAS_PROJECT_ID: 'abc' }, () => false);
   assert.equal(out.extra.eas.projectId, 'abc');
 });
+
+// Without all three, a phone installs fine but never receives a fix over the air,
+// and nobody is told: that was the case up to 1.3.1.
+test('the app can receive over-the-air updates', () => {
+  const { expo } = require('../app.json');
+  const { withPush: push } = require('../app.config.js');
+  const out = push(expo, {}, () => false);
+  assert.equal(out.updates.url, `https://u.expo.dev/${out.extra.eas.projectId}`);
+  assert.deepEqual(out.runtimeVersion, { policy: 'appVersion' });
+  assert.ok(require('../package.json').dependencies['expo-updates']);
+});

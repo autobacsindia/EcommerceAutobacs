@@ -11,7 +11,7 @@
  * serial number, so scanning it opens that exact unit.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +25,7 @@ import { listingKey } from '../src/features/listingCache';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, Field, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable } from '../src/ui/selectable';
 
 function LabelsScreenContent() {
   const params = useLocalSearchParams<{ items?: string; units?: string; count?: string }>();

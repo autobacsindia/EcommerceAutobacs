@@ -3,7 +3,7 @@
  * the serial-number list a serial-tracked product's moves need.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
@@ -13,6 +13,7 @@ import { godownsKey } from './listingCache';
 import { SerialScanner } from './SerialScanner';
 import { colors, radius, spacing, themed } from '../theme';
 import { Chips, Field, T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 export const useGodowns = () => useQuery({ queryKey: godownsKey, queryFn: () => api.listGodowns(), staleTime: 60_000 });
 

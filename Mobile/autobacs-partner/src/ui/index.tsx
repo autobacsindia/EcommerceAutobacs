@@ -6,10 +6,8 @@ import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -23,6 +21,7 @@ import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-ar
 import { KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { colors, elevation, font, radius, spacing, type, themed } from '../theme';
 import { secureToggle } from '../features/secureField';
+import { Pressable, Text } from './selectable';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
