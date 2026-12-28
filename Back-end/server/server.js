@@ -5,6 +5,7 @@ import { connectWithRetry, preFlightIPCheck } from "./config/db.js";
 import { app, cronService, adaptiveThrottlingService, setCronService } from "./app.js";
 import { initSentry } from "./config/sentry.js";
 import { validateEnvironment, logEnvironmentInfo } from "./config/validateEnv.js";
+import { startCompanyDays } from "./services/hr/companyDays.js";
 import { startNotificationWorker } from "./queue/workers/notificationWorker.js";
 import { startOrderWorker } from "./queue/workers/orderWorker.js";
 import { startMediaWorker } from "./queue/workers/mediaWorker.js";
@@ -162,6 +163,9 @@ async function bootstrap() {
         }
       }
     }, 300000); // Every 5 minutes
+
+    // HR's holiday list, for every office clock and the AI's replies
+    await startCompanyDays();
 
     // 2. Start cron jobs now that DB is ready
     cronService.initializeCronJobs();

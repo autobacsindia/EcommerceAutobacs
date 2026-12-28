@@ -1,5 +1,5 @@
 /** The company calendar page: the three views, filters, adding once, single dates, a clash, and the header button. */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import CompanyCalendar from './CompanyCalendar';
@@ -219,7 +219,38 @@ describe('HR records', () => {
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Holi' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add holiday' }));
     expect(await screen.findByText(/Joe already had approved leave on this day/)).toBeInTheDocument();
-    expect(api.post).toHaveBeenCalledWith('/hr/holidays', { date: TODAY, name: 'Holi', optional: false, sites: [] }, expect.anything());
+    expect(api.post).toHaveBeenCalledWith('/hr/holidays', { date: TODAY, name: 'Holi', kind: 'holiday', optional: false, sites: [] }, expect.anything());
+  });
+
+  it('HR adds a home day for the whole company, or picks people instead', async () => {
+    serve([], HR);
+    api.get.mockImplementation(async (url: string) => (/^\/hr\/(sites|employees)/.test(url) ? { items: [], nextCursor: null } : url.endsWith('/people') ? PEOPLE : { success: true, from: '', to: '', today: TODAY, items: [], missing: [], capped: [], you: HR }));
+    api.post.mockImplementation(async (url: string) => (url === '/hr/holidays' ? { holiday: { id: 'h1', date: TODAY, year: 2026, name: 'First Onam', kind: 'work_from_home', sites: [], optional: false }, onLeave: [] } : { holidays: [], away: [] }));
+    await show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Create' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Work from home' }));
+    fireEvent.click(screen.getByLabelText('Only some people'));
+    expect(screen.getByLabelText('Reason')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Whole company'));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'First Onam' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add home day' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/hr/holidays', { date: TODAY, name: 'First Onam', kind: 'work_from_home', optional: false, sites: [] }, expect.anything()));
+  });
+
+  it('everyone reads the home day; only HR gets Change, which keeps it a home day', async () => {
+    const item = hrItem({ category: 'home', title: 'First Onam', everyone: true });
+    serve([item], JOE);
+    await show();
+    fireEvent.click(grid().getByRole('button', { name: /First Onam/ }));
+    expect(screen.getByText(/A normal working day for everyone, from home/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    cleanup();
+    serve([{ ...item, can: { edit: true }, sites: [] }], HR);
+    api.get.mockImplementation(async (url: string) => (url.startsWith('/hr/sites') ? { items: [], nextCursor: null } : { success: true, from: '', to: '', today: TODAY, items: [{ ...item, can: { edit: true }, sites: [] }], missing: [], capped: [], you: HR }));
+    await show();
+    fireEvent.click(grid().getByRole('button', { name: /First Onam/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(await screen.findByLabelText('Everyone works from home')).toBeChecked();
   });
 
   it('HR changes one month\'s salary date, sending the date they saw', async () => {

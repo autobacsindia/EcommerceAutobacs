@@ -28,7 +28,7 @@ const teamOverviewRepository = {
     .select('name start end graceMinutes weeklyOff isDefault').limit(200).lean(),
 
   /** Non-optional holidays in [from, to] (bounded: a few per month). */
-  holidays: (from, to) => HrHoliday.find({ date: { $gte: from, $lte: to }, optional: false })
+  holidays: (from, to) => HrHoliday.find({ date: { $gte: from, $lte: to }, optional: false, kind: { $ne: 'work_from_home' } })
     .select('date name sites').sort({ date: 1 }).limit(400).lean(),
 
   /**

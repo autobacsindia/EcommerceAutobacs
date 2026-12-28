@@ -97,7 +97,7 @@ export const hrApi = {
   updateSite: (id: string, rev: number, input: Partial<Pick<WorkSite, 'name' | 'address' | 'lat' | 'lng' | 'radiusM' | 'active'>>) =>
     apiClient.patch<{ site: WorkSite }>(`/hr/sites/${seg(id)}`, { ...input, rev }, WRITE),
   listHolidays: (year: number, cursor?: string | null) =>
-    apiClient.get<Page<Holiday>>(`/hr/holidays${qs({ year, cursor, limit: 50 })}`),
+    apiClient.get<Page<Holiday>>(`/hr/holidays${qs({ year, home: 'true', cursor, limit: 50 })}`),
   /** The same day + name twice is refused (409), never a duplicate. */
   createHoliday: (input: HolidayInput) => apiClient.post<HolidaySaved>('/hr/holidays', input, WRITE),
   /** 409 when someone changed it since `updatedAt`. */

@@ -24,7 +24,7 @@ import emailHandler from './emailHandler.js';
 import companyInfo from '../config/company.js';
 import { isWithinBusinessHours } from '../utils/businessHours.js';
 import { formatDateTimeIST } from '../utils/datetime.js';
-import { SUPPORT_HOLIDAYS } from '../config/supportPolicy.js';
+import { supportHolidays } from '../config/supportHours.js';
 
 /** Internal alert recipients — mirrors adminNotificationService. */
 const alertRecipients = () => {
@@ -69,7 +69,7 @@ const sendAlert = async (subject, lines) => {
  * @returns {Promise<{ alerted: boolean, reason?: string, lastReceivedAt?: Date }>}
  */
 export const checkInboundLiveness = async () => {
-  if (!isWithinBusinessHours(new Date(), SUPPORT_HOLIDAYS)) {
+  if (!isWithinBusinessHours(new Date(), supportHolidays())) {
     return { alerted: false, reason: 'outside business hours' };
   }
 

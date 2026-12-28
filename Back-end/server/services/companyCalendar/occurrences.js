@@ -1,4 +1,5 @@
-/** The dates an event falls on: its repeat rule, minus cancelled dates, with moved ones moved. Pure. */
+/** The dates an event falls on: its repeat rule, minus cancelled dates, with moved ones moved. Pure, but for the company's holidays. */
+import { isCompanyHoliday } from '../../config/companyHolidays.js';
 import { NEXT_LOOKAHEAD_DAYS, NO_END } from '../../config/companyCalendar.js';
 import { addDays, daysBetween, startsAt, todayIST } from '../salesCalendar/when.js';
 
@@ -31,7 +32,7 @@ export function ruleDays({ day, repeat, repeatUntil }, from, to) {
   }
   const step = { workdays: 1, weekly: 7, fortnightly: 14 }[repeat];
   for (let d = addDays(day, Math.ceil(daysBetween(day, start) / step) * step); d <= end; d = addDays(d, step)) {
-    if (repeat !== 'workdays' || weekday(d) !== 0) out.push(d);
+    if (repeat !== 'workdays' || (weekday(d) !== 0 && !isCompanyHoliday(d))) out.push(d);
   }
   return out;
 }

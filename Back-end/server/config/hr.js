@@ -68,6 +68,8 @@ export const ON_DUTY_SESSIONS = Object.freeze(['full', 'first_half', 'second_hal
  *                    punches still decide present / late / half day, as at the office.
  */
 export const AWAY_KINDS = Object.freeze(['on_duty', 'work_from_home']);
+/** What a day on the holiday list is: the office closed, or everyone working from home. */
+export const HOLIDAY_KINDS = Object.freeze(['holiday', 'work_from_home']);
 export const LEAVE_LEDGER_REASONS = Object.freeze([
   'grant', 'use', 'restore', 'adjust', 'carry_forward', 'lapse', 'encash', 'opening_balance',
 ]);

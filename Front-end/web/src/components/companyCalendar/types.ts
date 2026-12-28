@@ -22,7 +22,7 @@ export type SalesItem = CalendarItem & { endDay: string };
 export type HrItem = {
   key: string; kind: 'hr'; category: 'holiday' | 'leave' | 'home' | 'salary'; id: string; title: string; day: string; endDay: string; time: null; endTime: null;
   half: boolean; mine: boolean; can: { edit: boolean }; person?: string; employeeId?: string;
-  optional?: boolean; sites?: string[]; updatedAt?: string; chosen?: boolean; usual?: string;
+  optional?: boolean; everyone?: boolean; sites?: string[]; updatedAt?: string; chosen?: boolean; usual?: string;
 };
 export type FeedItem = CompanyOccurrence | SalesItem | HrItem;
 export type Clashes = { holidays: { day: string; name: string }[]; away: string[] };

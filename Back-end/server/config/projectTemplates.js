@@ -22,6 +22,7 @@
  *   email     an email address, stored lower-case
  */
 
+import { holidayDates } from './companyHolidays.js';
 import { STAFF_LONG_TEXT_MAX } from './staffTextLimits.js';
 
 export const FIELD_TYPES = Object.freeze(['text', 'textarea', 'phone', 'date', 'number', 'money', 'email']);
@@ -229,11 +230,13 @@ export const REMINDER_MINUTE_IST = Number(process.env.PROJECT_REMINDER_MINUTE ||
  * Days with no daily reminder besides Sundays, as IST "YYYY-MM-DD", comma-
  * separated in STAFF_HOLIDAYS (Railway dashboard, no deploy). Until that is
  * set, the support desk's SUPPORT_HOLIDAYS list is used. Malformed entries are
- * dropped: a typo must never stop the server.
+ * dropped: a typo must never stop the server. HR's own whole-company holidays
+ * (config/companyHolidays.js) always count too.
  */
-export const staffHolidays = (env = process.env) => new Set(
-  String(env.STAFF_HOLIDAYS ?? env.SUPPORT_HOLIDAYS ?? '')
+export const staffHolidays = (env = process.env) => new Set([
+  ...String(env.STAFF_HOLIDAYS ?? env.SUPPORT_HOLIDAYS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)),
-);
+  ...holidayDates(),
+]);

@@ -16,7 +16,12 @@ const { default: LeaveRequest } = await import('../models/hr/LeaveRequest.js');
 const { default: LeaveType } = await import('../models/hr/LeaveType.js');
 const { default: OnDutyRequest } = await import('../models/hr/OnDutyRequest.js');
 const { loadHrModels } = await import('../scripts/create-hr-indexes.js');
-const { salaryDateFor } = await import('../services/hr/salaryDate.js');
+const { salaryDateFor, salaryDatesIn } = await import('../services/hr/salaryDate.js');
+const { isHoliday } = await import('../services/hr/leave/holidays.js');
+const { calendarFacts, isHomeDay } = await import('../services/hr/attendance/calendar.js');
+const { isCompanyHoliday, isCompanyHomeDay, setCompanyDays } = await import('../config/companyHolidays.js');
+const { addDays, todayIST } = await import('../services/salesCalendar/when.js');
+const { addDays2027, daysFor2027 } = await import('../scripts/add-company-days-2027.js');
 const { runs } = await import('../services/companyCalendar/hrFacts.js');
 const { default: cacheService } = await import('../services/cacheService.js');
 const { featureCacheKey } = await import('../config/featureFlags.js');
@@ -43,7 +48,7 @@ beforeEach(async () => {
   await cacheService.delete(featureCacheKey('team-panel'));
   casual = await LeaveType.create({ code: 'CL', name: 'Casual leave', createdBy: CREATOR });
 });
-afterEach(() => dbHandler.clearDatabase());
+afterEach(async () => { setCompanyDays(); await dbHandler.clearDatabase(); });
 afterAll(async () => {
   await dbHandler.closeDatabase();
   cronService?.shutdown?.();
@@ -101,6 +106,67 @@ describe('who is away: what each person learns', () => {
     expect(runs([d('2028-03-08'), d(MON), d(TUE), d('2028-03-09', true), d('2028-03-11')])).toEqual([
       { day: MON, endDay: WED, half: false }, { day: '2028-03-09', endDay: '2028-03-09', half: true }, { day: '2028-03-11', endDay: '2028-03-11', half: false },
     ]);
+  });
+});
+
+describe('a home day for everyone', () => {
+  const DAY = '2028-03-09';
+  const add = (who, over = {}) => h.call(who, 'post', `${HR}/holidays`, { date: DAY, name: 'First Onam', kind: 'work_from_home', ...over });
+  it('is a working day on the calendar, not a holiday; the holiday list leaves it out unless asked', async () => {
+    const { hr, joe, joeP } = await office();
+    const { body } = await add(hr, { optional: true }).expect(201);
+    expect(body).toMatchObject({ holiday: { kind: 'work_from_home', optional: false }, onLeave: [] });
+    expect(await only(joe, 'holiday')).toEqual([]);
+    expect(await only(joe, 'home')).toEqual([expect.objectContaining({ title: 'First Onam', day: DAY, everyone: true, can: { edit: false } })]);
+    const list = (q) => h.call(joe, 'get', `${HR}/holidays?year=2028${q}`).expect(200).then((r) => r.body.items.length);
+    expect([await list(''), await list('&home=true')]).toEqual([0, 1]);
+    expect([await isHoliday(DAY), await isHomeDay(joeP._id, DAY), await isHomeDay(joeP._id, MON)]).toEqual([false, true, false]);
+    expect((await calendarFacts(joeP._id, DAY, DAY)).homeByDate.get(DAY)).toBe('full');
+    expect([isCompanyHoliday(DAY), isCompanyHomeDay(DAY)]).toEqual([false, false]); // too far ahead for the clocks' copy
+  });
+  it('HR moves it, turns it into a holiday and removes it; others and an unknown kind are refused', async () => {
+    const { hr, joe, joeP } = await office();
+    await add(joe).expect(403);
+    await add(hr, { kind: 'party' }).expect(400);
+    let day = (await add(hr).expect(201)).body.holiday;
+    const change = async (over) => { day = (await h.call(hr, 'patch', `${HR}/holidays/${day.id}`, { updatedAt: day.updatedAt, ...over }).expect(200)).body.holiday; return day; };
+    expect(await change({ date: '2028-03-10' })).toMatchObject({ date: '2028-03-10', kind: 'work_from_home' }); // an app that sends no kind keeps it
+    expect(await change({ kind: 'holiday' })).toMatchObject({ kind: 'holiday' });
+    expect([await isHoliday('2028-03-10'), await isHomeDay(joeP._id, '2028-03-10')]).toEqual([true, false]);
+    await h.call(hr, 'delete', `${HR}/holidays/${day.id}`).expect(200);
+    expect(await isHoliday('2028-03-10')).toBe(false);
+  });
+});
+
+describe('the copy the office clocks use', () => {
+  it('follows HR at once: added, moved, removed; one site only does not close the company', async () => {
+    const { hr } = await office();
+    const [d1, d2, d3] = [5, 6, 7].map((k) => addDays(todayIST(), k));
+    const { holiday } = (await h.call(hr, 'post', `${HR}/holidays`, { date: d1, name: 'New day' }).expect(201)).body;
+    expect(isCompanyHoliday(d1)).toBe(true);
+    await h.call(hr, 'patch', `${HR}/holidays/${holiday.id}`, { updatedAt: holiday.updatedAt, date: d2 }).expect(200);
+    expect([isCompanyHoliday(d1), isCompanyHoliday(d2)]).toEqual([false, true]);
+    await h.call(hr, 'delete', `${HR}/holidays/${holiday.id}`).expect(200);
+    await h.call(hr, 'post', `${HR}/holidays`, { date: d2, name: 'Site day', sites: [String(new mongoose.Types.ObjectId())] }).expect(201);
+    await h.call(hr, 'post', `${HR}/holidays`, { date: d3, name: 'Maybe', optional: true }).expect(201);
+    expect([isCompanyHoliday(d2), isCompanyHoliday(d3)]).toEqual([false, false]);
+  });
+});
+
+describe('scripts/add-company-days-2027.js', () => {
+  it('a dry run writes nothing; run twice it adds each day once and sets the salary day', async () => {
+    const { hr } = await office();
+    const run = (over) => addDays2027({ actor: hr.user, log: () => {}, ...over });
+    await HrHoliday.create({ date: '2027-12-25', year: 2027, name: 'Christmas', createdBy: CREATOR });
+    expect(await run()).toMatchObject({ added: 13, kept: 1 });
+    expect(daysFor2027().find((d) => d.date === '2027-09-11')).toMatchObject({ kind: 'holiday', name: expect.stringMatching(/to be decided/) });
+    expect(await HrHoliday.countDocuments()).toBe(1);
+    await run({ apply: true, firstOnam: 'work_from_home' });
+    expect(await run({ apply: true })).toMatchObject({ added: 0, kept: 14, salaryDay: 5 });
+    expect(await HrHoliday.countDocuments({ year: 2027 })).toBe(14);
+    expect(await HrHoliday.findOne({ date: '2027-09-11' }).lean()).toMatchObject({ kind: 'work_from_home' });
+    // The 5th; the Saturday before when it is a Sunday.
+    expect((await salaryDatesIn('2027-08-01', '2027-10-31')).map((x) => x.date)).toEqual(['2027-08-05', '2027-09-04', '2027-10-05']);
   });
 });
 

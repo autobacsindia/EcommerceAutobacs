@@ -3,16 +3,22 @@
  *
  * NOT a second definition of support hours: it reads the published ones
  * (config/supportPolicy.js BUSINESS_HOURS — Mon–Sat 10 am–6 pm IST) and the
- * SUPPORT_HOLIDAYS closures, through the same utils/businessHours.js the ticket
+ * closures (SUPPORT_HOLIDAYS plus HR's whole-company holidays), through the same utils/businessHours.js the ticket
  * SLA clock uses. Change the hours there and both move together.
  *
- * Pure apart from the default `holidays` (read from env once, like the SLA code):
+ * Pure apart from the default `holidays` (the env list and HR's list as they stand):
  * every function takes `now`, so tests never depend on the clock.
  */
 import { BUSINESS_HOURS, SUPPORT_HOLIDAYS } from './supportPolicy.js';
+import { holidayDates } from './companyHolidays.js';
 import { isWithinBusinessHours, addBusinessMinutes } from '../utils/businessHours.js';
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** The SUPPORT_HOLIDAYS list alone: what would be closed without HR's holidays. */
+export const envSupportHolidays = () => new Set(SUPPORT_HOLIDAYS);
+/** Every day support is closed besides Sundays. */
+export const supportHolidays = () => new Set([...SUPPORT_HOLIDAYS, ...holidayDates()]);
 
 const clock = (h) => (h === 12 ? '12 noon' : h < 12 ? `${h} am` : `${h - 12} pm`);
 
@@ -22,7 +28,7 @@ export const SUPPORT_HOURS_TEXT =
   `${BUSINESS_HOURS.workingDays.length === 6 ? 'six days a week' : `${BUSINESS_HOURS.workingDays.length} days a week`}`;
 
 /** True while the support team is working (holidays count as closed). */
-export const isWithinSupportHours = (now = new Date(), holidays = SUPPORT_HOLIDAYS) =>
+export const isWithinSupportHours = (now = new Date(), holidays = supportHolidays()) =>
   isWithinBusinessHours(now, holidays);
 
 /**
@@ -31,13 +37,13 @@ export const isWithinSupportHours = (now = new Date(), holidays = SUPPORT_HOLIDA
  * 8 am, a holiday — gives the same day, so it names "this night" for the
  * once-only key.
  */
-export function nextOpeningDay(now = new Date(), holidays = SUPPORT_HOLIDAYS) {
+export function nextOpeningDay(now = new Date(), holidays = supportHolidays()) {
   const opening = addBusinessMinutes(now, 0, holidays); // snaps to the next opening
   return new Date(opening.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /** Once-only key for "the after-hours note for this closed stretch". */
-export const afterHoursKey = (now = new Date(), holidays = SUPPORT_HOLIDAYS) =>
+export const afterHoursKey = (now = new Date(), holidays = supportHolidays()) =>
   `after-hours:${nextOpeningDay(now, holidays)}`;
 
 export default { SUPPORT_HOURS_TEXT, isWithinSupportHours, nextOpeningDay, afterHoursKey };

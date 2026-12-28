@@ -45,7 +45,7 @@ function checkWhen(e) {
   if (!e.repeat) return;
   if (span > 0) throw fail('An event over several days cannot repeat.');
   if (e.repeatUntil && e.repeatUntil < e.day) throw fail('The repeat ends before the event starts.');
-  if (!isRuleDay(e, e.day)) throw fail('That day is a Sunday. Pick a working day to start on.');
+  if (!isRuleDay(e, e.day)) throw fail('That day is a Sunday or a holiday. Pick a working day to start on.');
 }
 
 /** What everyone who may see the event gets, on the list and when opened. */

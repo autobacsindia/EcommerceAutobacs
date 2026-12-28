@@ -67,8 +67,24 @@ it('adds a holiday only after checks, for chosen sites, and shows it once the se
   fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: ' Christmas ' } });
   fireEvent.click(await screen.findByLabelText('Kochi showroom'));
   fireEvent.click(screen.getByRole('button', { name: /^add holiday$/i }));
-  await waitFor(() => expect(createHoliday).toHaveBeenCalledWith({ date: `${year}-12-25`, name: 'Christmas', optional: false, sites: ['S1'] }));
+  await waitFor(() => expect(createHoliday).toHaveBeenCalledWith({ date: `${year}-12-25`, name: 'Christmas', kind: 'holiday', optional: false, sites: ['S1'] }));
   expect(await screen.findByText('Christmas')).toBeTruthy();
+});
+
+it('adds a day when everyone works from home, and the list says so', async () => {
+  const home = { id: 'H3', date: `${year}-09-11`, year, name: 'First Onam', kind: 'work_from_home', sites: [], optional: false };
+  listHolidays.mockResolvedValueOnce({ items: [], nextCursor: null }).mockResolvedValue({ items: [home], nextCursor: null });
+  createHoliday.mockResolvedValue({ holiday: home });
+  wrap(<HolidaysManager />);
+  fireEvent.click(await screen.findByRole('button', { name: /add holiday/i }));
+  fireEvent.click(screen.getByLabelText(/^optional/i));
+  fireEvent.click(screen.getByLabelText(/everyone works from home/i));
+  expect(screen.queryByLabelText(/^optional/i)).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^day/i), { target: { value: home.date } });
+  fireEvent.change(screen.getByLabelText(/^name/i), { target: { value: home.name } });
+  fireEvent.click(screen.getByRole('button', { name: /add home day/i }));
+  await waitFor(() => expect(createHoliday).toHaveBeenCalledWith({ date: home.date, name: home.name, kind: 'work_from_home', optional: false, sites: [] }));
+  expect(await screen.findByText('Work from home')).toBeTruthy();
 });
 
 it('shows the server refusal for a duplicate', async () => {
