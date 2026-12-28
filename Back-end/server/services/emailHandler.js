@@ -12,6 +12,7 @@
  * (Postmark was the provider until 2026-10; its field names stayed.)
  */
 
+import { NO_MAILBOX_ERROR } from '../utils/jobFailureReport.js';
 import { MAIL_PURPOSE, isCareersMailbox } from '../utils/careersMailbox.js';
 import { ZeptoMailClient } from './email/zeptomailClient.js';
 import {
@@ -171,7 +172,7 @@ class EmailHandler {
       return {
         success: false,
         skipped: true,
-        error: 'Recipient is an internal company account with no mailbox',
+        error: NO_MAILBOX_ERROR,
         provider,
         retryable: false
       };

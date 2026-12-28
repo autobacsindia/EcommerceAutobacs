@@ -43,7 +43,7 @@ it('goes out once at the chosen time, however many sweeps run at once', async ()
   expect(JSON.stringify(pops)).not.toMatch(/Arun|98765/);
   const lines = await WorkspaceNotification.find({ kind: 'calendar_reminder' }).lean();
   expect(lines).toHaveLength(1);
-  expect(lines[0]).toMatchObject({ path: '/calendar', group: 'calendar' });
+  expect(lines[0]).toMatchObject({ path: expect.stringMatching(/^\/calendar\/event\/[a-f0-9]{24}$/), group: 'calendar' });
 });
 
 it('follows the event: moved, edited after sending, done, deleted, or no reminder', async () => {

@@ -35,8 +35,10 @@ const newIdLimit = rateLimit({
 });
 
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-router.use(callLimit);
+// Read the body BEFORE the limiter waits on Redis: a page that is closing hangs up
+// straight after its beacon, and by then the body can no longer be read.
 router.use(express.text({ type: () => true, limit: '1kb' }));
+router.use(callLimit);
 router.use((req, res, next) => {
   try {
     const body = JSON.parse(req.body);

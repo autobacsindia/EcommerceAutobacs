@@ -5,6 +5,8 @@
  * The kinds are the panel's own Inbox kinds (models/StaffTaskInbox.js
  * INBOX_KINDS) — the phone hears exactly what the panel shows.
  */
+import { subjectPath } from './subjectPaths.js';
+
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 const clip = (s, n) => {
@@ -67,6 +69,10 @@ const KINDS = Object.freeze({
   lead_assigned: { group: 'leads', title: (r) => clip(r.title, 100) || 'New lead for you', body: (r) => clip(r.text, 300) },
   lead_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'A lead was not touched', body: (r) => clip(r.text, 300) },
   chat_waiting: { group: 'leads', title: (r) => clip(r.title, 100) || 'A WhatsApp customer is waiting', body: (r) => clip(r.text, 300) },
+  dm_waiting: { group: 'leads', title: (r) => clip(r.title, 100) || 'An Instagram customer is waiting', body: (r) => clip(r.text, 300) },
+  // Sales reminders to the seller themself (services/gtmSales/nudges.js).
+  sales_none: { group: 'leads', title: (r) => clip(r.title, 100) || 'No sale closed lately', body: (r) => clip(r.text, 300) },
+  sales_month: { group: 'leads', title: (r) => clip(r.title, 100) || 'The month is ending', body: (r) => clip(r.text, 300) },
   call_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'Missed call', body: (r) => clip(r.text, 300) },
   calendar_reminder: { group: 'calendar', title: (r) => clip(r.title, 100) || 'Calendar reminder', body: (r) => clip(r.text, 200) },
   calendar_assigned: { group: 'calendar', title: (r) => clip(r.title, 100) || 'New on your calendar', body: (r) => clip(r.text, 200) },
@@ -75,18 +81,21 @@ const KINDS = Object.freeze({
 });
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
-const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'call_missed']);
-const SALES_PATH_RE = /^\/(leads|meta-leads)(\/[a-f\d]{24})?$/i;
+const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'sales_none', 'sales_month']);
+const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|calls|whatsapp-chats|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
 
 /** The app screen a line opens. Unknown or unsafe → home. */
 export function pathFor(r) {
   // Sales alerts carry their own app path: a lead's screen, or the leads tab.
   if (SALES_KINDS.has(r.kind)) return SALES_PATH_RE.test(String(r.path || '')) ? r.path : '/leads';
   if (r.kind === 'soup_summary') return '/hot-soup';
-  if (r.kind.startsWith('calendar_')) return '/calendar';
+  if (r.kind.startsWith('calendar_')) {
+    const e = idOf(r.event);
+    return OBJECT_ID_RE.test(e) ? `/calendar/event/${e}` : '/calendar';
+  }
   if (r.kind === 'followup_due' || r.kind === 'followup_escalated') {
-    const order = idOf(r.order);
-    return OBJECT_ID_RE.test(order) ? `/orders/${order}` : '/delays';
+    // An order step carries `order`; every other source its `subject` and `ref`.
+    return r.order ? subjectPath('order', r.order) : subjectPath(r.subject, r.ref);
   }
   if (r.kind === 'project_added') {
     const p = idOf(r.project);

@@ -248,6 +248,8 @@ export type WebsiteLead = {
     total: number | null; itemCount: number | null; productName: string | null;
     makeModel: string | null; city: string | null; orderNumber: string | null;
     items?: { name: string | null; variantLabel: string | null; quantity: number | null; removed: boolean }[] | null;
+    /** An Instagram lead: their handle and the words they commented. Absent from an older server. */
+    instagram?: { username: string | null; keywords: string[] } | null;
   };
   followUpStatus?: { status: FollowUpStatus; label: string; at: string | null } | null;
   hasPurchased: boolean;
@@ -276,7 +278,12 @@ export type LeadHistoryLine = {
   late?: boolean;
 };
 
-export type WebsiteLeadDetail = WebsiteLead & { history: LeadHistoryLine[] };
+/** The lead's Instagram chat, for people who can open chats. */
+export type LeadInstagramChat = {
+  id: string; needsHuman: boolean; lastMessageAt: string; replyUntil: string | null;
+  preview: { text: string; dir: string; type: string } | null;
+};
+export type WebsiteLeadDetail = WebsiteLead & { history: LeadHistoryLine[]; instagramChat?: LeadInstagramChat | null };
 export type LeadYou = { canFollowUp: boolean; canReassign: boolean; repId: string | null };
 export type WebsiteLeadPage = { leads: WebsiteLead[]; nextCursor: string | null; you: LeadYou };
 

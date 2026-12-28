@@ -134,7 +134,8 @@ export const ALERT_KINDS = Object.freeze(['assigned', 'project_added']);
 function alertHref(r, user, base) {
   if (FOLLOWUP_INBOX_KINDS.includes(r.kind)) {
     if (r.href) return r.href;
-    return user.role === 'admin' ? `/admin/orders?order=${encodeURIComponent(idOf(r.order))}` : '/team/orders';
+    const order = encodeURIComponent(idOf(r.order));
+    return user.role === 'admin' ? `/admin/orders?order=${order}` : `/team/orders/${order}`;
   }
   return aboutProject(r)
     ? `${base}?view=project&project=${encodeURIComponent(idOf(r.project))}`

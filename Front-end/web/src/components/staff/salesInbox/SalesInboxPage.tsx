@@ -12,6 +12,7 @@ import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import { ChatView } from '@/components/staff/whatsapp/WhatsAppChatsPage';
 import { useLiveWhatsApp } from '@/components/staff/whatsapp/useLiveWhatsApp';
 import InstagramChatView from '@/components/staff/instagram/InstagramChatView';
+import { isReplyUrgent, replyTimeText } from '@/components/staff/instagram/replyTime';
 import { useLiveInstagram } from '@/components/staff/instagram/useLiveInstagram';
 import type { ChatSummary, ReplyStyle } from '@/components/staff/whatsapp/chatTypes';
 import { MetaLeadPane, WebsiteLeadPane } from './LeadPanes';
@@ -59,6 +60,9 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
             {row.overdue && <span className="shrink-0 rounded-md bg-red-50 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-red-700">Late</span>}
             {row.waiting && <span aria-label="Waiting for us" className={`h-2.5 w-2.5 shrink-0 rounded-full ${GREEN}`} />}
           </span>
+          {row.kind === 'instagram' && row.replyUntil !== undefined && row.waiting && (
+            <span className={`mt-0.5 block text-xs ${isReplyUrgent(row.replyUntil) ? 'font-semibold text-red-700' : 'text-gray-500'}`}>{replyTimeText(row.replyUntil)}</span>
+          )}
           {(row.owner || row.also?.length) ? (
             <span className="mt-0.5 block truncate text-xs text-gray-400">
               {row.owner ? (row.owner.mine ? 'Yours' : row.owner.name) : ''}
@@ -69,6 +73,12 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
       </button>
     </li>
   );
+}
+
+/** Just enough of a row to open an Instagram chat from a link; the chat loads itself. */
+function linkedChatRow(id: string | null): InboxRow | null {
+  if (!id || !/^\d{3,32}$/.test(id)) return null;
+  return { key: `ig:${id}`, kind: 'instagram', id, name: 'Instagram customer', phone: null, preview: '', at: null, status: 'chat', owner: null, waiting: false, followUp: null };
 }
 
 /** The right side for a call: who, when, and the Calls page for the recording and Called back. */
@@ -134,7 +144,19 @@ export default function SalesInboxPage() {
     return () => clearTimeout(t);
   }, [searchText]);
 
-  const [open, setOpen] = useState<InboxRow | null>(null);
+  // A link from a lead or an alert names the Instagram chat to open (&chat=<Instagram id>).
+  const linkedChat = tab === 'instagram' ? params.get('chat') : null;
+  const [open, setOpen] = useState<InboxRow | null>(() => linkedChatRow(linkedChat));
+  // The link can also change while this page is already open (an alert is clicked).
+  useEffect(() => {
+    const row = linkedChatRow(linkedChat);
+    if (row) setOpen(row);
+  }, [linkedChat]);
+  /** Open a row, or go back to the list; the link has done its job, so a refresh does not reopen it. */
+  const show = (row: InboxRow | null) => {
+    setOpen(row);
+    if (linkedChat) setParam({ chat: null });
+  };
   const [openReview, setOpenReview] = useState<ReviewRow | null>(null);
   const reviews = tab === 'reviews';
   const anyOpen = reviews ? !!openReview : !!open;
@@ -205,7 +227,7 @@ export default function SalesInboxPage() {
             const badge = badgeText(tabs[t.key], cap);
             return (
               <button key={t.key} type="button" role="tab" aria-selected={on}
-                onClick={() => { setOpen(null); setOpenReview(null); setParam({ tab: t.key === 'all' ? null : t.key }); }}
+                onClick={() => { setOpen(null); setOpenReview(null); setParam({ tab: t.key === 'all' ? null : t.key, chat: null }); }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${on ? `${GREEN} border-transparent text-white` : badge ? 'border-red-200 bg-red-50 text-gray-800' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
                 {t.label}
                 {badge && <span aria-label={`${badge} new`} className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-[#0A5C33]' : 'bg-red-600 text-white'}`}>{badge}</span>}
@@ -229,7 +251,7 @@ export default function SalesInboxPage() {
             <p className="p-6 text-center text-sm text-gray-500">{search ? 'No lead matches that search.' : 'No leads here yet.'}</p>
           )}
           <ul>
-            {rows.map((r) => <Row key={r.key} row={r} open={open?.key === r.key} onOpen={() => setOpen(r)} />)}
+            {rows.map((r) => <Row key={r.key} row={r} open={open?.key === r.key} onOpen={() => show(r)} />)}
           </ul>
           {list.hasNextPage && (
             <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}
@@ -249,7 +271,7 @@ export default function SalesInboxPage() {
           <ChatView key={open.key} phone={open.id} assistantName={summary.data?.assistantName || 'The assistant'}
             style={(summary.data?.style ?? 'every_message') as ReplyStyle} aiOff={summary.data?.mode === 'off'} onBack={() => setOpen(null)} />
         )}
-        {!reviews && open?.kind === 'instagram' && <InstagramChatView key={open.key} id={open.id} onBack={() => setOpen(null)} />}
+        {!reviews && open?.kind === 'instagram' && <InstagramChatView key={open.key} id={open.id} onBack={() => show(null)} />}
         {!reviews && open && (open.kind === 'website' || open.kind === 'partner') && <WebsiteLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
         {!reviews && open?.kind === 'meta' && <MetaLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
         {!reviews && open?.kind === 'call' && <LeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
