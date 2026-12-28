@@ -66,7 +66,7 @@ const paymentRequestRepository = {
     // Plain equality on the project (an ObjectId from our own read): payment_request_project is a sorted range.
     const base = by.project ? { project: by.project }
       : by.task ? { task: by.task }
-      : by.order ? { order: { $eq: by.order, $type: 'objectId' } }
+      : by.order ? { order: { $eq: by.order, $type: 'objectId' }, status: { $ne: 'incomplete' } }
         : { reference: { $eq: by.reference, $gt: '' } };
     // `createdAt ≤ cursor` bounds the index range so the next page starts where the last ended
     // (an $or alone read two pages' worth of keys — measured); the $or then drops the ties already shown.
@@ -233,8 +233,8 @@ const paymentRequestRepository = {
     .select('number status order orderNumber itemNames amount currency payee.name requestedByName createdAt approvedAt decisionNote margin')
     .lean(),
 
-  /** Every supplier request for an order, for the order panel. */
-  findForOrder: (orderId) => PaymentRequest.find({ order: { $eq: orderId, $type: 'objectId' } })
+  /** Every payment linked to an order, for the order panel (never one with details still missing). */
+  findForOrder: (orderId) => PaymentRequest.find({ order: { $eq: orderId, $type: 'objectId' }, status: { $ne: 'incomplete' } })
     .sort({ createdAt: -1 })
     .limit(200) // bounded: one order's payments, far above any real order
     .select('number status decisionNote kind category team amount currency foreignAmount itemIds itemNames partId partWhat payee.name payment createdAt requestedBy requestedByName deal part credit supplier files._id files.kind files.contentType')
@@ -284,7 +284,7 @@ const paymentRequestRepository = {
   /** Per courier partner and status: how many, and the rupees (payment_request_courier). */
   courierTotals: (partnerIds) => PaymentRequest.aggregate([
     { $match: { courierPartner: { $in: partnerIds } } },
-    { $group: { _id: { partner: '$courierPartner', status: '$status' }, n: { $sum: 1 }, amount: { $sum: '$amount' } } },
+    { $group: { _id: { partner: '$courierPartner', status: '$status', paidAlready: { $eq: [{ $type: '$paidAlready' }, 'object'] } }, n: { $sum: 1 }, amount: { $sum: '$amount' } } },
   ]).option({ maxTimeMS: 5000 }),
 
   /** Just the history of these requests — for the held rows of a list read without it (holdOf). */
@@ -405,7 +405,7 @@ const paymentRequestRepository = {
   },
 
   /** Newest request events for the activity feed. */
-  recent: (limit) => PaymentRequest.find({}).sort({ updatedAt: -1 }).limit(limit)
+  recent: (limit) => PaymentRequest.find({ status: { $ne: 'incomplete' } }).sort({ updatedAt: -1 }).limit(limit)
     .select('number kind team amount status history requestedByName payee.name updatedAt').lean(),
 };
 

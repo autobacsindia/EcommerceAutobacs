@@ -248,7 +248,7 @@ describe('Courier partner payments', () => {
       const paid = await accounts.session.get(`/courier-partners/payments?tab=paid&partner=${p.id}`);
       expect(paid.body.requests.map((r) => r.id)).toEqual([ids[0]]);
       const list = await accounts.session.get('/courier-partners');
-      expect(list.body.partners[0].totals).toEqual({ waiting: 400, approved: 2150, onHold: 0, outstanding: 2550, paid: 850, pendingCount: 3 });
+      expect(list.body.partners[0].totals).toEqual({ waiting: 400, approved: 2150, onHold: 0, outstanding: 2550, paid: 850, pendingCount: 3, checking: 0 });
       // Operations sees its own team's courier payments, not procurement's.
       const ops = await operations.session.get('/courier-partners/payments?tab=all');
       expect(ops.body.requests.every((r) => r.team === 'operations')).toBe(true);
