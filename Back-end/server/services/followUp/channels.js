@@ -39,7 +39,9 @@ export const orderHref = (orderId, role, stage) => {
   const id = encodeURIComponent(idOf(orderId));
   if (role === 'admin') return `/admin/orders?order=${id}`;
   if (stage === STAGE.CUSTOMER_DECISION) return `/team/decisions?order=${id}`;
-  return '/team/orders';
+  // The order itself, not the list it is in: the teams that work orders (accounts,
+  // procurement, operations, the GTM head) all have this page.
+  return id ? `/team/orders/${id}` : '/team/orders';
 };
 
 /**

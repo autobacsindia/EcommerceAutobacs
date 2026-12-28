@@ -4,6 +4,7 @@
  * follow-ups and the hot soup summary — newest first, Today / Earlier.
  *
  *   tap         marks it read on the server (and the panel's Inbox line) and opens it
+ *               (a line with no screen of its own opens in full here instead)
  *   long press  read ↔ unread
  *   Mark all    sends the newest id shown, so one arriving meanwhile stays unread
  *   ⚙          per-group mute settings
@@ -17,8 +18,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, notifyApi, type Notice } from '../src/api';
 import { useAccess } from '../src/auth/session';
 import { formatTime, formatWhen, istDate } from '../src/lib/dates';
-import { NOTICES_KEY } from '../src/push/keys';
-import { routeFor } from '../src/push/routes';
+import { NOTICES_KEY, unreadLabel } from '../src/push/keys';
+import { NoticeSheet } from '../src/push/NoticeSheet';
+import { FALLBACK, routeFor } from '../src/push/routes';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Screen, Segmented, T, type IconName } from '../src/ui';
 import { PagedList } from '../src/ui/kit';
@@ -34,6 +36,9 @@ const GROUP_LOOK: Record<string, { icon: IconName; fg: string; bg: string }> = {
   approvals: { icon: 'calendar', fg: colors.warn, bg: colors.warnSoft },
   followups: { icon: 'cube', fg: colors.warn, bg: colors.warnSoft },
   soup: { icon: 'flame', fg: colors.bad, bg: colors.badSoft },
+  leads: { icon: 'call', fg: colors.green, bg: colors.greenSoft },
+  calendar: { icon: 'calendar', fg: colors.info, bg: colors.infoSoft },
+  releases: { icon: 'cloud-upload', fg: colors.warn, bg: colors.warnSoft },
 };
 
 function Line({ n, last, onOpen, onToggle }: { n: Notice; last: boolean; onOpen: (n: Notice) => void; onToggle: (n: Notice) => void }) {
@@ -77,6 +82,7 @@ export default function Inbox() {
   const access = useAccess();
   const [unread, setUnread] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [reading, setReading] = useState<Notice | null>(null);
   const query = useInfiniteQuery({
     queryKey: [...NOTICES_KEY, 'list', unread],
     queryFn: ({ pageParam }) => notifyApi.list({ unread, cursor: pageParam }),
@@ -101,7 +107,9 @@ export default function Inbox() {
   function open(n: Notice) {
     // Best effort: opening the work matters more than the dot.
     if (!n.read) notifyApi.setRead(n.id, true).then(refresh, () => undefined);
-    router.push(routeFor(n.path, access) as never);
+    const to = routeFor(n.path, access);
+    if (to === FALLBACK) setReading(n);
+    else router.push(to as never);
   }
 
   const unreadCount = query.data?.pages[0]?.unread ?? 0;
@@ -128,12 +136,13 @@ export default function Inbox() {
       <Segmented
         value={unread ? 'unread' : 'all'}
         onChange={(v) => setUnread(v === 'unread')}
-        options={[{ value: 'all', label: 'All' }, { value: 'unread', label: unreadCount ? `Unread (${unreadCount})` : 'Unread' }]}
+        options={[{ value: 'all', label: 'All' }, { value: 'unread', label: unreadCount ? `Unread (${unreadLabel(unreadCount)})` : 'Unread' }]}
       />
       {unreadCount > 0 && newest ? (
         <Button label="Mark all read" icon="checkmark-done-outline" variant="ghost" loading={readAll.isPending} onPress={() => readAll.mutate(newest)} />
       ) : null}
       {readAll.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(readAll.error)}</T> : null}
+      <NoticeSheet notice={reading} onClose={() => setReading(null)} />
       <PagedList
         query={query}
         what="Notifications"
