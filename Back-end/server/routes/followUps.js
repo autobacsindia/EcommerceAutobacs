@@ -24,12 +24,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const pageRules = [
   query('cursor').optional().isString().isLength({ max: 600 }),
   query('limit').optional().isInt({ min: 1, max: PAGE_MAX }).toInt(),
+  query('bucket').optional().isIn(['late', 'today', 'pending']),
   query('control').optional().isIn(['inside', 'outside']),
   query('from').optional().matches(DAY).withMessage('Use a YYYY-MM-DD date'),
   query('to').optional().matches(DAY).withMessage('Use a YYYY-MM-DD date'),
 ];
 
-// @route  GET /staff/delays/me?control=&from=&to=&cursor=&limit= — the caller's own late / due today / pending
+// @route  GET /staff/delays/me?bucket=&control=&from=&to=&cursor=&limit= — the caller's own late / due today / pending
 router.get('/me', pageRules, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await myDelays(req.user, req.query)) });
 }));

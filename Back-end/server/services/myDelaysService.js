@@ -479,7 +479,9 @@ const summarize = (items) => ({
 
 function itemsPage(items, query) {
   const sorted = applyFilters(items, query).sort(compareItems);
-  const { rows, nextCursor } = pageOf(sorted, query, itemTuple, itemTupleCompare);
+  // ?bucket= pages one tab (late / today / pending). The counts stay for all three.
+  const shown = query.bucket ? sorted.filter((i) => i.bucket === query.bucket) : sorted;
+  const { rows, nextCursor } = pageOf(shown, query, itemTuple, itemTupleCompare);
   return { summary: summarize(sorted), items: rows, nextCursor };
 }
 
