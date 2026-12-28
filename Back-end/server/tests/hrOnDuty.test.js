@@ -260,6 +260,46 @@ describe('HR on-duty API', () => {
     expect(pushes[0].title).toBe('On-duty approved');
   });
 
+  const waiting = async () => {
+    const rows = await HrNotification.find({ type: 'approval_waiting' }).sort({ _id: 1 }).lean();
+    const people = await mongoose.connection.db.collection('employeeprofiles').find({}).toArray();
+    return rows.map((r) => ({ who: people.find((p) => String(p._id) === String(r.employee)).name, step: r.key.split(':')[3], title: r.title, body: r.body, path: r.path }));
+  };
+
+  test('the approver is told: the head first, then HR once the head says yes; a double submit or replay adds none', async () => {
+    const body = { clientRequestId: cid(), from: futureWorkday() };
+    const [one] = await Promise.all([ask(alice, body), ask(alice, body)]);
+    const first = await waiting();
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ who: 'Sales Head', step: 'head', title: 'On-duty waiting for your answer', path: '/approvals' });
+    // It can show on a locked phone: the name and the dates, never the reason or the place.
+    expect(first[0].body).toMatch(/^Alice asked for on-duty: /);
+    expect(first[0].body).not.toMatch(/customer site|Kakkanad/);
+
+    await decide(head, one.body.request);
+    expect((await decide(head, one.body.request)).body.replay).toBe(true);
+    expect((await waiting()).map((w) => `${w.who} ${w.step}`)).toEqual(['Sales Head head', 'Hema HR hr']);
+    // Deciding it tells the person who asked, and nobody else to approve.
+    const row = await OnDutyRequest.findById(one.body.request.id).lean();
+    expect((await decide(hr, { id: one.body.request.id, rev: row.rev })).status).toBe(200);
+    expect(await waiting()).toHaveLength(2);
+  });
+
+  test('work from home tells HR only; HR asking for themself tells another HR person, never themself', async () => {
+    await hr.agent.post('/api/v1/hr/employees').send({ name: 'Hari HR', user: hr2.id, joinDate: '2025-01-01' });
+    await ask(alice, { kind: 'work_from_home' });
+    expect((await waiting()).map((w) => w.who).sort()).toEqual(['Hari HR', 'Hema HR']);
+    await HrNotification.deleteMany({});
+    await ask(hr, { kind: 'work_from_home' });
+    expect((await waiting()).map((w) => w.who)).toEqual(['Hari HR']);
+  });
+
+  test('a head rejecting tells no other approver', async () => {
+    const r = (await ask(alice)).body.request;
+    await decide(head, r, 'rejected', 'Not planned');
+    expect((await waiting()).map((w) => w.step)).toEqual(['head']);
+  });
+
   test('HR never decides their own on-duty; another HR or an admin can', async () => {
     const mine = (await ask(hr)).body.request;
     expect(mine.status).toBe('pending_hr'); // HR team has no head

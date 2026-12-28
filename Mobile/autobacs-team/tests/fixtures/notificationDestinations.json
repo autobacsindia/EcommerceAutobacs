@@ -100,5 +100,11 @@
     "key": "calr:aaaaaaaaaaaaaaaaaaaaaaaa",
     "path": "/calendar/bbbbbbbbbbbbbbbbbbbbbbbb",
     "openPath": null
+  },
+  {
+    "type": "approval_waiting",
+    "key": "approval:leave:aaaaaaaaaaaaaaaaaaaaaaaa:head:bbbbbbbbbbbbbbbbbbbbbbbb",
+    "path": "/approvals",
+    "openPath": null
   }
 ]

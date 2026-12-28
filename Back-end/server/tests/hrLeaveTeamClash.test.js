@@ -44,6 +44,7 @@ const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0
 const { default: User } = await import('../models/User.js');
 const { default: LeaveRequest } = await import('../models/hr/LeaveRequest.js');
 const { default: EmployeeProfile } = await import('../models/hr/EmployeeProfile.js');
+const { default: HrNotification } = await import('../models/hr/HrNotification.js');
 const { loadHrModels } = await import('../scripts/create-hr-indexes.js');
 const { findTeamClashes } = await import('../services/hr/leave/teamClash.js');
 
@@ -135,6 +136,27 @@ describe('HR leave: team clash needs management approval', () => {
     expect(pushed).toHaveLength(1);
     expect(pushed[0].recipients).toEqual([{ userId: admin.id, url: '/hr/leave' }]);
     expect(pushed[0].message.body).toMatch(/Priya \(Procurement\).*Ravi is also off/);
+  });
+
+  test('phone alert: the head for a normal request; only the admin for a clash, also when it is found at approval', async () => {
+    const ownerP = (await hr.agent.post('/api/v1/hr/employees').send({ name: 'Owner', user: admin.id, joinDate: '2025-01-01' })).body.employee;
+    const headP = await EmployeeProfile.findOne({ user: procHead.user._id }).lean();
+    const alerts = async () => (await HrNotification.find({ type: 'approval_waiting' }).sort({ _id: 1 }).lean());
+    const a = (await apply(ravi, { from: '2027-03-24', to: '2027-03-24', reason: 'Private matter' })).body.request;
+    let rows = await alerts();
+    expect(rows.map((r) => String(r.employee))).toEqual([String(headP._id)]);
+    expect(rows[0]).toMatchObject({ title: 'Leave waiting for your answer', body: 'Ravi asked for leave: 24 Mar.', path: '/approvals' });
+
+    await apply(priya, { from: '2027-03-24', to: '2027-03-24' });
+    rows = await alerts();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ body: 'Priya asked for leave: 24 Mar. A teammate is also off then.' });
+    expect(String(rows[1].employee)).toBe(String(ownerP.id));
+
+    expect((await decide(procHead, await fresh(admin, a))).body.code).toBe('TEAM_CLASH');
+    rows = await alerts();
+    expect(rows).toHaveLength(3);
+    expect(String(rows[2].employee)).toBe(String(ownerP.id));
   });
 
   test('half days on the same date clash; an APPROVED teammate leave clashes too', async () => {
