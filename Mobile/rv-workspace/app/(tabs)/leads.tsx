@@ -10,14 +10,14 @@
  * Meta keeps two shortcuts, My overdue / My due today, which are parts of Mine.
  */
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { leadsApi, type LeadSort, type LeadView } from '../../src/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { type LeadSort, type LeadView } from '../../src/api';
 import { useAccess } from '../../src/auth/session';
 import { FIRST_LEAD_VIEW, LEAD_SOURCES } from '../../src/lib/leads';
+import { LeadFilterRow } from '../../src/leads/LeadFilterRow';
 import { MetaList, WebsiteList, type MetaView } from '../../src/leads/LeadLists';
-import { anyFilter, CAME_IN_FILTERS, DUE_FILTERS, FOLLOW_UP_FILTERS, NO_FILTERS, SORT_OPTIONS, STATUS_FILTERS, type LeadFilters } from '../../src/lib/leadFilters';
+import { NO_FILTERS, type LeadFilters } from '../../src/lib/leadFilters';
 import { Screen, Segmented, T } from '../../src/ui';
-import { FilterRow, FilterSelect } from '../../src/ui/FilterSelect';
 import { ChipRow, FilterChip, SearchBar } from '../../src/ui/premium';
 import { useDebounced } from '../../src/ui/useDebounced';
 import { FeatureOff, FeatureScreen } from '../../src/featureFlags';
@@ -45,10 +45,6 @@ function LeadsTabContent() {
     { value: 'resolved', label: 'Resolved' },
   ];
   const pick = (f: Partial<LeadFilters>) => setFilters((now) => ({ ...now, ...f }));
-  const metaPeople = useQuery({ queryKey: ['lead-filter-people', 'meta'], queryFn: () => leadsApi.metaFilterPeople(), enabled: access.metaLeads, staleTime: 5 * 60_000 });
-  const webPeople = useQuery({ queryKey: ['lead-filter-people', 'website'], queryFn: () => leadsApi.websiteFilterPeople(), enabled: access.websiteLeads, staleTime: 5 * 60_000 });
-  // The sheet's tabs with their counts come with every Meta page; one unfiltered read fills the picker.
-  const sheet = useQuery({ queryKey: ['lead-sheet-tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), enabled: access.metaLeads, staleTime: 5 * 60_000 });
   const due = view === 'overdue' || view === 'today';
   const safeView: MetaView = kind === 'website' && due ? FIRST_LEAD_VIEW : view;
 
@@ -84,26 +80,21 @@ function LeadsTabContent() {
           {LEAD_SOURCES.map((o) => <FilterChip key={o.value || 'all'} label={o.label} on={source === o.value} onPress={() => setSource(o.value)} />)}
         </ChipRow>
       ) : null}
-      <FilterRow active={anyFilter(kind, filters, resolved)} onClear={() => setFilters(NO_FILTERS)}>
-        {kind === 'meta' ? (
+      <LeadFilterRow
+        kind={kind}
+        resolved={resolved}
+        filters={filters}
+        onChange={(f) => { if (f.due && due) setView('mine'); pick(f); }}
+        onPerson={choosePerson}
+        onClear={() => { setFilters(NO_FILTERS); setSort('newest'); if (due) setView('mine'); }}
+        sort={kind === 'website' && !resolved ? { value: sort, onChange: setSort } : undefined}
+        lead={kind === 'meta' && !resolved ? (
           <>
-            {resolved ? null : <FilterChip label="My overdue" on={view === 'overdue'} onPress={() => { setView(view === 'overdue' ? 'mine' : 'overdue'); pick({ person: '', due: '' }); }} />}
-            {resolved ? null : <FilterChip label="My due today" on={view === 'today'} onPress={() => { setView(view === 'today' ? 'mine' : 'today'); pick({ person: '', due: '' }); }} />}
-            <FilterSelect label="Person" allLabel="Anyone" value={filters.person} onChange={(person) => choosePerson(person)} options={metaPeople.data ?? []} />
-            <FilterSelect label="Follow-up" allLabel="Any follow-up" value={filters.followUp} onChange={(followUp) => pick({ followUp })} options={FOLLOW_UP_FILTERS} />
-            {resolved ? null : <FilterSelect label="Deadline" allLabel="Any deadline" value={filters.due} onChange={(d) => { if (due) setView('mine'); pick({ due: d as LeadFilters['due'] }); }} options={DUE_FILTERS} />}
-            <FilterSelect label="Sheet tab" allLabel="All tabs" value={filters.tab} onChange={(tab) => pick({ tab })} options={(sheet.data?.tabs ?? []).map((t) => ({ value: t.name, label: t.name, count: t.rows }))} />
+            <FilterChip label="My overdue" on={view === 'overdue'} onPress={() => { setView(view === 'overdue' ? 'mine' : 'overdue'); pick({ person: '', due: '' }); }} />
+            <FilterChip label="My due today" on={view === 'today'} onPress={() => { setView(view === 'today' ? 'mine' : 'today'); pick({ person: '', due: '' }); }} />
           </>
-        ) : (
-          <>
-            {resolved ? null : <FilterSelect label="Order" value={sort} onChange={(x) => setSort(x as LeadSort)} options={SORT_OPTIONS} />}
-            <FilterSelect label="Person" allLabel="Anyone" value={filters.person} onChange={(person) => choosePerson(person)} options={webPeople.data ?? []} />
-            {resolved ? null : <FilterSelect label="Status" allLabel="Open leads" value={filters.status} onChange={(status) => pick({ status })} options={STATUS_FILTERS} />}
-            <FilterSelect label="Follow-up" allLabel="Any follow-up" value={filters.followUp} onChange={(followUp) => pick({ followUp })} options={FOLLOW_UP_FILTERS} />
-            <FilterSelect label="Came in" allLabel="Any day" value={filters.cameIn} onChange={(cameIn) => pick({ cameIn })} options={CAME_IN_FILTERS} />
-          </>
-        )}
-      </FilterRow>
+        ) : undefined}
+      />
       {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} sort={sort} filters={filters} onSeeFree={seeFree} /> : <MetaList view={safeView} q={q} filters={filters} onSeeFree={seeFree} />}
     </Screen>
   );
