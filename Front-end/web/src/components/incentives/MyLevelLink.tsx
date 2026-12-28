@@ -22,7 +22,7 @@ export default function MyLevelLink() {
     <Link href="/team/roav-points" aria-label={title} title={title}
       className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-300 px-2.5 text-xs font-semibold text-gray-800 transition-colors hover:border-blue-600">
       <Trophy className="h-4 w-4 text-amber-600" aria-hidden="true" />
-      {slab ? <LevelBadge level={slab} /> : <span>{points(next!.pointsToGo)}<span className="hidden sm:inline"> points</span> to {next!.name}</span>}
+      {slab ? <LevelBadge level={slab} /> : <span>{points(next!.pointsToGo)} points to {next!.name}</span>}
     </Link>
   );
 }

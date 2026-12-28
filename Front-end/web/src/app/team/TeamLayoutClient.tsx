@@ -275,13 +275,15 @@ export default function TeamLayoutClient({
         // website one click away, to check a product or a price as a customer sees it.
         actions={(
           <>
-            {team === 'sales' && <MyLevelLink />}
+            {team === 'sales' && <span className="hidden md:inline-flex"><MyLevelLink /></span>}
             <CompanyCalendarLink href="/team/company-calendar" />
             <ViewWebsiteLink />
             <NotificationBell chatHref="/team/chat" />
           </>
         )}
       >
+        {/* On a phone the bar has no room beside the page title, so my level gets its own line. */}
+        {team === 'sales' && <div className="mb-3 empty:hidden md:hidden"><MyLevelLink /></div>}
         <ChampionBanner />
         {pageOff ? <FeatureOff name={routeFeature(TEAM_PANEL_ROUTES, pathname)?.name} /> : children}
         <ProjectReminderPopup tasksHref="/team/tasks" />
