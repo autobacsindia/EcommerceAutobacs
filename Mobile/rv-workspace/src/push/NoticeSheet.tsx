@@ -3,12 +3,13 @@
  * app (a website release alert) or none this person may open: a tap used to
  * reopen the same list, which looked like nothing happened.
  */
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Notice } from '../api';
 import { formatWhen } from '../lib/dates';
 import { colors, radius, spacing } from '../theme';
 import { Button, T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 export function NoticeSheet({ notice, onClose }: { notice: Notice | null; onClose: () => void }) {
   const insets = useSafeAreaInsets();

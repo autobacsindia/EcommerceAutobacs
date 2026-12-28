@@ -5,12 +5,13 @@
  * goes to the server; nothing here filters rows already on the phone.
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
 import { CHROME_FONT_SCALE, haptic, T } from './index';
 import { ChipRow, FilterChip, SearchBar } from './premium';
+import { Pressable, Text } from './selectable';
 
 export type FilterOption = { value: string; label: string; count?: number };
 
