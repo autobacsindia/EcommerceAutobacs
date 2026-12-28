@@ -68,6 +68,9 @@ const KINDS = Object.freeze({
   lead_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'A lead was not touched', body: (r) => clip(r.text, 300) },
   chat_waiting: { group: 'leads', title: (r) => clip(r.title, 100) || 'A WhatsApp customer is waiting', body: (r) => clip(r.text, 300) },
   dm_waiting: { group: 'leads', title: (r) => clip(r.title, 100) || 'An Instagram customer is waiting', body: (r) => clip(r.text, 300) },
+  // Sales reminders to the seller themself (services/gtmSales/nudges.js).
+  sales_none: { group: 'leads', title: (r) => clip(r.title, 100) || 'No sale closed lately', body: (r) => clip(r.text, 300) },
+  sales_month: { group: 'leads', title: (r) => clip(r.title, 100) || 'The month is ending', body: (r) => clip(r.text, 300) },
   call_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'Missed call', body: (r) => clip(r.text, 300) },
   calendar_reminder: { group: 'calendar', title: (r) => clip(r.title, 100) || 'Calendar reminder', body: (r) => clip(r.text, 200) },
   calendar_assigned: { group: 'calendar', title: (r) => clip(r.title, 100) || 'New on your calendar', body: (r) => clip(r.text, 200) },
@@ -76,8 +79,8 @@ const KINDS = Object.freeze({
 });
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
-const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed']);
-const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|sales-inbox|instagram-chat\/\d{3,32})$/i;
+const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'sales_none', 'sales_month']);
+const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
 
 /** The app screen a line opens. Unknown or unsafe → home. */
 export function pathFor(r) {

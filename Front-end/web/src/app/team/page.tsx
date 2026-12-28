@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MARKETING_AREAS } from './marketingAreas';
 import DailyTargetCard from '@/components/staff/salesActivity/DailyTargetCard';
+import SalesMonthCard from '@/components/staff/salesActivity/SalesMonthCard';
 import TeamPointsList from '@/components/incentives/TeamPointsList';
 import { currentMonthIST } from '@/lib/incentives';
 
@@ -114,6 +115,9 @@ export default function TeamDashboardPage() {
           {staff ? `${staff.teamLabel} team · ${staff.roleLabel || (staff.isHead ? 'Team head' : 'Team member')}` : 'Team panel'}
         </p>
       </div>
+
+      {/* GTM: no sale lately, and the last days of the month (only when either applies). */}
+      {staff?.team === 'sales' && <SalesMonthCard />}
 
       {/* GTM: today's follow-up target first — the day's main number. */}
       {staff?.team === 'sales' && <DailyTargetCard compact />}

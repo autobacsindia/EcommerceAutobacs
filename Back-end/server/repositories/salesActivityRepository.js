@@ -3,9 +3,9 @@
  * Every read is an _id range on the primary index — see the model for the key.
  */
 import SalesActivity, { ACTIVITY_KINDS } from '../models/SalesActivity.js';
-import SalesTargetConfig, { SALES_TARGET_DEFAULTS, SALES_TARGET_MAX } from '../models/SalesTargetConfig.js';
+import SalesTargetConfig, { MONTHLY_SALES_TARGET_MAX, SALES_TARGET_DEFAULTS, SALES_TARGET_MAX } from '../models/SalesTargetConfig.js';
 
-export { SALES_TARGET_MAX };
+export { MONTHLY_SALES_TARGET_MAX, SALES_TARGET_MAX };
 
 export const activityId = (day, userId, kind, customer, extra = '') => (
   `${day}|${userId}|${ACTIVITY_KINDS[kind]}|${customer}${extra ? `|${extra}` : ''}`
@@ -69,10 +69,11 @@ const salesActivityRepository = {
     return {
       dailyFollowUps: doc?.dailyFollowUps ?? SALES_TARGET_DEFAULTS.dailyFollowUps,
       dailyNewLeads: doc?.dailyNewLeads ?? SALES_TARGET_DEFAULTS.dailyNewLeads,
+      monthlyTeamSales: doc?.monthlyTeamSales ?? SALES_TARGET_DEFAULTS.monthlyTeamSales,
       updatedAt: doc?.updatedAt ?? null, updatedByName: doc?.updatedByName ?? '' };
   },
 
-  /** `values`: { dailyFollowUps?, dailyNewLeads? } — only the ones given change. */
+  /** `values`: { dailyFollowUps?, dailyNewLeads?, monthlyTeamSales? } — only the ones given change. */
   setTarget(values, user) {
     return SalesTargetConfig.findByIdAndUpdate(
       'default',
