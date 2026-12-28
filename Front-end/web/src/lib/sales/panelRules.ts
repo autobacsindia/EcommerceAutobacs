@@ -17,5 +17,7 @@ export const PANEL_RULES = {
   quoteChaseDays: 2, // services/salesQuotationService.js CHASE_AFTER_DAYS
   paymentLinkHours: 48, // services/offlineOrderService.js PAYMENT_LINK_TTL_MS
   rescueGapDays: 3, // services/checkoutRescueService.js RESCUE_GAP_DAYS
-  whatsappFreeReplyHours: 24, // services/rexa/chatPanelService.js WINDOW_MS
+  whatsappFreeReplyHours: 24, // services/rexa/chatPanelService.js WINDOW_MS (Instagram uses the same)
+  noSaleDays: 3, // services/gtmSales/progress.js NO_SALE_DAYS
+  monthEndDays: 10, // services/gtmSales/calendar.js COUNTDOWN_DAYS
 } as const;
