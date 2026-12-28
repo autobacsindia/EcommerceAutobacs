@@ -1,6 +1,6 @@
 /** The Carkart shop: search, filter, open a product. Prices are this buyer's, from the server. */
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { MoreFooter, Pill, RowCard, ShopProblem, Thumb } from '../../src/shop/pa
 import { SORTS, stockLabel } from '../../src/shop/words';
 import { colors, spacing, themed } from '../../src/theme';
 import { Banner, Button, EmptyState, Field, SkeletonList, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 export default function Shop() {
   const qc = useQueryClient();

@@ -3,7 +3,7 @@
  * newest first, cursor-paged. Open (waiting + replied) by default.
  */
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { ReplyDeadline } from '../../src/features/ReplyDeadline';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { api, errorMessage, type EnquiryFilter, type EnquirySummary } from '../.
 import { ENQUIRY_STATE, enquiriesKey, shortDate } from '../../src/features/enquiry';
 import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Logo, SkeletonList, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 const FILTERS: { value: EnquiryFilter; label: string }[] = [
   { value: 'open', label: 'Open' },

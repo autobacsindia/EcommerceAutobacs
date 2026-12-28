@@ -4,7 +4,7 @@
  * number is the server's; this screen only lays it out.
  */
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
@@ -15,6 +15,7 @@ import { csvFileName, RANGES, rangeDays, rangeLabel, stockCsv, type RangeKey } f
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, ErrorState, T } from '../src/ui';
 import { Bone } from '../src/ui/Skeleton';
+import { Pressable } from '../src/ui/selectable';
 
 const stockReportKey = (from: string, to: string) => [...stockReportRoot, from, to] as const;
 

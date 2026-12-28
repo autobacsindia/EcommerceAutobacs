@@ -1,7 +1,8 @@
 /** Plain-words labels and colours for listing and account statuses. */
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import type { Availability, ListingStatus } from '../api';
 import { colors, font, radius, themed } from '../theme';
+import { Text } from '../ui/selectable';
 
 export const LISTING_STATUS: Record<ListingStatus, { label: string; fg: string; bg: string; explain: string }> = {
   draft: { label: 'Draft', get fg() { return colors.ink2; }, get bg() { return colors.page; }, explain: 'Only you can see this. Send it for check when it is ready.' },

@@ -6,7 +6,7 @@
  * never moves the status itself.
  */
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { choosePhotoSource, pickPhoto } from '../src/lib/pickPhoto';
 import { checkOnboarding, digitsOnly, normalizePhone, normalizeUpper, type OnboardingFields } from '../src/lib/validate';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, EmptyState, Field, Logo, Screen, Section, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 export default function Onboarding() {
   const account = useAccount();

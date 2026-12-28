@@ -1,6 +1,6 @@
 /** One product's serial numbers by status (keyset pages). Tap one for its history. */
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../../../src/api';
@@ -11,6 +11,7 @@ import { shortDate } from '../../../src/features/enquiry';
 import { colors, spacing } from '../../../src/theme';
 import { Button, Card, Chips, EmptyState, ErrorState, Loading, T } from '../../../src/ui';
 import { FeatureScreen, useFeature } from '../../../src/featureFlags';
+import { Pressable } from '../../../src/ui/selectable';
 
 const TABS: { value: SerialStatus; label: string }[] = [
   { value: 'in_stock', label: 'In stock' }, { value: 'sold', label: 'Sold' }, { value: 'missing', label: 'Missing' }, { value: 'damaged', label: 'Damaged' },

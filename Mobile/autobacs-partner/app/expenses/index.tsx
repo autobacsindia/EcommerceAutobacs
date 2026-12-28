@@ -3,7 +3,7 @@
  * it; Autobacs never does. Every total here is the server's report.
  */
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import { formatPaise } from '../../src/lib/money';
 import { colors, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Card, Chips, EmptyState, Bone, ErrorState, SkeletonList, T } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 export const expenseKeys = {
   all: ['expenses'] as const,

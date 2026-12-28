@@ -3,12 +3,13 @@
  * highlighted value changes only when the server confirms. On failure the old
  * value simply stays and the error is shown.
  */
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Availability, type Listing } from '../api';
 import { colors, font, radius, themed } from '../theme';
 import { AVAILABILITY } from './status';
 import { storeListing } from './listingCache';
+import { Pressable, Text } from '../ui/selectable';
 
 const ORDER: Availability[] = ['in', 'low', 'out'];
 

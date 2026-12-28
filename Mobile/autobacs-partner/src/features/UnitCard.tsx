@@ -4,7 +4,7 @@
  * godown, damaged, or taken back. Nothing changes until the server confirms.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../api';
@@ -19,6 +19,7 @@ import { UNIT_ACTION, unitActions, unitMove, type UnitAction } from './unitActio
 import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, T } from '../ui';
 import { useFeature } from '../featureFlags';
+import { Pressable } from '../ui/selectable';
 
 const REASON: Record<string, string> = {
   opening: 'Opening stock', received: 'Received', returned: 'Returned to you', sold: 'Sold', damaged: 'Damaged', adjust: 'Adjusted', count: 'Counted', transfer: 'Moved',
