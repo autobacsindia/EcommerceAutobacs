@@ -486,6 +486,19 @@ describe('API', () => {
       expect((await MetaLead.findById(id).lean()).followUpLog).toHaveLength(1);
     });
 
+    test('search follows the same rule: a part of a number finds only your own leads', async () => {
+      await seed();
+      const [a, b] = await Promise.all([login(...GTM), login(...OTHER)]);
+      const find = async (h, q) => (await request(app).get(`${BASE}?q=${encodeURIComponent(q)}`).set(h).expect(200)).body.leads.map((l) => l.name);
+      expect(await find(a, '9876543')).toEqual([]);
+      expect(await find(a, '98765 43210')).toEqual(['Asha']);
+      const { id } = await firstLead(a);
+      await request(app).post(`${BASE}/${id}/follow-up`).set(a).send({}).expect(200);
+      expect(await find(a, '9876543')).toEqual(['Asha']);
+      expect(await find(b, '9876543')).toEqual([]);
+      expect(await find(await login(...HEAD), '9876543')).toEqual(['Asha']);
+    });
+
     test('a phone shows only after you take the lead; others never see it', async () => {
       await seed();
       const [a, b] = await Promise.all([login(...GTM), login(...OTHER)]);
