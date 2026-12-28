@@ -39,6 +39,7 @@ import {
   fail, isDup, isId, inTransaction, pageSize,
 } from './common.js';
 import { notifyAwayCancelled, notifyLeaveDecided } from '../notify/index.js';
+import { notifyApprovers } from '../notify/approvalAlerts.js';
 import { sendToUsers } from '../../pushService.js';
 import {
   findTeamClashes, teamClashesFor, clashSnapshot, shapeClashes,
@@ -331,6 +332,7 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
     if (!created.replay && created.clashes?.length) {
       await notifyManagementClash({ request: created.row, employeeName: employee.name, team: employee.team, clashes: created.clashes });
     }
+    if (!created.replay) await notifyApprovers({ request: created.row, employee, actor });
     const clashNow = created.row.status === 'pending_hr' || created.row.status === 'pending_head'
       ? new Map([[String(created.row._id), created.clashes || []]]) : null;
     return { request: shapeRequest(created.row, { types: new Map([[String(type._id), type]]), clashNow: created.replay ? null : clashNow }), replay: created.replay };
@@ -498,13 +500,16 @@ export async function decideLeave(actor, requestId, { decision, note = '', rev }
   }
   if (routed) {
     await notifyManagementClash({ request: routed.row, employeeName: employee.name, team: employee.team, clashes: routed.clashes });
+    await notifyApprovers({ request: routed.row, employee, actor });
     const c = routed.clashes[0];
     const err = fail(`Not approved: ${c.name} from the same team is also off on ${c.dates[0]}. Sent to management (admin) for approval.`, 409);
     err.code = 'TEAM_CLASH';
     throw err;
   }
   if (finalApprove) await notifyAttendance(employee._id, request.from, request.to);
-  // Phone push on the FINAL outcome only (a head's approval just moves it to HR).
+  // The head said yes: now it waits for HR.
+  if (updated.status === 'pending_hr') await notifyApprovers({ request: updated, employee, actor });
+  // The person who asked hears the FINAL outcome only (a head's approval just moves it to HR).
   // After commit, never throws; a replay returned above, so it is never re-sent.
   if (finalApprove || decision === 'rejected') {
     await notifyLeaveDecided({ employeeId: employee._id, requestId: request._id, from: request.from, to: request.to, decision });
