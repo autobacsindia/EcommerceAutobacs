@@ -57,6 +57,7 @@ export const FEATURE_FLAGS = Object.freeze({
     // Off until procurement and Sachin sign off. The backend alone reads it, so the website,
     // the app, emails and WhatsApp all follow this one switch (services/shipsFromView.js).
     f('ships-from', 'Ships-from information', 'Tells customers that orders ship through our nationwide warehouse network, then the city once procurement confirms it ("Partner warehouse, Delhi"). Covers the website, customer app, emails, WhatsApp and app alerts. Turning it on messages nobody by itself.', { defaultEnabled: false }),
+    f('product-change-email', 'Product changed email', 'Emails the customer when the Marketing head changes a product in their order. Turning it back on sends nothing for changes already made.'),
   ],
   'team-panel': [
     f('sprocket', 'Sprocket AI', 'The staff AI assistant.'),

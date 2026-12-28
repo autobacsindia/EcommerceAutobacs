@@ -39,7 +39,7 @@ interface Order {
      * Which model of a variable product. Already on the wire — CUSTOMER_LIST_FIELDS
      * projects `items` whole — so this costs no extra field and no extra request.
      */
-    variantLabel?: string | null;
+    name?: string; variantLabel?: string | null;
   }>;
   trackingNumber?: string;
   /**
@@ -108,7 +108,7 @@ export default function OrdersPage() {
         order._id.toLowerCase().includes(query) ||
         order.items.some(item => {
           const product = item.product || item.productId;
-          return product?.name.toLowerCase().includes(query);
+          return (item.name || product?.name || '').toLowerCase().includes(query);
         })
       );
     }
@@ -353,7 +353,7 @@ export default function OrdersPage() {
                             rule the admin pickers use, so the two never disagree.
                           */}
                           <span className="text-ink/70 font-display">
-                            {variantDisplayName(product?.name, item.variantLabel, 'Unknown Product')} × {item.quantity}
+                            {variantDisplayName(item.name || product?.name, item.variantLabel, 'Unknown Product')} × {item.quantity}
                           </span>
                           <span className="text-ink-muted font-display">{formatRupees((item.price * item.quantity), { exact: true })}</span>
                         </div>

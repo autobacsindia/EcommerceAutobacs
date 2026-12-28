@@ -12,14 +12,16 @@ export const CORRECTION_REASONS = Object.freeze({
   price_mistake: 'Wrong price charged',
   goodwill: 'Goodwill',
   other: 'Other',
+  // Written only by a product change (services/productChangeService.js): the new product costs less.
+  product_changed: 'Product changed to a cheaper one',
   // Not a product: money sent back from the order's DELIVERY FEES (no product line).
   delivery_fee: 'Delivery fee refunded',
 });
 /** The one reason that is about the delivery fees, not a product line. */
 export const DELIVERY_FEE_REASON = 'delivery_fee';
-/** Reasons for a correction on a product line (every reason but the delivery fee). */
+/** Reasons a person may choose for a product line (not the delivery fee, not the one a product change writes). */
 export const LINE_CORRECTION_REASONS = Object.freeze(
-  Object.keys(CORRECTION_REASONS).filter((r) => r !== DELIVERY_FEE_REASON),
+  Object.keys(CORRECTION_REASONS).filter((r) => r !== DELIVERY_FEE_REASON && r !== 'product_changed'),
 );
 export const CORRECTION_REASON_VALUES = Object.freeze(Object.keys(CORRECTION_REASONS));
 

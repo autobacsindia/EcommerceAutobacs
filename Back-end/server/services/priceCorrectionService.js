@@ -56,7 +56,7 @@ import { toPaise, fromPaise } from '../utils/money.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import {
   CLIENT_KEY_PATTERN, CORRECTION_ELIGIBLE_ORDER_STATUSES, CORRECTION_GST_RATE, CORRECTION_REASONS,
-  CORRECTION_REASON_VALUES, CORRECTION_STATUS as S, CORRECTION_PAYOUT_METHODS, CORRECTION_PAYOUT_RAZORPAY,
+  CORRECTION_STATUS as S, CORRECTION_PAYOUT_METHODS, CORRECTION_PAYOUT_RAZORPAY,
   DELIVERY_FEE_GST_RATE, DELIVERY_FEE_REASON, LINE_CORRECTION_REASONS, RAZORPAY_REFUND_ID_PATTERN,
   correctionPayoutLabel, MAX_CORRECTIONS_PER_ORDER, MAX_CORRECTION_NOTE_CHARS,
   MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, MIN_CORRECTION_NOTE_CHARS,
@@ -159,6 +159,12 @@ function lineCeilings(order, { returns, payment }) {
     };
   });
   return { lines, remainingPaise };
+}
+
+/** What one line can still be sent back, in paise (services/productChangeService.js asks before it raises one). */
+export async function lineCeilingPaise(order, lineId) {
+  const { lines } = lineCeilings(order, await loadMoneyContext(order));
+  return lines.find((l) => l.lineId === idOf(lineId))?.ceilingPaise || 0;
 }
 
 const assertOpenOrder = (order) => {
@@ -401,7 +407,7 @@ export async function raise(actor, orderId, body = {}, req) {
 
   const clientKey = String(body.clientKey ?? '');
   if (!CLIENT_KEY_PATTERN.test(clientKey)) throw fail('The form key is missing. Reload the page and try again.', 400);
-  if (!CORRECTION_REASON_VALUES.includes(body.reason)) throw fail('Choose a reason.', 400);
+  if (body.reason !== DELIVERY_FEE_REASON && !LINE_CORRECTION_REASONS.includes(body.reason)) throw fail('Choose a reason.', 400);
   // A delivery-fee correction is about the order's fees, never a product; every other
   // reason is about one product line.
   const forFees = body.reason === DELIVERY_FEE_REASON;

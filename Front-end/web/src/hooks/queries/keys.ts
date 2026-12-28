@@ -481,6 +481,12 @@ export const attributionKeys = {
 /** `/admin/overview` — the admin's Company overview (teams, money waiting, activity). */
 export const overviewKeys = { all: ['admin-overview'] as const };
 /** One order's price corrections (GET /staff/orders/:id/price-corrections). */
+/** Changing an out-of-stock product on an order (GET /staff/orders/:id/product-changes). */
+export const productChangeKeys = {
+  all: ['product-changes'] as const,
+  forOrder: (orderId: string) => ['product-changes', 'order', orderId] as const,
+  search: (q: string) => ['product-changes', 'search', q] as const,
+};
 export const priceCorrectionKeys = {
   all: ['price-corrections'] as const,
   forOrder: (orderId: string) => ['price-corrections', 'order', orderId] as const,

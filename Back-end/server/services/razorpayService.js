@@ -21,6 +21,7 @@ import { isInternalEmail } from '../utils/customerContact.js';
 import userRepository from '../repositories/userRepository.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
 import { afterExtraPaid } from './extraChargeEffects.js';
+import { applyPaidProductChange } from './productChangeSettlement.js';
 import { isOrderClosed } from '../utils/extraCharge.js';
 import { enqueuePaymentFailedEmail, enqueueRefundStartedEmail, enqueueRefundProcessedEmail } from './orderStatusEmailService.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
@@ -827,6 +828,7 @@ class RazorpayService {
           extra.refund = { status: 'due', dueReason: wasDead ? 'Paid after the extra was cancelled' : `Paid after the order was ${order.status}` };
           extra.history.push({ at: now, action: 'refund_due', note: extra.refund.dueReason });
         }
+        await applyPaidProductChange(extra, order, { session, paidAt: now });
         await extra.save({ session });
         if (extra.user) await userRepository.incrementSpend(extra.user, { amountPaise: expected }, session);
         nowPaid = true;

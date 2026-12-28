@@ -47,6 +47,7 @@ import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
 import EditOrderAddress from '@/components/admin/EditOrderAddress';
 import OrderDeliveryFees, { type OrderDeliveryFeesSnapshot } from '@/components/orders/OrderDeliveryFees';
 import { streetLines } from '@/lib/deliveryAddress';
+import ProductChanges from '@/components/staff/work/ProductChanges';
 import OrderPriceCorrections from '@/components/admin/OrderPriceCorrections';
 import OrderNetSummary, { type OrderNet, type CorrectionPayout } from '@/components/orders/OrderNetSummary';
 
@@ -584,6 +585,11 @@ function AdminOrderDetailPageInner() {
             <OrderPriceCorrections orderId={orderId} readOnly decide={canManage} onChanged={fetchOrder} />
           </div>
 
+          {/* Products changed after the customer agreed. The admin reads them; the Marketing head makes them. */}
+          <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
+            <ProductChanges orderId={orderId} />
+          </div>
+
           {/* Supplier payments, expenses and supplier bills linked to this order (each opens in full). */}
           <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
             <AdminOrderPayments orderId={orderId} />
@@ -614,6 +620,11 @@ function AdminOrderDetailPageInner() {
               (or nothing, when the order has none). */}
           <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
             <OrderExtraCharges orderId={orderId} />
+          </div>
+
+          {/* The Marketing head changes an out-of-stock product here; everyone else reads the history. */}
+          <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
+            <ProductChanges orderId={orderId} onChanged={fetchOrder} />
           </div>
 
           {/* Money sent back on this live order (price corrections, delivery fee

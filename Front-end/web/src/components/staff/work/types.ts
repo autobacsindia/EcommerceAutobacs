@@ -16,6 +16,8 @@ export const PARCEL_STEP_OPTIONS: { value: ParcelStepStatus; label: string }[] =
 
 export type LineStage =
   | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
+  /** Changed to a dearer product: nothing is bought until the customer pays the difference. */
+  | 'customer_payment'
   | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled'
   /** Sent back by the customer after delivery; the server's stageLabel says whether the refund has gone out. */
   | 'returned';
@@ -25,6 +27,8 @@ export type LineAction =
   | 'payment_initiated' | 'payment_undo' | 'stock_undo' | 'decision_undo'
   /** Procurement may split the item across suppliers / change a supplier (Back-end supplierPartsService). */
   | 'supplier_parts'
+  /** Marketing head: change the out-of-stock product / settle a change the customer has not paid for (ProductChanges). */
+  | 'change_product' | 'settle_change'
   // Accounts (or the admin): a supplier change on this line waits for their review.
   | 'supplier_review'
   /** Split across 2+ suppliers: a paid part can be dispatched on its own (POST /ship with partId). */
@@ -276,6 +280,7 @@ export const STAGE_TONE: Record<LineStage, string> = {
   payment_pending: 'bg-red-100 text-red-800 ring-1 ring-red-300',
   with_supplier: 'bg-amber-300 text-amber-950 ring-1 ring-amber-500',
   customer_decision: 'bg-pink-100 text-pink-800',
+  customer_payment: 'bg-rose-100 text-rose-800',
   accounts_approval: 'bg-purple-100 text-purple-800',
   shipped: 'bg-green-100 text-green-800 ring-1 ring-green-300',
   delivered: 'bg-green-700 text-white',

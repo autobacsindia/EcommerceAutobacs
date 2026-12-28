@@ -40,6 +40,7 @@ jest.mock('@/components/orders/OrderWhatsAppStatus', () => ({ __esModule: true, 
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/extras/OrderExtraCharges', () => ({ __esModule: true, default: () => <div data-testid="order-extras" /> }));
 jest.mock('@/components/admin/OrderPriceCorrections', () => ({ __esModule: true, default: () => <div data-testid="price-corrections" /> }));
+jest.mock('@/components/staff/work/ProductChanges', () => ({ __esModule: true, default: () => <div data-testid="product-changes" /> }));
 jest.mock('@/components/payments/payLater/OrderPayLater', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/CreditLinks', () => ({ __esModule: true, LinkedSupplierCredit: () => null }));
 jest.mock('@/components/payments/OrderSupplierBills', () => ({ __esModule: true, default: () => null, AdminOrderPayments: () => <div data-testid="order-payments" /> }));
@@ -275,6 +276,7 @@ describe('AdminOrderDetailPage', () => {
       // The extras section asks the server, which lets the Marketing head record and
       // edit, and shows others the entries read-only (owner, 2026-12-04).
       expect(screen.getByTestId('order-extras')).toBeInTheDocument();
+      expect(screen.getByTestId('product-changes')).toBeInTheDocument();
       expect(screen.getByText(/money summary and team journey are shown to admins only/)).toBeInTheDocument();
       expect(screen.queryByRole('alert')).toBeNull();
     } finally {

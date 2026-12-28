@@ -18,6 +18,8 @@ import paymentRequestRepository from '../repositories/paymentRequestRepository.j
 import supplierDealRepository from '../repositories/supplierDealRepository.js';
 import { cancelledQuantityByItem } from '../utils/orderCancellation.js';
 import { toPaise } from '../utils/money.js';
+import { requestPartReplaced } from '../utils/supplierParts.js';
+import { isSuperseded } from '../utils/productChange.js';
 
 /** Approved (accounts said yes), on hold (approved, parked) or paid: the money is committed. */
 export const COMMITTED_STATUSES = Object.freeze(['approved', 'on_hold', 'paid']);
@@ -62,6 +64,24 @@ export function itemsCancelled(order, itemIds = []) {
   const cancelled = cancelledQuantityByItem(order);
   const qty = new Map((order.items || []).map((i) => [idOf(i._id), Number(i.quantity) || 0]));
   return ids.every((id) => !qty.has(id) || (cancelled.get(id) || 0) >= qty.get(id));
+}
+
+/**
+ * Why a PAID supplier payment is owed back to us, or null. One rule for the claim, the
+ * payment page and the order panel:
+ *   cancelled         every item it paid for was cancelled
+ *   supplier_changed  its part of a split item went to another supplier
+ *   product_changed   the customer took another product instead (Order.productChanges)
+ *   out_of_stock      procurement marked the item out of stock — the supplier has the
+ *                     money and no goods, so it is recorded before the product is changed
+ */
+export function supplierRefundReason(order, request) {
+  if (itemsCancelled(order, request?.itemIds)) return 'cancelled';
+  if (requestPartReplaced(order, request)) return 'supplier_changed';
+  if (isSuperseded(order, request)) return 'product_changed';
+  const ids = new Set((request?.itemIds || []).map(idOf));
+  const out = (order?.workflow?.lines || []).some((l) => ids.has(idOf(l.itemId)) && l.stock === 'out_of_stock' && !l.cancellationId);
+  return out ? 'out_of_stock' : null;
 }
 
 /** Units of a request in its own currency (rupees, or the foreign bill), as hundredths. */

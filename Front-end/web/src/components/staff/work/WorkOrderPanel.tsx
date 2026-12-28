@@ -32,6 +32,7 @@ import { LinePrice, OrderMoneySummary } from './OrderMoney';
 import SaleHistory from './SaleHistory';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import SupplierParts from './SupplierParts';
+import ProductChanges from './ProductChanges';
 import ShipsFrom from './ShipsFrom';
 import ReviewWhatsAppButton from '@/components/staff/salesInbox/ReviewWhatsAppButton';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
@@ -376,6 +377,9 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
         </ul>
         {o.money && <OrderMoneySummary money={o.money} itemCount={o.lines.length} />}
       </div>
+
+      {/* Changing an out-of-stock product, and every change made so far. */}
+      <ProductChanges orderId={o.id} onChanged={() => queryClient.invalidateQueries({ queryKey: staffKeys.orders() })} />
 
       <ShipsFrom order={o} onDone={done} />
 

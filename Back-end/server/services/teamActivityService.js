@@ -48,6 +48,11 @@ const NEXT_STAGE = Object.freeze({
   refund_requested: STAGE.ACCOUNTS_APPROVAL,
   refund_rejected: STAGE.CUSTOMER_DECISION,
   refund_approved: DONE,
+  product_changed: STAGE.STOCK_CHECK,
+  product_change_unpaid: STAGE.CUSTOMER_PAYMENT,
+  product_change_paid: STAGE.STOCK_CHECK,
+  product_change_absorbed: STAGE.STOCK_CHECK,
+  product_change_undone: STAGE.CUSTOMER_DECISION,
 });
 
 export const ACTION_LABELS = Object.freeze({
@@ -62,6 +67,11 @@ export const ACTION_LABELS = Object.freeze({
   shipped_own: 'Dispatched from our warehouse',
   customer_waits: 'Customer will wait',
   refund_requested: 'Customer wants a refund',
+  product_changed: 'Product changed, customer agreed',
+  product_change_unpaid: 'Product changed, customer to pay the difference',
+  product_change_paid: 'Customer paid the difference',
+  product_change_absorbed: 'New product given at the old price',
+  product_change_undone: 'Product change taken back',
   refund_rejected: 'Refund sent back to sales',
   refund_approval_failed: 'Refund approval failed',
   refund_approved: 'Refund approved',

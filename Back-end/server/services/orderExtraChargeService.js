@@ -68,6 +68,8 @@ export function shape(extra, actor, now = Date.now()) {
     amount: extra.amount,
     reason: extra.reason,
     customerConfirmed: extra.customerConfirmed,
+    // The difference for a changed product: the server worked the amount out, so it is not edited.
+    productChange: extra.productChange ? { lineId: idOf(extra.productChange.lineId), name: extra.productChange.name || '' } : null,
     status: extra.status,
     statusLabel: statusLabel(extra, now),
     requestedBy: extra.requestedByName || '',
@@ -108,7 +110,7 @@ export function shape(extra, actor, now = Date.now()) {
       by: extra.refund.byName || '',
     } : null,
     can: {
-      edit: extra.status === 'awaiting_accounts' && (manage || decide),
+      edit: extra.status === 'awaiting_accounts' && (manage || decide) && !extra.productChange,
       cancel: unpaid && manage && !extra.bankTransferPendingAt,
       decide: extra.status === 'awaiting_accounts' && decide && (isAdmin(actor) || idOf(extra.requestedBy) !== idOf(actor?._id)),
       sendLink: extra.status === 'approved' && manage && !extra.bankTransferPendingAt && !link,
@@ -117,7 +119,7 @@ export function shape(extra, actor, now = Date.now()) {
       void: mayRecordReceived(actor) && isReceivedOutside(extra) && extra.status === 'paid' && (!extra.refund || extra.refund.status === 'due'),
       editReceived: mayRecordReceived(actor) && isReceivedOutside(extra) && extra.status === 'paid' && !extra.refund,
       // A paid extra charge the customer had already paid for: show it as the product's new price.
-      makePriceChange: mayRecordReceived(actor) && !isReceivedOutside(extra) && extra.status === 'paid' && !extra.refund,
+      makePriceChange: mayRecordReceived(actor) && !extra.productChange && !isReceivedOutside(extra) && extra.status === 'paid' && !extra.refund,
     },
     history: (extra.history || []).map((h) => ({ at: h.at, by: h.byName || '', action: h.action, note: h.note || '' })),
   };
@@ -210,6 +212,7 @@ export async function editExtra(actor, id, input = {}, req) {
   const extra = await loadExtra(id);
   const manage = mayManage(actor, extra);
   if (!manage && !mayDecide(actor)) throw fail('Only the seller, the GTM head, Accounts or the admin can edit this.', 403);
+  if (extra.productChange) throw fail('This is the price difference for a changed product, worked out by the system. It cannot be edited; the Marketing head can take the change back.', 409);
   if (extra.status !== 'awaiting_accounts') throw fail('Accounts has already decided this. Cancel it and raise a new one.', 409);
   const amount = input.amount == null ? extra.amount : cleanAmount(input.amount);
   const reason = input.reason == null ? extra.reason : cleanReason(input.reason);
@@ -238,6 +241,11 @@ export async function editExtra(actor, id, input = {}, req) {
 export async function cancelExtra(actor, id, input = {}, req) {
   const extra = await loadExtra(id);
   if (!mayManage(actor, extra)) throw fail('Only the seller, the GTM head or the admin can cancel this.', 403);
+  return cancelLoaded(actor, extra, input, req);
+}
+
+/** The cancel itself, for a caller that has already decided who may (productChangeService). */
+export async function cancelLoaded(actor, extra, input = {}, req) {
   if (extra.status === 'cancelled') return shape(extra, actor);
   if (!['awaiting_accounts', 'approved'].includes(extra.status)) throw fail('This extra charge can no longer be cancelled.', 409);
   if (extra.bankTransferPendingAt) throw fail('A bank transfer is waiting for Accounts on this extra. Wait until they confirm or reject it.', 409);

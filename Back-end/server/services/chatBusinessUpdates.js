@@ -284,6 +284,34 @@ const WORKFLOW_EVENTS = {
     text: `⏳ ${customerOf(order)} will wait for ${itemName(order, itemId)} on ${orderNumber(order)}${by ? ` (recorded by ${by})` : ''}. Procurement: please source it when it is back.`,
   }),
 
+  // The marketing head put another product in an out-of-stock one's place (customer agreed).
+  product_changed: async (order, { itemId, by, note }, { jobId }) => orderPost(order, {
+    space: SPACE.procurement,
+    key: keyOf(`product-changed-${idOf(order._id)}-${itemId}`, jobId),
+    text: `🔁 Product changed on ${orderNumber(order)}${by ? ` by ${by}` : ''}: ${note}. The customer agreed. Procurement: do not buy the old one; please check stock for the new one.`,
+  }),
+  product_change_unpaid: async (order, { itemId, by, note }, { jobId }) => orderPost(order, {
+    space: SPACE.procurement,
+    key: keyOf(`product-change-unpaid-${idOf(order._id)}-${itemId}`, jobId),
+    text: `🔁 Product changed on ${orderNumber(order)}${by ? ` by ${by}` : ''}: ${note}. Procurement: do not buy anything yet. The customer pays the difference first, and we will tell you here.`,
+  }),
+  product_change_paid: async (order, { itemId, note }, { jobId }) => orderPost(order, {
+    space: SPACE.procurement,
+    key: keyOf(`product-change-paid-${idOf(order._id)}-${itemId}`, jobId),
+    text: `✅ ${customerOf(order)} paid the difference${note ? ` (${note})` : ''} on ${orderNumber(order)}. Procurement: please check stock for ${itemName(order, itemId)}.`,
+  }),
+  product_change_undone: async (order, { itemId, by, note }, { jobId }) => orderPost(order, {
+    space: SPACE.procurement,
+    key: keyOf(`product-change-undone-${idOf(order._id)}-${itemId}`, jobId),
+    text: `↩️ The product change on ${orderNumber(order)} was taken back${by ? ` by ${by}` : ''}. The item is ${itemName(order, itemId)} again and waits for the customer's answer${note ? `. Reason: “${String(note).slice(0, 200)}”` : ''}.`,
+  }),
+  // What Accounts has to do about it: approve money, note a price given away, replace an invoice.
+  product_change_accounts: async (order, { itemId, by, note }, { jobId }) => orderPost(order, {
+    space: SPACE.accounts,
+    key: keyOf(`product-change-accounts-${idOf(order._id)}-${itemId}`, jobId),
+    text: `🧾 Product changed on ${orderNumber(order)}${by ? ` by ${by}` : ''}. Accounts: ${note}`,
+  }),
+
   // Accounts sent the refund back with a reason.
   refund_rejected: async (order, { itemId, by, note }, { jobId }) => {
     const { space, owners, fallback } = await customerSide(order);

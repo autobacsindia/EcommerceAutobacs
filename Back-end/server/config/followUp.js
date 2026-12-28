@@ -45,6 +45,7 @@ export const DEFAULT_SLA_MIN = Object.freeze({
   // no promised-date field yet, so 3 office days applies to every line for now.
   [STAGE.WITH_SUPPLIER]: 3 * OFFICE_DAY_MIN,
   [STAGE.CUSTOMER_DECISION]: 240,
+  [STAGE.CUSTOMER_PAYMENT]: 2 * OFFICE_DAY_MIN,
   [STAGE.ACCOUNTS_APPROVAL]: OFFICE_DAY_MIN,
   // A parcel in transit with no expected date: 3 office days after dispatch.
   // With a date: the end of the expected day (IST) + 1 calendar day.

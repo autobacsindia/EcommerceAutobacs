@@ -64,8 +64,8 @@ import * as suppliers from './supplierService.js';
 import * as couriers from './courierPartnerService.js';
 import * as deals from './supplierDealService.js';
 import * as bills from './supplierBillService.js';
-import { itemsCancelled } from './supplierAdvanceGuard.js';
-import { partForRequest, requestPartReplaced } from '../utils/supplierParts.js';
+import { itemsCancelled, supplierRefundReason } from './supplierAdvanceGuard.js';
+import { partForRequest } from '../utils/supplierParts.js';
 import * as credit from './supplierLedgerService.js';
 import * as margins from './supplierMarginService.js';
 import { projectForLink, projectCode } from './staffProjectService.js';
@@ -1532,8 +1532,7 @@ function payPinned(r) {
 async function paidRefundWhy(r) {
   if (!r.order) return null;
   const order = await orderRepository.findForWorkflow(idOf(r.order));
-  if (itemsCancelled(order, r.itemIds)) return 'cancelled';
-  return requestPartReplaced(order, r) ? 'supplier_changed' : null;
+  return supplierRefundReason(order, r);
 }
 async function orderGone(r) {
   if (r.kind !== 'supplier' || !r.order) return false;
@@ -2974,7 +2973,7 @@ export async function forOrder(actor, orderId) {
     : [null, new Map()];
   const refundOf = (r) => {
     if (r.kind !== 'supplier' || r.status !== 'paid') return null;
-    const why = itemsCancelled(order, r.itemIds) ? 'cancelled' : requestPartReplaced(order, r) ? 'supplier_changed' : null;
+    const why = supplierRefundReason(order, r);
     if (!why) return null;
     const claim = claims.get(idOf(r._id)) || null;
     return { claim, canClaim: !claim && credit.mayPropose(actor), savedSupplier: Boolean(r.supplier), why };

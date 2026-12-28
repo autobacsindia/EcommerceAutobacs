@@ -11,8 +11,7 @@ import supplierRepository from '../repositories/supplierRepository.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { keysetPage, plainQuery } from '../utils/listQuery.js';
 import { toPaise, fromPaise } from '../utils/money.js';
-import { itemsCancelled } from './supplierAdvanceGuard.js';
-import { requestPartReplaced } from '../utils/supplierParts.js';
+import { supplierRefundReason } from './supplierAdvanceGuard.js';
 import { orderNumber as orderNumberOf } from '../utils/invoiceFormat.js';
 import { MAX_LINKED_PRODUCTS } from '../models/SupplierLedgerEntry.js';
 import { findSalesProducts } from './salesOrderService.js';
@@ -514,8 +513,9 @@ async function claimablePayment(requestId) {
   const order = r.order ? await orderRepository.findForWorkflow(idOf(r.order)) : null;
   // The customer cancelled the item, or procurement changed the supplier of the part
   // this paid for (utils/supplierParts.js): either way the supplier owes it back.
-  if (!r.order || (!itemsCancelled(order, r.itemIds) && !requestPartReplaced(order, r))) {
-    throw fail(`${r.number}: the item is not cancelled and its supplier was not changed — a refund is raised only then.`, 409);
+  // Or the item is out of stock there, or the customer took another product instead.
+  if (!r.order || !supplierRefundReason(order, r)) {
+    throw fail(`${r.number}: the item is not cancelled or out of stock, and its supplier was not changed — a refund is raised only then.`, 409);
   }
   return r;
 }

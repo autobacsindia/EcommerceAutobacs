@@ -79,6 +79,7 @@ import { checkAttachments } from './storage/attachmentCheck.js';
 import { and, amountOf, istRange, keysetPage, plainQuery, searchClauses, searchWords } from '../utils/listQuery.js';
 import { storeAll } from './storage/storeAll.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
+import { isSupersededFor } from '../utils/productChange.js';
 
 const PAGE_SIZE = 25;
 const FILE_FOLDER = 'return-files'; // a PRIVATE prefix (storage/assetScope.js)
@@ -1068,7 +1069,7 @@ export async function openSupplierClaims(rr) {
   const claims = [...groups].map(([supplierName, orderItemIds]) => {
     // The supplier payment that paid for these lines: the newest that covers one of them.
     const pr = (requests || []).find((r) => r.status !== 'cancelled' && r.status !== 'declined'
-      && (r.itemIds || []).some((x) => orderItemIds.some((o) => idOf(o) === idOf(x))));
+      && (r.itemIds || []).some((x) => orderItemIds.some((o) => idOf(o) === idOf(x) && !isSupersededFor(order, r, o))));
     return {
       status: 'open',
       supplierName,

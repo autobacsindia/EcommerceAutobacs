@@ -33,6 +33,8 @@ export const STAGE = Object.freeze({
   PAYMENT_PENDING: 'payment_pending',   // supplier payment raised, waiting for accounts / admin to pay
   WITH_SUPPLIER: 'with_supplier',       // procurement: ordered, waiting for the supplier's proof
   CUSTOMER_DECISION: 'customer_decision', // sales: out of stock — wait or refund?
+  // sales / marketing head: the product was changed to a dearer one, the customer has to pay first
+  CUSTOMER_PAYMENT: 'customer_payment',
   ACCOUNTS_APPROVAL: 'accounts_approval', // accounts: approve the refund
   SHIPPED: 'shipped',                   // in transit (operations follows up)
   DELIVERED: 'delivered',
@@ -49,6 +51,7 @@ export const STAGE_LABELS = Object.freeze({
   [STAGE.PAYMENT_PENDING]: 'Payment Pending',
   [STAGE.WITH_SUPPLIER]: 'Ordered From Supplier',
   [STAGE.CUSTOMER_DECISION]: 'Out of stock — ask customer',
+  [STAGE.CUSTOMER_PAYMENT]: 'Product changed — customer to pay first',
   [STAGE.ACCOUNTS_APPROVAL]: 'Refund — waiting for accounts',
   [STAGE.SHIPPED]: 'Dispatched',
   [STAGE.DELIVERED]: 'Delivered',
@@ -169,8 +172,15 @@ export const STAGE_TEAM = Object.freeze({
   [STAGE.PAYMENT_PENDING]: 'procurement',
   [STAGE.WITH_SUPPLIER]: 'procurement',
   [STAGE.CUSTOMER_DECISION]: 'sales',
+  [STAGE.CUSTOMER_PAYMENT]: 'sales',
   [STAGE.ACCOUNTS_APPROVAL]: 'accounts',
 });
+
+/**
+ * Stages that wait on the CUSTOMER. A website order has no seller, so there the
+ * marketing head chases them; a seller's order stays with sales.
+ */
+export const CUSTOMER_STAGES = Object.freeze(new Set([STAGE.CUSTOMER_DECISION, STAGE.CUSTOMER_PAYMENT]));
 
 /** Order states after which no team has anything left to do. */
 const FINISHED_ORDER_STATUSES = new Set(['cancelled', 'returned', 'delivered']);
@@ -213,6 +223,10 @@ export function lineStage(order, wfLine, quantities = null) {
   if (committed >= live) {
     return (q.delivered.get(id) || 0) >= live ? STAGE.DELIVERED : STAGE.SHIPPED;
   }
+
+  // The product was changed and the customer still owes the difference: no team may buy
+  // or ship it. No action is offered in this stage, so every existing check refuses it.
+  if (wfLine.customerPaymentAt) return STAGE.CUSTOMER_PAYMENT;
 
   // Bought from several suppliers (utils/supplierParts.js): the line follows its
   // active parts — any payment waiting → Payment Pending; every part paid →
@@ -400,7 +414,7 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
 /** The stage that best describes the whole order — what its one pill shows (and is coloured by). */
 function summaryStage(lines, inTransit) {
   const order = [
-    STAGE.STOCK_CHECK, STAGE.CUSTOMER_DECISION, STAGE.ACCOUNTS_APPROVAL,
+    STAGE.STOCK_CHECK, STAGE.CUSTOMER_DECISION, STAGE.CUSTOMER_PAYMENT, STAGE.ACCOUNTS_APPROVAL,
     STAGE.OWN_STOCK, STAGE.TO_SHIP, STAGE.PAYMENT_PENDING, STAGE.WITH_SUPPLIER,
   ];
   for (const stage of order) {
