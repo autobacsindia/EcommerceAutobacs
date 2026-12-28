@@ -7,7 +7,7 @@
  * as a push tap, src/push/routes.ts). "Mark all read" clears the badge.
  */
 import { useMemo } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, RefreshControl, SectionList, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, type AppNotification } from '../src/api';
@@ -16,6 +16,7 @@ import { useMarkRead, useNotificationList } from '../src/notifications/useInbox'
 import { pushTarget } from '../src/push/routes';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, ComingSoon, EmptyState, ErrorState, FadeIn, haptic, SkeletonList, T, toneColors, usePullRefresh } from '../src/ui';
+import { Pressable, Text } from '../src/ui/selectable';
 
 export default function Notifications() {
   const q = useNotificationList();

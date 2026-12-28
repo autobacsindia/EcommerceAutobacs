@@ -9,7 +9,7 @@
  * "Read" only changes on screen after the server confirmed it.
  */
 import { useMemo } from 'react';
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, spacing, type, fs } from '../src/theme';
@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, ListSkeleton, StaggerIn, StripeLoader, haptic, 
 import { useApp } from '../src/store';
 import { useInbox } from '../src/notifications/useInbox';
 import { dayBucket, relativeTime, routeForInboxItem, type InboxItem } from '../src/notifications/inboxRules';
+import { Pressable, Text } from '../src/ui/selectable';
 
 function UpdateRow({ item, onPress }: { item: InboxItem; onPress: () => void }) {
   const isOrder = item.type === 'order';

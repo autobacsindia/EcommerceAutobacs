@@ -5,7 +5,7 @@
  * — prices and discounts are worked out there by the server, never on the phone.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import { listFilters } from '../../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 import { ChipRow, FilterChip } from '../../src/ui/premium';
 import { QuotesToChase } from '../../src/sales/QuotesToChase';
+import { Pressable } from '../../src/ui/selectable';
 
 const TABS: { value: QuotationTab; label: string }[] = [
   { value: 'open', label: 'Open' },

@@ -13,7 +13,7 @@
  * sending, so a double tap cannot raise two.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,6 +30,7 @@ import { EXPENSE_OPTIONS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/k
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { DetailSkeleton } from '../../src/ui/kit';
+import { Pressable } from '../../src/ui/selectable';
 
 const REIMBURSEMENT = 'reimbursement';
 const MAX_BILLS = 5;

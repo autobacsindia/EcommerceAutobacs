@@ -11,7 +11,7 @@
  * Reassign) opens the people editor straight away.
  */
 import { useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,6 +40,7 @@ import { Avatar, AvatarStack, FilterChip, ProgressBar, SearchBar, SectionTitle }
 import { showToast } from '../../src/ui/toast';
 import { loaded } from '../../src/lib/queryState';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 /** HTML notes from the panel's editor → plain lines for the phone. */
 const plain = (html: string) =>

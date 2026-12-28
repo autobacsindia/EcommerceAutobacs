@@ -5,7 +5,7 @@
  * before/after photos.
  */
 import { useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Frame } from '../api';
 import { colors, spacing } from '../theme';
 import { Button, T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 export async function shrinkPhoto(uri: string): Promise<Frame> {
   const img = await ImageManipulator.manipulate(uri).resize({ width: 1280 }).renderAsync();

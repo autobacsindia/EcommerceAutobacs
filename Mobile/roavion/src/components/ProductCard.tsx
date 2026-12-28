@@ -12,7 +12,7 @@
  * discount or a total of its own.
  */
 import { memo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { alpha, colors, elevation, font, radius, spacing, fs } from '../theme';
@@ -22,6 +22,7 @@ import { Photo } from './ui';
 import FitBadge from './FitBadge';
 import { Badge, PressScale, Price, Rating, StripeLoader, haptic, usePressScale } from '../ui';
 import Animated from 'react-native-reanimated';
+import { Pressable, Text } from '../ui/selectable';
 
 export const CARD_WIDTH = 172;
 

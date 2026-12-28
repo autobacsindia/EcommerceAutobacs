@@ -4,10 +4,11 @@
  * "Read more" link so a long description doesn't bury the reviews.
  */
 import { memo, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, fs, spacing, type } from '../theme';
 import { aboutBlocks } from './htmlText';
+import { Pressable, Text } from '../ui/selectable';
 
 const FOLD = 5;
 

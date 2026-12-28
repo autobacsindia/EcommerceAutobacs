@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,6 +12,7 @@ import { sharePdf } from '../../src/lib/sharePdf';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, CHROME_FONT_SCALE, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const PAYSLIPS_KEY = ['payslips'] as const;
 const SALARY_KEY = ['my-salary'] as const;

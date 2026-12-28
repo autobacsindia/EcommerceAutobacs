@@ -1,6 +1,6 @@
 /** Tap a person (their name or photo in a group): who they are, and Message / Voice / Video. */
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import { NO_PEOPLE, usePeople } from './hooks';
 import { openPhotos } from './PhotoViewer';
 import { lastSeenLabel } from '../lib/format';
 import { useLastSeen, useOnline } from './presence';
+import { Pressable, Text } from '../ui/selectable';
 
 export function PersonSheet({ person, meId, onClose }: { person: Person; meId: string; onClose: () => void }) {
   const qc = useQueryClient();

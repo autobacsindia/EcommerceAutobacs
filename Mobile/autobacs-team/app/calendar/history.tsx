@@ -1,5 +1,5 @@
 /** Every change to the calendar this person may see, newest first. Nothing here can be edited. */
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { errorMessage } from '../../src/api';
 import { useAllHistory } from '../../src/calendar/hooks';
@@ -7,6 +7,7 @@ import { aboutRow, ACTIONS, changeLine } from '../../src/calendar/model';
 import { Note } from '../../src/calendar/ui';
 import { formatDay, formatTime, istDate } from '../../src/lib/dates';
 import { Button, Card, EmptyState, ErrorState, Li, Screen, SkeletonList, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 export default function CalendarHistoryScreen() {
   const q = useAllHistory();

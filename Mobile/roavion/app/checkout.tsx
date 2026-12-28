@@ -12,7 +12,7 @@
  * to the backend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Linking, Modal, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +38,7 @@ import {
 } from '../src/checkout/checkoutChoices';
 import { fetchAddresses, MAX_ADDRESSES, saveAddresses, toSavedAddress, type SavedAddress } from '../src/api/profile';
 import { PRIVACY_URL, TERMS_URL } from '../src/support';
+import { Pressable, Text } from '../src/ui/selectable';
 
 interface Address {
   fullName: string;

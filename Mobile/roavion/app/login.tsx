@@ -4,7 +4,7 @@
  * "too many attempts" read the same here as on the website.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, font, spacing, type, fs } from '../src/theme';
 import { PremiumButton, PressScale } from '../src/ui';
@@ -12,6 +12,7 @@ import { AuthShell, Field, FormMessage } from '../src/account/AuthShell';
 import { useApp } from '../src/store';
 import { GoogleButton } from '../src/auth/GoogleButton';
 import { requestPasswordReset } from '../src/api/account';
+import { Text } from '../src/ui/selectable';
 
 export default function LoginScreen() {
   const router = useRouter();

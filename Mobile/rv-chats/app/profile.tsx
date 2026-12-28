@@ -9,7 +9,7 @@
  * Role, team and other HR details are deliberately not here — HR manages those.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { colors, font, radius, spacing } from '../src/theme';
 import { Button, CHROME_FONT_SCALE, Loading } from '../src/ui';
 import { Avatar } from '../src/ui/chat';
 import { useLayout } from '../src/ui/layout';
+import { Pressable, Text } from '../src/ui/selectable';
 
 export default function EditProfile() {
   const me = useMe();

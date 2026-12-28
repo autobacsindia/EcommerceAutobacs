@@ -8,7 +8,7 @@
  * refuses. Saving is single-flight: the button is disabled until it answers.
  */
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,6 +20,7 @@ import { useApp } from '../src/store';
 import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 const BLANK: SavedAddress = { fullName: '', phone: '', houseNumber: '', addressLine1: '', landmark: '', city: '', state: '', postalCode: '' };
 

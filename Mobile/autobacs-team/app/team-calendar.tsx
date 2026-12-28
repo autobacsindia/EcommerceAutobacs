@@ -4,7 +4,7 @@
  * The server decides whose names come back; the reason is never sent.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
@@ -13,6 +13,7 @@ import { calendarDays, clashDays, stepAnchor, viewRange, type CalView } from '..
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, Segmented, SkeletonList, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable } from '../src/ui/selectable';
 
 function TeamCalendarScreenContent() {
   const today = istDate();

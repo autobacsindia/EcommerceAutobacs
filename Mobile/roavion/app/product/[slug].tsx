@@ -20,7 +20,7 @@
  * similar / bought-together / recently-viewed rails.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Alert, RefreshControl, ScrollView, Share, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -67,6 +67,7 @@ import { applyFestivalOffer, festivalPriceRange, resolveFestivalSetting, saleEve
 import { shippingStatement } from '../../src/product/delivery';
 import { productShareUrl, shareTitle } from '../../src/product/productRules';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {

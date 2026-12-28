@@ -7,7 +7,7 @@
  * link cannot open them.
  */
 import { useEffect, useState } from 'react';
-import { Appearance, AppState, Text, useColorScheme, View } from 'react-native';
+import { Appearance, AppState, useColorScheme, View } from 'react-native';
 import { router, Stack, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -30,6 +30,7 @@ import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
 import { AppLock } from '../src/settings/AppLock';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 installCrashReports('autobacs-team');
 SplashScreen.preventAutoHideAsync().catch(() => {});

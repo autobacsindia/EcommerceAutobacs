@@ -6,7 +6,7 @@
  * itself, which is what keeps the price on screen and the price charged the same.
  */
 import { useCallback, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { BrandHeader } from '../../src/components/AppHeader';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import { useApp } from '../../src/store';
 import { CartDelivery } from '../../src/checkout/CartDelivery';
 import { useDeliveryFees } from '../../src/product/useProductExtras';
 import { useFeature } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 export default function CartScreen() {
   const reelsOn = useFeature('reels');

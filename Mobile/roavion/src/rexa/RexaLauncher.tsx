@@ -8,7 +8,7 @@
  *   <RexaLauncher bottom={tabBarSpace + 12} />
  */
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing, FadeIn, FadeInRight, FadeOut, FadeOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
@@ -17,6 +17,7 @@ import { haptic } from '../ui';
 import { RexaFace } from './RexaFace';
 import { RexaSheet } from './RexaSheet';
 import { useRexaLook, useRexaStatus } from './useRexa';
+import { Pressable, Text } from '../ui/selectable';
 
 const SIZE = 56;
 /** The label shows once per app session, not on every tab visit. */

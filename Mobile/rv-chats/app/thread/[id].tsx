@@ -3,7 +3,7 @@
  * composer. Replies sent here are the same thread replies the web shows.
  */
 import { useCallback, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
 import { useMe } from '../../src/auth/session';
@@ -17,6 +17,7 @@ import { typingLine, useTyping } from '../../src/live/typing';
 import { setOpenView } from '../../src/state/keys';
 import { colors, font, spacing, useWallpaper } from '../../src/theme';
 import { ErrorState, Loading, T } from '../../src/ui';
+import { Text } from '../../src/ui/selectable';
 
 export default function ThreadScreen() {
   const { id, channel } = useLocalSearchParams<{ id: string; channel: string }>();

@@ -13,7 +13,7 @@
  *  - Rejoin (app reopened during a call) and the short "Call ended" card.
  */
 import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { selectionHaptic } from '../chat/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ import { Avatar } from '../ui/chat';
 import { formatDuration } from './callState';
 import { streamUrl, videoView } from './media';
 import { useCalls } from './CallProvider';
+import { Pressable, Text } from '../ui/selectable';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 

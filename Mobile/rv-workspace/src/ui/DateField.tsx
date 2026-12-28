@@ -6,13 +6,14 @@
  * Values stay the app's strings: 'YYYY-MM-DD' and 'HH:MM'.
  */
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { formatDay } from '../lib/dates';
 import { dateToPicker, formatTime12, pickerToDate, pickerToTime, timeToPicker } from '../lib/pickers';
 import { colors, font, radius, spacing } from '../theme';
 import { Button, Field } from './index';
+import { Pressable, Text } from './selectable';
 
 type Props = {
   label: string;

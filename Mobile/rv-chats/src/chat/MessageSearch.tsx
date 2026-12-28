@@ -4,7 +4,7 @@
  * a short pause before asking.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../api';
@@ -15,6 +15,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { RowsSkeleton } from '../ui/Skeleton';
 import { usePeople } from './hooks';
 import { ResultRow } from './ResultRow';
+import { Pressable } from '../ui/selectable';
 
 const DEBOUNCE_MS = 350;
 

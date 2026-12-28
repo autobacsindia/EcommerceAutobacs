@@ -11,7 +11,7 @@
  * towards "most used", exactly like opening it from Home.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Modal, ScrollView, View, useWindowDimensions } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import { haptic } from './haptics';
 import { NavRow } from './kit';
 import { initialsOf, SearchBar } from './premium';
 import { useFeatureFlags } from '../featureFlags';
+import { Pressable, Text } from './selectable';
 
 type Tab = { href: Href; label: string; icon: IconName; show: boolean };
 

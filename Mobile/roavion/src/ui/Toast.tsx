@@ -10,12 +10,13 @@
  * a new one replaces the old. Announced to screen readers.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInUp, SlideOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { haptic } from './motion';
+import { Pressable, Text } from './selectable';
 
 type ToastTone = 'default' | 'success' | 'error';
 export type ToastOptions = {

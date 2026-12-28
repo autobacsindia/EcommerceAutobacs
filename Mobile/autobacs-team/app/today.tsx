@@ -4,7 +4,7 @@
  * Counts are computed by the server over everyone this login may see.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type TodayGroup } from '../src/api';
@@ -12,6 +12,7 @@ import { formatClock, formatDay, formatTime } from '../src/lib/dates';
 import { TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, haptic, LinkRow, Screen, SkeletonList, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 export default function TodayScreen() {
   const [group, setGroup] = useState<TodayGroup>('not_in');

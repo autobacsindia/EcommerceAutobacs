@@ -9,7 +9,7 @@
  * Android only: an iPhone keeps the built-in tone.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import AlarmTone from '../modules/alarm-tone';
 import { useAlarms } from '../src/alarms/AlarmProvider';
@@ -19,6 +19,7 @@ import { onTrip } from '../src/settings/lockRules';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable } from '../src/ui/selectable';
 
 type Song = { uri: string; name: string; durationMs: number };
 

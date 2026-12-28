@@ -11,7 +11,7 @@
  * unless the person scrolled up to read older ones.
  */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Linking, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,6 +32,7 @@ import { Button, Card, ComingSoon, ErrorState, Screen, T } from '../../src/ui';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { FilterChip } from '../../src/ui/premium';
 import { useScreenFocused } from '../../src/ui/useScreenFocused';
+import { Pressable } from '../../src/ui/selectable';
 
 const NEAR_BOTTOM_PX = 120;
 

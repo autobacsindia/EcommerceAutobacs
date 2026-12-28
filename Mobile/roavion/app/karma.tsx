@@ -4,7 +4,7 @@
  * redeemed only inside the server's order pricing.
  */
 import { useMemo } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { shortDate } from '../src/account/format';
 import { Panel, SignedIn, accountStyles } from '../src/account/AccountParts';
 import { colors, font, fs, inr, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, StripeLoader } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 export default function KarmaScreen() {
   return (

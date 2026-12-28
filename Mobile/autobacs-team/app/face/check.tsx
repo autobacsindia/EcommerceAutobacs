@@ -15,7 +15,7 @@
  *  Frames are deleted from the phone as soon as the server has answered.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +34,7 @@ import { ACTION_PROMPT, POSE_STEPS, PUNCH_DONE, refusalHelp } from '../../src/li
 import { colors, font, spacing, themed } from '../../src/theme';
 import { Button, haptic, T } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 type Step =
   | { kind: 'preparing' }

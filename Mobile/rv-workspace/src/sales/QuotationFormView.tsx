@@ -10,7 +10,7 @@
  * Nothing changes on screen until the server answers; a refusal shows its words.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,6 +25,7 @@ import { QUOTATIONS_KEY, quotationFormKey, quotationKey } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Field, Segmented, T } from '../ui';
 import { Section } from '../ui/kit';
+import { Pressable } from '../ui/selectable';
 
 function useDebounced<V>(v: V, ms = 300): V {
   const [out, setOut] = useState(v);

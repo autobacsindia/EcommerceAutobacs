@@ -9,7 +9,7 @@
  * the list on its own.
  */
 import { useEffect, useMemo } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -20,6 +20,7 @@ import { useSavedIds } from '../src/product/useSaved';
 import { colors, font, spacing, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PressScale, StripeLoader } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
+import { Text } from '../src/ui/selectable';
 
 const PAGE = 8;
 

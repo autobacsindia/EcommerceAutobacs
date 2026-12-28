@@ -10,7 +10,7 @@
  * loading, sort/filter as bottom sheets, cards sized to the column.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -32,6 +32,7 @@ import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
 import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, IconButton, Overline, PressScale, PremiumButton } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 /** Results per search page. */
 const SEARCH_PAGE_SIZE = 40;

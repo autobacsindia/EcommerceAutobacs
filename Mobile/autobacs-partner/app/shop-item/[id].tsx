@@ -1,6 +1,6 @@
 /** One Carkart product: models, this buyer's prices by quantity, stock, and the cart button. */
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import { inCart, readQty } from '../../src/shop/rules';
 import { stockLabel } from '../../src/shop/words';
 import { colors, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Card, Field, Loading, Screen, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 export default function ShopItem() {
   const { id } = useLocalSearchParams<{ id: string }>();

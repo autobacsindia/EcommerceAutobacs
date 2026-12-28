@@ -19,7 +19,7 @@
  * refuses a second press, and the screen reads the quotation again after every answer.
  */
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, workApi } from '../../src/api';
@@ -39,6 +39,7 @@ import { Button, Card, Chip, ErrorState, Field, Li, Screen, T } from '../../src/
 import { ContactButtons } from '../../src/ui/Contact';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function Money({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (

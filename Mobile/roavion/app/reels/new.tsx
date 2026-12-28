@@ -9,7 +9,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -30,6 +29,7 @@ import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } fr
 import { GlassChip, Overline, PremiumButton, Price, PressScale, StripeLoader, Stripes, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const MAX_SECONDS = 60;
 /** Client-side guard only; the server's maxBytes (and its size check) is the real limit. */

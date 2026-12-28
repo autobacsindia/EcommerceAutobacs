@@ -5,7 +5,7 @@
  * the card until the server has answered (useTaskActions). Tap opens the task.
  */
 import { useRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { colors, font, radius } from '../theme';
 import { haptic } from '../ui/haptics';
 import { AvatarStack, PressScale } from '../ui/premium';
 import { useTaskActions } from './useTaskActions';
+import { Pressable, Text } from '../ui/selectable';
 
 const PRIORITY_COLOR: Record<TaskRow['priority'], string> = {
   urgent: colors.bad, high: colors.orange, normal: colors.line, low: colors.line,

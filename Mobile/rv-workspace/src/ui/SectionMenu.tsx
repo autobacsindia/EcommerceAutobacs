@@ -8,7 +8,7 @@
  * lib/sections.ts, which only arranges what lib/roles.ts already allows.
  */
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Me } from '../api/types';
@@ -22,6 +22,7 @@ import { NavRow } from './kit';
 import { Illustrated, PressScale, SearchBar, SectionTitle } from './premium';
 import { showToast } from './toast';
 import { useFeatureFlags } from '../featureFlags';
+import { Pressable, Text } from './selectable';
 
 function Badge({ n }: { n: number }) {
   return (

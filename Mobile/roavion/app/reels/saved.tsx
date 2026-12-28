@@ -7,7 +7,7 @@
  * phones. A saved reel that was later taken down simply drops out of the list.
  */
 import { useCallback } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SizedImage } from '../../src/media/SizedImage';
@@ -20,6 +20,7 @@ import { useApp } from '../../src/store';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, Shimmer, StripeLoader } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const GAP = spacing.md;
 

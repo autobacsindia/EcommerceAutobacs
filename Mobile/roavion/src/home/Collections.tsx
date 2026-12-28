@@ -10,7 +10,7 @@
  *    three across, on white cards.
  */
 import { memo, useCallback } from 'react';
-import { FlatList, StyleSheet, Text, View, useWindowDimensions, type ListRenderItemInfo } from 'react-native';
+import { FlatList, StyleSheet, View, useWindowDimensions, type ListRenderItemInfo } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { SizedImage } from '../media/SizedImage';
@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Category, Product } from '../api/catalogue';
 import { colors, elevation, font, radius, spacing, type, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
+import { Text } from '../ui/selectable';
 
 const GAP = spacing.md;
 

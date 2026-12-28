@@ -14,12 +14,13 @@
  * Keys must match Back-end/server/config/featureFlags.js.
  */
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { api } from './api/client';
 import { colors, fs } from './theme';
 import { GARAGE_3D } from './features';
+import { Text } from './ui/selectable';
 
 export const FEATURE_APP = 'customer-app';
 export const featureQueryKey = ['features', FEATURE_APP] as const;

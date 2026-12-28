@@ -5,13 +5,14 @@
  * Live categories, scrolls sideways; an unknown category gets a generic icon.
  */
 import { memo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Category } from '../api/catalogue';
 import { colors, elevation, font, fs, radius, spacing } from '../theme';
 import { PressScale, Shimmer } from '../ui';
 import { iconForCategory } from './rules';
+import { Text } from '../ui/selectable';
 
 
 const TILE = 60;

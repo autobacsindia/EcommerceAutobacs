@@ -11,11 +11,12 @@
  * All accept `onDark` for carbon/black screens (Reels).
  */
 import { type ReactNode } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, type } from '../theme';
 import { PremiumButton } from './primitives';
 import { StripeLoader, Stripes } from './loaders';
+import { Text } from './selectable';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 type Action = { label: string; onPress: () => void };

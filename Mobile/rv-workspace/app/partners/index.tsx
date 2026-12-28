@@ -13,7 +13,7 @@
  * (someone else decided) shows the server's words and re-reads.
  */
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -33,6 +33,7 @@ import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 type Tab = 'suppliers' | 'products' | 'stock' | 'prices' | 'margins';
 const first = null as string | null;

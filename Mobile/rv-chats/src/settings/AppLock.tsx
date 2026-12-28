@@ -4,13 +4,14 @@
  * CallProvider before its call screen, so an incoming call still shows on top.
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { hasNativeModule } from '../lib/nativeModule';
 import { colors, font, spacing } from '../theme';
 import { Button } from '../ui';
 import { shouldLock } from './lockRules';
 import { getSettings, useSettings } from './settings';
+import { Text } from '../ui/selectable';
 
 type LocalAuth = typeof import('expo-local-authentication');
 function localAuth(): LocalAuth | null {

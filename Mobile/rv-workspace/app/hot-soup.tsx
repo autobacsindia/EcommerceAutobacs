@@ -6,7 +6,7 @@
  * screen does not exist for them (app/_layout.tsx guard + lib/roles.ts).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -20,6 +20,7 @@ import { Button, Card, Chip, ErrorState, Field, Screen, T, type Tone } from '../
 import { ListSkeleton } from '../src/ui/kit';
 import { Illustrated, SectionTitle } from '../src/ui/premium';
 import { showToast } from '../src/ui/toast';
+import { Pressable } from '../src/ui/selectable';
 
 const SOUP_KEY = [...HOME_KEY, 'soup'] as const;
 const HEAT: Record<Heat, { label: string; tone: Tone; icon: 'flame' | 'flame-outline' | 'thermometer-outline' | 'snow-outline' }> = {

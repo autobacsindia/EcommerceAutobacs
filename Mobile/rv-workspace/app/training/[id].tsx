@@ -13,7 +13,7 @@
  * still here to try again.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,6 +28,7 @@ import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 function useApply(id: string) {
   const qc = useQueryClient();

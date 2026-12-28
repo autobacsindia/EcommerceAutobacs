@@ -5,7 +5,7 @@
  * `canCheck`). Totals are the server's.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { queuesApi, type PayLaterRow, type SalesTypeRow } from '../src/api';
@@ -21,6 +21,7 @@ import { ContactButtons } from '../src/ui/Contact';
 import { Empty, PagedList, StatTile } from '../src/ui/kit';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 /** The customer says they paid: accounts checks that first (the server refuses "ship before payment" meanwhile). */
 function TransferWaiting() {

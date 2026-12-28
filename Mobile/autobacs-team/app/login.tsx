@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { errorMessage, IS_MOCK } from '../src/api';
 import { askGoogle, GoogleSignInCancelled } from '../src/auth/googleSignIn';
 import { useSession } from '../src/auth/session';
 import { forgotPasswordUrl } from '../src/lib/webLinks';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, Field, haptic, Logo, PasswordField, Screen, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 export default function Login() {
   const { signIn, signInWithGoogle } = useSession();

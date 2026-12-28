@@ -4,11 +4,12 @@
  * code blocks, links and @mentions. Plain old messages draw exactly as before.
  */
 import { memo, useMemo, type ReactNode } from 'react';
-import { Linking, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Linking, StyleSheet, View, type TextStyle } from 'react-native';
 import { HIGHLIGHTS, parseMessage, textColour, type Inline } from '../lib/richText';
 import { colors, font, palette, scheme } from '../theme';
 import { showMenu } from '../ui/menu';
 import { copyText } from './clipboard';
+import { Text } from '../ui/selectable';
 
 /** A phone number asks what to do with it (WhatsApp's little menu); anything else opens. */
 function openLink(url: string) {

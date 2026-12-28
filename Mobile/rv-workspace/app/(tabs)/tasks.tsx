@@ -9,7 +9,7 @@
  * was given. Every list is cursor-paged ("Show more").
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +27,7 @@ import { haptic } from '../../src/ui/haptics';
 import { loaded } from '../../src/lib/queryState';
 import { FeatureScreen } from '../../src/featureFlags';
 import { FilterRow, FilterSelect } from '../../src/ui/FilterSelect';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 type View_ = 'list' | 'board' | 'week' | 'jobs';
 type Quick = 'all' | 'overdue' | 'today' | 'week' | 'urgent' | 'high' | 'done';

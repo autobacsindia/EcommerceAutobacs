@@ -4,7 +4,7 @@
  * unread notice has a green dot until it is opened.
  */
 import { useMemo } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, type Announcement } from '../../src/api';
@@ -12,6 +12,7 @@ import { flattenPages, postedLabel } from '../../src/announcements/pages';
 import { useAnnouncementList } from '../../src/announcements/useAnnouncements';
 import { colors, font, radius, spacing } from '../../src/theme';
 import { Button, ComingSoon, EmptyState, ErrorState, FadeIn, haptic, SkeletonList, T, usePullRefresh } from '../../src/ui';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function Announcements() {
   const q = useAnnouncementList();

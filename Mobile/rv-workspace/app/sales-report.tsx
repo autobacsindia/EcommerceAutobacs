@@ -11,7 +11,7 @@
  * The server answers 403 to anyone else (maySeeTeamActivity / maySeeGtmMetrics).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, gtmApi } from '../src/api';
@@ -31,6 +31,7 @@ import { DateField } from '../src/ui/DateField';
 import { ListSkeleton } from '../src/ui/kit';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 function PersonCard({ p, target, oneDay, last }: { p: PersonActivity; target: number; oneDay: boolean; last: boolean }) {
   const [open, setOpen] = useState(false);

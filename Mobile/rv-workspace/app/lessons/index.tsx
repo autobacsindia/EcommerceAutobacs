@@ -5,7 +5,7 @@
  * A head or the admin (meta `postTo`) can post a lesson: /lessons/new.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,6 +18,7 @@ import { Button, Card, Chip, Field, Screen, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 function Row({ l }: { l: Lesson }) {
   return (

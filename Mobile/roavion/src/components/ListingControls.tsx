@@ -22,11 +22,12 @@
  * wants both, and single-select would make them look twice. Price is a single
  * range because two disjoint price windows is not a thing anyone shops for.
  */
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Facets } from '../api/catalogue';
 import { colors, font, inr, radius, spacing, fs } from '../theme';
 import { PremiumButton, PressScale, Sheet, StripeLoader } from '../ui';
+import { Text } from '../ui/selectable';
 
 export const SORTS = [
   { key: '', label: 'Relevance' },

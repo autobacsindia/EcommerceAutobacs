@@ -8,7 +8,7 @@
  * A hidden tab also blocks navigating to it (href null).
  */
 import type { ComponentProps } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +19,7 @@ import { Bell, MeButton, SettingsButton } from '../../src/ui/Hero';
 import { MenuButton } from '../../src/ui/MenuDrawer';
 import { haptic } from '../../src/ui/haptics';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 type TabName = 'index' | 'tasks' | 'orders' | 'leads' | 'me';

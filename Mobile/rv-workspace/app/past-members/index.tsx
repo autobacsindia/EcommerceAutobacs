@@ -3,7 +3,7 @@
  * be on your team. The server scopes the list to the caller's own team.
  *   GET /staff/past-members?cursor   keyset pages
  */
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { peopleApi, type PastMember } from '../../src/api';
@@ -13,6 +13,7 @@ import { spacing } from '../../src/theme';
 import { Card, Chip, Screen, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function Row({ m }: { m: PastMember }) {
   return (

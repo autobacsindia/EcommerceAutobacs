@@ -10,7 +10,7 @@
  * Nothing is optimistic: after every answer the list is read again.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, errorMessage, type BlogComment, type PostRow, type PostStatus } from '../../src/api';
@@ -23,6 +23,7 @@ import { Button, Card, Chip, Screen, Segmented, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function PostCard({ p }: { p: PostRow }) {
   const qc = useQueryClient();

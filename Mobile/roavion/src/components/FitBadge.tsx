@@ -8,11 +8,12 @@
  * saved it renders nothing at all.
  */
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { fitLabel, fitStatus } from '../garage/fitment';
 import { useCarFit } from '../garage/useCarFit';
 import { colors, font, radius, fs } from '../theme';
+import { Text } from '../ui/selectable';
 
 const LINE_HEIGHT = 20;
 

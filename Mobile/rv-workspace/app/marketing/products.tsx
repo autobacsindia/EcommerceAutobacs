@@ -7,7 +7,7 @@
  * changes, import and delete stay on RV web.
  */
 import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, type CatalogueProduct, type ProductStatusFilter } from '../../src/api';
@@ -21,6 +21,7 @@ import { Card, Chip, Field, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { useDebounced } from '../../src/ui/useDebounced';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 const STOCK_TONE = { in: 'ok', low: 'warn', out: 'bad', backorder: 'info' } as const;
 

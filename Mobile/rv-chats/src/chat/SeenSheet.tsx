@@ -1,5 +1,5 @@
 /** "Seen by" as WhatsApp's Message info: who has read it, and who has not opened it yet. */
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../api';
@@ -9,6 +9,7 @@ import { colors, font, spacing } from '../theme';
 import { ErrorState, Loading } from '../ui';
 import { Avatar } from '../ui/chat';
 import { Sheet } from '../ui/Sheet';
+import { Text } from '../ui/selectable';
 
 export function SeenSheet({ m, onClose }: { m: Message; onClose: () => void }) {
   // Asked while it is open, and again every few seconds: someone may read it as you look.

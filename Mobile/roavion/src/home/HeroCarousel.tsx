@@ -15,7 +15,7 @@
  * touching it; off for reduced motion. Display only.
  */
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions, type FlatList, type ListRenderItemInfo } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type FlatList, type ListRenderItemInfo } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -36,6 +36,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { alpha, colors, elevation, font, fs, fsBox, palette, radius, spacing } from '../theme';
 import { PressScale, Shimmer, useReduceMotion } from '../ui';
 import { HERO_DOTS_H, heroLayout, type HeroLayout } from './heroLayout';
+import { Text } from '../ui/selectable';
 
 export type HeroSlide =
   | { kind: 'banner'; key: string; image: string; title: string; cta: string; route: string }

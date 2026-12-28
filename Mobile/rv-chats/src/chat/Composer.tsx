@@ -4,7 +4,7 @@
  * shows it at once and the server's copy replaces it (see useSend).
  */
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native';
+import { Alert, Image, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -23,6 +23,7 @@ import { EmojiGrid } from './EmojiGrid';
 import { MicButton } from './MicButton';
 import type { RecorderHandle } from './voice';
 import { voice } from './voiceGate';
+import { Pressable, Text } from '../ui/selectable';
 
 /** The server's limit (Back-end config/chatLimits.js MESSAGE_MAX_LENGTH). */
 const TYPING_EVERY_MS = 3000;
