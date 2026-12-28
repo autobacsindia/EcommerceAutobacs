@@ -35,7 +35,7 @@ const teamPushRepository = {
   listForEmployee: (employeeId, { before = null, limit = 20 } = {}) => HrNotification.find({
     employee: employeeId,
     ...(before ? { $or: [{ createdAt: { $lt: before.at } }, { createdAt: before.at, _id: { $lt: before.id } }] } : {}),
-  }).select('type title body path createdAt readAt').sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
+  }).select('key type title body path createdAt readAt').sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
   /** Unread since `since`, capped (the badge shows 99+). Same index, employee + createdAt range. */
   countUnread: (employeeId, since, cap = 100) => HrNotification.countDocuments(
     { employee: employeeId, createdAt: { $gte: since }, readAt: null },
