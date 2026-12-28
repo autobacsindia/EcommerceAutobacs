@@ -9,13 +9,14 @@
  */
 import { useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView as RNWebView } from 'react-native-webview';
 import type { WorkSite } from '../api/types';
 import type { Fix } from '../lib/geofence';
 import { MAP_BASE_URL, RECENTER_SCRIPT, setMeScript, siteMapFallbackHtml, siteMapHtml } from '../lib/mapHtml';
 import { colors, radius, spacing, themed } from '../theme';
 import { T } from './index';
+import { Pressable } from './selectable';
 
 /**
  * react-native-webview 14's published props are the intersection of its iOS,

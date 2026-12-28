@@ -5,7 +5,7 @@
  * whether you are clocked in.
  */
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +29,7 @@ import { SiteMap } from '../../src/ui/SiteMap';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Bone, Button, Card, Chip, ComingSoon, ErrorState, FadeIn, haptic, Li, PressScale, Row, Screen, SkeletonToday, T } from '../../src/ui';
 import { readStatus } from '../../src/punch/status';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 /**
  * A "new task" / "mentioned you" push tapped here (src/push/routes.ts). Tasks

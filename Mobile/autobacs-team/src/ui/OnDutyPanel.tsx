@@ -9,7 +9,7 @@
  * request shows as "waiting" only after the server accepted it.
  */
 import { useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type AwayKind, type OnDutyRequest, type OnDutySession } from '../api';
@@ -20,6 +20,7 @@ import { AWAY_LABEL, awayKind, latestRequest, onDutyWhen, validateOnDuty, type O
 import { colors, font, spacing } from '../theme';
 import { Button, Card, Chip, Field, LinkRow, Row, Segmented, T } from '.';
 import { DateField } from './DateField';
+import { Text } from './selectable';
 
 /** My work-from-home and on-duty requests (also read by Today, refreshed by the Leave tab). */
 export const ON_DUTY_KEY = ['leave', 'on-duty'] as const;

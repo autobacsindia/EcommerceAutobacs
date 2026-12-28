@@ -9,7 +9,7 @@
  * which shows it to HR and the team head.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,7 @@ import { newClientId } from '../src/lib/device';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, Card, Field, FadeIn, haptic, PressScale, Screen, T } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
+import { Pressable, Text } from '../src/ui/selectable';
 
 const RING_KINDS: RingKind[] = ['clock_in', 'clock_out', 'left_area', 'break_over'];
 const CID = /^[A-Za-z0-9_-]{8,64}$/;

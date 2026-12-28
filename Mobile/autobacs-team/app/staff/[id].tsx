@@ -9,7 +9,7 @@
  * last-4 only and are shown masked.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +34,7 @@ import {
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, FadeIn, Li, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DocumentList } from '../../src/ui/DocumentList';
+import { Pressable } from '../../src/ui/selectable';
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
