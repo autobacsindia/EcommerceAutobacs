@@ -43,7 +43,7 @@ import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/ide
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
 import { callsForPhone } from './calls/callLogService.js';
-import { dmForLead } from './instagram/dmPanelService.js';
+import { dmForLead } from './instagram/leadDm.js';
 import { readsInstagramDms } from '../config/instagramAssistant.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 import { readNextAt, readReason } from './metaLeadDeadlineService.js';
