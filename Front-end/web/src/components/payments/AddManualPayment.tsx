@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Paperclip } from 'lucide-react';
 import { errorMessage, getExpenseOptions, paymentKeys, postForm, toLocalInput, fromLocalInput, type OrderMatch, type PaymentRequest } from './api';
+import CourierPicker, { type PickedCourier } from './CourierPicker';
 import FilePicker from './FilePicker';
 import OrderPicker from './OrderPicker';
 import SupplierPicker from './SupplierPicker';
@@ -22,6 +23,8 @@ export const MANUAL_METHODS = [
   { value: 'bank', label: 'Bank transfer' }, { value: 'upi', label: 'UPI' }, { value: 'cheque', label: 'Cheque' },
   { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card' }, { value: 'other', label: 'Other' },
 ] as const;
+/** Courier payments belong to these teams only (the server checks it again). */
+const COURIER_TEAMS = new Set(['procurement', 'operations']);
 const NEEDS_REFERENCE = new Set(['bank', 'upi', 'cheque']);
 
 /**
@@ -38,6 +41,8 @@ export default function AddManualPayment({ onDone, onCancel }: { onDone: (r: Pay
   const [reference, setReference] = useState('');
   const [at, setAt] = useState(toLocalInput());
   const [supplier, setSupplier] = useState<Supplier | null>(null);
+  const [toCourier, setToCourier] = useState(false);
+  const [courier, setCourier] = useState<PickedCourier | null>(null);
   const [payeeName, setPayeeName] = useState('');
   const [order, setOrder] = useState<OrderMatch | null>(null);
   const [related, setRelated] = useState('');
@@ -52,6 +57,8 @@ export default function AddManualPayment({ onDone, onCancel }: { onDone: (r: Pay
 
   const options = useQuery({ queryKey: paymentKeys.options(team), queryFn: () => getExpenseOptions(team) });
   const categories = options.data?.options.categories ?? [];
+  const courierTeam = COURIER_TEAMS.has(team);
+  const forCourier = courierTeam && toCourier;
   const typed = Number(amount);
   const slip = useSlipReader({
     files,
@@ -65,15 +72,17 @@ export default function AddManualPayment({ onDone, onCancel }: { onDone: (r: Pay
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (forCourier && !courier) { setError('Choose the courier partner from the list.'); return; }
     const form = new FormData();
     form.append('clientId', clientId);
     form.append('team', team);
-    form.append('category', category);
+    if (!forCourier) form.append('category', category);
     form.append('amount', amount.trim());
     form.append('method', method);
     form.append('reference', reference.trim());
     form.append('transactionAt', fromLocalInput(at));
-    if (supplier) form.append('supplierId', supplier.id);
+    if (forCourier && courier) form.append('courierPartnerId', courier.id);
+    else if (supplier) form.append('supplierId', supplier.id);
     else form.append('payee', JSON.stringify({ name: payeeName.trim() }));
     if (order) form.append('orderId', order.id);
     if (related.trim()) form.append('relatedPayment', related.trim());
@@ -118,20 +127,42 @@ export default function AddManualPayment({ onDone, onCancel }: { onDone: (r: Pay
           <select id="mp-team" className={input} value={team} onChange={(e) => { setTeam(e.target.value); setCategory(''); }}>
             {STAFF_TEAM_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select></div>
-        <div><label className={label} htmlFor="mp-category">What it was for</label>
-          <select id="mp-category" className={input} required value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">Choose…</option>
-            {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-          </select></div>
-      </div>
-      <div>
-        <p className={label}>Paid to</p>
-        <SupplierPicker picked={supplier} onPick={setSupplier} />
-        {!supplier && (
-          <input aria-label="Paid to (name)" className={`${input} mt-2`} maxLength={120} required value={payeeName} onChange={(e) => setPayeeName(e.target.value)}
-            placeholder="Or type who was paid (a shop, a person, a courier)" />
+        {!forCourier && (
+          <div><label className={label} htmlFor="mp-category">What it was for</label>
+            <select id="mp-category" className={input} required value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">Choose…</option>
+              {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select></div>
         )}
       </div>
+      <fieldset>
+        <legend className={label}>Paid to</legend>
+        {courierTeam && (
+          <div className="mb-2 flex flex-wrap gap-4 text-sm text-gray-900">
+            <label className="flex items-center gap-2">
+              <input type="radio" name="mp-paid-to" checked={!toCourier} onChange={() => setToCourier(false)} /> Supplier or someone else
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="mp-paid-to" checked={toCourier} onChange={() => setToCourier(true)} /> Courier partner
+            </label>
+          </div>
+        )}
+        {forCourier ? (
+          <>
+            <label className="sr-only" htmlFor="mp-courier">Courier partner</label>
+            <CourierPicker id="mp-courier" picked={courier} onPick={setCourier} />
+            <p className="mt-1 text-xs text-gray-600">It is added to what this courier partner has been paid.</p>
+          </>
+        ) : (
+          <>
+            <SupplierPicker picked={supplier} onPick={setSupplier} />
+            {!supplier && (
+              <input aria-label="Paid to (name)" className={`${input} mt-2`} maxLength={120} required value={payeeName} onChange={(e) => setPayeeName(e.target.value)}
+                placeholder="Or type who was paid (a shop, a person)" />
+            )}
+          </>
+        )}
+      </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className={label} htmlFor="mp-from">Paid from (company account / card)</label>
           <input id="mp-from" className={input} maxLength={80} value={paidFrom} onChange={(e) => setPaidFrom(e.target.value)} placeholder="HDFC current account" /></div>
