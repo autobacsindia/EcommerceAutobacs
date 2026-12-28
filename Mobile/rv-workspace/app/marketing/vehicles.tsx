@@ -7,7 +7,7 @@
  * on RV web (one product's vehicles are set in its own form here).
  */
 import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, type Vehicle } from '../../src/api';
@@ -19,6 +19,7 @@ import { Button, Card, Chip, Field, Screen, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { useDebounced } from '../../src/ui/useDebounced';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function VehicleRow({ v }: { v: Vehicle }) {
   return (

@@ -7,7 +7,7 @@
  * Delete is the admin's; the hubs' order is set by number in the form.
  */
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, errorMessage, type CategoryRow } from '../../src/api';
@@ -18,6 +18,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../src/ui';
 import { Empty, ListSkeleton } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function Row({ c, sub }: { c: CategoryRow; sub?: boolean }) {
   return (

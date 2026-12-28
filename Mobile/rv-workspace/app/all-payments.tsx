@@ -4,7 +4,7 @@
  * stay with Accounts (the server leaves them out). Date and amount filters are on RV web.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { customerMoneyApi, filterChoices, type MoneyView } from '../src/api';
@@ -19,6 +19,7 @@ import { listFilters, type ListQuery } from '../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 const day = (iso: string) => formatDay(istDate(new Date(iso)));
 type Row = { key: string; title: string; line: string; amount: string; label: string; status: string; open: () => void };

@@ -9,7 +9,7 @@
  * The same rules as the web form (lib/trainingPaths.ts); the server checks them again.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +27,7 @@ import { ConfirmButton } from '../../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../../src/ui/kit';
 import { showToast } from '../../../src/ui/toast';
 import { FeatureScreen } from '../../../src/featureFlags';
+import { Pressable } from '../../../src/ui/selectable';
 
 function Trash({ label, onPress }: { label: string; onPress: () => void }) {
   return (

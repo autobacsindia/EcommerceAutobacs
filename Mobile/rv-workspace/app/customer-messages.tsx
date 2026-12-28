@@ -6,7 +6,7 @@
  * for the period and channel picked (they do not narrow when a status is picked).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { customerMessagesApi, type CustomerMessage } from '../src/api';
@@ -19,6 +19,7 @@ import { SearchBar } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 import { FilterRow, FilterSelect } from '../src/ui/FilterSelect';
 import { useDebounced } from '../src/ui/useDebounced';
+import { Pressable } from '../src/ui/selectable';
 
 const KEY = ['customer-messages'] as const;
 

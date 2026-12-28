@@ -11,7 +11,7 @@
  * and the per-salesman totals stay on RV web.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type PastSale } from '../src/api';
@@ -27,6 +27,7 @@ import { Empty, PagedList } from '../src/ui/kit';
 import { listFilters } from '../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 const ACTION = { created: 'Entered', edited: 'Corrected', deleted: 'Deleted', restored: 'Restored' } as const;
 

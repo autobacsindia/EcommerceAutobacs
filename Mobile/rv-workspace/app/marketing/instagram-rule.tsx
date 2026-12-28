@@ -9,7 +9,7 @@
  * cleans and checks every field again. Nothing shows as saved until it answered.
  */
 import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { IG_MEDIA_KEY, IG_RULES_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { Pressable } from '../../src/ui/selectable';
 
 function MediaPicker({ selected, onChange, error }: { selected: string[]; onChange: (ids: string[]) => void; error?: string }) {
   const q = useInfiniteQuery({

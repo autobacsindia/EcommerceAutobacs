@@ -8,7 +8,7 @@
  * link cannot open them. Which TABS a person sees is lib/roles.ts.
  */
 import { useEffect } from 'react';
-import { LogBox, Text, View } from 'react-native';
+import { LogBox, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { isRunningInExpoGo } from 'expo';
 import { StatusBar } from 'expo-status-bar';
@@ -30,6 +30,7 @@ import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
 import { accessFor, canOpenOrders } from '../src/lib/roles';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
+import { Text } from '../src/ui/selectable';
 
 installCrashReports('rv-workspace');
 SplashScreen.preventAutoHideAsync().catch(() => {});

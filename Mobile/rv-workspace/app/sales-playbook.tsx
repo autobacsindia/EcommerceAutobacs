@@ -7,7 +7,7 @@
  * it open beside a chat and jump straight to "Customer doubts".
  */
 import { useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -20,6 +20,7 @@ import { DailyTargets, PointsRules } from '../src/sales/PlaybookLive';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
 import { haptic } from '../src/ui/haptics';
+import { Pressable } from '../src/ui/selectable';
 
 const INTRO: Record<string, string> = {
   journey: 'Every sale follows the same six steps. Do them in order — do not jump to the price.',

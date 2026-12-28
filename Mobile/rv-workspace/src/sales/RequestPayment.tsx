@@ -9,7 +9,7 @@
  * nothing unless they match; afterwards the screen shows the links it made.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
 import { dealApi, errorMessage, type SalesOrder } from '../api';
@@ -19,6 +19,7 @@ import { colors, spacing } from '../theme';
 import { Button, Field, T } from '../ui';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Section } from '../ui/kit';
+import { Pressable } from '../ui/selectable';
 
 export function RequestPayment({ order: o, toRequest, onDone, onRefused }: {
   order: SalesOrder; toRequest: number;

@@ -8,7 +8,7 @@
  * paid first, searchable by order number / customer like the panel.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +25,7 @@ import { listFilters, type ListQuery } from '../../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 import { MarketingOrdersList } from '../marketing/orders';
 import { loaded } from '../../src/lib/queryState';
+import { Pressable } from '../../src/ui/selectable';
 
 const ordersKey = (list: OrderList, filters: ListQuery) => ['orders', list, filters] as const;
 

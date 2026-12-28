@@ -6,10 +6,8 @@ import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   RefreshControl,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -21,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { colors, font, radius, shadow, spacing, type } from '../theme';
+import { Pressable, Text } from './selectable';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 

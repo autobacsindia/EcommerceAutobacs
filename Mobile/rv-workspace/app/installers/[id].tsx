@@ -12,7 +12,7 @@
  * phone save never sends it, so it is kept.
  */
 import { useRef, useState } from 'react';
-import { Image, Linking, Pressable, Switch, View } from 'react-native';
+import { Image, Linking, Switch, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,6 +30,7 @@ import { Button, ErrorState, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
+import { Pressable } from '../../src/ui/selectable';
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (

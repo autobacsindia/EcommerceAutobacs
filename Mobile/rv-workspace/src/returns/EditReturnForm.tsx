@@ -15,7 +15,7 @@
  * (evidence.newImages / evidence.video), as RV web does.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, supplyApi, type ReturnCase } from '../api';
@@ -30,6 +30,7 @@ import { ConfirmButton } from '../ui/ConfirmButton';
 import { Section } from '../ui/kit';
 import { FilterChip } from '../ui/premium';
 import { showToast } from '../ui/toast';
+import { Pressable } from '../ui/selectable';
 
 export function EditReturnForm({ r, onDone }: { r: ReturnCase; onDone: () => void }) {
   const qc = useQueryClient();

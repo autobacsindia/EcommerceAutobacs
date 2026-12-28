@@ -4,7 +4,7 @@
  * change, pause and stop campaigns (the server's adminOrMarketing checks again).
  */
 import { useState } from 'react';
-import { Linking, Pressable, Share, View } from 'react-native';
+import { Linking, Share, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, promoApi } from '../src/api';
@@ -22,6 +22,7 @@ import { ConfirmButton } from '../src/ui/ConfirmButton';
 import { DetailSkeleton, Empty, PagedList, Section, StatTile } from '../src/ui/kit';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 const day = (iso: string) => formatDay(istDate(new Date(iso)));
 const n = (v: number) => v.toLocaleString('en-IN');

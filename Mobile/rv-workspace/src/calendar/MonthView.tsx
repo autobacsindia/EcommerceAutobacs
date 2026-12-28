@@ -1,11 +1,12 @@
 /** The month (dots per day), the month picker, and one line of the chosen day's list. */
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colourKeyOf, spokenLabel, whenOf, whoOf, type CalendarItem } from '../lib/calendar';
 import { formatDay, formatMonth } from '../lib/dates';
 import { calendarColors, colors, font, radius, spacing } from '../theme';
 import { CHROME_FONT_SCALE, Row, T } from '../ui';
+import { Pressable, Text } from '../ui/selectable';
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

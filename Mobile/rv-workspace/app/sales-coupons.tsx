@@ -10,7 +10,7 @@
  * The gift card PICTURE stays on RV web.
  */
 import { useState } from 'react';
-import { Linking, Pressable, Share, View } from 'react-native';
+import { Linking, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, gtmApi, type SalesCoupon } from '../src/api';
@@ -29,6 +29,7 @@ import { Button, Card, Chip, Field, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 function NewCouponForm({ rules, onMade }: { rules: CouponRules; onMade: (c: SalesCoupon) => void }) {
   const qc = useQueryClient();

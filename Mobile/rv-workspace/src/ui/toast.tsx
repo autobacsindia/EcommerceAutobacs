@@ -5,11 +5,12 @@
  * never shown before the answer.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font } from '../theme';
 import type { IconName } from './index';
+import { Pressable, Text } from './selectable';
 
 type Toast = { id: number; text: string; icon?: IconName; action?: { label: string; run: () => void }; tone?: 'ok' | 'bad' };
 let current: Toast | null = null;

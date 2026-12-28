@@ -5,7 +5,7 @@
  * the order when this person has an Orders list (else RV web).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { DELAYS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, Li, Screen, Segmented, T, type Tone } from '../src/ui';
 import { Empty, PagedList, StatTile } from '../src/ui/kit';
+import { Pressable } from '../src/ui/selectable';
 
 const BUCKET: Record<DelayBucket, { label: string; tone: Tone }> = {
   late: { label: 'Late', tone: 'bad' },
