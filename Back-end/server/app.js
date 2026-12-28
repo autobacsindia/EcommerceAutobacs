@@ -20,6 +20,7 @@ import apiRouter from './routes/index.js';
 // ── Import debug routes (development only) ──────────────────────────────────
 import debugRoutes from './routes/debug.js';
 import presenceRoutes from './routes/presence.js';
+import AppError from './utils/AppError.js';
 
 // ── Import cron service setter ──────────────────────────────────────────────
 import { setCronService } from './routes/scheduledTasks.js';
@@ -748,7 +749,9 @@ const corsOptions = {
       console.warn('[CORS BLOCKED] Unauthorized origin:', origin);
     }
     
-    return callback(new Error('Not allowed by CORS'));
+    // Our decision, not a server fault: a plain Error became a 500, and each one was
+    // reported to Sentry and raised an urgent alert. The log line above remains.
+    return callback(new AppError('Not allowed by CORS', 403));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],

@@ -36,7 +36,7 @@ test('the website may read the answer; no cookie is set', async () => {
 
 test('another website may not', async () => {
   const res = await beat('https://evil.example');
-  expect(res.status).toBeGreaterThanOrEqual(400);
+  expect(res.status).toBe(403); // a refusal, not a server fault: a 500 is reported and paged
   expect(res.headers['access-control-allow-origin']).toBeUndefined();
 });
 
