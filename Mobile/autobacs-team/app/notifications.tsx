@@ -7,7 +7,7 @@
  * as a push tap, src/push/routes.ts). "Mark all read" clears the badge.
  */
 import { useMemo } from 'react';
-import { ActivityIndicator, Platform, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, RefreshControl, SectionList, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, type AppNotification } from '../src/api';
@@ -16,6 +16,7 @@ import { useMarkRead, useNotificationList } from '../src/notifications/useInbox'
 import { pushTarget } from '../src/push/routes';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, ComingSoon, EmptyState, ErrorState, FadeIn, haptic, SkeletonList, T, toneColors, usePullRefresh } from '../src/ui';
+import { Pressable, Text } from '../src/ui/selectable';
 
 export default function Notifications() {
   const q = useNotificationList();
@@ -29,8 +30,10 @@ export default function Notifications() {
   const open = (n: AppNotification) => {
     haptic.light();
     if (!n.read) mark.mutate([n.id]);
-    const to = pushTarget({ path: n.path });
+    const to = pushTarget({ path: n.path, openPath: n.openPath });
+    // Nothing to open (or a screen only a newer version has): show the full text, never a dead tap.
     if (to) router.push(to);
+    else Alert.alert(n.title, n.body);
   };
 
   const header = (

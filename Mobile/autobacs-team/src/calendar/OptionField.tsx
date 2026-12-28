@@ -1,10 +1,11 @@
 /** One choice from a short list: a box that opens a sheet. */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../theme';
 import { T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
 export function OptionField<V extends string | number | null>({ label, value, options, onChange }: { label: string; value: V; options: { value: V; label: string }[]; onChange: (v: V) => void }) {
   const [open, setOpen] = useState(false);

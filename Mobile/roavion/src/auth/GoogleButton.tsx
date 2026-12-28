@@ -8,7 +8,7 @@
  * first, the same size as Google's.
  */
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { colors, radius, spacing, type } from '../theme';
 import { PremiumButton } from '../ui';
@@ -16,6 +16,7 @@ import { useApp } from '../store';
 import { GoogleSignInCancelled } from './googleSignIn';
 import { appleSignInAvailable } from './appleSignIn';
 import { appleErrorMessage, isAppleCancel } from './appleRules';
+import { Text } from '../ui/selectable';
 
 const BUTTON_HEIGHT = 52;
 

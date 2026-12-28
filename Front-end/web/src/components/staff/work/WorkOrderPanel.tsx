@@ -122,6 +122,8 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
   const queryClient = useQueryClient();
   // Read without useAuth's provider check: the panel also renders where no session is mounted (tests, previews).
   const user = useContext(AuthContext)?.user;
+  // The two teams that keep the courier partners (the server allows the same).
+  const mayPayCourier = user?.role === 'staff' && ['operations', 'procurement'].includes(user.staff?.team ?? '');
   const asAccounts = user?.role === 'staff' && user.staff?.team === 'accounts';
   const [error, setError] = useState('');
   const supplierPayments = useOrderSupplierPayments(orderId);
@@ -381,7 +383,7 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
 
       <ShipsFrom order={o} onDone={done} />
 
-      <OrderOtherPayments order={o} requests={supplierPayments.data?.requests ?? []} />
+      <OrderOtherPayments order={o} requests={supplierPayments.data?.requests ?? []} canPayCourier={mayPayCourier} />
 
       {/* Supplier bills ("We owe suppliers") linked to this order — procurement / accounts / admin only (server-decided). */}
       <OrderSupplierBills bills={supplierPayments.data?.bills ?? []} listHref="/team/payments?tab=owe" />

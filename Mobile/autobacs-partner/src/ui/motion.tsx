@@ -8,9 +8,12 @@
  *                          springs back, with an optional light haptic
  */
 import type { ReactNode } from 'react';
+// eslint-disable-next-line no-restricted-imports -- animated below, with its own TapArea
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { haptic } from './haptics';
+import { TapArea } from './selectable';
+import { isTapArea } from './selectRule';
 
 const STAGGER_MS = 35;
 const MAX_STAGGERED = 8;
@@ -53,7 +56,7 @@ export function PressableScale({ style, tick = false, onPressIn, onPressOut, chi
         onPressOut?.(e);
       }}
     >
-      {children}
+      <TapArea active={isTapArea(rest)}>{children}</TapArea>
     </AnimatedPressable>
   );
 }

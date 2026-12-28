@@ -157,7 +157,7 @@ export function createMockWorkApi(): WorkApi {
       inbox = inbox.map((i) => ({ ...i, read: true }));
     },
 
-    async problems({ tab, q }) {
+    async problems({ tab, filters, q = filters?.q }) {
       await wait();
       const word = q?.trim().toLowerCase();
       const rows = problems
@@ -216,7 +216,7 @@ export function createMockWorkApi(): WorkApi {
       return next;
     },
 
-    async quotations({ tab, q }) {
+    async quotations({ tab, filters, q = filters?.q }) {
       await wait();
       const word = q?.trim().toLowerCase();
       const rows = [...savedQuotations.values(), ...quotations.filter((x) => !savedQuotations.has(x.id))]

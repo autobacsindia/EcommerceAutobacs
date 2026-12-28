@@ -1,4 +1,4 @@
-import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { router, Tabs, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { badgeLabel } from '../../src/notifications/inbox';
 import { useUnreadCount } from '../../src/notifications/useInbox';
 import { useFeatureFlags } from '../../src/featureFlags';
 import { useCalendarOpen } from '../../src/calendar/hooks';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 /** Tab → its feature switch (Back-end config/featureFlags.js, app 'rv-team'). */
 const TAB_FEATURE: Record<string, string> = { leave: 'leave', approvals: 'approvals', payslips: 'payslips' };

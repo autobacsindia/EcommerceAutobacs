@@ -5,7 +5,7 @@
  * the rest apply at once. Saved on the phone only (src/settings/).
  */
 import { useState, type ReactNode } from 'react';
-import { Alert, Appearance, Linking, Platform, Pressable, Switch, View } from 'react-native';
+import { Alert, Appearance, Linking, Platform, Switch, View } from 'react-native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,6 +25,7 @@ import { Button, Card, Li, Screen, T, haptic, type IconName } from '../src/ui';
 import { NavRow } from '../src/ui/kit';
 import { SectionTitle } from '../src/ui/premium';
 import { showToast } from '../src/ui/toast';
+import { Pressable } from '../src/ui/selectable';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
 

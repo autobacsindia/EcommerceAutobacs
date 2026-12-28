@@ -3,7 +3,7 @@
  * the web — "All", "@mentions only", "Off"), pinned messages and shared files.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,6 +24,7 @@ import { Card, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/u
 import { Avatar, ChatImage } from '../../src/ui/chat';
 import { showMenu } from '../../src/ui/menu';
 import { useMe } from '../../src/auth/session';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const RULES: { value: GroupRule; label: string }[] = [
   { value: 'everyone', label: 'Everyone' },

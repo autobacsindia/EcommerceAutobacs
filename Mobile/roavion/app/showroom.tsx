@@ -14,7 +14,7 @@
  * else. It never adds prices up — the build's total exists only in the cart.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { FlatList, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -42,6 +42,7 @@ import {
 import { useApp } from '../src/store';
 import { alpha, colors, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, IconButton, PremiumButton, PressScale, Sheet, StripeLoader, Stripes, useReduceMotion, useToast } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 const PAGE = 20;
 const CARD_W = 128;

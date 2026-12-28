@@ -9,13 +9,14 @@
  * The same filter is also in the Filters sheet; both read `filters.fitsMyCar`,
  * so they always agree.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store';
 import { carName } from '../garage/fitment';
 import { colors, font, radius, spacing, fs } from '../theme';
 import { PressScale } from '../ui';
+import { Text } from '../ui/selectable';
 
 export default function FitsMyCarBar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const router = useRouter();

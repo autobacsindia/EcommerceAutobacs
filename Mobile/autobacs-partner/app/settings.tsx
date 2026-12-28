@@ -5,7 +5,7 @@
  * sign-in screens too); notification and log-out rows need a signed-in supplier.
  */
 import { useEffect, useState } from 'react';
-import { BackHandler, Linking, Platform, Pressable, Switch, View } from 'react-native';
+import { BackHandler, Linking, Platform, Switch, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
@@ -20,6 +20,7 @@ import { returnAfterLookChange, useSettings } from '../src/settings/SettingsProv
 import { playAlert } from '../src/sound/alertSound';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Chips, Divider, haptic, Screen, Section, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 const APPEARANCE: { value: Appearance; label: string }[] = [
   { value: 'light', label: 'Light' },

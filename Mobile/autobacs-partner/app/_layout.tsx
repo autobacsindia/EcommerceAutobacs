@@ -16,7 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { AppState, Platform, Text, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { wireAppFocus } from '../src/net/appFocus';
 import { AppLock } from '../src/settings/AppLock';
@@ -31,6 +31,7 @@ import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { colors, currentLook, font } from '../src/theme';
 import { getSettings, SettingsProvider, takeReturnPath, usePushSettingsChange, useSettings } from '../src/settings/SettingsProvider';
 import { Button, EmptyState, ErrorState, haptic, Logo, OfflineBanner, Screen } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 installCrashReports('autobacs-partner');
 SplashScreen.preventAutoHideAsync().catch(() => {});

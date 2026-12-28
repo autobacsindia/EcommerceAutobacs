@@ -10,8 +10,8 @@
  * (app/past-sale.tsx; Correct only when the sale's `can.edit`). The sheet upload
  * and the per-salesman totals stay on RV web.
  */
-import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type PastSale } from '../src/api';
@@ -24,7 +24,10 @@ import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, Field, Screen, T } from '../src/ui';
 import { Tick } from '../src/sales/QuotationFormView';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 const ACTION = { created: 'Entered', edited: 'Corrected', deleted: 'Deleted', restored: 'Restored' } as const;
 
@@ -135,21 +138,16 @@ export default function PastSales() {
   // RV web's viewerOf: accounts and the admin manage every sale; the GTM head sees all.
   const manage = me?.role === 'admin' || me?.staff?.team === 'accounts';
   const seesAll = manage || (me?.staff?.team === 'sales' && me.staff.isHead === true);
-  const [typed, setTyped] = useState('');
-  const [q, setQ] = useState('');
+  const list = useListFilters(listFilters.pastSales());
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [deleted, setDeleted] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setQ(typed.trim()), 350);
-    return () => clearTimeout(t);
-  }, [typed]);
   // A half-typed date is never sent.
   const range = { from: isRealDate(from) ? from : '', to: isRealDate(to) ? to : '' };
   const showDeleted = manage && deleted;
   const query = useInfiniteQuery({
-    queryKey: [...PAST_SALES_KEY, 'list', q, range.from, range.to, showDeleted],
-    queryFn: ({ pageParam }) => salesApi.pastSales({ q, ...range, deleted: showDeleted, cursor: pageParam }),
+    queryKey: [...PAST_SALES_KEY, 'list', list.query, range.from, range.to, showDeleted],
+    queryFn: ({ pageParam }) => salesApi.pastSales({ filters: list.query, ...range, deleted: showDeleted, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor || null,
     enabled: access.pastSales,
@@ -161,7 +159,7 @@ export default function PastSales() {
     <Screen {...pull}>
       <T kind="small">Sales made outside the website, entered from the bill.</T>
       <Button label="Add a past sale" icon="add-outline" variant="primary" onPress={() => router.push('/past-sale')} />
-      <Field label="Search" placeholder="Customer, phone or bill number" value={typed} onChangeText={setTyped} autoCorrect={false} returnKeyType="search" />
+      <ListFilters list={list} placeholder="Customer, phone or bill number" />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Field label="From (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} autoCorrect={false} keyboardType="numbers-and-punctuation" /></View>
         <View style={{ flex: 1 }}><Field label="To (YYYY-MM-DD)" value={to} onChangeText={setTo} maxLength={10} autoCorrect={false} keyboardType="numbers-and-punctuation" /></View>

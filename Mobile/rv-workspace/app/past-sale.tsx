@@ -11,7 +11,7 @@
  * Linking an item to a website product and the spreadsheet upload stay on RV web.
  */
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type PastSale, type PastSaleSaved } from '../src/api';
@@ -25,6 +25,7 @@ import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
 import { DetailSkeleton, Section } from '../src/ui/kit';
+import { Pressable } from '../src/ui/selectable';
 
 function Choice({ label, options, value, onChange }: { label: string; options: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) {
   return (

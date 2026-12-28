@@ -14,7 +14,7 @@
  * each as a compare-and-set on the line and refuses a stale one.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, moneyApi, type OrderPayment, type OrderPayments, type SupplierDeal, type SupplierPart, type WorkOrder } from '../api';
@@ -27,6 +27,7 @@ import { APPROVALS_KEY, orderPaymentsKey } from '../work/keys';
 import { colors, radius, spacing } from '../theme';
 import { Button, Chip, Field, T, type Tone } from '../ui';
 import { ReasonBox } from '../ui/kit';
+import { Pressable } from '../ui/selectable';
 
 type Line = WorkOrder['lines'][number];
 

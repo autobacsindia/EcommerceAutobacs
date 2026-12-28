@@ -10,7 +10,7 @@
  * (same premium cards, skeletons while loading).
  */
 import { useMemo } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCategories, fetchOffers } from '../../src/api/catalogue';
@@ -19,6 +19,7 @@ import ProductListing, { GridSkeleton, useGrid } from '../../src/components/Prod
 import { colors, spacing, type } from '../../src/theme';
 import { EmptyState, ErrorState, Overline } from '../../src/ui';
 import { blockingError } from '../../src/net/pages';
+import { Text } from '../../src/ui/selectable';
 
 /** Heading for the deals page, in the same shape as a department's. */
 function DealsHead({ count }: { count?: number }) {

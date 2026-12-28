@@ -6,7 +6,7 @@
  * straight on to that thread.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
@@ -33,6 +33,7 @@ import { MessagesSkeleton } from '../../src/ui/Skeleton';
 import { Avatar } from '../../src/ui/chat';
 import { useCalls } from '../../src/calls/CallProvider';
 import { useFeature } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function ChatScreen() {
   // msg: show this message (a notification, a search result); at: its seq, to load back to it.

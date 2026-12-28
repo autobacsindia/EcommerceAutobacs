@@ -1,8 +1,9 @@
 /** "Ships from / Ships to", in the server's words (shipsFromInfo.ts). Shows nothing when there is nothing to say. */
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, fs, spacing, type } from '../theme';
 import type { ShipsFromInfo } from './shipsFromInfo';
+import { Text } from '../ui/selectable';
 
 export function ShipsFrom({ info, itemNames = {}, style }: {
   info: ShipsFromInfo | null;

@@ -93,7 +93,9 @@ const PaymentRequestSchema = new mongoose.Schema(
     kind: { type: String, enum: ['supplier', 'expense'], required: true },
     status: {
       type: String,
-      enum: ['submitted', 'approved', 'on_hold', 'paid', 'declined', 'cancelled'],
+      // 'incomplete': a courier payment saved before its partner or amount is known
+      // (services/courierExpenseService.js) — in no list, total or queue until completed.
+      enum: ['submitted', 'approved', 'on_hold', 'paid', 'declined', 'cancelled', 'incomplete'],
       default: 'submitted',
       required: true,
     },
@@ -314,6 +316,21 @@ const PaymentRequestSchema = new mongoose.Schema(
     // partner (models/CourierPartner.js). Set by the server from the partner; `payee` is
     // the copy that is paid. Never set together with `supplier`: couriers are paid apart.
     courierPartner: { type: mongoose.Schema.Types.ObjectId, ref: 'CourierPartner', default: undefined },
+
+    // A courier payment the team had ALREADY paid when recording it (services/
+    // courierExpenseService.js): how, when and the reference, each '' / null when not known.
+    // Accounts' approval copies it into `payment` and closes the request as paid; the admin
+    // is never asked to pay it. `claims`: its PaymentProofClaim keys (UTR, screenshots),
+    // held from the moment it is saved and let go when it is declined or cancelled.
+    paidAlready: {
+      type: new mongoose.Schema({
+        method: { type: String, enum: ['bank', 'upi', 'card', 'cash', 'cheque', 'other', ''], default: '' },
+        on: { type: Date, default: null },
+        reference: { type: String, default: '', maxlength: 120 },
+        claims: { type: [String], default: [] },
+      }, { _id: false }),
+      default: undefined,
+    },
 
     files: { type: [FileSchema], default: [] },
 

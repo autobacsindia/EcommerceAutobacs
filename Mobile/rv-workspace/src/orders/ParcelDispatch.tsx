@@ -9,7 +9,7 @@
  * and the order is read again.
  */
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deskApi, errorMessage, type Frame, type WorkOrder } from '../api';
@@ -19,6 +19,7 @@ import { colors, spacing } from '../theme';
 import { Button, Field, T } from '../ui';
 import { showToast } from '../ui/toast';
 import { PartnerPicker, PhotoStrip, ProofThumbs, useCarriers } from './dispatchParts';
+import { Pressable } from '../ui/selectable';
 
 type Parcel = WorkOrder['parcels'][number];
 

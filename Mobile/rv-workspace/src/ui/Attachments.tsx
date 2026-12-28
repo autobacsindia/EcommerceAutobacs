@@ -8,7 +8,7 @@
  * shown by the form that sends it.
  */
 import { useState } from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Frame } from '../api/types';
 import { chooseFiles, choosePhotos, PICK_FAILED } from '../files/pick';
@@ -17,6 +17,7 @@ import { AuthImage } from '../tasks/AuthImage';
 import { PhotoTaker } from '../tasks/PhotoTaker';
 import { colors, radius, spacing } from '../theme';
 import { Button, T } from './index';
+import { Pressable } from './selectable';
 
 /** Open the camera, the gallery or the file chooser, and hand back what fits. */
 export function AttachButtons({

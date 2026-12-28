@@ -5,7 +5,7 @@
  * Same data as the website's /installers page.
  */
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Linking, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { colors, font, fs, radius, spacing } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { WHATSAPP_URL } from '../../src/support';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const open = (url: string | null) => {
   if (url) Linking.openURL(url).catch(() => {});

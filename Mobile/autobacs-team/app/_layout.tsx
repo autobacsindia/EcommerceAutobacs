@@ -7,7 +7,7 @@
  * link cannot open them.
  */
 import { useEffect, useState } from 'react';
-import { Appearance, AppState, Text, useColorScheme, View } from 'react-native';
+import { Appearance, AppState, useColorScheme, View } from 'react-native';
 import { router, Stack, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -30,6 +30,7 @@ import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
 import { AppLock } from '../src/settings/AppLock';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 installCrashReports('autobacs-team');
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -179,6 +180,9 @@ function Gate() {
         <Stack.Screen name="face/consent" options={{ title: 'Set up face check' }} />
         <Stack.Screen name="face/check" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="fix-day" options={{ title: 'Ask HR to fix a day', presentation: 'modal' }} />
+        <Stack.Screen name="day/[date]" options={{ title: 'Day' }} />
+        <Stack.Screen name="staff-day/[id]/[date]" options={{ title: 'Day' }} />
+        <Stack.Screen name="request/[kind]/[id]" options={{ title: 'Request' }} />
         <Stack.Screen name="payslip/[id]" options={{ title: 'Payslip' }} />
         <Stack.Screen name="marks" options={{ title: 'Marks and overtime' }} />
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />

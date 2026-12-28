@@ -3,7 +3,7 @@
  * small map. Directions open Google Maps; Call and WhatsApp open the phone's apps.
  */
 import { useMemo } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import { formatPhone, fullAddress, telHref, weekHours, whatsappHref } from '../.
 import { colors, font, fs, radius, spacing } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const open = (url: string | null) => {
   if (url) Linking.openURL(url).catch(() => {});

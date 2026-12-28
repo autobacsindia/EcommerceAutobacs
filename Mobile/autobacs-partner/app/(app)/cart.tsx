@@ -3,7 +3,7 @@
  * quantity shows the old prices greyed until the server has answered.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { lineKey, MAX_QTY, readQty } from '../../src/shop/rules';
 import { lineProblem, products } from '../../src/shop/words';
 import { colors, spacing } from '../../src/theme';
 import { Banner, Button, Card, EmptyState, Field, haptic, SkeletonList, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 const PAUSE_MS = 500;
 

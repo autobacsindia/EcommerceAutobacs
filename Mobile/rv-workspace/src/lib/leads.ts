@@ -36,7 +36,7 @@ export function emptyLeads(view: 'all' | 'free' | 'mine' | 'resolved' | 'overdue
       seeFree: true,
     };
   }
-  if (filtered) return { text: 'No leads match. Try fewer words or another source.', seeFree: false };
+  if (filtered) return { text: 'No leads match. Try fewer words or clear the filters.', seeFree: false };
   return { text: view === 'free' ? 'Every open lead has someone following up.' : 'No leads yet.', seeFree: false };
 }
 

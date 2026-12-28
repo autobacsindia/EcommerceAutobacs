@@ -4,7 +4,7 @@
  * paid; it reads the order again when the buyer comes back and shows what we have.
  */
 import { useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +21,7 @@ import { linkEnded, single, webLink } from '../../src/shop/rules';
 import { dayLabel, orderLabel, paymentLabel, plain, skipReason, stepLabel } from '../../src/shop/words';
 import { colors, spacing } from '../../src/theme';
 import { Banner, Button, Card, Divider, Loading, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 const LOOK_AGAIN_MS = 10_000;
 const LOOK_FOR_MS = 3 * 60_000;

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { unreadLabel } from '../../src/lib/format';
 import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chats', icon: 'chatbubbles-outline' },

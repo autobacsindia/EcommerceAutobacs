@@ -21,6 +21,7 @@
  * Triggers (call sites):
  *   leave decided     services/hr/leave/requests.js decideLeave → notifyLeaveDecided
  *   on-duty decided  services/hr/leave/onDuty.js decideOnDuty → notifyOnDutyDecided
+ *   request waiting  ./approvalAlerts.js notifyApprovers (leave, on-duty, work from home)
  *   cancelled by HR  cancelLeave / cancelOnDuty → notifyAwayCancelled
  *   missed clock-out  ./cronJobs.js daily → sendMissedPunchReminders
  *   overtime decided  attendance-policy calls notifyOvertimeDecided
@@ -34,6 +35,7 @@ import { getNotificationsQueue } from '../../../queue/queues.js';
 import AppError from '../../../utils/AppError.js';
 import { sendExpoPush, ExpoTransportError, EXPO_TOKEN_RE } from './expoPush.js';
 import { unreadCount } from './inbox.js';
+import { openPathOf } from './openPath.js';
 import { adminUserIds, isAdminEmployee } from '../attendance/adminExempt.js';
 
 export const HR_PUSH_JOB = 'hr-team-push';
@@ -134,8 +136,9 @@ export async function deliverNotification(id, { fetchImpl } = {}) {
   // iOS app-icon badge = unread in the app's list (this row included). Android
   // launchers count notifications themselves. A count failure never blocks the send.
   const badge = await unreadCount({ _id: n.employee }).catch(() => undefined);
+  const openPath = openPathOf(n);
   const messages = tokens.map((to) => ({
-    to, title: n.title, body: n.body, data: { type: n.type, path: n.path, id: String(n._id) },
+    to, title: n.title, body: n.body, data: { type: n.type, path: n.path, id: String(n._id), ...(openPath ? { openPath } : {}) },
     ...(typeof badge === 'number' && badge > 0 ? { badge } : {}),
   }));
   const results = await sendExpoPush(messages, fetchImpl ? { fetchImpl } : undefined); // ExpoTransportError → retry
@@ -169,7 +172,7 @@ const fmtDate = (s) => {
   const d = new Date(`${s}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 };
-const range = (from, to) => (from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`);
+export const dayRange = (from, to) => (from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`);
 const hm = (min) => {
   const m = Math.max(0, Math.round(Number(min) || 0));
   return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
@@ -184,8 +187,8 @@ export function notifyLeaveDecided({ employeeId, requestId, from, to, decision, 
     key: `leave:${requestId}:${decision}`,
     title: approved ? 'Leave approved' : 'Leave not approved',
     body: approved
-      ? `Your ${typeName} for ${range(from, to)} is approved.`
-      : `Your ${typeName} for ${range(from, to)} was not approved. Open the app to see why.`,
+      ? `Your ${typeName} for ${dayRange(from, to)} is approved.`
+      : `Your ${typeName} for ${dayRange(from, to)} was not approved. Open the app to see why.`,
     path: '/leave',
   });
 }
@@ -203,9 +206,9 @@ export function notifyOnDutyDecided({
     title: `${home ? 'Work from home' : 'On-duty'} ${approved ? 'approved' : 'not approved'}`,
     body: approved
       ? (home
-        ? `Work from home for ${range(from, to)} is approved. Clock in and out from home at your usual times.`
-        : `Your on-duty for ${range(from, to)} is approved. It counts as present.`)
-      : `Your ${home ? 'work from home' : 'on-duty'} for ${range(from, to)} was not approved. Open the app to see why.`,
+        ? `Work from home for ${dayRange(from, to)} is approved. Clock in and out from home at your usual times.`
+        : `Your on-duty for ${dayRange(from, to)} is approved. It counts as present.`)
+      : `Your ${home ? 'work from home' : 'on-duty'} for ${dayRange(from, to)} was not approved. Open the app to see why.`,
     path: '/leave',
   });
 }
@@ -215,7 +218,7 @@ export function notifyAwayCancelled({ employeeId, requestId, from, to, kind = 'l
   const name = { leave: 'leave', on_duty: 'on-duty', work_from_home: 'work from home' }[kind] || 'leave';
   return notifyEmployee({
     employeeId, type: kind === 'leave' ? 'leave_decided' : 'on_duty_decided', key: `${kind === 'leave' ? 'leave' : 'on_duty'}:${requestId}:cancelled`,
-    title: `${name.charAt(0).toUpperCase()}${name.slice(1)} cancelled`, body: `HR cancelled your ${name} for ${range(from, to)}. Ask HR if this is a surprise.`, path: '/leave',
+    title: `${name.charAt(0).toUpperCase()}${name.slice(1)} cancelled`, body: `HR cancelled your ${name} for ${dayRange(from, to)}. Ask HR if this is a surprise.`, path: '/leave',
   });
 }
 

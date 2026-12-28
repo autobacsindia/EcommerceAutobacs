@@ -3,7 +3,7 @@
  * value, units per day, best and slowest sellers. With `id`, one product.
  */
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
@@ -14,6 +14,7 @@ import { formatPaise } from '../src/lib/money';
 import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Card, Chips, ErrorState, T } from '../src/ui';
 import { Bone } from '../src/ui/Skeleton';
+import { Pressable } from '../src/ui/selectable';
 
 const DAYS: { value: SalesDays; label: string }[] = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }];
 const n = (v: number) => v.toLocaleString('en-IN');

@@ -4,24 +4,27 @@
  * stay with Accounts (the server leaves them out). Date and amount filters are on RV web.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { customerMoneyApi, type MoneyView } from '../src/api';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { customerMoneyApi, filterChoices, type MoneyView } from '../src/api';
 import { ALL_STATUSES, ALL_VIEWS, moneyLine, moneyTone, type AllView } from '../src/lib/customerMoney';
 import { formatDay, istDate } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { ALL_PAYMENTS_KEY } from '../src/work/keys';
 import { spacing } from '../src/theme';
-import { Card, Chip, Field, Li, Screen, Segmented, T } from '../src/ui';
+import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters, type ListQuery } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 const day = (iso: string) => formatDay(istDate(new Date(iso)));
 type Row = { key: string; title: string; line: string; amount: string; label: string; status: string; open: () => void };
 
-async function read(view: AllView, o: { status: string; q: string; cursor: string | null }): Promise<{ rows: Row[]; nextCursor: string | null }> {
+async function read(view: AllView, o: { status: string; filters: ListQuery; cursor: string | null }): Promise<{ rows: Row[]; nextCursor: string | null }> {
   if (view === 'out') {
     const page = await customerMoneyApi.paidOut(o);
     return {
@@ -49,12 +52,12 @@ export default function AllPayments() {
   const qc = useQueryClient();
   const [view, setView] = useState<AllView>('out');
   const [status, setStatus] = useState(ALL_STATUSES.out[0].value);
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const choices = useQuery({ queryKey: ['filter-choices', 'allPayments'], queryFn: () => filterChoices('allPayments'), staleTime: 5 * 60_000 });
+  const filters = useListFilters(view === 'out' ? listFilters.payments(choices.data, true) : listFilters.customerMoney());
   const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: ALL_PAYMENTS_KEY }));
   const list = useInfiniteQuery({
-    queryKey: [...ALL_PAYMENTS_KEY, view, status, q],
-    queryFn: ({ pageParam }) => read(view, { status, q, cursor: pageParam }),
+    queryKey: [...ALL_PAYMENTS_KEY, view, status, filters.query],
+    queryFn: ({ pageParam }) => read(view, { status, filters: filters.query, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -62,11 +65,10 @@ export default function AllPayments() {
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'All payments' }} />
       <T kind="small">To look at only. Accounts and the admin approve, pay and refund.</T>
-      <Segmented value={view} onChange={(v) => { setView(v); setStatus(ALL_STATUSES[v][0].value); setText(''); setQ(''); }} options={ALL_VIEWS} />
+      <Segmented value={view} onChange={(v) => { setView(v); setStatus(ALL_STATUSES[v][0].value); filters.clear(); }} options={ALL_VIEWS} />
       <ChipRow>{ALL_STATUSES[view].map((s) => <FilterChip key={s.value} label={s.label} on={s.value === status} onPress={() => setStatus(s.value)} />)}</ChipRow>
-      <Field label="Search" placeholder={view === 'out' ? 'Number, payee or order' : view === 'refunds' ? 'Order no. or customer' : 'Order no., customer, UTR or amount'} value={text} autoCorrect={false} returnKeyType="search"
-        onChangeText={(v) => { setText(v); if (!v.trim()) setQ(''); }} onSubmitEditing={() => setQ(text.trim())} />
-      <PagedList query={list} what="All payments" rowsOf={(p) => p.rows} empty={<Empty icon="wallet-outline" title={q ? 'Nothing matches that search' : 'No payments here'} />}
+      <ListFilters list={filters} placeholder={view === 'out' ? 'Number, payee or order' : view === 'refunds' ? 'Order no. or customer' : 'Order no., customer, UTR or amount'} />
+      <PagedList query={list} what="All payments" rowsOf={(p) => p.rows} empty={<Empty icon="wallet-outline" title={filters.narrowed ? 'Nothing matches that search' : 'No payments here'} />}
         render={(rows) => (
           <Card style={{ paddingVertical: 4 }}>
             {rows.map((r, i) => (

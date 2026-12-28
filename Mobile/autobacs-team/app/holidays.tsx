@@ -1,12 +1,13 @@
 /** Company holidays for a year (GET /hr/holidays?year=). Optional ones are not days off. */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
 import { formatDay, istDate } from '../src/lib/dates';
 import { colors } from '../src/theme';
 import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 export default function Holidays() {
   const today = istDate();

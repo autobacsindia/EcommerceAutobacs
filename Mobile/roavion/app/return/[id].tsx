@@ -9,7 +9,7 @@
  * on the last step is the server's estimate, never worked out here.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +27,7 @@ import { useApp } from '../../src/store';
 import { colors, elevation, font, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, StripeLoader, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 function Check({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
   return (

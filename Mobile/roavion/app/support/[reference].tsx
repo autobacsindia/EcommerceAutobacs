@@ -5,7 +5,7 @@
  * saved it — the thread is re-read, never guessed.
  */
 import { useState } from 'react';
-import { RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { Pill, SignedIn } from '../../src/account/AccountParts';
 import { colors, font, fs, radius, spacing, type } from '../../src/theme';
 import { ErrorState, ListSkeleton, PremiumButton, haptic, useToast } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
+import { Text } from '../../src/ui/selectable';
 
 export default function TicketScreen() {
   const { reference } = useLocalSearchParams<{ reference: string }>();

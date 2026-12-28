@@ -5,12 +5,13 @@
  * React Query into skeleton → rows → "Show more", with offline / error + retry.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Pressable, StyleSheet, View, type DimensionValue } from 'react-native';
+import { Animated, StyleSheet, View, type DimensionValue } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { UseInfiniteQueryResult, InfiniteData } from '@tanstack/react-query';
 import { ApiError, errorMessage } from '../api/http';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { Button, Card, ComingSoon, ErrorState, Field, T, type IconName } from './index';
+import { Pressable } from './selectable';
 
 // ── skeletons ────────────────────────────────────────────────────────────────
 

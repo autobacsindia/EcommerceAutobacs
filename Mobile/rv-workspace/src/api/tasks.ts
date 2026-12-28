@@ -103,7 +103,13 @@ export type TaskFilter = {
   /** Calendar days 'YYYY-MM-DD' (the server checks the span). */
   dueFrom?: string;
   dueTo?: string;
+  /** Whose tasks. Mine unless said otherwise; `team` = my team's (an admin: every team's). */
+  view?: TaskView;
+  /** One person, in the team view only. */
+  assignee?: string;
+  sort?: 'newest' | 'oldest' | 'updated';
 };
+export type TaskView = 'mine' | 'created' | 'following' | 'team';
 
 export type NewTask = {
   title: string;
@@ -276,7 +282,7 @@ export async function readFileBytes(uri: string): Promise<Uint8Array> {
 /** `&state=open&due=today&q=…` — only the filters that are set; open tasks by default. */
 export function filterQ(f: TaskFilter): string {
   const parts: string[] = [`state=${f.state ?? 'open'}`];
-  for (const k of ['due', 'priority', 'q', 'dueFrom', 'dueTo'] as const) {
+  for (const k of ['due', 'priority', 'q', 'dueFrom', 'dueTo', 'sort', ...(f.view === 'team' ? ['assignee' as const] : [])] as const) {
     const v = f[k]?.toString().trim();
     if (v) parts.push(`${k}=${enc(v)}`);
   }
@@ -286,7 +292,7 @@ export function filterQ(f: TaskFilter): string {
 export function createTasksApi({ http, isWeb, baseUrl, downloadPdf }: Deps): TasksApi {
   const cursorQ = (c?: string | null) => (c ? `&cursor=${enc(c)}` : '');
   return {
-    myTasks: (cursor, filter = {}) => http.get<TaskPage>(`${BASE}?view=mine${filterQ(filter)}${cursorQ(cursor)}`),
+    myTasks: (cursor, filter = {}) => http.get<TaskPage>(`${BASE}?view=${filter.view ?? 'mine'}${filterQ(filter)}${cursorQ(cursor)}`),
     create: async (input) => (await http.post<{ task: Task }>(BASE, input)).task,
     update: async (t, changes) => (await http.patch<{ task: Task }>(`${BASE}/${enc(t.id)}`, { rev: t.rev, ...changes })).task,
     addStep: async (taskId, text) => (await http.post<{ task: Task }>(`${BASE}/${enc(taskId)}/checklist`, { text })).task,

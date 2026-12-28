@@ -19,11 +19,9 @@ import {
   AppState,
   FlatList,
   Platform,
-  Pressable,
   RefreshControl,
   Share,
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
@@ -45,6 +43,7 @@ import { useApp } from '../../src/store';
 import { alpha, colors, font, palette, spacing, fs } from '../../src/theme';
 import { EmptyState, ErrorState, IconButton, StateLayout, StripeLoader, haptic, useToast } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 type Row = { kind: 'reel'; reel: Reel } | { kind: 'end' };
 

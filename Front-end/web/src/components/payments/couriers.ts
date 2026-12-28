@@ -12,6 +12,8 @@ import type { Supplier, SupplierInput } from './suppliers';
 /** Rupees per partner, worked out by the server. `outstanding` = waiting + approved + on hold. */
 export type CourierTotals = {
   waiting: number; approved: number; onHold: number; outstanding: number; paid: number; pendingCount: number;
+  /** Already paid by the team, waiting for accounts to check: not in `outstanding`. Absent from an older server. */
+  checking?: number;
 };
 
 export type CourierPartner = Omit<Supplier, 'can' | 'credit'> & {
@@ -51,17 +53,21 @@ export const setCourierActive = (id: string, active: boolean) =>
   apiClient.post<{ partner: CourierPartner }>(`/courier-partners/${encodeURIComponent(id)}/active`, { active });
 
 export const COURIER_TABS = [
+  { value: 'all', label: 'All' },
+  { value: 'incomplete', label: 'Details missing' },
   { value: 'pending', label: 'Pending' },
   { value: 'waiting', label: 'Waiting for accounts' },
   { value: 'approved', label: 'Approved — to pay' },
   { value: 'on_hold', label: 'On hold' },
   { value: 'paid', label: 'Paid' },
   { value: 'closed', label: 'Declined / cancelled' },
-  { value: 'all', label: 'All' },
 ] as const;
 
 export type CourierPaymentsPage = { requests: PaymentRequest[]; nextCursor: string | null; tab: string };
-/** `params`: tab, partner (id). Newest first; the server pages with a cursor. */
+/** Record a courier expense, or (with `id`) fill in / correct one. Safe to send twice (clientId / formKey). */
+export const saveCourierExpense = async (form: FormData, id?: string) => (await postForm<{ request: PaymentRequest }>(
+  `/courier-partners/expenses${id ? `/${encodeURIComponent(id)}` : ''}`, form, id ? 'PUT' : 'POST')).request;
+/** `params`: tab, partner (id), q, from, to, min, max, sort. Newest first; the server pages with a cursor. */
 export const listCourierPayments = (params: Record<string, string>, cursor = '') => {
   const qs = new URLSearchParams({ ...params, ...(cursor ? { cursor } : {}) });
   return apiClient.get<CourierPaymentsPage>(`/courier-partners/payments?${qs}`);

@@ -17,6 +17,7 @@ import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import { FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, LEAD_QUIET_DAYS, NURTURE_SOURCE, META_LEAD_OPEN, META_LEAD_RESOLVED, isMetaLeadResolved } from '../config/leadConstants.js';
 import { and, isObjectId, keysetPage, plainQuery, searchWords, searchClauses } from '../utils/listQuery.js';
 import { normalizePhone, phoneSearchPattern } from '../utils/identity.js';
+import { compactPhone, emailClause, isPhoneText, noMatch, phoneClause } from '../utils/contactSearch.js';
 import { columnOfLabel } from '../utils/metaLeadSheet.js';
 import { META_LEADS_UNDATED, extraKey, phoneKeyOf } from './metaLeadSync.js';
 import { requestMetaLeadSheetWrite } from './metaLeadSheetWriter.js';
@@ -218,15 +219,14 @@ export async function presentDetail(doc, actor) {
   return detailOf(doc, actor, relatedOf(await relatedFor([doc]), doc));
 }
 
-function searchClause(q) {
-  const compact = String(q ?? '').replace(/[\s\-().]/g, '');
-  if (/^\+?\d{4,15}$/.test(compact)) {
-    const pattern = phoneSearchPattern(compact);
-    if (pattern) return { phone: { $regex: pattern } };
-  }
+function searchClause(q, actor) {
+  // The same rule as seesContact: parts of a hidden number or address find nothing.
+  const scope = { seesAll: canEditMetaLeads(actor), own: { followingUpBy: actor._id } };
+  const compact = compactPhone(q);
+  if (isPhoneText(q) && phoneSearchPattern(compact)) return phoneClause(compact, scope) ?? noMatch();
   const words = searchWords(q);
   if (!words.length) return null;
-  return and(searchClauses(words, ['name', 'email', 'product', 'salesPerson', 'status']));
+  return and(searchClauses(words, ['name', 'product', 'salesPerson', 'status'], (w) => [emailClause(w, scope)].filter(Boolean)));
 }
 
 function writeBackInfo(w = {}) {
@@ -317,7 +317,7 @@ export async function listMetaLeads(actor, params = {}) {
     ownerClause({ ...f, view }, actor),
     followUpClause(f.followUp),
     dueClause(f.due),
-    searchClause(f.q),
+    searchClause(f.q, actor),
   );
   const { items, ...page } = await keysetPage({ query, sorts: SORTS, sortName: view === 'resolved' && !isObjectId(f.id) ? 'resolved' : 'newest', cursor: f.cursor, pageSize: META_LEADS_PAGE_SIZE, find: (q, o) => metaLeadRepository.page(q, o) });
   const related = await relatedFor(items);

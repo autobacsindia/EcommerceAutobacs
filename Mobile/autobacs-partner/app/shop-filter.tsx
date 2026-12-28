@@ -1,6 +1,6 @@
 /** Pick one category, brand, vehicle or sort order for the shop list. */
 import { useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { setFilters, shopKeys, useFilters } from '../src/shop/hooks';
 import { SORTS } from '../src/shop/words';
 import { colors, spacing } from '../src/theme';
 import { EmptyState, ErrorState, Field, Screen, SkeletonList, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 const TITLES: Record<FilterKind, string> = { category: 'Category', brand: 'Brand', vehicle: 'Vehicle' };
 

@@ -41,6 +41,7 @@ import { encodeCursor, decodeCursor, afterClause, sortSpec } from '../../../util
 import { recordHrAudit } from '../audit.js';
 import { getHrSettings } from '../settings.js';
 import { notifyAwayCancelled, notifyOnDutyDecided } from '../notify/index.js';
+import { notifyApprovers } from '../notify/approvalAlerts.js';
 import {
   countLeave, isValidDate, daysBetween, addDays, istToday,
 } from './calendar.js';
@@ -234,6 +235,7 @@ export async function applyOnDuty(actor, employee, input = {}, { onBehalf = fals
         employeeId: employee._id, requestId: created.row._id, from: v.from, to: v.to, decision: 'approved', kind: v.kind,
       });
     }
+    if (!created.replay) await notifyApprovers({ request: created.row, employee, actor, kind: v.kind });
     return { request: shapeOnDuty(created.row), replay: created.replay };
   } catch (err) {
     if (!isDup(err)) throw err;
@@ -311,7 +313,13 @@ export async function decideOnDuty(actor, requestId, { decision, note = '', rev 
     throw fail('Someone else decided this request first. Reload to see it.', 409);
   }
   if (finalApprove) await notifyAttendance(employee._id, request.from, request.to);
-  // Phone push on the FINAL outcome only (a head's approval just moves it to HR).
+  // The head said yes: now it waits for HR.
+  if (updated.status === 'pending_hr') {
+    await notifyApprovers({
+      request: updated, employee, actor, kind: kindOf(updated),
+    });
+  }
+  // The person who asked hears the FINAL outcome only (a head's approval just moves it to HR).
   if (finalApprove || decision === 'rejected') {
     await notifyOnDutyDecided({
       employeeId: employee._id, requestId: request._id, from: request.from, to: request.to, decision, kind: kindOf(request),
@@ -381,6 +389,14 @@ async function page(query, { cursor, limit }) {
 
 /** One employee's on-duty requests, newest first. */
 export const listEmployeeOnDuty = (employeeId, opts = {}) => page({ employee: employeeId }, opts);
+
+/** One employee's on-duty / home requests covering `date`, newest first; cancelled ones left out. */
+export async function onDutyRequestsOn(employeeId, date) {
+  const { items } = await page({
+    employee: employeeId, to: { $gte: date }, from: { $lte: date }, status: { $ne: 'cancelled' },
+  }, { limit: 10 });
+  return items;
+}
 
 /** The caller's decision inbox (same rules as leaveInbox): HR sees the HR step, a head their step. */
 export async function onDutyInbox(actor, opts = {}) {

@@ -4,7 +4,7 @@
  * the ticks only narrow what it sent.
  */
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../src/api';
@@ -24,6 +24,7 @@ import { ListSkeleton } from '../../src/ui/kit';
 import { Fab } from '../../src/ui/premium';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { useScreenFocused } from '../../src/ui/useScreenFocused';
+import { Pressable } from '../../src/ui/selectable';
 
 function CalendarContent() {
   const router = useRouter();

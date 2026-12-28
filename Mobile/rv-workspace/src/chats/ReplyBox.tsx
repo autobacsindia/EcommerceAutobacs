@@ -15,7 +15,7 @@
  *   fills the box for the person to check.
  */
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, gtmApi, type ChatDetail, type Frame, type SendResult } from '../api';
 import { formatWhen } from '../lib/dates';
@@ -31,6 +31,7 @@ import { FilterChip } from '../ui/premium';
 import { AuthImage } from '../tasks/AuthImage';
 import { PhotoTaker } from '../tasks/PhotoTaker';
 import { SALES_INBOX_KEY, WA_LISTS_KEY, WA_SUMMARY_KEY, WA_TEMPLATES_KEY, waChatKey } from './keys';
+import { Pressable } from '../ui/selectable';
 
 type Body = { text: string } | { template: string; params: string[] } | { photo: Frame; caption: string };
 

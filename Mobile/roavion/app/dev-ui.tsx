@@ -4,7 +4,7 @@
  * production builds — it is never reachable by customers.
  */
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Redirect, Stack } from 'expo-router';
 import { colors, palette, spacing, type } from '../src/theme';
 import {
@@ -26,6 +26,7 @@ import {
   Stripes,
   useToast,
 } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 const noop = () => {};
 

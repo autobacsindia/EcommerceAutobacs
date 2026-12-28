@@ -1,5 +1,5 @@
 /** A message found by search or mentions: which chat, who, when; tap opens it (and its thread). */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import type { Message } from '../api/types';
 import { listTime, senderName } from '../lib/format';
@@ -8,6 +8,7 @@ import { splitMentions } from '../lib/mentions';
 import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
+import { Pressable, Text } from '../ui/selectable';
 
 /** `unread`: an @mention I have not read yet — a green dot and a soft tint, like an unread notification. */
 export function ResultRow({ m, names, unread = false, onPress, note }: { m: Message; names: string[]; unread?: boolean; onPress?: () => void; note?: string }) {

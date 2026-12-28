@@ -19,6 +19,8 @@ import { useAccess } from '../src/auth/session';
 import { FIRST_LEAD_VIEW } from '../src/lib/leads';
 import { projectTabOf, subOf, tabOf } from '../src/lib/followUps';
 import { followUpTabsFor } from '../src/lib/metaSwitch';
+import { NO_FILTERS, type LeadFilters } from '../src/lib/leadFilters';
+import { LeadFilterRow } from '../src/leads/LeadFilterRow';
 import { MetaList, WebsiteList } from '../src/leads/LeadLists';
 import { CheckoutRescueList } from '../src/sales/CheckoutRescueList';
 import { DailyTargetCard } from '../src/sales/DailyTargetCard';
@@ -29,7 +31,8 @@ import { RESCUE_KEY, SALES_ACTIVITY_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Card, ErrorState, Screen, Segmented, T } from '../src/ui';
 import { ListSkeleton } from '../src/ui/kit';
-import { ChipRow, FilterChip } from '../src/ui/premium';
+import { ChipRow, FilterChip, SearchBar } from '../src/ui/premium';
+import { useDebounced } from '../src/ui/useDebounced';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
 const VIEWS: { value: LeadView; label: string }[] = [
@@ -40,8 +43,8 @@ const VIEWS: { value: LeadView; label: string }[] = [
 ];
 
 /** Project enquiries from Meta ads: the sheet tab named for them (RV web PROJECT_TAB). */
-function ProjectMetaLeads({ view, onSeeFree }: { view: LeadView; onSeeFree: () => void }) {
-  const tabs = useQuery({ queryKey: ['leads', 'meta', 'tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), staleTime: 5 * 60_000 });
+function ProjectMetaLeads({ view, q, filters, onSeeFree }: { view: LeadView; q: string; filters: LeadFilters; onSeeFree: () => void }) {
+  const tabs = useQuery({ queryKey: ['lead-sheet-tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), staleTime: 5 * 60_000 });
   if (tabs.isPending) return <ListSkeleton />;
   if (tabs.error && !tabs.data) return <ErrorState message={errorMessage(tabs.error)} onRetry={() => void tabs.refetch()} />;
   const tab = projectTabOf(tabs.data?.tabs);
@@ -50,7 +53,7 @@ function ProjectMetaLeads({ view, onSeeFree }: { view: LeadView; onSeeFree: () =
       {!tab ? (
         <Card><T kind="small" style={{ color: colors.warn }}>No sheet tab is named for project enquiries yet, so every Meta lead is shown.</T></Card>
       ) : null}
-      <MetaList view={view} q="" tab={tab || undefined} onSeeFree={onSeeFree} />
+      <MetaList view={view} q={q} filters={filters} tab={tab || undefined} onSeeFree={onSeeFree} />
     </>
   );
 }
@@ -70,8 +73,15 @@ export default function FollowUps() {
     () => qc.invalidateQueries({ queryKey: ['leads'] }),
     () => qc.invalidateQueries({ queryKey: RESCUE_KEY }),
   );
-  const pick = (key: string) => { setTabKey(key); setSubKey(null); };
-  const seeFree = () => setView('free');
+  const [text, setText] = useState('');
+  const q = useDebounced(text.trim());
+  const [filters, setFilters] = useState<LeadFilters>(NO_FILTERS);
+  const metaLeads = tab.key === 'meta' || (tab.key === 'projects' && !!sub && !sub.source);
+  // The two kinds of lead know people by different ids, so filters start fresh on a new tab.
+  const pick = (key: string) => { setTabKey(key); setSubKey(null); setFilters(NO_FILTERS); };
+  const pickSub = (key: string) => { setSubKey(key); setFilters(NO_FILTERS); };
+  const seeFree = () => { setView('free'); setFilters(NO_FILTERS); setText(''); };
+  const pickView = (v: LeadView) => { setView(v); if (v !== 'resolved') setFilters((f) => ({ ...f, person: '' })); };
   const rescue = tab.key === 'website' && sub?.key === 'rescue';
   const showsLeadList = tab.key !== 'waplify' && !rescue;
 
@@ -84,21 +94,35 @@ export default function FollowUps() {
       <T kind="small">{tab.hint}</T>
       {tab.subs ? (
         <ChipRow>
-          {tab.subs.map((s) => <FilterChip key={s.key} label={s.label} on={s.key === sub?.key} onPress={() => setSubKey(s.key)} />)}
+          {tab.subs.map((s) => <FilterChip key={s.key} label={s.label} on={s.key === sub?.key} onPress={() => pickSub(s.key)} />)}
         </ChipRow>
       ) : null}
       {sub?.note ? <Card><T kind="small" style={{ color: colors.info }}>{sub.note}</T></Card> : null}
-      {showsLeadList ? <Segmented value={view} onChange={setView} options={VIEWS} /> : null}
+      {showsLeadList ? (
+        <>
+          <Segmented value={view} onChange={pickView} options={VIEWS} />
+          <SearchBar value={text} onChange={setText} placeholder={metaLeads ? 'Name, phone, product or status' : 'Name, phone or email'} />
+          <LeadFilterRow
+            kind={metaLeads ? 'meta' : 'website'}
+            resolved={view === 'resolved'}
+            filters={filters}
+            fixedTab={tab.key === 'projects'}
+            onChange={(f) => setFilters((now) => ({ ...now, ...f }))}
+            onPerson={(person) => { if (person && view !== 'resolved') setView('all'); setFilters((now) => ({ ...now, person })); }}
+            onClear={() => setFilters(NO_FILTERS)}
+          />
+        </>
+      ) : null}
 
       {/* key: a new tab is a new list (fresh paging), never the old one's pages. */}
       <View key={`${tab.key}:${sub?.key ?? ''}`} style={{ gap: spacing.sm }}>
         {tab.key === 'waplify' ? <ChatInbox focused={focused} /> : null}
-        {tab.key === 'meta' ? <MetaList view={view} q="" onSeeFree={seeFree} /> : null}
-        {tab.key === 'rexa' ? <WebsiteList view={view} q="" source="whatsapp_chat" onSeeFree={seeFree} /> : null}
-        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} onSeeFree={seeFree} /> : null}
-        {tab.key === 'projects' && sub && !sub.source ? <ProjectMetaLeads view={view} onSeeFree={seeFree} /> : null}
+        {tab.key === 'meta' ? <MetaList view={view} q={q} filters={filters} onSeeFree={seeFree} /> : null}
+        {tab.key === 'rexa' ? <WebsiteList view={view} q={q} filters={filters} source="whatsapp_chat" onSeeFree={seeFree} /> : null}
+        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q={q} filters={filters} source={sub.source} onSeeFree={seeFree} /> : null}
+        {tab.key === 'projects' && sub && !sub.source ? <ProjectMetaLeads view={view} q={q} filters={filters} onSeeFree={seeFree} /> : null}
         {rescue ? <CheckoutRescueList /> : null}
-        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q="" source={sub.source} onSeeFree={seeFree} /> : null}
+        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q={q} filters={filters} source={sub.source} onSeeFree={seeFree} /> : null}
       </View>
     </Screen>
   );

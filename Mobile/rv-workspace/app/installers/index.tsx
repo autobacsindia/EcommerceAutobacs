@@ -5,7 +5,7 @@
  *   GET /installers/admin?limit=50&status&q&cursor
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { opsApi } from '../../src/api';
@@ -16,6 +16,7 @@ import { Button, Card, Chip, Field, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { useDebounced } from '../../src/ui/useDebounced';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 const STATUS: { value: InstallerStatus; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'active', label: 'On website' }, { value: 'inactive', label: 'Hidden' }];
 

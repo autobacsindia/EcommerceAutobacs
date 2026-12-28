@@ -12,7 +12,7 @@
  * "request a payout" button stay on the website, linked below.
  */
 import { useMemo, useState, type ComponentProps } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import type { Customer } from '../src/api/account';
 import { colors, font, fs, inr, radius, spacing, type } from '../src/theme';
 import { ErrorState, ListSkeleton, PremiumButton, PressScale, Sheet, haptic } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Pressable, Text } from '../src/ui/selectable';
 
 const STATES = stateNames(GST_STATE_BY_CODE);
 

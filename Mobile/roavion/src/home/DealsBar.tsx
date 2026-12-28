@@ -4,12 +4,13 @@
  * links to the offers list — the discounts themselves are the server's.
  */
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { alpha, elevation, font, fs, palette, radius, spacing } from '../theme';
 import { PressScale } from '../ui';
+import { Text } from '../ui/selectable';
 
 function DealsBar({ style }: { style?: object }) {
   const router = useRouter();

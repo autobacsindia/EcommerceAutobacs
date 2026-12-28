@@ -10,7 +10,7 @@
  * outside the app's root view.
  */
 import { useCallback, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -18,6 +18,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 import { scheduleOnRN } from 'react-native-worklets';
 import { colors, font, motion, spacing, fs } from '../theme';
 import { IconButton } from '../ui';
+import { Text } from '../ui/selectable';
 
 const MAX = 4;
 

@@ -4,11 +4,12 @@
  * (./tracker.ts). The fill animates once on open; reduce-motion shows it static.
  */
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { colors, font, spacing, fs } from '../theme';
 import { trackerProgress, trackerSteps } from './tracker';
+import { Text } from '../ui/selectable';
 
 const DOT = 18;
 const LABEL_W = 84;

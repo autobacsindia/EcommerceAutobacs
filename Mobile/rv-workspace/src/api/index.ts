@@ -55,6 +55,7 @@ import { createMockOpsApi } from './opsMock';
 import { createCalendarApi, type CalendarApi } from './calendar';
 import { createMockScorecardApi, createScorecardApi, type ScorecardApi } from './scorecard';
 import { createMockCalendarApi } from './calendarMock';
+import { createFilterChoices, createMockFilterChoices } from './filterChoices';
 import { createCustomerMoneyApi, type CustomerMoneyApi } from './customerMoney';
 import { createMockCustomerMoneyApi } from './customerMoneyMock';
 import { createPromoApi, type PromoApi } from './promo';
@@ -152,6 +153,9 @@ export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendarApi() : crea
 
 /** QR coupons (GTM, marketing, admin) and customers' product questions (GTM, admin). */
 export const promoApi: PromoApi = IS_MOCK ? createMockPromoApi() : createPromoApi(real().http);
+
+/** The names a list can be filtered by. */
+export const filterChoices = IS_MOCK ? createMockFilterChoices() : createFilterChoices(real().http);
 
 /** Every payment, to look at only (the Procurement head). */
 export const customerMoneyApi: CustomerMoneyApi = IS_MOCK ? createMockCustomerMoneyApi() : createCustomerMoneyApi(real().http);

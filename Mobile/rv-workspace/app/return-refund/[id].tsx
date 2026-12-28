@@ -23,7 +23,7 @@
  * The full account number lives only in this screen's state.
  */
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,6 +39,7 @@ import { DateField } from '../../src/ui/DateField';
 import { DetailSkeleton, ReasonBox } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function Line({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
   return (

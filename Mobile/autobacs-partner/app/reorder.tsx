@@ -4,7 +4,7 @@
  * WhatsApp / SMS / email to whoever you buy from. Reads your records only — it
  * never changes what the Autobacs website shows.
  */
-import { FlatList, Pressable, RefreshControl, Share, View } from 'react-native';
+import { FlatList, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
@@ -14,6 +14,7 @@ import { REORDER_MAX, loadReorder, lowVariants, shareText, type ReorderItem } fr
 import { colors, elevation, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, EmptyState, ErrorState, Loading, T } from '../src/ui';
 import { FeatureScreen } from '../src/featureFlags';
+import { Pressable } from '../src/ui/selectable';
 
 function ReorderContent() {
   const { account } = useSession();

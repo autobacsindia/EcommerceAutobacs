@@ -4,7 +4,7 @@
  * person for their attendance, leave, salary and documents. Read-only.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import { useCapabilityState } from '../../src/auth/capabilities';
 import { canSeeStaff, employeeStatusLabel, searchTerm, TEAM_OPTIONS, teamLabel } from '../../src/lib/staff';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, Field, haptic, Li, Screen, SkeletonList, T } from '../../src/ui';
+import { Pressable } from '../../src/ui/selectable';
 
 /** Wait for typing to stop before asking the server (one request, not one per letter). */
 function useDebounced(value: string, ms = 350): string {

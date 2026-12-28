@@ -6,7 +6,7 @@
  * Badges are for fun: they are not Roav Points.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { gtmApi } from '../api';
@@ -17,6 +17,7 @@ import { colors, spacing } from '../theme';
 import { Card, Chip, T } from '../ui';
 import { Bone } from '../ui/kit';
 import { ProgressRing } from '../ui/premium';
+import { Pressable } from '../ui/selectable';
 
 export function DailyTargetCard() {
   const q = useQuery({ queryKey: [...SALES_ACTIVITY_KEY, 'me'], queryFn: () => gtmApi.myDay(), refetchInterval: 60_000, staleTime: 15_000 });

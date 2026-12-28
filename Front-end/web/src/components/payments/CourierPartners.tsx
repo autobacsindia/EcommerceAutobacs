@@ -3,15 +3,14 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Loader2, Paperclip, Pencil, Plus, Truck } from 'lucide-react';
-import EntityLink from '@/components/ui/EntityLink';
 import { formatDateIST } from '@/lib/datetime';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
-import { STATUS_TONE, errorMessage, paymentKeys, postForm, rupees, type PaymentRequest } from './api';
+import { errorMessage, paymentKeys, postForm, rupees, type PaymentRequest } from './api';
 import FilePicker from './FilePicker';
-import HoldLine from './HoldLine';
+import CourierPaymentsList from './CourierPaymentsList';
 import { SupplierForm } from './SupplierDirectory';
 import {
-  COURIER_TABS, courierKeys, courierPayLine, courierQrHref, uploadCourierQr, listCourierPartners, listCourierPayments, saveCourierPartner, setCourierActive,
+  courierKeys, courierPayLine, courierQrHref, uploadCourierQr, listCourierPartners, saveCourierPartner, setCourierActive,
   type CourierPartner,
 } from './couriers';
 
@@ -85,69 +84,6 @@ export function RecordCourierPayment({ partner, onDone, onCancel }: {
   );
 }
 
-/** Courier payments, newest first, by tab (pending / paid…) and partner. Approve / hold / pay from the payment itself. */
-export function CourierPaymentsList({ partners }: { partners: CourierPartner[] }) {
-  const [tab, setTab] = useState<string>('pending');
-  const [partner, setPartner] = useState('');
-  const params = useMemo(() => ({ tab, ...(partner ? { partner } : {}) }), [tab, partner]);
-  const q = useInfiniteQuery({
-    queryKey: courierKeys.payments(params),
-    queryFn: ({ pageParam }) => listCourierPayments(params, pageParam),
-    initialPageParam: '' as string,
-    getNextPageParam: (last) => last.nextCursor || undefined,
-    placeholderData: keepPreviousData,
-  });
-  const rows = q.data?.pages.flatMap((p) => p.requests) ?? [];
-  return (
-    <div className="space-y-3">
-      <div role="tablist" aria-label="Courier payments" className="flex flex-wrap gap-2">
-        {COURIER_TABS.map((t) => (
-          <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} onClick={() => setTab(t.value)} className={pill(tab === t.value)}>{t.label}</button>
-        ))}
-      </div>
-      <label className="flex items-center gap-2 text-sm text-gray-700">Courier partner
-        <select className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" value={partner} onChange={(e) => setPartner(e.target.value)}>
-          <option value="">All partners</option>
-          {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </label>
-      {q.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
-      {q.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load courier payments.')}</p>}
-      {q.isSuccess && rows.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">No courier payments here.</p>}
-      {rows.length > 0 && (
-        <div className={`overflow-x-auto rounded-xl border border-gray-200 bg-white ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
-              <tr><th className="p-3">Payment</th><th className="p-3">Courier partner</th><th className="p-3">Recorded by</th><th className="p-3">Status</th><th className="p-3 text-right">Amount</th></tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="p-3"><EntityLink type="payment" id={r.id} value={r.number} label="Payment number" className="font-medium text-gray-900" />
-                    <span className="block text-xs text-gray-500">{formatDateIST(r.createdAt)}</span></td>
-                  <td className="p-3">{r.payee?.name}</td>
-                  <td className="p-3">{r.requestedBy} <span className="text-xs text-gray-500">· {r.teamLabel}</span></td>
-                  <td className="p-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span>
-                    {r.status === 'paid' && r.payment?.reference && <span className="block text-xs text-gray-500">Ref {r.payment.reference}</span>}
-                    <HoldLine hold={r.hold ?? null} className="mt-1" />
-                  </td>
-                  <td className="p-3 text-right font-semibold">{rupees(r.amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {q.hasNextPage && (
-        <button type="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-          {q.isFetchingNextPage ? 'Loading…' : 'Show more'}
-        </button>
-      )}
-    </div>
-  );
-}
-
 /**
  * Courier partners (kept apart from suppliers): the list with what each is owed,
  * add / edit, and "Record payment". `canEdit` only shapes the screen — the server
@@ -191,7 +127,7 @@ export default function CourierPartners({ canEdit }: { canEdit: boolean }) {
         <button type="button" role="tab" aria-selected={view === 'payments'} onClick={() => setView('payments')} className={pill(view === 'payments')}>Payments</button>
       </div>
       {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
-      {view === 'payments' ? <CourierPaymentsList partners={partners} /> : (
+      {view === 'payments' ? <CourierPaymentsList initial="pending" /> : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <select aria-label="Show" className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
@@ -222,7 +158,7 @@ export default function CourierPartners({ canEdit }: { canEdit: boolean }) {
                   <p className="text-lg font-bold text-gray-900">{rupees(p.totals?.outstanding ?? 0)}<span className="ml-1 text-xs font-normal text-gray-500">outstanding</span></p>
                   {!!p.totals && (
                     <p className="text-xs text-gray-500">
-                      {rupees(p.totals.waiting)} waiting for accounts · {rupees(p.totals.approved)} approved{p.totals.onHold ? ` · ${rupees(p.totals.onHold)} on hold` : ''} · {rupees(p.totals.paid)} paid
+                      {rupees(p.totals.waiting)} waiting for accounts · {rupees(p.totals.approved)} approved{p.totals.onHold ? ` · ${rupees(p.totals.onHold)} on hold` : ''}{p.totals.checking ? ` · ${rupees(p.totals.checking)} already paid, accounts to check` : ''} · {rupees(p.totals.paid)} paid
                     </p>
                   )}
                   <div className="mt-2 flex flex-wrap justify-end gap-2">

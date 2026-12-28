@@ -5,12 +5,13 @@
  * time outside office hours to the next opening.
  */
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import type { FollowUpInput } from '../api';
 import { formatWhen } from '../lib/dates';
 import { asksNextDate, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_OPTIONS, followUpProblem, nextChoices, type FollowUpForm as Form } from '../lib/leads';
 import { colors, font, radius, spacing } from '../theme';
 import { Button, Card, Field, T } from '../ui';
+import { Pressable, Text } from '../ui/selectable';
 
 function Pill({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (

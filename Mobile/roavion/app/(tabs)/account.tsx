@@ -6,7 +6,7 @@
  * disabled rows.
  */
 import { useCallback, useState } from 'react';
-import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import { blockerAlert, deletionConfirmMessage, deletionErrorMessage } from '../.
 import { askApple, appleSignInAvailable } from '../../src/auth/appleSignIn';
 import { isAppleCancel } from '../../src/auth/appleRules';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const BADGE = require('../../assets/icon.png');
 

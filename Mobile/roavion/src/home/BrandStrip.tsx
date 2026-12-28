@@ -4,7 +4,7 @@
  * swipeable row.
  */
 import { memo, useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchBrands, type Brand } from '../api/catalogue';
 import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer, useReduceMotion } from '../ui';
+import { Text } from '../ui/selectable';
 
 const ITEM_W = 116;
 const GAP = spacing.md;

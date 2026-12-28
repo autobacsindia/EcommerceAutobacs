@@ -10,7 +10,7 @@
  * "turn on updates" prompt and sign-out already use.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, AppState, BackHandler, Linking, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, AppState, BackHandler, Linking, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -25,6 +25,7 @@ import {
 } from '../src/settings';
 import { disablePushForThisPhone, enablePush, isRegisteredOnThisPhone, permissionState } from '../src/notifications/push';
 import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL, appVersionLabel } from '../src/support';
+import { Text } from '../src/ui/selectable';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 

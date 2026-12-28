@@ -14,7 +14,7 @@
  * cart badge shows the count the cart store already holds (display only).
  */
 import { memo, type ReactNode } from 'react';
-import { Image as RNImage, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Image as RNImage, ScrollView, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +26,7 @@ import { BrandBackdrop, useLightStatusBar } from '../ui/BrandBackdrop';
 import { useInbox } from '../notifications/useInbox';
 import { fetchAddresses } from '../api/profile';
 import { deliverLabel } from '../home/rules';
+import { Text } from '../ui/selectable';
 
 // Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
 const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');

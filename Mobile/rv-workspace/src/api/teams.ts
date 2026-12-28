@@ -10,6 +10,7 @@
  * the total the screen showed; the server works the total out itself and
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import { reviewFields, type ReviewForm } from '../lib/reviewSubmit';
 import { withPhoto } from './tasks';
@@ -23,6 +24,7 @@ function withQuery(base: string, params: Record<string, string | null | undefine
   const s = qs.toString();
   return s ? `${base}?${s}` : base;
 }
+
 
 // ── My delays ────────────────────────────────────────────────────────────────
 
@@ -175,9 +177,9 @@ export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; p
 // ── paths (pure, tested) ─────────────────────────────────────────────────────
 
 export const teamPaths = {
-  delays: (cursor?: string | null) => withQuery('/staff/delays/me', { cursor }),
+  delays: (cursor?: string | null, bucket?: DelayBucket) => withQuery('/staff/delays/me', { bucket, cursor }),
   expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
-  payments: (tab: MyPaymentTab, cursor?: string | null) => withQuery('/payment-requests', { status: tab === 'all' ? null : tab, cursor }),
+  payments: (tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery) => withQuery('/payment-requests', { ...filters, status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
   teamPoints: (month?: string) => withQuery('/incentives/team/points', { month }),
   roavOrders: (month?: string, cursor?: string | null) => withQuery('/incentives/me/orders', { month, cursor }),
@@ -208,9 +210,9 @@ export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, stri
 // ── API ──────────────────────────────────────────────────────────────────────
 
 export interface TeamsApi {
-  delays(cursor?: string | null): Promise<DelayPage>;
+  delays(cursor?: string | null, bucket?: DelayBucket): Promise<DelayPage>;
 
-  myPayments(tab: MyPaymentTab, cursor?: string | null): Promise<MyPaymentPage>;
+  myPayments(tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery): Promise<MyPaymentPage>;
   cancelPayment(id: string): Promise<void>;
   expenseOptions(team?: string): Promise<ExpenseOptions>;
   raiseExpense(input: ExpenseInput): Promise<{ id: string; number: string }>;
@@ -231,9 +233,9 @@ export interface TeamsApi {
 export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }): TeamsApi {
   const PR = '/payment-requests';
   return {
-    delays: (cursor) => http.get<DelayPage>(teamPaths.delays(cursor)),
+    delays: (cursor, bucket) => http.get<DelayPage>(teamPaths.delays(cursor, bucket)),
 
-    myPayments: (tab, cursor) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor)),
+    myPayments: (tab, cursor, filters) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor, filters)),
     cancelPayment: async (id) => {
       await http.post(`${PR}/${enc(id)}/cancel`, {});
     },

@@ -23,10 +23,11 @@ const onSaved = jest.fn();
 const show = (r: PaymentRequest) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MoveToCourier r={r} onSaved={onSaved} /></QueryClientProvider>,
 );
+const NAMES: Record<string, string> = { c1: RAJ.name, c2: BARE.name, c3: NO_PICTURE.name };
 const openAndPick = async (id: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Move to courier partner' }));
-  await screen.findByRole('option', { name: 'Raj DTDC/VRL' });
-  fireEvent.change(screen.getByLabelText('Courier partner'), { target: { value: id } });
+  fireEvent.focus(screen.getByLabelText('Courier partner'));
+  fireEvent.click(await screen.findByRole('option', { name: NAMES[id] }));
 };
 
 beforeEach(() => {

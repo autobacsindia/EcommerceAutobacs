@@ -7,10 +7,8 @@ import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   RefreshControl,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -24,6 +22,7 @@ import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyb
 import { colors, font, radius, spacing, type, themed } from '../theme';
 import { usePullRefresh } from './usePullRefresh';
 import { PressScale } from './motion';
+import { Pressable, Text } from './selectable';
 
 const noop = () => {};
 
@@ -41,14 +40,17 @@ export function T({
   style,
   children,
   numberOfLines,
+  selectable,
 }: {
   kind?: keyof typeof type;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   numberOfLines?: number;
+  /** Only to overrule the default (selectRule.ts): false for a secret, true for text inside a tap area. */
+  selectable?: boolean;
 }) {
   return (
-    <Text style={[type[kind], style]} numberOfLines={numberOfLines}>
+    <Text style={[type[kind], style]} numberOfLines={numberOfLines} selectable={selectable}>
       {children}
     </Text>
   );
@@ -127,6 +129,18 @@ export function Row({ children, style }: { children: ReactNode; style?: StylePro
 /** A list row with a hairline under it (not under the last one). */
 export function Li({ children, last }: { children: ReactNode; last?: boolean }) {
   return <View style={[styles.li, last && { borderBottomWidth: 0 }]}>{children}</View>;
+}
+
+/** A list row that opens something: the whole row is tappable and ends in an arrow. */
+export function LinkRow({ children, last, onPress, label }: { children: ReactNode; last?: boolean; onPress: () => void; label: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+      <Li last={last}>
+        {children}
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </Li>
+    </Pressable>
+  );
 }
 
 // ── chips & buttons ──────────────────────────────────────────────────────────

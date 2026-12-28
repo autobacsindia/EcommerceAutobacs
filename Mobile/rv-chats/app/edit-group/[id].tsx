@@ -1,6 +1,6 @@
 /** Edit a group (its admins, a team head in it, or everyone where the group allows it — the server checks again): its photo, name and description. */
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import { colors, font, radius, spacing } from '../../src/theme';
 import { Button, Loading, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
 import { showMenu } from '../../src/ui/menu';
+import { Pressable } from '../../src/ui/selectable';
 
 export default function EditGroup() {
   const { id } = useLocalSearchParams<{ id: string }>();
