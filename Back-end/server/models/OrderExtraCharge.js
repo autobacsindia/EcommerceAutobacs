@@ -78,6 +78,16 @@ const OrderExtraChargeSchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 1 }, // rupees, GST included
   reason: { type: String, required: true, maxlength: 500 },
   customerConfirmed: { type: Boolean, required: true },
+  // The price difference of a changed product (Order.productChanges): which change, on
+  // which line. Once paid it counts as that line's new price (utils/productChange.js).
+  productChange: {
+    type: new mongoose.Schema({
+      changeId: { type: mongoose.Schema.Types.ObjectId, required: true },
+      lineId: { type: mongoose.Schema.Types.ObjectId, required: true },
+      name: { type: String, default: '' },
+    }, { _id: false }),
+    default: undefined,
+  },
 
   status: {
     type: String,

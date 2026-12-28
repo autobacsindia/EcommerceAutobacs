@@ -550,6 +550,7 @@ export async function makePriceChange(actor, id, input = {}, req) {
   const extra = await orderExtraChargeRepository.findById(id);
   if (!extra) throw fail('Extra charge not found.', 404);
   if (isReceivedOutside(extra)) throw fail('This entry is already money received — use Edit to change it.', 409);
+  if (extra.productChange) throw fail('This is already the price difference for a changed product.', 409);
   if (extra.status !== 'paid') throw fail('Only a paid extra charge can become a price change.', 409);
   if (extra.refund) throw fail('This extra is being refunded or has been refunded, so it cannot become a price change.', 409);
   const order = await orderRepository.findById(extra.order);

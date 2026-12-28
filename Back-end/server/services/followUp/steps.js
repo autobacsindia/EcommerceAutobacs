@@ -17,7 +17,7 @@
  * Parcels start when they shipped; their person is whoever set the expected
  * date, else whoever dispatched them.
  */
-import { workflowView, STAGE, STAGE_TEAM } from '../../utils/teamWorkflow.js';
+import { workflowView, STAGE, STAGE_TEAM, CUSTOMER_STAGES } from '../../utils/teamWorkflow.js';
 import { SHIPMENT_STATUS } from '../../utils/orderFulfilment.js';
 import { addDays, parseEtaDay } from '../../utils/parcelEta.js';
 import { addOfficeMinutes, officeMinutesBetween, snapToOffice } from './officeClock.js';
@@ -81,7 +81,7 @@ export function followUpSteps(order, cfg) {
     if (!team) continue;
     // A website order (no seller) waiting on the customer's answer is the marketing
     // head's to chase (teamWorkflowService can.decide); a seller's order stays with sales.
-    const websiteDecision = line.stage === STAGE.CUSTOMER_DECISION && !order.salesUser;
+    const websiteDecision = CUSTOMER_STAGES.has(line.stage) && !order.salesUser;
     if (websiteDecision) team = 'marketing';
     const move = moves.get(line.itemId);
     const enteredAt = move ? new Date(move.at) : entered;

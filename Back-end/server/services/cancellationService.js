@@ -36,7 +36,7 @@ import { applyCancellationRefundSideEffectsOnce } from './cancellationRefundSide
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import orderStatusService from './orderStatusService.js';
 import { advanceBlockReason, withdrawWaitingSupplierPayments } from './supplierAdvanceGuard.js';
-import { closeExtrasBestEffort } from './extraChargeEffects.js';
+import { closeExtrasBestEffort, closeProductChangeExtras } from './extraChargeEffects.js';
 import razorpayService from './razorpayService.js';
 import { refundableForLines, remainingRefundable } from './refundMathService.js';
 import { reconcileOrderRefunds } from './refundReconcileService.js';
@@ -45,7 +45,7 @@ import {
   remainingCancellable,
   validateProposedCancellation,
   isFullyCancelled,
-  cancellationSummary,
+  cancellationSummary, liveQuantityByItem,
 } from '../utils/orderCancellation.js';
 import { SHIPMENT_STATUS } from '../utils/orderFulfilment.js';
 import { supportsPartialRefund } from '../utils/paymentMethodDetails.js';
@@ -201,6 +201,10 @@ class CancellationService {
       await withdrawWaitingSupplierPayments(updated, `item cancelled (${payload.reason || 'no reason given'})`);
       // The whole order just rolled up to cancelled: a paid extra charge is now owed back.
       if (willBeFull) await closeExtrasBestEffort(updated._id, 'Order cancelled');
+      else {
+        const live = liveQuantityByItem(updated);
+        await closeProductChangeExtras(updated, [...live].filter(([, left]) => left === 0).map(([id]) => id));
+      }
 
       return {
         success: true,

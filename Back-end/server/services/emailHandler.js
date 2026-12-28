@@ -595,6 +595,15 @@ class EmailHandler {
     return this.sendEmail({ to, subject, text, html, track });
   }
 
+  /** "We changed a product in your order" — provider-only; switch and once-only claim: productChangeEmailService. */
+  async sendProductChanged({ to, order, user = null, change }) {
+    const { productChangeEmail } = await import('../utils/productChangeEmail.js');
+    const { companyInfo } = await import('../config/company.js');
+    const { subject, text, html } = productChangeEmail({ order, user, change, company: companyInfo });
+    const track = emailTrack('other', { order, user, key: `product-change:${change._id}` });
+    return this.sendEmail({ to, subject, text, html, track });
+  }
+
   /**
    * "Your delivery is running late" — provider-only; when to send, the once-only key
    * and the daily limit live in parcelDelayNoticeService.

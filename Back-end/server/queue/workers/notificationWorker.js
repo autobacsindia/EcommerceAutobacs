@@ -76,6 +76,7 @@ import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSe
 import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
+import { emailProductChange, PRODUCT_CHANGE_EMAIL_JOB } from '../../services/productChangeEmailService.js';
 import { sendParcelDelayNotice, DELAY_JOB } from '../../services/parcelDelayNoticeService.js';
 import { emailAffiliateApproved, emailAffiliatePayoutSent } from '../../services/affiliateEmailService.js';
 import { emailReviewRequest } from '../../services/reviewRequestService.js';
@@ -256,6 +257,10 @@ const handlers = {
     const { orderId, shipmentId } = job.data;
     await emailDeliveryUpdate(orderId, shipmentId || null);
   },
+
+  // A product was changed after the customer agreed. Switched off until the owner approves
+  // the wording; at most once per change — see productChangeEmailService.
+  [PRODUCT_CHANGE_EMAIL_JOB]: async (job) => emailProductChange(job.data.orderId, job.data.changeId),
 
   // A parcel is running late (date moved later, or passed while in transit).
   // Decides from the latest data; idempotent per decision, ≤1 per parcel per day.

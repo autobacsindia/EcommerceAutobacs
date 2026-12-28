@@ -85,6 +85,8 @@ interface OrderDetail {
   extraChargeTotals?: CustomerExtraTotals;
   /** A product's price changed and the customer paid the difference: lines and totals at the new price. */
   priceUpdate?: PriceUpdate | null;
+  /** Products we changed after the customer agreed (names only). */
+  productChanges?: { lineId: string; from: string; to: string; at: string }[];
   /** Server-computed: what the order came to after money sent back. Null when none. */
   net?: OrderNet | null;
   /** A quotation's % discount — the percent only; the amount is in `discount`. */
@@ -768,7 +770,7 @@ export default function OrderDetailPage() {
           itemName={(orderItemId, productId) => {
             const line = order.items.find((i) => String(i._id) === orderItemId)
               || order.items.find((i) => productId && i.product?._id === productId);
-            return line?.product?.name || line?.name || 'Item';
+            return line?.name || line?.product?.name || 'Item';
           }}
         />
 
@@ -1097,6 +1099,9 @@ export default function OrderDetailPage() {
                     {item.variantLabel && (
                       <p className="text-[12px] uppercase tracking-[0.12em] text-gold mt-1 font-semibold">{item.variantLabel}</p>
                     )}
+                    {(order.productChanges ?? []).filter((c) => c.lineId === String(item._id)).map((c) => (
+                      <p key={c.at} className="text-ink-muted font-display text-xs mt-1">Changed from {c.from}, as agreed with you</p>
+                    ))}
                     <p className="text-ink-muted font-display text-xs mt-1">Qty: {item.quantity}</p>
                     {priceByLine.get(String(item._id)) ? (
                       <>

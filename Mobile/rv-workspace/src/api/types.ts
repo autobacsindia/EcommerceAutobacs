@@ -41,7 +41,7 @@ export type Frame = { uri: string; mimeType: string; name?: string; size?: numbe
 // ── orders ───────────────────────────────────────────────────────────────────
 
 export type LineStage =
-  | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
+  | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision' | 'customer_payment'
   | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled'
   // Sent back after delivery; the server's label says "refund pending" or "refunded".
   | 'returned';

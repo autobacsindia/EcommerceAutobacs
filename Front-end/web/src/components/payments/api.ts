@@ -217,7 +217,7 @@ export type SupplierRefund = {
   /** Paid to a saved supplier — a refund can only be claimed from one. */
   savedSupplier: boolean;
   /** Why the supplier owes it back: the customer cancelled, or procurement changed the supplier. Absent from an older server. */
-  why?: 'cancelled' | 'supplier_changed';
+  why?: 'cancelled' | 'supplier_changed' | 'product_changed' | 'out_of_stock';
 };
 
 /**

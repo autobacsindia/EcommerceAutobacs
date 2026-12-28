@@ -7,6 +7,7 @@ import { confirmShipsFrom } from '../services/shipsFromService.js';
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
+import * as productChanges from '../services/productChangeService.js';
 import priceCorrections from '../services/priceCorrectionService.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import * as orderExport from '../services/orderExportService.js';
@@ -38,7 +39,7 @@ import {
   validateExtraChargeId,
   validatePriceCorrectionId,
   validatePriceCorrectionRaise,
-  validatePriceCorrectionPay,
+  validatePriceCorrectionPay, validateProductChangeFile, validateProductChangeId, validateProductChangeLine,
   validatePriceCorrectionQueue,
   validateExtraChargeList,
   validateExtraChargeFile,
@@ -1053,6 +1054,53 @@ router.post('/work/orders/:id/lines/:itemId/undo-decision', validateWorkLineOnly
 // @route  POST /staff/work/orders/:id/lines/:itemId/decision  { decision: wait|refund, note? } — sales
 router.post('/work/orders/:id/lines/:itemId/decision', validateCustomerDecision, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, order: await recordDecision(req.user, req.params.id, req.params.itemId, req.body, req) });
+}));
+
+// ── Changing an out-of-stock product (services/productChangeService.js has the rules) ──
+
+// @route  GET /staff/orders/:id/product-changes — every change on the order (anyone who may open it)
+router.get('/orders/:id/product-changes', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await productChanges.listForOrder(req.user, req.params.id)) });
+}));
+
+// @route  GET /staff/work/change-product/search?q= — Marketing head: the new product, with today's prices
+router.get('/work/change-product/search', validateSalesProductSearch, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, products: await productChanges.searchProducts(req.user, req.query.q) });
+}));
+
+// @route  POST /staff/work/orders/:id/lines/:itemId/change-product/preview { product, variantId?, quantity, absorb? } — Marketing head; writes nothing
+router.post('/work/orders/:id/lines/:itemId/change-product/preview', validateProductChangeLine, validateRequest, asyncHandler(async (req, res) => {
+  const { product, variantId, quantity, absorb } = req.body;
+  res.json({ success: true, preview: await productChanges.preview(req.user, req.params.id, req.params.itemId, { product, variantId, quantity, absorb }) });
+}));
+
+// @route  POST /staff/work/orders/:id/lines/:itemId/change-product — Marketing head. multipart: product, variantId?, quantity,
+//         expectedDifference, absorb?, absorbReason?, agreedHow, agreedAt, agreedNote?, clientKey, proof (0–3)
+router.post('/work/orders/:id/lines/:itemId/change-product', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError,
+  validateProductChangeLine, validateRequest, asyncHandler(async (req, res) => {
+    const { product, variantId, quantity, expectedDifference, absorb, absorbReason, agreedHow, agreedAt, agreedNote, clientKey } = req.body;
+    const { change, created } = await productChanges.change(req.user, req.params.id, req.params.itemId,
+      { product, variantId, quantity, expectedDifference, absorb, absorbReason, agreedHow, agreedAt, agreedNote, clientKey }, req.files || [], req);
+    res.status(created ? 201 : 200).json({ success: true, change });
+  }));
+
+// @route  POST /staff/orders/:id/product-changes/:changeId/settle { action: absorb|undo, reason } — Marketing head, while the customer has not paid
+router.post('/orders/:id/product-changes/:changeId/settle', validateProductChangeId, validateRequest, asyncHandler(async (req, res) => {
+  const { action, reason } = req.body;
+  res.json({ success: true, ...(await productChanges.settle(req.user, req.params.id, req.params.changeId, { action, reason }, req)) });
+}));
+
+// @route  GET /staff/orders/:id/product-changes/:changeId/proof/:fileId — the screenshot (private)
+router.get('/orders/:id/product-changes/:changeId/proof/:fileId', validateProductChangeFile, validateRequest, asyncHandler(async (req, res) => {
+  const { buffer, contentType, name } = await productChanges.proofFile(req.user, req.params.id, req.params.changeId, req.params.fileId);
+  res.set({
+    'Content-Type': contentType,
+    'Content-Disposition': `inline; filename="${String(name).replace(/[^\w.-]+/g, '_')}"`,
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.send(buffer);
 }));
 
 // @route  POST /staff/work/orders/:id/lines/:itemId/refund  { approve, note? } — accounts

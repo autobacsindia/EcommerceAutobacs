@@ -41,6 +41,7 @@ export const STEPS: { value: LineStage; label: string }[] = [
   { value: 'payment_pending', label: 'Payment Pending' },
   { value: 'with_supplier', label: 'Ordered From Supplier' },
   { value: 'customer_decision', label: 'Out of stock — ask customer' },
+  { value: 'customer_payment', label: 'Product changed — customer to pay first' },
   { value: 'accounts_approval', label: 'Refund — waiting for accounts' },
   { value: 'shipped', label: 'Dispatched' },
 ];

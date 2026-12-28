@@ -118,6 +118,17 @@ class ShipmentService {
         } : {}),
       }));
 
+      // A changed product whose difference the customer still owes: not bought, not shipped.
+      const unpaidChange = (order.workflow?.lines || []).find((l) => l.customerPaymentAt
+        && lines.some((x) => x.itemId === String(l.itemId)));
+      if (unpaidChange) {
+        const item = (order.items || []).find((i) => String(i._id) === String(unpaidChange.itemId));
+        return {
+          success: false,
+          message: `"${item?.name || 'This item'}" was changed and the customer still has to pay the difference. Ship it once they have paid.`,
+        };
+      }
+
       /*
         The gift rides along when this parcel finishes the order, unless the caller said
         otherwise. Stranding it would leave the order permanently incomplete.
