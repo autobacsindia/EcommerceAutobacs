@@ -280,7 +280,7 @@ export const STAGE_TONE: Record<LineStage, string> = {
   payment_pending: 'bg-red-100 text-red-800 ring-1 ring-red-300',
   with_supplier: 'bg-amber-300 text-amber-950 ring-1 ring-amber-500',
   customer_decision: 'bg-pink-100 text-pink-800',
-  customer_payment: 'bg-fuchsia-100 text-fuchsia-800',
+  customer_payment: 'bg-rose-100 text-rose-800',
   accounts_approval: 'bg-purple-100 text-purple-800',
   shipped: 'bg-green-100 text-green-800 ring-1 ring-green-300',
   delivered: 'bg-green-700 text-white',

@@ -347,7 +347,7 @@ export default function ProductChanges({ orderId, onChanged }: { orderId: string
                 </p>
               )}
               {c.absorbReason && <p className="text-xs text-gray-800">Reason for the old price: “{c.absorbReason}”</p>}
-              {c.waitingForPayment && <p role="status" className="rounded-lg bg-fuchsia-50 px-3 py-2 text-xs font-medium text-fuchsia-900">Do not buy or send this product yet. The customer still has to pay the difference.</p>}
+              {c.waitingForPayment && <p role="status" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-900">Do not buy or send this product yet. The customer still has to pay the difference.</p>}
               {c.undone && <p className="text-xs text-gray-600">Taken back by {c.undone.by}, {formatDateTimeIST(c.undone.at)}: “{c.undone.reason}”</p>}
               {c.canSettle && <SettleForm orderId={orderId} change={c} onDone={refresh} />}
             </li>
