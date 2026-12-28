@@ -181,7 +181,7 @@ export async function sendWaitingAlerts({ chats = [], calls = [] }, now, deps = 
       const b = {
         title: count === 1 ? 'A WhatsApp customer is waiting for you' : `${count} WhatsApp customers are waiting for you`,
         text: `They wrote and no one has replied yet. Reply from the panel within ${LEAD_AUTO_ASSIGN.touchMin} minutes.`,
-        url: '/team/whatsapp-chats', path: '/leads', tag: `chat-waiting-${now.getTime()}`,
+        url: '/team/whatsapp-chats', path: '/whatsapp-chats', tag: `chat-waiting-${now.getTime()}`,
       };
       await deliver(userId, b, { kind: 'chat_waiting', key: `chat-waiting:${minute}` }, d);
       out.chats += 1;
@@ -193,7 +193,7 @@ export async function sendWaitingAlerts({ chats = [], calls = [] }, now, deps = 
       const b = {
         title: count === 1 ? 'Missed call: please call back' : `${count} missed calls: please call back`,
         text: 'Open "To call back" on the Calls page.',
-        url: '/team/calls?view=callback', path: '/leads', tag: `call-missed-${now.getTime()}`,
+        url: '/team/calls?view=callback', path: '/calls', tag: `call-missed-${now.getTime()}`,
       };
       await deliver(userId, b, { kind: 'call_missed', key: `call-missed:${minute}` }, d);
       out.calls += 1;

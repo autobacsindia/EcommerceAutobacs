@@ -5,6 +5,8 @@
  * The kinds are the panel's own Inbox kinds (models/StaffTaskInbox.js
  * INBOX_KINDS) — the phone hears exactly what the panel shows.
  */
+import { subjectPath } from './subjectPaths.js';
+
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 const clip = (s, n) => {
@@ -80,17 +82,20 @@ const KINDS = Object.freeze({
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
 const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'sales_none', 'sales_month']);
-const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
+const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|calls|whatsapp-chats|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
 
 /** The app screen a line opens. Unknown or unsafe → home. */
 export function pathFor(r) {
   // Sales alerts carry their own app path: a lead's screen, or the leads tab.
   if (SALES_KINDS.has(r.kind)) return SALES_PATH_RE.test(String(r.path || '')) ? r.path : '/leads';
   if (r.kind === 'soup_summary') return '/hot-soup';
-  if (r.kind.startsWith('calendar_')) return '/calendar';
+  if (r.kind.startsWith('calendar_')) {
+    const e = idOf(r.event);
+    return OBJECT_ID_RE.test(e) ? `/calendar/event/${e}` : '/calendar';
+  }
   if (r.kind === 'followup_due' || r.kind === 'followup_escalated') {
-    const order = idOf(r.order);
-    return OBJECT_ID_RE.test(order) ? `/orders/${order}` : '/delays';
+    // An order step carries `order`; every other source its `subject` and `ref`.
+    return r.order ? subjectPath('order', r.order) : subjectPath(r.subject, r.ref);
   }
   if (r.kind === 'project_added') {
     const p = idOf(r.project);
