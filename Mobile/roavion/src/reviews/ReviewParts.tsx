@@ -4,7 +4,7 @@
  * "all reviews" screen.
  */
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import {
   EMPTY_REVIEW, RATING_WORDS, REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX, distributionBars, formFromReview, isOwnReview, reviewDate,
   reviewFormProblem, type Review, type ReviewForm, type ReviewSummary,
 } from './rules';
+import { Pressable, Text } from '../ui/selectable';
 
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   return (

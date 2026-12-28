@@ -7,7 +7,7 @@
  * prices up or shows money before the server has said it.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { File, Paths } from 'expo-file-system';
@@ -19,6 +19,7 @@ import { PremiumButton, haptic, useToast } from '../ui';
 import { safePayUrl } from './orderActions';
 import type { ExtraCharge, OrderMoney, ShippingAddress } from './orderMoney';
 import { RATING_COMMENT_MAX, STAR_LABELS, ratingEditNote, ratingWanted } from './serviceRating';
+import { Pressable, Text } from '../ui/selectable';
 
 const money = (n: number) => rupeesExact(n);
 

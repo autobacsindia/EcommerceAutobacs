@@ -6,7 +6,7 @@
  * "sent" is shown only after the server answered with the request's reference.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +19,7 @@ import { useApp } from '../../src/store';
 import { colors, font, fs, radius, spacing, type } from '../../src/theme';
 import { PremiumButton, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
+import { Text } from '../../src/ui/selectable';
 
 export default function NewMessageScreen() {
   const router = useRouter();

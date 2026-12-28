@@ -3,7 +3,7 @@
  * poster grid with a review-status pill on each, and the team's reason when a
  * reel was not approved.
  */
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SizedImage } from '../../src/media/SizedImage';
@@ -16,6 +16,7 @@ import { useApp } from '../../src/store';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, Overline, PremiumButton, Shimmer, StripeLoader } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const STATUS: Record<ReelStatus, { label: string; bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
   processing: { label: 'Preparing video', bg: colors.gold, fg: colors.onAccent, icon: 'sync' },

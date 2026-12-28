@@ -4,13 +4,14 @@
  * the rest of the app: light page, white rounded cards, green accents.
  */
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, elevation, font, fs, radius, spacing, type } from '../theme';
 import { EmptyState, LoadingState, PressScale } from '../ui';
 import { useApp } from '../store';
 import type { Customer } from '../api/account';
+import { Text } from '../ui/selectable';
 
 /**
  * Renders `children(customer)` once someone is signed in. While the app is still

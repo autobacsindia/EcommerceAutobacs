@@ -5,7 +5,7 @@
  * and "booked" is shown only after the server accepted it.
  */
 import { useState } from 'react';
-import { Linking, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import { WHATSAPP_URL } from '../src/support';
 import { colors, font, fs, radius, spacing, type } from '../src/theme';
 import { PremiumButton, haptic } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 const POINTS = [
   'A specialist looks at your car, your driving and your budget',

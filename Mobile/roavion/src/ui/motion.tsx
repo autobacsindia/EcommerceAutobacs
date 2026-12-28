@@ -6,12 +6,15 @@
  *   const reduce = useReduceMotion();     // skip decorative animation
  *   haptic.success();                     // after a confirmed server action
  */
+// eslint-disable-next-line no-restricted-imports -- animated below, with its own TapArea
 import { Platform, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { getSettings } from '../settings';
 import type { ReactNode } from 'react';
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { motion } from '../theme';
+import { TapArea } from './selectable';
+import { isTapArea } from './selectRule';
 
 // ── haptics ─────────────────────────────────────────────────────────────────
 
@@ -81,8 +84,9 @@ export type PressScaleProps = Omit<PressableProps, 'style'> & {
  *
  *   <PressScale onPress={open} haptic="selection" style={s.tile}>…</PressScale>
  */
-export function PressScale({ haptic: kind, scaleTo, onPress, onPressIn, onPressOut, style, disabled, ...rest }: PressScaleProps) {
+export function PressScale({ haptic: kind, scaleTo, onPress, onPressIn, onPressOut, style, disabled, children, ...rest }: PressScaleProps) {
   const p = usePressScale(scaleTo);
+  const active = isTapArea({ disabled, onPress, onPressIn, onPressOut, onLongPress: rest.onLongPress });
   return (
     <APressable
       accessibilityRole="button"
@@ -101,7 +105,11 @@ export function PressScale({ haptic: kind, scaleTo, onPress, onPressIn, onPressO
         onPress?.(e);
       }}
       style={[style, p.style]}
-    />
+    >
+      {typeof children === 'function'
+        ? (state) => <TapArea active={active}>{children(state)}</TapArea>
+        : <TapArea active={active}>{children}</TapArea>}
+    </APressable>
   );
 }
 

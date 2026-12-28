@@ -8,7 +8,7 @@
  * the shipping address's own PIN regardless.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Cart } from '../api/cart';
 import { useDeliveryFees } from '../product/useProductExtras';
@@ -18,6 +18,7 @@ import { StripeLoader } from '../ui';
 import { ShipsFrom } from '../orders/ShipsFrom';
 import { isDeliveryPin, rupeesExact, summaryRows } from './summary';
 import { useCheckoutQuote } from './useCheckoutQuote';
+import { Text } from '../ui/selectable';
 
 /** Kept across tab switches for this session (website: sessionStorage). */
 let sessionPin = '';

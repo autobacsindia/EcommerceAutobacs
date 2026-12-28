@@ -23,13 +23,14 @@
  * are ignored now, so existing call sites still compile.
  */
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ComponentProps } from 'react';
 import type { Tabs } from 'expo-router';
 import { colors, elevation, font, fs, palette } from '../theme';
 import { PressScale, haptic } from './motion';
 import { CountBubble } from './primitives';
+import { Text } from './selectable';
 
 /** Height of the bar itself (above the bottom inset). */
 export const TAB_BAR_HEIGHT = 70;

@@ -8,7 +8,7 @@
  * says "You're on the waiting list" only once the SERVER has the request.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { findMyWaitlist, joinWaitlist, leaveWaitlist } from '../api/productExtras';
@@ -16,6 +16,7 @@ import { useApp } from '../store';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, Sheet, haptic, useToast } from '../ui';
 import { isValidIndianMobile } from './productRules';
+import { Text } from '../ui/selectable';
 
 export function JoinWaitlistButton({ productId, variantId = null, slug }: { productId: string; variantId?: string | null; slug: string }) {
   const router = useRouter();

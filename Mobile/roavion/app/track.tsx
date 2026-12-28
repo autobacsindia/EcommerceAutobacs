@@ -4,7 +4,7 @@
  * answers with the status, the courier's scans and the destination town only.
  */
 import { useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ import { ShipsFrom } from '../src/orders/ShipsFrom';
 import { colors, font, fs, spacing, type } from '../src/theme';
 import { PremiumButton } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 export default function TrackScreen() {
   const insets = useSafeAreaInsets();

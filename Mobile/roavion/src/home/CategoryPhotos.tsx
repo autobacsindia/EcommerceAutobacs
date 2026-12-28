@@ -4,12 +4,13 @@
  * grey card. Live categories; See all opens the Shop tab.
  */
 import { memo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SizedImage } from '../media/SizedImage';
 import type { Category } from '../api/catalogue';
 import { colors, elevation, font, fs, radius, spacing } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
+import { Text } from '../ui/selectable';
 
 const W = 104;
 const PHOTO_H = 78;

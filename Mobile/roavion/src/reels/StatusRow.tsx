@@ -7,12 +7,13 @@
  * returns; nothing here calls the API.
  */
 import { memo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '../api/reels';
 import { colors, font, spacing, fs } from '../theme';
 import { PressScale, Shimmer } from '../ui';
+import { Text } from '../ui/selectable';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const SIZE = 64;

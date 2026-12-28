@@ -5,7 +5,7 @@
  * screens own every field, check and server call.
  */
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import { Image } from 'expo-image';
 import { colors, font, radius, spacing, type, fs, isDark } from '../theme';
 import { IconButton, PressScale, Stripes } from '../ui';
 import { KeyboardPage } from '../ui/KeyboardPage';
+import { Text } from '../ui/selectable';
 
 // Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
 const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');

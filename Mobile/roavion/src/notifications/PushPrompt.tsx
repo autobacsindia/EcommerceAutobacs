@@ -7,12 +7,13 @@
  * Renders nothing when the answer is already settled, in Expo Go, or on web.
  */
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton } from '../ui';
 import { dismissPrompt, enablePush, permissionState, wasPromptDismissed } from './push';
 import { shouldOfferPush } from './pushRules';
+import { Text } from '../ui/selectable';
 
 export function PushPrompt() {
   const [show, setShow] = useState(false);

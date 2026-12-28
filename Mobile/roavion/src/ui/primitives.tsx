@@ -4,12 +4,13 @@
  * formats the numbers the server gave it).
  */
 import { type ReactNode } from 'react';
-import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, type HapticKind } from './motion';
 import { StripeLoader, Stripes } from './loaders';
+import { Text } from './selectable';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 

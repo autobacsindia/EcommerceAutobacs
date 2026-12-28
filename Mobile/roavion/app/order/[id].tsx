@@ -7,7 +7,7 @@
  * never recomputed). The app never moves an order forward on its own.
  */
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -30,6 +30,7 @@ import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
 import { useApp } from '../../src/store';
 import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, Sheet, StripeLoader, haptic, useToast } from '../../src/ui';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function OrderScreen() {
   const router = useRouter();

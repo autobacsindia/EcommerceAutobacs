@@ -25,7 +25,7 @@
  * price, a discount or a count of its own.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
@@ -51,6 +51,7 @@ import { colors, font, spacing, type, fs } from '../theme';
 import { EmptyState, ErrorState, Overline, PressScale, ProductCardSkeleton, Shimmer, StripeLoader } from '../ui';
 import { blockingError, joinPages } from '../net/pages';
 import { useZeroDelivery } from '../product/useProductExtras';
+import { Pressable, Text } from '../ui/selectable';
 
 const PAGE_SIZE = 20;
 

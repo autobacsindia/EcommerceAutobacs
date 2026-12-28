@@ -9,7 +9,7 @@
  * error), never a "verified" / "saved" it did not get.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ import { useApp } from '../store';
 import type { Customer } from '../api/account';
 import { colors, elevation, font, fs, inr, radius, spacing, type } from '../theme';
 import { PremiumButton, PressScale, useToast } from '../ui';
+import { Text } from '../ui/selectable';
 
 export function VerifyEmailBanner({ customer }: { customer: Customer }) {
   const qc = useQueryClient();
