@@ -9,12 +9,15 @@ import { canOpenOrders, type Access } from '../lib/roles';
 const ID = '[A-Za-z0-9_-]{1,40}';
 const TASK = new RegExp(`^/tasks/(${ID})$`);
 const JOB = new RegExp(`^/jobs/(${ID})$`);
+const LEAD = new RegExp(`^/leads/(${ID})$`);
+const META_LEAD = new RegExp(`^/meta-leads/(${ID})$`);
+const DM = /^\/instagram-chat\/\d{3,32}$/;
 const ORDER = new RegExp(`^/orders/(${ID})$`);
 
 /** The notification centre: always there, and every line is listed in it. */
 export const FALLBACK = '/inbox';
 
-type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'> & Partial<Pick<Access, 'workQueues' | 'calendar'>>;
+type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'> & Partial<Pick<Access, 'workQueues' | 'calendar' | 'websiteLeads' | 'metaLeads' | 'salesInbox' | 'roavPoints'>>;
 
 export function routeFor(path: unknown, access: RouteAccess): string {
   if (typeof path !== 'string') return FALLBACK;
@@ -26,6 +29,12 @@ export function routeFor(path: unknown, access: RouteAccess): string {
     if (canOpenOrders(access)) return p;
     return access.delays ? '/delays' : FALLBACK;
   }
+  // GTM: new and waiting customers, and the sales reminders.
+  if (LEAD.test(p)) return access.websiteLeads ? p : FALLBACK;
+  if (META_LEAD.test(p)) return access.metaLeads ? p : FALLBACK;
+  if (p === '/leads' || p === '/meta-leads') return access.websiteLeads || access.metaLeads ? '/leads' : FALLBACK;
+  if (p === '/sales-inbox' || DM.test(p)) return access.salesInbox ? p : FALLBACK;
+  if (p === '/roav-points') return access.roavPoints ? p : FALLBACK;
   if (p === '/delays') return access.delays ? p : FALLBACK;
   if (p === '/hot-soup') return access.hotSoup ? p : FALLBACK;
   if (p === '/calendar') return access.calendar ? p : FALLBACK;

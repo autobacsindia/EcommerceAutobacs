@@ -11,6 +11,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { errorMessage, teamsApi } from '../src/api';
 import { formatMonth, formatWhen, istMonth, shiftMonth } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
+import { salesText } from '../src/lib/salesActivity';
 import { ROAV_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Li, Screen, T } from '../src/ui';
@@ -19,7 +20,7 @@ import { FeatureScreen } from '../src/featureFlags';
 
 const STATUS: Record<string, string> = { open: 'Month open — can still change', locked: 'Locked — being checked', approved: 'Approved' };
 
-/** The whole team's points for the month. The server sends names, roles and points only. */
+/** The whole team's points, levels and sales for the month. The server sends no customers and no payouts. */
 function TeamPoints({ month }: { month: string }) {
   const q = useQuery({ queryKey: [...ROAV_KEY, 'team', month], queryFn: () => teamsApi.teamPoints(month) });
   const d = q.data;
@@ -33,18 +34,22 @@ function TeamPoints({ month }: { month: string }) {
             <Li key={`${p.name}-${i}`} last={false}>
               <View style={{ flex: 1, gap: 2 }}>
                 <T kind="bodyBold">{p.name}{p.isMe ? ' (you)' : ''}</T>
-                <T kind="caption">{p.role}</T>
+                <T kind="caption">{p.level ? `${p.role} · ${p.level}` : p.role}</T>
+                {p.sales !== undefined ? <T kind="small">{salesText(p.sales, p.salesValue ?? 0)}</T> : null}
               </View>
               <T kind="bodyBold" style={p.isMe ? { color: colors.green } : undefined}>{p.points}</T>
             </Li>
           ))}
           <Li last>
-            <T kind="bodyBold" style={{ flex: 1 }}>Team total</T>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T kind="bodyBold">Team total</T>
+              {d.totalSales !== undefined ? <T kind="small">{salesText(d.totalSales, d.totalSalesValue ?? 0)}</T> : null}
+            </View>
             <T kind="bodyBold">{d.totalPoints}</T>
           </Li>
         </View>
       )}
-      <T kind="caption">Points after return and rating multipliers{d.status === 'open' ? '. They can still change until the month closes' : ''}. People who have left the team are not in this list.</T>
+      <T kind="caption">Points after return and rating multipliers{d.status === 'open' ? '. They can still change until the month closes' : ''}. A sale is a paid order, on the day it was paid. People who have left the team are not in this list.</T>
     </Card>
   );
 }
@@ -117,7 +122,7 @@ function RoavPointsContent() {
         </Card>
       )}
 
-      <T kind="label">GTM team points</T>
+      <T kind="label">GTM team points and sales</T>
       <TeamPoints month={month} />
 
       <T kind="label">Orders this month</T>

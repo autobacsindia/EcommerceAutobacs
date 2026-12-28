@@ -130,7 +130,10 @@ export type RoavPoints = {
   policy?: PointsPolicy;
 };
 export type TeamPoints = {
-  month: string; status: RoavPoints['status']; people: { name: string; role: string; points: number; isMe: boolean }[]; totalPoints: number;
+  month: string; status: RoavPoints['status']; 
+  /** level … salesValue: absent from an older server. level null = below the first level. */
+  people: { name: string; role: string; points: number; isMe: boolean; level?: string | null; sales?: number; salesValue?: number }[];
+  totalPoints: number; totalSales?: number; totalSalesValue?: number;
 };
 export type PointsPolicy = {
   rating: { minCount: number; highAvg: number; highMultiplier: number; lowAvg: number; lowMultiplier: number };

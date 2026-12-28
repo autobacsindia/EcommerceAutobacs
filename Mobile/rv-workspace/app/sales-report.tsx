@@ -19,7 +19,7 @@ import { useMe } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
 import { loaded } from '../src/lib/queryState';
 import {
-  COUNT_RULE, MAX_REPORT_DAYS, RANGE_PRESETS, TARGET_LABEL, minutesText, parseTarget, rangeOf, rangeProblem, sortPeople, teamTotals, weekdayOf,
+  COUNT_RULE, MAX_REPORT_DAYS, RANGE_PRESETS, TARGET_LABEL, TARGET_MAX, wholeRupees, minutesText, parseTarget, rangeOf, rangeProblem, sortPeople, teamTotals, weekdayOf,
   type PersonActivity, type RangePreset, type TargetField, type TeamActivity,
 } from '../src/lib/salesActivity';
 import { SALES_INBOX_KEY } from '../src/chats/keys';
@@ -183,7 +183,7 @@ function OnCallEditor() {
   );
 }
 
-/** Admin only: a daily target (1–500) for everyone in GTM. */
+/** Admin only: a daily target for each person, or the team's monthly sales target. */
 function TargetEditor({ field }: { field: TargetField }) {
   const qc = useQueryClient();
   const current = useQuery({ queryKey: [...SALES_ACTIVITY_KEY, 'target'], queryFn: () => gtmApi.target() });
@@ -196,12 +196,12 @@ function TargetEditor({ field }: { field: TargetField }) {
       qc.setQueryData([...SALES_ACTIVITY_KEY, 'target'], t);
       void qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY });
       setDraft('');
-      setMessage(`Saved. It is now ${t[field]}.`);
+      setMessage(`Saved. It is now ${field === 'monthlyTeamSales' ? wholeRupees(t[field] ?? 0) : t[field]}.`);
     },
     onError: (e) => setMessage(errorMessage(e)),
   });
   const value = draft === '' ? String(current.data?.[field] ?? '') : draft;
-  const n = parseTarget(value);
+  const n = parseTarget(value, TARGET_MAX[field]);
   const changed = !!current.data && n !== null && n !== current.data[field];
   return (
     <Card style={{ gap: spacing.sm }}>
@@ -211,7 +211,7 @@ function TargetEditor({ field }: { field: TargetField }) {
         onChangeText={(t) => { setDraft(t.replace(/\D/g, '')); setMessage(''); }}
         keyboardType="number-pad"
         editable={!current.isPending}
-        error={value !== '' && n === null ? 'A whole number from 1 to 500.' : undefined}
+        error={value !== '' && n === null ? `A whole number from 1 to ${TARGET_MAX[field].toLocaleString('en-IN')}.` : undefined}
       />
       <Button label="Save" variant="primary" disabled={!changed} loading={save.isPending} onPress={() => { if (n !== null) save.mutate(n); }} />
       {message ? <T kind="small">{message}</T> : null}
@@ -248,6 +248,7 @@ export default function SalesReport() {
       <T kind="small">What each person in GTM did: follow-ups against the daily target, WhatsApp messages and calls.</T>
       {isAdmin ? <TargetEditor field="dailyFollowUps" /> : null}
       {isAdmin ? <TargetEditor field="dailyNewLeads" /> : null}
+      {isAdmin ? <TargetEditor field="monthlyTeamSales" /> : null}
       {isAdmin ? <OnCallEditor /> : null}
 
       <ChipRow>
