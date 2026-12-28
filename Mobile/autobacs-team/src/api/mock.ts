@@ -14,6 +14,7 @@ import type {
   AttendanceDay,
   AttendanceStatus,
   Correction,
+  DayDetail,
   LeaveBalance,
   OvertimeItem,
   LeaveRequest,
@@ -285,6 +286,35 @@ export function createMockApi(): HrApi {
     },
     async requestReview() {
       throw new ApiError('Not in the demo.', 400);
+    },
+    async attendanceDay(date): Promise<DayDetail> {
+      await wait();
+      const d = (await m.month(date.slice(0, 7))).days.find((x) => x.date === date) ?? day(date, 'absent', null, null, 0);
+      const p = (id: string, type: PunchType, at: string | null, kind = 'site') =>
+        at ? [{ id, type, at, status: 'accepted', offline: false, breakKind: null, place: { kind, name: kind === 'site' ? 'Kochi workshop' : '' } }] : [];
+      return {
+        date, day: d, note: d.status === 'absent' ? 'before_first_punch' : null,
+        shift: { name: 'Standard', start: '10:00', end: '19:00', graceMinutes: 10, breakAllowanceMinutes: 60 },
+        punches: [
+          ...p('dp1', 'in', d.firstIn),
+          ...p('dp2', 'break_start', d.firstIn && `${date}T13:05:00+05:30`),
+          ...p('dp3', 'break_end', d.firstIn && `${date}T13:40:00+05:30`),
+          ...p('dp4', 'out', d.lastOut),
+        ],
+        corrections: mine.filter((c) => c.date === date).map((c) => ({ id: c.id, punchType: c.punchType, at: c.at, status: c.status, createdAt: c.createdAt ?? c.at, decidedAt: null, reason: c.reason, decisionNote: '' })),
+        leave: leave.filter((l) => l.from <= date && l.to >= date).map((l) => ({ id: l.id, number: l.number ?? '', name: l.leaveTypeName ?? 'Leave', from: l.from, to: l.to, status: l.status, needsManagement: false, reason: l.reason, decisions: l.decisions ?? [] })),
+        away: [], alarms: [],
+      };
+    },
+    leaveRequest: async (id) => {
+      const r = [...leave, ...inbox].find((x) => x.id === id);
+      if (!r) throw new ApiError('Request not found', 404);
+      return r;
+    },
+    onDutyRequest: async (id) => {
+      const r = [...onDuty, ...odInbox].find((x) => x.id === id);
+      if (!r) throw new ApiError('Request not found', 404);
+      return r;
     },
     corrections: async () => ({ items: [...mine], nextCursor: null }),
     async cancelCorrection(id) {

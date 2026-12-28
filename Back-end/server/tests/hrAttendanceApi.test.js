@@ -993,3 +993,83 @@ describe('overtime, month view, payroll exports, auto-close', () => {
     expect((await eraseFaceData(aliceP._id, 'exit')).erased).toBe(false); // idempotent
   });
 });
+
+describe('one day in full (GET …/attendance/:date)', () => {
+  const me = (date, who = alice) => who.agent.get(`${API}/me/attendance/${date}`);
+  const DAY = pastWorkday(3);
+
+  test('no token → 401; a bad or future date → 400', async () => {
+    expect((await request(server).get(`${API}/me/attendance/${DAY}`)).status).toBe(401);
+    for (const bad of ['yesterday', '2026-13-01', addDays(istDate(new Date()), 1)]) {
+      expect((await me(bad)).status).toBe(400);
+    }
+    expect((await me('status')).body.today).toBeTruthy(); // still the status route
+  });
+
+  test('clock-ins, break and place; never coordinates or face results; opening a day writes nothing', async () => {
+    const base = { employee: aliceP._id, user: alice.user._id, date: DAY, status: 'accepted', source: 'app', deviceId: 'dev-a', receivedAt: new Date() };
+    const at = (t) => istInstant(DAY, t);
+    await AttendancePunch.create([
+      { ...base, clientPunchId: uid(), type: 'in', at: at('10:25'), site: site.id, geo: { verdict: 'inside', lat: SITE.lat, lng: SITE.lng, distanceM: 4 }, face: { verdict: 'match', score: 0.91 } },
+      { ...base, clientPunchId: uid(), type: 'break_start', at: at('13:00'), site: site.id, geo: { verdict: 'inside' } },
+      { ...base, clientPunchId: uid(), type: 'break_end', at: at('13:30'), site: site.id, geo: { verdict: 'inside' } },
+      { ...base, clientPunchId: uid(), type: 'out', at: at('19:00'), source: 'auto_close', geo: { verdict: 'none' } },
+    ]);
+    const before = await AttendanceDay.countDocuments();
+    const r = await me(DAY);
+    expect(r.status).toBe(200);
+    expect(r.headers['cache-control']).toMatch(/no-store/);
+    expect(r.body.day).toMatchObject({ date: DAY, status: 'present', isLate: true, breakMinutes: 30 });
+    expect(r.body.punches.map((p) => [p.type, p.place])).toEqual([
+      ['in', { kind: 'site', name: 'Bengaluru HQ' }], ['break_start', { kind: 'site', name: 'Bengaluru HQ' }],
+      ['break_end', { kind: 'site', name: 'Bengaluru HQ' }], ['out', { kind: 'auto', name: '' }],
+    ]);
+    expect(JSON.stringify(r.body)).not.toMatch(/"(lat|lng|distanceM|score|face|deviceId)"/);
+    expect(await AttendanceDay.countDocuments()).toBe(before);
+  });
+
+  test('a correction and its answer; the head sees its state but not the words written to HR', async () => {
+    const sent = await alice.agent.post(`${API}/me/corrections`).send({
+      clientRequestId: uid(), date: DAY, punchType: 'in', at: istInstant(DAY, '10:00').toISOString(), reason: 'Phone was dead',
+    });
+    expect(sent.status).toBe(201);
+    expect((await me(DAY)).body.corrections).toEqual([expect.objectContaining({ punchType: 'in', status: 'pending', reason: 'Phone was dead' })]);
+    const asHead = await head.agent.get(`${API}/employees/${aliceP._id}/attendance/${DAY}`);
+    expect(asHead.status).toBe(200);
+    expect(asHead.body.corrections[0]).toMatchObject({ status: 'pending', reason: '' });
+    const asHr = await hr.agent.get(`${API}/employees/${aliceP._id}/attendance/${DAY}`);
+    expect(asHr.body.corrections[0].reason).toBe('Phone was dead');
+  });
+
+  test('another employee and another team\'s head get 404', async () => {
+    expect((await bob.agent.get(`${API}/employees/${aliceP._id}/attendance/${DAY}`)).status).toBe(404);
+    expect((await otherHead.agent.get(`${API}/employees/${aliceP._id}/attendance/${DAY}`)).status).toBe(404);
+  });
+
+  test('an absent day says why: before joining, before the first ever clock-in, or plainly absent', async () => {
+    expect((await me(DAY)).body).toMatchObject({ day: { status: 'absent' }, note: 'before_first_punch' });
+    await AttendancePunch.create({
+      employee: aliceP._id, user: alice.user._id, date: addDays(DAY, -7), status: 'accepted', source: 'app', deviceId: 'dev-a', receivedAt: new Date(), clientPunchId: uid(), type: 'in', at: istInstant(addDays(DAY, -7), '10:00'),
+    });
+    expect((await me(DAY)).body.note).toBeNull();
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { joinDate: addDays(DAY, 1) });
+    const r = await me(DAY);
+    expect(r.body).toMatchObject({ note: 'before_joining', day: { outsideEmployment: true } });
+    const month = await alice.agent.get(`${API}/me/attendance?month=${monthOf(DAY)}`);
+    expect(month.body.days.find((d) => d.date === DAY).outsideEmployment).toBe(true);
+    expect(month.body.summary.absentDays).toBe(month.body.days.filter((d) => d.status === 'absent' && !d.outsideEmployment).length);
+  });
+
+  test('a leave request over the day shows with its state', async () => {
+    const { default: LeaveRequest } = await import('../models/hr/LeaveRequest.js');
+    const { default: LeaveType } = await import('../models/hr/LeaveType.js');
+    const type = await LeaveType.create({ code: 'CL', name: 'Casual leave', yearlyHalfDays: 16, createdBy: hr.user._id });
+    const mk = (x) => LeaveRequest.create({
+      number: `LV-${uid()}`, employee: aliceP._id, clientRequestId: uid(), leaveType: type._id, from: DAY, to: DAY, year: Number(DAY.slice(0, 4)), halfDays: 2, days: [{ date: DAY, halves: 2 }], reason: 'Family', paid: true, requestedBy: alice.user._id, ...x,
+    });
+    await mk({ status: 'pending_hr' });
+    await mk({ status: 'cancelled' });
+    const r = await me(DAY);
+    expect(r.body.leave).toEqual([expect.objectContaining({ name: 'Casual leave', status: 'pending_hr', from: DAY })]);
+  });
+});

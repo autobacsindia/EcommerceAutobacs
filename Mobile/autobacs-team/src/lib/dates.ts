@@ -87,6 +87,9 @@ export function formatClock(hhmm: string): string {
 }
 
 /** 548 → '9h 08m' */
+/** Whole minutes from one server time to a later one (never negative). */
+export const minutesBetweenIso = (a: string, b: string): number => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60_000));
+
 export function formatMinutes(min: number): string {
   const h = Math.floor(min / 60);
   return `${h}h ${String(min % 60).padStart(2, '0')}m`;
