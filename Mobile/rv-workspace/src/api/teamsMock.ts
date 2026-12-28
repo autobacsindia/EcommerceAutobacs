@@ -93,8 +93,8 @@ export function createMockTeamsApi(): TeamsApi {
     async teamPoints(month) {
       await wait();
       return {
-        month: month ?? new Date().toISOString().slice(0, 7), status: 'open', totalPoints: 318,
-        people: [{ name: 'Divya', role: 'GTM head', points: 176, isMe: false }, { name: 'Demo Staff', role: 'GTM executive', points: 142, isMe: true }],
+        month: month ?? new Date().toISOString().slice(0, 7), status: 'open', totalPoints: 318, totalSales: 7, totalSalesValue: 458849,
+        people: [{ name: 'Divya', role: 'GTM head', points: 176, isMe: false, level: 'Silver', sales: 4, salesValue: 312500 }, { name: 'Demo Staff', role: 'GTM executive', points: 142, isMe: true, level: 'Silver', sales: 3, salesValue: 146349 }],
       };
     },
     async roavOrders() {

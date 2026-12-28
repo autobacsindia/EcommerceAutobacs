@@ -15,6 +15,7 @@ import { rupees } from '../../src/lib/format';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { EditContact, MoveLead } from '../../src/leads/ManageLead';
 import { ResolveCard } from '../../src/leads/Resolve';
+import { LeadInstagram } from '../../src/leads/LeadInstagram';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -75,8 +76,11 @@ function WebsiteLeadScreenContent() {
           </T>
         ) : null}
         {d.total != null ? <T kind="bodyBold">Cart value {rupees(d.total)}</T> : null}
+        {d.instagram ? <T kind="small">{`Instagram${d.instagram.username ? ` @${d.instagram.username}` : ''}${d.instagram.keywords.length ? ` · commented "${d.instagram.keywords.join('", "')}"` : ''}`}</T> : null}
         <T kind="caption">Came in {formatWhen(l.createdAt)}{d.orderNumber ? ` · ${d.orderNumber}` : ''}</T>
       </Card>
+
+      {l.instagramChat ? <LeadInstagram chat={l.instagramChat} /> : null}
 
       {l.contact ? (
         <Card style={{ gap: spacing.sm }}>

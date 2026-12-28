@@ -3,6 +3,7 @@
  *
  *   Daily target   GET  /staff/sales-activity/me                    my follow-ups today, streak, last 7 days
  *                  POST /staff/sales-activity/calls { source, id }  the Call button was pressed (counted on the server)
+ *   Month          GET  /staff/sales-activity/month                 the team's month against its target, and my own sales
  *   Team report    GET  /staff/sales-activity/team?from=&to=        each person's counts (admin + GTM head)
  *                  GET  /staff/sales-activity/target                the daily targets
  *                  PUT  /staff/sales-activity/target { field: n }   admin only
@@ -46,7 +47,7 @@ import {
 } from '../lib/salesInbox';
 import type { CallListOpts, CallPage, CallPersonChoice, CallRow, CallSummary } from '../lib/calls';
 import { callListPath } from '../lib/calls';
-import type { GtmMetrics, OnCallSetting, MyDay, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
+import type { GtmMetrics, OnCallSetting, MyDay, SalesMonth, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
 import type { RescuePage, RescueQuote, RescueSendResult } from '../lib/followUps';
 import type { NewSalesCoupon, SalesCoupon, SalesCouponPage, ShareChannel } from '../lib/salesCoupons';
 
@@ -62,6 +63,7 @@ export type CallTapSource = 'lead' | 'meta_lead' | 'whatsapp';
 
 export interface GtmApi {
   myDay(): Promise<MyDay>;
+  salesMonth(): Promise<SalesMonth>;
   noteCallTap(source: CallTapSource, id: string): Promise<void>;
   teamActivity(from: string, to: string): Promise<TeamActivity>;
   target(): Promise<TargetSetting>;
@@ -130,6 +132,7 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
   const R = '/staff/checkout-rescue';
   return {
     myDay: () => http.get<MyDay>(`${A}/me`),
+    salesMonth: () => http.get<SalesMonth>(`${A}/month`),
     noteCallTap: async (source, id) => { await http.post(`${A}/calls`, { source, id }); },
     teamActivity: (from, to) => http.get<TeamActivity>(`${A}/team?${new URLSearchParams({ from, to })}`),
     target: async () => (await http.get<{ target: TargetSetting }>(`${A}/target`)).target,
