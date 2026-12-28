@@ -166,7 +166,7 @@ export default function CourierExpenseForm({ order, orderCourier = '', existing,
           </label>
           <label className={choice(!paid)}>
             <input type="radio" name={`${ids}-paid`} className="mt-1" checked={!paid} onChange={() => setPaid(false)} />
-            <span><span className="font-semibold text-gray-900">Not paid yet</span><span className="block text-xs text-gray-600">Accounts approves, then the admin pays the courier.</span></span>
+            <span><span className="font-semibold text-gray-900">Not paid yet</span><span className="block text-xs text-gray-600">Accounts approves, then the admin pays it.</span></span>
           </label>
         </fieldset>
       )}
