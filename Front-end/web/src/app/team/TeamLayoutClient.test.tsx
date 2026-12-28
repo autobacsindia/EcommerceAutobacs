@@ -27,6 +27,7 @@ jest.mock('@/components/notifications/LiveWorkSync', () => ({ __esModule: true, 
 jest.mock('@/components/tasks/lateDates', () => ({ LateTasksPrompt: () => null }));
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/incentives/MyLevelLink', () => ({ __esModule: true, default: () => null }));
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a> }));
 
 // Feature switches: none off unless a test says so.

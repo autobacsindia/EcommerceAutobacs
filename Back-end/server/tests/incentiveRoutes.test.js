@@ -124,10 +124,28 @@ describe('Roav Points routes — access', () => {
       }
     });
 
-    test('names, roles and points only: no rupees, orders, contact details or ids', async () => {
+    test('level, number of sales and their value: paid orders by payment day, this month only', async () => {
+      const { default: Order } = await import('../models/Order.js');
+      const { monthRange } = await import('../services/incentives/months.js');
+      const { start } = monthRange(month);
+      const order = (user, totalAmount, listDate, paymentStatus = 'paid') => ({ _id: new mongoose.Types.ObjectId(), salesUser: user._id, totalAmount, paymentStatus, listDate, createdAt: new Date(start.getTime() - 40 * 86_400_000) });
+      await Order.collection.insertMany([
+        order(asha.user, 40000, start), order(asha.user, 1500.5, new Date()),
+        order(asha.user, 9999, new Date(start.getTime() - 1)), // paid in the last second of last month
+        order(asha.user, 7777, new Date(), 'pending'),
+        order(mktHead.user, 5555, new Date()), // not GTM
+      ]);
+      const { body } = await exec.s.get('/team/points');
+      expect(body.people.find((p) => p.name === 'Asha')).toEqual({ name: 'Asha', role: 'GTM lead', points: 67299, level: 'Turbo', sales: 2, salesValue: 41500.5, isMe: false });
+      expect(body.people.find((p) => p.name === 'Bilal')).toMatchObject({ level: 'Nitro', sales: 0, salesValue: 0 });
+      expect(body.people.find((p) => p.name === 'Esha')).toMatchObject({ level: null });
+      expect(body).toMatchObject({ totalSales: 2, totalSalesValue: 41500.5 });
+    });
+
+    test('nothing more about a teammate: no incentive, orders, contact details or ids', async () => {
       const res = await exec.s.get('/team/points');
-      expect(Object.keys(res.body).sort()).toEqual(['month', 'people', 'status', 'success', 'totalPoints']);
-      for (const p of res.body.people) expect(Object.keys(p).sort()).toEqual(['isMe', 'name', 'points', 'role']);
+      expect(Object.keys(res.body).sort()).toEqual(['month', 'people', 'status', 'success', 'totalPoints', 'totalSales', 'totalSalesValue']);
+      for (const p of res.body.people) expect(Object.keys(p).sort()).toEqual(['isMe', 'level', 'name', 'points', 'role', 'sales', 'salesValue']);
       const text = JSON.stringify(res.body);
       expect(text).not.toMatch(/payout|paise|rate|slab|earnerKey|orderNumber|email|phone|9876543210|@autobacs/i);
     });
@@ -143,7 +161,7 @@ describe('Roav Points routes — access', () => {
       });
       const closed = await bilal.s.get('/team/points?month=2020-02');
       expect(closed.body).toMatchObject({ month: '2020-02', status: 'approved', totalPoints: 4321 });
-      expect(closed.body.people[0]).toEqual({ name: 'Asha', role: 'GTM lead', points: 4321, isMe: false });
+      expect(closed.body.people[0]).toEqual({ name: 'Asha', role: 'GTM lead', points: 4321, level: null, sales: 0, salesValue: 0, isMe: false });
     });
 
     test('other teams and customers are refused; admin may look; a bad month is a 400', async () => {
