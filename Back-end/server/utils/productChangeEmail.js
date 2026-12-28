@@ -14,16 +14,12 @@ const esc = (s) => String(s ?? '')
 const inr = (paise) => `₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const named = (s) => `${s.name}${s.variantLabel ? ` (${s.variantLabel})` : ''}${s.quantity > 1 ? ` × ${s.quantity}` : ''}`;
 
-/**
- * "₹2,000 to pay" / "₹1,500 to be sent back to you" / "none": the three approved lines.
- * null = none of them is true (an unpaid order that got cheaper: nothing is sent back),
- * so no email goes out until the owner approves a line for it.
- */
+/** The four approved lines: "₹2,000 to pay" / "₹1,500 to be sent back to you" / "₹1,500 less to pay" (not paid yet) / "none" */
 export function differenceLine({ settlement, differencePaise }) {
   if (settlement === SETTLEMENT.EXTRA) return `${inr(differencePaise)} to pay`;
   if (settlement === SETTLEMENT.CORRECTION) return `${inr(differencePaise)} to be sent back to you`;
   // Not paid yet: the order's own total moved.
-  if (settlement === SETTLEMENT.REPRICED) return differencePaise > 0 ? `${inr(differencePaise)} to pay` : null;
+  if (settlement === SETTLEMENT.REPRICED) return `${inr(differencePaise)} ${differencePaise > 0 ? '' : 'less '}to pay`;
   return 'none';
 }
 

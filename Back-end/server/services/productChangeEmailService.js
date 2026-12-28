@@ -13,7 +13,6 @@ import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
 import { isFeatureOn } from './featureFlagService.js';
 import { emailUpdatesOptedOut, orderUpdatesEmailTo } from '../utils/orderUpdatesEmail.js';
-import { differenceLine } from '../utils/productChangeEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
 
 export const PRODUCT_CHANGE_EMAIL_JOB = 'send-product-change-email';
@@ -26,7 +25,6 @@ export async function emailProductChange(orderId, changeId) {
   const change = (order?.productChanges || []).find((c) => String(c._id) === String(changeId));
   if (!change || change.undoneAt) return { status: 'not-current' };
   if (change.emailedAt || change.emailClaimedAt) return { status: 'already-sent' };
-  if (!differenceLine(change)) return { status: 'no-approved-wording' };
   if (emailUpdatesOptedOut(order)) return { status: 'opted-out' };
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   const to = String(orderUpdatesEmailTo(order, user) ?? '').trim();

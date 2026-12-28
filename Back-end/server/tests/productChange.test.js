@@ -602,12 +602,6 @@ describe('the customer email (on; the features screen can switch it off)', () =>
     expect(of('correction', -150000).text).toMatch(/₹1,500 to be sent back to you/);
     expect(of('absorbed', 200000).text).toMatch(/difference: none/);
     expect(of('repriced', 200000).text).toMatch(/difference: ₹2,000 to pay/);
-  });
-
-  it('an unpaid order that got cheaper has no approved line yet: nothing is sent', async () => {
-    const { order, change } = await setup();
-    await Order.updateOne({ _id: order._id }, { $set: { 'productChanges.0.settlement': 'repriced', 'productChanges.0.differencePaise': -150000 } });
-    expect(await emailProductChange(id(order), change.id)).toEqual({ status: 'no-approved-wording' });
-    expect(send).not.toHaveBeenCalled();
+    expect(of('repriced', -150000).text).toMatch(/difference: ₹1,500 less to pay/);
   });
 });
