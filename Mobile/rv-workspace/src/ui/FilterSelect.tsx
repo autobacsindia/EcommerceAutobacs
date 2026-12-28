@@ -11,8 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing } from '../theme';
 import { CHROME_FONT_SCALE, haptic, T } from './index';
 import { ChipRow, FilterChip, SearchBar } from './premium';
+import type { FilterOption } from '../lib/listFilters';
 
-export type FilterOption = { value: string; label: string; count?: number };
+export type { FilterOption };
 
 /** With more options than this the sheet gets its own search box (people, sheet tabs). */
 const SEARCH_FROM = 12;

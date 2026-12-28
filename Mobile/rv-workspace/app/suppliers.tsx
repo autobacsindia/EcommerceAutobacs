@@ -20,9 +20,11 @@ import { useAccess } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
 import { SUPPLIERS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, Field, Screen, Segmented, T } from '../src/ui';
+import { Button, Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { ContactButtons } from '../src/ui/Contact';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
 function payLine(p: SupplierRow['payment']): string {
@@ -91,11 +93,10 @@ export default function Suppliers() {
   const qc = useQueryClient();
   const access = useAccess();
   const [status, setStatus] = useState<SupplierStatus>('active');
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const list = useListFilters(listFilters.suppliers());
   const query = useInfiniteQuery({
-    queryKey: [...SUPPLIERS_KEY, status, q],
-    queryFn: ({ pageParam }) => queuesApi.suppliers({ q, after: pageParam, status }),
+    queryKey: [...SUPPLIERS_KEY, status, list.query],
+    queryFn: ({ pageParam }) => queuesApi.suppliers({ filters: list.query, after: pageParam, status }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
   });
@@ -107,19 +108,12 @@ export default function Suppliers() {
       {access.supplierEdit ? (
         <Button label="Add supplier" icon="add" variant="primary" onPress={() => router.push({ pathname: '/supplier/[id]', params: { id: 'new' } })} />
       ) : null}
-      <Field
-        label="Search"
-        placeholder="Name, person, phone, GSTIN, UPI ID, bank"
-        value={text}
-        onChangeText={(v) => { setText(v); if (!v.trim()) setQ(''); }}
-        onSubmitEditing={() => setQ(text.trim())}
-        returnKeyType="search"
-      />
+      <ListFilters list={list} placeholder="Name, person, phone, GSTIN, UPI ID, bank" />
       <PagedList
         query={query}
         what="Suppliers"
         rowsOf={(p) => p.suppliers}
-        empty={<Empty icon="business-outline" title={q ? 'No supplier matches' : status === 'inactive' ? 'No inactive suppliers' : 'No suppliers saved yet'} />}
+        empty={<Empty icon="business-outline" title={list.narrowed ? 'No supplier matches' : status === 'inactive' ? 'No inactive suppliers' : 'No suppliers saved yet'} />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((s) => <SupplierCard key={s.id} s={s} />)}</View>}
       />
     </Screen>

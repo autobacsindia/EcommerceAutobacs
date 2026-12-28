@@ -53,6 +53,7 @@ export function cameInRange(choice: string, today = istDate()): { from?: string;
     case 'yesterday': return { from: addDays(today, -1), to: addDays(today, -1) };
     case 'week': return { from: addDays(today, -6), to: today };
     case 'month': return { from: addDays(today, -29), to: today };
+    case 'quarter': return { from: addDays(today, -89), to: today };
     default: return {};
   }
 }

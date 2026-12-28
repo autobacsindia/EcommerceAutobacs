@@ -381,6 +381,14 @@ describe('API access and pages', () => {
     expect(seen).toEqual(full.body.items.map((i) => i.key));
     expect(new Set(seen).size).toBe(4);
 
+    // One tab: every row of it from the first page, with the counts of all three tabs.
+    for (const bucket of ['late', 'today', 'pending']) {
+      const one = await request(app).get(`/api/v1/staff/delays/me?bucket=${bucket}`).set(h);
+      expect(one.body.items.map((i) => i.key)).toEqual(full.body.items.filter((i) => i.bucket === bucket).map((i) => i.key));
+      expect(one.body.summary).toEqual(full.body.summary);
+    }
+    expect((await request(app).get('/api/v1/staff/delays/me?bucket=soon').set(h)).status).toBe(400);
+
     expect((await request(app).get('/api/v1/staff/delays/me?limit=101').set(h)).status).toBe(400);
     expect((await request(app).get('/api/v1/staff/delays/me?limit=0').set(h)).status).toBe(400);
     expect((await request(app).get('/api/v1/staff/delays/me?cursor=%25%25bad').set(h)).status).toBe(400);

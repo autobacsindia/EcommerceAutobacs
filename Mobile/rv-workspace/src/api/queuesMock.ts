@@ -93,7 +93,7 @@ export function createMockQueuesApi(): QueuesApi {
     },
     async suppliers(o) {
       await wait();
-      return { nextAfter: null, suppliers: mockSupplierRows(o.status ?? 'active', o.q) };
+      return { nextAfter: null, suppliers: mockSupplierRows(o.status ?? 'active', o.q ?? o.filters?.q) };
     },
     async enquiries() {
       await wait();
