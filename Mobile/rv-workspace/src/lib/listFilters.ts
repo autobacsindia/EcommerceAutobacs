@@ -15,6 +15,8 @@ export type FilterDef = {
   allLabel: string;
   options: readonly FilterOption[];
   days?: boolean;
+  /** Day filters: the server's two names, when they are not from and to. */
+  range?: readonly [from: string, to: string];
 };
 /** What a list adds to its request. Empty values are never sent (api/query.ts). */
 export type ListQuery = Record<string, string>;
@@ -117,6 +119,34 @@ export const listFilters = {
     { key: 'method', label: 'Paid by', allLabel: 'Bank or UPI', options: [{ value: 'bank', label: 'Bank account' }, { value: 'upi', label: 'UPI' }, { value: 'none', label: 'Not added yet' }] },
     { key: 'changed', label: 'Bank details', allLabel: 'Any bank details', options: [{ value: 'recent', label: 'Changed in the last 30 days' }] },
   ],
+  /** Marketing: every website and sales order, to look at only. */
+  siteOrders: (): FilterDef[] => [
+    { key: 'status', label: 'Status', allLabel: 'Any status', options: [{ value: 'awaiting_payment', label: 'Awaiting payment' }, { value: 'processing', label: 'Processing' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'returned', label: 'Returned' }, { value: 'cancelled', label: 'Cancelled' }] },
+    { key: 'seller', label: 'Sold by', allLabel: 'Website + salesmen', options: [{ value: 'website', label: 'Website orders' }] },
+    { ...day('Ordered on'), range: ['startDate', 'endDate'] },
+  ],
+  siteLeads: (): FilterDef[] => [
+    sort(NEWEST, { value: 'score', label: 'Best leads (score)' }, { value: 'updated', label: 'Recently active' }, OLDEST, { value: 'recent_contact', label: 'Recently contacted' }, { value: 'follow_up', label: 'Follow-up date' }),
+    {
+      key: 'source', label: 'Source', allLabel: 'All sources', options: [
+        { value: 'consultation', label: 'Consultancy' },
+        { value: 'payment_pending', label: 'Left at checkout' },
+        { value: 'payment_failed', label: 'Payment failed' },
+        { value: 'payment_cancelled', label: 'Payment cancelled' },
+        { value: 'order_cancelled', label: 'Order cancelled' },
+        { value: 'cart_abandoned', label: 'Abandoned cart' },
+        { value: 'backorder_waitlist', label: 'Backorder waitlist' },
+        { value: 'partner_application', label: 'Partner application' },
+        { value: 'instagram_comment', label: 'Instagram comment' },
+        { value: 'instagram_dm', label: 'Instagram message' },
+        { value: 'qr_coupon', label: 'QR coupon' },
+        { value: 'dormant_user', label: 'Never purchased' },
+      ],
+    },
+    { key: 'status', label: 'Status', allLabel: 'All statuses', options: [{ value: 'new', label: 'New' }, { value: 'contacted', label: 'Contacted' }, { value: 'qualified', label: 'Qualified' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }] },
+    { key: 'hasPurchased', label: 'Bought before', allLabel: 'Anyone', options: [{ value: 'true', label: 'Existing customers' }, { value: 'false', label: 'Never bought' }] },
+    { ...day('Came in'), range: ['createdFrom', 'createdTo'] },
+  ],
   pastSales: (): FilterDef[] => [
     sort('Newest sale first', { value: 'oldest', label: 'Oldest sale first' }, HIGH, LOW),
     { key: 'channel', label: 'How sold', allLabel: 'Sold any way', options: [{ value: 'store', label: 'Store' }, { value: 'phone', label: 'Phone' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'home_visit', label: 'Home visit' }, { value: 'event', label: 'Event' }, { value: 'other', label: 'Other' }] },
@@ -138,7 +168,12 @@ export function filterQuery(defs: readonly FilterDef[], values: Readonly<Record<
   for (const d of defs) {
     const v = values[d.key];
     if (!v || !d.options.some((o) => o.value === v)) continue;
-    if (d.days) Object.assign(out, cameInRange(v, today));
+    if (d.days) {
+      const { from, to } = cameInRange(v, today);
+      const [a, b] = d.range ?? ['from', 'to'];
+      if (from) out[a] = from;
+      if (to) out[b] = to;
+    }
     else out[d.key] = v;
   }
   return out;

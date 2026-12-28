@@ -44,6 +44,7 @@ export type CustomerMessagesPage = {
   /** First page only. */
   counts?: MessageCounts;
   historyDays?: number;
+  types?: { value: string; label: string }[];
   today?: string;
 };
 
@@ -54,6 +55,10 @@ export type MessageFilters = {
   q: string;
   /** '' = everything kept (90 days); 'today'; 'month' = this month (India time). */
   period: '' | 'today' | 'month';
+  /** Order number, its own box as on RV web. */
+  order?: string;
+  type?: string;
+  sort?: '' | 'oldest';
 };
 
 export const NO_MESSAGE_FILTERS: MessageFilters = { channel: '', status: '', q: '', period: '' };
@@ -72,6 +77,9 @@ export function messagesPath(f: MessageFilters, cursor: string | null, now = new
   if (f.q.trim()) parts.push(['q', f.q.trim().slice(0, 80)]);
   if (f.period === 'today') parts.push(['day', day]);
   if (f.period === 'month') parts.push(['month', day.slice(0, 7)]);
+  if (f.order?.trim()) parts.push(['order', f.order.trim().slice(0, 40)]);
+  if (f.type) parts.push(['type', f.type]);
+  if (f.sort) parts.push(['sort', f.sort]);
   if (cursor) parts.push(['cursor', cursor]);
   const qs = parts.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
   return `/customer-messages${qs ? `?${qs}` : ''}`;

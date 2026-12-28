@@ -27,6 +27,7 @@
  * retry lands on the same state. Deletes are admin-only on the server and are
  * not in the app.
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import { createOffersApi, type OffersApi } from './marketingOffers';
 import type { ImageUploadCreds } from '../files/imageUpload';
@@ -39,6 +40,8 @@ export type SiteOrderPage = { orders: SiteOrderRow[]; page: number; pages: numbe
 export const ORDER_PAGE_SIZE = 20;
 
 const enc = encodeURIComponent;
+/** The picked filters as `&key=value`. The search text goes on its own (`search`, not `q`). */
+const more = ({ q: _q, ...filters }: ListQuery) => Object.entries(filters).map(([k, v]) => `&${k}=${enc(v)}`).join('');
 
 export type Coupon = {
   _id: string;
@@ -149,13 +152,13 @@ export const marketingPaths = {
   bannerToggle: (id: string) => `/promo-banners/admin/${enc(id)}/toggle`,
   festival: '/festival-theme/admin',
   // RV web's own list reads (admin/leads, admin/orders): the same params, no extras.
-  leads: (page: number, assignment: LeadAssignment, bucket: LeadBucket, search: string) => {
+  leads: (page: number, assignment: LeadAssignment, bucket: LeadBucket, search: string, { sort = 'newest', ...filters }: ListQuery = {}) => {
     const term = search.trim().slice(0, 80);
-    return `/leads?assignment=${assignment}&bucket=${bucket}&sort=newest${term ? `&search=${enc(term)}` : ''}&page=${page}`;
+    return `/leads?assignment=${assignment}&bucket=${bucket}&sort=${enc(sort)}${more(filters)}${term ? `&search=${enc(term)}` : ''}&page=${page}`;
   },
-  orders: (page: number, search: string) => {
+  orders: (page: number, search: string, filters: ListQuery = {}) => {
     const term = search.trim().slice(0, 80);
-    return `/orders/admin/all?${term ? `search=${enc(term)}&` : ''}page=${page}&limit=${ORDER_PAGE_SIZE}&sortBy=listDate&sortOrder=desc`;
+    return `/orders/admin/all?${term ? `search=${enc(term)}&` : ''}page=${page}&limit=${ORDER_PAGE_SIZE}&sortBy=listDate&sortOrder=desc${more(filters)}`;
   },
   consultations: (page: number, status: ConsultationStatus | 'all', search: string) => {
     const term = search.trim().slice(0, 60);
@@ -180,8 +183,8 @@ export interface MarketingApi extends OffersApi {
   /** Where one piece of banner artwork is uploaded to (a short-lived signed target). */
   bannerUploadTarget(contentType: string): Promise<ImageUploadCreds>;
   setBannerActive(id: string, isActive: boolean): Promise<void>;
-  leads(input: { page: number; assignment: LeadAssignment; bucket: LeadBucket; search: string }): Promise<SiteLeadPage>;
-  orders(input: { page: number; search: string }): Promise<SiteOrderPage>;
+  leads(input: { page: number; assignment: LeadAssignment; bucket: LeadBucket; search: string; filters?: ListQuery }): Promise<SiteLeadPage>;
+  orders(input: { page: number; search: string; filters?: ListQuery }): Promise<SiteOrderPage>;
   festivalTheme(): Promise<FestivalTheme>;
   saveFestivalTheme(body: FestivalThemeBody): Promise<FestivalTheme>;
   consultations(input: { page: number; status: ConsultationStatus | 'all'; search: string }): Promise<ConsultationPage>;
@@ -207,12 +210,12 @@ export function createMarketingApi(http: Http): MarketingApi {
       return { banners: r.banners ?? [], nextCursor: r.nextCursor ?? null };
     },
     async setBannerActive(id, isActive) { await http.patch(marketingPaths.bannerToggle(id), { isActive }); },
-    async leads({ page, assignment, bucket, search }) {
-      const r = await http.get<{ leads?: SiteLeadRow[]; pagination?: { page?: number; pages?: number; total?: number } }>(marketingPaths.leads(page, assignment, bucket, search));
+    async leads({ page, assignment, bucket, search, filters }) {
+      const r = await http.get<{ leads?: SiteLeadRow[]; pagination?: { page?: number; pages?: number; total?: number } }>(marketingPaths.leads(page, assignment, bucket, search, filters));
       return { leads: r.leads ?? [], page: r.pagination?.page ?? page, pages: r.pagination?.pages ?? 1, total: r.pagination?.total ?? 0 };
     },
-    async orders({ page, search }) {
-      const r = await http.get<{ orders?: SiteOrderRow[]; pagination?: { currentPage?: number; pages?: number; total?: number } }>(marketingPaths.orders(page, search));
+    async orders({ page, search, filters }) {
+      const r = await http.get<{ orders?: SiteOrderRow[]; pagination?: { currentPage?: number; pages?: number; total?: number } }>(marketingPaths.orders(page, search, filters));
       return { orders: r.orders ?? [], page: r.pagination?.currentPage ?? page, pages: r.pagination?.pages ?? 1, total: r.pagination?.total ?? 0 };
     },
     festivalTheme: async () => (await http.get<{ theme: FestivalTheme }>(marketingPaths.festival)).theme,

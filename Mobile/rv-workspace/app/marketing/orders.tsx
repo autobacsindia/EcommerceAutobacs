@@ -9,7 +9,6 @@
  * orderAmount prints them, adds nothing). Order pages, status changes and the
  * export stay on RV web.
  */
-import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,10 +19,11 @@ import { statusLabel } from '../../src/lib/format';
 import { orderAmount, orderSource, PAYMENT_TONE } from '../../src/lib/marketingTables';
 import { MARKETING_ORDERS_KEY } from '../../src/work/keys';
 import { spacing } from '../../src/theme';
-import { Card, Chip, Field, Row, Screen, T } from '../../src/ui';
+import { Card, Chip, Row, Screen, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
-import { useDebounced } from '../../src/ui/useDebounced';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { listFilters } from '../../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 
 function OrderCard({ o }: { o: SiteOrderRow }) {
   const money = orderAmount(o);
@@ -51,11 +51,11 @@ function OrderCard({ o }: { o: SiteOrderRow }) {
 export function MarketingOrdersList() {
   const qc = useQueryClient();
   // `q`: opened from the app-wide search with that order filled in.
-  const [text, setText] = useState(String(useLocalSearchParams<{ q?: string }>().q ?? ''));
-  const search = useDebounced(text.trim());
+  const list = useListFilters(listFilters.siteOrders(), String(useLocalSearchParams<{ q?: string }>().q ?? ''));
+  const search = list.query.q ?? '';
   const query = useInfiniteQuery({
-    queryKey: [...MARKETING_ORDERS_KEY, search],
-    queryFn: ({ pageParam }) => marketingApi.orders({ page: pageParam, search }),
+    queryKey: [...MARKETING_ORDERS_KEY, list.query],
+    queryFn: ({ pageParam }) => marketingApi.orders({ page: pageParam, search, filters: list.query }),
     initialPageParam: 1,
     getNextPageParam: (last) => nextPageOf(last),
   });
@@ -63,13 +63,13 @@ export function MarketingOrdersList() {
   const total = query.data?.pages[0]?.total;
   return (
     <Screen {...pull}>
-      <Field label="Search" placeholder="Order number, name, phone or email" value={text} onChangeText={setText} autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
+      <ListFilters list={list} placeholder="Order number, name, phone or email" />
       {typeof total === 'number' ? <T kind="caption">{total} order{total === 1 ? '' : 's'} · newest first · to look at only — open an order on RV web.</T> : null}
       <PagedList
         query={query}
         what="Orders"
         rowsOf={(p) => p.orders}
-        empty={<Empty icon="receipt-outline" title={search ? 'No order matches' : 'No orders yet'} />}
+        empty={<Empty icon="receipt-outline" title={list.narrowed ? 'No order matches' : 'No orders yet'} />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((o) => <OrderCard key={o._id} o={o} />)}</View>}
       />
     </Screen>
