@@ -21,8 +21,9 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deskApi, errorMessage, payDeskApi, type Frame, type PayAction, type PayDetail, type PayFile, type PayInput, type PaidMethod } from '../../src/api';
 import { amountText, billAmount, fileLabel, HISTORY_LABELS, kindLine, PAID_METHODS, payByLine, payPaths, payProblem } from '../../src/api/payDesk';
+import { courierAmountText, paidAlreadyLine } from '../../src/lib/courierExpense';
 import { MAX_ATTACHMENTS } from '../../src/lib/attachments';
-import { formatDay, formatWhen } from '../../src/lib/dates';
+import { formatDay, formatWhen, istDate } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { isoOfWhen, whenOf, type When } from '../../src/lib/marketingForms';
 import { openPdf } from '../../src/lib/openPdf';
@@ -234,7 +235,7 @@ export default function PaymentDetail() {
   const can = r.can ?? {};
   const below = !!r.margin?.below;
   const busy = act.isPending || pay.isPending;
-  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel;
+  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel || can.editCourierExpense;
   const who = r.payee?.name || 'the payee';
   const open = (m: Mode) => { act.reset(); pay.reset(); setMode(m); };
 
@@ -243,7 +244,7 @@ export default function PaymentDetail() {
       <Stack.Screen options={{ title: r.number }} />
       <Card style={{ gap: 6 }}>
         <T kind="caption">{kindLine(r)}{r.teamLabel ? ` · ${r.teamLabel}` : ''}</T>
-        <T kind="h1">{amountText(r)}</T>
+        <T kind="h1">{r.status === 'incomplete' ? courierAmountText(r) : amountText(r)}</T>
         {r.paidFrom ? <T kind="small">Paid from {r.paidFrom.label || `a ${r.paidFrom.currency} account`} — no rupees debited.</T>
           : r.rupeesPending ? <T kind="small">Rupee amount: what the bank debits — recorded when paid.</T>
           : billAmount(r) ? <T kind="small">Bill: {billAmount(r)}{r.fxRate ? ` @ ₹${r.fxRate}` : ''}</T> : null}
@@ -264,6 +265,7 @@ export default function PaymentDetail() {
       {r.bankNotice && r.status !== 'paid' ? (
         <Notice tone="warn">{`This supplier's bank details were changed on ${formatWhen(r.bankNotice.at)} by ${r.bankNotice.byName || 'someone'}. Confirm them with the supplier by phone before paying.`}</Notice>
       ) : null}
+      {r.status === 'incomplete' ? <Notice tone="warn">{`Details missing: ${(r.missing ?? []).join(', ').toLowerCase()}. It is not with accounts, or in any total, until that is filled in.`}</Notice> : null}
       {r.status === 'on_hold' ? <Notice tone="warn">{`On hold${r.decisionNote ? `: ${r.decisionNote}` : ''}${r.hold?.byName ? ` — held by ${r.hold.byName}` : ''}. It cannot be paid until the hold is released.`}</Notice> : null}
 
       <Section title="Who is paid">
@@ -280,7 +282,8 @@ export default function PaymentDetail() {
             <Row k="Pay by" v="UPI" />
             <Row k="UPI ID" v={r.payee.upiId} copy />
           </>
-        ) : <Row k="Pay by" v={payByLine(r.payee)} copy />}
+        ) : r.paidAlready ? null : <Row k="Pay by" v={payByLine(r.payee)} copy />}
+        {r.paidAlready && r.status !== 'paid' ? <Row k="Already paid" v={paidAlreadyLine(r.paidAlready, (iso) => formatDay(istDate(Date.parse(iso))))} /> : null}
         {r.payee?.method === 'card' ? <Row k="Name on card" v={r.payee.cardName} /> : null}
         <Row k="Payee phone" v={r.payee?.phone} copy />
         <T kind="caption">Press and hold a line to copy it.</T>
@@ -352,7 +355,7 @@ export default function PaymentDetail() {
                   : mode === 'release' ? `Release the hold on ${r.number}? It goes back to approved, and the admin can pay it.`
                   : `Cancel ${r.number}? Accounts will no longer see it.`}
               </T>
-              {mode === 'approve' ? <T kind="small">{r.paidByCredit ? 'Supplier credit pays all of it, so approving closes it as paid.' : 'After approval it waits for the admin to pay.'}</T> : null}
+              {mode === 'approve' ? <T kind="small">{r.paidByCredit ? 'Supplier credit pays all of it, so approving closes it as paid.' : r.paidAlready ? 'It was paid already, so approving closes it as paid. Nobody pays it again.' : 'After approval it waits for the admin to pay.'}</T> : null}
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <Button label="Back" onPress={() => setMode(null)} style={{ flex: 1 }} disabled={busy} />
                 <Button
@@ -366,6 +369,10 @@ export default function PaymentDetail() {
             </View>
           ) : (
             <View style={{ gap: spacing.sm }}>
+              {can.editCourierExpense ? (
+                <Button label={r.status === 'incomplete' ? 'Fill in details' : r.status === 'declined' ? 'Edit and send again' : 'Edit'} variant={r.status === 'incomplete' ? 'primary' : 'outline'}
+                  icon="create-outline" onPress={() => router.push({ pathname: '/couriers/expense', params: { id: r.id } })} />
+              ) : null}
               {can.approve ? <Button label="Approve" variant="primary" icon="checkmark-circle-outline" onPress={() => open('approve')} /> : null}
               {can.pay ? <Button label="Record payment" variant={can.approve ? 'outline' : 'primary'} icon="cash-outline" onPress={() => open('pay')} /> : null}
               {can.release ? <Button label="Release hold" variant="primary" icon="play-circle-outline" onPress={() => open('release')} /> : null}

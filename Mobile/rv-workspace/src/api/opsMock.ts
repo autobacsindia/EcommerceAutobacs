@@ -78,9 +78,9 @@ export function createMockOpsApi(): OpsApi {
       return { sections, total: sections.reduce((n, s) => n + (s.count || 0), 0) };
     },
 
-    async couriers(status) {
+    async couriers(status, _after, q = '') {
       await wait();
-      return { partners: partners.filter((p) => (status === 'all' ? true : status === 'active' ? p.active : !p.active)), nextAfter: null };
+      return { partners: partners.filter((p) => (status === 'all' ? true : status === 'active' ? p.active : !p.active) && p.name.toLowerCase().includes(q.toLowerCase())), nextAfter: null };
     },
     async courier(id) { await wait(); return find(id); },
     async saveCourier(body, id) {
@@ -117,7 +117,8 @@ export function createMockOpsApi(): OpsApi {
         on_hold: (p) => !!p.hold,
         paid: (p) => p.status === 'paid',
         closed: (p) => p.status === 'declined' || p.status === 'cancelled',
-        all: () => true,
+        incomplete: (p) => p.status === 'incomplete',
+        all: (p) => p.status !== 'incomplete',
       };
       const name = partner ? find(partner).name : null;
       return { requests: payments.filter((p) => by[tab](p) && (!name || p.payee.name === name)), nextCursor: null };
@@ -132,6 +133,25 @@ export function createMockOpsApi(): OpsApi {
       };
       payments = [row, ...payments];
       return { id: row.id, number: row.number, amount: row.amount, payee: row.payee };
+    },
+    async saveCourierExpense(fields, _files, id) {
+      await wait(400);
+      if (!manages) throw new ApiError('Only operations or procurement record courier payments.', 403);
+      const v = Object.fromEntries(fields);
+      const name = v.courierPartnerId ? find(v.courierPartnerId).name : '';
+      const missing = [...(name ? [] : ['Courier partner']), ...(v.amount ? [] : ['Amount'])];
+      const row: CourierPayment = {
+        id: id ?? `cp${Date.now()}`, number: payments.find((p) => p.id === id)?.number ?? `PR-0${600 + payments.length}`, createdAt: new Date().toISOString(), payee: { name },
+        requestedBy: me.name, teamLabel: me.staff?.teamLabel ?? 'Admin', status: missing.length ? 'incomplete' : 'submitted',
+        statusLabel: missing.length ? 'Details missing' : 'Waiting for approval', amount: Number(v.amount || 0), missing,
+        paidAlready: v.paid === 'true' ? { method: v.method, on: v.paidOn || null, reference: v.reference } : null,
+      };
+      payments = [row, ...payments.filter((p) => p.id !== id)];
+      return { ...row, payment: null, hold: null, kind: 'expense', status: missing.length ? 'incomplete' : 'submitted', payee: { name }, files: [], history: [], can: {} };
+    },
+    async orderLookup(q) {
+      await wait();
+      return [{ id: 'o1', number: '#DD97FE16', customer: 'Demo Customer', total: 12500, createdAt: ago(30) }].filter((o) => `${o.number} ${o.customer}`.toLowerCase().includes(q.toLowerCase()));
     },
 
     async installers({ status, q }) {
