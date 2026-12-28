@@ -251,16 +251,20 @@ export function createMockLeadsApi(): LeadsApi {
   const filter = <L extends { followingUp: { mine: boolean } | null; resolved?: Resolved | null }>(rows: L[], view: string) =>
     rows.filter((l) => !!l.resolved === (view === 'resolved')).map((l) => ({ ...l, canResolve: true })).filter((l) => (view === 'mine' ? l.followingUp?.mine : view === 'free' ? !l.followingUp : true));
   const named = (q?: string) => (l: { name: string }) => !q || l.name.toLowerCase().includes(q.toLowerCase());
+  const picked = (person?: string, followUp?: string) => (l: { followingUp: { userId?: string; repId?: string } | null; followUpStatus?: { status: string } | null }) =>
+    (!person || (l.followingUp?.userId ?? l.followingUp?.repId) === person) && (!followUp || (followUp === 'none' ? !l.followUpStatus : l.followUpStatus?.status === followUp));
   return {
     websitePeople: async () => SELLERS,
+    websiteFilterPeople: async () => SELLERS.map((s) => ({ value: s.userId, label: s.name })),
+    metaFilterPeople: async () => SELLERS.map((s) => ({ value: s.userId, label: s.name })),
     websiteMove: async (id, userId) => write(web, id, (l) => ({ ...l, followingUp: given(userId) })),
     websiteEdit: async (id, next) => write(web, id, (l) => ({ ...l, name: next.name, contact: next })),
     metaPeople: async () => SELLERS,
     metaMove: async (id, userId) => write(meta, id, (l) => ({ ...l, followingUp: given(userId) })),
     metaEdit: async (id, { revision, changes, extras }) => write(meta, id, (l) => ({ ...l, ...changes, revision: revision + 1, extras: l.extras?.map((x) => ({ ...x, value: extras[x.label] ?? x.value })) })),
-    async websiteList({ view, q }) {
+    async websiteList({ view, q, person, followUp }) {
       await wait();
-      return { leads: filter(web, view).filter(named(q)), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };
+      return { leads: filter(web, view).filter(named(q)).filter(picked(person, followUp)), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };
     },
     async website(id) {
       await wait();
@@ -278,9 +282,9 @@ export function createMockLeadsApi(): LeadsApi {
     websiteFollowUp: async (id, input) => write(web, id, (l) => ({ ...l, ...logged(input) })),
     websiteReschedule: async (id) => write(web, id, (l) => l),
 
-    async metaList({ view, q }) {
+    async metaList({ view, q, person, followUp, tab }) {
       await wait();
-      return { leads: (filter(meta, view) as MetaLead[]).filter(named(q)), nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }] };
+      return { leads: (filter(meta, view) as MetaLead[]).filter(named(q)).filter(picked(person, followUp)).filter((l) => !tab || l.tab === tab), nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }] };
     },
     async meta(id) {
       await wait();
