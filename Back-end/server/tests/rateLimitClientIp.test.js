@@ -266,7 +266,31 @@ describe('core limiters key anonymous visitors on the real client IP', () => {
   });
 
   it('limiters without a custom keyGenerator expose undefined (core default key applies)', () => {
-    expect(limiters.wishlistRateLimit.keyGenerator).toBeUndefined();
+    expect(limiters.apiRateLimit.keyGenerator).toBeUndefined();
+  });
+
+  // Regression, 2026-12-29: these shared one counter per visitor, so a careers
+  // applicant retrying a dropped upload got "Too many contact form submissions".
+  it('each public form counts on its own, per visitor', () => {
+    const forms = [
+      'contactFormRateLimit', 'consultationRateLimit', 'supportSubmitRateLimit', 'wishlistRateLimit',
+      'careersUploadRateLimit', 'careersSubmitRateLimit', 'careersCleanupRateLimit',
+    ].map((name) => limiters[name].keyGenerator);
+    const keys = forms.map((key) => key(viaCloudflare(VISITOR_A)));
+    expect(new Set(keys).size).toBe(forms.length);
+    forms.forEach((key, i) => {
+      expect(keys[i]).toContain(VISITOR_A);
+      expect(key(viaCloudflare(VISITOR_B))).not.toBe(keys[i]);
+      expect(key(viaCloudflare(VISITOR_A, { user: { id: 'u1' } }))).toMatch(/^rate_limit:[a-z-]+:u1$/);
+    });
+  });
+
+  it('the careers routes use the careers limiters, not the contact form one', () => {
+    const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../routes/careers.js'), 'utf8');
+    expect(src).not.toMatch(/contactFormRateLimit|consultationRateLimit/);
+    expect(src).toMatch(/upload-signature', careersUploadRateLimit/);
+    expect(src).toMatch(/applications', careersSubmitRateLimit/);
+    expect(src).toMatch(/cleanup', careersCleanupRateLimit/);
   });
 });
 
