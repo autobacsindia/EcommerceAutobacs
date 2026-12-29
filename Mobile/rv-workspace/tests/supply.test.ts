@@ -3,7 +3,7 @@ import { listRow, queuePaths } from '../src/api/queues';
 import { createSupplyApi, returnFormFields, returnPaths, type EnquiryFull, type ReturnCase, type ReturnClaim, type ReturnLine, type SupplierFull } from '../src/api/supply';
 import { createMockSupplyApi } from '../src/api/supplyMock';
 import {
-  anyCustomerFault, bankCodeProblem, bankEdited, canOpenClaim, claimForms, DEST_OTHER, DEST_WAREHOUSE, EMPTY_SUPPLIER, enquiryMessage, initialFaults,
+  itemPhotoFiles, anyCustomerFault, bankCodeProblem, bankEdited, canOpenClaim, claimForms, DEST_OTHER, DEST_WAREHOUSE, EMPTY_SUPPLIER, enquiryMessage, initialFaults,
   inspectionBody, inspectionProblem, receivedBody, receivedProblem, reviewBody, reviewProblem, settlementBody, settlementProblem,
   supplierBody, supplierProblem, supplierToInput, waNumber, whatsappLink,
 } from '../src/lib/supply';
@@ -223,6 +223,31 @@ describe('supplier enquiries', () => {
     expect(m).toContain('Asha · Procurement, Autobacs India');
     expect(enquiryMessage({ ...e, showTargetPrice: false })).not.toContain('Target price');
     expect(enquiryMessage(e)).toContain('Dear Sir/Madam,');
+  });
+
+  test('item photos: the `photo` field, ids encoded, and the private address each is read from', async () => {
+    const upload = jest.fn().mockResolvedValue({ enquiry: e });
+    const del = jest.fn().mockResolvedValue({ enquiry: e });
+    const api = createSupplyApi({ http: { upload, del } as unknown as Http });
+    const append = jest.spyOn(FormData.prototype, 'append');
+    await api.addEnquiryPhotos('e 1', 'i/1', [{ uri: 'file:///a.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///b.png', mimeType: 'image/png' }]);
+    const fields = append.mock.calls.map((c) => c[0]);
+    append.mockRestore();
+    expect(fields).toEqual(['photo', 'photo']);
+    expect(upload.mock.calls[0][0]).toBe('/supplier-enquiries/e%201/items/i%2F1/photos');
+    await api.removeEnquiryPhoto('e1', 'p 1');
+    expect(del).toHaveBeenCalledWith('/supplier-enquiries/e1/photos/p%201');
+    expect(itemPhotoFiles('e1', e.items[0])[0]).toMatchObject({ id: 'p', url: '/api/v1/supplier-enquiries/e1/photos/p', mime: 'image/jpeg' });
+    expect(itemPhotoFiles('e1', {})).toEqual([]);
+  });
+
+  test('demo: more than three photos, or a closed enquiry, is refused', async () => {
+    const api = createMockSupplyApi();
+    const one = { uri: 'file:///a.jpg', mimeType: 'image/jpeg' };
+    await api.addEnquiryPhotos('e1', 'i1', [one, one]);
+    await expect(api.addEnquiryPhotos('e1', 'i1', [one, one])).rejects.toMatchObject({ status: 400 });
+    await api.closeEnquiry('e1', { note: '', chosenRowId: null });
+    await expect(api.addEnquiryPhotos('e1', 'i1', [one])).rejects.toMatchObject({ status: 409 });
   });
 
   test('wa.me number and link', () => {
