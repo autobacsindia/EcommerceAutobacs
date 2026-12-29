@@ -40,9 +40,13 @@ import { createSprocketApi, type SprocketApi } from './sprocket';
 import { createMockSprocketApi } from './sprocketMock';
 import { createMarketingApi, type MarketingApi } from './marketing';
 import { createCustomerMessagesApi, createMockCustomerMessagesApi, type CustomerMessagesApi } from './customerMessages';
-import { createMockMarketingApi } from './marketingMock';
+import { createMockMarketingApi, demoLeads } from './marketingMock';
+import { createMockSiteOrdersApi, createSiteOrdersApi, type SiteOrdersApi } from './siteOrders';
+import { createMockSiteLeadsApi, createSiteLeadsApi, type SiteLeadsApi } from './siteLeads';
 import { createCatalogueApi, type CatalogueApi } from './catalogue';
-import { createMockCatalogueApi } from './catalogueMock';
+import { createMockCatalogueApi, demoPosts } from './catalogueMock';
+import { createAdminDeskApi, createMockAdminDeskApi, type AdminDeskApi } from './adminDesk';
+import { createBlogMediaApi, createMockBlogMediaApi, type BlogMediaApi } from './blogMedia';
 import { createPartnersApi, type PartnersApi } from './partners';
 import { createMockPartnersApi } from './partnersMock';
 import { createIncentivesApi, type IncentivesApi } from './incentives';
@@ -168,6 +172,12 @@ export const sprocketApi: SprocketApi = IS_MOCK ? createMockSprocketApi() : crea
 /** The marketing panel's phone parts: coupons, promo banners, festival theme, consultations. */
 export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : createMarketingApi(real().http);
 
+/** Working the marketing Leads sheet: claim, owner, status, log a contact, many at once. */
+export const siteLeadsApi: SiteLeadsApi = IS_MOCK ? createMockSiteLeadsApi(demoLeads) : createSiteLeadsApi(real().http);
+
+/** The marketing Orders list's salesmen filter and its export. */
+export const siteOrdersApi: SiteOrdersApi = IS_MOCK ? createMockSiteOrdersApi() : createSiteOrdersApi({ http: real().http, baseUrl: real().API_URL, download: downloadToCache });
+
 /** Messages sent to customers (admin + marketing), read only. */
 export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);
 
@@ -176,6 +186,14 @@ export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : crea
 
 /** Products, brands, categories, vehicles, blog posts and page SEO (marketing + admin). */
 export const catalogueApi: CatalogueApi = IS_MOCK ? createMockCatalogueApi() : createCatalogueApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Support tickets, product reviews, stock requests (admin only). */
+export const adminDeskApi: AdminDeskApi = IS_MOCK ? createMockAdminDeskApi() : createAdminDeskApi(real().http);
+
+/** New blog posts, and the blog's photos, videos and counts (marketing + admin). */
+export const blogMediaApi: BlogMediaApi = IS_MOCK
+  ? createMockBlogMediaApi(({ seo, ...b }) => { demoPosts.unshift({ ...b, _id: `a${Date.now()}`, slug: `demo-${Date.now()}`, createdAt: new Date().toISOString(), seo: seo ?? null }); })
+  : createBlogMediaApi(real().http);
 
 /** Everyone's Roav Points, read only (accounts + admin). */
 export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);

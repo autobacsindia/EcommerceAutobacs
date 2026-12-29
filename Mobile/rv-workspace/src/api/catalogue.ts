@@ -133,6 +133,8 @@ export type ProductBody = {
 };
 export type PostBody = {
   title?: string;
+  /** The body, only from a post whose saved formatting the phone can give back exactly (lib/blogForms bodyForEditing). */
+  content?: string;
   excerpt?: string;
   category?: string;
   tags?: string[];

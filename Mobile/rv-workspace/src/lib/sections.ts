@@ -67,6 +67,9 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'order-claims', group: 'sales', icon: 'hand-left-outline', label: team === 'sales' ? 'Claim a website order' : 'Claimed website orders', hint: team === 'sales' ? 'A customer called you about a website order: send it for Roav Points' : 'Approve or reject the website orders GTM handled by phone', href: '/order-claims', show: access.orderClaims },
     { id: 'customer-messages', group: 'sales', icon: 'mail-open-outline', label: 'Messages to customers', hint: 'Every email and WhatsApp to a customer — sent, failed or not sent, and why', href: '/customer-messages', show: access.marketing },
     { id: 'marketing', group: 'sales', icon: 'megaphone-outline', label: 'Marketing', hint: 'Products, coupons, banners, festival look, leads, orders', href: '/marketing', show: access.marketing },
+    { id: 'support', group: 'sales', icon: 'headset-outline', label: 'Support', hint: 'Customer support tickets: read, reply, change status', href: '/support', show: access.adminDesk },
+    { id: 'product-reviews', group: 'sales', icon: 'star-outline', label: 'Product reviews', hint: 'Approve or reject what customers wrote about a product', href: '/product-reviews', show: access.adminDesk },
+    { id: 'stock-requests', group: 'sales', icon: 'notifications-outline', label: 'Stock requests', hint: 'Customers waiting for a product to come back', href: '/stock-requests', show: access.adminDesk },
     // ── orders and delivery ──
     { id: 'orders', group: 'orders', icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 || access.marketing },
     ...access.workQueues.filter((q) => q !== 'refunds').map((q) => ({

@@ -291,6 +291,7 @@ function Gate() {
         <Stack.Screen name="marketing/banner-edit" options={{ title: 'Promo banner' }} />
         <Stack.Screen name="marketing/banners" options={{ title: 'Promo banners' }} />
         <Stack.Screen name="marketing/leads" options={{ title: 'Leads' }} />
+        <Stack.Screen name="marketing/lead" options={{ title: 'Lead' }} />
         <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
@@ -313,6 +314,8 @@ function Gate() {
         <Stack.Screen name="marketing/vehicle-edit" options={{ title: 'Vehicle' }} />
         <Stack.Screen name="marketing/blog" options={{ title: 'Blog & media' }} />
         <Stack.Screen name="marketing/post-edit" options={{ title: 'Post' }} />
+        <Stack.Screen name="marketing/post-new" options={{ title: 'New post' }} />
+        <Stack.Screen name="marketing/media-edit" options={{ title: 'Photo or video' }} />
         <Stack.Screen name="marketing/seo" options={{ title: 'Page SEO' }} />
         <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>
@@ -326,7 +329,14 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.siteErrors}>
         <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
+        <Stack.Screen name="site-error" options={{ title: 'Website error' }} />
         <Stack.Screen name="feature-switches" options={{ title: 'Feature switches' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.adminDesk}>
+        <Stack.Screen name="support" options={{ title: 'Support' }} />
+        <Stack.Screen name="support-ticket" options={{ title: 'Ticket' }} />
+        <Stack.Screen name="product-reviews" options={{ title: 'Product reviews' }} />
+        <Stack.Screen name="stock-requests" options={{ title: 'Stock requests' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />

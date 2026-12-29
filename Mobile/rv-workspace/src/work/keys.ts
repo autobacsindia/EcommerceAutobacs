@@ -72,6 +72,10 @@ export const productKey = (id: string) => ['products', 'one', id] as const;
 export const couponKey = (id: string) => ['marketing', 'coupons', 'one', id] as const;
 export const bannerKey = (id: string) => ['marketing', 'banners', 'one', id] as const;
 export const MARKETING_LEADS_KEY = ['marketing', 'leads'] as const;
+/** One lead, the counts and the owners sit under the list's key, so one refresh reaches them all. */
+export const siteLeadKey = (id: string) => [...MARKETING_LEADS_KEY, 'one', id] as const;
+export const LEAD_REPS_KEY = [...MARKETING_LEADS_KEY, 'reps'] as const;
+export const LEAD_STATS_KEY = [...MARKETING_LEADS_KEY, 'stats'] as const;
 export const MARKETING_ORDERS_KEY = ['marketing', 'orders'] as const;
 // Marketing offers: Instagram auto-DM, campaigns, spin to win.
 export const IG_STATUS_KEY = ['marketing', 'instagram', 'status'] as const;
@@ -105,3 +109,8 @@ export const SUPPLIER_BILLS_KEY = ['supplier-bills'] as const;
 export const IMPORTS_KEY = ['import-shipments'] as const;
 export const REIMBURSEMENTS_KEY = ['reimbursements'] as const;
 export const PAY_BATCH_KEY = ['pay-batch'] as const;
+// ── the admin's customer desk: support, product reviews, stock requests ──
+export const SUPPORT_KEY = ['support'] as const;
+export const ticketKey = (id: string) => [...SUPPORT_KEY, 'one', id] as const;
+export const PRODUCT_REVIEWS_KEY = ['product-reviews'] as const;
+export const STOCK_REQUESTS_KEY = ['stock-requests'] as const;

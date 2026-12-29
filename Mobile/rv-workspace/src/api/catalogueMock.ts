@@ -47,13 +47,14 @@ const products: CatalogueProduct[] = [
     brand: '', categories: [{ _id: 'c3', name: 'Suspension' }], images: [],
   },
 ];
-const posts: Post[] = [
+/** Shared with the demo "New post" (blogMedia.ts). */
+export const demoPosts: Post[] = [
   { _id: 'a1', title: 'Five upgrades for a monsoon road trip', slug: 'monsoon-upgrades', category: 'Guides', status: 'published', featured: true, views: 1240, author: 'Autobacs Team', publishedAt: ago(200), createdAt: ago(210), excerpt: 'Wipers, lights and tyres that matter when it pours.', tags: ['monsoon', 'lighting'], content: '<p>Rain changes everything.</p><p>Start with your wipers.</p>' },
   { _id: 'a2', title: 'Hilux vs V-Cross: which to build?', slug: 'hilux-vs-vcross', category: 'Comparisons', status: 'draft', featured: false, views: 0, author: 'Autobacs Team', createdAt: ago(20), content: '<p>Draft.</p>' },
 ];
 const comments: BlogComment[] = [
-  { _id: 'm1', name: 'Kiran', comment: 'Which wiper blades do you recommend?', approved: false, parent: null, createdAt: ago(5), article: { _id: 'a1', title: posts[0].title, slug: posts[0].slug } },
-  { _id: 'm2', name: 'Anu', comment: 'Great list, thanks!', approved: true, parent: null, createdAt: ago(40), article: { _id: 'a1', title: posts[0].title, slug: posts[0].slug } },
+  { _id: 'm1', name: 'Kiran', email: 'kiran@example.test', comment: 'Which wiper blades do you recommend?', approved: false, parent: null, createdAt: ago(5), article: { _id: 'a1', title: demoPosts[0].title, slug: demoPosts[0].slug } },
+  { _id: 'm2', name: 'Anu', comment: 'Great list, thanks!', approved: true, parent: null, createdAt: ago(40), article: { _id: 'a1', title: demoPosts[0].title, slug: demoPosts[0].slug } },
 ];
 const pages: PageSeoRow[] = [
   { path: '/contact', label: 'Contact', group: 'Company', defaultTitle: 'Contact Autobacs India', defaultDescription: 'Call, WhatsApp or visit us.', seo: {}, updatedAt: null },
@@ -165,14 +166,14 @@ export function createMockCatalogueApi(): CatalogueApi {
 
     async posts({ page: p, status }) {
       await wait();
-      const r = page(posts.filter((x) => status === 'all' || x.status === status), p, 20);
+      const r = page(demoPosts.filter((x) => status === 'all' || x.status === status), p, 20);
       return { posts: r.rows.map((x) => ({ ...x })), page: r.page, pages: r.pages, total: r.total };
     },
-    async post(id) { await wait(); return clone(find(posts, id, 'Article')); },
+    async post(id) { await wait(); return clone(find(demoPosts, id, 'Article')); },
     async savePost(id, body) {
       await wait(500);
-      const p = find(posts, id, 'Article');
-      if (body.slug && posts.some((x) => x._id !== id && x.slug === body.slug)) throw new ApiError('Another post already uses this URL.', 409);
+      const p = find(demoPosts, id, 'Article');
+      if (body.slug && demoPosts.some((x) => x._id !== id && x.slug === body.slug)) throw new ApiError('Another post already uses this URL.', 409);
       const { seo, ...rest } = body;
       Object.assign(p, rest);
       if (seo) p.seo = normSeo(seo);
