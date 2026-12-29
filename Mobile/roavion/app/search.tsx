@@ -28,6 +28,7 @@ import {
 import ProductCard from '../src/components/ProductCard';
 import FitsMyCarBar from '../src/components/FitsMyCarBar';
 import { GridSkeleton, useGrid } from '../src/components/ProductListing';
+import { goBack } from '../src/net/leave';
 import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
 import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
@@ -136,7 +137,7 @@ export default function SearchScreen() {
       <View style={s.screen}>
         <View style={[s.header, { paddingTop: insets.top + spacing.sm }]}>
           <View style={s.searchRow}>
-            <IconButton icon="arrow-back" label="Go back" onPress={() => router.back()} tone="plain" size={40} iconSize={22} />
+            <IconButton icon="arrow-back" label="Go back" onPress={() => goBack(router)} tone="plain" size={40} iconSize={22} />
             {filtered ? (
               <View style={s.filterTitle}>
                 <Overline>{params.brand ? 'Brand' : 'Parts that fit'}</Overline>

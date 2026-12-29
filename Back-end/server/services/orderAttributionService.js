@@ -319,6 +319,29 @@ export async function setSeller(actor, orderId, { salesUserId = null, expectedSa
   return shapeRow(updated);
 }
 
+/**
+ * Credit a website order nobody is credited with yet, inside the caller's transaction
+ * (services/orderClaimService.js: an approved claim). Compare-and-set on everything that
+ * makes the order creditable, so it can never replace a seller or credit a dead order.
+ * The approver and their decision are the proof. Returns null when the order changed.
+ */
+export const creditSellerInSession = (session, orderId, { seller, by, at, note, changeId }) =>
+  orderRepository.model.findOneAndUpdate(
+    {
+      _id: orderId, source: 'web', paymentStatus: 'paid', status: { $ne: 'cancelled' }, salesUser: null, salesRep: null,
+      [`salesAttribution.${MAX_CHANGES - 1}`]: { $exists: false },
+    },
+    {
+      $set: { salesUser: seller._id },
+      $push: {
+        salesAttribution: {
+          at, by: by._id, byName: by.name || '', from: null, fromName: '', to: seller._id, toName: seller.name || '', note, changeId,
+        },
+      },
+    },
+    { new: true, session },
+  ).select('_id').lean();
+
 /** One proof file, streamed through us (never a public link) to those who may see the credit history. */
 export async function getProofFile(actor, orderId, fileId) {
   if (!mayViewAttribution(actor)) throw fail('Only admin, marketing and accounts can open this file.', 403);

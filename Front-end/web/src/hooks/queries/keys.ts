@@ -576,6 +576,14 @@ export const productQuestionKeys = {
   admin: (status: string) => ['product-questions', 'admin', status] as const,
 };
 
+/** Website orders GTM claims (`/order-claims/*`) — the seller's list and the approval queue. */
+export const orderClaimKeys = {
+  policy: () => ['order-claims', 'policy'] as const,
+  lists: () => ['order-claims', 'list'] as const,
+  list: (mode: string, status: string) => ['order-claims', 'list', mode, status] as const,
+  orders: (id: string, search: string) => ['order-claims', 'orders', id, search] as const,
+};
+
 /** Google review bonus (`/google-reviews/*`) — salesperson submissions and the review queue. */
 export const googleReviewKeys = {
   all: ['google-reviews'] as const,

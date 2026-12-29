@@ -10,7 +10,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import {
   useFonts,
   Montserrat_400Regular,
@@ -27,20 +27,23 @@ import {
 import { AppProvider } from '../src/store';
 import { colors, font, fs, isDark } from '../src/theme';
 import { ErrorState, LaunchIntro, OfflineBanner, ToastProvider } from '../src/ui';
-import { View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useNotificationTaps } from '../src/notifications/useNotificationTaps';
 import { useInboxBadgeSync, useRefreshOnNotification } from '../src/notifications/useInbox';
+import { wireAppFocus } from '../src/net/appFocus';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 
 installCrashReports('roavion');
+// Coming back to the app refreshes what is on screen (the web has its own signal).
+if (Platform.OS !== 'web') wireAppFocus(focusManager, AppState);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Catalogue data changes slowly; one minute of freshness keeps screens instant
 // when moving back and forth without serving anything stale enough to mislead.
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false },
+    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: 1 },
   },
 });
 

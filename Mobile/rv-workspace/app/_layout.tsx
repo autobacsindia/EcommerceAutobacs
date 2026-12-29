@@ -307,6 +307,9 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.orderClaims}>
+        <Stack.Screen name="order-claims" options={{ title: 'Website orders' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.quotations}>
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
         <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />

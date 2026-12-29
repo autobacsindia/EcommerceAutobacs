@@ -74,6 +74,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'roav-points/all': 'incentives rewards points score',
   incentives: 'rewards points score',
   'google-reviews': 'ratings screenshots stars',
+  'order-claims': 'claim website order points sold by phone customer called',
   questions: 'product questions ask answer q&a',
   'sales-ratings': 'service ratings feedback stars',
   'site-errors': 'bugs crashes website problems failed',

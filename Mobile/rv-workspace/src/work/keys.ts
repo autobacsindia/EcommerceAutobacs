@@ -12,6 +12,7 @@ export const DELAYS_KEY = ['delays'] as const;
 export const MY_PAYMENTS_KEY = ['my-payments'] as const;
 export const EXPENSE_OPTIONS_KEY = ['expense-options'] as const;
 export const ROAV_KEY = ['roav-points'] as const;
+export const CLAIMS_KEY = ['order-claims'] as const;
 export const REVIEWS_KEY = ['google-reviews'] as const;
 export const WORK_QUEUE_KEY = ['work-queue'] as const;
 export const RETURNS_KEY = ['returns'] as const;

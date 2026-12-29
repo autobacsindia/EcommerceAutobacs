@@ -64,6 +64,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'past-sales', group: 'sales', icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
     { id: 'sales-ratings', group: 'sales', icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
     { id: 'google-reviews', group: 'sales', icon: 'star-half-outline', label: 'Google reviews', hint: team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
+    { id: 'order-claims', group: 'sales', icon: 'hand-left-outline', label: team === 'sales' ? 'Claim a website order' : 'Claimed website orders', hint: team === 'sales' ? 'A customer called you about a website order: send it for Roav Points' : 'Approve or reject the website orders GTM handled by phone', href: '/order-claims', show: access.orderClaims },
     { id: 'customer-messages', group: 'sales', icon: 'mail-open-outline', label: 'Messages to customers', hint: 'Every email and WhatsApp to a customer — sent, failed or not sent, and why', href: '/customer-messages', show: access.marketing },
     { id: 'marketing', group: 'sales', icon: 'megaphone-outline', label: 'Marketing', hint: 'Products, coupons, banners, festival look, leads, orders', href: '/marketing', show: access.marketing },
     // ── orders and delivery ──
