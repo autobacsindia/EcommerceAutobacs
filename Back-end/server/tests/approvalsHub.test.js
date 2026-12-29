@@ -54,7 +54,7 @@ const oid = (secondsAgo = 0) => {
 const insert = (Model, docs) => Model.collection.insertMany(docs.map((d) => ({ _id: oid(), ...d })));
 
 /** Every kind the Marketing head may decide today (and nothing else). */
-const MARKETING_HEAD_KINDS = ['customer_decisions', 'google_reviews', 'task_dates', 'leave', 'overtime'];
+const MARKETING_HEAD_KINDS = ['customer_decisions', 'google_reviews', 'order_claims', 'task_dates', 'leave', 'overtime'];
 
 describe('Approvals summary: who sees what', () => {
   it('signed out → 401; a customer → 403', async () => {

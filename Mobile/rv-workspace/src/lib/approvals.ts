@@ -34,7 +34,7 @@ export type ApprovalTarget =
   | { kind: 'screen'; href: Href }
   | { kind: 'web' };
 
-type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations'>;
+type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations'>;
 
 /** The Approvals screen's own lists (accounts and the admin: lib/roles.ts `approvals`). */
 const TABS: Record<string, ApprovalTab> = {
@@ -57,6 +57,8 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.workQueues.includes('refunds'), { pathname: '/work-queue', params: { queue: 'refunds' } });
     case 'google_reviews':
       return screen(access.googleReviews, '/google-reviews');
+    case 'order_claims':
+      return screen(access.orderClaims, '/order-claims');
     case 'extra_charges':
       return screen(access.extraCharges, '/extra-charges');
     case 'ship_before_payment':
