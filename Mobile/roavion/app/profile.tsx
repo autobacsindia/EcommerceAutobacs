@@ -8,7 +8,7 @@
  * Email is the login and cannot be changed here (the server ignores it). The
  * Save button is disabled while saving, so a double tap sends one request.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
@@ -17,11 +17,12 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, FormMessage } from '../src/account/AuthShell';
 import { normaliseMobile, updateProfile } from '../src/api/profile';
+import { goBack } from '../src/net/leave';
 import { useApp } from '../src/store';
 import { removeAvatar, uploadAvatar } from '../src/api/me';
 import { prepareAvatar } from '../src/account/avatarImage';
 import { alpha, colors, font, fs, palette, spacing, type } from '../src/theme';
-import { EmptyState, PremiumButton, useToast } from '../src/ui';
+import { EmptyState, ListSkeleton, PremiumButton, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
 import { Text } from '../src/ui/selectable';
 
@@ -36,6 +37,17 @@ export default function EditProfileScreen() {
   const [error, setError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
 
+  // Opened from a link before the session was restored: fill the form when it is,
+  // unless the customer has already typed.
+  const filled = useRef(!!customer);
+  useEffect(() => {
+    if (!customer || filled.current) return;
+    filled.current = true;
+    setName((v) => v || customer.name);
+    setPhone((v) => v || customer.phone || '');
+  }, [customer]);
+
+  if (customer === undefined) return <View style={s.screen}><ListSkeleton rows={3} /></View>;
   if (!customer) {
     return (
       <EmptyState
@@ -56,7 +68,7 @@ export default function EditProfileScreen() {
       const saved = await updateProfile({ name, phone });
       patchCustomer(saved);
       toast.show({ message: 'Profile saved', tone: 'success' });
-      router.back();
+      goBack(router);
     } catch (e) {
       setError((e as Error)?.message || 'Could not save. Please try again.');
     } finally {

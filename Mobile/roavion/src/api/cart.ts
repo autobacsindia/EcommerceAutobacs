@@ -7,6 +7,7 @@
  */
 import { api } from './client';
 import type { ApiImage } from './catalogue';
+import { cartNotes, linePrice, type CartNote } from '../cart/cartRules';
 import { toCheckoutQuote, type CheckoutQuote } from '../checkout/summary';
 
 export interface CartLine {
@@ -15,8 +16,12 @@ export interface CartLine {
   name: string;
   slug: string;
   image: string;
-  /** Unit price, as returned by the server. */
+  /** Today's unit price, as returned by the server. */
   price: number;
+  /** The unit price it was added at, when the shop's price has moved since. */
+  was: number | null;
+  /** Price × quantity worked out by the server; null from a server that does not send it yet. */
+  lineTotal: number | null;
   quantity: number;
   stock: 'in' | 'low' | 'out';
   variantLabel?: string | null;
@@ -28,6 +33,8 @@ export interface Cart {
   /** Server-computed subtotal. The real total comes from the checkout quote. */
   totalPrice: number;
   couponCode: string | null;
+  /** Items the server took out because they are no longer sold. */
+  notes: CartNote[];
 }
 
 interface RawCartItem {
@@ -37,6 +44,8 @@ interface RawCartItem {
   variantLabel?: string | null;
   name?: string;
   price?: number;
+  priceChange?: { from: number; to: number } | null;
+  lineTotal?: number;
   quantity?: number;
   image?: string;
 }
@@ -51,7 +60,8 @@ function toLine(raw: RawCartItem): CartLine {
     name: raw.name ?? product?.name ?? 'Item',
     slug: product?.slug ?? '',
     image: raw.image || firstImage(product?.images),
-    price: raw.price ?? product?.price ?? 0,
+    ...linePrice(raw.price ?? product?.price, raw.priceChange),
+    lineTotal: typeof raw.lineTotal === 'number' ? raw.lineTotal : null,
     quantity: raw.quantity ?? 1,
     stock: (product?.stock as CartLine['stock']) ?? 'in',
     variantLabel: raw.variantLabel ?? null,
@@ -68,11 +78,12 @@ const toCart = (raw: {
   totalItems: raw.totalItems ?? 0,
   totalPrice: raw.totalPrice ?? 0,
   couponCode: raw.couponCode ?? null,
+  notes: [],
 });
 
 export async function fetchCart(signal?: AbortSignal): Promise<Cart> {
-  const res = await api.get<{ cart?: Parameters<typeof toCart>[0] }>('/cart', signal);
-  return toCart(res.cart ?? {});
+  const res = await api.get<{ cart?: Parameters<typeof toCart>[0]; recentChanges?: unknown }>('/cart', signal);
+  return { ...toCart(res.cart ?? {}), notes: cartNotes(res.recentChanges) };
 }
 
 export async function addToCart(productId: string, quantity = 1, variantId?: string | null): Promise<Cart> {

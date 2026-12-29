@@ -23,7 +23,7 @@ import { Text } from '../../src/ui/selectable';
 export default function CartScreen() {
   const reelsOn = useFeature('reels');
   const router = useRouter();
-  const { cart, cartBusy, cartError, refreshCart, setQuantity, removeItem, customer } = useApp();
+  const { cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, setQuantity, removeItem, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const deliveryFees = useDeliveryFees();
@@ -72,10 +72,24 @@ export default function CartScreen() {
     />
   );
 
+  /** The server took these out (no longer sold). Said once, until tapped away. */
+  const removedNote = cartNotes.length ? (
+    <View style={s.stale} accessibilityLiveRegion="polite">
+      <Ionicons name="information-circle-outline" size={18} color={colors.ink2} />
+      <View style={{ flex: 1, gap: 2 }}>
+        {cartNotes.map((n) => <Text key={n.key} style={s.staleText}>{n.text}</Text>)}
+      </View>
+      <PressScale onPress={dismissCartNotes} hitSlop={12} haptic="selection" accessibilityLabel="Dismiss this message">
+        <Text style={s.staleAction}>OK</Text>
+      </PressScale>
+    </View>
+  ) : null;
+
   if (!cart.items.length) {
     return (
       <View style={s.screen}>
         {header}
+        {removedNote}
         {customer === undefined ? (
           // Still restoring the session and cart on launch.
           <ListSkeleton rows={3} thumb={84} />
@@ -101,6 +115,7 @@ export default function CartScreen() {
   return (
     <View style={s.screen}>
       {header}
+      {removedNote}
 
       {cartError && (
         <PressScale onPress={retry} style={s.stale} accessibilityLabel="Couldn't refresh your cart. Tap to try again.">
@@ -129,14 +144,17 @@ export default function CartScreen() {
               <View style={s.lineBody}>
                 <View style={s.lineTop}>
                   <Text style={s.name} numberOfLines={2}>{item.name}</Text>
-                  <Text style={s.lineTotal}>{inr(item.price * item.quantity)}</Text>
+                  <Text style={s.lineTotal}>{inr(item.lineTotal ?? item.price)}</Text>
                 </View>
                 <Text style={s.unit} numberOfLines={1}>
                   {item.variantLabel ? `${item.variantLabel} · ` : ''}
-                  {inr(item.price)} each
+                  {inr(item.price)} each{item.lineTotal === null && item.quantity > 1 ? ` · Qty ${item.quantity}` : ''}
                   {item.stock === 'out' ? <Text style={s.outText}>  ·  Out of stock</Text> : null}
                   {item.stock === 'low' ? <Text style={s.lowText}>  ·  Only a few left</Text> : null}
                 </Text>
+                {item.was !== null && (
+                  <Text style={s.priceMoved}>Price changed from {inr(item.was)} to {inr(item.price)} since you added it.</Text>
+                )}
 
                 <View style={s.stepper}>
                   <PressScale
@@ -246,6 +264,7 @@ const s = StyleSheet.create({
   lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   name: { flex: 1, fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
   unit: { ...type.small, color: colors.muted },
+  priceMoved: { ...type.caption, color: colors.ink2, marginTop: 2 },
   outText: { color: colors.red, fontFamily: font.semibold },
   lowText: { color: colors.ink2, fontFamily: font.semibold },
   lineTotal: { fontFamily: font.heading, fontSize: fs(15), color: colors.ink },
@@ -276,7 +295,7 @@ const s = StyleSheet.create({
   barHint: { ...type.caption, color: colors.muted },
   barHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   stale: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.sm,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.goldSoft,
   },
   staleText: { ...type.caption, color: colors.ink2, flex: 1 },

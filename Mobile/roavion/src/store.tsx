@@ -29,6 +29,7 @@ import { createCartGuard } from './cart/cartGuard';
 import { askGoogle } from './auth/googleSignIn';
 import { askApple } from './auth/appleSignIn';
 import { disablePushForThisPhone, ensurePushRegistered } from './notifications/push';
+import { mergeNotes, type CartNote } from './cart/cartRules';
 import { setSavedAccount } from './product/useSaved';
 
 import {
@@ -70,6 +71,9 @@ interface AppState {
   cartBusy: boolean;
   /** The last cart load failed (offline / server error). Display only — the cart itself is unchanged. */
   cartError: boolean;
+  /** Items the server took out because they are no longer sold, until the customer has seen them. */
+  cartNotes: CartNote[];
+  dismissCartNotes: () => void;
   refreshCart: () => Promise<void>;
   addItem: (productId: string, quantity?: number, variantId?: string | null) => Promise<void>;
   setQuantity: (productId: string, quantity: number, variantId?: string | null) => Promise<void>;
@@ -93,7 +97,10 @@ interface AppState {
   removeGarage: (garage: Garage) => void;
 }
 
-const EMPTY_CART: Cart = { items: [], totalItems: 0, totalPrice: 0, couponCode: null };
+const EMPTY_CART: Cart = { items: [], totalItems: 0, totalPrice: 0, couponCode: null, notes: [] };
+
+/** Away longer than this: the cart is read again on return. */
+const CART_STALE_MS = 60_000;
 
 const Ctx = createContext<AppState | null>(null);
 
@@ -132,6 +139,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
   const [cartBusy, setCartBusy] = useState(false);
   const [cartError, setCartError] = useState(false);
+  const [cartNotes, setCartNotes] = useState<CartNote[]>([]);
+  const dismissedNotes = useRef(new Set<string>()).current;
   const [vehicles, setVehicles] = useState<MyVehicles>(NO_VEHICLES);
   /** Nothing is written back before the saved list has been read (it would wipe it). */
   const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
@@ -143,6 +152,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const mayShow = guard.startRead();
     try {
       const next = await fetchCart();
+      // Kept even when a newer answer wins below: only one read reports a removal first.
+      setCartNotes((now) => mergeNotes(now, next.notes, dismissedNotes));
       if (!mayShow()) return;
       setCart(next);
       setCartError(false);
@@ -152,7 +163,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // and let the cart screen say so (with a retry) instead of looking empty.
       setCartError(true);
     }
-  }, [guard]);
+  }, [guard, dismissedNotes]);
+
+  const dismissCartNotes = useCallback(() => {
+    setCartNotes((now) => {
+      now.forEach((n) => dismissedNotes.add(n.key));
+      return now.length ? [] : now;
+    });
+  }, [dismissedNotes]);
+
+  // Back in the app after a while: prices, stock or the website may have changed the cart.
+  useEffect(() => {
+    let leftAt = 0;
+    const sub = RNAppState.addEventListener('change', (state) => {
+      if (state === 'background') leftAt = Date.now();
+      else if (state === 'active' && leftAt && Date.now() - leftAt > CART_STALE_MS) { leftAt = 0; void refreshCart(); }
+    });
+    return () => sub.remove();
+  }, [refreshCart]);
 
   // On launch: restore the session, the cart and the saved vehicle together.
   useEffect(() => {
@@ -239,6 +267,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCustomer(null);
     guard.reset();
     setCart(EMPTY_CART);
+    setCartNotes([]);
   }, [guard]);
 
   const deleteAccount = useCallback(async (appleAuthorizationCode?: string | null) => {
@@ -248,6 +277,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCustomer(null);
     guard.reset();
     setCart(EMPTY_CART);
+    setCartNotes([]);
   }, [guard]);
 
   const patchCustomer = useCallback((patch: Partial<Omit<Customer, 'id' | 'email' | 'role'>>) => {
@@ -349,10 +379,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer,
-      cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon,
+      cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon,
       garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
+    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer, cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
