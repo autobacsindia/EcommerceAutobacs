@@ -6,7 +6,9 @@
  *                     with a note. Shown only when the server lists 'approve' /
  *                     'reject' in the line's actions.
  *   OrderRefunds      every cancellation with the server's refund amount and
- *                     status; Send / Retry refund when its `canSendRefund` says so.
+ *                     status; Send / Retry refund when its `canSendRefund` says so,
+ *                     and Check Razorpay (`canCheckRazorpay`) for one already
+ *                     sent from the Razorpay dashboard.
  *
  * Nothing is optimistic. Each button asks once more (showing the server's amount
  * where it has one), is off while sending, and the order on screen is replaced
@@ -18,14 +20,16 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, moneyApi, type OrderCancellation, type WorkOrder } from '../api';
+import { errorMessage, moneyApi, orderMoneyApi, type OrderCancellation, type RazorpayCheck, type WorkOrder } from '../api';
+import { razorpayCheckText } from '../api/orderMoney';
 import { rupees } from '../lib/format';
 import { refundReviewActions, refundStatusText } from '../lib/money';
-import { HOME_KEY, REFUNDS_KEY, WORK_QUEUE_KEY } from '../work/keys';
+import { HOME_KEY, orderWorkKey, REFUNDS_KEY, WORK_QUEUE_KEY } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
 import { ReasonBox } from '../ui/kit';
 import { showToast } from '../ui/toast';
+import { ActionText, useMoneyAction } from './moneyParts';
 
 /** After a refund answer (done or refused): show the server's order, re-read the queues it left. */
 function useRefundWrite<A>(orderId: string, fn: (arg: A) => Promise<WorkOrder>, done: string) {
@@ -124,14 +128,32 @@ function RefundRow({ orderId, c, first }: { orderId: string; c: OrderCancellatio
   );
 }
 
+/** A refund made on the Razorpay dashboard is found and recorded here. It only reads Razorpay. */
+function CheckRazorpay({ orderId }: { orderId: string }) {
+  const act = useMoneyAction<void, RazorpayCheck>({
+    send: () => orderMoneyApi.checkRazorpay(orderId),
+    records: [orderWorkKey(orderId)],
+    also: [WORK_QUEUE_KEY, REFUNDS_KEY, HOME_KEY],
+    done: razorpayCheckText,
+  });
+  return (
+    <View style={{ gap: 4 }}>
+      <Button label={act.busy ? 'Checking Razorpay…' : 'Check Razorpay'} icon="refresh-outline" loading={act.busy} onPress={() => void act.run()} />
+      <T kind="caption">Looks for refunds already made on Razorpay and records them here. It does not send money.</T>
+      <ActionText act={act} />
+    </View>
+  );
+}
+
 export function OrderRefunds({ order }: { order: WorkOrder }) {
   const list = order.cancellations ?? [];
-  if (!list.length) return null;
+  if (!list.length && !order.canCheckRazorpay) return null;
   return (
     <View style={{ gap: spacing.sm }}>
       <T kind="label">Refunds</T>
       <Card style={{ gap: spacing.sm }}>
         {list.map((c, i) => <RefundRow key={c.id} orderId={order.id} c={c} first={i === 0} />)}
+        {order.canCheckRazorpay ? <CheckRazorpay orderId={order.id} /> : null}
       </Card>
     </View>
   );

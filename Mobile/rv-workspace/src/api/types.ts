@@ -243,6 +243,10 @@ export type WorkOrder = {
   saleHistory?: SaleHistory | null;
   /** Out-of-stock cancellations and their refunds (the server's amounts; `canSendRefund`: accounts / admin may send or retry). */
   cancellations?: OrderCancellation[];
+  /** Accounts / admin, while a refund is still open: ask Razorpay what it already sent back. */
+  canCheckRazorpay?: boolean;
+  /** Accounts / admin: the customer's saved bank account, for refunds and NEFT. */
+  canSeeCustomerBank?: boolean;
 };
 
 /** One supplier part of an order line (backend utils/supplierParts.js partsView). A line never split has at most one. */
