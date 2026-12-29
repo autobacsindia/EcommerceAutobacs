@@ -8,7 +8,7 @@ import type { OrderCancellation, WorkOrder } from './types';
 import type { ExtraCharge, ExtraTab } from './queues';
 import type { RaisedPayment, SupplierDeal } from './money';
 import { allMockDeals, mockDeals, nextMockPayment, setMockDeals } from './moneyMock';
-import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type CustomerBank, type DealPay, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
+import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type Cancellations, type CustomerBank, type DealPay, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -118,8 +118,71 @@ const dealPart = (d: SupplierDeal, f: DealPay): { deal: SupplierDeal; request: R
   };
 };
 
+/** Admin demo: one order's cancellations. Amounts are the demo items' own prices, standing in for the server's. */
+const admin = new Map<string, { status: string; refund: string; data: Cancellations }>();
+function adminDemo(id: string) {
+  const have = admin.get(id);
+  if (have) return have;
+  const o = mockWorkOrder(id);
+  if (!o) throw new ApiError('Order not found', 404);
+  const made = {
+    status: o.status, refund: '',
+    data: { cancellations: [], refundRepairNeeded: false, remaining: o.lines.filter((l) => l.stage !== 'cancelled').map((l) => ({ itemId: l.itemId, name: l.name, variantLabel: l.variantLabel, quantity: l.quantity, packed: 0 })) } as Cancellations,
+  };
+  admin.set(id, made);
+  return made;
+}
+
 export function createMockOrderMoneyApi(): OrderMoneyApi {
   return {
+    async adminOrder(id) {
+      await wait();
+      const a = adminDemo(id);
+      const o = mockWorkOrder(id)!;
+      return { status: a.status, paymentStatus: a.refund === 'completed' ? 'refunded' : o.paymentStatus, customer: o.customer.name, paidAmount: o.totalAmount, hasCancellations: a.data.cancellations.length > 0, refund: a.refund ? { status: a.refund, failure: '', paidOutside: '' } : null };
+    },
+    async cancellations(id) { await wait(); return adminDemo(id).data; },
+    async cancelOrder(id) {
+      await wait();
+      const a = adminDemo(id);
+      if (a.status !== 'processing') throw new ApiError(`This order is ${a.status}, so it cannot be cancelled.`, 400);
+      admin.set(id, { ...a, status: 'cancelled', refund: 'pending', data: { ...a.data, remaining: [] } });
+    },
+    async cancelItems(id, f) {
+      await wait();
+      const a = adminDemo(id);
+      for (const l of f.lines) if ((a.data.remaining.find((r) => r.itemId === l.itemId)?.quantity ?? 0) < l.quantity) throw new ApiError('That many are not left to cancel.', 409);
+      const taken = new Map(f.lines.map((l) => [l.itemId, l.quantity]));
+      const price = (itemId: string) => mockWorkOrder(id)?.lines.find((l) => l.itemId === itemId)?.price ?? 0;
+      const remaining = a.data.remaining.map((r) => ({ ...r, quantity: r.quantity - (taken.get(r.itemId) ?? 0) })).filter((r) => r.quantity > 0);
+      const sequence = a.data.cancellations.length + 1;
+      admin.set(id, {
+        ...a, status: remaining.length ? a.status : 'cancelled',
+        data: { ...a.data, remaining, cancellations: [...a.data.cancellations, { _id: `can-${sequence}`, sequence, lines: f.lines, refund: { status: 'pending', productValuePaise: f.lines.reduce((n, l) => n + price(l.itemId) * l.quantity, 0) * 100 } }] },
+      });
+      return 'Items cancelled. The refund is not sent yet.';
+    },
+    async refundAll(id) {
+      await wait();
+      const a = adminDemo(id);
+      if (!a.data.cancellations.some((c) => c.refund?.status === 'pending')) throw new ApiError('Nothing is left to refund on this order.', 409);
+      admin.set(id, { ...a, data: { ...a.data, cancellations: a.data.cancellations.map((c) => ({ ...c, refund: c.refund && { ...c.refund, status: 'processing' } })) } });
+      return 'Refund sent (demo).';
+    },
+    async refundOrder(id) {
+      await wait();
+      const a = adminDemo(id);
+      if (a.refund !== 'pending') throw new ApiError(`Refund is already ${a.refund || 'not due'}.`, 409);
+      admin.set(id, { ...a, refund: 'processing' });
+      return 'Refund sent (demo).';
+    },
+    async refundOrderOutside(id) {
+      await wait();
+      const a = adminDemo(id);
+      if (a.refund !== 'pending') throw new ApiError('This order’s refund is already recorded or in progress.', 409);
+      admin.set(id, { ...a, refund: 'completed' });
+      return 'Refund recorded (demo).';
+    },
     async createDeal(f) {
       await wait();
       const have = mockDeals(f.orderId);

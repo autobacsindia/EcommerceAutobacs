@@ -1,13 +1,15 @@
 import {
   bankFormBody, bankFormProblem, correctionPayoutProblem, correctionProblem, correctionTargets, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem,
   differenceText, extraEditProblem, swapAsk, swapFields, swapProblem, razorpayCheckText, receivedEditFields, receivedEditProblem, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections, type ReceivedEdit,
+  adminOrderView, cancelLines, cancelWarnings, canCancelOrder, canRefundOrder, refundsDue, type RemainingLine,
   dealEditProblem, dealPartFields, dealPayProblem, newDealFields, newDealProblem, type NewDeal,
   type SwapForm, type SwapPreview, type SwapProduct,
 } from '../src/api/orderMoney';
 import { createMockOrderMoneyApi } from '../src/api/orderMoneyMock';
 import '../src/api/moneyMock';
 import { mockProductChanges, mockWorkOrder } from '../src/api/mock';
-import type { Http } from '../src/api/http';
+import { ApiError, type Http } from '../src/api/http';
+import { createSendOnce } from '../src/orders/sendOnce';
 
 /** Records every call and answers with `reply`. */
 export function fakeHttp(reply: unknown = {}) {
@@ -292,5 +294,69 @@ describe('made to order: a supplier paid in parts', () => {
     await expect(api.payDealPart('deal-l2', deal())).rejects.toMatchObject({ status: 409 });
     await expect(api.removeDeal('deal-l2')).rejects.toMatchObject({ status: 409 });
     await expect(api.editDeal('deal-l2', { agreedTotal: '10', completionDate: '', note: 'less' })).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('admin: cancel and refund', () => {
+  const raw = { status: 'cancelled', paymentStatus: 'paid', totalAmount: 1000, user: { name: 'Asha' }, refundDetails: { status: 'pending' } };
+  const left: RemainingLine[] = [{ itemId: 'a', name: 'Mat', quantity: 3, packed: 1 }, { itemId: 'b', name: 'Lamp', quantity: 1, packed: 0 }];
+
+  test('only the fields needed are kept, and the refund is what Razorpay holds', () => {
+    const o = adminOrderView({ ...raw, gatewayOffer: { discount: 100, amountPaid: 900 }, shippingAddress: 'x' } as never);
+    expect(o).toEqual({ status: 'cancelled', paymentStatus: 'paid', customer: 'Asha', paidAmount: 900, hasCancellations: false, refund: { status: 'pending', failure: '', paidOutside: '' } });
+    expect(adminOrderView(raw).paidAmount).toBe(1000);
+  });
+  test('a whole refund is offered once, and never on an order cancelled item by item', () => {
+    expect(canRefundOrder(adminOrderView(raw))).toBe(true);
+    expect(canRefundOrder(adminOrderView({ ...raw, refundDetails: null }))).toBe(true);
+    expect(canRefundOrder(adminOrderView({ ...raw, refundDetails: { status: 'processing' } }))).toBe(false);
+    expect(canRefundOrder(adminOrderView({ ...raw, paymentStatus: 'refunded' }))).toBe(false);
+    expect(canRefundOrder(adminOrderView({ ...raw, cancellations: [{}] }))).toBe(false);
+    expect(canCancelOrder(adminOrderView({ ...raw, status: 'processing' }))).toBe(true);
+    expect(canCancelOrder(adminOrderView({ ...raw, status: 'shipped' }))).toBe(false);
+  });
+  test('nothing is chosen to begin with, and never more than is left', () => {
+    expect(cancelLines(left, {})).toEqual([]);
+    expect(cancelLines(left, { a: 5 })).toEqual([{ itemId: 'a', quantity: 3 }]);
+    expect(cancelWarnings(left, { a: 2 }).join(' ')).toMatch('packed parcel');
+    expect(cancelWarnings(left, { b: 1 })).toEqual([]);
+    expect(cancelWarnings(left, { a: 3, b: 1 }).join(' ')).toMatch('whole order');
+  });
+  test('the refunds due are the server’s, less what moved to another order', () => {
+    const c = (status: string, productValuePaise: number, transferredPaise = 0) => ({ _id: status, sequence: 1, lines: [], refund: { status, productValuePaise, transferredPaise } });
+    expect(refundsDue({ cancellations: [c('pending', 50000, 20000), c('failed', 1050), c('completed', 900), c('processing', 900)], remaining: [], refundRepairNeeded: false }).map((x) => x.rupees)).toEqual([300, 10.5]);
+  });
+  test('paths and bodies', async () => {
+    const { calls, api } = fakeHttp({ message: 'ok' });
+    await api.cancelOrder('o1', ' late ');
+    await api.cancelItems('o1', { lines: [{ itemId: 'a', quantity: 1 }], reason: 'other', notes: '' });
+    await api.refundAll('o1');
+    await api.refundOrder('o1');
+    await api.refundOrderOutside('o1', { offlineMethod: 'upi', reference: ' 123 ', paidAt: '2026-12-01' } as PaidOutside, 900, false);
+    expect(calls).toEqual([
+      { method: 'PUT', path: '/orders/o1/status', body: { status: 'cancelled', reason: 'admin_update', notes: 'late' } },
+      { method: 'POST', path: '/orders/o1/cancellations', body: { lines: [{ itemId: 'a', quantity: 1 }], reason: 'other' } },
+      { method: 'POST', path: '/orders/o1/refund-all', body: {} },
+      { method: 'POST', path: '/orders/o1/refund', body: {} },
+      { method: 'POST', path: '/orders/o1/refund', body: { method: 'offline', offlineMethod: 'upi', reference: '123', paidAt: '2026-12-01', amount: 900, notifyCustomer: false } },
+    ]);
+  });
+  test('cancelling items after a lost answer: the next press only reads, it does not cancel again', async () => {
+    const send = jest.fn().mockRejectedValue(new ApiError('No internet connection.', 0));
+    const read = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    const once = createSendOnce();
+    expect(await once.send(send, read)).toMatchObject({ kind: 'unsure', read: false });
+    expect(await once.send(send, read)).toEqual({ kind: 'read' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  test('demo: a second refund and a second cancel are refused', async () => {
+    const api = createMockOrderMoneyApi();
+    await api.cancelItems('o1', { lines: [{ itemId: 'l1', quantity: 1 }], reason: 'other', notes: '' });
+    await api.refundAll('o1');
+    await expect(api.refundAll('o1')).rejects.toMatchObject({ status: 409 });
+    await api.cancelOrder('o5', '');
+    await expect(api.cancelOrder('o5', '')).rejects.toMatchObject({ status: 400 });
+    await api.refundOrder('o5');
+    await expect(api.refundOrder('o5')).rejects.toMatchObject({ status: 409 });
   });
 });

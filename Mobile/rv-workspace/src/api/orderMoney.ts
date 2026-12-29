@@ -23,6 +23,11 @@ export const orderMoneyPaths = {
   markNotRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-not-refunded`,
   corrections: (orderId: string) => `/staff/orders/${e(orderId)}/price-corrections`,
   correction: (orderId: string, id: string, action: 'approve' | 'reject' | 'cancel' | 'pay') => `/staff/orders/${e(orderId)}/price-corrections/${e(id)}/${action}`,
+  order: (id: string) => `/orders/${e(id)}`,
+  status: (id: string) => `/orders/${e(id)}/status`,
+  cancellations: (id: string) => `/orders/${e(id)}/cancellations`,
+  refundOrder: (id: string) => `/orders/${e(id)}/refund`,
+  refundAll: (id: string) => `/orders/${e(id)}/refund-all`,
   deals: () => '/payment-requests/deals',
   deal: (id: string, action?: 'remove') => `/payment-requests/deals/${e(id)}${action ? `/${action}` : ''}`,
   dealPart: () => '/payment-requests/supplier',
@@ -300,7 +305,78 @@ export function dealEditProblem(f: DealEdit): string {
   return f.note.trim().length < 3 ? 'Say why it changed.' : '';
 }
 
+// ── admin only: cancel an order or some items, and send the money back ───────
+
+/** The few fields these actions need of GET /orders/:id. Nothing else of the order is kept. */
+export type AdminOrder = {
+  status: string; paymentStatus: string; customer: string;
+  /** What Razorpay holds: the total, or less when a Razorpay offer paid part of it (server's figures). */
+  paidAmount: number;
+  /** Cancelled item by item: its refunds are per cancellation, never the whole order. */
+  hasCancellations: boolean;
+  refund: { status: string; failure: string; paidOutside: string } | null;
+};
+type AdminOrderRaw = {
+  status: string; paymentStatus?: string; totalAmount: number; user?: { name?: string } | null; gatewayOffer?: { discount?: number; amountPaid: number } | null; cancellations?: unknown[];
+  refundDetails?: { status?: string; failureReason?: string; offlineMethod?: string } | null;
+};
+export const adminOrderView = (o: AdminOrderRaw): AdminOrder => ({
+  status: o.status, paymentStatus: o.paymentStatus ?? '', customer: o.user?.name || 'the customer',
+  paidAmount: o.gatewayOffer?.discount ? o.gatewayOffer.amountPaid : o.totalAmount,
+  hasCancellations: !!o.cancellations?.length,
+  refund: o.refundDetails ? { status: o.refundDetails.status ?? '', failure: o.refundDetails.failureReason ?? '', paidOutside: o.refundDetails.offlineMethod ?? '' } : null,
+});
+/** RV web offers "cancelled" only from processing; the server refuses the rest. */
+export const canCancelOrder = (o: AdminOrder) => o.status === 'processing';
+/** A whole cancelled order whose captured money has not gone back yet. */
+export const canRefundOrder = (o: AdminOrder) => o.status === 'cancelled' && o.paymentStatus === 'paid' && !o.hasCancellations && ['', 'pending', 'failed'].includes(o.refund?.status ?? '');
+
+export type ItemCancellation = {
+  _id: string; sequence: number; lines: { itemId: string; quantity: number }[];
+  refund?: { productValuePaise?: number; amountPaise?: number; transferredPaise?: number; status: string; failureReason?: string } | null;
+};
+export type RemainingLine = { itemId: string; name: string | null; variantLabel?: string | null; quantity: number; packed: number };
+export type Cancellations = { cancellations: ItemCancellation[]; remaining: RemainingLine[]; refundRepairNeeded: boolean };
+
+/** The refunds "refund everything due" would send: each at the server's value, less what it moved to another order (as RV web). */
+export function refundsDue(c: Cancellations): { id: string; sequence: number; rupees: number; failure: string }[] {
+  return c.cancellations
+    .filter((x) => x.refund?.status === 'pending' || x.refund?.status === 'failed')
+    .map((x) => ({ id: x._id, sequence: x.sequence, rupees: ((x.refund?.productValuePaise ?? 0) - (x.refund?.transferredPaise ?? 0)) / 100, failure: x.refund?.status === 'failed' ? x.refund.failureReason ?? '' : '' }))
+    .filter((x) => x.rupees > 0);
+}
+
+export const CANCEL_REASONS = [
+  { value: 'out_of_stock', label: 'Out of stock' }, { value: 'customer_request', label: 'Customer asked for it' }, { value: 'duplicate_order', label: 'Duplicate order' },
+  { value: 'fraud_suspected', label: 'Fraud suspected' }, { value: 'payment_issue', label: 'Payment issue' }, { value: 'quality_issue', label: 'Quality issue' }, { value: 'other', label: 'Other' },
+];
+export type CancelItems = { lines: { itemId: string; quantity: number }[]; reason: string; notes: string };
+/** What was chosen, never more than the server says is left. Everything starts at none. */
+export const cancelLines = (remaining: RemainingLine[], qty: Record<string, number>) =>
+  remaining.map((l) => ({ itemId: l.itemId, quantity: Math.min(qty[l.itemId] ?? 0, l.quantity) })).filter((l) => l.quantity > 0);
+export function cancelWarnings(remaining: RemainingLine[], qty: Record<string, number>): string[] {
+  const packed = remaining.reduce((n, l) => n + Math.min(qty[l.itemId] ?? 0, l.packed), 0);
+  const all = remaining.length > 0 && remaining.every((l) => (qty[l.itemId] ?? 0) >= l.quantity);
+  return [
+    ...(packed ? [`${packed} of these are already in a packed parcel. They will be taken back out of it. Check the box before it goes to the courier.`] : []),
+    ...(all ? ['This cancels every remaining item, so the whole order will be marked cancelled and the customer emailed.'] : []),
+  ];
+}
+
 export interface OrderMoneyApi {
+  adminOrder(id: string): Promise<AdminOrder>;
+  cancellations(id: string): Promise<Cancellations>;
+  cancelOrder(id: string, notes: string): Promise<void>;
+  /**
+   * NO REPEAT GUARD on the server: the same request twice cancels twice as many. Never
+   * send it again without reading `cancellations` first and choosing the items afresh.
+   */
+  cancelItems(id: string, f: CancelItems): Promise<string>;
+  /** Every refund still due on an order cancelled item by item. Each one is sent once. */
+  refundAll(id: string): Promise<string>;
+  refundOrder(id: string): Promise<string>;
+  /** Money that already went back outside Razorpay. */
+  refundOrderOutside(id: string, f: PaidOutside, amount: number, notifyCustomer: boolean): Promise<string>;
   /** Refused (409) when the item already has a deal or a payment. */
   createDeal(f: NewDeal): Promise<RaisedPayment>;
   payDealPart(dealId: string, f: DealPay): Promise<RaisedPayment>;
@@ -353,6 +429,16 @@ export function createOrderMoneyApi({ http, isWeb }: { http: Http; isWeb: boolea
   };
   const correct = async (path: string, body: unknown) => (await http.post<{ correction: PriceCorrection }>(path, body)).correction;
   return {
+    adminOrder: async (id) => adminOrderView((await http.get<{ order: AdminOrderRaw }>(p.order(id))).order),
+    cancellations: async (id) => {
+      const r = await http.get<Partial<Cancellations>>(p.cancellations(id));
+      return { cancellations: r.cancellations ?? [], remaining: r.remaining ?? [], refundRepairNeeded: r.refundRepairNeeded === true };
+    },
+    cancelOrder: async (id, notes) => { await http.put(p.status(id), { status: 'cancelled', reason: 'admin_update', ...(notes.trim() ? { notes: notes.trim() } : {}) }); },
+    cancelItems: async (id, f) => (await http.post<{ message?: string }>(p.cancellations(id), { lines: f.lines, reason: f.reason, ...(f.notes.trim() ? { notes: f.notes.trim() } : {}) })).message || 'Items cancelled',
+    refundAll: async (id) => (await http.post<{ message?: string }>(p.refundAll(id), {})).message || 'Refund sent',
+    refundOrder: async (id) => (await http.post<{ message?: string }>(p.refundOrder(id), {})).message || 'Refund sent',
+    refundOrderOutside: async (id, f, amount, notifyCustomer) => (await http.post<{ message?: string }>(p.refundOrder(id), { method: 'offline', ...paidOutsideBody(f, amount), notifyCustomer })).message || 'Refund recorded',
     createDeal: (f) => raise(p.deals(), newDealFields(f), f),
     payDealPart: (id, f) => raise(p.dealPart(), dealPartFields(id, f), f),
     editDeal: async (id, f) => { await http.put(p.deal(id), { agreedTotal: f.agreedTotal.trim(), completionDate: f.completionDate, note: f.note.trim() }); },

@@ -35,6 +35,9 @@ export const orderPaymentsKey = (orderId: string) => ['order', orderId, 'supplie
 export const productChangesKey = (orderId: string) => ['order', orderId, 'product-changes'] as const;
 export const orderWorkKey = (orderId: string) => ['order', orderId, 'work'] as const;
 /** Masked details only: the full account number never enters the cache. */
+/** Admin only: the order's own status and refund, and its cancellations. */
+export const adminOrderKey = (orderId: string) => ['order', orderId, 'admin'] as const;
+export const cancellationsKey = (orderId: string) => ['order', orderId, 'cancellations'] as const;
 export const customerBankKey = (orderId: string) => ['order', orderId, 'customer-bank'] as const;
 export const priceCorrectionsKey = (orderId: string) => ['order', orderId, 'price-corrections'] as const;
 export const CORRECTION_QUEUE_KEY = ['price-corrections', 'approval'] as const;
