@@ -16,6 +16,7 @@ import { RowsSkeleton } from '../ui/Skeleton';
 import { usePeople } from './hooks';
 import { ResultRow } from './ResultRow';
 import { Pressable } from '../ui/selectable';
+import { OwnDrag } from '../ui/TabPager';
 
 const DEBOUNCE_MS = 350;
 
@@ -42,7 +43,8 @@ export function MessageSearch({ channelId, onOpen }: { channelId?: string; onOpe
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <View style={styles.head}>
-        <View style={styles.box}>
+        <OwnDrag>
+        <View style={styles.box} collapsable={false}>
           <Ionicons name="search" size={16} color={colors.muted} />
           <TextInput
             value={text}
@@ -61,6 +63,7 @@ export function MessageSearch({ channelId, onOpen }: { channelId?: string; onOpe
             </Pressable>
           ) : null}
         </View>
+        </OwnDrag>
       </View>
       {term.length < 2 ? (
         <EmptyState icon="search" title={channelId ? 'Search this chat' : 'Search every chat'} text="Type at least 2 letters — a word, a name or an order number." />
