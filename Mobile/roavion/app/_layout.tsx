@@ -24,6 +24,7 @@ import {
   DMSans_500Medium,
   DMSans_700Bold,
 } from '@expo-google-fonts/dm-sans';
+import { retryOnce } from '../src/net/connectivity';
 import { AppProvider } from '../src/store';
 import { FeatureFlagsSync } from '../src/featureFlags';
 import { StackHeader } from '../src/components/PageHeader';
@@ -45,7 +46,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 // when moving back and forth without serving anything stale enough to mislead.
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: 1 },
+    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: retryOnce },
   },
 });
 

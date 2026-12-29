@@ -21,7 +21,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import type { LocalFile } from './types';
-import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
+import { reportNetworkFailure, reportNetworkSuccess, serverStillAnswers } from '../net/connectivity';
 import { fetchWithTimeout, TimeoutError } from '../net/timeout';
 
 const READ_TIMEOUT_MS = 15_000;
@@ -161,6 +161,8 @@ async function request<T>(path: string, options: Options = {}, retried = false):
     // WRITE may still have landed on the server, so the screens never replay it
     // automatically (mutations retry: 0) — the supplier sees the result on refresh.
     if (err instanceof TimeoutError) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
+    // One failed request is not proof of no signal: ask the server first.
+    if (await serverStillAnswers(answers)) throw new ApiError('This did not go through. Please try again.', 0, 'NOT_SENT');
     reportNetworkFailure();
     throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
   }
@@ -198,19 +200,22 @@ async function request<T>(path: string, options: Options = {}, retried = false):
   return (data ?? {}) as T;
 }
 
-/**
- * Cheapest "can we reach the server?" check, used by the offline banner. Any
- * HTTP answer counts as reachable; only a failed connection does not.
- */
-export async function pingApi(): Promise<boolean> {
+/** One plain "are you there?" to the server. Any HTTP answer counts. */
+async function answers(): Promise<boolean> {
   try {
     await fetchWithTimeout(`${API_URL}/csrf-token`, { headers: { Accept: 'application/json' }, credentials: 'include' }, PING_TIMEOUT_MS);
     reportNetworkSuccess();
     return true;
   } catch {
-    reportNetworkFailure();
     return false;
   }
+}
+
+/** The offline banner's re-check. */
+export async function pingApi(): Promise<boolean> {
+  const ok = await answers();
+  if (!ok) reportNetworkFailure();
+  return ok;
 }
 
 /**

@@ -261,7 +261,7 @@ function FaceCheckContent() {
 
       // 4b: no connection → keep it in the queue.
       if (offline) {
-        await queue.enqueue(employee.id, { ...input, frames: keepFramesForQueue(frames) }, challenge);
+        await queue.enqueue(employee.id, { ...input, frames: await keepFramesForQueue(frames) }, challenge);
         frames = [];
         await reload();
         setStep({

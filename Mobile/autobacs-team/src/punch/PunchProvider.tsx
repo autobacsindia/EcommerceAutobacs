@@ -11,10 +11,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, IS_MOCK } from '../api';
 import { applyPunch } from './status';
 import { createChallengePool, createPunchQueue, type FlushReport, type QueuedPunch } from './queue';
-import { deleteFrames, fileStore, sweepOrphanFrames } from './storage';
-import { isOnline, subscribe } from '../net/connectivity';
+import { deleteFrames, fileStore, findFrames, sweepOrphanFrames } from './storage';
+import { onBackOnline } from '../net/connectivity';
 
-export const queue = createPunchQueue({ store: fileStore, deleteFrames });
+export const queue = createPunchQueue({ store: fileStore, deleteFrames, findFrames });
 export const challengePool = createChallengePool({ store: fileStore });
 
 type Value = {
@@ -78,15 +78,10 @@ export function PunchProvider({ employeeId, children }: { employeeId: string; ch
 
   // Back online (any request got through): send what is waiting straight away.
   useEffect(() => {
-    let wasOnline = isOnline();
-    return subscribe(() => {
-      const now = isOnline();
-      if (now && !wasOnline) {
-        void syncNow();
-        // Today may be showing the copy kept on the phone.
-        void qc.invalidateQueries({ queryKey: ['status'] });
-      }
-      wasOnline = now;
+    return onBackOnline(() => {
+      void syncNow();
+      // Today may be showing the copy kept on the phone.
+      void qc.invalidateQueries({ queryKey: ['status'] });
     });
   }, [syncNow, qc]);
 
