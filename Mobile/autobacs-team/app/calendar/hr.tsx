@@ -1,11 +1,11 @@
 /**
- * HR and admin: add a holiday or home days, change or remove a holiday, move one month's salary
+ * HR and admin: add a holiday or home days, change or remove a holiday or a company home day, move one month's salary
  * date. The same HR records as the website; the server refuses anyone else.
  */
 import { useRef, useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { api, calendarApi, errorMessage, type StaffRow } from '../../src/api';
+import { api, calendarApi, errorMessage, type HolidayKind, type StaffRow } from '../../src/api';
 import type { HomeDaysResult, HolidaySaved } from '../../src/api/calendar';
 import { useCalendarChanged } from '../../src/calendar/hooks';
 import type { HrItem } from '../../src/calendar/model';
@@ -13,8 +13,9 @@ import { Note, Pick, Picks } from '../../src/calendar/ui';
 import { newClientId } from '../../src/lib/device';
 import { formatDay, formatMonth, isRealDate, istDate } from '../../src/lib/dates';
 import { DateField } from '../../src/ui/DateField';
+import { useSites } from '../../src/staff/choices';
 import { spacing } from '../../src/theme';
-import { Button, Card, ErrorState, Field, Screen, T } from '../../src/ui';
+import { Button, Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 
 function readItem(raw: unknown): HrItem | null {
   try { const i = JSON.parse(String(raw)) as HrItem; return i?.kind === 'hr' && isRealDate(i.day) ? i : null; } catch { return null; }
@@ -24,16 +25,16 @@ export default function CalendarHrScreen() {
   const p = useLocalSearchParams<{ add?: string; day?: string; item?: string }>();
   const item = p.item ? readItem(p.item) : null;
   const day = p.day && isRealDate(p.day) ? p.day : istDate();
-  const title = item?.category === 'salary' ? 'Salary date' : p.add === 'home' ? 'Work from home' : item ? 'Change holiday' : 'Add a holiday';
+  const title = item?.category === 'salary' ? 'Salary date' : p.add === 'home' || item?.category === 'home' ? 'Work from home' : item ? 'Change holiday' : 'Add a holiday';
   return (
     <Screen edges={['bottom']}>
       <Stack.Screen options={{ title }} />
-      {item?.category === 'salary' ? <SalaryForm item={item} /> : p.add === 'home' ? <HomeForm day={day} /> : <HolidayForm day={item?.day ?? day} existing={item?.category === 'holiday' ? item : undefined} />}
+      {item?.category === 'salary' ? <SalaryForm item={item} /> : p.add === 'home' ? <HomeForm day={day} /> : <HolidayForm day={item?.day ?? day} existing={item?.category === 'holiday' || item?.everyone ? item : undefined} kind={item?.everyone ? 'work_from_home' : 'holiday'} />}
     </Screen>
   );
 }
 
-function HolidayForm({ day, existing }: { day: string; existing?: HrItem }) {
+function HolidayForm({ day, existing, kind }: { day: string; existing?: HrItem; kind: HolidayKind }) {
   const [date, setDate] = useState(day);
   const [name, setName] = useState(existing?.title ?? '');
   const [optional, setOptional] = useState(!!existing?.optional);
@@ -41,11 +42,15 @@ function HolidayForm({ day, existing }: { day: string; existing?: HrItem }) {
   const [tried, setTried] = useState(false);
   const [onLeave, setOnLeave] = useState<string[] | null>(null);
   const changed = useCalendarChanged();
-  const sites = existing?.sites ?? [];
+  const home = kind === 'work_from_home';
+  const [sites, setSites] = useState<string[]>(existing?.sites ?? []);
+  const all = useSites();
+  // A choice only when there is one to make; a switched-off site already on the record stays listed.
+  const shown = (all.data ?? []).filter((x) => x.active || sites.includes(x.id));
   const save = useMutation({
     meta: { haptic: true },
     mutationFn: (): Promise<HolidaySaved> => {
-      const input = { date, name: name.trim(), optional, sites };
+      const input = { date, name: name.trim(), kind, optional: !home && optional, sites };
       return existing ? calendarApi.changeHoliday(existing.id, existing.updatedAt ?? '', input) : calendarApi.addHoliday(input);
     },
     onSuccess: (out) => { changed(); if (out.onLeave?.length) setOnLeave(out.onLeave.map((x) => x.name)); else router.back(); },
@@ -56,7 +61,7 @@ function HolidayForm({ day, existing }: { day: string; existing?: HrItem }) {
     return (
       <Card style={{ gap: spacing.md }}>
         <T kind="h2">Saved</T>
-        <Note>{`${onLeave.join(', ')} already had approved leave on this day. Their leave count has not changed. To give the day back, open their page in the HR panel.`}</Note>
+        <Note>{`${onLeave.join(', ')} already had approved leave on this day. Their leave count has not changed. To give the day back, cancel the leave on their page (All staff, their name, Leave).`}</Note>
         <Button label="Done" variant="primary" onPress={() => router.back()} />
       </Card>
     );
@@ -65,14 +70,21 @@ function HolidayForm({ day, existing }: { day: string; existing?: HrItem }) {
   return (
     <Card style={{ gap: spacing.md }}>
       <DateField label="Date" value={date} onChange={setDate} />
-      <Field label="Name" value={name} onChangeText={setName} maxLength={80} placeholder="e.g. Republic Day" />
-      <Picks><Pick box label="Optional (the office stays open)" on={optional} onPress={() => setOptional(!optional)} /></Picks>
-      <T kind="small">{sites.length ? 'Only for some work sites. Change the sites in the HR panel.' : 'For every work site.'}</T>
-      {tried && !name.trim() ? <Note tone="bad">Write the name of the holiday.</Note> : error ? <Note tone="bad">{errorMessage(error)}</Note> : null}
+      <Field label="Name" value={name} onChangeText={setName} maxLength={80} placeholder={home ? 'First Onam' : 'Republic Day'} />
+      {home ? <T kind="small">A normal working day. Everyone clocks in from home and nobody needs to ask.</T> : (
+        <Picks><Pick box label="Optional (the office stays open)" on={optional} onPress={() => setOptional(!optional)} /></Picks>
+      )}
+      {shown.length > 1 ? (
+        <>
+          <T kind="small">Work sites (leave all unticked for the whole company)</T>
+          <Picks>{shown.map((x) => <Pick key={x.id} box label={x.name} on={sites.includes(x.id)} onPress={() => setSites(sites.includes(x.id) ? sites.filter((y) => y !== x.id) : [...sites, x.id])} />)}</Picks>
+        </>
+      ) : all.isError ? <Note>Could not load the work sites. What is set now stays as it is.</Note> : null}
+      {tried && !name.trim() ? <Note tone="bad">{home ? 'Write a name for the day.' : 'Write the name of the holiday.'}</Note> : error ? <Note tone="bad">{errorMessage(error)}</Note> : null}
       <Button label="Save" variant="primary" loading={save.isPending} disabled={busy} onPress={() => { setTried(true); if (name.trim() && !busy) save.mutate(); }} />
       {!existing ? null : removing ? (
         <>
-          <Note>{`Remove this holiday? The day becomes a working day again${existing.day < istDate() ? ', and people who did not work may show as absent' : ''}.`}</Note>
+          <Note>{home ? 'Remove this home day? It becomes a normal office day.' : `Remove this holiday? The day becomes a working day again${existing.day < istDate() ? ', and people who did not work may show as absent' : ''}.`}</Note>
           <Button label="Yes, remove" variant="danger" loading={remove.isPending} disabled={busy} onPress={() => remove.mutate()} />
           <Button label="No" onPress={() => setRemoving(false)} />
         </>
@@ -107,13 +119,24 @@ async function everyone(): Promise<StaffRow[]> {
     if (!page.nextCursor) return out;
     cursor = page.nextCursor;
   }
-  // Never let "Everyone" quietly mean "some of them".
+  // Never list some of them as if it were everyone.
   throw new Error('There are too many people to list here. Use the HR panel.');
 }
 const names = (list: { name: string }[]) => list.map((x) => x.name).join(', ');
 
-/** HR adding a home day is the approval; nobody needs to ask. */
+/** Home days for the whole company (one record, like a holiday) or for some people. */
 function HomeForm({ day }: { day: string }) {
+  const [who, setWho] = useState<'all' | 'some'>('all');
+  return (
+    <>
+      <Segmented value={who} onChange={setWho} options={[{ value: 'all', label: 'Whole company' }, { value: 'some', label: 'Only some people' }]} />
+      {who === 'all' ? <HolidayForm day={day} kind="work_from_home" /> : <SomePeopleHome day={day} />}
+    </>
+  );
+}
+
+/** HR adding a home day is the approval; nobody needs to ask. */
+function SomePeopleHome({ day }: { day: string }) {
   const [batchId, setBatchId] = useState(newClientId);
   const [from, setFrom] = useState(day);
   const [to, setTo] = useState(day);
@@ -134,7 +157,6 @@ function HomeForm({ day }: { day: string }) {
   // Another day, reason or person is another request; the same one again is a retry.
   const edit = (fn: () => void) => { fn(); setBatchId(newClientId()); };
   const people = staff.data ?? [];
-  const all = people.length > 0 && picked.length === people.length;
   const shown = people.filter((x) => picked.includes(x.id) || x.name.toLowerCase().includes(find.trim().toLowerCase()));
   const problem = to < from ? 'The last day must be on or after the first day.' : !reason.trim() ? 'Write a short reason.' : !picked.length ? 'Pick at least one person.' : '';
   if (result) {
@@ -158,7 +180,6 @@ function HomeForm({ day }: { day: string }) {
         <>
           {people.length > 8 ? <Field label="Find a name" value={find} onChangeText={setFind} autoCorrect={false} /> : null}
           <Picks>
-            <Pick box label="Everyone" on={all} onPress={() => edit(() => setPicked(all ? [] : people.map((x) => x.id)))} />
             {shown.map((x) => <Pick key={x.id} box label={x.name} on={picked.includes(x.id)} onPress={() => edit(() => setPicked(picked.includes(x.id) ? picked.filter((y) => y !== x.id) : [...picked, x.id]))} />)}
           </Picks>
         </>

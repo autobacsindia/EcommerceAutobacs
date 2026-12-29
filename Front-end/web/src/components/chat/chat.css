@@ -75,9 +75,10 @@
   --gc-card-shadow: none;
   --pn-focus: #a8c7fa;
 
-  --color-gray-50:  oklch(19% 0.008 255);
-  --color-gray-100: oklch(23% 0.009 255);
-  --color-gray-200: oklch(32% 0.010 255);
+  --color-white: #1b1e24;
+  --color-gray-50:  oklch(25% 0.011 255);
+  --color-gray-100: oklch(28.5% 0.012 255);
+  --color-gray-200: oklch(34% 0.010 255);
   --color-gray-300: oklch(53% 0.011 255);
   --color-gray-400: oklch(71% 0.012 255);
   --color-gray-500: oklch(74% 0.012 255);

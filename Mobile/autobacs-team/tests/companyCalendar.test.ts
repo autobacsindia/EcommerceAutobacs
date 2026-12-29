@@ -2,9 +2,10 @@
 import { conflictOf, createCalendarApi } from '../src/api/calendar';
 import { ApiError, type Http } from '../src/api/http';
 import {
-  aboutRow, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, layersFor, newForm, step, viewDays, whenText, withKind,
+  aboutRow, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, holidayItem, layersFor, newForm, parsePrefs, step, viewDays, whenText, withKind,
   type CompanyEvent, type CompanyItem, type HrItem, type You,
 } from '../src/calendar/model';
+import { asksOutcome, outcomeProblem } from '../src/calendar/sales';
 import { notificationLook } from '../src/notifications/inbox';
 import { pushTarget } from '../src/push/routes';
 import { DEFAULT_SETTINGS, popupAllowed } from '../src/settings/model';
@@ -111,14 +112,18 @@ test('talks to the same routes as the website', async () => {
   await a.feed('2026-12-01', '2026-12-31');
   await a.cancel(ID, { rev: 1, onDay: '2026-12-28', note: '' });
   await a.setSalaryDate('2027-01', null, '2027-01-08');
-  await a.changeHoliday('h', 'then', { date: 'd', name: 'n', optional: false, sites: [] });
+  await a.changeHoliday('h', 'then', { date: 'd', name: 'n', kind: 'work_from_home', optional: false, sites: [] });
   await a.addHomeDays({ batchId: 'b', employeeIds: ['e'], from: 'd', to: 'd', reason: 'r' });
+  await a.salesEvent(ID);
+  await a.salesDone(ID, { rev: 2, done: true, outcome: 'other', note: 'n' });
   expect(calls).toEqual([
     ['GET', '/staff/company-calendar?from=2026-12-01&to=2026-12-31', undefined],
     ['POST', `/staff/company-calendar/events/${ID}/cancel`, { rev: 1, onDay: '2026-12-28', note: '' }],
     ['PUT', '/staff/company-calendar/salary/2027-01', { date: null, was: '2027-01-08' }],
-    ['PATCH', '/hr/holidays/h', { date: 'd', name: 'n', optional: false, sites: [], updatedAt: 'then' }],
+    ['PATCH', '/hr/holidays/h', { date: 'd', name: 'n', kind: 'work_from_home', optional: false, sites: [], updatedAt: 'then' }],
     ['POST', '/hr/on-duty/home-days', { batchId: 'b', employeeIds: ['e'], from: 'd', to: 'd', reason: 'r' }],
+    ['GET', `/staff/calendar/events/${ID}`, undefined],
+    ['POST', `/staff/calendar/events/${ID}/done`, { rev: 2, done: true, outcome: 'other', note: 'n' }],
   ]);
 });
 test('someone saved first: the 409 carries the event as it now is', () => {
@@ -131,4 +136,22 @@ test('a notice opens its event, nothing else; it can be muted', () => {
   expect(pushTarget({ path: '/calendar/edit' })).toBeNull();
   expect(notificationLook('calendar').icon).toBe('calendar-outline');
   expect(popupAllowed({ ...DEFAULT_SETTINGS, popups: { ...DEFAULT_SETTINGS.popups, calendar: false } }, { path: `/calendar/${ID}` })).toBe(false);
+});
+
+test('a home day for the whole company is HR’s record, opened with its version', () => {
+  const day = holidayItem({ id: 'h1', date: '2026-12-31', name: 'First Onam', optional: false, kind: 'work_from_home', sites: ['s'], updatedAt: 'then' });
+  expect(day).toMatchObject({ category: 'home', everyone: true, id: 'h1', updatedAt: 'then', sites: ['s'], can: { edit: true } });
+  expect(detailText(day)).toBe('Work from home · Everyone');
+  expect(holidayItem({ id: 'h2', date: '2026-12-31', name: 'X', optional: true, sites: [] })).toMatchObject({ category: 'holiday', optional: true });
+});
+test('the calendar opens as it was left; a broken or old file falls back', () => {
+  expect(parsePrefs({ view: 'week', hidden: ['leave', 'gone'] })).toEqual({ view: 'week', hidden: ['leave'] });
+  for (const bad of [null, 'x', { view: 'year', hidden: 'leave' }]) expect(parsePrefs(bad)).toEqual({ view: 'month', hidden: [] });
+});
+test('a follow-up is done only with what came of it', () => {
+  expect(asksOutcome('follow_up')).toBe(true);
+  expect(asksOutcome('meeting')).toBe(false);
+  expect(outcomeProblem('', '')).toMatch(/Choose/);
+  expect(outcomeProblem('other', ' ')).toMatch(/Write/);
+  expect(outcomeProblem('responded', '')).toBe('');
 });

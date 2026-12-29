@@ -9,6 +9,8 @@
  * sent with the product (shown as "website price") and what the seller typed.
  */
 import type { SalesProduct, SalesQuotation } from '../api/sales';
+import { formatWhen } from './dates';
+import { rupees } from './format';
 
 // ── phone ────────────────────────────────────────────────────────────────────
 
@@ -336,3 +338,10 @@ export function accountTypeBody(choice: AccountChoice, f: BusinessForm, reason: 
     expectedType,
   };
 }
+
+/** One earlier version of a quotation, in RV web's words. The amounts are the server's. */
+export const revisionLine = (r: NonNullable<SalesQuotation['revisions']>[number]): string => [
+  `v${r.version} ${rupees(r.totalAmount)}${r.discount?.percent ? ` (discount ${r.discount.percent}%)` : ''}`,
+  r.wasAccepted ? 'had been accepted, its unpaid order was cancelled' : '',
+  `changed ${formatWhen(r.savedAt)}${r.savedByName ? ` by ${r.savedByName}` : ''}`,
+].filter(Boolean).join(' · ');

@@ -8,7 +8,9 @@
  * Every amount is the one written on the bill and saved by the server; the
  * phone adds nothing up. Add a past sale / Correct this sale open the form
  * (app/past-sale.tsx; Correct only when the sale's `can.edit`). The sheet upload
- * and the per-salesman totals stay on RV web.
+ * stays on RV web.
+ *   GET /staff/past-sales/totals?from&to&seller       what each salesman sold; follows the
+ *                                                     dates and salesman only, as on RV web
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -21,11 +23,12 @@ import { formatDay, formatWhen, isRealDate } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { PAST_SALES_KEY, pastSaleKey } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, Field, Screen, T } from '../src/ui';
+import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../src/ui';
 import { Tick } from '../src/sales/QuotationFormView';
 import { Empty, PagedList } from '../src/ui/kit';
-import { listFilters } from '../src/lib/listFilters';
+import { amountQuery, listFilters } from '../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { useDebounced } from '../src/ui/useDebounced';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 import { Pressable } from '../src/ui/selectable';
 
@@ -131,6 +134,25 @@ function SaleCard({ s, seesAll }: { s: PastSale; seesAll: boolean }) {
   );
 }
 
+function Totals({ range, seesAll }: { range: { from: string; to: string; seller: string }; seesAll: boolean }) {
+  const q = useQuery({ queryKey: [...PAST_SALES_KEY, 'totals', range], queryFn: () => salesApi.pastSaleTotals(range) });
+  if (q.error && !q.data) return <ErrorState message={`Could not load the totals. ${errorMessage(q.error)}`} onRetry={() => void q.refetch()} />;
+  if (!q.data) return null;
+  const { sellers, total } = q.data;
+  return (
+    <Card style={{ gap: 6 }}>
+      <T kind="caption">{!seesAll ? 'My past sales' : range.seller ? 'Past sales of this salesman' : 'All past sales'}{range.from || range.to ? ' in these dates' : ''}</T>
+      <T kind="h2">{rupees(total.value)} · {total.sales} sale{total.sales === 1 ? '' : 's'}</T>
+      {seesAll ? sellers.map((r) => (
+        <View key={r.id ?? 'none'} style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <T kind="small" style={{ flex: 1 }}>{r.name}</T>
+          <T kind="small">{r.sales} · {rupees(r.value)}</T>
+        </View>
+      )) : null}
+    </Card>
+  );
+}
+
 export default function PastSales() {
   const qc = useQueryClient();
   const me = useMe();
@@ -138,7 +160,11 @@ export default function PastSales() {
   // RV web's viewerOf: accounts and the admin manage every sale; the GTM head sees all.
   const manage = me?.role === 'admin' || me?.staff?.team === 'accounts';
   const seesAll = manage || (me?.staff?.team === 'sales' && me.staff.isHead === true);
-  const list = useListFilters(listFilters.pastSales());
+  const sellers = useQuery({ queryKey: [...PAST_SALES_KEY, 'sellers'], queryFn: () => salesApi.pastSaleSellers(), enabled: manage && access.pastSales, staleTime: 5 * 60_000 });
+  const list = useListFilters(listFilters.pastSales(manage ? sellers.data ?? [] : null));
+  const [min, setMin] = useState('');
+  const [max, setMax] = useState('');
+  const amount = amountQuery(useDebounced(min), useDebounced(max));
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [deleted, setDeleted] = useState(false);
@@ -146,8 +172,8 @@ export default function PastSales() {
   const range = { from: isRealDate(from) ? from : '', to: isRealDate(to) ? to : '' };
   const showDeleted = manage && deleted;
   const query = useInfiniteQuery({
-    queryKey: [...PAST_SALES_KEY, 'list', list.query, range.from, range.to, showDeleted],
-    queryFn: ({ pageParam }) => salesApi.pastSales({ filters: list.query, ...range, deleted: showDeleted, cursor: pageParam }),
+    queryKey: [...PAST_SALES_KEY, 'list', list.query, amount, range.from, range.to, showDeleted],
+    queryFn: ({ pageParam }) => salesApi.pastSales({ filters: { ...list.query, ...amount }, ...range, deleted: showDeleted, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor || null,
     enabled: access.pastSales,
@@ -164,7 +190,12 @@ export default function PastSales() {
         <View style={{ flex: 1 }}><Field label="From (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} autoCorrect={false} keyboardType="numbers-and-punctuation" /></View>
         <View style={{ flex: 1 }}><Field label="To (YYYY-MM-DD)" value={to} onChangeText={setTo} maxLength={10} autoCorrect={false} keyboardType="numbers-and-punctuation" /></View>
       </View>
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View style={{ flex: 1 }}><Field label="Bill total from (₹)" value={min} onChangeText={(t) => setMin(t.replace(/[^\d.]/g, ''))} maxLength={12} keyboardType="decimal-pad" /></View>
+        <View style={{ flex: 1 }}><Field label="Bill total to (₹)" value={max} onChangeText={(t) => setMax(t.replace(/[^\d.]/g, ''))} maxLength={12} keyboardType="decimal-pad" /></View>
+      </View>
       {manage ? <Tick label="Show deleted sales" on={deleted} onChange={setDeleted} /> : null}
+      {access.pastSales ? <Totals range={{ ...range, seller: list.query.seller ?? '' }} seesAll={seesAll} /> : null}
       {summary ? (
         <T kind="caption">
           {summary.capped ? 'More than ' : ''}{summary.count} sale{summary.count === 1 ? '' : 's'}{summary.total != null ? ` · ${rupees(summary.total)}` : ''}
@@ -174,7 +205,7 @@ export default function PastSales() {
         query={query}
         what="Past sales"
         rowsOf={(p) => p.sales}
-        empty={<Empty icon="time-outline" title="No past sales here" hint="Sales are entered on RV web." />}
+        empty={<Empty icon="time-outline" title="No past sales here" hint="Tap Add a past sale to enter one from its bill." />}
         render={(rows) => rows.map((s) => <SaleCard key={s.id} s={s} seesAll={seesAll} />)}
       />
     </Screen>

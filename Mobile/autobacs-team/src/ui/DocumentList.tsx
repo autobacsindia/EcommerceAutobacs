@@ -5,32 +5,34 @@
  */
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type EmployeeDocument } from '../api';
 import { formatDay, istDate } from '../lib/dates';
+import { usePages } from '../lib/usePages';
 import { colors, spacing } from '../theme';
 import { Card, ComingSoon, EmptyState, ErrorState, Li, SkeletonList, T } from './index';
 import { Pressable } from './selectable';
+import { ShowMore } from './ShowMore';
 
-const KIND: Record<string, string> = {
+export const DOCUMENT_KINDS: Record<string, string> = {
   offer_letter: 'Offer letter',
   appointment_letter: 'Appointment letter',
   pan: 'PAN card',
+  aadhaar: 'Aadhaar',
+  bank_proof: 'Bank proof (cheque or passbook)',
   photo: 'Photo',
   resume: 'Resume',
-  aadhaar: 'Aadhaar',
-  bank_proof: 'Bank proof',
-  education: 'Education',
+  education: 'Education certificate',
   experience: 'Experience letter',
   relieving_letter: 'Relieving letter',
+  medical_certificate: 'Medical certificate',
   other: 'Other',
 };
 
 const kb = (b: number) => (b >= 1_000_000 ? `${(b / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1000))} KB`);
 
 export function DocumentList({ employeeId, emptyMessage }: { employeeId: string; emptyMessage: string }) {
-  const q = useQuery({ queryKey: ['documents', employeeId], queryFn: () => api.documents(employeeId) });
+  const q = usePages(['documents', employeeId], (c) => api.documents(employeeId, c));
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
 
@@ -57,16 +59,16 @@ export function DocumentList({ employeeId, emptyMessage }: { employeeId: string;
         ) : (
           <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
         )
-      ) : q.data.items.length ? (
+      ) : q.rows.length ? (
         <Card style={{ paddingVertical: 4 }}>
-          {q.data.items.map((d, i) => (
+          {q.rows.map((d, i) => (
             <Pressable key={d.id} onPress={() => void open(d)} disabled={!!opening} accessibilityRole="button" accessibilityLabel={`Open ${d.fileName}`}>
-              <Li last={i === q.data.items.length - 1}>
+              <Li last={i === q.rows.length - 1}>
                 <View style={{ flexDirection: 'row', gap: spacing.md, flex: 1, alignItems: 'center' }}>
                   <Ionicons name={d.mimeType === 'application/pdf' ? 'document-outline' : 'image-outline'} size={22} color={colors.green} />
                   <View style={{ flex: 1 }}>
                     <T kind="bodyBold" numberOfLines={1}>
-                      {KIND[d.kind] ?? d.fileName}
+                      {DOCUMENT_KINDS[d.kind] ?? d.fileName}
                     </T>
                     <T kind="small" numberOfLines={1}>
                       {[d.fileName, kb(d.sizeBytes), formatDay(istDate(new Date(d.createdAt)))].join(' · ')}
@@ -83,6 +85,7 @@ export function DocumentList({ employeeId, emptyMessage }: { employeeId: string;
           <EmptyState icon="folder-open-outline" title="No documents yet" message={emptyMessage} />
         </Card>
       )}
+      <ShowMore q={q} />
       {openError ? <T style={{ color: colors.bad }}>{openError}</T> : null}
     </>
   );
