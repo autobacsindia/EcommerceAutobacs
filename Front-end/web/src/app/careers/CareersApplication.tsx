@@ -414,6 +414,18 @@ function buildMarkup(postings: CareerPosting[]) {
 /** Waits before the 2nd, 3rd and 4th try of a dropped file upload. */
 const UPLOAD_RETRY_DELAYS_MS = [2000, 5000, 10000];
 
+/** Waits between tries of the two small server calls (prepare, save). */
+const REQUEST_RETRY_DELAYS_MS = [2000, 5000];
+
+/** An upload that sends nothing for this long is frozen: cancel it and try again. */
+const UPLOAD_STALL_MS = 60_000;
+
+const VIDEO_MAX_BYTES = 30 * 1024 * 1024;
+const PDF_MAX_BYTES = 10 * 1024 * 1024;
+/** Same rule the server applies, so a typo is caught before any file uploads. */
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const mbOf = (f: File) => (f.size / (1024 * 1024)).toFixed(1);
+
 /** A random id for one filled-in application form (see the submit handler). */
 function newSubmissionId(): string {
   try {
@@ -505,12 +517,15 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
 
       const statusEl = byId(zoneId.replace('-zone', '-status'));
 
+      const maxBytes = acceptPrefix === 'video/' ? VIDEO_MAX_BYTES : PDF_MAX_BYTES;
+
       function attach(f: File) {
         store[key] = f;
         if (fname) fname.textContent = f.name;
         if (chip) chip.style.display = 'flex';
         zone!.style.display = 'none';
-        if (statusEl) statusEl.textContent = '';
+        // Say so now, not after the whole form is filled in. Submit still checks it.
+        if (statusEl) statusEl.textContent = f.size > maxBytes ? `Too big (${mbOf(f)} MB). Limit: ${maxBytes / (1024 * 1024)} MB` : '';
       }
       function detach() {
         delete store[key];
@@ -583,8 +598,18 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
         xhr.open('PUT', target.uploadUrl, true);
         xhr.setRequestHeader('Content-Type', target.contentType);
 
+        let stallTimer: ReturnType<typeof setTimeout> | undefined;
+        const alive = () => {
+          clearTimeout(stallTimer);
+          stallTimer = setTimeout(() => {
+            reject(Object.assign(new Error('Upload stalled.'), { retryable: true }));
+            xhr.abort();
+          }, UPLOAD_STALL_MS);
+        };
+
         if (progressWrapEl) progressWrapEl.style.display = 'block';
         xhr.upload.onprogress = (ev) => {
+          alive();
           if (ev.lengthComputable && progressBarEl) {
             const pct = Math.round((ev.loaded / ev.total) * 100);
             progressBarEl.style.width = `${pct}%`;
@@ -592,6 +617,7 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
           }
         };
         xhr.onload = () => {
+          clearTimeout(stallTimer);
           if (xhr.status >= 200 && xhr.status < 300) {
             if (labelEl) labelEl.textContent = 'Uploaded ✓';
             // The key was decided by the server when it signed the URL; we echo
@@ -601,7 +627,11 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
             reject(Object.assign(new Error(`Upload failed: HTTP ${xhr.status}`), { retryable: xhr.status >= 500 }));
           }
         };
-        xhr.onerror = () => reject(Object.assign(new Error('Network error during upload.'), { retryable: true }));
+        xhr.onerror = () => {
+          clearTimeout(stallTimer);
+          reject(Object.assign(new Error('Network error during upload.'), { retryable: true }));
+        };
+        alive();
         xhr.send(file);
       });
     }
@@ -669,6 +699,26 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
       });
     }
 
+    /*
+      The shared client does not retry a POST after a dropped connection or a 5xx.
+      Both careers calls are safe to repeat: "prepare" only hands out upload links,
+      and "save" carries submissionId, which the server recognises. A 4xx is a real
+      answer (bad input, too many tries), so it is shown at once.
+    */
+    async function postWithRetry<T>(url: string, body: unknown): Promise<T> {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await apiClient.post<T>(url, body);
+        } catch (err) {
+          const status = httpStatusOf(err);
+          const wait = REQUEST_RETRY_DELAYS_MS[attempt];
+          if (unmounted || wait === undefined || (status && status < 500)) throw err;
+          await new Promise((r) => { setTimeout(r, wait); });
+          if (unmounted) throw err;
+        }
+      }
+    }
+
     // ── Validation / progress helpers ────────────────────────────────────────
     function showErr(msg: string) {
       const errEl = byId('rv-errMsg');
@@ -713,6 +763,12 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
         else field.style.borderColor = '';
       });
       if (!allOk) { showErr('Please fill in all required fields.'); return; }
+      const emailField = el('email');
+      if (emailField && !EMAIL_RE.test(emailField.value.trim())) {
+        emailField.style.borderColor = '#cc0c39';
+        showErr('Please enter a valid email address.');
+        return;
+      }
 
       /*
         4. File formats — checked HERE, before anything uploads.
@@ -737,14 +793,17 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
 
       // 4. Videos
       if (!files.q1 || !files.q2) { showErr('Please upload video answers for both Question One and Question Two.'); return; }
-      if (files.q1.size > 30 * 1024 * 1024 || files.q2.size > 30 * 1024 * 1024) { showErr('Each video must be under 30MB.'); return; }
+      if (files.q1.size > VIDEO_MAX_BYTES || files.q2.size > VIDEO_MAX_BYTES) {
+        showErr(`Each video must be under 30MB. Yours are ${mbOf(files.q1)}MB and ${mbOf(files.q2)}MB.`);
+        return;
+      }
       if (!isVideo(files.q1) || !isVideo(files.q2)) { showErr('Both answers must be video files (MP4, MOV or WEBM).'); return; }
 
       // 5. Resume
       if (!docs.resume) { showErr('Please upload your resume (PDF) before submitting.'); return; }
-      if (docs.resume.size > 10 * 1024 * 1024) { showErr('Resume must be under 10MB.'); return; }
+      if (docs.resume.size > PDF_MAX_BYTES) { showErr('Resume must be under 10MB.'); return; }
       if (!isPdf(docs.resume)) { showErr('Your resume must be a PDF.'); return; }
-      if (docs.support && docs.support.size > 10 * 1024 * 1024) { showErr('Supporting document must be under 10MB.'); return; }
+      if (docs.support && docs.support.size > PDF_MAX_BYTES) { showErr('Supporting document must be under 10MB.'); return; }
       if (docs.support && !isPdf(docs.support)) { showErr('The supporting document must be a PDF.'); return; }
 
       // ── Lock UI ────────────────────────────────────────────────────────────
@@ -800,15 +859,17 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
           // Step 2: upload credentials from our backend (files never touch us).
           setOverall(3, 'Preparing secure upload…');
           step = 'upload-signature';
-          const sig = await apiClient.post<SignatureResponse>(
+          const sig = await postWithRetry<SignatureResponse>(
             '/careers/applications/upload-signature',
             {
               files: toUpload.map((u) => ({
                 slot: u.key,
-                // A browser can report an empty type for an unfamiliar
-                // extension; falling back keeps the server's allowlist as the
-                // single place that decides, instead of failing here silently.
-                contentType: u.file.type || (u.resourceType === 'raw' ? 'application/pdf' : 'video/mp4'),
+                // Phones and file managers often report an empty or generic type
+                // (application/octet-stream) for a real PDF or video. The file
+                // already passed the check above, and the server identifies it by
+                // its bytes, so do not let a wrong label refuse it.
+                contentType: u.resourceType === 'raw' ? 'application/pdf'
+                  : u.file.type.startsWith('video/') ? u.file.type : 'video/mp4',
               })),
             },
           );
@@ -872,7 +933,7 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
           setOverall(92, 'Saving your application…');
           step = 'submit';
           if (btn) btn.textContent = 'Saving…';
-          const saved = await apiClient.post<{ duplicate?: boolean }>('/careers/applications', {
+          const saved = await postWithRetry<{ duplicate?: boolean }>('/careers/applications', {
             submissionId,
             role,
             fullName: el('fullName')?.value || '',
@@ -931,7 +992,11 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
             context: { ...failure, httpStatus: httpStatus || undefined, online: navigator.onLine },
           });
           if (unmounted) return;
-          showErr(err instanceof Error ? err.message : 'Something went wrong. Please check your connection and try again.');
+          // The server's own words are kept for a 4xx ("Resume must be a PDF"); a dropped
+          // connection or a 5xx gets plain advice instead of "HTTP 503".
+          showErr(err instanceof Error && httpStatus >= 400 && httpStatus < 500 && step !== 'file-upload'
+            ? err.message
+            : 'Your connection dropped before we could finish. Your answers and files are still here. Please press Submit to try again.');
           resetBtn();
         }
       })();
