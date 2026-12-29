@@ -75,6 +75,7 @@ export function PointsRules() {
                 </li>
               )}
               {policy.returnWindowDays ? <li>If a return is raised within {policy.returnWindowDays} days of payment and refunded, its points are taken back.</li> : null}
+              <li>If a product is changed to a cheaper one, the points on the money sent back to the customer are taken back.</li>
               <li>If more than {policy.returnRateThresholdPercent}% of your month&apos;s orders come back, the month&apos;s points are multiplied by {policy.returnPenaltyMultiplier}.</li>
               <li>
                 With {policy.rating.minCount} or more customer ratings: an average of {policy.rating.highAvg} stars or more multiplies the points by {policy.rating.highMultiplier}, below {policy.rating.lowAvg} by {policy.rating.lowMultiplier}.

@@ -55,7 +55,7 @@ const IncentiveLedgerEntrySchema = new mongoose.Schema(
     // return/refund time for a reversal.
     eventAt: { type: Date, required: true },
     reverses: { type: String, default: null },
-    reason: { type: String, default: null }, // return | refund | cancel | recompute
+    reason: { type: String, default: null }, // return | refund | cancel | recompute | product_changed | extra_*
   },
   { timestamps: { createdAt: true, updatedAt: false }, minimize: false }
 );

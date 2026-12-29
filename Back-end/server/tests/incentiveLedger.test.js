@@ -73,6 +73,115 @@ afterEach(async () => {
   }
 });
 
+describe('product changed to a cheaper one (owner, 2026-12-29: points follow the final price)', () => {
+  // ₹7,000 order; ₹1,500 goes back: 1500 / 1.18 × 0.0196 = 24.92 points.
+  const line = (over = {}) => ({ _id: oid(), product: oid(), quantity: 1, price: 7000, ...over });
+  const back = (l, over = {}) => ({
+    _id: oid(), sequence: 1, lineId: l._id, units: l.quantity, amountPaise: 150000,
+    reason: 'product_changed', status: 'paid', paidAt: NOV_NOW, ...over,
+  });
+  const order = (l, corrections, over = {}) => makeOrder({ total: 7000, tax: 1067.8, lines: [l], priceCorrections: corrections, ...over });
+  const setCorrections = (id, priceCorrections) => db().collection('orders').updateOne({ _id: id }, { $set: { priceCorrections } });
+  const coreOf = async (id) => sum((await rowsFor(id)).filter((r) => r.component === 'core'));
+
+  test('points end where a ₹5,500 order would be; the +200 stays; a retry and a race add nothing', async () => {
+    const l = line();
+    const id = await order(l, []);
+    await run(id);
+    await setCorrections(id, [back(l)]);
+    await Promise.all([1, 2, 3].map(() => run(id)));
+    expect(await run(id)).toEqual({ earned: 0, reversed: 0 });
+    const plain = await makeOrder({ total: 5500, tax: 838.98 });
+    await run(plain);
+    expect(Math.abs((await coreOf(id)) - (await coreOf(plain)))).toBeLessThanOrEqual(1);
+    const reversals = (await rowsFor(id)).filter((r) => r.type === 'reverse');
+    expect(reversals).toHaveLength(1);
+    expect(reversals[0]).toMatchObject({ component: 'core', reason: 'product_changed', centi: -2492 });
+    // A price drop is not a return: the seller's return rate stays 0.
+    const [st] = (await months.computeStatements('2026-10', { earnerFilter: `u:${seller._id}` })).statements;
+    expect(st).toMatchObject({ orders: 2, returnedOrders: 0 });
+  });
+
+  test('nothing moves until the money went back, nor for any other price correction', async () => {
+    const l = line();
+    const id = await order(l, [
+      back(l, { status: 'awaiting_approval' }), back(l, { status: 'approved' }), back(l, { status: 'cancelled' }),
+      back(l, { status: 'rejected' }), back(l, { reason: 'goodwill' }), back(l, { reason: 'delivery_fee', lineId: undefined }),
+    ]);
+    expect((await run(id)).reversed).toBe(0);
+  });
+
+  test('changed twice: both differences count', async () => {
+    const l = line();
+    const id = await order(l, [back(l)]);
+    await run(id);
+    await setCorrections(id, [back(l), back(l, { sequence: 2, amountPaise: 100000 })]);
+    await run(id);
+    const [a, b] = (await rowsFor(id)).filter((r) => r.type === 'reverse');
+    expect([a.centi, b.centi]).toEqual([-2492, -1661]);
+  });
+
+  test('a later full return or cancellation takes back exactly the rest, never more', async () => {
+    const l = line();
+    const id = await order(l, [back(l)]);
+    await run(id);
+    await db().collection('returnrequests').insertOne({ order: id, status: 'refunded', createdAt: OCT, items: [{ orderItemId: l._id, product: l.product, quantity: 1 }] });
+    await run(id); await run(id);
+    expect(sum(await rowsFor(id))).toBe(0);
+
+    const l2 = line();
+    const cancelled = await order(l2, [back(l2)]);
+    await run(cancelled);
+    await db().collection('orders').updateOne({ _id: cancelled }, { $set: { status: 'cancelled' } });
+    await run(cancelled); await run(cancelled);
+    expect(sum(await rowsFor(cancelled))).toBe(0);
+  });
+
+  test('one of two units returned afterwards: half of what was left', async () => {
+    const l = line({ quantity: 2, price: 3500 });
+    const id = await order(l, [back(l)]);
+    await run(id);
+    const left = await coreOf(id);
+    await db().collection('returnrequests').insertOne({ order: id, status: 'refunded', createdAt: OCT, items: [{ orderItemId: l._id, product: l.product, quantity: 1 }] });
+    await run(id);
+    expect(Math.abs((await coreOf(id)) - left / 2)).toBeLessThanOrEqual(1);
+    expect((await rowsFor(id)).filter((r) => r.type === 'reverse').map((r) => r.reason)).toEqual(['product_changed', 'return']);
+  });
+
+  test('a unit cancelled before the change does not shrink the difference', async () => {
+    const l = line({ quantity: 2, price: 3500 });
+    const id = await order(l, [back(l, { units: 1 })], { cancellations: [{ cancelledAt: OCT, lines: [{ itemId: l._id, quantity: 1 }] }] });
+    await run(id);
+    const earned = (await rowsFor(id)).find((r) => r.type === 'earn' && r.component === 'core').centi;
+    expect(Math.abs((await coreOf(id)) - (earned / 2 - 2492))).toBeLessThanOrEqual(1);
+  });
+
+  test('below the smallest value that earns the +200, the +200 goes too', async () => {
+    const l = line({ price: 1500 });
+    const id = await order(l, [back(l, { amountPaise: 60000 })], { total: 1500, tax: 228.81 });
+    await run(id);
+    expect(sum((await rowsFor(id)).filter((r) => r.component === 'order'))).toBe(0);
+  });
+
+  test('the month is locked: the locked month is untouched, the points come off the open one', async () => {
+    const l = line();
+    const id = await order(l, []);
+    await run(id);
+    await db().collection('incentivemonths').insertOne({ month: '2026-10', status: 'locked' });
+    await setCorrections(id, [back(l)]);
+    await run(id);
+    expect((await rowsFor(id)).find((r) => r.type === 'reverse')).toMatchObject({ month: '2026-11', centi: -2492 });
+  });
+
+  test('re-running one order (what the payout does) reads the corrections itself', async () => {
+    const l = line();
+    const id = await order(l, [back(l)]);
+    await ledger.processOrderById(id, NOV_NOW);
+    expect(await coreOf(id)).toBeLessThan(11627);
+    expect((await rowsFor(id)).some((r) => r.reason === 'product_changed')).toBe(true);
+  });
+});
+
 describe('earning', () => {
   test('a verified Razorpay order earns core + 200, in its paid month, with inputs snapshotted', async () => {
     const id = await makeOrder();
