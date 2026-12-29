@@ -1,5 +1,5 @@
 /** List filters send RV web's own query names, and never a choice the open list does not offer. */
-import { filterQuery, isNarrowed, listFilters, rangeProblem } from '../src/lib/listFilters';
+import { amountQuery, filterQuery, isNarrowed, listFilters, rangeProblem } from '../src/lib/listFilters';
 import { foreignText, loadedCount, resultText } from '../src/lib/listResult';
 import { createFilterChoices } from '../src/api/filterChoices';
 import { ApiError, type Http } from '../src/api/http';
@@ -150,4 +150,25 @@ test('rows say B2B or B2C, and an unpaid pay-later order says so', () => {
   expect(buyerTag({ salesType: null, buyerType: 'b2c' })).toBe('B2C');
   expect(buyerTag({})).toBe('');
   expect(paymentChip({ paymentStatus: 'pending', payLater: { due: true } }).label).toBe('Pay later · not paid');
+});
+
+test('past sales: the salesman filter is only for those who manage every sale', () => {
+  const people = [{ id: 'u1', name: 'Asha', current: true }, { id: 'u9', name: 'Anil', current: false }];
+  expect(filterQuery(listFilters.pastSales(), { seller: 'u9' }, '', TODAY)).toEqual({});
+  expect(filterQuery(listFilters.pastSales(people), { seller: 'u9' }, '', TODAY)).toEqual({ seller: 'u9' });
+  expect(filterQuery(listFilters.pastSales([]), { seller: 'none' }, '', TODAY)).toEqual({ seller: 'none' });
+  expect(listFilters.pastSales(people).find((d) => d.key === 'seller')?.options.map((o) => o.label)).toEqual(['No salesman', 'Asha', 'Anil (former)']);
+});
+
+test('a half-typed amount is never sent', () => {
+  expect(amountQuery(' 500 ', '1000.50')).toEqual({ min: '500', max: '1000.50' });
+  expect(amountQuery('0', '')).toEqual({ min: '0' });
+  expect(amountQuery('5.', '1.2.3')).toEqual({});
+  expect(amountQuery('-5', 'abc')).toEqual({});
+});
+
+test('quotations: the follow-up order is offered and sent on the On hold tab only', () => {
+  const picked = { sort: 'follow_up' };
+  expect(filterQuery(listFilters.quotations({}, true), picked, '', TODAY)).toEqual({ sort: 'follow_up' });
+  expect(filterQuery(listFilters.quotations(), picked, '', TODAY)).toEqual({});
 });

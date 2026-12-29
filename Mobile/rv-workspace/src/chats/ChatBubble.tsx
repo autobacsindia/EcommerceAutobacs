@@ -5,8 +5,8 @@
  * and the time.
  *
  * Photos come from our API with this person's sign-in, never Waplify's link.
- * Voice notes, videos and files need a player the app does not have: a line
- * says to open the chat on RV web.
+ * Documents (PDF, Word, Excel…) open in the phone's own viewer. Voice notes and
+ * videos need a player the app does not have: a line says to open RV web.
  */
 import { useState } from 'react';
 import { ActivityIndicator, Image, Modal, View } from 'react-native';
@@ -14,9 +14,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, gtmApi, type ChatDetail, type ChatMessage } from '../api';
 import { formatTime } from '../lib/dates';
-import { bubbleTone, canTranslate, isAiMessage, mediaKind, mediaNote, messageBody, senderLabel, stateTag } from '../lib/whatsapp';
+import { downloadToCache } from '../files/download';
+import { openDocument } from '../lib/openPdf';
+import { bubbleTone, canTranslate, isAiMessage, mediaKind, mediaNote, messageBody, openableFile, senderLabel, stateTag } from '../lib/whatsapp';
 import { colors, radius, spacing } from '../theme';
-import { T } from '../ui';
+import { Button, T } from '../ui';
 import { waChatKey } from './keys';
 import { Pressable } from '../ui/selectable';
 
@@ -41,6 +43,21 @@ function ChatPhoto({ phone, m }: { phone: string; m: ChatMessage }) {
         </Pressable>
       </Modal>
     </>
+  );
+}
+
+function ChatFile({ phone, m, file }: { phone: string; m: ChatMessage; file: { mime: string; name: string } }) {
+  const open = useMutation({
+    mutationFn: async () => {
+      const src = await gtmApi.mediaSource(phone, m.id);
+      await openDocument(await downloadToCache(src.uri, src.headers, file.name), 'WhatsApp file', file.mime);
+    },
+  });
+  return (
+    <View style={{ gap: 4 }}>
+      <Button label={file.mime === 'application/pdf' ? 'Open PDF' : 'Open file'} icon="document-outline" loading={open.isPending} onPress={() => open.mutate()} />
+      {open.error ? <T kind="caption" style={{ color: colors.bad }}>This file could not be opened. Check your connection and try again, or open the chat in Waplify.</T> : null}
+    </View>
   );
 }
 
@@ -90,6 +107,7 @@ export function ChatBubble({ m, phone, assistantName, showSender }: { m: ChatMes
   const tone = TONE[bubbleTone(m)];
   const tag = stateTag(m);
   const kind = mediaKind(m);
+  const file = openableFile(m);
   const body = messageBody(m);
   return (
     <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '86%' }}>
@@ -110,7 +128,8 @@ export function ChatBubble({ m, phone, assistantName, showSender }: { m: ChatMes
           </View>
         ) : null}
         {kind === 'image' ? <ChatPhoto phone={phone} m={m} /> : null}
-        {kind && kind !== 'image' ? (
+        {file ? <ChatFile phone={phone} m={m} file={file} /> : null}
+        {kind && kind !== 'image' && !file ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Ionicons name={kind === 'audio' ? 'mic-outline' : kind === 'video' ? 'videocam-outline' : 'document-outline'} size={16} color={colors.muted} />
             <T kind="small" style={{ flexShrink: 1 }}>{mediaNote(kind)}</T>

@@ -97,6 +97,8 @@ export function createMockTeamsApi(): TeamsApi {
           returnRateThresholdPercent: 10, returnPenaltyMultiplier: 0.9, perOrderBonus: 5, perOrderBonusMinValue: 5000,
           discountKeep: [{ maxPercent: 0, keep: 1 }, { maxPercent: 5, keep: 0.85 }, { maxPercent: null, keep: 0.5 }], returnWindowDays: 30,
         },
+        statement: { orders: 9, returnedOrders: 1, returnRate: 11.1, returnFactor: 0.9, ratingCount: 3, ratingAvg: 4.7, ratingFactor: 1, ledgerPoints: 158, finalPoints: 142 },
+        bonusOrders: 7, ratingsExcluded: 1,
       };
     },
     async teamPoints(month) {
@@ -109,13 +111,24 @@ export function createMockTeamsApi(): TeamsApi {
     async roavOrders() {
       await wait();
       return {
-        nextCursor: null,
+        nextCursor: null, ratingDetails: true,
+        pending: [{ order: 'o9', orderNumber: 'AB-10431', date: ago(4), customerName: 'Nikhil R' }],
         orders: [
-          { orderNumber: 'AB-10418', date: ago(30), customerName: 'Karthik Rao', valueExGst: 38135, points: 38, status: 'delivered' },
-          { orderNumber: 'AB-10377', date: ago(100), customerName: 'Meera S', valueExGst: 12500, points: 12, status: 'delivered', isB2B: true },
+          {
+            order: 'o18', orderNumber: 'AB-10418', date: ago(30), customerName: 'Karthik Rao', valueExGst: 38135, points: 38, status: 'counted', discountPercent: 3, discountKeep: 0.85,
+            basePoints: 33, bonusPoints: 5, portions: [{ from: 0, to: 25000, multiplier: 1 }, { from: 25000, to: 38135, multiplier: 1.2 }], rating: { stars: 5, comment: 'Quick', counted: true },
+            lines: [{ _id: 'x1', type: 'earn', component: 'core', points: 33, reason: null, eventAt: ago(30) }, { _id: 'x2', type: 'earn', component: 'order', points: 5, reason: null, eventAt: ago(30) }],
+          },
+          {
+            order: 'o77', orderNumber: 'AB-10377', date: ago(100), customerName: 'Meera S', valueExGst: 12500, points: 0, status: 'reversed', isB2B: true, basePoints: 0, bonusPoints: 0,
+            lines: [{ _id: 'y1', type: 'earn', component: 'core', points: 12, reason: null, eventAt: ago(100) }, { _id: 'y2', type: 'reverse', component: 'core', points: -12, reason: 'return', eventAt: ago(20) }],
+          },
         ],
       };
     },
+    async roavTotals() { await wait(); return { points: 158, bonusPoints: 35, reviewPoints: 20, reversedPoints: -12, orders: 8, reversedOrders: 1, orderValue: 214500, pendingOrders: 1, pendingCapped: false }; },
+    async roavRatings() { await wait(); return { visible: true, ratings: [{ orderNumber: 'AB-10418', customerName: 'Karthik Rao', stars: 5, comment: 'Quick', at: ago(10), counted: true }] }; },
+    async roavReviews() { await wait(); return { points: 20, rows: [{ id: 'rv1', type: 'earn', points: 20, reason: null, at: ago(12), stars: 5, customerName: 'Joseph M', orderNumber: 'AB-10422', earnMonth: null }] }; },
 
     async reviewPolicy() {
       await wait();
