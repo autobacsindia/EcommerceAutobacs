@@ -137,11 +137,11 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
       ) : (
         <>
           {i && (
-            <dl className="grid gap-x-4 gap-y-2 rounded-lg bg-white p-3 sm:grid-cols-2">
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 rounded-lg bg-white p-3">
               <div><dt className="text-xs text-gray-500">Installer</dt><dd className="break-words font-medium text-gray-900">{i.name}</dd></div>
               {i.phone && (
                 <div><dt className="text-xs text-gray-500">Phone</dt>
-                  <dd><a href={`tel:${i.phone}`} className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden />{readablePhone(i.phone)}</a></dd></div>
+                  <dd><a href={`tel:${i.phone}`} className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-blue-700 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden />{readablePhone(i.phone)}</a></dd></div>
               )}
               {i.place && <div><dt className="text-xs text-gray-500">Place</dt><dd className="break-words text-gray-900">{i.place}</dd></div>}
               {i.date && <div><dt className="text-xs text-gray-500">Fitting date</dt><dd className="text-gray-900">{dayText(i.date)}</dd></div>}
