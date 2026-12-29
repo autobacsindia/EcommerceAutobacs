@@ -252,3 +252,10 @@ test('re-reading a chat: a send whose answer was lost shows as sent, not "Not se
   const out = mergeRefetch({ messages: [lost, waiting], nextBefore: null }, page);
   expect(out.messages.map((m) => m.id)).toEqual(['srv-x', 'local-y']);
 });
+
+test('a live edit carries no earlier versions, so the ones already on the admin’s phone stay', () => {
+  const history = [{ text: 'old', editedAt: '2026-12-01T06:31:00.000Z' }];
+  const had = msg({ id: 'e1', editHistory: history });
+  const [m] = applyToTimeline([had], { type: 'message_edited', channelId: 'c1', message: { ...msg({ id: 'e1', seq: had.seq }), text: 'new' } });
+  expect(m).toMatchObject({ text: 'new', editHistory: history });
+});

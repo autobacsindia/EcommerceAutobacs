@@ -13,6 +13,8 @@ export const keys = {
   pins: (channelId: string) => ['pins', channelId] as const,
   files: (channelId: string) => ['files', channelId] as const,
   members: (channelId: string) => ['members', channelId] as const,
+  deletedGroups: ['deletedGroups'] as const,
+  recentOrders: ['recentOrders'] as const,
   groupSettings: (channelId: string) => ['groupSettings', channelId] as const,
 };
 

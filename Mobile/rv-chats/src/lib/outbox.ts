@@ -17,7 +17,7 @@
  * the message then lasts until the app is closed, as before.
  */
 import { Platform } from 'react-native';
-import type { LocalFile, Message, Person, SendInput } from '../api/types';
+import type { LocalFile, Message, OrderRef, Person, SendInput } from '../api/types';
 import { currentPlace, dropKept } from './keptFiles';
 
 export const AUTO_SEND_MS = 3 * 24 * 60 * 60 * 1000;
@@ -31,6 +31,8 @@ export type Unsent = {
   /** For showing it as a bubble until it is sent. */
   sender: Person | null;
   quote: Message['quote'];
+  /** Linked orders, for the bubble's chips (their ids go in `input.orderIds`). */
+  refs?: OrderRef[];
   createdAt: string;
   /** The server's reason for saying no. */
   refused?: string;
@@ -89,12 +91,16 @@ export function cleanOutbox(raw: unknown, now: number): Unsent[] {
         text: i.text,
         clientId: i.clientId,
         mentions: Array.isArray(i.mentions) ? i.mentions.filter(isStr) : [],
+        ...(Array.isArray(i.mentionTeams) ? { mentionTeams: i.mentionTeams.filter(isStr) } : {}),
+        ...(i.mentionAll === true ? { mentionAll: true } : {}),
+        ...(Array.isArray(i.orderIds) ? { orderIds: i.orderIds.filter(isStr) } : {}),
         threadRoot: isStr(i.threadRoot) ? i.threadRoot : null,
         quoteId: isStr(i.quoteId) ? i.quoteId : null,
         files,
       },
       sender: u.sender?.id === u.userId ? u.sender : null,
       quote: u.quote ?? null,
+      ...(Array.isArray(u.refs) ? { refs: u.refs.filter((r) => r && isStr(r.id) && isStr(r.code)) } : {}),
       createdAt: u.createdAt,
       ...(isStr(u.refused) ? { refused: u.refused } : {}),
     }];
@@ -217,7 +223,7 @@ export function unsentMessage(u: Unsent, pending: 'sending' | 'failed', now = Da
     clientId: input.clientId,
     // The photo itself shows while it is being sent, from this phone's own copy.
     attachments: (input.files ?? []).map((f) => ({ url: f.uri, kind: f.mime.startsWith('image/') ? 'image' : 'file', name: f.name, mime: f.mime, size: f.size ?? 0 })),
-    mentions: input.mentions ?? [], mentionTeams: [], mentionAll: false, quote: u.quote, forwarded: null, reactions: [], pinned: null,
+    mentions: input.mentions ?? [], mentionTeams: input.mentionTeams ?? [], mentionAll: !!input.mentionAll, refs: u.refs ?? [], quote: u.quote, forwarded: null, reactions: [], pinned: null,
     createdAt: u.createdAt, edited: false, editableUntil: null, threadRoot: input.threadRoot ?? null, activitySeq: null, replyCount: 0, lastReply: null,
     pending, ...(reason ? { failReason: reason } : {}),
   };
