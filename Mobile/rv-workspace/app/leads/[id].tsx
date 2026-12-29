@@ -14,9 +14,11 @@ import { couponLines } from '../../src/lib/couponFollowUp';
 import { deadlineLine } from '../../src/lib/leads';
 import { rupees } from '../../src/lib/format';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
-import { EditContact, MoveLead } from '../../src/leads/ManageLead';
+import { EditContact, LetGo, MoveLead, useMayMove } from '../../src/leads/ManageLead';
 import { ResolveCard } from '../../src/leads/Resolve';
 import { LeadInstagram } from '../../src/leads/LeadInstagram';
+import { LeadPhone } from '../../src/leads/LeadPhone';
+import { LeadWhatsApp } from '../../src/leads/LeadWhatsApp';
 import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
@@ -37,6 +39,7 @@ function WebsiteLeadScreenContent() {
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.website(id) });
   const pull = usePullRefresh(() => q.refetch());
   const noteCall = useNoteCall();
+  const mayMove = useMayMove('website');
   const [recording, setRecording] = useState(false);
   const take = useLeadWrite(key, LIST, () => leadsApi.websiteTake(id));
   const release = useLeadWrite(key, LIST, () => leadsApi.websiteRelease(id));
@@ -54,6 +57,8 @@ function WebsiteLeadScreenContent() {
   const d = l.detail;
   const due = deadlineLine(l.nextFollowUp, formatWhen);
   const mine = !!l.followingUp?.mine;
+  // As on RV web: the person following up, or whoever may move leads (GTM head, admin).
+  const mayWork = !!l.followingUp && (mine || mayMove);
   const closed = l.status === 'won' || l.status === 'lost';
   const msg = take.message ?? release.message;
 
@@ -89,6 +94,7 @@ function WebsiteLeadScreenContent() {
         </Card>
       ) : null}
 
+      {l.whatsapp ? <LeadWhatsApp chat={l.whatsapp} /> : null}
       {l.instagramChat ? <LeadInstagram chat={l.instagramChat} /> : null}
 
       {l.contact ? (
@@ -108,17 +114,17 @@ function WebsiteLeadScreenContent() {
         {!l.followingUp && !closed ? (
           <Button label="Follow up — make it mine" variant="primary" icon="hand-left-outline" loading={take.isPending} onPress={() => take.mutate(undefined)} />
         ) : null}
-        {mine && !closed && !recording ? (
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button label="Record follow-up" variant="primary" style={{ flex: 2 }} onPress={() => { record.clearMessage(); setRecording(true); }} />
-            <Button label="Let go" style={{ flex: 1 }} loading={release.isPending} onPress={() => release.mutate(undefined)} />
+        {mayWork && !closed && !recording ? (
+          <View style={{ gap: spacing.sm }}>
+            <Button label="Record follow-up" variant="primary" onPress={() => { record.clearMessage(); setRecording(true); }} />
+            <LetGo holder={l.followingUp!} loading={release.isPending} onConfirm={() => release.mutate(undefined)} />
           </View>
         ) : null}
         {!closed ? <MoveLead kind="website" id={id} holder={l.followingUp?.name ?? null} /> : null}
         {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
       </Card>
 
-      {recording && !closed ? (
+      {recording && mayWork && !closed ? (
         <FollowUpForm
           hasDeadline
           lateReasonNeeded={false}
@@ -133,6 +139,7 @@ function WebsiteLeadScreenContent() {
         <T style={{ color: colors.warn }}>{record.message.text}</T>
       ) : null}
 
+      {l.phone ? <LeadPhone history={l.phone} /> : null}
       {l.status !== 'won' ? <ResolveCard kind="website" id={id} resolved={l.resolved} canResolve={l.canResolve} refresh={[key, LIST]} /> : null}
       <LeadQuotes kind="lead" id={id} closed={!!l.resolved} />
       <LeadHistory lines={l.history ?? []} />
