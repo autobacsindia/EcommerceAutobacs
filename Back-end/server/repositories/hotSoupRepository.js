@@ -21,6 +21,7 @@ import LeaveRequest from '../models/hr/LeaveRequest.js';
 import SupplierEnquiry from '../models/SupplierEnquiry.js';
 import StaffProblem from '../models/StaffProblem.js';
 import Order from '../models/Order.js';
+import OrderInstallerRequest, { INSTALLER_STATUS } from '../models/OrderInstallerRequest.js';
 import { gstInvoiceWaitingQuery } from '../config/gstInvoice.js';
 import { OPEN_LEAD_STATUSES, WEBSITE_LEAD } from '../config/leadConstants.js';
 
@@ -81,6 +82,17 @@ const hotSoupRepository = {
    */
   gstInvoices: (cursor, limit, since) => page(Order, gstInvoiceWaitingQuery(since), 'createdAt', cursor, limit,
     'status createdAt shipments.shippedAt fulfillmentMetrics.shippedAt statusHistory.status statusHistory.timestamp'),
+
+  /**
+   * Orders marked "customer needs an installer" that Operations has not found one for.
+   * Walked on _id; the collection holds only marked orders, so it is small.
+   */
+  orderInstallers: (cursor, limit) => page(OrderInstallerRequest, { status: INSTALLER_STATUS.NEEDED }, '_id', cursor, limit, 'neededAt history.at history.action'),
+
+  /** The orders behind them: only what decides whether Operations has the order. */
+  installerOrders: (ids) => (ids.length
+    ? Order.find({ _id: { $in: ids } }).select('orderNumber status paymentStatus paidAt salesUser workflow.enteredAt').limit(ids.length).lean()
+    : []),
 
   /** Returns still moving — `{ status, createdAt }`. */
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,

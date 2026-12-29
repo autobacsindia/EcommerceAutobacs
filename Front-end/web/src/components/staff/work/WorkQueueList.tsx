@@ -16,6 +16,7 @@ import { errorMessage } from '@/components/staff/sales/types';
 import WorkOrderPanel from './WorkOrderPanel';
 import { STAGE_TONE, type WorkQueue, type WorkRow } from './types';
 import { EtaRowBadge } from './ParcelEta';
+import InstallerMark from '@/components/installerRequests/InstallerMark';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { RowAmount } from '@/components/payments/extras/OrderCollection';
 
@@ -58,6 +59,7 @@ function Row({ order }: { order: WorkRow }) {
             {order.summary}
           </span>
         )}
+        <InstallerMark status={order.installer} />
         <EtaRowBadge eta={order.eta} />
         <RowAmount totalAmount={order.totalAmount} extras={order.extras} className="ml-auto sm:ml-0 sm:w-28" />
         <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />

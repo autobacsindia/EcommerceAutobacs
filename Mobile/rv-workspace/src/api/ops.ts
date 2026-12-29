@@ -18,6 +18,9 @@
  *                  POST /installers/admin/lookup { place }          pasted Google link / address → pin + address
  *                  POST /installers/admin · PUT /installers/admin/:id   add / save (no `seo`: kept as it is)
  *                  DELETE /installers/admin/:id                     admin only
+ *   Installer needed  GET /staff/order-installers?status&q&cursor     operations' list of orders to find one for
+ *                  GET · POST /staff/order-installers/:orderId        the card on an order · mark it
+ *                  PUT …/note · POST …/remove · PUT …/details         change the note · take it off · who was found
  *                  POST /uploads/signature { folder: 'installers' } where a photo goes (operations may)
  *
  * Who may do what is the server's: every list and write is checked there again.
@@ -56,6 +59,32 @@ export type CourierPayment = {
   /** The team had paid it already when recording it. */
   paidAlready?: { method: string; on: string | null; reference: string } | null;
 };
+
+/** "Customer needs an installer" on an order (/staff/order-installers). The server decides who may do what (`can`). */
+export type InstallerSearch = 'needed' | 'found' | 'done';
+export type InstallerRequest = {
+  status: InstallerSearch; statusLabel: string; note: string;
+  neededAt: string; neededBy: string; neededByTeam: string;
+  installer: { installerId: string | null; name: string; phone: string; place: string; date: string } | null;
+  operationsNote: string; updatedAt: string;
+};
+export type OrderInstaller = {
+  orderId: string;
+  /** Sent back with every change, so an edit made from an old copy is refused. */
+  rev: number;
+  request: InstallerRequest | null;
+  waitingForPayment: boolean;
+  can: { mark: boolean; editNote: boolean; remove: boolean; record: boolean };
+  history: { at: string; by: string; team: string; action: string; note: string }[];
+};
+export type InstallerRequestRow = {
+  id: string; orderNumber: string; createdAt: string; orderStatus: string;
+  customer: { name: string; phone: string }; city: string; soldBy: string; items: string[];
+  request: InstallerRequest;
+};
+export type InstallerRequestPage = { requests: InstallerRequestRow[]; nextCursor: string | null };
+export type InstallerDetails = { status: InstallerSearch; name: string; phone: string; place: string; date: string; note: string; installerId: string | null };
+
 export type OrderMatch = { id: string; number: string; customer: string; total: number | null; createdAt: string };
 export type CourierPage = { partners: CourierPartner[]; nextAfter: string | null };
 export type CourierPaymentPage = { requests: CourierPayment[]; nextCursor: string | null };
@@ -77,6 +106,9 @@ export const opsPaths = {
   installers: (o: { status: InstallerStatus; q?: string; cursor?: string | null }) =>
     withQuery('/installers/admin', { limit: '50', status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
   installer: (id: string) => `/installers/admin/${enc(id)}`,
+  installerRequests: (o: { status: InstallerSearch; q?: string; cursor?: string | null }) =>
+    withQuery('/staff/order-installers', { status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
+  orderInstaller: (orderId: string, what: '' | 'note' | 'remove' | 'details' = '') => `/staff/order-installers/${enc(orderId)}${what ? `/${what}` : ''}`,
   installersRoot: '/installers/admin',
   installerLookup: '/installers/admin/lookup',
   uploadSignature: '/uploads/signature',
@@ -97,6 +129,14 @@ export interface OpsApi {
   orderLookup(q: string): Promise<OrderMatch[]>;
 
   installers(o: { status: InstallerStatus; q?: string; cursor?: string | null }): Promise<InstallerPage>;
+  /** Orders whose customer needs an installer (operations and the admin). */
+  installerRequests(o: { status: InstallerSearch; q?: string; cursor?: string | null }): Promise<InstallerRequestPage>;
+  orderInstaller(orderId: string): Promise<OrderInstaller>;
+  markInstallerNeeded(orderId: string, note: string): Promise<OrderInstaller>;
+  editInstallerNote(orderId: string, rev: number, note: string): Promise<OrderInstaller>;
+  removeInstallerNeed(orderId: string, rev: number, reason: string): Promise<OrderInstaller>;
+  recordInstaller(orderId: string, rev: number, details: InstallerDetails): Promise<OrderInstaller>;
+
   installer(id: string): Promise<Record<string, unknown>>;
   lookupPlace(place: string): Promise<FoundPlace>;
   saveInstaller(body: InstallerPayload, id?: string): Promise<void>;
@@ -149,6 +189,16 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       const r = await http.get<Partial<InstallerPage>>(opsPaths.installers(o));
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null, summary: r.summary };
     },
+    installerRequests: async (o) => {
+      const r = await http.get<Partial<InstallerRequestPage>>(opsPaths.installerRequests(o));
+      return { requests: r.requests ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    orderInstaller: async (id) => (await http.get<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id))).installer,
+    markInstallerNeeded: async (id, note) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id), { note })).installer,
+    editInstallerNote: async (id, rev, note) => (await http.put<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'note'), { note, rev })).installer,
+    removeInstallerNeed: async (id, rev, reason) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'remove'), { rev, reason })).installer,
+    recordInstaller: async (id, rev, details) => (await http.put<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'details'), { ...details, rev })).installer,
+
     installer: async (id) => (await http.get<{ installer: Record<string, unknown> }>(opsPaths.installer(id))).installer,
     lookupPlace: async (place) => (await http.post<{ place: FoundPlace }>(opsPaths.installerLookup, { place: place.trim().slice(0, 2000) })).place,
     async saveInstaller(body, id) {

@@ -159,6 +159,10 @@ describe('ops parity sections', () => {
   it('lists Installers for operations (and the admin) only', () => {
     for (const t of TEAMS) for (const head of [false, true]) expect(ids(staff(t, head)).includes('installers')).toBe(t === 'operations');
     expect(ids(admin)).toContain('installers');
+    // Orders waiting for an installer: Operations finds them, so nobody else gets the list.
+    for (const t of TEAMS) expect(ids(staff(t)).includes('installer-requests')).toBe(t === 'operations');
+    expect(ids(admin)).toContain('installer-requests');
+    expect(mainSections(menu(staff('operations')), staff('operations')).map((s) => s.id)).toContain('installer-requests');
   });
 
   it('lists Set up training for team heads, not members, not the admin (RV web /admin)', () => {
@@ -177,9 +181,9 @@ describe('ops parity sections', () => {
     expect(mainSections(menu(staff('marketing', true)), staff('marketing', true)).map((s) => s.id)).toContain('approvals');
   });
 
-  it('puts couriers and installers in the operations main folders', () => {
+  it('puts couriers and orders needing an installer in the operations main folders', () => {
     const main = mainSections(menu(staff('operations')), staff('operations')).map((s) => s.id);
-    expect(main).toEqual(expect.arrayContaining(['couriers', 'installers']));
+    expect(main).toEqual(expect.arrayContaining(['couriers', 'installer-requests']));
   });
 });
 

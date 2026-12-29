@@ -36,6 +36,8 @@ const OLD_MENU = [
   '/admin/sprocket/facts',
   // Added Dec 2026: fitting partners on the public Installer Finder map.
   '/admin/installers',
+  // Added Dec 2026: orders whose customer needs an installer.
+  '/admin/installer-requests',
   // Added Dec 2026: Instagram comment keyword → automatic DM + GTM lead.
   '/admin/instagram-autodm',
   // Added Dec 2026: follow-ups, dues, meetings and tasks by date.

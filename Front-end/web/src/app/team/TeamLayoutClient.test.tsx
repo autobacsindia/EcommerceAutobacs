@@ -246,9 +246,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Operations', args: ['operations'],
-    visible: [...TOP, 'Deliveries', 'Order processing', 'Returns', 'Delivered', 'Courier partners', 'Installers', 'Problems', 'Payments'],
+    visible: [...TOP, 'Deliveries', 'Order processing', 'Installer needed', 'Returns', 'Delivered', 'Courier partners', 'Installers', 'Problems', 'Payments'],
     more: MORE,
-    before: [...OLD_TOP, 'Deliveries', 'Order processing', 'Delivered', 'Installers', 'Returns', 'Payments', 'Courier partners', ...MORE],
+    before: [...OLD_TOP, 'Deliveries', 'Order processing', 'Delivered', 'Installers', 'Installer needed', 'Returns', 'Payments', 'Courier partners', ...MORE],
   },
   {
     name: 'Marketing member', args: ['marketing'],

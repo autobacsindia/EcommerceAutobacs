@@ -28,10 +28,11 @@ import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
 import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
 import { ShipsFrom } from '../../src/orders/ShipsFrom';
+import { OrderInstallerCard } from '../../src/orders/OrderInstaller';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess } from '../../src/auth/session';
-import { gstInvoiceKey, orderPaymentsKey } from '../../src/work/keys';
+import { gstInvoiceKey, orderInstallerKey, orderPaymentsKey } from '../../src/work/keys';
 import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
@@ -158,6 +159,7 @@ export default function OrderScreen() {
   const pull = usePullRefresh(
     () => main.refetch(),
     () => (salesPaid ? extra.refetch() : undefined),
+    () => qc.invalidateQueries({ queryKey: orderInstallerKey(id) }),
     () => (access.gstInvoices ? qc.invalidateQueries({ queryKey: gstInvoiceKey(id) }) : undefined),
     () => (access.supplierCredit ? qc.invalidateQueries({ queryKey: orderPaymentsKey(id) }) : undefined),
   );
@@ -209,6 +211,9 @@ export default function OrderScreen() {
         {address ? <T kind="small">{address}</T> : null}
         <ContactButtons phone={o.customer.phone} email={o.customer.email} />
       </Section>
+
+      {/* Anyone on the order can say the customer needs an installer; Operations fills in who they found. */}
+      <OrderInstallerCard orderId={o.id} />
 
       {/* A GTM order's B2B / B2C check and "Ship before payment" (accounts and the admin, as on RV web). */}
       {kind === 'work' && access.approvals && o.source === 'sales' ? <OrderSalesType orderId={o.id} /> : null}
