@@ -11,7 +11,7 @@
  *     answers, so it works even when the phone is off or offline.
  *
  * A reason is information only. It never changes the attendance day, late
- * marks, overtime approval or pay; those keep their own rules and screens.
+ * marks or pay; those keep their own rules and screens.
  *
  * Idempotent: an answer is keyed (employee, clientId); a head notification is
  * keyed by the event, so a cron rerun, a retry or a second instance sends one.
@@ -41,8 +41,10 @@ const REASON_MAX = 500;
 const FUTURE_SKEW_MS = 5 * MINUTE_MS;
 const PAST_LIMIT_MS = 2 * DAY_MS; // an offline answer older than this is refused
 const LATE_MAX_MS = 12 * 60 * MINUTE_MS;
-export const OVERTIME_MIN = 15;
-export const OVERTIME_MAX = 720;
+// 'overtime' is the stored name of "I'm still working" (clock-out alarm): it only
+// moves the reminder. Phones send it, so the name stays; it is never paid.
+export const STAY_MIN = 15;
+export const STAY_MAX = 720;
 const PAGE_MAX = 50;
 const BATCH = 300;
 /** An escalation more than this late (cron down) is dropped, never sent stale. */
@@ -93,8 +95,8 @@ export function cleanReasonInput(body = {}, now = new Date()) {
   let overtimeMinutes = null;
   if (choice === 'overtime') {
     overtimeMinutes = Number(body.overtimeMinutes);
-    if (!Number.isInteger(overtimeMinutes) || overtimeMinutes < OVERTIME_MIN || overtimeMinutes > OVERTIME_MAX) {
-      throw fail(`Overtime must be ${OVERTIME_MIN} minutes to ${OVERTIME_MAX / 60} hours`, 400);
+    if (!Number.isInteger(overtimeMinutes) || overtimeMinutes < STAY_MIN || overtimeMinutes > STAY_MAX) {
+      throw fail(`Pick a time from ${STAY_MIN} minutes to ${STAY_MAX / 60} hours`, 400);
     }
   }
   return {
@@ -129,7 +131,7 @@ const CHOICE_TEXT = {
   late: 'running late',
   not_coming: 'not coming in',
   working_outside: 'working outside',
-  overtime: 'staying for overtime',
+  overtime: 'still working',
   forgot: 'forgot to clock out',
   left_early: 'left early',
   official_work: 'out on official work',
@@ -165,7 +167,7 @@ function answerNote(employee, r) {
   const name = employee.name || 'Someone';
   let detail = CHOICE_TEXT[r.choice] || 'answered an alarm';
   if (r.choice === 'late' && r.expectedAt) detail = `running late, arriving by ${clockText(r.expectedAt)}`;
-  if (r.choice === 'overtime' && r.overtimeMinutes) detail = `staying ${formatMinutes(r.overtimeMinutes)} overtime`;
+  if (r.choice === 'overtime' && r.overtimeMinutes) detail = `still working, for ${formatMinutes(r.overtimeMinutes)} more`;
   return { title: `${name}: ${detail}`, body: r.reason ? `"${r.reason}"` : 'No reason given.' };
 }
 
@@ -280,8 +282,8 @@ export async function listReasons(actor, {
   return {
     date: day,
     items: page
-      // A head never reads their own row through the team list (the same rule
-      // as overtime); admins see everything.
+      // A head never reads their own row through the team list;
+      // admins see everything.
       .filter((r) => hr || isAdminUser(actor) || !sameId(byId.get(String(r.employee))?.user, actor._id))
       .map((r) => shapeReason(r, byId.get(String(r.employee)) || { _id: r.employee, name: 'Former employee' })),
     nextCursor: hasMore ? encodeCursor(page[page.length - 1]) : null,
@@ -295,7 +297,7 @@ export async function listReasons(actor, {
  *   answers  that employee's answers for that date (kind, choice, expectedAt,
  *            overtimeMinutes, answeredAt), any order
  * Returns { due, reason, at?, round? }. `round` keys the notification, so a new
- * promise ("late until 11:30", "1 h overtime") that is broken again is a new
+ * promise ("late until 11:30", "1 h more") that is broken again is a new
  * note, and the same broken promise is only ever one note.
  */
 export function escalationDue({

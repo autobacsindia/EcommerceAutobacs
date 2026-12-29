@@ -40,7 +40,6 @@ import approvalsHubRepository from '../repositories/approvalsHubRepository.js';
 
 /** A count past this shows as "999+": the page needs "a lot", not an exact scan. */
 export const COUNT_CAP = 999;
-const TEAM_MAX = 500;
 
 const isAdmin = (u) => u?.role === 'admin';
 const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
@@ -59,16 +58,8 @@ const mayDecidePayment = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const mayDecideDiscount = (u) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.SALES);
 /** Out-of-stock "wait or refund?" calls (teamWorkflowService QUEUES.decisions.allowed). */
 const mayDecideCustomerCall = (u) => isAdmin(u) || canSell(u) || isHeadOf(u, STAFF_TEAMS.MARKETING);
-/** Leave and overtime: HR / admin, or a team head for their own team (services/hr/*). */
+/** Leave: HR / admin, or a team head for their own team (services/hr/*). */
 const mayDecideTeamHr = (u) => isHrOrAdmin(u) || isHead(u);
-
-/** Overtime waiting for `u`: everyone's for HR/admin, a head's own team (never their own). */
-async function overtimeFilter(u) {
-  if (isHrOrAdmin(u)) return { overtimeStatus: 'pending' };
-  const members = await approvalsHubRepository.teamEmployees(u.staff.team, TEAM_MAX);
-  const ids = members.filter((m) => String(m.user) !== String(u._id)).map((m) => m._id);
-  return ids.length ? { overtimeStatus: 'pending', employee: { $in: ids } } : null;
-}
 
 /**
  * Every kind of approval, in the order the page shows them (money and orders first).
@@ -196,12 +187,6 @@ export const SECTIONS = Object.freeze([
     filter: (u) => (isHrOrAdmin(u) ? { status: 'pending_hr' } : { approver: u._id, status: 'pending_head' }),
     // A head has no /hr panel: they decide right in the Approvals tab (same endpoint).
     href: (u) => (isHrOrAdmin(u) ? '/hr/leave' : '/team/approvals#leave'),
-  },
-  {
-    key: 'overtime', group: 'team', label: 'Overtime',
-    hint: 'Overtime waiting for approval.',
-    model: 'attendanceDay', may: mayDecideTeamHr, filter: overtimeFilter,
-    href: (u) => (isHrOrAdmin(u) ? '/hr/overtime' : '/team/approvals#overtime'),
   },
   {
     key: 'attendance_corrections', group: 'team', label: 'Attendance corrections',

@@ -71,7 +71,7 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.returnQueues.includes('review'), '/returns');
     case 'discounts':
       return screen(access.quotations, '/quotations');
-    // Leave, overtime, task dates, price corrections, payouts, attendance, reels,
+    // Leave, task dates, price corrections, payouts, attendance, reels,
     // affiliates: decided on RV web for now (no phone screen decides them yet).
     default:
       return WEB;

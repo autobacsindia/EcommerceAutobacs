@@ -91,7 +91,6 @@ export async function dayDetail(actor, employee, date, now = new Date()) {
     }),
     date,
     workFromHome: facts.homeByDate.get(date) || null,
-    overtimeApprovedMinutes: 0,
   });
   const [siteNames, firstPunchDate] = await Promise.all([
     siteNamesOf(punches),

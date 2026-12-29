@@ -111,7 +111,6 @@ export const shapeShift = (s) => ({
   latesPerHalfDayLop: s.latesPerHalfDayLop,
   halfDayMinMinutes: s.halfDayMinMinutes,
   fullDayMinutes: s.fullDayMinutes,
-  overtimeAfterMinutes: s.overtimeAfterMinutes,
   breakAllowanceMinutes: s.breakAllowanceMinutes,
   weeklyOff: s.weeklyOff || [],
   isDefault: !!s.isDefault,
@@ -119,7 +118,7 @@ export const shapeShift = (s) => ({
   rev: s.rev || 0,
 });
 
-const SHIFT_NUMBERS = ['graceMinutes', 'earlyGraceMinutes', 'absentBelowMinutes', 'latesPerHalfDayLop', 'halfDayMinMinutes', 'fullDayMinutes', 'overtimeAfterMinutes', 'breakAllowanceMinutes'];
+const SHIFT_NUMBERS = ['graceMinutes', 'earlyGraceMinutes', 'absentBelowMinutes', 'latesPerHalfDayLop', 'halfDayMinMinutes', 'fullDayMinutes', 'breakAllowanceMinutes'];
 
 function shiftSet(input, { creating }) {
   const set = {};

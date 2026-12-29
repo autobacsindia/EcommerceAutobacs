@@ -53,7 +53,7 @@ export type StaffPayslipRow = PayslipSummary & { released: boolean };
 
 /** GET /hr/me/app — what this login may do. Only decides what the app SHOWS. */
 export type AppCapabilities = {
-  canApprove: { leave: boolean; fixDay: boolean; overtime: boolean };
+  canApprove: { leave: boolean; fixDay: boolean };
   /** Today dashboard (GET /hr/team/today). Missing on older servers = no. */
   canSeeToday?: boolean;
   isHr: boolean;
@@ -208,9 +208,6 @@ export type AttendanceDay = {
   /** The server's mark: late/early on a `present` day only (a half day is not marked). */
   lateMark?: boolean;
   earlyMark?: boolean;
-  overtimeMinutes: number;
-  overtimeApprovedMinutes?: number;
-  overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;
   autoClosed: boolean;
   needsReview: boolean;
   /** Approved on-duty (work away from the office) on this day: counts as present. */
@@ -343,15 +340,13 @@ export type MonthSummary = {
   weeklyOffDays: number;
   lateMarks: number;
   unresolvedDays: number;
-  // Attendance policy (late/early marks, overtime) — optional until that
+  // Attendance policy (late/early marks) — optional until that
   // server branch lands. The app only shows what the server counted.
   lateCount?: number;
   earlyCount?: number;
   marks?: number;
   marksPerHalfDayLop?: number;
   marksLopDays?: number;
-  otApprovedMinutes?: number;
-  otPendingMinutes?: number;
   rules?: MarkRules;
 };
 
@@ -360,8 +355,6 @@ export type MarkRules = {
   graceMinutes?: number;
   earlyGraceMinutes?: number;
   marksPerHalfDayLop?: number;
-  overtimeAfterMinutes?: number;
-  overtimeMultiplier?: number;
   punctualityBonusPaise?: number;
 };
 
@@ -598,7 +591,6 @@ export type PayslipAttendance = {
   marks?: number;
   lateCount?: number;
   earlyCount?: number;
-  overtimeMinutes?: number;
 };
 
 /** GET /hr/me/payslips/:id, with lines split into earnings and deductions. */
@@ -627,17 +619,6 @@ export type Holiday = { id: string; date: string; year: number; name: string; op
 
 // ── approvals (heads / HR) ───────────────────────────────────────────────────
 
-/** One pending overtime day (mapped from GET /hr/overtime/pending, api/hr.ts). */
-export type OvertimeItem = {
-  dayId: string;
-  employeeId: string;
-  employeeName?: string;
-  employeeCode?: string;
-  date: string;
-  workedMinutes: number;
-  overtimeMinutes: number;
-};
-
 export type Decision = 'approved' | 'rejected';
 
 // ── my salary (GET /hr/me/salary — newest first) ─────────────────────────────
@@ -653,7 +634,6 @@ export type SalaryStructure = {
   grossMonthlyPaise: number;
   pfApplicable: boolean;
   esiApplicable: boolean;
-  overtimeEligible: boolean;
 };
 
 // ── HR: clock-ins the face/location check doubted (GET /hr/punches/review) ───

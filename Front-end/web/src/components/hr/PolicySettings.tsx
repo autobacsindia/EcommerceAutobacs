@@ -49,12 +49,11 @@ const SHIFT_FIELDS = [
   { key: 'earlyGraceMinutes', label: 'Early-leaving grace', suffix: 'min', min: 0, max: 120 },
   { key: 'absentBelowMinutes', label: 'Absent if worked under', suffix: 'min', min: 0, max: 1440 },
   { key: 'halfDayMinMinutes', label: 'Half day if worked under', suffix: 'min', min: 0, max: 1440 },
-  { key: 'overtimeAfterMinutes', label: 'Overtime after', suffix: 'min', min: 1, max: 1440 },
 ] as const;
 type ShiftKey = (typeof SHIFT_FIELDS)[number]['key'];
 
 const SHIFT_DEFAULTS: Record<ShiftKey, number> = {
-  graceMinutes: 10, earlyGraceMinutes: 10, absentBelowMinutes: 120, halfDayMinMinutes: 270, overtimeAfterMinutes: 480,
+  graceMinutes: 10, earlyGraceMinutes: 10, absentBelowMinutes: 120, halfDayMinMinutes: 270,
 };
 
 /**
@@ -95,7 +94,6 @@ function ShiftRules({ shift, msg, setMsg }: { shift: Shift; msg: Msg; setMsg: (m
     earlyGraceMinutes: policyText.earlyGrace(shift.end, num('earlyGraceMinutes')),
     absentBelowMinutes: policyText.absentBelow(num('absentBelowMinutes')),
     halfDayMinMinutes: policyText.halfDayMin(num('halfDayMinMinutes'), num('absentBelowMinutes')),
-    overtimeAfterMinutes: policyText.overtimeAfter(num('overtimeAfterMinutes')),
   };
   return (
     <form noValidate onSubmit={submit} className={`${hrCard} p-4`} aria-label={`Rules for ${shift.name}`}>
@@ -127,7 +125,7 @@ function ShiftsSection() {
       <h2 id="hr-day-rules" className="mb-1 text-lg font-bold text-gray-900">Day rules (per shift)</h2>
       <p className="mb-3 text-sm text-gray-600">Late or leaving early gives 1 mark. A day too short to count is a half day or absent instead.</p>
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
-        <HrEmpty title="No shifts yet">Until a shift is added, the default rules apply: 10 min grace, half day under 4 h 30 min, overtime after 9 h.</HrEmpty>
+        <HrEmpty title="No shifts yet">Until a shift is added, the default rules apply: 10 min grace, half day under 4 h 30 min.</HrEmpty>
       ) : (
         // Remount a card when the server's rev changes, so it shows what the server now holds.
         <div className="grid gap-4 lg:grid-cols-2">{list.rows.map((s) => (
@@ -145,7 +143,6 @@ function MonthRulesForm({ settings, msg, setMsg }: { settings: HrSettings; msg: 
   const qc = useQueryClient();
   const initial = {
     marksPerHalfDayLop: String(settings.marksPerHalfDayLop ?? 3),
-    overtimeMultiplier: String(settings.overtimeMultiplier ?? 2),
     bonusRupees: rupeesOf(settings.punctualityBonusPaise ?? 50000),
     punctualityFullMaxMarks: String(settings.punctualityFullMaxMarks ?? 2),
     punctualityHalfMaxMarks: String(settings.punctualityHalfMaxMarks ?? 4),
@@ -168,16 +165,11 @@ function MonthRulesForm({ settings, msg, setMsg }: { settings: HrSettings; msg: 
     const full = wholeIn(f.punctualityFullMaxMarks, 0, 62, 'Full bonus up to');
     const half = wholeIn(f.punctualityHalfMaxMarks, 0, 62, 'Half bonus up to');
     const rupees = wholeIn(f.bonusRupees, 0, 100000, 'Punctuality bonus');
-    const mult = Number(f.overtimeMultiplier);
     const err = [marks, full, half, rupees].find((v) => typeof v === 'string');
     if (err) { setMsg({ ok: false, text: err as string }); return; }
-    if (f.overtimeMultiplier.trim() === '' || !Number.isFinite(mult) || mult < 1 || mult > 5) {
-      setMsg({ ok: false, text: 'Overtime rate: enter a number from 1 to 5.' }); return;
-    }
     if ((half as number) < (full as number)) { setMsg({ ok: false, text: 'Half bonus limit must be the same as or above the full bonus limit.' }); return; }
     const next: Required<PolicySettingsInput> = {
       marksPerHalfDayLop: marks as number,
-      overtimeMultiplier: mult,
       // Rupees typed by HR → integer paise for the server. This is the setting, not anyone's pay.
       punctualityBonusPaise: (rupees as number) * 100,
       punctualityFullMaxMarks: full as number,
@@ -199,8 +191,6 @@ function MonthRulesForm({ settings, msg, setMsg }: { settings: HrSettings; msg: 
     <form noValidate onSubmit={submit} className={`${hrCard} grid gap-4 p-4 sm:grid-cols-2`} aria-label="Month rules">
       <RuleField id="marksPerHalfDayLop" label="Marks per ½ day cut" min={0} max={31} value={f.marksPerHalfDayLop}
         onChange={set('marksPerHalfDayLop')} suffix="marks" example={policyText.marksPerHalfDay(Number(f.marksPerHalfDayLop))} />
-      <RuleField id="overtimeMultiplier" label="Overtime rate" min={1} max={5} step={0.25} value={f.overtimeMultiplier}
-        onChange={set('overtimeMultiplier')} suffix="× hourly" example={policyText.overtimeMultiplier(Number(f.overtimeMultiplier))} />
       <RuleField id="bonusRupees" label="Punctuality bonus" min={0} max={100000} value={f.bonusRupees}
         onChange={set('bonusRupees')} suffix="₹ a month" example={bonusText} />
       <div className="grid gap-4 sm:grid-cols-2">

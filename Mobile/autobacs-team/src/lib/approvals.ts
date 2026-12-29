@@ -5,9 +5,9 @@
 import type { AppCapabilities, Decision, ReviewReason } from '../api/types';
 import { ApiError, errorMessage } from '../api/http';
 
-export type Section = 'leave' | 'fixDay' | 'overtime' | 'facePunch';
+export type Section = 'leave' | 'fixDay' | 'facePunch';
 
-export const SECTION_LABEL: Record<Section, string> = { leave: 'Leave', fixDay: 'Fix day', overtime: 'Overtime', facePunch: 'Face check' };
+export const SECTION_LABEL: Record<Section, string> = { leave: 'Leave', fixDay: 'Fix day', facePunch: 'Face check' };
 
 /**
  * Held clock-ins (GET/POST /hr/punches/review…) are HR/admin only on the
@@ -17,7 +17,7 @@ const canSee = (c: AppCapabilities, s: Section): boolean => (s === 'facePunch' ?
 
 /** Sections this login may see, in a fixed order. */
 export function visibleSections(c: AppCapabilities): Section[] {
-  return (['leave', 'fixDay', 'overtime', 'facePunch'] as const).filter((s) => canSee(c, s));
+  return (['leave', 'fixDay', 'facePunch'] as const).filter((s) => canSee(c, s));
 }
 
 const REASON_TEXT: Record<string, string> = {
@@ -38,23 +38,15 @@ export function decisionError(decision: Decision, note: string): string | null {
   return null;
 }
 
-export const OT_STEP = 15;
-
-/** Approved overtime in 15-minute steps, never above what was worked. */
-export function clampOtMinutes(minutes: number, max: number): number {
-  const stepped = Math.round(minutes / OT_STEP) * OT_STEP;
-  return Math.max(0, Math.min(max, stepped));
-}
-
 export const NO_CAPS: AppCapabilities = {
-  canApprove: { leave: false, fixDay: false, overtime: false },
+  canApprove: { leave: false, fixDay: false },
   canSeeToday: false,
   isHr: false,
   isHead: false,
 };
 
 export function canApproveAnything(c: AppCapabilities | undefined): boolean {
-  return !!c && (c.canApprove.leave || c.canApprove.fixDay || c.canApprove.overtime || c.isHr);
+  return !!c && (c.canApprove.leave || c.canApprove.fixDay || c.isHr);
 }
 
 /**

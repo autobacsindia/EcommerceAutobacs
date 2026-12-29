@@ -1,6 +1,6 @@
 /**
  * The attendance policy for a payroll month (owner decisions 2026-11-26):
- * payable / LOP days, late + early-leave marks → marks LOP, approved overtime,
+ * payable / LOP days, late + early-leave marks → marks LOP,
  * unapproved absences. Payroll calls ONLY `monthAttendanceSummary`.
  *
  * Pure core (monthRules.js `summariseAttendanceMonth`) + this thin DB layer, so

@@ -1,0 +1,1439 @@
+{
+ "full month, ₹30,000": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 1500000,
+    "calc": "Monthly ₹15,000",
+    "basis": {
+     "monthlyPaise": 1500000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 600000,
+    "calc": "Monthly ₹6,000",
+    "basis": {
+     "monthlyPaise": 600000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 900000,
+    "calc": "Monthly ₹9,000",
+    "basis": {
+     "monthlyPaise": 900000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 50000,
+    "calc": "₹500 — full: 0 marks (0–2)",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 0,
+     "share": "full",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 180000,
+    "calc": "12% of ₹15,000",
+    "basis": {
+     "pfWagePaise": 1500000,
+     "earnedBasicPaise": 1500000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 180000,
+    "calc": "12% of ₹15,000",
+    "basis": {
+     "pfWagePaise": 1500000,
+     "earnedBasicPaise": 1500000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 20800,
+    "calc": "Kerala: earnings ₹30,500 ≥ ₹30,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 3050000,
+     "slabFromPaise": 3000000
+    }
+   }
+  ],
+  "grossPaise": 3050000,
+  "deductionsPaise": 200800,
+  "netPaise": 2849200,
+  "employerPaise": 180000,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 31,
+   "lopDays": 0,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "under the ESI limit, ₹18,000": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 900000,
+    "calc": "Monthly ₹9,000",
+    "basis": {
+     "monthlyPaise": 900000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 360000,
+    "calc": "Monthly ₹3,600",
+    "basis": {
+     "monthlyPaise": 360000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 540000,
+    "calc": "Monthly ₹5,400",
+    "basis": {
+     "monthlyPaise": 540000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 50000,
+    "calc": "₹500 — full: 0 marks (0–2)",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 0,
+     "share": "full",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 108000,
+    "calc": "12% of ₹9,000",
+    "basis": {
+     "pfWagePaise": 900000,
+     "earnedBasicPaise": 900000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 108000,
+    "calc": "12% of ₹9,000",
+    "basis": {
+     "pfWagePaise": 900000,
+     "earnedBasicPaise": 900000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "esi",
+    "label": "ESI",
+    "kind": "deduction",
+    "amountPaise": 13500,
+    "calc": "0.75% of ₹18,000",
+    "basis": {
+     "esiWagePaise": 1800000,
+     "thresholdPaise": 2100000,
+     "rate": 0.0075
+    }
+   },
+   {
+    "code": "esi_employer",
+    "label": "Employer ESI",
+    "kind": "employer",
+    "amountPaise": 58500,
+    "calc": "3.25% of ₹18,000",
+    "basis": {
+     "esiWagePaise": 1800000,
+     "thresholdPaise": 2100000,
+     "rate": 0.0325
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 18000,
+    "calc": "Kerala: earnings ₹18,500 ≥ ₹18,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 1850000,
+     "slabFromPaise": 1800000
+    }
+   }
+  ],
+  "grossPaise": 1850000,
+  "deductionsPaise": 139500,
+  "netPaise": 1710500,
+  "employerPaise": 166500,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 31,
+   "lopDays": 0,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "just under a professional-tax step": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 900000,
+    "calc": "Monthly ₹9,000",
+    "basis": {
+     "monthlyPaise": 900000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 360000,
+    "calc": "Monthly ₹3,600",
+    "basis": {
+     "monthlyPaise": 360000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 539900,
+    "calc": "Monthly ₹5,399",
+    "basis": {
+     "monthlyPaise": 539900,
+     "prorate": true
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 108000,
+    "calc": "12% of ₹9,000",
+    "basis": {
+     "pfWagePaise": 900000,
+     "earnedBasicPaise": 900000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 108000,
+    "calc": "12% of ₹9,000",
+    "basis": {
+     "pfWagePaise": 900000,
+     "earnedBasicPaise": 900000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "esi",
+    "label": "ESI",
+    "kind": "deduction",
+    "amountPaise": 13499,
+    "calc": "0.75% of ₹17,999",
+    "basis": {
+     "esiWagePaise": 1799900,
+     "thresholdPaise": 2100000,
+     "rate": 0.0075
+    }
+   },
+   {
+    "code": "esi_employer",
+    "label": "Employer ESI",
+    "kind": "employer",
+    "amountPaise": 58497,
+    "calc": "3.25% of ₹17,999",
+    "basis": {
+     "esiWagePaise": 1799900,
+     "thresholdPaise": 2100000,
+     "rate": 0.0325
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 12000,
+    "calc": "Kerala: earnings ₹17,999 ≥ ₹12,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 1799900,
+     "slabFromPaise": 1200000
+    }
+   }
+  ],
+  "grossPaise": 1799900,
+  "deductionsPaise": 133499,
+  "netPaise": 1666401,
+  "employerPaise": 166497,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 31,
+   "lopDays": 0,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "late marks cost half a day, half bonus": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 1500000,
+    "calc": "Monthly ₹15,000",
+    "basis": {
+     "monthlyPaise": 1500000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 600000,
+    "calc": "Monthly ₹6,000",
+    "basis": {
+     "monthlyPaise": 600000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 900000,
+    "calc": "Monthly ₹9,000",
+    "basis": {
+     "monthlyPaise": 900000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "marks_lop",
+    "label": "Late / early marks",
+    "kind": "deduction",
+    "amountPaise": 48387,
+    "calc": "Late/early marks: 3 → ½ day LOP ₹483.87",
+    "basis": {
+     "marks": 3,
+     "lateCount": 2,
+     "earlyCount": 1,
+     "marksPerHalfDayLop": 3,
+     "marksLopDays": 0.5,
+     "perDayPaise": 96774,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 25000,
+    "calc": "₹500 — half: 3 marks (3–4)",
+    "basis": {
+     "marks": 3,
+     "absentUnapproved": 0,
+     "share": "half",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 177097,
+    "calc": "12% of ₹14,758.06",
+    "basis": {
+     "pfWagePaise": 1475806,
+     "earnedBasicPaise": 1475806,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 177097,
+    "calc": "12% of ₹14,758.06",
+    "basis": {
+     "pfWagePaise": 1475806,
+     "earnedBasicPaise": 1475806,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 18000,
+    "calc": "Kerala: earnings ₹29,766.13 ≥ ₹18,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 2976613,
+     "slabFromPaise": 1800000
+    }
+   }
+  ],
+  "grossPaise": 3025000,
+  "deductionsPaise": 243484,
+  "netPaise": 2781516,
+  "employerPaise": 177097,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 30.5,
+   "lopDays": 0,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 2,
+   "overtimeMinutes": 0,
+   "marks": 3,
+   "lateCount": 2,
+   "earlyCount": 1,
+   "marksLopDays": 0.5,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "absent two days and six marks": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 1200000,
+    "calc": "Monthly ₹12,000",
+    "basis": {
+     "monthlyPaise": 1200000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 480000,
+    "calc": "Monthly ₹4,800",
+    "basis": {
+     "monthlyPaise": 480000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 320000,
+    "calc": "Monthly ₹3,200",
+    "basis": {
+     "monthlyPaise": 320000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "lop",
+    "label": "Loss of pay (absences + unpaid leave)",
+    "kind": "deduction",
+    "amountPaise": 129032,
+    "calc": "2 days × (₹20,000 ÷ 31 days)",
+    "basis": {
+     "lopDays": 2,
+     "absentUnapproved": 2,
+     "perDayPaise": 64516,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "marks_lop",
+    "label": "Late / early marks",
+    "kind": "deduction",
+    "amountPaise": 64516,
+    "calc": "Late/early marks: 6 → 1 day LOP ₹645.16",
+    "basis": {
+     "marks": 6,
+     "lateCount": 6,
+     "earlyCount": 0,
+     "marksPerHalfDayLop": 3,
+     "marksLopDays": 1,
+     "perDayPaise": 64516,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 0,
+    "calc": "₹500 — none: 2 unapproved absences",
+    "basis": {
+     "marks": 6,
+     "absentUnapproved": 2,
+     "share": "none",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 130065,
+    "calc": "12% of ₹10,838.71",
+    "basis": {
+     "pfWagePaise": 1083871,
+     "earnedBasicPaise": 1083871,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 130065,
+    "calc": "12% of ₹10,838.71",
+    "basis": {
+     "pfWagePaise": 1083871,
+     "earnedBasicPaise": 1083871,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "esi",
+    "label": "ESI",
+    "kind": "deduction",
+    "amountPaise": 13548,
+    "calc": "0.75% of ₹18,064.52",
+    "basis": {
+     "esiWagePaise": 1806452,
+     "thresholdPaise": 2100000,
+     "rate": 0.0075
+    }
+   },
+   {
+    "code": "esi_employer",
+    "label": "Employer ESI",
+    "kind": "employer",
+    "amountPaise": 58710,
+    "calc": "3.25% of ₹18,064.52",
+    "basis": {
+     "esiWagePaise": 1806452,
+     "thresholdPaise": 2100000,
+     "rate": 0.0325
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 18000,
+    "calc": "Kerala: earnings ₹18,064.52 ≥ ₹18,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 1806452,
+     "slabFromPaise": 1800000
+    }
+   }
+  ],
+  "grossPaise": 2000000,
+  "deductionsPaise": 355161,
+  "netPaise": 1644839,
+  "employerPaise": 188775,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 28,
+   "lopDays": 2,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 6,
+   "overtimeMinutes": 0,
+   "marks": 6,
+   "lateCount": 6,
+   "earlyCount": 0,
+   "marksLopDays": 1,
+   "absentUnapproved": 2,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "half day unpaid leave": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 1000000,
+    "calc": "Monthly ₹10,000",
+    "basis": {
+     "monthlyPaise": 1000000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 400000,
+    "calc": "Monthly ₹4,000",
+    "basis": {
+     "monthlyPaise": 400000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 200000,
+    "calc": "Monthly ₹2,000",
+    "basis": {
+     "monthlyPaise": 200000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "lop",
+    "label": "Loss of pay (absences + unpaid leave)",
+    "kind": "deduction",
+    "amountPaise": 25806,
+    "calc": "½ days × (₹16,000 ÷ 31 days)",
+    "basis": {
+     "lopDays": 0.5,
+     "absentUnapproved": 0,
+     "perDayPaise": 51613,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 50000,
+    "calc": "₹500 — full: 0 marks (0–2)",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 0,
+     "share": "full",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 118065,
+    "calc": "12% of ₹9,838.71",
+    "basis": {
+     "pfWagePaise": 983871,
+     "earnedBasicPaise": 983871,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 118065,
+    "calc": "12% of ₹9,838.71",
+    "basis": {
+     "pfWagePaise": 983871,
+     "earnedBasicPaise": 983871,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "esi",
+    "label": "ESI",
+    "kind": "deduction",
+    "amountPaise": 11806,
+    "calc": "0.75% of ₹15,741.94",
+    "basis": {
+     "esiWagePaise": 1574194,
+     "thresholdPaise": 2100000,
+     "rate": 0.0075
+    }
+   },
+   {
+    "code": "esi_employer",
+    "label": "Employer ESI",
+    "kind": "employer",
+    "amountPaise": 51161,
+    "calc": "3.25% of ₹15,741.94",
+    "basis": {
+     "esiWagePaise": 1574194,
+     "thresholdPaise": 2100000,
+     "rate": 0.0325
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 12000,
+    "calc": "Kerala: earnings ₹16,241.94 ≥ ₹12,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 1624194,
+     "slabFromPaise": 1200000
+    }
+   }
+  ],
+  "grossPaise": 1650000,
+  "deductionsPaise": 167677,
+  "netPaise": 1482323,
+  "employerPaise": 169226,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 30.5,
+   "lopDays": 0.5,
+   "presentDays": 27,
+   "leaveDays": 3,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "joined on the 16th": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 2000000,
+    "calc": "Monthly ₹20,000",
+    "basis": {
+     "monthlyPaise": 2000000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 800000,
+    "calc": "Monthly ₹8,000",
+    "basis": {
+     "monthlyPaise": 800000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 1200000,
+    "calc": "Monthly ₹12,000",
+    "basis": {
+     "monthlyPaise": 1200000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "not_employed",
+    "label": "Not employed (before joining / after last day)",
+    "kind": "deduction",
+    "amountPaise": 1935484,
+    "calc": "15 days × (₹40,000 ÷ 31 days)",
+    "basis": {
+     "days": 15,
+     "joinDate": "2026-12-16",
+     "exitDate": null,
+     "perDayPaise": 129032,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 50000,
+    "calc": "₹500 — full: 0 marks (0–2)",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 0,
+     "share": "full",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 123871,
+    "calc": "12% of ₹10,322.58",
+    "basis": {
+     "pfWagePaise": 1032258,
+     "earnedBasicPaise": 1032258,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 123871,
+    "calc": "12% of ₹10,322.58",
+    "basis": {
+     "pfWagePaise": 1032258,
+     "earnedBasicPaise": 1032258,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 18000,
+    "calc": "Kerala: earnings ₹21,145.16 ≥ ₹18,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 2114516,
+     "slabFromPaise": 1800000
+    }
+   }
+  ],
+  "grossPaise": 4050000,
+  "deductionsPaise": 2077355,
+  "netPaise": 1972645,
+  "employerPaise": 123871,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 16,
+   "lopDays": 0,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 15,
+   "shiftMinutes": 480
+  }
+ },
+ "left on the 10th": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 2000000,
+    "calc": "Monthly ₹20,000",
+    "basis": {
+     "monthlyPaise": 2000000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 800000,
+    "calc": "Monthly ₹8,000",
+    "basis": {
+     "monthlyPaise": 800000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 1200000,
+    "calc": "Monthly ₹12,000",
+    "basis": {
+     "monthlyPaise": 1200000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "not_employed",
+    "label": "Not employed (before joining / after last day)",
+    "kind": "deduction",
+    "amountPaise": 2709677,
+    "calc": "21 days × (₹40,000 ÷ 31 days)",
+    "basis": {
+     "days": 21,
+     "joinDate": null,
+     "exitDate": "2026-12-10",
+     "perDayPaise": 129032,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "lop",
+    "label": "Loss of pay (absences + unpaid leave)",
+    "kind": "deduction",
+    "amountPaise": 129032,
+    "calc": "1 days × (₹40,000 ÷ 31 days)",
+    "basis": {
+     "lopDays": 1,
+     "absentUnapproved": 1,
+     "perDayPaise": 129032,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 0,
+    "calc": "₹500 — none: 1 unapproved absence",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 1,
+     "share": "none",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 69677,
+    "calc": "12% of ₹5,806.45",
+    "basis": {
+     "pfWagePaise": 580645,
+     "earnedBasicPaise": 580645,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 69677,
+    "calc": "12% of ₹5,806.45",
+    "basis": {
+     "pfWagePaise": 580645,
+     "earnedBasicPaise": 580645,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   }
+  ],
+  "grossPaise": 4000000,
+  "deductionsPaise": 2908386,
+  "netPaise": 1091614,
+  "employerPaise": 69677,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 9,
+   "lopDays": 1,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 1,
+   "notEmployedDays": 21,
+   "shiftMinutes": 480
+  }
+ },
+ "fixed 30-day month": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 1500000,
+    "calc": "Monthly ₹15,000",
+    "basis": {
+     "monthlyPaise": 1500000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 600000,
+    "calc": "Monthly ₹6,000",
+    "basis": {
+     "monthlyPaise": 600000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 900000,
+    "calc": "Monthly ₹9,000",
+    "basis": {
+     "monthlyPaise": 900000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "lop",
+    "label": "Loss of pay (absences + unpaid leave)",
+    "kind": "deduction",
+    "amountPaise": 100000,
+    "calc": "1 days × (₹30,000 ÷ 30 days)",
+    "basis": {
+     "lopDays": 1,
+     "absentUnapproved": 0,
+     "perDayPaise": 100000,
+     "dayDivisor": 30
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 50000,
+    "calc": "₹500 — full: 0 marks (0–2)",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 0,
+     "share": "full",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 174000,
+    "calc": "12% of ₹14,500",
+    "basis": {
+     "pfWagePaise": 1450000,
+     "earnedBasicPaise": 1450000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 174000,
+    "calc": "12% of ₹14,500",
+    "basis": {
+     "pfWagePaise": 1450000,
+     "earnedBasicPaise": 1450000,
+     "capped": false,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 18000,
+    "calc": "Kerala: earnings ₹29,500 ≥ ₹18,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 2950000,
+     "slabFromPaise": 1800000
+    }
+   }
+  ],
+  "grossPaise": 3050000,
+  "deductionsPaise": 292000,
+  "netPaise": 2758000,
+  "employerPaise": 174000,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 30,
+   "paidDays": 29,
+   "lopDays": 1,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "tax, fixed allowance and a recovery": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 4000000,
+    "calc": "Monthly ₹40,000",
+    "basis": {
+     "monthlyPaise": 4000000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 1600000,
+    "calc": "Monthly ₹16,000",
+    "basis": {
+     "monthlyPaise": 1600000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "phone",
+    "label": "PHONE",
+    "kind": "earning",
+    "amountPaise": 100000,
+    "calc": "Monthly ₹1,000 (fixed, not cut for LOP)",
+    "basis": {
+     "monthlyPaise": 100000,
+     "prorate": false
+    }
+   },
+   {
+    "code": "lop",
+    "label": "Loss of pay (absences + unpaid leave)",
+    "kind": "deduction",
+    "amountPaise": 541935,
+    "calc": "3 days × (₹56,000 ÷ 31 days)",
+    "basis": {
+     "lopDays": 3,
+     "absentUnapproved": 0,
+     "perDayPaise": 180645,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "punctuality_bonus",
+    "label": "Punctuality bonus",
+    "kind": "earning",
+    "amountPaise": 50000,
+    "calc": "₹500 — full: 0 marks (0–2)",
+    "basis": {
+     "marks": 0,
+     "absentUnapproved": 0,
+     "share": "full",
+     "fullPaise": 50000
+    }
+   },
+   {
+    "code": "adj_advance_recovery",
+    "label": "Advance recovery",
+    "kind": "deduction",
+    "amountPaise": 300000,
+    "calc": "Advance",
+    "basis": {
+     "adjustmentId": "a1",
+     "kind": "advance_recovery",
+     "system": false
+    }
+   },
+   {
+    "code": "adj_bonus",
+    "label": "Bonus",
+    "kind": "earning",
+    "amountPaise": 150000,
+    "calc": "Diwali",
+    "basis": {
+     "adjustmentId": "a2",
+     "kind": "bonus",
+     "system": false
+    }
+   },
+   {
+    "code": "pf",
+    "label": "Provident fund (PF)",
+    "kind": "deduction",
+    "amountPaise": 180000,
+    "calc": "12% of ₹15,000 (wage ceiling)",
+    "basis": {
+     "pfWagePaise": 1500000,
+     "earnedBasicPaise": 3612903,
+     "capped": true,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pf_employer",
+    "label": "Employer PF",
+    "kind": "employer",
+    "amountPaise": 180000,
+    "calc": "12% of ₹15,000",
+    "basis": {
+     "pfWagePaise": 1500000,
+     "earnedBasicPaise": 3612903,
+     "capped": true,
+     "ceilingPaise": 1500000,
+     "rate": 0.12
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 20800,
+    "calc": "Kerala: earnings ₹53,580.65 ≥ ₹30,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 5358065,
+     "slabFromPaise": 3000000
+    }
+   },
+   {
+    "code": "tds",
+    "label": "Income tax (TDS)",
+    "kind": "deduction",
+    "amountPaise": 250000,
+    "calc": "Monthly estimate from your declaration",
+    "basis": {
+     "monthlyPaise": 250000
+    }
+   }
+  ],
+  "grossPaise": 5900000,
+  "deductionsPaise": 1292735,
+  "netPaise": 4607265,
+  "employerPaise": 180000,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 28,
+   "lopDays": 3,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 0,
+   "overtimeMinutes": 0,
+   "marks": 0,
+   "lateCount": 0,
+   "earlyCount": 0,
+   "marksLopDays": 0,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ },
+ "no PF, no ESI, no bonus": {
+  "lines": [
+   {
+    "code": "basic",
+    "label": "BASIC",
+    "kind": "earning",
+    "amountPaise": 1100000,
+    "calc": "Monthly ₹11,000",
+    "basis": {
+     "monthlyPaise": 1100000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "hra",
+    "label": "HRA",
+    "kind": "earning",
+    "amountPaise": 440000,
+    "calc": "Monthly ₹4,400",
+    "basis": {
+     "monthlyPaise": 440000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "special",
+    "label": "SPECIAL",
+    "kind": "earning",
+    "amountPaise": 260000,
+    "calc": "Monthly ₹2,600",
+    "basis": {
+     "monthlyPaise": 260000,
+     "prorate": true
+    }
+   },
+   {
+    "code": "marks_lop",
+    "label": "Late / early marks",
+    "kind": "deduction",
+    "amountPaise": 29032,
+    "calc": "Late/early marks: 5 → ½ day LOP ₹290.32",
+    "basis": {
+     "marks": 5,
+     "lateCount": 5,
+     "earlyCount": 0,
+     "marksPerHalfDayLop": 3,
+     "marksLopDays": 0.5,
+     "perDayPaise": 58065,
+     "dayDivisor": 31
+    }
+   },
+   {
+    "code": "pt",
+    "label": "Professional tax",
+    "kind": "deduction",
+    "amountPaise": 12000,
+    "calc": "Kerala: earnings ₹17,709.68 ≥ ₹12,000",
+    "basis": {
+     "state": "Kerala",
+     "basePaise": 1770968,
+     "slabFromPaise": 1200000
+    }
+   }
+  ],
+  "grossPaise": 1800000,
+  "deductionsPaise": 41032,
+  "netPaise": 1758968,
+  "employerPaise": 0,
+  "warnings": [],
+  "attendance": {
+   "daysInMonth": 31,
+   "dayDivisor": 31,
+   "paidDays": 30.5,
+   "lopDays": 0,
+   "presentDays": 27,
+   "leaveDays": 0,
+   "lateMarks": 5,
+   "overtimeMinutes": 0,
+   "marks": 5,
+   "lateCount": 5,
+   "earlyCount": 0,
+   "marksLopDays": 0.5,
+   "absentUnapproved": 0,
+   "notEmployedDays": 0,
+   "shiftMinutes": 480
+  }
+ }
+}

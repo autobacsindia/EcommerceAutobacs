@@ -184,7 +184,7 @@ function Gate() {
         <Stack.Screen name="staff-day/[id]/[date]" options={{ title: 'Day' }} />
         <Stack.Screen name="request/[kind]/[id]" options={{ title: 'Request' }} />
         <Stack.Screen name="payslip/[id]" options={{ title: 'Payslip' }} />
-        <Stack.Screen name="marks" options={{ title: 'Marks and overtime' }} />
+        <Stack.Screen name="marks" options={{ title: 'Late and early marks' }} />
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />

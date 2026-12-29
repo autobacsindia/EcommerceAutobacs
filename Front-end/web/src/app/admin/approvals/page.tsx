@@ -7,7 +7,7 @@ import WithAddressParams from '@/components/ui/WithAddressParams';
  * Admin: the Approvals tab — every approval in one place (owner, 2026-12-12): orders
  * waiting for approval (bank transfers, ship before payment, B2B checks, discounts),
  * money (payments, extra charges, price corrections, refunds), suppliers, returns, team
- * (leave, overtime, task dates, Google reviews) and website (reels, affiliates). The admin
+ * (leave, task dates, Google reviews) and website (reels, affiliates). The admin
  * may decide anything, own entries included; the server checks every decision.
  */
 export default function AdminApprovalsPage() {

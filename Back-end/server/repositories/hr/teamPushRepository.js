@@ -4,6 +4,8 @@ import HrNotification from '../../models/hr/HrNotification.js';
 import AttendanceDay from '../../models/hr/AttendanceDay.js';
 
 const TOKENS_PER_EMPLOYEE = 10;
+// Overtime is no longer used (2026-12-29): its old notifications stay stored but are not shown.
+const SHOWN = Object.freeze({ type: { $ne: 'overtime_decided' } });
 
 const teamPushRepository = {
   /** Move `token` to {employee, deviceId}: drop it anywhere else first (unique token). */
@@ -34,11 +36,12 @@ const teamPushRepository = {
    */
   listForEmployee: (employeeId, { before = null, limit = 20 } = {}) => HrNotification.find({
     employee: employeeId,
+    ...SHOWN,
     ...(before ? { $or: [{ createdAt: { $lt: before.at } }, { createdAt: before.at, _id: { $lt: before.id } }] } : {}),
   }).select('key type title body path createdAt readAt').sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
   /** Unread since `since`, capped (the badge shows 99+). Same index, employee + createdAt range. */
   countUnread: (employeeId, since, cap = 100) => HrNotification.countDocuments(
-    { employee: employeeId, createdAt: { $gte: since }, readAt: null },
+    { employee: employeeId, createdAt: { $gte: since }, readAt: null, ...SHOWN },
   ).limit(cap),
   /** Mark read; `ids` null = all of this employee's. Never touches someone else's rows. */
   markRead: (employeeId, ids, at = new Date()) => HrNotification.updateMany(

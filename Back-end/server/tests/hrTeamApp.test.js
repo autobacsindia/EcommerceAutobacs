@@ -183,9 +183,9 @@ describe('login + refresh: website vs app', () => {
 describe('GET /hr/me/app (Approvals tab)', () => {
   test('pure rules', () => {
     expect(appCapabilities({ role: 'staff', staff: team('sales') }).canApprove).toEqual({ leave: false, fixDay: false, overtime: false });
-    expect(appCapabilities({ role: 'staff', staff: team('sales', { isHead: true }) }).canApprove).toEqual({ leave: true, fixDay: false, overtime: true });
-    expect(appCapabilities({ role: 'staff', staff: team('hr') }).canApprove).toEqual({ leave: true, fixDay: true, overtime: true });
-    expect(appCapabilities({ role: 'admin' }).canApprove).toEqual({ leave: true, fixDay: true, overtime: true });
+    expect(appCapabilities({ role: 'staff', staff: team('sales', { isHead: true }) }).canApprove).toEqual({ leave: true, fixDay: false, overtime: false });
+    expect(appCapabilities({ role: 'staff', staff: team('hr') }).canApprove).toEqual({ leave: true, fixDay: true, overtime: false });
+    expect(appCapabilities({ role: 'admin' }).canApprove).toEqual({ leave: true, fixDay: true, overtime: false });
     // An inactive head approves nothing.
     expect(appCapabilities({ role: 'staff', staff: { team: 'sales', isHead: true, active: false } }).canApprove.leave).toBe(false);
   });
@@ -193,7 +193,7 @@ describe('GET /hr/me/app (Approvals tab)', () => {
     const { email } = await makeUser('Head', 'staff', team('sales', { isHead: true }));
     const s = await appLogin(email);
     const r = await request(server).get('/api/v1/hr/me/app').set(bearer(s.accessToken));
-    expect(r.body.canApprove).toEqual({ leave: true, fixDay: false, overtime: true });
+    expect(r.body.canApprove).toEqual({ leave: true, fixDay: false, overtime: false });
   });
 });
 
@@ -303,7 +303,7 @@ describe('notifyEmployee + delivery', () => {
   });
 
   test('Expo down → throws for a retry, row stays queued; the retry does not re-send accepted phones', async () => {
-    const { id } = await notify.notifyOvertimeDecided({ employeeId: p._id, dayId: 'd1', decisionId: 1, date: '2027-03-05', decision: 'approved', approvedMinutes: 90 });
+    const { id } = await notify.notifyPayslipReady({ employeeId: p._id, month: '2027-03', payslipId: 'd1' });
     const down = fakeExpo(() => ({ ok: false, status: 503, json: async () => ({}) }));
     await expect(notify.deliverNotification(id, { fetchImpl: down.fetchImpl })).rejects.toBeInstanceOf(ExpoTransportError);
     expect((await HrNotification.findById(id).lean()).status).toBe('queued');
@@ -314,7 +314,7 @@ describe('notifyEmployee + delivery', () => {
     const r = await notify.deliverNotification(id, { fetchImpl: up.fetchImpl });
     expect(r.sent).toBe(1);
     expect(up.calls[0].map((m) => m.to)).toEqual([token('p2')]);
-    expect(up.calls[0][0].body).toMatch(/1 h 30 min/);
+    expect(up.calls[0][0].body).toMatch(/2027/);
   });
 
   test('refused 3 times in a row → the token is removed', async () => {

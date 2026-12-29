@@ -4,7 +4,7 @@ import { daysText, markRows, marksVerdict, ruleLines, totalMarks } from '../src/
 const base: MonthSummary = { daysInMonth: 30, presentDays: 20, halfDays: 0, absentDays: 0, leaveDays: 0, holidayDays: 0, weeklyOffDays: 4, lateMarks: 2, unresolvedDays: 0 };
 const day = (x: Partial<AttendanceDay>): AttendanceDay => ({
   date: '2026-11-01', status: 'present', firstIn: null, lastOut: null, workedMinutes: 540, breakMinutes: 0,
-  lateMinutes: 0, isLate: false, overtimeMinutes: 0, autoClosed: false, needsReview: false, ...x,
+  lateMinutes: 0, isLate: false, autoClosed: false, needsReview: false, ...x,
 });
 
 describe('marks wording (server counts, app words)', () => {
@@ -26,26 +26,25 @@ describe('marks wording (server counts, app words)', () => {
     expect(daysText(3)).toBe('3 days');
   });
   test('rules come from the server; without them no numbers are guessed', () => {
-    const withRules = ruleLines({ ...base, rules: { graceMinutes: 10, earlyGraceMinutes: 10, marksPerHalfDayLop: 3, overtimeAfterMinutes: 540, overtimeMultiplier: 2, punctualityBonusPaise: 50000 } });
+    const withRules = ruleLines({ ...base, rules: { graceMinutes: 10, earlyGraceMinutes: 10, marksPerHalfDayLop: 3, punctualityBonusPaise: 50000 } });
     expect(withRules.join(' ')).toMatch(/more than 10 min after/);
     expect(withRules.join(' ')).toMatch(/Every 3 marks/);
-    expect(withRules.join(' ')).toMatch(/after 9 h .*2x/);
+    expect(withRules.join(' ')).not.toMatch(/overtime/i);
     expect(withRules.join(' ')).toMatch(/₹500/);
     expect(ruleLines(base).join(' ')).not.toMatch(/\d+ (min|marks)|\dx|₹/);
   });
   test('marksPerHalfDayLop at the top of the summary (attendance-policy shape) is used', () => {
     expect(ruleLines({ ...base, marksPerHalfDayLop: 3 }).join(' ')).toMatch(/Every 3 marks/);
   });
-  test('only late/early/overtime days are listed, newest first', () => {
+  test('only late/early days are listed, newest first; old overtime from the server is ignored', () => {
     const rows = markRows([
       day({ date: '2026-11-02' }),
       day({ date: '2026-11-03', isLate: true, lateMinutes: 22 }),
-      day({ date: '2026-11-05', isEarly: true, earlyMinutes: 30, overtimeMinutes: 0 }),
-      day({ date: '2026-11-04', overtimeMinutes: 90, overtimeStatus: 'approved', overtimeApprovedMinutes: 60 }),
+      day({ date: '2026-11-05', isEarly: true, earlyMinutes: 30 }),
+      { ...day({ date: '2026-11-04' }), ...{ overtimeMinutes: 90, overtimeStatus: 'approved', overtimeApprovedMinutes: 60 } },
     ]);
-    expect(rows.map((r) => r.date)).toEqual(['2026-11-05', '2026-11-04', '2026-11-03']);
-    expect(rows[1]).toMatchObject({ otMinutes: 90, otApproved: 60, otStatus: 'approved' });
-    expect(rows[2].late).toBe(22);
+    expect(rows.map((r) => r.date)).toEqual(['2026-11-05', '2026-11-03']);
+    expect(rows[1].late).toBe(22);
   });
   test('the mark chip follows the server (a late half day shows minutes but no mark)', () => {
     const [halfDay, present, old] = markRows([
