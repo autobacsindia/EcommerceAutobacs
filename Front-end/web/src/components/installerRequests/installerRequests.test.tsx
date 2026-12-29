@@ -3,7 +3,7 @@
  * button sends, and the empty, error, conflict and double-tap cases. Then the
  * Operations list. The rules themselves are the server's (orderInstallers.test.js).
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import OrderInstallerCard from './OrderInstallerCard';
 import InstallerRequestsList from './InstallerRequestsList';
@@ -67,7 +67,8 @@ describe('on the order', () => {
     wrap(<OrderInstallerCard orderId={ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Customer needs an installer' }));
     const save = screen.getByRole('button', { name: 'Mark: needs an installer' });
-    fireEvent.click(save);
+    // Both land before the page can redraw, as a real double click does.
+    act(() => { save.click(); save.click(); });
     await waitFor(() => expect(save).toBeDisabled());
     fireEvent.click(save);
     fireEvent.submit(save.closest('form')!);

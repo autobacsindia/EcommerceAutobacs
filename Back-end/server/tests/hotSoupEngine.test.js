@@ -95,7 +95,7 @@ describe('every source answers the adapter contract', () => {
     enquiry: [{ _id: oid(), ref: 'ENQ-5', status: 'sent', createdBy: u1, createdAt: at }],
     problem: [{ _id: oid(), title: 'Printer', by: u1, team: 'operations', createdAt: at }],
     gst_invoice: [{ _id: oid(), status: 'shipped', createdAt: at, statusHistory: [{ status: 'shipped', timestamp: at }] }],
-    order_installer: [{ _id: oid(), neededAt: at, history: [], order: { orderNumber: 'AB12CD34', status: 'processing', paymentStatus: 'paid', paidAt: at } }],
+    order_installer: [{ _id: oid(), neededAt: at, history: [], order: { orderNumber: 'AB12CD34', status: 'processing', paymentStatus: 'paid', paidAt: at, workflow: { enteredAt: at } } }],
   };
 
   it.each(sources.SOUP_SOURCE_LIST.map((s) => [s.subject, s]))('%s', (subject, source) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Phone, Wrench } from 'lucide-react';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -14,6 +14,7 @@ import { danger, input, primary, secondary } from './styles';
 /** "2026-12-03" as a date, without shifting a day across time zones. */
 const dayText = (ymd: string) => formatDateIST(`${ymd}T12:00:00+05:30`);
 
+type Change = () => Promise<{ installer: OrderInstaller }>;
 type Open = 'mark' | 'note' | 'remove' | 'details' | null;
 
 /** One text box with Save and Cancel: the note, or why the mark is coming off. */
@@ -46,8 +47,9 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
   const [error, setError] = useState('');
   const q = useQuery({ queryKey: key, queryFn: () => orderInstallerApi.get(orderId), retry: 1 });
 
+  const sending = useRef(false);
   const change = useMutation({
-    mutationFn: (run: () => Promise<{ installer: OrderInstaller }>) => run(),
+    mutationFn: (run: Change) => run(),
     onSuccess: (res) => {
       setOpen(null);
       setError('');
@@ -62,7 +64,10 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
       // Somebody may have changed it meanwhile: show the latest, keep what was typed.
       queryClient.invalidateQueries({ queryKey: key });
     },
+    onSettled: () => { sending.current = false; },
   });
+  // A double click lands twice before the button greys out; only the first is sent.
+  const send = (run: Change) => { if (!sending.current) { sending.current = true; change.mutate(run); } };
 
   if (q.isPending) return <p className="text-xs text-gray-500">Checking whether an installer is needed…</p>;
   const data = q.data?.installer;
@@ -101,7 +106,7 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
         {can.mark && (open === 'mark' ? (
           <div className="rounded-lg border border-orange-200 bg-orange-50/60 p-3">
             <WordsForm label="Anything Operations should know? (optional)" save="Mark: needs an installer" busy={busy}
-              onSave={(note) => change.mutate(() => orderInstallerApi.mark(orderId, note))} onCancel={close} />
+              onSave={(note) => send(() => orderInstallerApi.mark(orderId, note))} onCancel={close} />
           </div>
         ) : (
           <button type="button" className={secondary} onClick={() => start('mark')}>
@@ -124,11 +129,11 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
       {data.waitingForPayment && <p className="text-xs text-amber-900">Operations will see this once the order is paid.</p>}
       {open === 'note' ? (
         <WordsForm label="Note" start={r.note} save="Save note" busy={busy}
-          onSave={(note) => change.mutate(() => orderInstallerApi.editNote(orderId, rev, note))} onCancel={close} />
+          onSave={(note) => send(() => orderInstallerApi.editNote(orderId, rev, note))} onCancel={close} />
       ) : r.note && <p className="whitespace-pre-wrap break-words text-gray-900">{r.note}</p>}
 
       {open === 'details' ? (
-        <InstallerDetailsForm request={r} busy={busy} onSave={(d) => change.mutate(() => orderInstallerApi.record(orderId, rev, d))} onCancel={close} />
+        <InstallerDetailsForm request={r} busy={busy} onSave={(d) => send(() => orderInstallerApi.record(orderId, rev, d))} onCancel={close} />
       ) : (
         <>
           {i && (
@@ -149,7 +154,7 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
 
       {open === 'remove' && (
         <WordsForm label="Why is an installer not needed? (optional)" save="Take the mark off" tone={danger} busy={busy}
-          onSave={(reason) => change.mutate(() => orderInstallerApi.remove(orderId, rev, reason))} onCancel={close} />
+          onSave={(reason) => send(() => orderInstallerApi.remove(orderId, rev, reason))} onCancel={close} />
       )}
       {problem}
       {open === null && (
