@@ -33,6 +33,7 @@
  * (`expectedAmount`, `rev`, `formKey`, `clientId`) so the server can refuse a
  * stale or repeated request — the same fields RV web sends, no more.
  */
+import { payeePayload, type PayeeDraft } from '../lib/payee';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import { withPhoto } from './tasks';
@@ -234,7 +235,15 @@ export type SupplierPaymentInput = {
   amount: string;
   description: string;
   reference: string;
-  supplierId: string;
+  /** The saved supplier. Absent: `payee` is a new one. */
+  supplierId?: string;
+  payee?: PayeeDraft;
+  /** Keep the new one in the directory (needed when it is not for an order). */
+  saveSupplier?: boolean;
+  /** Not INR: `amount` is what was billed; the rupees are recorded when it is paid. */
+  currency?: string;
+  /** Their payment QR (one photo). */
+  qr?: Frame[];
   useCredit: boolean;
   /** For an order's item (procurement). Absent: goods bought from a supplier, not for one order. */
   order?: { orderId: string; itemIds: string[]; partId?: string };
@@ -246,11 +255,14 @@ export type SupplierPaymentInput = {
 };
 
 /** The multipart fields RV web's PaymentRequestForm sends for a saved supplier, in rupees. Pure, tested. */
-export function supplierPaymentFields(i: Omit<SupplierPaymentInput, 'bills'>): [string, string][] {
-  const f: [string, string][] = [['currency', 'INR'], ['amount', i.amount.trim()], ['description', i.description.trim()]];
+export function supplierPaymentFields(i: Omit<SupplierPaymentInput, 'bills' | 'qr'>): [string, string][] {
+  const currency = i.currency || 'INR';
+  const f: [string, string][] = [['currency', currency], [currency === 'INR' ? 'amount' : 'foreignAmount', i.amount.trim()], ['description', i.description.trim()]];
   if (i.reference.trim()) f.push(['reference', i.reference.trim()]);
   if (!i.order) f.push(['clientId', i.clientId]);
-  f.push(['supplierId', i.supplierId]);
+  if (i.supplierId) f.push(['supplierId', i.supplierId]);
+  else if (i.payee) f.push(['payee', JSON.stringify(payeePayload(i.payee))]);
+  if (!i.supplierId && i.saveSupplier) f.push(['saveSupplier', 'true']);
   if (i.useCredit) f.push(['useCredit', 'true']);
   if (i.order) {
     f.push(['orderId', i.order.orderId], ['itemIds', JSON.stringify(i.order.itemIds)]);
@@ -409,6 +421,7 @@ export function createMoneyApi({ http, isWeb = false }: { http: Http; isWeb?: bo
       const form = new FormData();
       for (const [k, v] of supplierPaymentFields(input)) form.append(k, v);
       for (let i = 0; i < input.bills.length; i++) await withPhoto(form, input.bills[i], isWeb, 'bill', i + 1);
+      for (const q of input.qr ?? []) await withPhoto(form, q, isWeb, 'qr');
       const r = (await http.upload<{ request: RaisedPayment }>('/payment-requests/supplier', form)).request;
       return { id: r.id, number: r.number, status: r.status, paidByCredit: r.paidByCredit };
     },

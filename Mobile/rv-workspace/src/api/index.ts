@@ -10,6 +10,8 @@ import { createMockLeadsApi, createMockOrdersApi, createMockStaffApi } from './m
 import { createOrdersApi, type OrdersApi } from './orders';
 import { createStaffApi, type StaffApi } from './staff';
 import { createTasksApi, type TasksApi } from './tasks';
+import { createTaskToolsApi, type TaskToolsApi } from './taskTools';
+import { createMockTaskToolsApi } from './taskToolsMock';
 import { createQueuesApi, type QueuesApi } from './queues';
 import { createMockQueuesApi } from './queuesMock';
 import { createTeamsApi, type TeamsApi } from './teams';
@@ -47,6 +49,15 @@ import { createIncentivesApi, type IncentivesApi } from './incentives';
 import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
 import { createPayDeskApi, type PayDeskApi } from './payDesk';
+import { createBankTransfersApi, createMockBankTransfersApi, type BankTransfersApi } from './bankTransfers';
+import { createDuesApi, type DuesApi } from './dues';
+import { createMockDuesApi } from './duesMock';
+import { createImportsApi, createMockImportsApi, type ImportsApi } from './imports';
+import { createMockPayReportsApi, createPayReportsApi, type PayReportsApi } from './payReports';
+import { createSupplierLedgerApi, type SupplierLedgerApi } from './supplierLedger';
+import { createMockSupplierLedgerApi } from './supplierLedgerMock';
+import { createSupplierBillsApi, type SupplierBillsApi } from './supplierBills';
+import { createMockSupplierBillsApi } from './supplierBillsMock';
 import { createGtmApi, type GtmApi } from './gtm';
 import { createMockGtmApi } from './gtmMock';
 import { createMockPayDeskApi } from './payDeskMock';
@@ -85,6 +96,8 @@ export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ 
 export const tasksApi: TasksApi = IS_MOCK
   ? createMockTasksApi()
   : createTasksApi({ http: real().http, isWeb: Platform.OS === 'web', downloadPdf: downloadToCache, baseUrl: real().API_URL });
+/** Task links, time, month, many-at-once, team lists and projects (also /staff/tasks). */
+export const taskToolsApi: TaskToolsApi = IS_MOCK ? createMockTaskToolsApi(tasksApi) : createTaskToolsApi(real().http);
 
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
@@ -94,6 +107,22 @@ export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Many supplier payments in one transfer; the reimbursement report. */
+export const payReportsApi: PayReportsApi = IS_MOCK ? createMockPayReportsApi() : createPayReportsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+/** Where an overseas purchase is. */
+export const importsApi: ImportsApi = IS_MOCK ? createMockImportsApi() : createImportsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Supplier credit, entry by entry. */
+export const supplierLedgerApi: SupplierLedgerApi = IS_MOCK ? createMockSupplierLedgerApi() : createSupplierLedgerApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** One customer bank transfer: details, edit, withdraw. */
+export const bankTransfersApi: BankTransfersApi = IS_MOCK
+  ? createMockBankTransfersApi(async (id) => (await workApi.bankTransfers(null, 'all')).transfers.find((t) => t.id === id)) : createBankTransfersApi(real().http);
+
+/** Subscriptions and dues, and the bills we owe suppliers. */
+export const duesApi: DuesApi = IS_MOCK ? createMockDuesApi() : createDuesApi({ http: real().http, isWeb: Platform.OS === 'web' });
+export const supplierBillsApi: SupplierBillsApi = IS_MOCK ? createMockSupplierBillsApi() : createSupplierBillsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** Notification centre, unread badge, mute settings and this phone's push token (/staff/workspace). */
 export const notifyApi: NotifyApi = IS_MOCK ? createMockNotifyApi() : createNotifyApi(real().http);
@@ -174,8 +203,13 @@ export const customerMoneyApi: CustomerMoneyApi = IS_MOCK ? createMockCustomerMo
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
+export type * from './taskTools';
 export type * from './teams';
 export type * from './payDesk';
+export type { TransferDetails, TransferFull } from './bankTransfers';
+export type { Due, DueOptions, DuesApi } from './dues';
+export type { LedgerBalance, LedgerEntry, SupplierLedgerApi } from './supplierLedger';
+export type { SupplierBill, SupplierBillsApi } from './supplierBills';
 export type * from './customerMessages';
 export type * from './queues';
 export type * from './notify';

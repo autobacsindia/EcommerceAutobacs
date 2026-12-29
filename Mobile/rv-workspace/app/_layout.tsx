@@ -175,9 +175,11 @@ function Gate() {
         <Stack.Screen name="search" options={{ title: 'Search' }} />
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
+        <Stack.Screen name="jobs/new" options={{ title: 'New project' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
         <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="tasks/lists" options={{ title: 'Folders and lists' }} />
         <Stack.Screen name="tasks/new" options={{ title: 'New task', presentation: 'modal' }} />
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
@@ -193,9 +195,29 @@ function Gate() {
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
         <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
         <Stack.Screen name="payments/[id]" options={{ title: 'Payment' }} />
+        <Stack.Screen name="payments/edit" options={{ title: 'Edit payment' }} />
+        <Stack.Screen name="payments/correct" options={{ title: 'Correct a payment record' }} />
+        <Stack.Screen name="payments/imports/index" options={{ title: 'Imports' }} />
+        <Stack.Screen name="payments/imports/[id]" options={{ title: 'Import' }} />
+        <Stack.Screen name="payments/subscriptions/index" options={{ title: 'Subscriptions and dues' }} />
+        <Stack.Screen name="payments/subscriptions/form" options={{ title: 'Subscription' }} />
+        <Stack.Screen name="payments/subscriptions/[id]" options={{ title: 'Subscription' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.paymentsDesk}>
+        <Stack.Screen name="payments/manual" options={{ title: 'Add a payment already made' }} />
+        <Stack.Screen name="payments/reimbursements" options={{ title: 'Reimbursements' }} />
+        <Stack.Screen name="payments/pay-many/index" options={{ title: 'Pay many in one transfer' }} />
+        <Stack.Screen name="payments/pay-many/[id]" options={{ title: 'Pay many' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.supplierCredit}>
+        <Stack.Screen name="supplier-ledger/[id]" options={{ title: 'Supplier credit' }} />
+        <Stack.Screen name="payments/bills/index" options={{ title: 'Bills we owe suppliers' }} />
+        <Stack.Screen name="payments/bills/form" options={{ title: 'Supplier bill' }} />
+        <Stack.Screen name="payments/bills/[id]" options={{ title: 'Supplier bill' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.bankTransfers}>
         <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />
+        <Stack.Screen name="bank-transfer/[id]" options={{ title: 'Bank transfer' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />

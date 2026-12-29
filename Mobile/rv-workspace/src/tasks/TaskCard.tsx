@@ -48,9 +48,13 @@ function Action({ icon, label, color, onPress, side = 'right' }: { icon: keyof t
   );
 }
 
-export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; compact?: boolean; swipe?: boolean }) {
+export function TaskCard({ t, compact = false, swipe = true, picked, onPick }: {
+  t: TaskRow; compact?: boolean; swipe?: boolean;
+  /** Picking several: a tap picks the card instead of opening it. */
+  picked?: boolean; onPick?: () => void;
+}) {
   const ref = useRef<SwipeableMethods>(null);
-  const { complete, snooze, reschedule } = useTaskActions();
+  const { complete, finish, snooze, reschedule } = useTaskActions();
   const busy = (complete.isPending && complete.variables?.id === t.id) || (reschedule.isPending && reschedule.variables?.t.id === t.id);
   const justDone = complete.isSuccess && complete.variables?.id === t.id;
   const canDone = t.can.status && t.status !== 'done' && t.bucket === 'open';
@@ -59,11 +63,11 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
   const open = () => router.push({ pathname: '/tasks/[id]', params: { id: t.id } });
 
   const card = (
-    <PressScale onPress={open} accessibilityLabel={`${t.code} ${t.title}${due ? `, ${due.text}` : ''}`} style={[styles.card, busy && { opacity: 0.55 }]}>
+    <PressScale onPress={onPick ?? open} accessibilityLabel={`${t.code} ${t.title}${due ? `, ${due.text}` : ''}`} style={[styles.card, busy && { opacity: 0.55 }, picked && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
       <View style={[styles.stripe, { backgroundColor: PRIORITY_COLOR[t.priority] }]} />
       <View style={{ flex: 1, gap: compact ? 4 : 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-          {justDone || t.status === 'done' ? (
+          {onPick ? <Ionicons name={picked ? 'checkbox' : 'square-outline'} size={20} color={picked ? colors.green : colors.muted} /> : justDone || t.status === 'done' ? (
             <Animated.View entering={ZoomIn.springify().damping(10)}><Ionicons name="checkmark-circle" size={20} color={colors.green} /></Animated.View>
           ) : (
             <Ionicons name={STATUS_ICON[t.status].name} size={20} color={STATUS_ICON[t.status].color} />
@@ -86,10 +90,16 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
           {t.priority === 'urgent' || t.priority === 'high' ? (
             <View style={styles.flag}><Ionicons name="flag" size={11} color={PRIORITY_COLOR[t.priority]} /><Text style={[styles.dueText, { color: PRIORITY_COLOR[t.priority] }]}>{t.priorityLabel}</Text></View>
           ) : null}
+          {t.needsReason ? <View style={[styles.due, { backgroundColor: colors.badSoft }]}><Text style={[styles.dueText, { color: colors.bad }]}>Say why it is late</Text></View> : null}
           {t.needsAccept ? <View style={[styles.due, { backgroundColor: colors.infoSoft }]}><Text style={[styles.dueText, { color: colors.info }]}>New · accept</Text></View> : null}
           {t.checklist.total ? (
             <View style={styles.flag}><Ionicons name="checkbox-outline" size={12} color={colors.muted} /><Text style={styles.metaText}>{t.checklist.done}/{t.checklist.total}</Text></View>
           ) : null}
+          {t.subtasks?.total ? (
+            <View style={styles.flag}><Ionicons name="git-branch-outline" size={12} color={colors.muted} /><Text style={styles.metaText}>{t.subtasks.done}/{t.subtasks.total}</Text></View>
+          ) : null}
+          {t.waitingOn ? <View style={styles.flag}><Ionicons name="hourglass-outline" size={11} color={colors.warn} /><Text style={styles.metaText}>Waiting on {t.waitingOn}</Text></View> : null}
+          {t.tags?.slice(0, 2).map((tag) => <Text key={tag} style={styles.metaText}>#{tag}</Text>)}
           {t.commentCount ? (
             <View style={styles.flag}><Ionicons name="chatbubble-outline" size={11} color={colors.muted} /><Text style={styles.metaText}>{t.commentCount}</Text></View>
           ) : null}
@@ -101,7 +111,7 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
   );
 
   // Web previews: no swipe (mouse drag fights scrolling); tap still opens the task.
-  if (!swipe || Platform.OS === 'web' || (!canDone && !canMove)) {
+  if (!swipe || onPick || Platform.OS === 'web' || (!canDone && !canMove)) {
     return <Animated.View entering={FadeIn} exiting={FadeOut} layout={LinearTransition}>{card}</Animated.View>;
   }
   return (
@@ -115,7 +125,7 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
         overshootRight={false}
         containerStyle={{ borderRadius: radius.lg }}
         renderLeftActions={canDone ? () => (
-          <Action side="left" icon="checkmark-done" label="Done" color={colors.green} onPress={() => { ref.current?.close(); complete.mutate(t); }} />
+          <Action side="left" icon="checkmark-done" label="Done" color={colors.green} onPress={() => { ref.current?.close(); finish(t); }} />
         ) : undefined}
         renderRightActions={canMove ? () => (
           <View style={{ flexDirection: 'row' }}>
@@ -126,7 +136,7 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
         onSwipeableWillOpen={() => haptic.light()}
         onSwipeableOpen={(dir) => {
           // A full swipe right is the gesture itself: no second tap needed.
-          if (dir === 'right' && canDone) { ref.current?.close(); complete.mutate(t); }
+          if (dir === 'right' && canDone) { ref.current?.close(); finish(t); }
         }}
       >
         {card}

@@ -163,6 +163,8 @@ export type SupplierFull = SupplierInput & {
   bankChangedAt: string | null;
   bankChangedBy: string;
   updatedAt: string;
+  /** What they owe us, per currency: only for the teams the server shows it to. */
+  credit?: { currency: string; owed: number; owedText: string }[];
   can: { edit: boolean; revealAccount?: boolean };
 };
 
