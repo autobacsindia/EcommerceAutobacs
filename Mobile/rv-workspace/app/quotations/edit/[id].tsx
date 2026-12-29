@@ -20,7 +20,7 @@ export default function EditQuotation() {
   const query = useQuery({ queryKey: quotationFormKey(id), queryFn: () => salesApi.quotation(id), staleTime: 0, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false });
 
   if (query.isPending || (query.isFetching && !query.isFetchedAfterMount)) return <DetailSkeleton />;
-  if (query.error) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
+  if (query.error && !query.data) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
   const q = query.data;
   const edit = editState(q);
   return (

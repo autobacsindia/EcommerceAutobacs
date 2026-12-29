@@ -33,7 +33,7 @@ export default function SalesRatings() {
         <Button label="Later" onPress={() => setMonth(shiftMonth(month, 1))} disabled={month >= thisMonth} style={{ flex: 1 }} />
       </View>
       {query.isPending ? <ListSkeleton rows={3} />
-        : query.error ? (
+        : query.error && !query.data ? (
           query.error instanceof ApiError && query.error.notAvailable
             ? <ComingSoon what="Service ratings" />
             : <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />

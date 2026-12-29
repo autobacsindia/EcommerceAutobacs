@@ -58,7 +58,7 @@ export default function ProblemScreen() {
   });
 
   if (query.isPending) return <DetailSkeleton />;
-  if (query.error) {
+  if (query.error && !query.data) {
     return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
   }
   const p = query.data;
