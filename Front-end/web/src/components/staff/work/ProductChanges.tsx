@@ -59,6 +59,14 @@ const localNow = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 export const differenceText = (n: number) => (n > 0 ? `${rupees(n)} more to pay` : n < 0 ? `${rupees(-n)} to go back` : 'No difference');
+/** A saved change. Nobody may read "more to pay" for money the customer does not owe (given away, or taken back). */
+const changeMoneyText = (c: ProductChange) => {
+  const { old, new: now, difference, settlement } = c.money!;
+  const amounts = `${rupees(old)} → ${rupees(now)}`;
+  if (c.undone) return amounts;
+  const words = settlement === 'absorbed' ? `${rupees(difference)} given away` : differenceText(difference);
+  return [amounts, words, c.moneyStatus].filter(Boolean).join(' · ');
+};
 
 function useSettled<T>(value: T, ms = 350) {
   const [settled, setSettled] = useState(value);
@@ -335,7 +343,7 @@ export default function ProductChanges({ orderId, onChanged }: { orderId: string
                 {side(c.from)} <ArrowRight className="h-3.5 w-3.5" aria-label="changed to" /> <strong>{side(c.to)}</strong>
               </p>
               <p className="text-xs text-gray-600">
-                Changed by {c.by}, {formatDateTimeIST(c.at)}. Customer agreed by {c.agreement.howLabel.toLowerCase()} on {formatDateTimeIST(c.agreement.at)}{c.agreement.note && `: “${c.agreement.note}”`}
+                Changed by {c.by}, {formatDateTimeIST(c.at)}. Customer agreed ({c.agreement.howLabel}) on {formatDateTimeIST(c.agreement.at)}{c.agreement.note && `: “${c.agreement.note}”`}
                 {c.agreement.proof.map((f, i) => (
                   <a key={f.id} className="ml-2 font-medium text-blue-700 underline" target="_blank" rel="noopener noreferrer"
                     href={`/api/v1/staff/orders/${orderId}/product-changes/${c.id}/proof/${f.id}`}>Screenshot {i + 1}</a>
@@ -343,7 +351,7 @@ export default function ProductChanges({ orderId, onChanged }: { orderId: string
               </p>
               {c.money && (
                 <p className="text-xs text-gray-800">
-                  {rupees(c.money.old)} → {rupees(c.money.new)} · {differenceText(c.money.difference)}{!c.undone && c.moneyStatus && ` · ${c.moneyStatus}`}
+                  {changeMoneyText(c)}
                 </p>
               )}
               {c.absorbReason && <p className="text-xs text-gray-800">Reason for the old price: “{c.absorbReason}”</p>}

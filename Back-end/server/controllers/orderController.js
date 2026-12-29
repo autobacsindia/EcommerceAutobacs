@@ -375,7 +375,11 @@ export const getOrderById = async (req, res) => {
   const shipsFrom = await shipsFromForCustomer(order);
 
   const normalizedOrder = {
-    ...(staffView ? order : customerSafeOrder(order)),
+    ...(staffView
+      // Notes, reasons and proof of a changed product: only through /staff/orders/:id/product-changes,
+      // which decides who sees what. Here everyone gets the old name, new name and date.
+      ? { ...order, ...(order.productChanges?.length ? { productChanges: customerProductChanges(order) } : {}) }
+      : customerSafeOrder(order)),
     // Where it ships from, city only (utils/shipsFrom.js). Absent while switched off.
     ...(shipsFrom ? { shipsFrom } : {}),
     // { number, date } once Accounts has uploaded the GST invoice, else null.

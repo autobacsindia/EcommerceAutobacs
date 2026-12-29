@@ -472,6 +472,32 @@ describe('the customer does not pay the difference', () => {
     await doChange(order, { _id: change.to.productId }, 2000);
   });
 
+  it('the reason for the old price reaches only the money people, on every screen', async () => {
+    const { order, change } = await setup();
+    const why = 'Repeat buyer, our delay';
+    await changes.settle(mkt, id(order), change.id, { action: 'absorb', reason: why }, req);
+    const [member, sales, ops] = await Promise.all([makeUser('staff', 'marketing'), makeUser('staff', 'sales', true), makeUser('staff', 'operations')]);
+    const urls = [`/orders/${id(order)}`, `/staff/work/orders/${id(order)}`, `/staff/orders/${id(order)}/extra-charges`, `/staff/orders/${id(order)}/product-changes`];
+    for (const u of [member, sales, ops, proc]) {
+      const s = await signIn(u);
+      const texts = await Promise.all(urls.map(async (url) => (await s.get(url)).text));
+      expect(texts.filter((t) => t.includes(why))).toEqual([]);
+    }
+    const a = await signIn(accounts);
+    expect((await a.get(urls[3])).body.changes[0].absorbReason).toBe(why);
+    // The history still says what happened and to which products.
+    const o = await reload(order);
+    expect(o.workflow.history.find((h) => h.action === 'product_change_absorbed').note).toBe('Roof rail X → Roof rail Y');
+  });
+
+  it('the order itself carries only the old name, new name and date, for staff too', async () => {
+    const { order } = await setup();
+    for (const u of [admin, mkt, await makeUser('staff', 'marketing')]) {
+      const { body } = await (await signIn(u)).get(`/orders/${id(order)}`);
+      expect(body.order.productChanges).toEqual([{ lineId: lineOf(order), from: 'Roof rail X', to: 'Roof rail Y', at: expect.any(String) }]);
+    }
+  });
+
   it('give it at the old price instead, also after Accounts rejected the charge', async () => {
     const { order, change } = await setup();
     const e = await OrderExtraCharge.findOne({ order: order._id });
