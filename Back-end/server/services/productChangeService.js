@@ -631,7 +631,7 @@ export async function settle(actor, orderId, changeId, { action, reason } = {}, 
   const extra = await orderExtraChargeRepository.findById(c.extraCharge);
   if (extra?.status === 'paid' && !extra.refund) throw fail('The customer has just paid the difference. Refresh the order.', 409);
   if (extra && ['awaiting_accounts', 'approved'].includes(extra.status)) {
-    await cancelLoaded(actor, extra, { note: action === 'undo' ? `Product change taken back: ${why}` : `New product given at the old price: ${why}` }, req);
+    await cancelLoaded(actor, extra, { note: action === 'undo' ? `Product change taken back: ${why}` : 'New product given at the old price' }, req);
   }
 
   const now = new Date();
@@ -641,7 +641,10 @@ export async function settle(actor, orderId, changeId, { action, reason } = {}, 
     'workflow.lines': { $elemMatch: { itemId: c.lineId, customerPaymentExtra: c.extraCharge } },
     productChanges: { $elemMatch: { _id: c._id, settlement: SETTLEMENT.EXTRA, undoneAt: null } },
   };
-  const evt = workflowEvent(actor, undo ? 'product_change_undone' : 'product_change_absorbed', { itemId: c.lineId, note: why });
+  const swap = `${snapshotName(c.from)} → ${snapshotName(c.to)}`;
+  // Every team reads this history. Why a price was given away is only for those who answer for the
+  // money, so it stays on the change itself (`absorbReason`, see seesReasons).
+  const evt = workflowEvent(actor, undo ? 'product_change_undone' : 'product_change_absorbed', { itemId: c.lineId, note: undo ? why : swap });
   const history = { 'workflow.history': { $each: [evt], $slice: -300 } };
   const saved = await inTransaction(async (session) => {
     const updated = undo
@@ -674,7 +677,6 @@ export async function settle(actor, orderId, changeId, { action, reason } = {}, 
   auditLogger.logAction(req, 'UPDATE', 'Order', orderIdText, { change: evt.action, itemId, reason: why });
   if (undo) await enqueue(WORKFLOW_CHAT_JOB, { event: 'product_change_undone', orderId: orderIdText, itemId, by: actor.name, note: why });
   else {
-    const swap = `${snapshotName(c.from)} → ${snapshotName(c.to)}`;
     await enqueue(WORKFLOW_CHAT_JOB, { event: 'product_changed', orderId: orderIdText, itemId, by: actor.name, note: swap });
     await enqueue(WORKFLOW_CHAT_JOB, { event: 'product_change_accounts', orderId: orderIdText, itemId, by: actor.name, note: `${swap}. ${accountsNote(after)}` });
   }
