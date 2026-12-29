@@ -10,8 +10,8 @@
  * storage (src/files/imageUpload) and only its reference is saved. The banner
  * is the strip across the top of the live website: the save asks first, and
  * which banner is showing is always the server's verdict, read again afterwards.
- * Pictures chosen on the phone are sent 1280 px wide (the shared picker) — right
- * for the Mobile artwork, soft for Desktop (3840 px), and the screen says so.
+ * A chosen picture keeps the width its place wants (3840, 2048 or 1280 px) and
+ * is never blown up: a smaller one is sent as it is and the screen says so.
  */
 import { useState } from 'react';
 import { Image, Switch, View } from 'react-native';
@@ -60,7 +60,7 @@ export default function BannerEdit() {
     if (uploading) return;
     setUploadError('');
     let files;
-    try { files = await choosePhotos(1); } catch { setUploadError(PICK_FAILED); return; }
+    try { files = await choosePhotos(1, BANNER_SLOT_SPECS[slot].width); } catch { setUploadError(PICK_FAILED); return; }
     if (!files[0]) return;
     setUploading(slot);
     try {
@@ -103,8 +103,8 @@ export default function BannerEdit() {
           <Section title="Artwork">
             <Card style={{ gap: spacing.md }}>
               <T kind="small">
-                One picture is enough: it fills the screen width and is never cropped. A picture chosen on this phone is sent 1280 px wide — right for
-                the Mobile artwork. Desktop artwork should be 3840 × 256 px; upload that on RV web, or it will look soft on computers.
+                One picture is enough: it fills the screen width and is never cropped. Choose the designer’s original file:
+                a picture sent through WhatsApp is made smaller and will look soft on computers.
               </T>
               {BANNER_SLOTS.map((slot) => {
                 const spec = BANNER_SLOT_SPECS[slot];

@@ -37,6 +37,7 @@ const products: CatalogueProduct[] = [
     brand: 'Lightforce', categories: [{ _id: 'c2', name: 'LED light bars' }], compatibleVehicles: [{ _id: 'v1', make: 'Toyota', model: 'Hilux' }],
     images: [{ ...img(1), isPrimary: true }, img(2)], shortDescription: '210 mm LED driving light, 1 lux at 820 m.',
     description: '<p>Hand-built in Australia.</p><p>Comes with a 5-year warranty.</p>', seo: { metaTitle: 'Lightforce Venom LED', noindex: false },
+    isFeatured: true, shippingClass: 'medium', shippingClassSource: 'manual', festivalOfferSetting: { mode: 'custom', percent: 7 }, seoReview: { status: 'in_progress', updatedAt: ago(30) }, tags: ['led', 'driving light'],
   },
   {
     _id: 'p2', name: 'OME 2" lift kit — Thar', slug: 'ome-lift-thar', productType: 'simple', price: 124500, originalPrice: null, stock: 'low', isActive: true,
@@ -44,6 +45,11 @@ const products: CatalogueProduct[] = [
   },
   {
     _id: 'p3', name: 'Roof rack (draft)', slug: 'roof-rack', productType: 'variable', price: 18000, priceMin: 18000, priceMax: 26000, stock: 'in', isActive: false, variantCount: 3,
+    variants: [
+      { _id: 'm1', label: 'Thar', attributes: [{ name: 'models', option: 'Thar' }], price: 18000, originalPrice: 21000, stock: 'in', sku: 'RR-THAR' },
+      { _id: 'm2', label: 'Jimny', attributes: [{ name: 'models', option: 'Jimny' }], price: 19500, originalPrice: null, stock: 'low' },
+      { _id: 'm3', label: 'Hilux', attributes: [{ name: 'models', option: 'Hilux' }], price: 26000, originalPrice: null, stock: 'out' },
+    ],
     brand: '', categories: [{ _id: 'c3', name: 'Suspension' }], images: [],
   },
 ];
@@ -79,8 +85,18 @@ const find = <T extends { _id: string }>(rows: T[], id: string, what: string): T
 const bool = (v: string | undefined, was: boolean | undefined) => (v === undefined ? was : v === 'true');
 
 function applyProduct(p: CatalogueProduct, b: ProductBody) {
-  const { uploadedImages, deletePublicIds, imageOrder, primaryImage, categories: cats, compatibleVehicles, seo, productType: _t, ...rest } = b;
+  const { uploadedImages, deletePublicIds, imageOrder, primaryImage, categories: cats, compatibleVehicles, seo, productType, variants, vehicleFitYears, saleEndsAt, shippingClass, ...rest } = b;
   Object.assign(p, rest);
+  // As the server: a type other than "with models" drops the models; models set the price range and stock.
+  if (productType) p.productType = productType;
+  if (productType === 'variable' && variants) {
+    p.variants = variants.map((v) => ({ ...v, _id: v._id ?? nextId('m') }));
+    const prices = variants.map((v) => v.price);
+    Object.assign(p, { variantCount: variants.length, price: Math.min(...prices), priceMin: Math.min(...prices), priceMax: Math.max(...prices), stock: variants.some((v) => v.stock === 'in' || v.stock === 'low') ? 'in' : 'out' });
+  } else if (productType) p.variants = [];
+  if (saleEndsAt !== undefined) p.saleEndsAt = saleEndsAt || null;
+  if (vehicleFitYears) p.vehicleFitYears = vehicleFitYears;
+  if (shippingClass !== undefined) Object.assign(p, { shippingClass: shippingClass || null, shippingClassSource: shippingClass ? 'manual' : null });
   if (cats) p.categories = cats.map((id) => categories.find((c) => c._id === id) ?? id);
   if (compatibleVehicles) p.compatibleVehicles = compatibleVehicles.map((id) => vehicles.find((v) => v._id === id) ?? id);
   if (seo) p.seo = normSeo(seo);
@@ -93,17 +109,65 @@ function applyProduct(p: CatalogueProduct, b: ProductBody) {
   }
 }
 
+const redirects = new Map<string, string | null>();
+function bulk(ids: string[], apply: (p: CatalogueProduct) => void) {
+  const hits = products.filter((p) => ids.includes(p._id));
+  hits.forEach(apply);
+  return { requested: ids.length, updated: hits.length, unchanged: 0, notFound: ids.filter((id) => !hits.some((p) => p._id === id)) };
+}
+
 export function createMockCatalogueApi(): CatalogueApi {
   return {
-    async products({ page: p, search, status }) {
+    async products({ page: p, search, status, filters = {} }) {
       await wait();
       const t = search.trim().toLowerCase();
-      const rows = products.filter((x) => (!t || x.name.toLowerCase().includes(t)) && (status === 'all' || (status === 'active') === (x.isActive !== false)));
+      const { type = 'all', category } = filters;
+      const parentOf = (id: string) => { const c = categories.find((x) => x._id === id)?.parent; return typeof c === 'object' ? c?._id : c; };
+      const inCategory = (x: CatalogueProduct) => !category || (x.categories ?? []).map((c) => (typeof c === 'string' ? c : c._id)).some((id) => id === category || parentOf(id) === category);
+      const rows = products.filter((x) => (type === 'all' || (x.productType ?? 'simple') === type) && inCategory(x) && (!t || x.name.toLowerCase().includes(t)) && (status === 'all' || (status === 'active') === (x.isActive !== false)));
       const r = page(rows, p, 20);
       return { products: r.rows.map((x) => ({ ...x })), page: r.page, pages: r.pages, total: r.total };
     },
     async product(id) { await wait(); return clone(find(products, id, 'Product')); },
     async saveProduct(id, body) { await wait(500); applyProduct(find(products, id, 'Product'), body); },
+    async createProduct(body) {
+      await wait(500);
+      if (products.some((x) => x.slug === body.slug)) throw new ApiError('A product with this web address already exists.', 409);
+      const p = { _id: nextId('p'), name: body.name ?? '', price: 0, stock: 'in', isActive: true, images: [] } as CatalogueProduct;
+      applyProduct(p, body);
+      products.unshift(p);
+      return p._id;
+    },
+    async setSeoReview(id, status) { await wait(); find(products, id, 'Product').seoReview = { status, updatedAt: new Date().toISOString() }; },
+    async productRedirect(id) { await wait(); return redirects.get(id) ?? null; },
+    async setProductRedirect(id, to) { await wait(); redirects.set(id, to); },
+    async liveProducts(search, limit) {
+      await wait();
+      const t = search.trim().toLowerCase();
+      return clone(products.filter((x) => x.isActive !== false && x.name.toLowerCase().includes(t)).slice(0, limit));
+    },
+    async saveFestivalOffer(id, { mode, percent, variants }) {
+      await wait();
+      const p = find(products, id, 'Product');
+      p.festivalOfferSetting = mode === 'auto' ? null : { mode, percent };
+      p.festivalOfferVariantSettings = variants.flatMap((v) => (v.mode === 'inherit' ? [] : [{ variantId: v.variantId, mode: v.mode, percent: v.percent }]));
+    },
+    async setFestivalOffers(ids, mode, percent) {
+      await wait();
+      return bulk(ids, (p) => { p.festivalOfferSetting = mode === 'auto' ? null : { mode, ...(percent !== null ? { percent } : {}) }; });
+    },
+    async festivalExceptions(mode) {
+      await wait();
+      return { products: products.flatMap((p) => (p.festivalOfferSetting && (!mode || p.festivalOfferSetting.mode === mode) ? [{ _id: p._id, name: p.name, price: p.price, festivalOfferSetting: p.festivalOfferSetting }] : [])), nextCursor: null };
+    },
+    async setSizeClasses(ids, cls) {
+      await wait();
+      return bulk(ids, (p) => { Object.assign(p, cls === 'auto' ? { shippingClass: null, shippingClassSource: null } : { shippingClass: cls, shippingClassSource: 'manual' }); });
+    },
+    async sizeClassList(cls) {
+      await wait();
+      return { products: products.filter((p) => (p.shippingClass ?? 'none') === cls).map((p) => ({ _id: p._id, name: p.name, isActive: p.isActive, shippingClass: p.shippingClass ?? null, shippingClassSource: p.shippingClassSource ?? null })), nextCursor: null };
+    },
     async productImageTarget() { await wait(); return { provider: 'mock' }; },
     async brandOptions() { await wait(); return brands.filter((b) => b.isActive).map(({ _id, name }) => ({ _id, name })); },
     async categories() { await wait(); return categories.map((c) => ({ ...c })); },
@@ -151,6 +215,28 @@ export function createMockCatalogueApi(): CatalogueApi {
       const t = search.trim().toLowerCase();
       const r = page(vehicles.filter((v) => !t || `${v.make} ${v.model}`.toLowerCase().includes(t)), p, 20);
       return { vehicles: r.rows.map((v) => ({ ...v })), page: r.page, pages: r.pages, total: r.total };
+    },
+    async linkedProducts(kind, id, { page: p, search }) {
+      await wait();
+      const brand = kind === 'brand' ? find(brands, id, 'Brand').name.toLowerCase() : '';
+      const t = search.trim().toLowerCase();
+      const r = page(products.filter((x) => x.isActive !== false && (kind === 'brand'
+        ? (x.brand ?? '').toLowerCase() === brand
+        : (x.compatibleVehicles ?? []).some((v) => (typeof v === 'string' ? v : v._id) === id) && x.name.toLowerCase().includes(t))), p, 20);
+      return { products: clone(r.rows), page: r.page, pages: r.pages, total: r.total };
+    },
+    async linkProducts(kind, id, ids) {
+      await wait();
+      const rows = products.filter((x) => ids.includes(x._id));
+      if (kind === 'brand') { const { name } = find(brands, id, 'Brand'); rows.forEach((x) => { x.brand = name; }); }
+      else { const v = find(vehicles, id, 'Vehicle'); rows.forEach((x) => { x.compatibleVehicles = [...(x.compatibleVehicles ?? []), v]; }); }
+      return rows.length;
+    },
+    async unlinkProduct(kind, id, pid) {
+      await wait();
+      const x = find(products, pid, 'Product');
+      if (kind === 'brand') x.brand = '';
+      else x.compatibleVehicles = (x.compatibleVehicles ?? []).filter((v) => (typeof v === 'string' ? v : v._id) !== id);
     },
     async vehicle(id) { await wait(); return clone(find(vehicles, id, 'Vehicle')); },
     async createVehicle(f, image) {

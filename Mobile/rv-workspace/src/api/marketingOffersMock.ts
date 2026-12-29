@@ -6,7 +6,7 @@
  */
 import { ApiError } from './http';
 import type {
-  CampaignDetail, CampaignReport, CampaignRedemption, IgLogRow, IgMedia, IgRule, OffersApi, SpinCampaign, SpinPrize,
+  CampaignDetail, CampaignMember, CampaignReport, CampaignRedemption, IgLogRow, IgMedia, IgRule, OffersApi, SpinCampaign, SpinPrize, TierAssignment,
 } from './marketingOffers';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +31,7 @@ const campaigns: CampaignDetail[] = [
   {
     _id: 'cm1', slug: 'festive-2026', name: 'Festive 2026', status: 'live', audience: 'everyone', startsAt: ago(500), endsAt: ahead(12), couponCode: 'FESTIVE26',
     maxRedemptions: 500, redeemedCount: 412, discountGivenRupees: 186500, requireVerifiedEmail: true, requireActivation: false, allowKarmaStacking: false,
-    tiers: [], productTiers: [{ code: 'profender', label: 'Profender', percent: 8 }, { code: 'rest', label: 'Everything else', percent: 4, isDefault: true }],
+    tiers: [], productTiers: [{ code: 'profender', label: 'Profender', percent: 8, matchQueries: ['profender'] }, { code: 'rest', label: 'Everything else', percent: 4, isDefault: true }],
     resolution: 'best', maxDiscountPerOrder: 15000, landingPath: '/festive',
   },
   {
@@ -41,6 +41,14 @@ const campaigns: CampaignDetail[] = [
     resolution: 'best', maxDiscountPerOrder: null, landingPath: '/members',
   },
 ];
+const blankMember: CampaignMember = {
+  _id: '', email: '', name: null, status: 'invited', claimedAt: null, redeemedAt: null, discountRupees: 0, reviewNote: null, phone: null, address: null, pincode: null, state: null,
+};
+const members: CampaignMember[] = [
+  { ...blankMember, _id: 'mb1', email: 'asha@example.test', name: 'Asha Nair', status: 'redeemed', claimedAt: ago(30), redeemedAt: ago(20), discountRupees: 2000, address: '12 Demo Road', pincode: '682001', state: 'Kerala', phone: '9000000000' },
+  { ...blankMember, _id: 'mb2', email: 'vivek@example.test', name: 'Vivek', reviewNote: 'Address is missing the house number' },
+];
+const tierRows: TierAssignment[] = [{ _id: 'ta1', tierCode: 'profender', matchedCodes: ['profender'], matchedQueries: ['profender'], product: { _id: 'pd0', name: 'Profender monotube' } }];
 const redemptions: CampaignRedemption[] = [
   { _id: 'rd1', code: 'FESTIVE26', discountAmount: 1200, createdAt: ago(4), user: { _id: 'u1', name: 'Rahul Menon', email: 'rahul@example.test' }, order: { _id: 'or00000000000001', status: 'processing', paymentStatus: 'paid', totalAmount: 28800, createdAt: ago(4) } },
   { _id: 'rd2', code: 'FESTIVE26', discountAmount: 600, createdAt: ago(10), user: null, order: { _id: 'or00000000000002', status: 'pending', paymentStatus: 'pending', totalAmount: 14400, createdAt: ago(10) } },
@@ -124,6 +132,45 @@ export function createMockOffersApi(): OffersApi {
       ] };
     },
 
+    async tierAssignments(_id, tierCode) {
+      await wait();
+      const rows = tierRows.filter((r) => !tierCode || r.tierCode === tierCode);
+      return { rows: rows.map((r) => ({ ...r })), nextCursor: null, counts: { profender: tierRows.length } };
+    },
+    async previewTier(_id, tierCode, query) {
+      await wait();
+      const all = query.trim().length < 3;
+      return {
+        query: query.trim(), tierCode, matched: 2, catalogueTotal: 930, ratio: all ? 0.9 : 0.002, truncated: false, requiresConfirmation: all,
+        warning: all ? 'This search matches most of the catalogue.' : null, onSaleCount: 1, movedByOverlap: 0,
+        products: [
+          { id: 'pd1', name: 'Profender shock absorber set', brand: 'Profender', price: 42000, onSale: false, currentTier: null, resultingTier: tierCode },
+          { id: 'pd2', name: 'Profender lift kit', brand: 'Profender', price: 68000, onSale: true, currentTier: 'rest', resultingTier: tierCode },
+        ],
+      };
+    },
+    async assignTier(_id, { tierCode, query, productIds }) {
+      await wait();
+      for (const pid of productIds) tierRows.push({ _id: `ta${Date.now()}${pid}`, tierCode, matchedCodes: [tierCode], matchedQueries: [query], product: { _id: pid, name: pid === 'pd1' ? 'Profender shock absorber set' : 'Profender lift kit' } });
+    },
+    async tierDrift() { await wait(); return { unassigned: 1, byTier: [{ tierCode: 'profender', label: 'Profender', query: 'profender', missing: [{ id: 'pd9', name: 'Profender steering damper' }] }] }; },
+    async campaignMembers(_id, { status, q }) {
+      await wait();
+      const t = q.trim().toLowerCase();
+      const rows = members.filter((m) => (!status || m.status === status) && (!t || `${m.name ?? ''} ${m.email}`.toLowerCase().includes(t)));
+      const n = (s: string) => members.filter((m) => m.status === s).length;
+      return { members: rows.map((m) => ({ ...m })), nextCursor: null, counts: { invited: n('invited'), claimed: n('claimed'), redeemed: n('redeemed'), total: members.length } };
+    },
+    async importMembers(_id, list) {
+      await wait();
+      let inserted = 0;
+      for (const x of list) {
+        const had = members.find((m) => m.email === x.email.toLowerCase());
+        if (had) had.name = x.name ?? had.name;
+        else { inserted += 1; members.push({ ...blankMember, _id: `mb${members.length + 1}`, email: x.email.toLowerCase(), name: x.name }); }
+      }
+      return { inserted, updated: list.length - inserted, rejected: [] };
+    },
     async spinCampaigns() { await wait(); return { campaigns: spins.map((s) => ({ ...s })), nextCursor: null }; },
     async createSpinCampaign(body) {
       await wait();

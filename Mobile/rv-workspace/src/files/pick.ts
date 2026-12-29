@@ -13,6 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { kindOf, type PickedFile } from '../lib/attachments';
+import { artworkSize } from '../lib/marketingForms';
 import { TASK_PICK_TYPES, taskFileType } from '../lib/taskFiles';
 import { onTrip } from '../settings/lockRules';
 
@@ -37,10 +38,10 @@ async function blobSize(uri: string): Promise<number | undefined> {
   }
 }
 
-/** Any picture → a 1280 px wide JPEG. The original is left alone (it is the person's own file). */
-async function shrink(uri: string, name?: string | null): Promise<PickedFile> {
-  const img = await ImageManipulator.manipulate(uri).resize({ width: 1280 }).renderAsync();
-  const out = await img.saveAsync({ compress: 0.7, format: SaveFormat.JPEG });
+/** Any picture → a 1280 px wide JPEG (or `width`). The original is left alone (it is the person's own file). */
+async function shrink(uri: string, name?: string | null, width = 1280, compress = 0.7): Promise<PickedFile> {
+  const img = await ImageManipulator.manipulate(uri).resize({ width }).renderAsync();
+  const out = await img.saveAsync({ compress, format: SaveFormat.JPEG });
   const base = String(name || '').replace(/\.[^.]*$/, '');
   return {
     uri: out.uri,
@@ -50,8 +51,11 @@ async function shrink(uri: string, name?: string | null): Promise<PickedFile> {
   };
 }
 
-/** Photos from the phone's gallery (no permission needed: the system's own photo chooser). [] when cancelled. */
-export async function choosePhotos(max: number): Promise<PickedFile[]> {
+/**
+ * Photos from the phone's gallery (no permission needed: the system's own photo chooser). [] when cancelled.
+ * `artworkWidth` = a banner's wanted width: kept that wide and sharper, never made larger than the original.
+ */
+export async function choosePhotos(max: number, artworkWidth?: number): Promise<PickedFile[]> {
   const res = await onTrip(() => ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: max > 1,
@@ -61,7 +65,9 @@ export async function choosePhotos(max: number): Promise<PickedFile[]> {
   }));
   if (res.canceled) return [];
   const out: PickedFile[] = [];
-  for (const a of res.assets.slice(0, Math.max(1, max))) out.push(await shrink(a.uri, a.fileName));
+  for (const a of res.assets.slice(0, Math.max(1, max))) {
+    out.push(artworkWidth ? await shrink(a.uri, a.fileName, artworkSize(artworkWidth, a.width), 0.9) : await shrink(a.uri, a.fileName));
+  }
   return out;
 }
 
