@@ -10,6 +10,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
+import { couponLines } from '../../src/lib/couponFollowUp';
 import { deadlineLine } from '../../src/lib/leads';
 import { rupees } from '../../src/lib/format';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
@@ -80,12 +81,21 @@ function WebsiteLeadScreenContent() {
         <T kind="caption">Came in {formatWhen(l.createdAt)}{d.orderNumber ? ` · ${d.orderNumber}` : ''}</T>
       </Card>
 
+      {l.coupon ? (
+        <Card style={{ gap: spacing.xs }}>
+          <T kind="label">{l.coupon.kind === 'gift' ? 'Gift coupon' : 'QR coupon'}</T>
+          <T kind="bodyBold" selectable style={{ letterSpacing: 1 }}>{l.coupon.code}</T>
+          {couponLines(l.coupon).map((line) => <T key={line} kind="small">{line}</T>)}
+        </Card>
+      ) : null}
+
       {l.instagramChat ? <LeadInstagram chat={l.instagramChat} /> : null}
 
       {l.contact ? (
         <Card style={{ gap: spacing.sm }}>
           <T kind="small">{[l.contact.phone, l.contact.email].filter(Boolean).join(' · ') || 'No phone or email saved'}</T>
-          <ContactButtons phone={l.contact.phone} email={l.contact.email} onCall={() => noteCall('lead', id)} />
+          <ContactButtons phone={l.contact.phone} email={l.contact.email} onCall={() => noteCall('lead', id)} noMessages={l.noMessages} />
+          {l.noMessages ? <T kind="small" style={{ color: colors.bad }}>Do not message: this customer replied STOP on WhatsApp. Call them instead.</T> : null}
           <EditContact id={id} contact={l.contact} />
         </Card>
       ) : null}
@@ -112,6 +122,7 @@ function WebsiteLeadScreenContent() {
         <FollowUpForm
           hasDeadline
           lateReasonNeeded={false}
+          noBuyReasons={l.coupon?.reasons}
           dueAt={l.nextFollowUp?.at ?? null}
           saving={record.isPending}
           error={record.message?.bad ? record.message.text : null}

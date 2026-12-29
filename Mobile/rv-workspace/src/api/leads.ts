@@ -26,7 +26,7 @@ export type LeadListOpts = {
   /** Meta only. */
   due?: 'overdue' | 'today'; tab?: string;
 };
-export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string };
+export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string; noBuyReason?: string };
 
 export interface LeadsApi {
   /** Who a lead can be moved to. Empty unless the server lets this person move leads (GTM head, admin). */
@@ -90,6 +90,7 @@ export function followUpBody(input: FollowUpInput): Record<string, string> {
   const body: Record<string, string> = { status: input.status, note: input.note.trim() };
   if (input.nextAt) body.nextAt = input.nextAt;
   if (input.lateReason?.trim()) body.lateReason = input.lateReason.trim();
+  if (input.noBuyReason) body.noBuyReason = input.noBuyReason;
   return body;
 }
 

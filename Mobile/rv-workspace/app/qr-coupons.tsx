@@ -12,6 +12,8 @@ import { useAccess } from '../src/auth/session';
 import { formatDay, formatWhen, istDate } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { qrBadge, qrLink, QR_MOVES, REGISTRATION_STATUS, ruleLines, type QrCampaign, type QrRegistration, type QrStatus } from '../src/lib/qrCoupons';
+import { FollowUpCustomer } from '../src/coupons/FollowUpCustomer';
+import { heldByOther, PEOPLE_SHOWS, stageText } from '../src/lib/couponFollowUp';
 import { QrCode } from '../src/promo/QrCode';
 import { QrForm } from '../src/promo/QrForm';
 import { onTrip } from '../src/settings/lockRules';
@@ -86,7 +88,7 @@ function Results({ id }: { id: string }) {
   );
 }
 
-function Person({ r, canOpen }: { r: QrRegistration; canOpen: boolean }) {
+function Person({ r, canOpen, canPick }: { r: QrRegistration; canOpen: boolean; canPick: boolean }) {
   const s = REGISTRATION_STATUS[r.status];
   return (
     <Card style={{ gap: 4 }}>
@@ -94,7 +96,8 @@ function Person({ r, canOpen }: { r: QrRegistration; canOpen: boolean }) {
         <T kind="bodyBold" style={{ flex: 1 }}>{r.name}</T>
         <Chip label={s.label} tone={s.tone} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Call ${r.name}`} onPress={() => void Linking.openURL(`tel:+91${r.phone}`)}><T style={{ color: colors.green }}>{r.phone}</T></Pressable>
+      {heldByOther(r.followUp) ? <T selectable>{r.phone}</T> : <Pressable accessibilityRole="button" accessibilityLabel={`Call ${r.name}`} onPress={() => void Linking.openURL(`tel:+91${r.phone}`)}><T style={{ color: colors.green }}>{r.phone}</T></Pressable>}
+      {r.noMessages ? <T kind="caption" style={{ color: colors.bad }}>Do not message: replied STOP on WhatsApp. Call only.</T> : null}
       <T kind="small" selectable>{r.email}</T>
       <T kind="bodyBold" selectable style={{ letterSpacing: 1 }}>{r.code}</T>
       <T kind="caption">Made {formatWhen(r.createdAt)} · {r.status === 'expired' ? 'Expired' : 'Valid until'} {formatWhen(r.expiresAt)}</T>
@@ -104,26 +107,31 @@ function Person({ r, canOpen }: { r: QrRegistration; canOpen: boolean }) {
           <T kind="small" style={canOpen ? { color: colors.green } : undefined}>{r.order.number} · {rupees(r.order.total)} · {rupees(r.order.discount)} off</T>
         </Pressable>
       ) : null}
+      {r.stage && !r.order ? <T kind="small">{stageText(r.stage)}</T> : null}
+      {r.followUp ? <FollowUpCustomer kind="qr" id={r.id} value={r.followUp} canPick={canPick} /> : null}
     </Card>
   );
 }
 
-function People({ id, canOpen }: { id: string; canOpen: boolean }) {
+function People({ id, canOpen, followUps }: { id: string; canOpen: boolean; followUps: boolean }) {
+  const [show, setShow] = useState<string>(followUps ? 'to_follow_up' : '');
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const q = useInfiniteQuery({
-    queryKey: [...QR_KEY, id, 'people', search],
-    queryFn: ({ pageParam }) => promoApi.qrRegistrations(id, { cursor: pageParam, search }),
+    queryKey: [...QR_KEY, id, 'people', search, show],
+    queryFn: ({ pageParam }) => promoApi.qrRegistrations(id, { cursor: pageParam, search, show }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
+  const canPick = followUps && !!q.data?.pages[0]?.canPick;
   return (
     <Section title="People">
+      <ChipRow>{PEOPLE_SHOWS.map((x) => <FilterChip key={x.value} label={x.label} on={show === x.value} onPress={() => setShow(x.value)} />)}</ChipRow>
       <Field label="Search" placeholder="Name, phone, email or code" value={text} autoCorrect={false} returnKeyType="search"
         onChangeText={(v) => { setText(v); if (!v.trim()) setSearch(''); }} onSubmitEditing={() => setSearch(text.trim())} />
       <PagedList query={q} what="People" rowsOf={(p) => p.registrations}
-        empty={<Empty icon="people-outline" title={search ? 'Nobody matches that search' : 'Nobody has registered yet'} />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((r) => <Person key={r.id} r={r} canOpen={canOpen} />)}</View>} />
+        empty={<Empty icon="people-outline" title={q.hasNextPage ? 'Nobody on this page. Load more to look further back' : search ? 'Nobody matches that search' : PEOPLE_SHOWS.find((x) => x.value === show)!.empty} />}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((r) => <Person key={`${show}${r.id}`} r={r} canOpen={canOpen} canPick={canPick} />)}</View>} />
     </Section>
   );
 }
@@ -173,7 +181,7 @@ export default function QrCoupons() {
           <Head key={`h${c.id}`} c={c} canEdit={access.qrEdit} onEdit={() => setForm('edit')} />
           <Code key={`q${c.id}`} slug={c.slug} sources={q.data.sources} />
           <Results key={`r${c.id}`} id={c.id} />
-          <People key={`p${c.id}`} id={c.id} canOpen={access.orderLists.includes('processing')} />
+          <People key={`p${c.id}`} id={c.id} canOpen={access.orderLists.includes('processing')} followUps={!access.qrEdit} />
         </>
       ) : null}
       <Button label={rules ? 'Hide how the discount works' : 'How the discount works (staff only)'} variant="ghost" onPress={() => setRules((v) => !v)} />
