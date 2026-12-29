@@ -5,7 +5,7 @@
  * Same data as the website's /installers page.
  */
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Linking, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -13,10 +13,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { fetchInstallers } from '../../src/api/installers';
 import InstallerMap, { type InstallerMapHandle } from '../../src/installers/InstallerMap';
 import { filterInstallers, fullAddress, telHref, whatsappHref, type Installer } from '../../src/installers/rules';
-import { colors, font, fs, radius, spacing } from '../../src/theme';
+import { elevation, colors, font, fs, radius, spacing } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { WHATSAPP_URL } from '../../src/support';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const open = (url: string | null) => {
   if (url) Linking.openURL(url).catch(() => {});
@@ -99,7 +100,7 @@ function InstallersScreenContent() {
       renderItem={({ item }) => (
         <View style={[s.row, item.slug === picked && s.rowOn]}>
           <PressScale onPress={() => pickFromList(item)} style={s.rowMain} accessibilityLabel={`${item.name}, ${item.city}. Show on map`}>
-            <Ionicons name="location" size={20} color={colors.green} />
+            <View style={s.rowPin}><Ionicons name="location" size={20} color={colors.green} /></View>
             <View style={{ flex: 1 }}>
               <Text style={s.rowName} numberOfLines={1}>{item.name}</Text>
               <Text style={s.rowSub} numberOfLines={1}>{[item.city, item.state].filter(Boolean).join(', ')}</Text>
@@ -145,10 +146,10 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   searchWrap: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, margin: spacing.lg, marginBottom: spacing.md,
-    paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
+    paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
   },
   search: { flex: 1, paddingVertical: spacing.md, fontFamily: font.regular, fontSize: fs(15), color: colors.ink },
-  mapBox: { height: 340, marginHorizontal: spacing.lg, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.line },
+  mapBox: { height: 340, marginHorizontal: spacing.lg, borderRadius: radius.xl, overflow: 'hidden' },
   card: {
     marginHorizontal: spacing.lg, marginTop: spacing.md, padding: spacing.md, gap: spacing.sm,
     borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.green,
@@ -160,10 +161,11 @@ const s = StyleSheet.create({
   count: { fontFamily: font.semibold, fontSize: fs(13), color: colors.muted, marginHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.sm },
   none: { fontFamily: font.regular, fontSize: fs(14), color: colors.muted, marginHorizontal: spacing.lg },
   row: {
-    flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.lg, marginBottom: spacing.sm,
-    borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
+    flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.lg, marginBottom: spacing.md,
+    borderRadius: radius.xl, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.card, ...elevation.card,
   },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  rowPin: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   rowGo: { paddingVertical: spacing.md, paddingHorizontal: spacing.md },
   rowOn: { borderColor: colors.green },
   rowName: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },

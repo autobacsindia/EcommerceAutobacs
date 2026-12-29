@@ -6,7 +6,7 @@
  * "sent" is shown only after the server answered with the request's reference.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,10 +15,12 @@ import { FieldError, Panel } from '../../src/account/AccountParts';
 import { contactProblems, MESSAGE_MAX, SUBJECT_MAX, type ContactForm } from '../../src/account/formRules';
 import { SUPPORT_HOURS_LABEL } from '../../src/account/supportRules';
 import { openTicket } from '../../src/api/support';
+import { goBack } from '../../src/net/leave';
 import { useApp } from '../../src/store';
 import { colors, font, fs, radius, spacing, type } from '../../src/theme';
 import { PremiumButton, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
+import { Text } from '../../src/ui/selectable';
 
 export default function NewMessageScreen() {
   const router = useRouter();
@@ -76,7 +78,7 @@ export default function NewMessageScreen() {
               full
             />
           ) : null}
-          <PremiumButton label="Done" variant="outline" style={{ marginTop: spacing.sm }} onPress={() => router.back()} full />
+          <PremiumButton label="Done" variant="outline" style={{ marginTop: spacing.sm }} onPress={() => goBack(router)} full />
         </Panel>
       </View>
     );

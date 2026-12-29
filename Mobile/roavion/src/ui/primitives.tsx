@@ -4,12 +4,13 @@
  * formats the numbers the server gave it).
  */
 import { type ReactNode } from 'react';
-import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, type HapticKind } from './motion';
 import { StripeLoader, Stripes } from './loaders';
+import { Text } from './selectable';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -273,6 +274,7 @@ export function Price({
   size = 'md',
   onDark,
   hideOff,
+  brand,
   style,
 }: {
   price: number;
@@ -282,6 +284,8 @@ export function Price({
   size?: 'sm' | 'md' | 'lg';
   onDark?: boolean;
   hideOff?: boolean;
+  /** Dark-green heading price (product cards). */
+  brand?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const festive = festivalPrice != null && festivalPrice > 0 && festivalPrice < price;
@@ -299,8 +303,8 @@ export function Price({
         </Text>
       )}
       <View style={s.priceRow} accessibilityLabel={`Price ${inr(shown)}${was ? `, was ${inr(was)}` : ''}${off > 0 ? `, ${off}% off` : ''}`}>
-        <Text style={[s.price, { fontSize: fs(pt), color: main }, size === 'lg' && { fontFamily: font.heading }]}>{inr(shown)}</Text>
-        {was != null && <Text style={[s.mrp, { color: sub, fontSize: fs(Math.max(11, pt - 4)) }]}>{inr(was)}</Text>}
+        <Text style={[s.price, { fontSize: fs(pt), color: main }, size === 'lg' && { fontFamily: font.heading }, brand && s.priceBrand]}>{inr(shown)}</Text>
+        {was != null && <Text style={[s.mrp, { color: sub, fontSize: fs(Math.max(11, pt - (brand ? 5 : 4))) }]}>{inr(was)}</Text>}
         {!hideOff && off > 0 && <Text style={[s.off, { fontSize: fs(Math.max(11, pt - 4)) }, onDark && { color: colors.white }]}>{off}% off</Text>}
       </View>
     </View>
@@ -521,6 +525,7 @@ const s = StyleSheet.create({
   chipAction: { fontFamily: font.bold, fontSize: fs(13) },
 
   priceRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
+  priceBrand: { fontFamily: font.extrabold, color: colors.price, letterSpacing: -0.4 },
   price: { fontFamily: font.bold },
   mrp: { fontFamily: font.regular, textDecorationLine: 'line-through' },
   off: { fontFamily: font.bold, color: colors.red },

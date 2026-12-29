@@ -1,39 +1,36 @@
 /**
- * Shared look for Sign in / Create account: a light band with the Autobacs
- * logo (black wordmark, so it needs a light ground) and faint brand stripes,
- * then a soft sheet holding the form. Look only — the
+ * Shared look for Sign in / Create account: the green photo band of every page
+ * with the white Autobacs logo, then a soft sheet holding the form. Look only — the
  * screens own every field, check and server call.
  */
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { colors, font, radius, spacing, type, fs, isDark } from '../theme';
-import { IconButton, PressScale, Stripes } from '../ui';
+import { alpha, colors, font, palette, radius, spacing, type, fs } from '../theme';
+import { BrandIconButton } from '../components/AppHeader';
+import { goBack } from '../net/leave';
+import { PressScale } from '../ui';
+import { BrandBackdrop, useLightStatusBar } from '../ui/BrandBackdrop';
 import { KeyboardPage } from '../ui/KeyboardPage';
+import { Text } from '../ui/selectable';
 
-// Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
-const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');
+// White wordmark: the band behind it is dark green.
+const LOGO = require('../../assets/autobacs-logo-dark.png');
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  useLightStatusBar();
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <KeyboardPage style={s.screen} contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
         <View style={[s.band, { paddingTop: insets.top + spacing.sm }]}>
-          <View style={s.bigStripes} pointerEvents="none">
-            <Stripes width={56} height={190} gap={14} />
-          </View>
-          <IconButton
-            icon="chevron-back"
-            label="Go back"
-            tone="plain"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          />
+          <BrandBackdrop />
+          <BrandIconButton icon="chevron-back" label="Go back" onPress={() => goBack(router)} />
           <View style={s.brandRow}>
             {/* The real logo, as in the website header — never plain text. */}
             <Image source={LOGO} style={s.logo} contentFit="contain" accessibilityLabel="Autobacs India" />
@@ -100,13 +97,12 @@ export function FormMessage({ text, tone }: { text: string; tone: 'error' | 'not
 
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.card },
-  band: { backgroundColor: colors.card, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.lg, overflow: 'hidden' },
-  bigStripes: { position: 'absolute', right: -10, top: 30, opacity: 0.1 },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  band: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.lg, overflow: 'hidden' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
   logo: { width: 150, height: 35 },
-  title: { ...type.display, color: colors.ink, marginTop: spacing.lg },
-  subtitle: { ...type.body, color: colors.muted, marginTop: spacing.xs },
+  title: { ...type.display, color: palette.white, marginTop: spacing.lg },
+  subtitle: { ...type.body, maxWidth: '78%', color: alpha(palette.white, 0.86), marginTop: spacing.xs },
   sheet: {
     flex: 1, backgroundColor: colors.bg, marginTop: -spacing.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.xl, paddingTop: spacing.xl,

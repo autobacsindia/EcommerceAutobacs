@@ -3,7 +3,7 @@
  * box to ask one. If the list cannot be loaded the rest of the page is unaffected.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { askQuestion, fetchQuestions } from '../api/questions';
@@ -13,6 +13,7 @@ import { useApp } from '../store';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, SectionHeader, Sheet, haptic, useToast } from '../ui';
 import { QUESTION_MAX, questionProblem } from './rules';
+import { Text } from '../ui/selectable';
 
 export function ProductQuestions({ productId, productName, slug }: { productId: string; productName: string; slug: string }) {
   const router = useRouter();

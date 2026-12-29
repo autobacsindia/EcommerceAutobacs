@@ -12,7 +12,7 @@
  * to the backend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Linking, Modal, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,7 +24,7 @@ import { afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentEr
 import * as Crypto from 'expo-crypto';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
-import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
+import { Card, EmptyState, ErrorState, Overline, PremiumButton, haptic } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
 import { PushPrompt } from '../src/notifications/PushPrompt';
@@ -38,6 +38,7 @@ import {
 } from '../src/checkout/checkoutChoices';
 import { fetchAddresses, MAX_ADDRESSES, saveAddresses, toSavedAddress, type SavedAddress } from '../src/api/profile';
 import { PRIVACY_URL, TERMS_URL } from '../src/support';
+import { Pressable, Text } from '../src/ui/selectable';
 
 interface Address {
   fullName: string;
@@ -106,7 +107,7 @@ function razorpayPage(opts: { key: string; orderId: string; amount: number; name
 export default function CheckoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { cart, customer, refreshCart } = useApp();
+  const { cart, cartError, customer, refreshCart } = useApp();
   const queryClient = useQueryClient();
   const scrollRef = useRef<KeyboardPageRef>(null);
 
@@ -442,11 +443,17 @@ export default function CheckoutScreen() {
       <>
         <Stack.Screen options={{ title: 'Checkout' }} />
         <View style={s.screen}>
-          <EmptyState
-            icon="bag-handle-outline"
-            title="Your cart is empty"
-            action={{ label: 'Start shopping', onPress: () => router.replace('/(tabs)/shop') }}
-          />
+          {cartError ? (
+            // The server did not answer: never tell the customer their cart is empty.
+            <ErrorState message="We couldn't load your cart. Check your connection and try again." onRetry={() => void refreshCart()} />
+          ) : (
+            <EmptyState
+              icon="bag-handle-outline"
+              title="Your cart is empty"
+              body="Browse parts and accessories for your car."
+              action={{ label: 'Start shopping', onPress: () => router.replace('/(tabs)/shop') }}
+            />
+          )}
         </View>
       </>
     );
@@ -599,9 +606,9 @@ export default function CheckoutScreen() {
               <Photo uri={i.image} style={s.sumImage} />
               <View style={{ flex: 1 }}>
                 <Text style={s.sumName} numberOfLines={2}>{i.name}</Text>
-                <Text style={s.sumQty}>Qty {i.quantity}</Text>
+                <Text style={s.sumQty}>Qty {i.quantity}{i.quantity > 1 ? ` · ${inr(i.price)} each` : ''}</Text>
               </View>
-              <Text style={s.sumValue}>{inr(i.price * i.quantity)}</Text>
+              {(i.lineTotal !== null || i.quantity === 1) && <Text style={s.sumValue}>{inr(i.lineTotal ?? i.price)}</Text>}
             </View>
           ))}
           {offersAllowed && <PromoBox serverError={pricing.settled ? quote?.couponError ?? null : null} />}

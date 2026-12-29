@@ -4,16 +4,18 @@
  * redeemed only inside the server's order pricing.
  */
 import { useMemo } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchKarma, fetchKarmaHistory, type KarmaEntry } from '../src/api/loyalty';
 import { karmaTypeLabel, karmaValue, signedPoints } from '../src/account/karmaRules';
 import { shortDate } from '../src/account/format';
-import { Panel, SignedIn, accountStyles } from '../src/account/AccountParts';
-import { colors, font, fs, inr, spacing, type } from '../src/theme';
+import { SignedIn, accountStyles } from '../src/account/AccountParts';
+import { alpha, colors, font, fs, inr, palette, radius, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, StripeLoader } from '../src/ui';
+import { BrandBackdrop } from '../src/ui/BrandBackdrop';
+import { Text } from '../src/ui/selectable';
 
 export default function KarmaScreen() {
   return (
@@ -47,14 +49,15 @@ function KarmaBody() {
 
   const header = (
     <View>
-      <Panel style={s.hero}>
+      <View style={s.hero}>
+        <BrandBackdrop photo={false} />
         <View style={s.badge}><Ionicons name="sparkles" size={24} color={colors.gold} /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.overline}>KARMA POINTS</Text>
           <Text style={s.balance}>{k.balance.toLocaleString('en-IN')}</Text>
           {k.pointValue > 0 && <Text style={s.value}>≈ {inr(karmaValue(k.balance, k.pointValue))} to spend at checkout</Text>}
         </View>
-      </Panel>
+      </View>
       {k.minRedeemPoints > 0 && (
         <Text style={s.hint}>
           Use them at checkout once you have {k.minRedeemPoints.toLocaleString('en-IN')} points
@@ -101,11 +104,11 @@ function KarmaBody() {
 }
 
 const s = StyleSheet.create({
-  hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  badge: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
-  overline: { ...type.overline, color: colors.muted },
-  balance: { fontFamily: font.extrabold, fontSize: fs(28), color: colors.ink },
-  value: { ...type.small, color: colors.muted },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.xl, borderRadius: radius.xl, overflow: 'hidden' },
+  badge: { width: 56, height: 56, borderRadius: 28, backgroundColor: alpha(palette.white, 0.12), alignItems: 'center', justifyContent: 'center' },
+  overline: { ...type.overline, color: alpha(palette.white, 0.8) },
+  balance: { fontFamily: font.extrabold, fontSize: fs(34), lineHeight: fs(40), color: palette.white },
+  value: { ...type.small, color: alpha(palette.white, 0.86) },
   hint: { ...type.small, color: colors.muted, marginTop: spacing.md },
   section: { ...type.overline, color: colors.muted, marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: 4 },
   empty: { ...type.body, color: colors.muted, textAlign: 'center', marginTop: spacing.lg },

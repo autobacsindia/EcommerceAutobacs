@@ -9,7 +9,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -25,11 +24,13 @@ import { createReel, reelVideoType, uploadReelVideo, REELS_MOCK, UNSUPPORTED_VID
 import { pickerErrorText } from '../../src/reels/videoType';
 import { reelKeys } from '../../src/reels/useReels';
 import { ProgressRing } from '../../src/reels/ProgressRing';
+import { goBack } from '../../src/net/leave';
 import { useApp } from '../../src/store';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { GlassChip, Overline, PremiumButton, Price, PressScale, StripeLoader, Stripes, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const MAX_SECONDS = 60;
 /** Client-side guard only; the server's maxBytes (and its size check) is the real limit. */
@@ -137,11 +138,7 @@ function NewReelScreenContent() {
   };
 
   const pick = guarded(async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Allow access', 'Allow Autobacs to access your videos in Settings to post a reel.');
-      return;
-    }
+    // The phone's own picker needs no permission: it hands over only the chosen video.
     accept(
       await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos'],
@@ -237,7 +234,7 @@ function NewReelScreenContent() {
         </View>
 
         <PremiumButton label="See my reels" iconRight="arrow-forward" onPress={() => router.replace('/reels/mine')} full style={{ marginTop: spacing.xl }} />
-        <PremiumButton label="Back to reels" variant="ghost" onPress={() => router.back()} full style={{ marginTop: spacing.xs }} />
+        <PremiumButton label="Back to reels" variant="ghost" onPress={() => goBack(router)} full style={{ marginTop: spacing.xs }} />
       </View>
     );
   }

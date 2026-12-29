@@ -7,7 +7,7 @@
  * "use my points"; the rows are the server's quote, shown as it came.
  */
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { fetchAvailableCoupons } from '../api/cart';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import { useApp } from '../store';
 import type { Karma } from '../api/loyalty';
 import { ShipsFrom } from '../orders/ShipsFrom';
 import { normaliseCoupon, rupeesExact, summaryRows, type CheckoutQuote } from './summary';
+import { Pressable, Text } from '../ui/selectable';
 
 /** "Have a promo code?" Type a code, or remove the one on the cart. */
 export function PromoBox({ serverError }: { serverError: string | null }) {

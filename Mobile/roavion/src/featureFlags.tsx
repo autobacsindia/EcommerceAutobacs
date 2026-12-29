@@ -14,12 +14,13 @@
  * Keys must match Back-end/server/config/featureFlags.js.
  */
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { StyleSheet, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { api } from './api/client';
 import { colors, fs } from './theme';
 import { GARAGE_3D } from './features';
+import { Text } from './ui/selectable';
 
 export const FEATURE_APP = 'customer-app';
 export const featureQueryKey = ['features', FEATURE_APP] as const;
@@ -31,7 +32,10 @@ type Answer = { flags?: FeatureFlags; degraded?: boolean };
 
 // ── remembered answer (one per app, shared by every screen) ─────────────────────
 let remembered: FeatureFlags | undefined;
+/** The latest answer, also when it is one we do not keep (`degraded`). */
+let current: FeatureFlags | undefined;
 let loading: Promise<void> | null = null;
+const readCurrent = () => current ?? remembered;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
@@ -48,6 +52,7 @@ function loadRemembered(): Promise<void> {
 
 function remember(flags: FeatureFlags) {
   remembered = flags;
+  current = flags;
   notify();
   SecureStore.setItemAsync(STORE_KEY, JSON.stringify(flags)).catch(() => { /* next start asks again */ });
 }
@@ -59,6 +64,7 @@ export async function fetchFeatureFlags(): Promise<FeatureFlags | null> {
     if (!res?.flags || typeof res.flags !== 'object') return null;
     // `degraded` = the server's database was down and it sent the coded defaults: use, don't remember.
     if (!res.degraded) remember(res.flags);
+    else { current = res.flags; notify(); }
     return res.flags;
   } catch {
     return null;
@@ -67,26 +73,28 @@ export async function fetchFeatureFlags(): Promise<FeatureFlags | null> {
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-/** Every switch of this app; undefined until something is known. */
-export function useFeatureFlags(): FeatureFlags | undefined {
-  const qc = useQueryClient();
+/**
+ * Asks the server, once for the whole app: at start, every minute, and on coming
+ * back to the app. Mounted once in app/_layout.tsx. Screens and product cards
+ * only read the answer: when each of them asked for itself, returning to the app
+ * sent one request per button on screen.
+ */
+export function FeatureFlagsSync(): null {
   useEffect(() => { void loadRemembered(); }, []);
-  useEffect(() => {
-    // Back to the foreground → ask now, not at the next poll.
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void qc.invalidateQueries({ queryKey: featureQueryKey });
-    });
-    return () => sub.remove();
-  }, [qc]);
-  const stored = useSyncExternalStore(subscribe, () => remembered, () => remembered);
-  const query = useQuery({
+  useQuery({
     queryKey: featureQueryKey,
     queryFn: fetchFeatureFlags,
     staleTime: 30_000,
     refetchInterval: POLL_MS,
+    refetchOnWindowFocus: 'always',
     retry: 1,
   });
-  return query.data ?? stored;
+  return null;
+}
+
+/** Every switch of this app; undefined until something is known. */
+export function useFeatureFlags(): FeatureFlags | undefined {
+  return useSyncExternalStore(subscribe, readCurrent, readCurrent);
 }
 
 /** Is this feature on? Unknown (never asked, server down, unknown key) → `fallback`. */
@@ -117,7 +125,7 @@ const styles = StyleSheet.create({
 });
 
 /** Tests only. */
-export function _resetFeatureFlags() { remembered = undefined; loading = null; listeners.clear(); }
+export function _resetFeatureFlags() { remembered = undefined; current = undefined; loading = null; listeners.clear(); }
 
 /**
  * The 3D garage shows only when BOTH hold: this app build includes it

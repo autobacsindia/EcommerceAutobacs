@@ -3,7 +3,7 @@
  * small map. Directions open Google Maps; Call and WhatsApp open the phone's apps.
  */
 import { useMemo } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -12,9 +12,10 @@ import { fetchInstaller } from '../../src/api/installers';
 import { ApiError } from '../../src/api/client';
 import InstallerMap from '../../src/installers/InstallerMap';
 import { formatPhone, fullAddress, telHref, weekHours, whatsappHref } from '../../src/installers/rules';
-import { colors, font, fs, radius, spacing } from '../../src/theme';
+import { elevation, colors, font, fs, radius, spacing } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const open = (url: string | null) => {
   if (url) Linking.openURL(url).catch(() => {});
@@ -137,8 +138,8 @@ const s = StyleSheet.create({
   title: { fontFamily: font.heading, fontSize: fs(22), color: colors.ink },
   sub: { fontFamily: font.regular, fontSize: fs(14), color: colors.muted, marginTop: spacing.xs },
   actions: { gap: spacing.sm },
-  mapBox: { height: 220, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.line },
-  card: { padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, gap: spacing.xs },
+  mapBox: { height: 220, borderRadius: radius.xl, overflow: 'hidden' },
+  card: { padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.card, gap: spacing.xs, ...elevation.card },
   h: { fontFamily: font.semibold, fontSize: fs(12), color: colors.green, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: spacing.xs },
   body: { fontFamily: font.regular, fontSize: fs(14), color: colors.ink, lineHeight: fs(20) },
   fact: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.xs },

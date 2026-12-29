@@ -8,7 +8,7 @@
  * opens the courier's own page inside the app.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { useQuery } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import { fetchOrderParcels, type OrderDetail } from '../api/account';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, useToast } from '../ui';
 import { legacyParcel, parcelContents, parcelDateLine, parcelStatusText, stepTime, type Parcel, type ParcelStatus } from './parcels';
+import { Text } from '../ui/selectable';
 
 const STATUS_ICON: Record<ParcelStatus, React.ComponentProps<typeof Ionicons>['name']> = {
   packed: 'time-outline',

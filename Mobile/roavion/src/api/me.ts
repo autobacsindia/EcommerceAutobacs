@@ -5,7 +5,9 @@
  */
 import { api } from './client';
 import { readAccountType, toAccountTypePayload, type AccountChoice, type BusinessForm } from '../account/accountTypeRules';
-import { avatarFileName, avatarMime, type PickedImage } from '../account/avatarRules';
+import { AVATAR_FILE } from '../account/avatarRules';
+import { filePart } from '../net/filePart';
+import { readFileBytes } from '../net/readFile';
 import type { Customer } from './account';
 
 export interface VerificationStatus {
@@ -40,11 +42,10 @@ export async function saveAccountType(
   return { ...saved, ...(saved.accountType ? { business: saved.accountType === 'enterprise' } : {}) };
 }
 
-/** Upload or replace the profile photo. Returns the new photo's URL. */
-export async function uploadAvatar(image: PickedImage): Promise<string> {
+/** Upload or replace the profile photo (a JPEG on disk, from prepareAvatar). Returns the new photo's URL. */
+export async function uploadAvatar(uri: string): Promise<string> {
   const form = new FormData();
-  // React Native's FormData takes a { uri, name, type } file part.
-  form.append('avatar', { uri: image.uri, name: avatarFileName(image), type: avatarMime(image) || 'image/jpeg' } as unknown as Blob);
+  form.append('avatar', filePart(uri, AVATAR_FILE.name, AVATAR_FILE.type, readFileBytes));
   const res = await api.upload<{ avatar?: { url?: string } }>('/profile/avatar', form, 60_000);
   const url = res.avatar?.url;
   if (!url) throw new Error('The photo did not upload. Please try again.');

@@ -4,14 +4,16 @@
  * "too many attempts" read the same here as on the website.
  */
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, font, spacing, type, fs } from '../src/theme';
 import { PremiumButton, PressScale } from '../src/ui';
 import { AuthShell, Field, FormMessage } from '../src/account/AuthShell';
+import { finishTo } from '../src/net/leave';
 import { useApp } from '../src/store';
 import { GoogleButton } from '../src/auth/GoogleButton';
 import { requestPasswordReset } from '../src/api/account';
+import { Text } from '../src/ui/selectable';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -33,8 +35,7 @@ export default function LoginScreen() {
     try {
       await signIn(email, password);
       // Back to whatever they were doing, or to the shop.
-      if (next) router.replace(next as never);
-      else router.back();
+      finishTo(router, next);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -92,8 +93,7 @@ export default function LoginScreen() {
       <PremiumButton label="Sign in" variant="green" onPress={submit} loading={busy} iconRight="arrow-forward" full style={{ marginTop: spacing.sm }} />
       <GoogleButton
         onDone={() => {
-          if (next) router.replace(next as never);
-          else router.back();
+          finishTo(router, next);
         }}
         onError={setError}
       />

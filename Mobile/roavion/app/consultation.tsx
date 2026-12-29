@@ -5,7 +5,7 @@
  * and "booked" is shown only after the server accepted it.
  */
 import { useState } from 'react';
-import { Linking, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,11 +13,13 @@ import { Field } from '../src/account/AuthShell';
 import { FieldError, Panel } from '../src/account/AccountParts';
 import { consultationProblems, type ConsultationForm } from '../src/account/formRules';
 import { bookConsultation } from '../src/api/support';
+import { goBack } from '../src/net/leave';
 import { useApp } from '../src/store';
 import { WHATSAPP_URL } from '../src/support';
 import { colors, font, fs, radius, spacing, type } from '../src/theme';
 import { PremiumButton, haptic } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 const POINTS = [
   'A specialist looks at your car, your driving and your budget',
@@ -74,7 +76,7 @@ export default function ConsultationScreen() {
           <Ionicons name="checkmark-circle" size={36} color={colors.green} />
           <Text style={s.doneTitle}>Request received</Text>
           <Text style={s.body}>Thank you. A specialist will contact you on WhatsApp shortly to plan your consultation.</Text>
-          <PremiumButton label="Done" variant="green" style={{ marginTop: spacing.lg }} onPress={() => router.back()} full />
+          <PremiumButton label="Done" variant="green" style={{ marginTop: spacing.lg }} onPress={() => goBack(router)} full />
         </Panel>
       </View>
     );

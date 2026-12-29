@@ -9,7 +9,7 @@
  * on the last step is the server's estimate, never worked out here.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,10 +23,12 @@ import {
   estimateBody, fileProblem, firstProblemStep, reasonFault, returnBody, returnableLines, stepProblem, type ReturnForm,
 } from '../../src/returns/rules';
 import { rupeesExact } from '../../src/checkout/summary';
+import { finishTo } from '../../src/net/leave';
 import { useApp } from '../../src/store';
 import { colors, elevation, font, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, StripeLoader, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 function Check({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
   return (
@@ -119,10 +121,10 @@ export default function ReturnScreen() {
   const pick = async (what: 'photo' | 'video', from: 'library' | 'camera') => {
     if (uploading) return;
     try {
-      const perm = from === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
+      // Only the camera needs permission; the phone's photo picker hands over just what was chosen.
+      if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         return Alert.alert(
-          from === 'camera' ? 'Camera access needed' : 'Photo access needed',
+          'Camera access needed',
           'Allow access in your phone settings to add this, or paste a video link instead.',
         );
       }
@@ -197,7 +199,7 @@ export default function ReturnScreen() {
           icon="checkmark-circle-outline"
           title="Return request sent"
           body="Our team checks your photos and video, usually within a day. You will see every update on the order page."
-          action={{ label: 'Back to the order', onPress: () => router.replace(`/order/${orderId}`) }}
+          action={{ label: 'Back to the order', onPress: () => finishTo(router, `/order/${orderId}`) }}
         />
       </View>
     );
@@ -211,7 +213,7 @@ export default function ReturnScreen() {
           icon="time-outline"
           title="Nothing to return on this order"
           body={`Returns can be raised within ${RETURN_WINDOW_DAYS_OURS} days of delivery, for items that have arrived and are not already in a return.`}
-          action={{ label: 'Back to the order', onPress: () => router.replace(`/order/${orderId}`) }}
+          action={{ label: 'Back to the order', onPress: () => finishTo(router, `/order/${orderId}`) }}
         />
       </View>
     );

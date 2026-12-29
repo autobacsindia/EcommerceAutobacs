@@ -6,23 +6,24 @@
  * itself, which is what keeps the price on screen and the price charged the same.
  */
 import { useCallback, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { BrandHeader } from '../../src/components/AppHeader';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Photo } from '../../src/components/ui';
-import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
+import { elevation, colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { ApiError } from '../../src/api/client';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { useApp } from '../../src/store';
 import { CartDelivery } from '../../src/checkout/CartDelivery';
 import { useDeliveryFees } from '../../src/product/useProductExtras';
 import { useFeature } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 export default function CartScreen() {
   const reelsOn = useFeature('reels');
   const router = useRouter();
-  const { cart, cartBusy, cartError, refreshCart, setQuantity, removeItem, customer } = useApp();
+  const { cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, setQuantity, removeItem, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const deliveryFees = useDeliveryFees();
@@ -65,16 +66,30 @@ export default function CartScreen() {
 
   // Premium green band with the title (owner's mockup, 2026-12-11).
   const header = (
-    <BrandHeader fadeTo={colors.card}
+    <BrandHeader
       title="Cart"
       subtitle={cart.items.length > 0 ? `${cart.totalItems} ${cart.totalItems === 1 ? 'item' : 'items'}` : undefined}
     />
   );
 
+  /** The server took these out (no longer sold). Said once, until tapped away. */
+  const removedNote = cartNotes.length ? (
+    <View style={s.stale} accessibilityLiveRegion="polite">
+      <Ionicons name="information-circle-outline" size={18} color={colors.ink2} />
+      <View style={{ flex: 1, gap: 2 }}>
+        {cartNotes.map((n) => <Text key={n.key} style={s.staleText}>{n.text}</Text>)}
+      </View>
+      <PressScale onPress={dismissCartNotes} hitSlop={12} haptic="selection" accessibilityLabel="Dismiss this message">
+        <Text style={s.staleAction}>OK</Text>
+      </PressScale>
+    </View>
+  ) : null;
+
   if (!cart.items.length) {
     return (
       <View style={s.screen}>
         {header}
+        {removedNote}
         {customer === undefined ? (
           // Still restoring the session and cart on launch.
           <ListSkeleton rows={3} thumb={84} />
@@ -100,6 +115,7 @@ export default function CartScreen() {
   return (
     <View style={s.screen}>
       {header}
+      {removedNote}
 
       {cartError && (
         <PressScale onPress={retry} style={s.stale} accessibilityLabel="Couldn't refresh your cart. Tap to try again.">
@@ -114,29 +130,30 @@ export default function CartScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} colors={[colors.green]} />}
       >
-        {/* Chat-row list: round photo, name, grey details, line amount on the right. */}
+        {/* One white card per item: photo, name, details, then quantity and line amount. */}
         <View style={s.list}>
-          {cart.items.map((item, idx) => (
+          {cart.items.map((item) => (
             <View
               key={`${item.productId}-${item.variantId ?? 'base'}`}
-              style={[s.line, idx < cart.items.length - 1 && s.lineDivider]}
+              style={s.line}
             >
               <PressScale onPress={() => item.slug && router.push(`/product/${item.slug}`)} style={s.imageWrap} accessibilityLabel={`Open ${item.name}`}>
                 <Photo uri={item.image} style={s.image} />
               </PressScale>
 
               <View style={s.lineBody}>
-                <View style={s.lineTop}>
-                  <Text style={s.name} numberOfLines={2}>{item.name}</Text>
-                  <Text style={s.lineTotal}>{inr(item.price * item.quantity)}</Text>
-                </View>
+                <Text style={s.name} numberOfLines={2}>{item.name}</Text>
                 <Text style={s.unit} numberOfLines={1}>
                   {item.variantLabel ? `${item.variantLabel} · ` : ''}
-                  {inr(item.price)} each
+                  {inr(item.price)} each{item.lineTotal === null && item.quantity > 1 ? ` · Qty ${item.quantity}` : ''}
                   {item.stock === 'out' ? <Text style={s.outText}>  ·  Out of stock</Text> : null}
                   {item.stock === 'low' ? <Text style={s.lowText}>  ·  Only a few left</Text> : null}
                 </Text>
+                {item.priceNow !== null && (
+                  <Text style={s.priceMoved}>This item is now {inr(item.priceNow)}. Checkout uses today&apos;s price.</Text>
+                )}
 
+                <View style={s.lineFoot}>
                 <View style={s.stepper}>
                   <PressScale
                     onPress={() =>
@@ -165,6 +182,8 @@ export default function CartScreen() {
                   >
                     <Ionicons name="add" size={16} color={colors.green} />
                   </PressScale>
+                </View>
+                <Text style={s.lineTotal}>{inr(item.lineTotal ?? item.price)}</Text>
                 </View>
               </View>
             </View>
@@ -230,26 +249,26 @@ export default function CartScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.card },
+  screen: { flex: 1, backgroundColor: colors.bg },
 
-  list: { backgroundColor: colors.card, marginBottom: spacing.md },
-  line: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md, alignItems: 'flex-start' },
-  // Hairline divider inset past the photo, like chat rows.
-  lineDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, marginLeft: 0 },
-  imageWrap: {
-    width: 56, height: 56, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.card,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+  list: { gap: spacing.md, marginBottom: spacing.lg },
+  line: {
+    flexDirection: 'row', gap: spacing.md, padding: spacing.md, alignItems: 'flex-start',
+    backgroundColor: colors.card, borderRadius: radius.xl, ...elevation.card,
   },
-  image: { width: 56, height: 56 },
+  imageWrap: { width: 92, height: 92, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.well },
+  image: { width: 92, height: 92 },
   lineBody: { flex: 1, gap: 2 },
-  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  name: { flex: 1, fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
+  // The amount drops under the buttons on a narrow phone rather than being cut.
+  lineFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.sm },
+  name: { fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
   unit: { ...type.small, color: colors.muted },
+  priceMoved: { ...type.caption, color: colors.ink2, marginTop: 2 },
   outText: { color: colors.red, fontFamily: font.semibold },
   lowText: { color: colors.ink2, fontFamily: font.semibold },
-  lineTotal: { fontFamily: font.heading, fontSize: fs(15), color: colors.ink },
+  lineTotal: { fontFamily: font.extrabold, fontSize: fs(17), letterSpacing: -0.3, color: colors.price },
   stepper: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginTop: spacing.sm,
+    flexDirection: 'row', alignItems: 'center',
     borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, padding: 2,
   },
   stepBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
@@ -266,7 +285,7 @@ const s = StyleSheet.create({
 
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
+    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, ...elevation.e3,
     padding: spacing.lg, gap: spacing.md,
   },
   barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
@@ -275,12 +294,12 @@ const s = StyleSheet.create({
   barHint: { ...type.caption, color: colors.muted },
   barHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   stale: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.goldSoft,
   },
   staleText: { ...type.caption, color: colors.ink2, flex: 1 },
   staleAction: { fontFamily: font.bold, fontSize: fs(13), color: colors.green },
-  barTotal: { fontFamily: font.extrabold, fontSize: fs(22), color: colors.ink },
+  barTotal: { fontFamily: font.extrabold, fontSize: fs(23), letterSpacing: -0.4, color: colors.price },
   warnRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   warn: { fontFamily: font.medium, fontSize: fs(12), color: colors.red },
 });

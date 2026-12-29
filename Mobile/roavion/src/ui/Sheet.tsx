@@ -13,12 +13,13 @@
  * Android nav bar. Content scrolls when taller than `maxHeight` (default 85%).
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import { colors, elevation, font, motion, radius, spacing, fs } from '../theme';
 import { IconButton } from './primitives';
+import { Pressable, Text } from './selectable';
 
 export function Sheet({
   visible,

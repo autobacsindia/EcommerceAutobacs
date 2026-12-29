@@ -11,7 +11,7 @@
  * decides the type; the screen updates only from the server's answer.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field } from '../src/account/AuthShell';
@@ -20,12 +20,14 @@ import {
   businessFormErrors, businessFormFrom, COMPANY_NAME_MAX, GST_STATE_BY_CODE, isBusiness, normalizeGstin, type BusinessForm,
 } from '../src/account/accountTypeRules';
 import { saveAccountType } from '../src/api/me';
+import { goBack } from '../src/net/leave';
 import { useApp } from '../src/store';
 import type { Customer } from '../src/api/account';
 import { WHATSAPP_URL } from '../src/support';
 import { colors, spacing, type } from '../src/theme';
 import { ErrorState, LoadingState, PremiumButton, haptic, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
+import { Text } from '../src/ui/selectable';
 
 export default function BusinessScreen() {
   return (
@@ -93,7 +95,7 @@ function BusinessEditor({ customer }: { customer: Customer }) {
       haptic.success();
       toast.show({ message: business ? 'GST details saved' : 'This is now a business account', tone: 'success' });
       if (business) setEditing(false);
-      else router.back();
+      else goBack(router);
     } catch (err) {
       haptic.error();
       setServerError((err as Error)?.message || 'Could not save. Please try again.');

@@ -4,7 +4,7 @@
  * openable to read and reply. The app twin of the website's /support page.
  */
 import { useCallback } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
 import { useApp } from '../../src/store';
 import { colors, font, fs, radius, spacing, type } from '../../src/theme';
 import { ErrorState, PremiumButton, PressScale, StripeLoader } from '../../src/ui';
+import { Text } from '../../src/ui/selectable';
 
 export default function SupportScreen() {
   const router = useRouter();

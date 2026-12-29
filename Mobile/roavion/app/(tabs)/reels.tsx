@@ -9,7 +9,7 @@
  * formatting only, nothing is computed here.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { SizedImage } from '../../src/media/SizedImage';
@@ -24,6 +24,7 @@ import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { ErrorState, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const GAP = spacing.sm + 2;
@@ -67,7 +68,7 @@ function ReelsTabContent() {
 
   const header = (
     <View>
-      <BrandHeader fadeTo={colors.card}
+      <BrandHeader
         title="Reels"
         subtitle="Watch it fitted. Shop it in a tap."
         right={
@@ -83,7 +84,7 @@ function ReelsTabContent() {
         }
       />
       <Text style={s.section}>Creators</Text>
-      <StatusRow groups={groups} loading={loading} onOpen={openGroup} onPost={onPost} myInitial={myInitial} />
+      <StatusRow groups={groups} loading={loading} onOpen={openGroup} onPost={onPost} myInitial={myInitial} myPhoto={customer?.avatar} />
       <View style={s.divider} />
 
       {feed.isError && !feed.reels.length ? (
@@ -169,7 +170,7 @@ function ReelsTabContent() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.card },
+  screen: { flex: 1, backgroundColor: colors.bg },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   title: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.ink, letterSpacing: -0.5 },
   demo: { backgroundColor: colors.gold, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
@@ -177,7 +178,7 @@ const s = StyleSheet.create({
   section: { fontFamily: font.bold, fontSize: fs(16), color: colors.ink, paddingHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginTop: spacing.md },
 
-  tile: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
+  tile: { backgroundColor: colors.card, borderRadius: radius.xl - 2, overflow: 'hidden', ...elevation.card },
   poster: { backgroundColor: colors.carbon, justifyContent: 'flex-end' },
   posterScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 70 },
   play: {
