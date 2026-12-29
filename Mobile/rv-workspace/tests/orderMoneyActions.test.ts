@@ -1,6 +1,7 @@
 import {
   bankFormBody, bankFormProblem, correctionPayoutProblem, correctionProblem, correctionTargets, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem,
   differenceText, extraEditProblem, swapAsk, swapFields, swapProblem, razorpayCheckText, receivedEditFields, receivedEditProblem, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections, type ReceivedEdit,
+  dealEditProblem, dealPartFields, dealPayProblem, newDealFields, newDealProblem, type NewDeal,
   type SwapForm, type SwapPreview, type SwapProduct,
 } from '../src/api/orderMoney';
 import { createMockOrderMoneyApi } from '../src/api/orderMoneyMock';
@@ -244,5 +245,52 @@ describe('another product instead of one out of stock', () => {
     expect(view.changes).toHaveLength(1);
     await api.settleSwap('o1', view.changes[0].id, 'undo', 'customer said no');
     await expect(api.settleSwap('o1', view.changes[0].id, 'undo', 'customer said no')).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('made to order: a supplier paid in parts', () => {
+  const deal = (over: Partial<NewDeal> = {}): NewDeal => ({
+    orderId: 'o1', itemIds: ['l1'], currency: 'INR', agreedTotal: '10000', amount: '4000', completionDate: '2027-01-20', description: ' Bumper ', reference: '',
+    supplierId: 's1', saveSupplier: false, useCredit: false, marginReason: '', bills: [], qr: [], ...over,
+  });
+
+  test('what must be filled in; the advance cannot pass the agreed total', () => {
+    expect(newDealProblem(deal())).toBe('');
+    expect(newDealProblem(deal({ agreedTotal: '' }))).toMatch('total agreed');
+    expect(newDealProblem(deal({ amount: '0' }))).toMatch('advance');
+    expect(newDealProblem(deal({ amount: '10001' }))).toMatch('cannot be more than the agreed total (₹10,000)');
+    expect(newDealProblem(deal({ completionDate: '' }))).toMatch('finish');
+    expect(dealPayProblem(deal({ amount: '6001' }), 6000)).toBe('At most ₹6,000 can be asked for now.');
+    expect(dealEditProblem({ agreedTotal: '9000', completionDate: '', note: 'ok' })).toMatch('why');
+  });
+  test('the new deal and its advance are one request; no bank details of a saved supplier are sent', () => {
+    const sent = Object.fromEntries(newDealFields(deal()));
+    expect(sent).toEqual({ currency: 'INR', agreedTotal: '10000', advance: '4000', completionDate: '2027-01-20', note: 'Bumper', orderId: 'o1', itemIds: '["l1"]', description: 'Bumper', supplierId: 's1' });
+  });
+  test('a part goes in the deal’s own currency, with the deal and not the items', () => {
+    expect(Object.fromEntries(dealPartFields('d1', deal()))).toMatchObject({ amount: '4000', dealId: 'd1' });
+    const foreign = Object.fromEntries(dealPartFields('d1', deal({ currency: 'THB', useCredit: true, marginReason: ' agreed ' })));
+    expect(foreign).toMatchObject({ currency: 'THB', foreignAmount: '4000', useCredit: 'true', marginReason: 'agreed' });
+    expect(foreign).not.toHaveProperty('amount');
+    expect(foreign).not.toHaveProperty('itemIds');
+  });
+  test('paths; the answer is the payment raised', async () => {
+    const { calls, api } = fakeHttp({ request: { id: 'p', number: 'PR-1', status: 'submitted' } });
+    expect(await api.createDeal(deal())).toMatchObject({ number: 'PR-1' });
+    await api.payDealPart('d1', deal());
+    await api.editDeal('d1', { agreedTotal: ' 9000 ', completionDate: '2027-01-21', note: ' late ' });
+    await api.removeDeal('d1');
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'UPLOAD /payment-requests/deals', 'UPLOAD /payment-requests/supplier', 'PUT /payment-requests/deals/d1', 'POST /payment-requests/deals/d1/remove',
+    ]);
+    expect(calls[2].body).toEqual({ agreedTotal: '9000', completionDate: '2027-01-21', note: 'late' });
+  });
+  test('demo: a repeat of the deal, of a part, or of a removal is refused', async () => {
+    const api = createMockOrderMoneyApi();
+    await api.createDeal(deal({ itemIds: ['l2'] }));
+    await expect(api.createDeal(deal({ itemIds: ['l2'] }))).rejects.toMatchObject({ status: 409 });
+    await expect(api.payDealPart('deal-l2', deal())).rejects.toMatchObject({ status: 409 });
+    await expect(api.removeDeal('deal-l2')).rejects.toMatchObject({ status: 409 });
+    await expect(api.editDeal('deal-l2', { agreedTotal: '10', completionDate: '', note: 'less' })).rejects.toMatchObject({ status: 409 });
   });
 });

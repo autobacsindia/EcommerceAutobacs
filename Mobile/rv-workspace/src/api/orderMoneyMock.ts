@@ -6,7 +6,9 @@ import { ApiError } from './http';
 import { mockProductChanges, mockWorkOrder, setMockProductChanges, setMockWorkOrder } from './mock';
 import type { OrderCancellation, WorkOrder } from './types';
 import type { ExtraCharge, ExtraTab } from './queues';
-import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type CustomerBank, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
+import type { RaisedPayment, SupplierDeal } from './money';
+import { allMockDeals, mockDeals, nextMockPayment, setMockDeals } from './moneyMock';
+import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type CustomerBank, type DealPay, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -97,8 +99,60 @@ async function patchExtra(id: string, change: (x: ExtraCharge) => ExtraCharge): 
   return next;
 }
 
+/** Made-up balances for the demo only: on a real order every figure is the server's. */
+function dealFigures(d: SupplierDeal, asked: number): SupplierDeal {
+  return { ...d, waiting: asked, balanceDue: d.agreedTotal, leftToAsk: d.agreedTotal - asked, can: { raise: asked === 0, edit: true, remove: asked === 0 } };
+}
+function findDeal(id: string): { orderId: string; deal: SupplierDeal } {
+  for (const [orderId, list] of allMockDeals()) {
+    const deal = list.find((d) => d.id === id);
+    if (deal) return { orderId, deal };
+  }
+  throw new ApiError('Supplier deal not found.', 404);
+}
+const dealPart = (d: SupplierDeal, f: DealPay): { deal: SupplierDeal; request: RaisedPayment } => {
+  const number = nextMockPayment();
+  return {
+    deal: { ...dealFigures(d, Number(f.amount)), payments: [...d.payments, { id: number, number, partLabel: d.payments.length ? 'Next part' : 'Advance', amount: Number(f.amount), status: 'submitted', statusLabel: 'Waiting for accounts' }] },
+    request: { id: number, number, status: 'submitted' },
+  };
+};
+
 export function createMockOrderMoneyApi(): OrderMoneyApi {
   return {
+    async createDeal(f) {
+      await wait();
+      const have = mockDeals(f.orderId);
+      if (have.some((d) => d.itemIds.some((i) => f.itemIds.includes(i)))) throw new ApiError('A supplier deal for this item already exists. Refresh the order.', 409);
+      const line = mockWorkOrder(f.orderId)?.lines.find((l) => l.itemId === f.itemIds[0]);
+      const { deal, request } = dealPart({
+        id: `deal-${f.itemIds[0]}`, itemIds: f.itemIds, itemNames: [line?.name ?? 'Item'], supplierName: f.payee?.name.trim() || 'Om Auto Parts', currency: f.currency, agreedTotal: Number(f.agreedTotal),
+        paid: 0, waiting: 0, balanceDue: 0, fullyPaid: false, completionDate: f.completionDate, payments: [], history: [],
+      }, f);
+      setMockDeals(f.orderId, [...have, deal]);
+      return request;
+    },
+    async payDealPart(id, f) {
+      await wait();
+      const { orderId, deal } = findDeal(id);
+      if (!deal.can?.raise) throw new ApiError('A payment on this deal is still waiting. Raise the next one after it is paid.', 409);
+      const next = dealPart(deal, f);
+      setMockDeals(orderId, mockDeals(orderId).map((d) => (d.id === id ? next.deal : d)));
+      return next.request;
+    },
+    async editDeal(id, f) {
+      await wait();
+      const { orderId, deal } = findDeal(id);
+      if (Number(f.agreedTotal) < deal.waiting) throw new ApiError('More than that is already asked for or paid.', 409);
+      const next = dealFigures({ ...deal, agreedTotal: Number(f.agreedTotal), completionDate: f.completionDate, history: [...(deal.history ?? []), { at: now(), byName: 'Demo Procurement', action: 'changed', note: f.note.trim() }] }, deal.waiting);
+      setMockDeals(orderId, mockDeals(orderId).map((d) => (d.id === id ? next : d)));
+    },
+    async removeDeal(id) {
+      await wait();
+      const { orderId, deal } = findDeal(id);
+      if (!deal.can?.remove) throw new ApiError('A deal with a payment raised on it cannot be removed. Decline or cancel that payment first.', 409);
+      setMockDeals(orderId, mockDeals(orderId).filter((d) => d.id !== id));
+    },
     async swapSearch(q) {
       await wait();
       return SWAPS.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase()));

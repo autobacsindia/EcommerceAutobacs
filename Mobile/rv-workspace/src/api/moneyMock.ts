@@ -6,7 +6,7 @@
  */
 import { ApiError } from './http';
 import type {
-  CreditEntry, MoneyApi, OrderPayment, OwingRow, PickedSupplier, RefundPreview, ReturnDetail, SupplierChange,
+  CreditEntry, MoneyApi, OrderPayment, OwingRow, PickedSupplier, RefundPreview, ReturnDetail, SupplierChange, SupplierDeal,
 } from './money';
 import type { SupplierPart, WorkOrder } from './types';
 import { mockWorkOrder, setMockWorkOrder } from './mock';
@@ -70,6 +70,12 @@ const PREVIEW: Record<string, RefundPreview> = {
 
 let payments: OrderPayment[] = [];
 let seq = 310;
+/** Demo made-to-order deals by order (orderMoneyMock.ts changes them). */
+const deals = new Map<string, SupplierDeal[]>();
+export const mockDeals = (orderId: string): SupplierDeal[] => deals.get(orderId) ?? [];
+export const setMockDeals = (orderId: string, next: SupplierDeal[]) => { deals.set(orderId, next); };
+export const allMockDeals = () => deals;
+export const nextMockPayment = () => `PR-0${seq++}`;
 
 const SUPPLIERS: PickedSupplier[] = [
   { id: 's1', name: 'Om Auto Parts', payment: { method: 'bank', accountMasked: 'XXXX4471', bankName: 'HDFC' }, credit: [{ currency: 'INR', owed: 3200, owedText: '₹3,200' }] },
@@ -205,7 +211,7 @@ export function createMockMoneyApi(): MoneyApi {
 
     async orderPayments(orderId) {
       await wait();
-      return { requests: payments.filter((p) => p.id.startsWith(`${orderId}:`)), deals: [], bills: orderId !== 'o1' ? [] : [{
+      return { requests: payments.filter((p) => p.id.startsWith(`${orderId}:`)), deals: mockDeals(orderId), bills: orderId !== 'o1' ? [] : [{
         id: 'sb1', number: 'SB-0007', supplier: { name: 'Demo Supplier' }, billNumber: 'DS/441', amount: 9000, paid: 4000, owed: 5000, waiting: 0,
         state: 'part_paid', stateLabel: 'Part paid', payments: [{ id: 'pr7', number: 'PR-0107', statusLabel: 'Paid' }],
       }] };

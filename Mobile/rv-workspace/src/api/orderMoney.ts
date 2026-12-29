@@ -7,7 +7,9 @@ import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import type { ExtraCharge, ReceivedPurpose } from './queues';
 import { withPhoto } from './tasks';
-import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
+import type { RaisedPayment } from './money';
+import { money, OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
+import { payeePayload, type PayeeDraft } from '../lib/payee';
 import { isRealDate, istDate, istInstant } from '../lib/dates';
 import { rupees } from '../lib/format';
 
@@ -21,6 +23,9 @@ export const orderMoneyPaths = {
   markNotRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-not-refunded`,
   corrections: (orderId: string) => `/staff/orders/${e(orderId)}/price-corrections`,
   correction: (orderId: string, id: string, action: 'approve' | 'reject' | 'cancel' | 'pay') => `/staff/orders/${e(orderId)}/price-corrections/${e(id)}/${action}`,
+  deals: () => '/payment-requests/deals',
+  deal: (id: string, action?: 'remove') => `/payment-requests/deals/${e(id)}${action ? `/${action}` : ''}`,
+  dealPart: () => '/payment-requests/supplier',
   swapSearch: (q: string) => `/staff/work/change-product/search?q=${e(q)}`,
   swap: (orderId: string, lineId: string) => `/staff/work/orders/${e(orderId)}/lines/${e(lineId)}/change-product`,
   settleSwap: (orderId: string, changeId: string) => `/staff/orders/${e(orderId)}/product-changes/${e(changeId)}/settle`,
@@ -250,7 +255,59 @@ export function swapFields(ask: SwapAsk, difference: number, f: SwapForm, client
 }
 export const differenceText = (n: number) => (n > 0 ? `${rupees(n)} more to pay` : n < 0 ? `${rupees(-n)} to go back` : 'No difference');
 
+// ── made to order: a supplier paid in parts ──────────────────────────────────
+
+/** Who is paid and what for. `amount` is the advance (a new deal) or this part of an existing one. */
+export type DealPay = {
+  orderId: string; currency: string; amount: string; description: string; reference: string;
+  /** The saved supplier (the server copies its bank details). Absent: `payee` is a new one. */
+  supplierId?: string; payee?: PayeeDraft; saveSupplier: boolean; useCredit: boolean; marginReason: string; bills: Frame[]; qr: Frame[];
+};
+export type NewDeal = DealPay & { itemIds: string[]; agreedTotal: string; completionDate: string };
+
+const isAmount = (t: string) => !amountProblem(t);
+/** `max`: what the server says can still be asked for (a part), or the agreed total typed (an advance). */
+export function dealPayProblem(f: Pick<DealPay, 'amount' | 'currency'>, max?: number, advance = false): string {
+  if (!isAmount(f.amount)) return advance ? 'Enter the advance to pay now.' : 'Enter the amount.';
+  if (max === undefined || Number(f.amount) <= max) return '';
+  return advance ? `The advance cannot be more than the agreed total (${money(max, f.currency)}).` : `At most ${money(max, f.currency)} can be asked for now.`;
+}
+export function newDealProblem(f: Pick<NewDeal, 'amount' | 'currency' | 'agreedTotal' | 'completionDate'>): string {
+  if (!isAmount(f.agreedTotal)) return 'Enter the total agreed with the supplier.';
+  return dealPayProblem(f, Number(f.agreedTotal), true) || (isRealDate(f.completionDate) ? '' : 'Choose the day the supplier will finish making it.');
+}
+const payFields = (f: DealPay): [string, string][] => [
+  ['description', f.description.trim()],
+  ...(f.reference.trim() ? [['reference', f.reference.trim()] as [string, string]] : []),
+  ...(f.supplierId ? [['supplierId', f.supplierId] as [string, string]]
+    : f.payee ? [['payee', JSON.stringify(payeePayload(f.payee))], ...(f.saveSupplier ? [['saveSupplier', 'true']] : [])] as [string, string][] : []),
+  ...(f.useCredit ? [['useCredit', 'true'] as [string, string]] : []),
+  ...(f.marginReason.trim() ? [['marginReason', f.marginReason.trim()] as [string, string]] : []),
+];
+/** The deal and its advance in one request: the server saves both, or neither. */
+export const newDealFields = (f: NewDeal): [string, string][] => [
+  ['currency', f.currency], ['agreedTotal', f.agreedTotal.trim()], ['advance', f.amount.trim()], ['completionDate', f.completionDate], ['note', f.description.trim()],
+  ['orderId', f.orderId], ['itemIds', JSON.stringify(f.itemIds)], ...payFields(f),
+];
+/** The next part, in the deal's own currency. The server refuses one past the agreed total, or while another waits. */
+export const dealPartFields = (dealId: string, f: DealPay): [string, string][] => [
+  ['currency', f.currency], [f.currency === 'INR' ? 'amount' : 'foreignAmount', f.amount.trim()], ['orderId', f.orderId], ['dealId', dealId], ...payFields(f),
+];
+export type DealEdit = { agreedTotal: string; completionDate: string; note: string };
+export function dealEditProblem(f: DealEdit): string {
+  if (!isAmount(f.agreedTotal)) return 'Enter the agreed total.';
+  if (f.completionDate && !isRealDate(f.completionDate)) return 'Choose the completion date.';
+  return f.note.trim().length < 3 ? 'Say why it changed.' : '';
+}
+
 export interface OrderMoneyApi {
+  /** Refused (409) when the item already has a deal or a payment. */
+  createDeal(f: NewDeal): Promise<RaisedPayment>;
+  payDealPart(dealId: string, f: DealPay): Promise<RaisedPayment>;
+  /** The same values again change nothing. */
+  editDeal(dealId: string, f: DealEdit): Promise<void>;
+  /** Only while nothing is asked for on it. */
+  removeDeal(dealId: string): Promise<void>;
   swapSearch(q: string): Promise<SwapProduct[]>;
   swapPreview(orderId: string, lineId: string, ask: SwapAsk): Promise<SwapPreview>;
   /** The same clientKey twice makes one change. */
@@ -287,8 +344,19 @@ export interface OrderMoneyApi {
 
 export function createOrderMoneyApi({ http, isWeb }: { http: Http; isWeb: boolean }): OrderMoneyApi {
   const p = orderMoneyPaths;
+  const raise = async (path: string, fields: [string, string][], f: DealPay) => {
+    const form = new FormData();
+    for (const [k, v] of fields) form.append(k, v);
+    for (const [i, b] of f.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
+    for (const q of f.supplierId ? [] : f.qr) await withPhoto(form, q, isWeb, 'qr');
+    return (await http.upload<{ request: RaisedPayment }>(path, form)).request;
+  };
   const correct = async (path: string, body: unknown) => (await http.post<{ correction: PriceCorrection }>(path, body)).correction;
   return {
+    createDeal: (f) => raise(p.deals(), newDealFields(f), f),
+    payDealPart: (id, f) => raise(p.dealPart(), dealPartFields(id, f), f),
+    editDeal: async (id, f) => { await http.put(p.deal(id), { agreedTotal: f.agreedTotal.trim(), completionDate: f.completionDate, note: f.note.trim() }); },
+    removeDeal: async (id) => { await http.post(p.deal(id, 'remove'), { note: 'Removed from the order page' }); },
     swapSearch: async (q) => (await http.get<{ products: SwapProduct[] }>(p.swapSearch(q))).products,
     swapPreview: async (id, lineId, ask) => (await http.post<{ preview: SwapPreview }>(`${p.swap(id, lineId)}/preview`, ask)).preview,
     async swapProduct(id, lineId, ask, difference, f, clientKey) {

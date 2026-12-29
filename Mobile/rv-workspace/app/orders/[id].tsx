@@ -1,6 +1,6 @@
 /**
  * One order: customer (call / WhatsApp), address, items, money and records
- * (src/orders/OrderFacts.tsx, to look at only), where
+ * (src/orders/OrderFacts.tsx), where
  * each line is up to, parcels with courier + tracking, and the history.
  *   paid lists   → GET /staff/work/orders/:id
  *   seller lists → GET /staff/sales/orders/:id (+ the work order's parcels once paid)
@@ -11,7 +11,7 @@
  * photos staff attached (src/orders/ParcelDispatch.tsx), and accounts / the admin
  * get the GST invoice card (src/orders/GstInvoiceCard.tsx). Money on the order:
  * accounts approve / send back / send refunds (src/orders/RefundParts.tsx), and
- * procurement raises supplier payments and manages supplier parts
+ * procurement raises supplier payments, made-to-order deals and supplier parts
  * (src/orders/SupplierLine.tsx) — each only when the server allows it.
  */
 import { Linking, View } from 'react-native';
@@ -260,7 +260,7 @@ export default function OrderScreen() {
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 
       <T kind="small" style={{ textAlign: 'center' }}>
-        Made-to-order supplier deals and supplier refunds to us are done on RV web.
+        Supplier refunds to us are recorded on RV web.
       </T>
     </Screen>
   );
