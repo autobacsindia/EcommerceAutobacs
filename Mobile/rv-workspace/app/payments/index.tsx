@@ -17,6 +17,7 @@ import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, filterChoices, moneyApi, teamsApi, type MyPayment, type MyPaymentTab } from '../../src/api';
+import { maySeeImports } from '../../src/api/imports';
 import { useAccess, useMe } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
@@ -167,7 +168,10 @@ export default function Payments() {
         <Button label="Fuel / travel claim" icon="car-outline" onPress={() => router.push('/payments/fuel')} style={{ flexGrow: 1 }} />
       </View>
       <Card style={{ paddingVertical: 0 }}>
-        <NavRow icon="repeat-outline" label="Subscriptions and dues" hint="Tools and bills, and when each is due" last={!access.supplierCredit} onPress={() => router.push('/payments/subscriptions')} />
+        <NavRow icon="repeat-outline" label="Subscriptions and dues" hint="Tools and bills, and when each is due" last={!access.supplierCredit && !maySeeImports(access)} onPress={() => router.push('/payments/subscriptions')} />
+        {maySeeImports(access) ? <NavRow icon="airplane-outline" label="Imports" hint="Where each overseas purchase is" last={!access.supplierCredit} onPress={() => router.push('/payments/imports')} /> : null}
+        {access.paymentsDesk ? <NavRow icon="car-outline" label="Reimbursements" hint="By month, person and task" onPress={() => router.push('/payments/reimbursements')} /> : null}
+        {admin ? <NavRow icon="layers-outline" label="Pay many in one transfer" hint="One supplier’s bills, one payment" onPress={() => router.push('/payments/pay-many')} /> : null}
         {access.supplierCredit ? (
           <>
             <NavRow icon="receipt-outline" label="Bills we owe suppliers" hint="What is owed, due and overdue" onPress={() => router.push('/payments/bills')} />
@@ -211,7 +215,6 @@ export default function Payments() {
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <PaymentCard key={p.id} p={p} />)}</View>}
       />
       </>}
-      <T kind="caption" style={{ textAlign: 'center' }}>Raising a foreign bill and paying many supplier bills in one transfer are on RV web.</T>
     </Screen>
   );
 }

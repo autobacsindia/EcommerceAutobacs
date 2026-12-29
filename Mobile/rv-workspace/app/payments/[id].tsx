@@ -33,6 +33,9 @@ import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { LinkRows } from '../../src/payments/LinkRows';
 import { MoveToCourier } from '../../src/payments/MoveToCourier';
+import { useAccess } from '../../src/auth/session';
+import { importable } from '../../src/api/imports';
+import { ImportTracker, StartImport } from '../../src/payments/ImportTracker';
 import { CreditOnPayment, SupplierRefundCard } from '../../src/payments/SupplierMoney';
 import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY, WORK_QUEUE_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
@@ -225,6 +228,7 @@ export default function PaymentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const query = useQuery({ queryKey: [...PAYMENT_KEY, id], queryFn: () => payDeskApi.get(id) });
+  const mayTrack = useAccess().supplierEdit; // procurement and the admin; the server checks again
   const [mode, setMode] = useState<Mode>(null);
   const pull = usePullRefresh(query.refetch);
 
@@ -417,6 +421,7 @@ export default function PaymentDetail() {
         </Section>
       ) : null}
 
+      {r.importShipment ? <ImportTracker id={r.importShipment.id} /> : mayTrack && importable(r) ? <StartImport requestId={r.id} /> : null}
       {r.supplierRefund ? <SupplierRefundCard r={r} refund={r.supplierRefund} /> : null}
       {can.credit && r.supplier?.id ? <CreditOnPayment r={r} /> : null}
       {r.edits?.length ? (

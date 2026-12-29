@@ -50,6 +50,8 @@ import { createPayDeskApi, type PayDeskApi } from './payDesk';
 import { createBankTransfersApi, createMockBankTransfersApi, type BankTransfersApi } from './bankTransfers';
 import { createDuesApi, type DuesApi } from './dues';
 import { createMockDuesApi } from './duesMock';
+import { createImportsApi, createMockImportsApi, type ImportsApi } from './imports';
+import { createMockPayReportsApi, createPayReportsApi, type PayReportsApi } from './payReports';
 import { createSupplierLedgerApi, type SupplierLedgerApi } from './supplierLedger';
 import { createMockSupplierLedgerApi } from './supplierLedgerMock';
 import { createSupplierBillsApi, type SupplierBillsApi } from './supplierBills';
@@ -99,6 +101,11 @@ export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Many supplier payments in one transfer; the reimbursement report. */
+export const payReportsApi: PayReportsApi = IS_MOCK ? createMockPayReportsApi() : createPayReportsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+/** Where an overseas purchase is. */
+export const importsApi: ImportsApi = IS_MOCK ? createMockImportsApi() : createImportsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** Supplier credit, entry by entry. */
 export const supplierLedgerApi: SupplierLedgerApi = IS_MOCK ? createMockSupplierLedgerApi() : createSupplierLedgerApi({ http: real().http, isWeb: Platform.OS === 'web' });

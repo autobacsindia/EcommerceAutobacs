@@ -75,6 +75,10 @@ export type PayDetail = {
   supplier?: { id: string } | null;
   /** Added by hand on the Paid list (paid outside the panel). */
   manual?: { addedByName: string; addedAt: string; paidFrom: string; paidBy: string; relatedPayment: { id: string; number: string } | null } | null;
+  /** Seen by a team that may not change it. */
+  viewOnly?: boolean;
+  /** An overseas purchase: where it is. null = not tracked as an import. */
+  importShipment?: import('./imports').ImportSummary | null;
   /** Paid, then the order changed: the money the supplier must give back. */
   supplierRefund?: import('./supplierLedger').SupplierRefund | null;
   /** Each edit's reason and old and new values. */

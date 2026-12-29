@@ -195,12 +195,17 @@ function Gate() {
         <Stack.Screen name="payments/[id]" options={{ title: 'Payment' }} />
         <Stack.Screen name="payments/edit" options={{ title: 'Edit payment' }} />
         <Stack.Screen name="payments/correct" options={{ title: 'Correct a payment record' }} />
+        <Stack.Screen name="payments/imports/index" options={{ title: 'Imports' }} />
+        <Stack.Screen name="payments/imports/[id]" options={{ title: 'Import' }} />
         <Stack.Screen name="payments/subscriptions/index" options={{ title: 'Subscriptions and dues' }} />
         <Stack.Screen name="payments/subscriptions/form" options={{ title: 'Subscription' }} />
         <Stack.Screen name="payments/subscriptions/[id]" options={{ title: 'Subscription' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.paymentsDesk}>
         <Stack.Screen name="payments/manual" options={{ title: 'Add a payment already made' }} />
+        <Stack.Screen name="payments/reimbursements" options={{ title: 'Reimbursements' }} />
+        <Stack.Screen name="payments/pay-many/index" options={{ title: 'Pay many in one transfer' }} />
+        <Stack.Screen name="payments/pay-many/[id]" options={{ title: 'Pay many' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.supplierCredit}>
         <Stack.Screen name="supplier-ledger/[id]" options={{ title: 'Supplier credit' }} />

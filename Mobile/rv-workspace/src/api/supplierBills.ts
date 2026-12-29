@@ -88,7 +88,7 @@ export interface SupplierBillsApi {
   pay(fields: [string, string][], bill: Frame[]): Promise<RaisedPayment>;
 }
 const enc = encodeURIComponent;
-export const billPaths = { one: (id: string) => `/supplier-bills/${enc(id)}`, file: (id: string, fileId: string) => `/supplier-bills/${enc(id)}/files/${enc(fileId)}` };
+export const billPaths = { one: (id: string) => `/supplier-bills/${enc(id)}`, file: (id: string, fileId: string) => `/api/v1/supplier-bills/${enc(id)}/files/${enc(fileId)}` };
 
 export function createSupplierBillsApi({ http, isWeb }: { http: Http; isWeb: boolean }): SupplierBillsApi {
   const save: SupplierBillsApi['save'] = async (id, fields, bill) =>

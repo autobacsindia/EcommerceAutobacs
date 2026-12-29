@@ -159,7 +159,7 @@ export interface DuesApi {
 }
 
 const enc = encodeURIComponent;
-export const duePaths = { one: (id: string) => `/subscription-dues/${enc(id)}`, file: (id: string, fileId: string) => `/subscription-dues/${enc(id)}/files/${enc(fileId)}` };
+export const duePaths = { one: (id: string) => `/subscription-dues/${enc(id)}`, file: (id: string, fileId: string) => `/api/v1/subscription-dues/${enc(id)}/files/${enc(fileId)}` };
 
 export function createDuesApi({ http, isWeb }: { http: Http; isWeb: boolean }): DuesApi {
   return {

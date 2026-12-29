@@ -111,7 +111,7 @@ export interface SupplierLedgerApi {
   refunded(fields: [string, string][], proof: Frame[]): Promise<LedgerEntry>;
 }
 const enc = encodeURIComponent;
-export const ledgerFile = (entryId: string, fileId: string) => `/suppliers/credit/${enc(entryId)}/files/${enc(fileId)}`;
+export const ledgerFile = (entryId: string, fileId: string) => `/api/v1/suppliers/credit/${enc(entryId)}/files/${enc(fileId)}`;
 
 export function createSupplierLedgerApi({ http, isWeb }: { http: Http; isWeb: boolean }): SupplierLedgerApi {
   const entry = async (p: Promise<{ entry: LedgerEntry }>) => (await p).entry;
