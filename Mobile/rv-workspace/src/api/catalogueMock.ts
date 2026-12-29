@@ -108,6 +108,13 @@ function applyProduct(p: CatalogueProduct, b: ProductBody) {
   }
 }
 
+const redirects = new Map<string, string | null>();
+function bulk(ids: string[], apply: (p: CatalogueProduct) => void) {
+  const hits = products.filter((p) => ids.includes(p._id));
+  hits.forEach(apply);
+  return { requested: ids.length, updated: hits.length, unchanged: 0, notFound: ids.filter((id) => !hits.some((p) => p._id === id)) };
+}
+
 export function createMockCatalogueApi(): CatalogueApi {
   return {
     async products({ page: p, search, status, filters = {} }) {
@@ -129,6 +136,36 @@ export function createMockCatalogueApi(): CatalogueApi {
       applyProduct(p, body);
       products.unshift(p);
       return p._id;
+    },
+    async setSeoReview(id, status) { await wait(); find(products, id, 'Product').seoReview = { status, updatedAt: new Date().toISOString() }; },
+    async productRedirect(id) { await wait(); return redirects.get(id) ?? null; },
+    async setProductRedirect(id, to) { await wait(); redirects.set(id, to); },
+    async liveProducts(search, limit) {
+      await wait();
+      const t = search.trim().toLowerCase();
+      return clone(products.filter((x) => x.isActive !== false && x.name.toLowerCase().includes(t)).slice(0, limit));
+    },
+    async saveFestivalOffer(id, { mode, percent, variants }) {
+      await wait();
+      const p = find(products, id, 'Product');
+      p.festivalOfferSetting = mode === 'auto' ? null : { mode, percent };
+      p.festivalOfferVariantSettings = variants.flatMap((v) => (v.mode === 'inherit' ? [] : [{ variantId: v.variantId, mode: v.mode, percent: v.percent }]));
+    },
+    async setFestivalOffers(ids, mode, percent) {
+      await wait();
+      return bulk(ids, (p) => { p.festivalOfferSetting = mode === 'auto' ? null : { mode, ...(percent !== null ? { percent } : {}) }; });
+    },
+    async festivalExceptions(mode) {
+      await wait();
+      return { products: products.flatMap((p) => (p.festivalOfferSetting && (!mode || p.festivalOfferSetting.mode === mode) ? [{ _id: p._id, name: p.name, price: p.price, festivalOfferSetting: p.festivalOfferSetting }] : [])), nextCursor: null };
+    },
+    async setSizeClasses(ids, cls) {
+      await wait();
+      return bulk(ids, (p) => { Object.assign(p, cls === 'auto' ? { shippingClass: null, shippingClassSource: null } : { shippingClass: cls, shippingClassSource: 'manual' }); });
+    },
+    async sizeClassList(cls) {
+      await wait();
+      return { products: products.filter((p) => (p.shippingClass ?? 'none') === cls).map((p) => ({ _id: p._id, name: p.name, isActive: p.isActive, shippingClass: p.shippingClass ?? null, shippingClassSource: p.shippingClassSource ?? null })), nextCursor: null };
     },
     async productImageTarget() { await wait(); return { provider: 'mock' }; },
     async brandOptions() { await wait(); return brands.filter((b) => b.isActive).map(({ _id, name }) => ({ _id, name })); },

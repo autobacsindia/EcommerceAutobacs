@@ -10,10 +10,12 @@
 import { useState } from 'react';
 import { Image, Linking, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, type CatalogueProduct, type ProductStatusFilter, type ProductTypeFilter } from '../../src/api';
 import { CATALOGUE_KEYS } from '../../src/api/catalogue';
 import { nextPageOf } from '../../src/api/marketing';
+import { BulkBar, toggleChosen, type Chosen } from '../../src/catalogue/BulkBar';
 import { WebOnly } from '../../src/catalogue/parts';
 import {
   festivalSettingLabel, hasModels, idOf, PRODUCT_TYPES, productUrl, SEO_REVIEW, seoReviewStatus, sizeClassLabel, STOCK_LABEL, stockOf,
@@ -31,7 +33,8 @@ import { Pressable } from '../../src/ui/selectable';
 const RATING_TONE = { good: 'ok', 'needs-work': 'warn', poor: 'bad' } as const;
 const STOCK_TONE = { in: 'ok', low: 'warn', out: 'bad', backorder: 'info' } as const;
 
-function ProductRow({ p }: { p: CatalogueProduct }) {
+/** `choose` is set while several are being picked: a tap then ticks the row instead of opening it. */
+function ProductRow({ p, choose }: { p: CatalogueProduct; choose?: { on: boolean; toggle: () => void } }) {
   const thumb = (p.images ?? []).find((i) => i.isPrimary) ?? p.images?.[0];
   const stock = stockOf(p.stock);
   const score = productSeoScore(p);
@@ -42,9 +45,13 @@ function ProductRow({ p }: { p: CatalogueProduct }) {
     ? `${rupees(p.priceMin)} – ${rupees(p.priceMax)}`
     : rupees(p.price);
   return (
-    <Pressable onPress={() => router.push({ pathname: '/marketing/product-edit', params: { id: p._id } })} accessibilityRole="button" accessibilityLabel={`Edit ${p.name}`}>
+    <Pressable
+      onPress={choose?.toggle ?? (() => router.push({ pathname: '/marketing/product-edit', params: { id: p._id } }))}
+      accessibilityRole={choose ? 'checkbox' : 'button'} accessibilityState={choose ? { checked: choose.on } : undefined} accessibilityLabel={`${choose ? 'Choose' : 'Edit'} ${p.name}`}
+    >
       {({ pressed }) => (
         <Card style={[{ flexDirection: 'row', gap: spacing.md, alignItems: 'center' }, pressed && { opacity: 0.8 }]}>
+          {choose ? <Ionicons name={choose.on ? 'checkbox' : 'square-outline'} size={22} color={choose.on ? colors.green : colors.muted} /> : null}
           {thumb?.url
             ? <Image source={{ uri: thumb.url }} style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.bg }} resizeMode="cover" />
             : <View style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.bg }} />}
@@ -82,6 +89,8 @@ export default function Products() {
   const { category = '', categoryName = '' } = useLocalSearchParams<{ category?: string; categoryName?: string }>();
   const cat = useQuery({ queryKey: CATALOGUE_KEYS.category(category), queryFn: () => catalogueApi.category(category), enabled: !!category });
   const cats = useQuery({ queryKey: [...CATALOGUE_KEYS.pickers, 'categories'], queryFn: () => catalogueApi.categories(false), staleTime: 5 * 60_000 });
+  const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState<Chosen>({});
   const pickCategory = (id: string) => router.setParams({ category: id, categoryName: cats.data?.find((c) => c._id === id)?.name ?? '' });
   const parent = cat.data?.parent;
   const parentId = idOf(parent ?? null);
@@ -114,16 +123,26 @@ export default function Products() {
           {parentId ? <Button label={`See all of ${parentName ?? 'the main category'}`} onPress={() => pickCategory(parentId)} /> : null}
         </View>
       ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Button label={choosing ? 'Stop choosing' : 'Choose several'} onPress={() => { setChoosing(!choosing); setChosen({}); }} />
+        <Button label="Offers and size classes" onPress={() => router.push('/marketing/product-sets')} />
+      </View>
+      {choosing ? <BulkBar chosen={chosen} onDone={() => setChosen({})} /> : null}
       {total != null ? <T kind="caption">{total} product{total === 1 ? '' : 's'}</T> : null}
       <PagedList
         query={query}
         what="Products"
         rowsOf={(p) => p.products}
         empty={<Empty icon="bag-outline" title={search ? 'No product matches' : 'No products'} hint={search ? 'Try another word.' : undefined} />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <ProductRow key={p._id} p={p} />)}</View>}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => (
+          <ProductRow
+            key={p._id} p={p}
+            choose={choosing ? { on: !!chosen[p._id], toggle: () => setChosen((c) => toggleChosen(c, p._id, { festival: festivalSettingLabel(p.festivalOfferSetting), size: sizeClassLabel(p) })) } : undefined}
+          />
+        ))}</View>}
       />
       <WebOnly>
-        Changes to many products at once, import and delete are on RV web.
+        Importing a file of products, and deleting one, are the admin’s, on RV web.
       </WebOnly>
     </Screen>
   );

@@ -9,6 +9,11 @@
  *                PUT  /products/:id   JSON, only the fields that changed       (the server takes a partial update)
  *                POST /products       JSON, a new product (always with its web address, so a repeat is refused)
  *                POST /uploads/signature { folder: 'products', subId, files }  where a new picture goes
+ *                PATCH /products/:id/seo-review { status } · GET|PUT /products/:id/redirect { redirectTo }
+ *                PUT  /products/:id/festival-offer { mode, percent?, variants } · PATCH /products/festival-offer-setting { productIds, mode, percent? }
+ *                PATCH /products/shipping-class { productIds, shippingClass }
+ *                GET  /products/admin/festival-offer-exceptions?mode=&cursor= · /products/admin/shipping-class?class=&cursor=   keyset
+ *                GET  /products?search=&limit=   live products, for a replacement or to add to a brand or vehicle
  *   Pickers      GET  /brands?make=false&active=true&limit=500 · /categories/admin/all?counts=false · /vehicles/admin/list
  *   Brands       GET  /brands?page=&limit=20&make=false[&active=true][&search=] · GET /brands/:id
  *                POST /brands · PUT /brands/:id   multipart (`logo` file), like RV web
@@ -97,11 +102,21 @@ export type CatalogueProduct = {
   shippingClassSource?: 'manual' | 'auto' | null;
   /** null / missing = Automatic. */
   festivalOfferSetting?: FestivalSetting | null;
+  /** A model's own Diwali choice; no entry = same as the product. */
+  festivalOfferVariantSettings?: FestivalVariantSetting[] | null;
   seoReview?: SeoReview | null;
   updatedAt?: string;
 };
 export type ShippingClass = 'small' | 'medium' | 'large' | 'xl';
 export type FestivalSetting = { mode: 'none' | 'custom'; percent?: number };
+export type FestivalMode = 'auto' | 'none' | 'custom';
+export type FestivalVariantSetting = { variantId: string; mode: FestivalMode; percent?: number };
+export type VariantFestivalChoice = { variantId: string; mode: 'inherit' | FestivalMode; percent?: number };
+export type FestivalChoice = { mode: FestivalMode; percent?: number; variants: VariantFestivalChoice[] };
+export type ProductBulkResult = { requested: number; updated: number; unchanged: number; notFound: string[] };
+export type FestivalException = { _id: string; name: string; price: number; festivalOfferSetting: FestivalSetting };
+export type SizeClassRow = { _id: string; name: string; isActive?: boolean; shippingClass: ShippingClass | null; shippingClassSource: 'manual' | 'auto' | null };
+export type CursorPage<T> = { products: T[]; nextCursor: string | null };
 export type SeoReviewStatus = 'todo' | 'in_progress' | 'done';
 export type SeoReview = { status?: SeoReviewStatus | null; updatedAt?: string | null };
 /** Model years a product fits, per vehicle. yearTo null = onwards. */
@@ -245,6 +260,15 @@ export const cataloguePaths = {
   product: (id: string) => `/products/${enc(id)}/admin-fetch`,
   productsRoot: '/products',
   productSave: (id: string) => `/products/${enc(id)}`,
+  seoReview: (id: string) => `/products/${enc(id)}/seo-review`,
+  redirect: (id: string) => `/products/${enc(id)}/redirect`,
+  festivalOffer: (id: string) => `/products/${enc(id)}/festival-offer`,
+  festivalBulk: '/products/festival-offer-setting',
+  festivalExceptions: (mode: 'none' | 'custom' | '', cursor: string | null) => `/products/admin/festival-offer-exceptions?limit=50${mode ? `&mode=${mode}` : ''}${cursor ? `&cursor=${enc(cursor)}` : ''}`,
+  sizeClassBulk: '/products/shipping-class',
+  sizeClassList: (cls: ShippingClass | 'none', cursor: string | null) => `/products/admin/shipping-class?class=${cls}&limit=50${cursor ? `&cursor=${enc(cursor)}` : ''}`,
+  /** Live products only (the shop's own search): to pick a replacement, or to add to a brand or vehicle. */
+  liveProducts: (search: string, limit: number) => `/products?search=${enc(search.trim().slice(0, 100))}&limit=${limit}`,
   uploadSignature: '/uploads/signature',
   brandOptions: '/brands?make=false&active=true&limit=500',
   categoriesAll: (counts: boolean) => `/categories/admin/all${counts ? '' : '?counts=false'}`,
@@ -276,6 +300,9 @@ export const cataloguePaths = {
 export const CATALOGUE_KEYS = {
   products: ['catalogue', 'products'] as const,
   product: (id: string) => ['catalogue', 'products', 'one', id] as const,
+  productRedirect: (id: string) => ['catalogue', 'products', 'redirect', id] as const,
+  festivalExceptions: ['catalogue', 'products', 'festival-exceptions'] as const,
+  sizeClass: ['catalogue', 'products', 'size-class'] as const,
   pickers: ['catalogue', 'pickers'] as const,
   brands: ['catalogue', 'brands'] as const,
   brand: (id: string) => ['catalogue', 'brands', 'one', id] as const,
@@ -292,12 +319,25 @@ export const CATALOGUE_KEYS = {
 type Paged = { page?: number; currentPage?: number; pages?: number; total?: number };
 const pageOf = (p: Paged | undefined, asked: number) => ({ page: p?.currentPage ?? p?.page ?? asked, pages: p?.pages ?? 1, total: p?.total ?? 0 });
 
+const bulkOf = (r: Partial<ProductBulkResult>): ProductBulkResult => ({ requested: r.requested ?? 0, updated: r.updated ?? 0, unchanged: r.unchanged ?? 0, notFound: r.notFound ?? [] });
+const cursorOf = <T>(r: Partial<CursorPage<T>>): CursorPage<T> => ({ products: r.products ?? [], nextCursor: r.nextCursor ?? null });
+
 export interface CatalogueApi {
   products(input: { page: number; search: string; status: ProductStatusFilter; filters?: ProductFilters }): Promise<ProductPage>;
   product(id: string): Promise<CatalogueProduct>;
   saveProduct(id: string, body: ProductBody): Promise<void>;
   /** Returns the new product's id. */
   createProduct(body: ProductBody): Promise<string>;
+  setSeoReview(id: string, status: SeoReviewStatus): Promise<void>;
+  /** Where a switched-off product's old link goes: "/products/<slug>", "/categories/<slug>" or null. */
+  productRedirect(id: string): Promise<string | null>;
+  setProductRedirect(id: string, redirectTo: string | null): Promise<void>;
+  liveProducts(search: string, limit: number): Promise<CatalogueProduct[]>;
+  saveFestivalOffer(id: string, choice: FestivalChoice): Promise<void>;
+  setFestivalOffers(productIds: string[], mode: FestivalMode, percent: number | null): Promise<ProductBulkResult>;
+  festivalExceptions(mode: 'none' | 'custom' | '', cursor: string | null): Promise<CursorPage<FestivalException>>;
+  setSizeClasses(productIds: string[], shippingClass: ShippingClass | 'auto'): Promise<ProductBulkResult>;
+  sizeClassList(cls: ShippingClass | 'none', cursor: string | null): Promise<CursorPage<SizeClassRow>>;
   /** A signed target for one new product picture, in the product's own folder (null = a product not made yet). */
   productImageTarget(productId: string | null, contentType: string): Promise<ImageUploadCreds>;
   brandOptions(): Promise<BrandOption[]>;
@@ -355,6 +395,15 @@ export function createCatalogueApi({ http, isWeb }: { http: Http; isWeb: boolean
     },
     async saveProduct(id, body) { await http.put(cataloguePaths.productSave(id), body); },
     createProduct: async (body) => (await http.post<{ product: { _id: string } }>(cataloguePaths.productsRoot, body)).product._id,
+    async setSeoReview(id, status) { await http.patch(cataloguePaths.seoReview(id), { status }); },
+    productRedirect: async (id) => (await http.get<{ redirectTo?: string | null }>(cataloguePaths.redirect(id))).redirectTo ?? null,
+    async setProductRedirect(id, redirectTo) { await http.put(cataloguePaths.redirect(id), { redirectTo }); },
+    liveProducts: async (search, limit) => (await http.get<{ products?: CatalogueProduct[] }>(cataloguePaths.liveProducts(search, limit))).products ?? [],
+    async saveFestivalOffer(id, choice) { await http.put(cataloguePaths.festivalOffer(id), choice); },
+    setFestivalOffers: async (productIds, mode, percent) => bulkOf(await http.patch<Partial<ProductBulkResult>>(cataloguePaths.festivalBulk, { productIds, mode, ...(mode === 'custom' ? { percent } : {}) })),
+    festivalExceptions: async (mode, cursor) => cursorOf(await http.get<Partial<CursorPage<FestivalException>>>(cataloguePaths.festivalExceptions(mode, cursor))),
+    setSizeClasses: async (productIds, shippingClass) => bulkOf(await http.patch<Partial<ProductBulkResult>>(cataloguePaths.sizeClassBulk, { productIds, shippingClass })),
+    sizeClassList: async (cls, cursor) => cursorOf(await http.get<Partial<CursorPage<SizeClassRow>>>(cataloguePaths.sizeClassList(cls, cursor))),
     productImageTarget: (productId, contentType) => signFor('products', productId, contentType),
     async brandOptions() {
       const r = await http.get<{ brands?: BrandOption[]; data?: BrandOption[] }>(cataloguePaths.brandOptions);
