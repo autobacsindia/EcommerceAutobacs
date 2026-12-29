@@ -12,7 +12,7 @@
  * `list` answers with the ids of the records that look like this one, read from
  * the server. A new id since the first press means it arrived. An attempt that
  * is not settled is kept for as long as the app is open, so leaving the screen
- * and coming back does not forget it. Pure — tested in tests/sendOnce.test.ts.
+ * and coming back does not forget it. Pure — tested in tests/sendOnceRecords.test.ts.
  */
 import { ApiError } from '../api/http';
 

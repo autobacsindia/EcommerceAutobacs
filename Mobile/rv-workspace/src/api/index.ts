@@ -78,6 +78,8 @@ import { createMockPromoApi } from './promoMock';
 
 import { createOrderClaimsApi, type OrderClaimsApi } from './orderClaims';
 import { createMockOrderClaimsApi } from './orderClaimsMock';
+import { createOrderMoneyApi, type OrderMoneyApi } from './orderMoney';
+import { createMockOrderMoneyApi } from './orderMoneyMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
@@ -142,6 +144,9 @@ export const deskApi: DeskApi = IS_MOCK
 
 /** Refunds, return refunds, supplier payments, supplier credit and supplier parts. */
 export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Money actions on one order: customer bank details, refunds, price corrections, swaps, supplier deals. */
+export const orderMoneyApi: OrderMoneyApi = IS_MOCK ? createMockOrderMoneyApi() : createOrderMoneyApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** The quotation form, customers (B2B / B2C), past sales and sales ratings. */
 export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
@@ -229,6 +234,7 @@ export type * from './notify';
 export type * from './soup';
 export type * from './desk';
 export type * from './money';
+export type * from './orderMoney';
 export type * from './sales';
 export type * from './supply';
 export type * from './people';

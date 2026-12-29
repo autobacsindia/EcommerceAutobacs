@@ -6,6 +6,7 @@
 import { ApiError } from './http';
 import type { PayLaterState, SalesTypeRow, QueuesApi, SiteErrorDetail } from './queues';
 import { mockReturnRows, mockSupplierRows } from './supplyMock';
+import { mockExtras, mockExtraTab } from './orderMoneyMock';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -70,9 +71,10 @@ export function createMockQueuesApi(): QueuesApi {
       }
       return { nextCursor: null, returns: mockReturnRows(queue) };
     },
-    async extras() {
+    async extras(tab) {
       await wait();
-      return { nextCursor: null, extras: [{ id: 'x1', orderNumber: 'AB-10418', customer: { name: 'Karthik Rao', city: 'Mysuru' }, salesPerson: 'Rahul (GTM)', amount: 2500, reason: 'Fitting at partner garage', status: 'awaiting_accounts', statusLabel: 'Waiting for accounts', requestedAt: ago(4), can: { decide: true } }] };
+      if (tab !== 'awaiting_accounts') return { nextCursor: null, extras: mockExtras().filter((x) => mockExtraTab(x) === tab) };
+      return { nextCursor: null, extras: [...mockExtras().filter((x) => mockExtraTab(x) === tab), { id: 'x1', orderNumber: 'AB-10418', customer: { name: 'Karthik Rao', city: 'Mysuru' }, salesPerson: 'Rahul (GTM)', amount: 2500, reason: 'Fitting at partner garage', status: 'awaiting_accounts', statusLabel: 'Waiting for accounts', requestedAt: ago(4), can: { decide: true } }] };
     },
     async decideExtra() { await wait(); },
     async payLater(view) {

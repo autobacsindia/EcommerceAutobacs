@@ -115,7 +115,27 @@ export type ExtraCharge = {
   status: string;
   statusLabel: string;
   requestedAt: string;
-  can?: { decide?: boolean };
+  requestedBy?: string;
+  orderId?: string;
+  decidedBy?: string; decidedAt?: string | null; decisionNote?: string;
+  paidVia?: 'razorpay' | 'bank_transfer' | 'received_outside' | null;
+  paidAt?: string | null;
+  received?: ExtraReceived | null;
+  /** Edit counter of a "money received" entry: a save on an older one is refused. */
+  rev?: number;
+  edited?: { by: string; at: string } | null;
+  voided?: { by: string; at: string | null; reason: string } | null;
+  refund?: { status: string; dueReason?: string; reference?: string; completedAt?: string | null; failureReason?: string } | null;
+  /** What the server lets this person do to it now. */
+  can?: { decide?: boolean; edit?: boolean; void?: boolean; editReceived?: boolean; makePriceChange?: boolean };
+};
+export type ReceivedPurpose = 'product' | 'delivery' | 'packing' | 'other';
+/** Money the customer paid outside the website, or a paid extra shown as a product's new price. */
+export type ExtraReceived = {
+  on: string; reference: string; purposeLabel: string; gst: number;
+  proof: { id: string; name: string; contentType: string }[];
+  purpose?: ReceivedPurpose; gstRate?: number; taxable?: number;
+  item?: { lineId: string; name: string } | null;
 };
 export type ExtraPage = { extras: ExtraCharge[]; nextCursor: string | null };
 

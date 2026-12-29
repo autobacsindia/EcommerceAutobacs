@@ -76,7 +76,9 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.tasks, { pathname: '/tasks', params: { view: 'approvals' } });
     case 'discounts':
       return screen(access.quotations, '/quotations');
-    // Leave, price corrections, attendance, reels,
+    case 'price_corrections':
+      return screen(access.approvals, '/price-corrections');
+    // Leave, attendance, reels,
     // affiliates: decided on RV web for now (no phone screen decides them yet).
     default:
       return WEB;

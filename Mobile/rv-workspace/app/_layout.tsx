@@ -363,6 +363,9 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.salesRatings}>
         <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.approvals}>
+        <Stack.Screen name="price-corrections" options={{ title: 'Price corrections' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && (access.approvals || access.approvalsTab)}>
         <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
       </Stack.Protected>

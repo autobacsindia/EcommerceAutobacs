@@ -205,7 +205,19 @@ export type SupplierDeal = {
   balanceDue: number;
   fullyPaid: boolean;
   completionDate?: string;
-  payments: { id: string; number: string; partLabel: string; amount: number; statusLabel: string }[];
+  /** What can still be asked for. */
+  leftToAsk?: number;
+  /** The day the advance was paid (recorded with the payment, never typed). */
+  startDate?: string;
+  /** Not INR: what the bank took so far. */
+  rupeesPaid?: number;
+  payments: {
+    id: string; number: string; partLabel: string; amount: number; statusLabel: string;
+    status?: string; rupees?: number | null; createdAt?: string; paidAt?: string | null; balanceAfter?: number | null;
+  }[];
+  history?: { at: string; byName: string; action: string; note: string }[];
+  /** What the server lets this person do to it now. */
+  can?: { raise: boolean; edit: boolean; remove: boolean };
 };
 
 /** A supplier bill we pay later, linked to the order. Read only; every figure is the server's. */

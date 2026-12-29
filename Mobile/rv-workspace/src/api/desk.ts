@@ -19,6 +19,7 @@
  * it said). Amounts are the server's; nothing here adds or works out money.
  * Writes return the record as it now is, and the screens show only that.
  */
+import type { ExtraCharge, ExtraReceived } from './queues';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import { withPhoto } from './tasks';
@@ -144,10 +145,10 @@ export type ReceivedRow = {
   newTotal: number;
   /** Voided / refunded entries are listed but not counted in the totals. */
   counted: boolean;
-  received?: {
-    on: string; reference: string; purposeLabel: string; gst: number;
-    proof: { id: string; name: string; contentType: string }[];
-  } | null;
+  received?: ExtraReceived | null;
+  paidVia?: ExtraCharge['paidVia'];
+  rev?: number;
+  can?: ExtraCharge['can'];
   voided?: { by: string; at: string | null; reason: string } | null;
 };
 export type ReceivedTotals = { entries: number; orders: number; originalTotal: number; extraReceived: number; extraGst: number; newTotal: number };
@@ -187,6 +188,7 @@ export const deskPaths = {
   departure: (id: string) => `/staff/departures/${enc(id)}`,
   extraReceived: (o: { from?: string; to?: string; cursor?: string | null }) =>
     withQuery('/staff/extra-received', { from: o.from, to: o.to, cursor: o.cursor }),
+  extraReceipt: (extraId: string) => `/api/v1/staff/extra-charges/${enc(extraId)}/receipt`,
   receivedProof: (extraId: string, fileId: string) => `/api/v1/staff/extra-charges/${enc(extraId)}/proof/${enc(fileId)}`,
 };
 
