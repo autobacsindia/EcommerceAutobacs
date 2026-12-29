@@ -10,7 +10,7 @@ export default function LeadCouponInfo({ coupon: c }: { coupon: LeadCoupon }) {
     : c.status === 'returned' ? 'Bought with it, then cancelled or refunded'
       : c.status === 'waiting' ? 'Order placed, not paid' : stageText(c.stage);
   return (
-    <div aria-label="Coupon" role="group" className="mt-3 rounded-lg border border-lime-200 bg-lime-50/60 p-3 text-sm text-gray-800">
+    <div aria-label="Coupon" role="group" className="mt-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-gray-800">
       <p className="flex flex-wrap items-center gap-x-2">
         <Gift className="h-4 w-4 text-lime-800" aria-hidden />
         <span className="font-mono font-semibold tracking-wide text-gray-900">{c.code}</span>
