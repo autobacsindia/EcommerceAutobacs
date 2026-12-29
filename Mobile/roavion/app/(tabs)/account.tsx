@@ -15,7 +15,7 @@ import { Image } from 'expo-image';
 import { PremiumButton, PressScale, Shimmer } from '../../src/ui';
 import { useApp } from '../../src/store';
 import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
-import { PRIVACY_URL, SITE, SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
+import { PARTNERSHIP_URL, PRIVACY_URL, SITE, SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
 import { AccountTypeQuestion, KarmaCard, VerifyEmailBanner } from '../../src/account/AccountCards';
 import { isBusiness } from '../../src/account/accountTypeRules';
 import { fetchDeletionPreview } from '../../src/api/account';
@@ -249,9 +249,21 @@ export default function AccountScreen() {
               label: customer ? 'Messages and support requests' : 'Send us a message',
               onPress: () => router.push(customer ? '/support' : '/support/new'),
             },
+            { icon: 'help-circle-outline', label: 'Help centre', onPress: () => open(`${SITE}/help`) },
+            { icon: 'chatbubbles-outline', label: 'Common questions', onPress: () => open(`${SITE}/faq`) },
             { icon: 'calendar-outline', label: 'Book a consultation', onPress: () => router.push('/consultation') },
             ...(customer ? [] : [{ icon: 'cube-outline' as const, label: 'Track a parcel', onPress: () => router.push('/track') }]),
             ...(on('installers') ? [{ icon: 'map-outline' as const, label: 'Find an installer', onPress: () => router.push('/installers') }] : []),
+          ]}
+        />
+
+        <RowList
+          title="Read and watch"
+          rows={[
+            { icon: 'book-outline', label: 'Blog', onPress: () => open(`${SITE}/blog`) },
+            { icon: 'images-outline', label: 'Photo gallery', onPress: () => open(`${SITE}/blog/gallery`) },
+            { icon: 'videocam-outline', label: 'Videos', onPress: () => open(`${SITE}/blog/videos`) },
+            { icon: 'newspaper-outline', label: 'Press and media', onPress: () => open(`${SITE}/media`) },
           ]}
         />
 
@@ -261,6 +273,11 @@ export default function AccountScreen() {
             { icon: 'shield-outline', label: 'Privacy policy', onPress: () => open(PRIVACY_URL) },
             { icon: 'document-text-outline', label: 'Terms and conditions', onPress: () => open(`${SITE}/terms`) },
             { icon: 'car-outline', label: 'Shipping and delivery', onPress: () => open(`${SITE}/shipping`) },
+            { icon: 'ribbon-outline', label: 'Warranty', onPress: () => open(`${SITE}/warranty`) },
+            { icon: 'information-circle-outline', label: 'About us', onPress: () => open(`${SITE}/about`) },
+            { icon: 'storefront-outline', label: 'Contact us', onPress: () => open(`${SITE}/contact`) },
+            { icon: 'briefcase-outline', label: 'Careers', onPress: () => open(`${SITE}/careers`) },
+            { icon: 'people-outline', label: 'Become our partner', onPress: () => open(PARTNERSHIP_URL) },
             { icon: 'globe-outline', label: 'Visit our website', onPress: () => open(SITE) },
           ]}
         />

@@ -30,9 +30,11 @@ import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
 import { accessFor, canOpenOrders } from '../src/lib/roles';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
+import { wireAppFocus } from '../src/lib/freshness';
 import { Text } from '../src/ui/selectable';
 
 installCrashReports('rv-workspace');
+wireAppFocus();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**

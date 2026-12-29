@@ -27,14 +27,6 @@ it('still throws "Route not found" and other errors', async () => {
   await expect(hrApi.payrollRun('2026-10')).rejects.toBeInstanceOf(ApiError);
 });
 
-it('overtime decide sends the shown minutes; partial minutes only on approve', async () => {
-  post.mockResolvedValue({});
-  await hrApi.decideOvertime('D1', 'approve', 60, { minutes: 30 });
-  expect(post).toHaveBeenLastCalledWith('/hr/attendance/D1/overtime/decide', { decision: 'approve', overtimeMinutes: 60, minutes: 30, note: '' }, { retries: 0 });
-  await hrApi.decideOvertime('D1', 'reject', 60, { minutes: 30, note: 'no' });
-  expect(post).toHaveBeenLastCalledWith('/hr/attendance/D1/overtime/decide', { decision: 'reject', overtimeMinutes: 60, note: 'no' }, { retries: 0 });
-});
-
 it('payslip PDF link is relative and escaped', () => {
   expect(payslipPdfUrl('E 1', 'P/1')).toBe('/api/v1/hr/employees/E%201/payslips/P%2F1/pdf');
 });

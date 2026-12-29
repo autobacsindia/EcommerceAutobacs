@@ -104,7 +104,7 @@ export default function HotSoup() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SOUP_KEY, queryFn: () => soupApi.mine() });
   if (q.isPending) return <Screen><ListSkeleton rows={3} /></Screen>;
-  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.error && !q.data) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const { items, counts, reasons, summaryAt } = q.data;
   return (
     <Screen refreshing={q.isRefetching} onRefresh={() => void qc.invalidateQueries({ queryKey: SOUP_KEY })}>

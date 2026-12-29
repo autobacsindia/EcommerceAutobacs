@@ -166,7 +166,7 @@ export default function RaiseExpense() {
   ) : null;
   if (admin && !team) return <Screen><Stack.Screen options={{ title: 'Raise an expense' }} />{teamCard}</Screen>;
   if (options.isPending) return <DetailSkeleton />;
-  if (options.error) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
+  if (options.error && !options.data) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
 
   const setRow = (i: number) => (r: CustomRowDraft) => setDraft((d) => ({ ...d, rows: d.rows.map((x, j) => (j === i ? r : x)) }));
 

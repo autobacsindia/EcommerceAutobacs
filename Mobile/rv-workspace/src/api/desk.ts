@@ -37,6 +37,8 @@ function withQuery(base: string, params: Record<string, string | null | undefine
 
 export type DispatchInput = {
   itemIds: string[];
+  /** One supplier's part of an item bought from several suppliers. */
+  partId?: string;
   /** [field, value] pairs from lib/dispatch partnerFields. */
   partner: [string, string][];
   trackingNumber: string;
@@ -188,7 +190,7 @@ export const deskPaths = {
 
 /** The multipart fields of a dispatch, in order (photos are appended separately). Pure, tested. */
 export function dispatchFields(input: Omit<DispatchInput, 'photos'>, kind: 'ship' | 'own'): [string, string][] {
-  const out: [string, string][] = [['itemIds', JSON.stringify(input.itemIds)], ...input.partner];
+  const out: [string, string][] = [['itemIds', JSON.stringify(input.itemIds)], ...(input.partId ? [['partId', input.partId] as [string, string]] : []), ...input.partner];
   const tracking = input.trackingNumber.trim();
   // The warehouse form requires tracking (the server refuses a blank); the supplier one sends it only if known.
   if (tracking || kind === 'own') out.push(['trackingNumber', tracking]);

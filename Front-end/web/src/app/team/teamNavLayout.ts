@@ -50,7 +50,7 @@ const OTHER: readonly string[] = ['/team/problems', '/team/payments'];
 const m = (page: string) => `${MARKETING_BASE}/${page}`;
 
 /** Each team's own work, in the order the work flows. */
-/** Team heads only: leave, overtime and task dates to decide (a member has no such link). */
+/** Team heads only: leave and task dates to decide (a member has no such link). */
 const HEAD_ACTION = { title: 'Needs my action', hrefs: ['/team/approvals'] };
 
 const TEAM_GROUPS: Record<string, readonly Group[]> = {

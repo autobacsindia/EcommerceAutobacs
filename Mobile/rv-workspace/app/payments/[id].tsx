@@ -21,6 +21,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deskApi, errorMessage, payDeskApi, type Frame, type PayAction, type PayDetail, type PayFile, type PayInput, type PaidMethod } from '../../src/api';
 import { amountText, billAmount, fileLabel, HISTORY_LABELS, kindLine, PAID_METHODS, payByLine, payPaths, payProblem } from '../../src/api/payDesk';
+import { AMOUNT_MISMATCH, MAX_PROOF_REASON, payProofProblem, payProofState } from '../../src/lib/payProof';
+import { useSlipReader } from '../../src/payments/useSlipReader';
 import { courierAmountText, paidAlreadyLine } from '../../src/lib/courierExpense';
 import { MAX_ATTACHMENTS } from '../../src/lib/attachments';
 import { formatDay, formatWhen, istDate } from '../../src/lib/dates';
@@ -29,7 +31,7 @@ import { isoOfWhen, whenOf, type When } from '../../src/lib/marketingForms';
 import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { MoveToCourier } from '../../src/payments/MoveToCourier';
-import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
+import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY, WORK_QUEUE_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { AttachmentStrip } from '../../src/ui/Attachments';
@@ -117,14 +119,27 @@ function PayForm({ r, busy, error, onBack, onSend }: { r: PayDetail; busy: boole
   const [account, setAccount] = useState('');
   const [note, setNote] = useState('');
   const [proof, setProof] = useState<Frame[]>([]);
+  const [proofReason, setProofReason] = useState('');
   const [confirming, setConfirming] = useState(false);
+  // The screenshot is read as it is attached; it fills the empty reference and the time, to be checked.
+  const slip = useSlipReader({
+    files: proof,
+    excludeId: r.id,
+    onRead: (f) => {
+      if (f.reference) setReference((v) => (v.trim() ? v : f.reference));
+      if (f.transactionAt && Date.parse(f.transactionAt) <= Date.now()) setWhen(whenOf(f.transactionAt));
+      setConfirming(false);
+    },
+  });
+  const proofCheck = payProofState({ state: slip.state, amount: slip.amount, hasFiles: proof.length > 0, expectedAmount: r.amount, foreign: Boolean(foreign) });
   const [problem, setProblem] = useState('');
 
   const input = (): PayInput => ({
     method, reference, transactionAt: isoOfWhen(when) || '', paidFrom, rupees: rupeesDebited, sentAmount: sent, accountLabel: account, note, proof,
+    check: proofCheck, slipToken: slip.token, proofReason,
   });
   const check = () => {
-    const p = payProblem(r, input());
+    const p = payProblem(r, input()) || payProofProblem(proofCheck, proofReason);
     setProblem(p);
     if (!p) setConfirming(true);
   };
@@ -165,7 +180,18 @@ function PayForm({ r, busy, error, onBack, onSend }: { r: PayDetail; busy: boole
       </View>
       <Field label="Payout ID / UTR (optional)" value={reference} onChangeText={(v) => { setReference(v); setConfirming(false); }} autoCapitalize="characters" maxLength={120} />
       <WhenField label="When the money was sent" value={when} onChange={(w) => { setWhen(w); setConfirming(false); }} />
-      <AttachmentStrip label="Payment screenshots" files={proof} onChange={setProof} max={MAX_ATTACHMENTS} />
+      <AttachmentStrip label="Payment screenshots" files={proof} onChange={(f) => { setProof(f); setConfirming(false); }} max={MAX_ATTACHMENTS} />
+      {proofCheck.kind === 'reading' ? <T kind="small">Reading the screenshot…</T> : null}
+      {proofCheck.kind === 'matched' ? <T kind="small" style={{ color: colors.green }}>Screenshot shows {rupees(proofCheck.amount)}. It matches the {rupees(r.amount)} to pay.</T> : null}
+      {proofCheck.kind === 'mismatch' ? <Notice tone="bad">{`${AMOUNT_MISMATCH} Screenshot: ${rupees(proofCheck.amount)}. To pay: ${rupees(r.amount)}.`}</Notice> : null}
+      {proof.length ? slip.warnings.filter((w) => w.code !== 'amount_mismatch').map((w) => <Notice key={w.code} tone="warn">{w.message}</Notice>) : null}
+      {proofCheck.kind === 'reason' ? (
+        <Field
+          label={`${proof.length && slip.message ? slip.message : proofCheck.why} Type why you are sure this payment of ${foreign || rupees(r.amount)} is right. Accounts will see it.`}
+          value={proofReason} onChangeText={(v) => { setProofReason(v); setConfirming(false); }} multiline maxLength={MAX_PROOF_REASON}
+          placeholder="e.g. Photo is blurry, checked the amount in the HDFC statement"
+        />
+      ) : null}
       <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />
       {problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
       {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
@@ -199,7 +225,8 @@ export default function PaymentDetail() {
   const [mode, setMode] = useState<Mode>(null);
   const pull = usePullRefresh(query.refetch);
 
-  const lists = () => Promise.all([MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
+  // The order screen shows its supplier payments and stages, so it catches up too.
+  const lists = () => Promise.all([MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY, ['order'], ['orders'], WORK_QUEUE_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
   const done = (next: PayDetail) => {
     qc.setQueryData([...PAYMENT_KEY, id], next);
     setMode(null);

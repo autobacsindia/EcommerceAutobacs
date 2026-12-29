@@ -41,7 +41,7 @@ export function istDayPlus(now: number, days: number): Date {
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "Wed 2 Dec" — built by hand: Hermes' Intl support varies by build. */
-const dayLabel = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+export const dayLabel = (d: Date) => `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 
 /** "Wed 2 Dec – Sat 5 Dec" for an order placed at `now`. */
 export function windowDates(w: Pick<DeliveryWindow, 'minDays' | 'maxDays'>, now: number): string {

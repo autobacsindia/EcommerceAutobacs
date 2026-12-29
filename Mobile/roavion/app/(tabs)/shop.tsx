@@ -51,6 +51,7 @@ export default function ShopScreen() {
         title={current?.name ?? 'All products'}
         blurb={current?.description || undefined}
         categorySlug={slug ?? undefined}
+        categoryId={current?.id}
         chips={parents}
         onPickChip={setSlug}
       />

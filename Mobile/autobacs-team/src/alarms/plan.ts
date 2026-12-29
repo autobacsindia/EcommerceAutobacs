@@ -6,7 +6,7 @@
  *   clock_in   start + grace on each working day of the next week (not on a
  *              quiet day, not once clocked in). "Late until 11:30" moves
  *              today's alarm to 11:30; any other answer ends it for today.
- *   clock_out  shift end, while clocked in. "Overtime 1 h" moves it to 1 h
+ *   clock_out  shift end, while clocked in. "Still working, 1 h" moves it to 1 h
  *              after the answer; "forgot" / "left early" ends it.
  *   break_over the open break's start + break minutes.
  *
@@ -135,11 +135,11 @@ export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] 
     const a = latestAnswer('clock_out', s.date, answers);
     if (!a || a.choice === 'overtime') {
       const base = a?.overtimeMinutes ? Math.max(end, Date.parse(a.answeredAt ?? '') || end) + a.overtimeMinutes * MIN : end;
-      const ot = !!a?.overtimeMinutes;
+      const later = !!a?.overtimeMinutes;
       out.push(
         ...repeats('clock_out', `${s.date}-${base}`, base, plan, now, (i) => ({
-          title: ot ? `Your overtime is over${again(i)}` : `Did you forget to clock out?${again(i)}`,
-          body: ot ? 'Clock out now, or tell us if you need more time.' : `Your shift ended at ${clock(end)}. Clock out, or tell us why.`,
+          title: later ? `Time to clock out?${again(i)}` : `Did you forget to clock out?${again(i)}`,
+          body: later ? 'Clock out now, or tell us if you need more time.' : `Your shift ended at ${clock(end)}. Clock out, or tell us why.`,
         })),
       );
     }

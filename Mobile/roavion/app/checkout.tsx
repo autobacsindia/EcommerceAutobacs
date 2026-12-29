@@ -30,14 +30,14 @@ import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/
 import { PushPrompt } from '../src/notifications/PushPrompt';
 import { fetchKarma } from '../src/api/loyalty';
 import { KarmaBox, PromoBox, QuoteRows } from '../src/checkout/CheckoutExtras';
-import { rupeesExact } from '../src/checkout/summary';
+import { couponRefusal, referralNote, rupeesExact } from '../src/checkout/summary';
 import { useCheckoutQuote } from '../src/checkout/useCheckoutQuote';
 import { KeyboardPage, type KeyboardPageRef } from '../src/ui/KeyboardPage';
 import {
   addressFromSaved, paymentLinkAction, pickStartAddress, sameAddress, updatesOrderFields, updatesProblem,
 } from '../src/checkout/checkoutChoices';
 import { fetchAddresses, MAX_ADDRESSES, saveAddresses, toSavedAddress, type SavedAddress } from '../src/api/profile';
-import { PRIVACY_URL, TERMS_URL } from '../src/support';
+import { PARTNERSHIP_URL, PRIVACY_URL, TERMS_URL } from '../src/support';
 import { Pressable, Text } from '../src/ui/selectable';
 
 interface Address {
@@ -175,7 +175,8 @@ export default function CheckoutScreen() {
   const offersAllowed = quote?.offersAllowed !== false;
   const showKarma = offersAllowed && !!karma.data?.enabled && karma.data.balance > 0;
   /** A coupon on the cart that the server refuses would fail the order: fix it first. */
-  const couponBlocked = offersAllowed && !!cart.couponCode && pricing.settled && !!quote?.couponError;
+  const couponError = pricing.settled ? couponRefusal(quote) : null;
+  const couponBlocked = offersAllowed && !!cart.couponCode && !!couponError;
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -283,7 +284,7 @@ export default function CheckoutScreen() {
       return setError('Enter a valid 10-digit mobile number.');
     }
 
-    if (couponBlocked) return setError(quote?.couponError || 'This promo code cannot be used on this order. Remove it to continue.');
+    if (couponBlocked) return setError(couponError || 'This promo code cannot be used on this order. Remove it to continue.');
     // Pay only against numbers the server has confirmed for the current selection.
     if (pricing.loading) return setError('Still working out your total. Please try again in a moment.');
 
@@ -589,6 +590,13 @@ export default function CheckoutScreen() {
               label="Save this address for next time"
             />
           )}
+          {/* Opens in the browser, so everything typed here stays. */}
+          <Text style={{ ...type.small, color: colors.muted, marginTop: spacing.md }}>
+            Do you want to become our partner?{' '}
+            <Text style={{ fontFamily: font.semibold, color: colors.green }} onPress={() => Linking.openURL(PARTNERSHIP_URL).catch(() => {})} accessibilityRole="link">
+              See how it works
+            </Text>
+          </Text>
         </Card>
 
         <Card style={{ marginTop: spacing.lg }}>
@@ -611,7 +619,7 @@ export default function CheckoutScreen() {
               {(i.lineTotal !== null || i.quantity === 1) && <Text style={s.sumValue}>{inr(i.lineTotal ?? i.price)}</Text>}
             </View>
           ))}
-          {offersAllowed && <PromoBox serverError={pricing.settled ? quote?.couponError ?? null : null} />}
+          {offersAllowed && <PromoBox serverError={couponError} note={pricing.settled ? referralNote(quote, cart.couponCode) : null} />}
           {showKarma && karma.data && (
             <KarmaBox
               karma={karma.data}

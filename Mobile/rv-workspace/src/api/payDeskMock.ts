@@ -137,6 +137,10 @@ export function createMockPayDeskApi(): PayDeskApi {
       const cur = rows.find((x) => x.id === r.id)!;
       return move(r.id, cur.status, 'edited', '', { categoryLabel: 'Courier', payee: { name: `Courier partner ${courierPartnerId}`, method: 'upi', upiId: 'demo@upi' }, can: { ...cur.can, moveToCourier: false } });
     },
+    async readSlip() {
+      await wait(600);
+      return { status: 'unreadable', message: 'Demo: screenshots are not read.', token: 'demo' };
+    },
     async pay(r, input) {
       await wait(400);
       return move(r.id, 'paid', 'paid', `${input.method.toUpperCase()} ${input.reference}`.trim(), {

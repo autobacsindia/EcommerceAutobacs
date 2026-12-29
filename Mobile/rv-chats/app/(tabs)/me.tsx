@@ -135,6 +135,7 @@ export default function MeScreen() {
       </Card>
       {starredOn ? <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} /> : null}
       <Button label="My threads" variant="outline" icon="chatbubbles-outline" onPress={() => router.push('/threads')} />
+      {person?.role === 'admin' ? <Button label="Deleted groups" variant="outline" icon="trash-outline" onPress={() => router.push('/deleted-groups')} /> : null}
       <Button label="Settings — dark mode, sounds, text size" variant="outline" icon="settings-outline" onPress={() => router.push('/settings')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>

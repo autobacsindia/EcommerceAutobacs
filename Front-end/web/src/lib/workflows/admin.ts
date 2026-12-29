@@ -42,7 +42,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Open Approvals', icon: 'inbox', link: APP, do: ['Open **Approvals**. Every kind shows how many wait and how old the oldest is.'] },
       { title: 'First, what only you can do', icon: 'user', link: APP, do: ['Bank refunds for returned items.', 'Leave on a day when a teammate is also away.', 'Reels and new affiliates.', 'A discount the GTM head asked for.'] },
-      { title: 'Then help where it is stuck', icon: 'users', link: APP, do: ['The others belong to a team.'], choices: [{ when: 'Payments, bank transfers, refunds', then: 'Accounts decides.' }, { when: 'Discounts above 10%', then: 'The GTM head decides.' }, { when: 'Returns to check', then: 'Operations decides.' }, { when: 'Leave, overtime, task dates', then: 'The team head decides. HR gives the last yes for leave.' }] },
+      { title: 'Then help where it is stuck', icon: 'users', link: APP, do: ['The others belong to a team.'], choices: [{ when: 'Payments, bank transfers, refunds', then: 'Accounts decides.' }, { when: 'Discounts above 10%', then: 'The GTM head decides.' }, { when: 'Returns to check', then: 'Operations decides.' }, { when: 'Leave, task dates', then: 'The team head decides. HR gives the last yes for leave.' }] },
       { title: 'Give a reason', icon: 'edit', link: APP, do: ['When you reject, write why. The person reads it.'] },
     ],
   },

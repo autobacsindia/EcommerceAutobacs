@@ -11,7 +11,6 @@ import {
 } from '../hr/attendance/time.js';
 import { getBalances } from '../hr/leave/balances.js';
 import { listEmployeeLeave, leaveInbox } from '../hr/leave/requests.js';
-import { listPendingOvertime } from '../hr/attendance/overtimeService.js';
 import { todaySummary, todayPeople } from '../hr/team/today.js';
 import { teamCalendar, MAX_SPAN_DAYS } from '../hr/team/calendar.js';
 import { teamScope } from '../hr/team/scope.js';
@@ -117,8 +116,6 @@ async function monthFor(employee, month, now) {
     lateMarks: s.marks,
     lossOfPayDaysFromMarks: s.marksLopDays,
     marksPerHalfDayLossOfPay: s.marksPerHalfDayLop,
-    overtimeApprovedHours: Math.round((s.otApprovedMinutes / 60) * 10) / 10,
-    overtimePendingHours: Math.round((s.otPendingMinutes / 60) * 10) / 10,
     daysWaitingForHrReview: s.unresolvedDays,
     lateOn: pick((d) => d.isLate, (d) => ({ date: d.date, minutesLate: d.lateMinutes, firstIn: timeOf(d.firstIn) })),
     forgotToClockOutOn: pick((d) => d.autoClosed, (d) => ({ date: d.date, closedAutomaticallyAt: timeOf(d.lastOut) })),
@@ -230,7 +227,7 @@ async function missedClockOut(user, input, { refs, now }) {
 
   return {
     date,
-    meaning: 'These people did not clock out. Their day was closed automatically at their shift end, so no overtime counts for it; HR can correct the time.',
+    meaning: 'These people did not clock out. Their day was closed automatically at their shift end; HR can correct the time.',
     count: closed.length,
     forgotToClockOut: closed.slice(0, LIST_CAP * 2).map((d) => {
       const e = byId.get(String(d.employee));
@@ -320,21 +317,6 @@ async function leaveRequests(user, _input, { refs }) {
   };
 }
 
-async function overtime(user, input) {
-  const q = await listPendingOvertime(user, { limit: LIST_CAP, team: input.team || undefined });
-  return {
-    count: q.items.length,
-    ...(q.nextCursor ? { more: true } : {}),
-    waiting: q.items.map((r) => ({
-      name: r.employee?.name || 'Unknown',
-      team: teamName(r.employee?.team),
-      date: r.date,
-      overtimeHours: Math.round(((r.overtimeMinutes || 0) / 60) * 10) / 10,
-    })),
-    note: 'Approve overtime in the HR panel (Overtime).',
-  };
-}
-
 /** Find one employee by name among the people this person may see. */
 async function findPerson(user, name) {
   const { query } = await teamScope(user, 'manage');
@@ -377,7 +359,6 @@ const VIEWS = {
   month_late: monthLate,
   on_leave: leaveCalendar,
   leave_requests: leaveRequests,
-  overtime,
   person: personView,
 };
 export const TEAM_ATTENDANCE_VIEWS = Object.freeze(Object.keys(VIEWS));

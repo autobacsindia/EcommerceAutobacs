@@ -14,16 +14,17 @@ import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { cancelOrder, deleteOrder, fetchGstInvoiceLink, fetchOrder, type OrderLine } from '../../src/api/account';
 import { CONFIRM_POLL_MS, CONFIRM_WINDOW_MS, awaitingConfirmation, canDeleteOrder, canPayNow, canRefillCart, canReviewLine, keepConfirming, refillLines, refillResultText } from '../../src/orders/orderActions';
-import { DeliveryAddressCard, PriceBreakdown, ServiceRatingCard } from '../../src/orders/OrderDetailParts';
+import { BilledToCard, DeliveryAddressCard, OrderTimeline, PriceBreakdown, RefundInfoCard, ServiceRatingCard } from '../../src/orders/OrderDetailParts';
 import { useOrderPayment } from '../../src/orders/useOrderPayment';
 import { WriteReviewSheet } from '../../src/reviews/ReviewParts';
 import { useFeature } from '../../src/featureFlags';
 import { fetchOrderReturns } from '../../src/api/returns';
-import { RETURN_WINDOW_DAYS_OURS, returnStatusText, returnableLines, statusAllowsReturn } from '../../src/returns/rules';
-import { CANCEL_NOTES_MAX, CANCEL_REASONS, canCancelOrder, cancelFormProblem, cancelResultText } from '../../src/orders/cancel';
+import { RETURN_WINDOW_DAYS_OURS, returnableLines, statusAllowsReturn } from '../../src/returns/rules';
+import { CANCEL_NOTES_MAX, CANCEL_REASONS, cancelFormProblem, cancelResultText, cancelScope, remainingCancellableUnits } from '../../src/orders/cancel';
 import { Photo } from '../../src/components/ui';
 import { OrderMoment } from '../../src/orders/OrderMoment';
 import { ShipsFrom } from '../../src/orders/ShipsFrom';
+import { OrderReturns } from '../../src/orders/OrderReturns';
 import { OrderTracker } from '../../src/orders/OrderTracker';
 import { ParcelTracking } from '../../src/orders/ParcelTracking';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
@@ -83,8 +84,8 @@ export default function OrderScreen() {
   });
 
   // Returns on this order: their status, and which units are already spoken for.
-  // Asked only once something has been delivered.
-  const returnsWanted = !!order.data && statusAllowsReturn(order.data);
+  // Not asked before anything has shipped: there cannot be one yet.
+  const returnsWanted = !!order.data && !['awaiting_payment', 'processing'].includes(order.data.status.toLowerCase());
   const returns = useQuery({
     queryKey: ['order-returns', id],
     queryFn: ({ signal }) => fetchOrderReturns(id, signal),
@@ -175,12 +176,13 @@ export default function OrderScreen() {
       toast.show({ message: cancelResultText(res, o.paymentStatus), tone: 'success' });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['inbox'] });
-      await order.refetch();
+      // Refreshes this order and its parcels (a packed box may have been opened).
+      await queryClient.invalidateQueries({ queryKey: ['order', o.id] });
     } catch (err) {
       haptic.error();
       setCancelError((err as Error)?.message || 'Could not cancel this order. Please try again.');
       // It may have been cancelled or shipped meanwhile: show what is true now.
-      order.refetch();
+      void queryClient.invalidateQueries({ queryKey: ['order', o.id] });
     } finally {
       setCancelling(false);
     }
@@ -243,10 +245,14 @@ export default function OrderScreen() {
 
   const confirming = confirmingSince !== null && awaitingConfirmation(o);
   const payable = canPayNow(o);
+  // What cancelling would do now: the whole order, only what has not shipped, or nothing.
+  const scope = cancelScope(o);
+  const units = remainingCancellableUnits(o);
+  const unitsText = `${units} ${units === 1 ? 'item' : 'items'}`;
 
   // Offer a return only once the returns list has loaded, so a line that is already
   // in a return is never offered for a moment and then withdrawn. The server re-checks.
-  const canReturn = returnsWanted && !returns.isPending && !returns.error && returnableLines(o, returns.data ?? [], now).length > 0;
+  const canReturn = statusAllowsReturn(o) && !returns.isPending && !returns.error && returnableLines(o, returns.data ?? [], now).length > 0;
 
   const { status, tone } = orderStatus(o.status);
   const when = o.placedAt
@@ -278,7 +284,7 @@ export default function OrderScreen() {
           </View>
         </View>
 
-        <OrderTracker status={o.status} />
+        <OrderTracker status={o.status} progress={o.progress} headline={!o.moment} />
         <ShipsFrom
           info={o.shipsFrom}
           itemNames={Object.fromEntries(o.items.filter((i) => i.itemId).map((i) => [i.itemId as string, i.name]))}
@@ -362,7 +368,11 @@ export default function OrderScreen() {
         </View>
       ) : null}
 
+      <RefundInfoCard refund={o.money.refund} />
+
       <PriceBreakdown orderId={o.id} m={o.money} />
+
+      <BilledToCard buyer={o.buyer} />
 
       <DeliveryAddressCard address={o.shippingAddress} />
 
@@ -370,34 +380,33 @@ export default function OrderScreen() {
 
       <ServiceRatingCard orderId={o.id} status={o.status} />
 
-      {canCancelOrder(o.status) ? (
+      {scope !== 'none' ? (
         <View style={s.card}>
           <Text style={s.itemName}>Changed your mind?</Text>
-          <Text style={s.muted}>You can cancel this order until it ships.</Text>
+          <Text style={s.muted}>
+            {scope === 'partial'
+              ? `Part of this order has already shipped. You can still cancel the ${unitsText} that ${units === 1 ? 'has' : 'have'} not left yet.`
+              : 'You can cancel this order until it ships.'}
+          </Text>
           <PremiumButton
-            label="Cancel order"
+            label={scope === 'partial' ? 'Cancel remaining items' : 'Cancel order'}
             icon="close-circle-outline"
             variant="outline"
             onPress={() => { setCancelError(''); setCancelOpen(true); }}
             full
           />
         </View>
-      ) : null}
-
-      {(returns.data ?? []).length > 0 ? (
+      ) : o.status.toLowerCase() === 'shipped' && !canReturn ? (
         <View style={s.card}>
-          <Text style={s.itemName}>Your return{(returns.data ?? []).length > 1 ? 's' : ''}</Text>
-          {(returns.data ?? []).map((r) => (
-            <View key={r.id} style={s.returnRow}>
-              <Ionicons name="repeat-outline" size={16} color={colors.green} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.returnText}>{returnStatusText(r.status)}</Text>
-                {r.status === 'rejected' && r.rejectionReason ? <Text style={s.muted}>{r.rejectionReason}</Text> : null}
-              </View>
-            </View>
-          ))}
+          <Text style={s.muted}>Every item on this order has shipped, so it can’t be cancelled. Once it arrives you can ask for a return.</Text>
         </View>
       ) : null}
+
+      <OrderReturns
+        returns={returns.data ?? []}
+        itemName={(itemId, productId) =>
+          (o.items.find((i) => i.itemId && i.itemId === itemId) ?? o.items.find((i) => i.productId && i.productId === productId))?.name ?? 'Item'}
+      />
 
       {canReturn ? (
         <View style={s.card}>
@@ -416,6 +425,19 @@ export default function OrderScreen() {
           <PremiumButton label="Download GST invoice" icon="download-outline" variant="outline" loading={opening} onPress={openInvoice} full />
         </View>
       ) : null}
+      <OrderTimeline rows={o.history} />
+
+      <View style={s.card}>
+        <Text style={s.itemName}>Need help with this order?</Text>
+        <PremiumButton
+          label="Send us a message"
+          icon="help-circle-outline"
+          variant="outline"
+          onPress={() => router.push({ pathname: '/support/new', params: { orderId: o.id, subject: `Assistance with Order ${o.code}` } })}
+          full
+        />
+      </View>
+
       {canDeleteOrder(o.status) ? (
         <View style={s.card}>
           <Text style={s.muted}>This order was cancelled. You can remove it from My orders.</Text>
@@ -433,13 +455,15 @@ export default function OrderScreen() {
       <Sheet
         visible={cancelOpen}
         onClose={() => { if (!cancelling) setCancelOpen(false); }}
-        title={`Cancel order ${o.code}`}
+        title={scope === 'partial' ? 'Cancel remaining items' : `Cancel order ${o.code}`}
         footer={
-          <PremiumButton label={cancelling ? 'Cancelling…' : 'Cancel this order'} onPress={submitCancel} loading={cancelling} disabled={!reason} full />
+          <PremiumButton label={cancelling ? 'Cancelling…' : scope === 'partial' ? 'Cancel remaining items' : 'Cancel this order'} onPress={submitCancel} loading={cancelling} disabled={!reason || scope === 'none'} full />
         }
       >
         <Text style={s.sheetLead}>
-          {o.paymentStatus === 'paid'
+          {scope === 'partial'
+            ? `This cancels the ${unitsText} that ${units === 1 ? 'has' : 'have'} not shipped yet. It cannot be undone. Anything already on its way will still be delivered.${o.paymentStatus === 'paid' ? ' We refund the price of the cancelled items to the way you paid.' : ''}`
+            : o.paymentStatus === 'paid'
             ? 'This cancels the whole order. Your payment is refunded to the way you paid.'
             : 'This cancels the whole order. Nothing has been charged.'}
         </Text>
@@ -515,8 +539,6 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: colors.greenSoft, backgroundColor: colors.greenFaint,
   },
   banner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.goldSoft },
-  returnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  returnText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
   buyAgainText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.green },
   sheetLead: { ...type.small, color: colors.ink2, marginBottom: spacing.md },
   sheetLabel: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.md, marginBottom: spacing.sm },

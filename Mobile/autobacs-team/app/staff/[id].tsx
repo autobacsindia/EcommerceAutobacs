@@ -18,7 +18,7 @@ import { useCapabilityState } from '../../src/auth/capabilities';
 import { formatDay, formatMonth, formatTime, istMonth, shiftMonth } from '../../src/lib/dates';
 import { formatPaise, halfDaysToDays } from '../../src/lib/format';
 import { dayChip, leaveChip } from '../../src/lib/labels';
-import { minutesText, totalMarks } from '../../src/lib/marks';
+import { totalMarks } from '../../src/lib/marks';
 import { openPdf } from '../../src/lib/openPdf';
 import {
   canSeeStaff,
@@ -123,9 +123,6 @@ function AttendanceTab({ id }: { id: string }) {
               </T>
               <T kind="small">
                 Marks {totalMarks(s)} (late {s.lateCount ?? s.lateMarks}, early {s.earlyCount ?? 0})
-                {s.otApprovedMinutes || s.otPendingMinutes
-                  ? ` · Overtime ${minutesText(s.otApprovedMinutes ?? 0)} approved${s.otPendingMinutes ? `, ${minutesText(s.otPendingMinutes)} waiting` : ''}`
-                  : ''}
               </T>
               {s.unresolvedDays ? <T kind="small" style={{ color: colors.warn }}>{s.unresolvedDays} day(s) need a look</T> : null}
               {face.data ? (
@@ -276,7 +273,7 @@ function SalaryTab({ id }: { id: string }) {
             <View style={{ flex: 1 }}>
               <T kind="bodyBold">Set from {formatMonth(current.effectiveFrom)}</T>
               <T kind="small">
-                {[current.pfApplicable ? 'PF' : 'No PF', current.esiApplicable ? 'ESI' : 'No ESI', current.overtimeEligible ? 'Overtime paid' : 'No overtime pay'].join(' · ')}
+                {[current.pfApplicable ? 'PF' : 'No PF', current.esiApplicable ? 'ESI' : 'No ESI'].join(' · ')}
               </T>
             </View>
             {SALARY_FIGURES_ON_PHONE ? <T kind="bodyBold">{formatPaise(current.grossMonthlyPaise)}</T> : null}

@@ -1,27 +1,30 @@
 import { ApiError } from '../src/api/http';
-import { canApproveAnything, clampOtMinutes, conflictText, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
+import { canApproveAnything, conflictText, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
 import { pushTarget } from '../src/push/routes';
-import { toOvertimePage, toPayslip, toPayslipPage } from '../src/api/hr';
+import { toPayslip, toPayslipPage } from '../src/api/hr';
 
-const caps = (leave: boolean, fixDay: boolean, overtime: boolean, isHr = false) => ({ canApprove: { leave, fixDay, overtime }, canSeeToday: false, isHr, isHead: false });
+const caps = (leave: boolean, fixDay: boolean, isHr = false) => ({ canApprove: { leave, fixDay }, canSeeToday: false, isHr, isHead: false });
 
 describe('approvals', () => {
   test('the tab shows only when the server allows something', () => {
     expect(canApproveAnything(NO_CAPS)).toBe(false);
     expect(canApproveAnything(undefined)).toBe(false);
-    expect(canApproveAnything(caps(true, false, true))).toBe(true);
+    expect(canApproveAnything(caps(true, false))).toBe(true);
   });
   test('sections follow the server, in a fixed order', () => {
-    expect(visibleSections(caps(true, false, true))).toEqual(['leave', 'overtime']);
-    expect(visibleSections(caps(true, true, true))).toEqual(['leave', 'fixDay', 'overtime']);
+    expect(visibleSections(caps(true, false))).toEqual(['leave']);
+    expect(visibleSections(caps(true, true))).toEqual(['leave', 'fixDay']);
+    // A server that still answers `overtime: true` adds nothing: overtime is gone.
+    const older = { ...caps(true, false), canApprove: { leave: true, fixDay: false, overtime: true } };
+    expect(visibleSections(older)).toEqual(['leave']);
     expect(visibleSections(NO_CAPS)).toEqual([]);
   });
   test('face-check queue: HR only (the server route is HR/admin only), last in the row', () => {
-    expect(visibleSections(caps(true, true, true, true))).toEqual(['leave', 'fixDay', 'overtime', 'facePunch']);
-    // A team head approves leave/overtime but never sees held clock-ins.
-    expect(visibleSections(caps(true, false, true, false))).not.toContain('facePunch');
+    expect(visibleSections(caps(true, true, true))).toEqual(['leave', 'fixDay', 'facePunch']);
+    // A team head approves leave but never sees held clock-ins.
+    expect(visibleSections(caps(true, false, false))).not.toContain('facePunch');
     // HR with nothing else switched on still gets the tab, for the queue.
-    expect(canApproveAnything(caps(false, false, false, true))).toBe(true);
+    expect(canApproveAnything(caps(false, false, true))).toBe(true);
   });
   test('why a clock-in was held, in plain words', () => {
     expect(reviewReasonText(['face'])).toBe('Face did not match');
@@ -35,12 +38,6 @@ describe('approvals', () => {
     expect(decisionError('rejected', 'busy week')).toBeNull();
     expect(decisionError('approved', '')).toBeNull();
   });
-  test('approved overtime: 15-minute steps, never negative, never above what was worked', () => {
-    expect(clampOtMinutes(130, 130)).toBe(130);
-    expect(clampOtMinutes(140, 130)).toBe(130);
-    expect(clampOtMinutes(-15, 130)).toBe(0);
-    expect(clampOtMinutes(52, 130)).toBe(45);
-  });
 });
 
 describe('notification taps', () => {
@@ -51,19 +48,6 @@ describe('notification taps', () => {
     expect(pushTarget({ path: '/face/check' })).toBeNull();
     expect(pushTarget(null)).toBeNull();
     expect(pushTarget({})).toBeNull();
-  });
-});
-
-describe('overtime list mapping (attendance-policy shape)', () => {
-  test('maps id/employee/day into the flat item the screen uses', () => {
-    const page = toOvertimePage({
-      items: [{ id: 'd1', employee: { id: 'e1', name: 'Sample Person', employeeCode: 'AB-1' }, day: { date: '2026-11-22', workedMinutes: 660, overtimeMinutes: 120 } }],
-      nextCursor: 'c',
-    });
-    expect(page).toEqual({
-      items: [{ dayId: 'd1', employeeId: 'e1', employeeName: 'Sample Person', employeeCode: 'AB-1', date: '2026-11-22', workedMinutes: 660, overtimeMinutes: 120 }],
-      nextCursor: 'c',
-    });
   });
 });
 

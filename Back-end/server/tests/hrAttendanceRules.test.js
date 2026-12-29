@@ -1,6 +1,6 @@
 /**
  * Attendance + face rules as pure functions (no DB): day computation (late,
- * half day, breaks, overtime, overnight, auto-close, weekly off, holiday,
+ * half day, breaks, overnight, auto-close, weekly off, holiday,
  * leave), punch sequence, workday of a punch, geofence, impossible jump,
  * liveness motion and the score mapping.
  */
@@ -39,10 +39,10 @@ describe('IST time helpers', () => {
 });
 
 describe('computeDay', () => {
-  test('on time, full day: present, not late, no overtime', () => {
-    // Fallback shift 10:00–18:00 (owner, 2026-12-03): 8 h is a full day, no overtime.
+  test('on time, full day: present, not late', () => {
+    // Fallback shift 10:00–18:00 (owner, 2026-12-03): 8 h is a full day.
     const d = day([p('in', '10:05'), p('out', '18:05')]);
-    expect(d).toMatchObject({ status: 'present', isLate: false, lateMinutes: 0, workedMinutes: 480, overtimeMinutes: 0 });
+    expect(d).toMatchObject({ status: 'present', isLate: false, lateMinutes: 0, workedMinutes: 480 });
   });
   test('after the grace period is a late mark with the minutes from shift start', () => {
     const d = day([p('in', '10:25'), p('out', '19:30')]);
@@ -57,12 +57,9 @@ describe('computeDay', () => {
     const over = day([p('in', '10:00'), p('break_start', '13:00'), p('break_end', '14:30'), p('out', '18:00')]);
     expect(over).toMatchObject({ workedMinutes: 450, breakMinutes: 90 });
   });
-  test('overtime is worked minutes beyond overtimeAfterMinutes', () => {
-    expect(day([p('in', '09:00'), p('out', '21:00')]).overtimeMinutes).toBe(240); // 12 h − 8 h
-  });
-  test('an auto-closed day never counts overtime', () => {
+  test('an auto-closed day says so', () => {
     const d = day([p('in', '08:00'), p('out', '22:00', { source: 'auto_close' })]);
-    expect(d).toMatchObject({ autoClosed: true, overtimeMinutes: 0 });
+    expect(d).toMatchObject({ autoClosed: true });
   });
   test('two sessions in a day add up', () => {
     expect(day([p('in', '10:00'), p('out', '12:00'), p('in', '14:00'), p('out', '18:00')]).workedMinutes).toBe(360);

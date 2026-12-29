@@ -64,7 +64,7 @@ export default function NotificationSettings() {
     <Screen>
       <PhoneCard />
       <SectionTitle title="Ring my phone for" />
-      {q.isPending ? <ListSkeleton rows={4} /> : q.error ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : (
+      {q.isPending ? <ListSkeleton rows={4} /> : q.error && !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : (
         <Card style={{ paddingVertical: 4 }}>
           {q.data.map((g, i) => {
             const pending = save.isPending && save.variables && (save.variables.includes(g.key) !== g.muted);

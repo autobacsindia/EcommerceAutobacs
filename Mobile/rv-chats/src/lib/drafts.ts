@@ -14,13 +14,15 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-import type { LocalFile } from '../api/types';
+import type { LocalFile, RecentOrder } from '../api/types';
 
 export const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const WRITE_AFTER_MS = 400;
 
 export type DraftMention = { id: string; name: string };
-export type Draft = { text: string; mentions: DraftMention[]; files: LocalFile[]; savedAt: number };
+/** An order waiting to be linked: enough to show its chip. */
+export type DraftOrder = Pick<RecentOrder, 'id' | 'code'>;
+export type Draft = { text: string; mentions: DraftMention[]; files: LocalFile[]; mentionTeams?: string[]; orders?: DraftOrder[]; savedAt: number };
 
 /** Where drafts live. Swappable for tests. */
 export type DraftBackend = { read: () => Promise<string | null>; write: (json: string) => Promise<void> };
@@ -30,7 +32,7 @@ export function draftKey(userId: string, channelId: string, threadRoot?: string 
   return `${userId}:${channelId}${threadRoot ? `:t:${threadRoot}` : ''}`;
 }
 
-export const isEmptyDraft = (d: Pick<Draft, 'text' | 'files'> | null | undefined) => !d || (!d.text.trim() && !d.files.length);
+export const isEmptyDraft = (d: Pick<Draft, 'text' | 'files' | 'orders'> | null | undefined) => !d || (!d.text.trim() && !d.files.length && !d.orders?.length);
 
 let backend: DraftBackend | null = null;
 let all: Record<string, Draft> = {};
@@ -75,6 +77,8 @@ function clean(raw: unknown, now: number): Record<string, Draft> {
       text: v.text,
       mentions: Array.isArray(v.mentions) ? v.mentions.filter((m) => m && typeof m.id === 'string' && typeof m.name === 'string') : [],
       files: Array.isArray(v.files) ? v.files.filter((f) => f && typeof f.uri === 'string' && typeof f.name === 'string') : [],
+      ...(Array.isArray(v.mentionTeams) ? { mentionTeams: v.mentionTeams.filter((t) => typeof t === 'string') } : {}),
+      ...(Array.isArray(v.orders) ? { orders: v.orders.filter((o) => o && typeof o.id === 'string' && typeof o.code === 'string') } : {}),
       savedAt: v.savedAt,
     };
     if (!isEmptyDraft(d)) out[k] = d;
@@ -194,10 +198,11 @@ export function resetDrafts(b: DraftBackend | null = null): void {
   emit();
 }
 
-/** Same words, same files and same @mentions — swapping one file or mention for another is a change. */
+/** Same words, files, orders and @mentions — swapping one file or mention for another is a change. */
 export function sameDraft(a: Omit<Draft, 'savedAt'>, b: Omit<Draft, 'savedAt'>): boolean {
   const ids = (xs: { uri?: string; id?: string }[]) => xs.map((x) => x.uri ?? x.id ?? '').join('\n');
-  return a.text === b.text && ids(a.files) === ids(b.files) && ids(a.mentions) === ids(b.mentions);
+  return a.text === b.text && ids(a.files) === ids(b.files) && ids(a.mentions) === ids(b.mentions)
+    && ids(a.orders ?? []) === ids(b.orders ?? []) && (a.mentionTeams ?? []).join() === (b.mentionTeams ?? []).join();
 }
 
 /** Every local file a saved draft still points at (Clear cache must keep these). */

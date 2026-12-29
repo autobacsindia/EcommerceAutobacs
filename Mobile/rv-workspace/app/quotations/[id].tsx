@@ -106,7 +106,7 @@ export default function QuotationScreen() {
   });
 
   if (query.isPending) return <DetailSkeleton />;
-  if (query.error) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
+  if (query.error && !query.data) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
   const q = query.data;
   const a = q.approval;
   const address = addressLine(q.shippingAddress ?? null);
