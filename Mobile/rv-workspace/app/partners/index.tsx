@@ -28,7 +28,7 @@ import {
 import { MarginRules } from '../../src/partners/MarginRules';
 import { PARTNERS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, Chip, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
+import { Button, Card, Chip, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
@@ -48,6 +48,7 @@ function Accounts() {
   });
   return (
     <>
+      <Button label="Add supplier login" icon="person-add-outline" onPress={() => router.push('/partners/new')} />
       <Segmented value={status} onChange={setStatus} options={ACCOUNT_TABS} />
       <PagedList
         query={query}

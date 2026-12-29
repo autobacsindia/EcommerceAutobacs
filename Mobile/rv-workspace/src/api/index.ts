@@ -182,7 +182,7 @@ export const siteOrdersApi: SiteOrdersApi = IS_MOCK ? createMockSiteOrdersApi() 
 export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);
 
 /** Supplier partners (RV Partner review): accounts, listings, stock, price reviews, margin rules. */
-export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
+export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http, { baseUrl: real().API_URL, download: downloadToCache });
 
 /** Products, brands, categories, vehicles, blog posts and page SEO (marketing + admin). */
 export const catalogueApi: CatalogueApi = IS_MOCK ? createMockCatalogueApi() : createCatalogueApi({ http: real().http, isWeb: Platform.OS === 'web' });

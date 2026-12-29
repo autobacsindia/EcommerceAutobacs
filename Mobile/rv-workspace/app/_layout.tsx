@@ -327,6 +327,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.partners}>
         <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />
+        <Stack.Screen name="partners/new" options={{ title: 'Add supplier login' }} />
         <Stack.Screen name="partners/account/[id]" options={{ title: 'Supplier partner' }} />
         <Stack.Screen name="partners/listing/[id]" options={{ title: 'Supplier product' }} />
       </Stack.Protected>
