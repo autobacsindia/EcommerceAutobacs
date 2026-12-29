@@ -11,6 +11,7 @@ import type { RaisedPayment } from './money';
 import { money, OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
 import { payeePayload, type PayeeDraft } from '../lib/payee';
 import { isRealDate, istDate, istInstant } from '../lib/dates';
+import { transferFields, type TransferDraft } from '../lib/deal';
 import { rupees } from '../lib/format';
 
 const e = encodeURIComponent;
@@ -35,7 +36,8 @@ export const orderMoneyPaths = {
   swap: (orderId: string, lineId: string) => `/staff/work/orders/${e(orderId)}/lines/${e(lineId)}/change-product`,
   settleSwap: (orderId: string, changeId: string) => `/staff/orders/${e(orderId)}/product-changes/${e(changeId)}/settle`,
   orderExtras: (orderId: string) => `/staff/orders/${e(orderId)}/extra-charges`,
-  extra: (id: string, action?: 'void' | 'received' | 'price-change') => `/staff/extra-charges/${e(id)}${action ? `/${action}` : ''}`,
+  extra: (id: string, action?: 'void' | 'received' | 'price-change' | 'cancel' | 'payment-link' | 'bank-transfer' | 'refund') => `/staff/extra-charges/${e(id)}${action ? `/${action}` : ''}`,
+  addReceived: (orderId: string) => `/staff/orders/${e(orderId)}/extra-received`,
   correctionQueue: (cursor?: string | null) => `/staff/price-corrections?tab=approval${cursor ? `&cursor=${e(cursor)}` : ''}`,
 };
 
@@ -199,8 +201,27 @@ export function extraEditProblem(f: ExtraEdit): string {
 }
 export const extraEditBody = (f: ExtraEdit) => ({ amount: Number(f.amount.trim()), reason: f.reason.trim(), editReason: f.editReason.trim() });
 
+/** One order's extra charges. The server adds them up and says who may do what. */
+export type OrderExtras = {
+  extras: ExtraCharge[];
+  totals: { original: number; extrasPaid: number; extrasRefunded: number; extrasRefundDue: number; extrasWaiting: number; finalAmount: number; gst?: { original: number; extras: number; total: number } };
+  canAdd: boolean; canRecordReceived?: boolean;
+  items?: ExtraLine[];
+  priceChanges?: { lineId: string; original: number; added: number; total: number }[];
+};
+
+export type ExtraAsk = { amount: string; reason: string; confirmed: boolean };
+export function extraAskProblem(f: ExtraAsk): string {
+  const amount = amountProblem(f.amount);
+  if (amount) return amount;
+  if (f.reason.trim().length < 5) return 'Write the reason (at least 5 characters).';
+  return f.confirmed ? '' : 'Confirm that the customer has agreed to pay this.';
+}
+/** `clientKey` stays the same for every press of one open form, so the server makes one extra. */
+export const extraAskBody = (f: ExtraAsk, clientKey: string) => ({ amount: Number(f.amount.trim()), reason: f.reason.trim(), customerConfirmed: f.confirmed, clientKey });
+
 /** `rev` is the entry as it was when the form opened: a save on top of someone else's change is refused. */
-export type ReceivedEdit = { rev: number; amount: string; purpose: ReceivedPurpose; lineId: string; reason: string; receivedOn: string; reference: string; proof: Frame[] };
+export type ReceivedEdit = { rev: number; amount: string; purpose: ReceivedPurpose | ''; lineId: string; reason: string; receivedOn: string; reference: string; proof: Frame[] };
 export const MAX_RECEIVED_PROOF = 3;
 export function receivedEditProblem(f: ReceivedEdit, lines: ExtraLine[], today = istDate()): string {
   if (f.purpose === 'product' && lines.length > 1 && !f.lineId) return 'Choose which product’s price changed.';
@@ -215,6 +236,16 @@ export function receivedEditFields(f: ReceivedEdit): [string, string][] {
     ['amount', f.amount.trim()], ['purpose', f.purpose],
     ...(f.purpose === 'product' && f.lineId ? [['item', f.lineId] as [string, string]] : []),
     ['reason', f.reason.trim()], ['receivedOn', f.receivedOn], ['reference', f.reference.trim()], ['rev', String(f.rev)],
+  ];
+}
+
+/** A new entry must carry the customer's screenshot; it counts as soon as it is saved. */
+export const newReceivedProblem = (f: ReceivedEdit, lines: ExtraLine[], today = istDate()) =>
+  (f.purpose ? '' : 'Choose what this payment was for.') || receivedEditProblem(f, lines, today) || (f.proof.length ? '' : 'Attach the screenshot of the customer’s payment.');
+export function newReceivedFields(f: ReceivedEdit, clientKey: string): [string, string][] {
+  return [
+    ...receivedEditFields(f).filter(([k, v]) => k !== 'rev' && !(k === 'reference' && !v)),
+    ['clientKey', clientKey],
   ];
 }
 
@@ -390,6 +421,20 @@ export interface OrderMoneyApi {
   swapProduct(orderId: string, lineId: string, ask: SwapAsk, difference: number, f: SwapForm, clientKey: string): Promise<void>;
   /** The customer will not pay the difference. Refused (409) once settled. */
   settleSwap(orderId: string, changeId: string, action: 'absorb' | 'undo', reason: string): Promise<void>;
+  orderExtras(orderId: string): Promise<OrderExtras>;
+  /** Asks Accounts to approve it. The same clientKey twice makes one extra. */
+  askExtra(orderId: string, f: ExtraAsk, clientKey: string): Promise<ExtraCharge>;
+  /** Money the customer has already paid outside the website. The same clientKey twice makes one entry. */
+  addReceived(orderId: string, f: ReceivedEdit, clientKey: string): Promise<ExtraCharge>;
+  /** Refused (409) once it is paid or a bank transfer waits on it. Also cancels its link. */
+  cancelExtra(id: string): Promise<ExtraCharge>;
+  /** One live link at a time: asking again answers with the same one. */
+  sendExtraLink(id: string): Promise<ExtraCharge>;
+  /** For Accounts to check. It is not paid until they confirm; the live link is cancelled. */
+  recordExtraTransfer(id: string, amount: number, d: TransferDraft, files: Frame[]): Promise<void>;
+  /** Admin. Claimed once on the server: a second one is refused. */
+  refundExtraByRazorpay(id: string): Promise<ExtraCharge>;
+  refundExtraOutside(id: string, f: PaidOutside): Promise<ExtraCharge>;
   extraLines(orderId: string): Promise<ExtraLine[]>;
   /** Until Accounts has decided. The same values again change nothing. */
   editExtra(id: string, f: ExtraEdit): Promise<ExtraCharge>;
@@ -427,6 +472,13 @@ export function createOrderMoneyApi({ http, isWeb }: { http: Http; isWeb: boolea
     for (const q of f.supplierId ? [] : f.qr) await withPhoto(form, q, isWeb, 'qr');
     return (await http.upload<{ request: RaisedPayment }>(path, form)).request;
   };
+  /** Words and the customer's receipts (`proof`), one multipart request. */
+  const received = async (path: string, fields: [string, string][], files: Frame[]) => {
+    const form = new FormData();
+    for (const [k, v] of fields) form.append(k, v);
+    for (const [i, file] of files.entries()) await withPhoto(form, file, isWeb, 'proof', i);
+    return (await http.upload<{ extra: ExtraCharge }>(path, form)).extra;
+  };
   const correct = async (path: string, body: unknown) => (await http.post<{ correction: PriceCorrection }>(path, body)).correction;
   return {
     adminOrder: async (id) => adminOrderView((await http.get<{ order: AdminOrderRaw }>(p.order(id))).order),
@@ -452,15 +504,18 @@ export function createOrderMoneyApi({ http, isWeb }: { http: Http; isWeb: boolea
       await http.upload(p.swap(id, lineId), form);
     },
     settleSwap: async (id, changeId, action, reason) => { await http.post(p.settleSwap(id, changeId), { action, reason: reason.trim() }); },
+    orderExtras: (id) => http.get<OrderExtras>(p.orderExtras(id)),
+    askExtra: async (id, f, key) => (await http.post<{ extra: ExtraCharge }>(p.orderExtras(id), extraAskBody(f, key))).extra,
+    addReceived: (id, f, key) => received(p.addReceived(id), newReceivedFields(f, key), f.proof),
+    cancelExtra: async (id) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'cancel'), {})).extra,
+    sendExtraLink: async (id) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'payment-link'), {})).extra,
+    recordExtraTransfer: async (id, amount, d, files) => { await received(p.extra(id, 'bank-transfer'), transferFields(amount, d), files); },
+    refundExtraByRazorpay: async (id) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'refund'), {})).extra,
+    refundExtraOutside: async (id, f) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'refund'), { method: 'offline', offlineMethod: f.offlineMethod, reference: f.reference.trim(), paidAt: f.paidAt })).extra,
     extraLines: async (id) => (await http.get<{ items?: ExtraLine[] }>(p.orderExtras(id))).items ?? [],
     editExtra: async (id, f) => (await http.put<{ extra: ExtraCharge }>(p.extra(id), extraEditBody(f))).extra,
     voidExtra: async (id, reason) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'void'), { reason: reason.trim() })).extra,
-    async editReceived(id, f) {
-      const form = new FormData();
-      for (const [k, v] of receivedEditFields(f)) form.append(k, v);
-      for (const [i, file] of f.proof.entries()) await withPhoto(form, file, isWeb, 'proof', i);
-      return (await http.upload<{ extra: ExtraCharge }>(p.extra(id, 'received'), form)).extra;
-    },
+    editReceived: (id, f) => received(p.extra(id, 'received'), receivedEditFields(f), f.proof),
     extraPriceChange: async (id, lineId) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'price-change'), lineId ? { item: lineId } : {})).extra,
     priceCorrections: (id) => http.get<PriceCorrections>(p.corrections(id)),
     correctionQueue: (cursor) => http.get<CorrectionQueuePage>(p.correctionQueue(cursor)),

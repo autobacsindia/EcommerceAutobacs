@@ -8,7 +8,7 @@ import type { OrderCancellation, WorkOrder } from './types';
 import type { ExtraCharge, ExtraTab } from './queues';
 import type { RaisedPayment, SupplierDeal } from './money';
 import { allMockDeals, mockDeals, nextMockPayment, setMockDeals } from './moneyMock';
-import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type Cancellations, type CustomerBank, type DealPay, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
+import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type Cancellations, type CustomerBank, type DealPay, type OrderExtras, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -76,19 +76,49 @@ function swapPreview(orderId: string, lineId: string, ask: SwapAsk): SwapPreview
 
 // ── extra charges ──
 let extras: ExtraCharge[] = [
+  { id: 'xe5', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, salesPerson: 'Demo Seller', amount: 1200, reason: 'Longer cable for the rear camera', status: 'approved', statusLabel: 'Approved, not paid yet', requestedAt: now(), requestedBy: 'Demo Seller', decidedBy: 'Demo Accounts', decidedAt: now(), can: { cancel: true, sendLink: true, recordBank: true } },
   { id: 'xe1', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, salesPerson: 'Demo Seller', amount: 900, reason: 'Hardwire kit', status: 'awaiting_accounts', statusLabel: 'Waiting for Accounts', requestedAt: now(), requestedBy: 'Demo Seller', can: { edit: true } },
   { id: 'xe2', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, salesPerson: 'Demo Seller', amount: 1500, reason: 'Stereo price went up', status: 'paid', statusLabel: 'Paid', requestedAt: now(), requestedBy: 'Demo Seller', paidVia: 'razorpay', paidAt: now(), rev: 0, can: { makePriceChange: true } },
   {
     id: 'xe3', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, amount: 700, reason: 'Packing crate paid by UPI', status: 'paid', statusLabel: 'Received outside the website', requestedAt: now(), requestedBy: 'Demo Accounts',
     paidVia: 'received_outside', paidAt: now(), rev: 0, received: { on: now(), reference: 'UPI 5512', purpose: 'packing', purposeLabel: 'Packing charge', gst: 0, proof: [] }, can: { void: true, editReceived: true },
   },
-  { id: 'xe4', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, amount: 400, reason: 'Fitting', status: 'paid', statusLabel: 'Refund due', requestedAt: now(), requestedBy: 'Demo Seller', paidVia: 'razorpay', paidAt: now(), refund: { status: 'due', dueReason: 'The order was cancelled' }, can: {} },
+  { id: 'xe4', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, amount: 400, reason: 'Fitting', status: 'paid', statusLabel: 'Refund due', requestedAt: now(), requestedBy: 'Demo Seller', paidVia: 'razorpay', paidAt: now(), refund: { status: 'due', dueReason: 'The order was cancelled' }, can: { refund: true } },
 ];
 export const mockExtras = (): ExtraCharge[] => extras;
 /** Which tab holds it (the server's LIST_TABS). */
 export function mockExtraTab(x: ExtraCharge): ExtraTab {
   if (x.refund && ['due', 'failed', 'processing'].includes(x.refund.status)) return 'refund_due';
   return ['rejected', 'cancelled', 'voided'].includes(x.status) ? 'closed' : (x.status as ExtraTab);
+}
+/** The totals of a demo order's extras (on a real order every figure is the server's). */
+function extrasView(orderId: string): OrderExtras {
+  const o = mockWorkOrder(orderId);
+  const mine = extras.filter((x) => x.orderId === orderId);
+  const sum = (rows: ExtraCharge[]) => rows.reduce((n, x) => n + x.amount, 0);
+  const paid = sum(mine.filter((x) => x.status === 'paid'));
+  return {
+    extras: mine, canAdd: true, canRecordReceived: true,
+    totals: { original: o.totalAmount, extrasPaid: paid, extrasRefunded: 0, extrasRefundDue: sum(mine.filter((x) => mockExtraTab(x) === 'refund_due')), extrasWaiting: sum(mine.filter((x) => ['awaiting_accounts', 'approved'].includes(x.status))), finalAmount: o.totalAmount + paid },
+    items: o.lines.map((l) => ({ lineId: l.itemId, name: l.name, quantity: l.quantity, price: l.price })), priceChanges: [],
+  };
+}
+function refunded(x: ExtraCharge, reference: string): ExtraCharge {
+  if (x.refund?.status === 'completed') throw new ApiError('This extra charge is already being refunded or has been refunded.', 409);
+  return { ...x, statusLabel: 'Refunded', refund: { status: 'completed', reference, completedAt: now() }, can: {} };
+}
+const madeExtras = new Map<string, string>();
+function addExtra(orderId: string, key: string, more: Partial<ExtraCharge>): ExtraCharge {
+  const made = extras.find((x) => x.id === madeExtras.get(key));
+  if (made) return made;
+  const o = mockWorkOrder(orderId);
+  const x: ExtraCharge = {
+    id: `xn${extras.length + 1}`, orderId, orderNumber: o.orderNumber, customer: { name: o.customer.name }, salesPerson: 'Demo Seller', amount: 0, reason: '', sequence: extrasView(orderId).extras.length + 1,
+    status: 'awaiting_accounts', statusLabel: 'Waiting for Accounts', requestedAt: now(), requestedBy: 'Demo Staff', ...more,
+  };
+  madeExtras.set(key, x.id);
+  extras = [...extras, x];
+  return x;
 }
 async function patchExtra(id: string, change: (x: ExtraCharge) => ExtraCharge): Promise<ExtraCharge> {
   await wait();
@@ -253,6 +283,30 @@ export function createMockOrderMoneyApi(): OrderMoneyApi {
         })),
       });
     },
+    async orderExtras(orderId) { await wait(); return extrasView(orderId); },
+    async askExtra(orderId, f, key) { await wait(); return addExtra(orderId, key, { amount: Number(f.amount), reason: f.reason.trim(), can: { edit: true, cancel: true } }); },
+    async addReceived(orderId, f, key) {
+      await wait();
+      return addExtra(orderId, key, {
+        amount: Number(f.amount), reason: f.reason.trim(), status: 'paid', statusLabel: 'Received outside the website', paidVia: 'received_outside', paidAt: now(), rev: 0, can: { void: true, editReceived: true, refund: true },
+        received: { on: f.receivedOn, reference: f.reference.trim(), purpose: f.purpose || 'other', purposeLabel: RECEIVED_PURPOSES.find((p) => p.value === f.purpose)?.label ?? '', gst: 0, proof: [] },
+      });
+    },
+    cancelExtra: (id) => patchExtra(id, (x) => {
+      if (!['awaiting_accounts', 'approved'].includes(x.status)) throw new ApiError('This extra charge can no longer be cancelled.', 409);
+      return { ...x, status: 'cancelled', statusLabel: 'Cancelled', payUrl: null, can: {} };
+    }),
+    sendExtraLink: (id) => patchExtra(id, (x) => (x.payUrl ? x : {
+      ...x, payUrl: 'https://example.com/demo-pay', payBy: new Date(Date.now() + 48 * 3600_000).toISOString(), statusLabel: 'Waiting for payment', can: { ...x.can, sendLink: false },
+    })),
+    async recordExtraTransfer(id) {
+      await patchExtra(id, (x) => {
+        if (x.bankTransferPending) throw new ApiError('A bank transfer is already waiting for Accounts on this extra.', 409);
+        return { ...x, bankTransferPending: true, payUrl: null, statusLabel: 'Bank transfer with Accounts', can: {} };
+      });
+    },
+    refundExtraByRazorpay: (id) => patchExtra(id, (x) => refunded(x, 'rfnd_demo')),
+    refundExtraOutside: (id, f) => patchExtra(id, (x) => refunded(x, f.reference.trim())),
     async extraLines(orderId) { await wait(); return mockWorkOrder(orderId).lines.map((l) => ({ lineId: l.itemId, name: l.name, quantity: l.quantity, price: l.price })); },
     editExtra: (id, f) => patchExtra(id, (x) => {
       if (x.status !== 'awaiting_accounts') throw new ApiError('Accounts has already decided this. Cancel it and raise a new one.', 409);
@@ -265,7 +319,7 @@ export function createMockOrderMoneyApi(): OrderMoneyApi {
       if (f.rev !== (x.rev ?? 0)) throw new ApiError('Someone changed this entry just now — reload it to see the latest.', 409);
       return {
         ...x, amount: Number(f.amount), reason: f.reason.trim(), rev: f.rev + 1, edited: { by: 'Demo Accounts', at: now() },
-        received: { ...x.received!, on: f.receivedOn, reference: f.reference.trim(), purpose: f.purpose, purposeLabel: RECEIVED_PURPOSES.find((p) => p.value === f.purpose)?.label ?? '' },
+        received: { ...x.received!, on: f.receivedOn, reference: f.reference.trim(), purpose: f.purpose || 'other', purposeLabel: RECEIVED_PURPOSES.find((p) => p.value === f.purpose)?.label ?? '' },
       };
     }),
     extraPriceChange: (id, lineId) => patchExtra(id, (x) => {

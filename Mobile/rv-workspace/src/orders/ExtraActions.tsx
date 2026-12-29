@@ -6,6 +6,7 @@
  *   Void             a wrong "money received" entry; it stops counting
  *   New price        a paid extra shows as the product's new price instead
  *   Receipt          the paid extra's PDF
+ *   Cancel, payment link, "customer paid by bank", refund: ExtraCollect.tsx
  * GST, totals, margin and points are worked out again by the server.
  */
 import { useState } from 'react';
@@ -13,7 +14,7 @@ import { View } from 'react-native';
 import { useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { deskApi, errorMessage, orderMoneyApi, type ExtraCharge, type ExtraEdit, type ReceivedEdit } from '../api';
 import { deskPaths } from '../api/desk';
-import { extraEditProblem, MAX_RECEIVED_PROOF, RECEIVED_PURPOSES, receivedEditProblem } from '../api/orderMoney';
+import { extraEditProblem, MAX_RECEIVED_PROOF, newReceivedProblem, RECEIVED_PURPOSES, receivedEditProblem } from '../api/orderMoney';
 import { formatDay, formatWhen, istDate } from '../lib/dates';
 import { rupees } from '../lib/format';
 import { openPdf } from '../lib/openPdf';
@@ -22,14 +23,15 @@ import { colors, spacing } from '../theme';
 import { Button, Field, T } from '../ui';
 import { DateField } from '../ui/DateField';
 import { PhotoStrip } from './dispatchParts';
+import { CollectButtons, CollectForm, isCollectStep, mayCollect, PayLink, useCollect, type CollectStep } from './ExtraCollect';
 import { Actions, ActionText, Box, Choices, ConfirmMoney, ReasonAction, useMoneyAction } from './moneyParts';
 
 type Extra = Omit<ExtraCharge, 'salesPerson'>;
 const isPriceChange = (x: Extra) => !!x.received && x.paidVia !== 'received_outside';
 
 /** The order's product lines, read when a form needs to name one. */
-function useLines(x: Extra, enabled = true) {
-  return useQuery({ queryKey: ['order', x.orderId ?? '', 'extra-lines'], queryFn: () => orderMoneyApi.extraLines(x.orderId!), enabled: enabled && !!x.orderId, retry: 0 });
+function useLines(orderId?: string) {
+  return useQuery({ queryKey: ['order', orderId ?? '', 'extra-lines'], queryFn: () => orderMoneyApi.extraLines(orderId!), enabled: !!orderId, retry: 0 });
 }
 
 /** What happened to it: decision, payment, refund, edit, void. */
@@ -67,38 +69,41 @@ function EditForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof useMon
   );
 }
 
-function ReceivedForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof useMoneyAction<ReceivedEdit, ExtraCharge>>; onClose: () => void }) {
-  const was = x.received!;
-  const lines = useLines(x);
+/** Changes the entry `x`, or (without one) adds money the customer has already paid outside the website. */
+export function ReceivedForm({ x, orderId, customer, act, onClose }: {
+  x?: Extra; orderId?: string; customer: string; act: ReturnType<typeof useMoneyAction<ReceivedEdit, ExtraCharge>>; onClose: () => void;
+}) {
+  const was = x?.received;
+  const lines = useLines(orderId);
   // The entry as opened (its rev included): if anyone saved since, the server refuses this one.
   const [f, setF] = useState<ReceivedEdit>(() => ({
-    rev: x.rev ?? 0, amount: String(x.amount), purpose: was.purpose ?? 'product', lineId: was.item?.lineId ?? '', reason: x.reason,
-    receivedOn: istDate(new Date(was.on)), reference: was.reference, proof: [],
+    rev: x?.rev ?? 0, amount: x ? String(x.amount) : '', purpose: x ? was?.purpose ?? 'product' : '', lineId: was?.item?.lineId ?? '', reason: x?.reason ?? '',
+    receivedOn: was ? istDate(new Date(was.on)) : istDate(), reference: was?.reference ?? '', proof: [],
   }));
   const [sure, setSure] = useState(false);
   const items = lines.data ?? [];
   const purpose = RECEIVED_PURPOSES.find((p) => p.value === f.purpose);
-  const room = Math.max(0, MAX_RECEIVED_PROOF - was.proof.length);
+  const room = Math.max(0, MAX_RECEIVED_PROOF - (was?.proof.length ?? 0));
   // A price change must name its product: wait for the order's lines.
-  const problem = f.purpose === 'product' && !lines.data ? 'The order’s products are not loaded yet.' : receivedEditProblem(f, items);
+  const problem = f.purpose === 'product' && !lines.data ? 'The order’s products are not loaded yet.' : (x ? receivedEditProblem : newReceivedProblem)(f, items);
   if (sure) {
     return (
       <ConfirmMoney
-        title="Save this change?"
+        title={x ? 'Save this change?' : `Record ${rupees(Number(f.amount))} already received?`}
         rows={[
-          ['Amount', f.amount === String(x.amount) ? rupees(x.amount) : `${rupees(Number(f.amount))} (was ${rupees(x.amount)})`], ['Paid by', x.customer.name], ['For', purpose?.label ?? ''],
+          ['Amount', !x ? rupees(Number(f.amount)) : f.amount === String(x.amount) ? rupees(x.amount) : `${rupees(Number(f.amount))} (was ${rupees(x.amount)})`], ['Paid by', customer], ['For', purpose?.label ?? ''],
           ['Product', f.purpose === 'product' ? items.find((l) => l.lineId === f.lineId)?.name ?? items[0]?.name ?? '' : ''], ['Paid on', formatDay(f.receivedOn)], ['Reference', f.reference.trim()],
         ]}
-        note="Totals, GST, margin and Roav Points are worked out again. The change is kept in the entry’s history."
+        note={x ? 'Totals, GST, margin and Roav Points are worked out again. The change is kept in the entry’s history.' : 'It counts at once, without approval. A wrong entry can be edited or voided later.'}
         act={act}
-        label="Save changes"
+        label={x ? 'Save changes' : 'Record it'}
         onConfirm={() => void act.run(f)}
         onBack={() => setSure(false)}
       />
     );
   }
   return (
-    <Box title="Change this entry">
+    <Box title={x ? 'Change this entry' : 'Record money already received'} hint={x ? undefined : 'For money the customer has already paid outside the website.'}>
       <Choices label="What was this payment for?" options={RECEIVED_PURPOSES} value={f.purpose} onChange={(v) => setF({ ...f, purpose: v as ReceivedEdit['purpose'] })} />
       {purpose ? <T kind="caption">{purpose.hint}</T> : null}
       {f.purpose === 'product' && lines.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(lines.error)}</T> : null}
@@ -109,7 +114,7 @@ function ReceivedForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof us
       <DateField label="Day the customer paid" value={f.receivedOn} onChange={(receivedOn) => setF({ ...f, receivedOn })} max={istDate()} />
       <Field label="Reason (the customer sees this on their order)" value={f.reason} onChangeText={(reason) => setF({ ...f, reason })} multiline maxLength={500} />
       <Field label="UTR / UPI reference (optional)" value={f.reference} onChangeText={(reference) => setF({ ...f, reference })} maxLength={40} autoCorrect={false} />
-      {room > 0 ? <PhotoStrip photos={f.proof} onChange={(proof) => setF({ ...f, proof })} max={room} label="Add another screenshot (optional)" /> : null}
+      {room > 0 ? <PhotoStrip photos={f.proof} onChange={(proof) => setF({ ...f, proof })} max={room} label={x ? 'Add another screenshot (optional)' : 'The customer’s payment screenshot'} /> : null}
       {problem ? <T kind="caption">{problem}</T> : null}
       <ActionText act={act} />
       <Actions act={act} label="Continue" onPress={() => setSure(true)} onBack={onClose} disabled={!!problem} backLabel="Cancel" />
@@ -118,7 +123,7 @@ function ReceivedForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof us
 }
 
 function PriceChangeForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof useMoneyAction<string | undefined, ExtraCharge>>; onClose: () => void }) {
-  const lines = useLines(x);
+  const lines = useLines(x.orderId);
   const [lineId, setLineId] = useState(x.received?.item?.lineId ?? '');
   const items = lines.data ?? [];
   const many = items.length > 1;
@@ -139,7 +144,7 @@ function PriceChangeForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof
 
 /** `records`: the list this card is on, read again after any error. */
 export function ExtraActions({ x, records }: { x: Extra; records: QueryKey }) {
-  const [step, setStep] = useState<null | 'edit' | 'received' | 'price' | 'void'>(null);
+  const [step, setStep] = useState<null | 'edit' | 'received' | 'price' | 'void' | CollectStep>(null);
   const common = {
     records: [records], also: [EXTRAS_KEY, EXTRA_RECEIVED_KEY, HOME_KEY, APPROVALS_KEY, ...(x.orderId ? [['order', x.orderId]] : [])],
     onDone: () => setStep(null),
@@ -148,13 +153,14 @@ export function ExtraActions({ x, records }: { x: Extra; records: QueryKey }) {
   const received = useMoneyAction({ ...common, send: (f: ReceivedEdit) => orderMoneyApi.editReceived(x.id, f), done: 'Saved' });
   const price = useMoneyAction({ ...common, send: (lineId: string | undefined) => orderMoneyApi.extraPriceChange(x.id, lineId), done: 'Shown as the product’s new price' });
   const undo = useMoneyAction({ ...common, send: (reason: string) => orderMoneyApi.voidExtra(x.id, reason), done: 'Voided. It no longer counts' });
+  const collect = useCollect(x, common);
   const receipt = useMutation({ mutationFn: async () => openPdf(await deskApi.downloadFile(deskPaths.extraReceipt(x.id), `receipt-${x.orderNumber}.pdf`), 'Receipt') });
   const can = x.can ?? {};
   const close = () => setStep(null);
-  const open = (to: typeof step) => { for (const a of [edit, received, price, undo]) a.clear(); setStep(to); };
+  const open = (to: typeof step) => { for (const a of [edit, received, price, undo, ...collect.all]) a.clear(); setStep(to); };
 
   if (step === 'edit' && can.edit) return <EditForm x={x} act={edit} onClose={close} />;
-  if (step === 'received' && can.editReceived && x.received) return <ReceivedForm x={x} act={received} onClose={close} />;
+  if (step === 'received' && can.editReceived && x.received) return <ReceivedForm x={x} orderId={x.orderId} customer={x.customer.name} act={received} onClose={close} />;
   if (step === 'price' && can.makePriceChange) return <PriceChangeForm x={x} act={price} onClose={close} />;
   if (step === 'void' && can.void) {
     return (
@@ -163,11 +169,14 @@ export function ExtraActions({ x, records }: { x: Extra; records: QueryKey }) {
       </Box>
     );
   }
+  if (isCollectStep(step) && mayCollect(x, step)) return <CollectForm x={x} step={step} acts={collect} onClose={close} />;
   return (
     <View style={{ gap: spacing.sm }}>
-      {[edit, received, price, undo].map((a, i) => <ActionText key={i} act={a} />)}
+      <PayLink x={x} />
+      {[edit, received, price, undo, ...collect.all].map((a, i) => <ActionText key={i} act={a} />)}
       {receipt.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(receipt.error)}</T> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <CollectButtons x={x} open={open} />
         {can.edit ? <Button label="Edit" icon="create-outline" onPress={() => open('edit')} style={{ flexGrow: 1 }} /> : null}
         {can.editReceived && x.received ? <Button label="Edit" icon="create-outline" onPress={() => open('received')} style={{ flexGrow: 1 }} /> : null}
         {can.makePriceChange && x.orderId ? <Button label={isPriceChange(x) ? 'Change product' : 'Make it a price change'} onPress={() => open('price')} style={{ flexGrow: 1 }} /> : null}
