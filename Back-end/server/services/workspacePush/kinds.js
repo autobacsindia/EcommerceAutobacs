@@ -26,7 +26,7 @@ export const GROUPS = Object.freeze([
   { key: 'comments', label: 'Comments', hint: 'New comments on tasks you are on or follow', channel: 'tasks' },
   { key: 'updates', label: 'Status changes', hint: 'A task moved, or got a sub-task', channel: 'tasks' },
   { key: 'due', label: 'Due soon and late', hint: 'Reminders before and after a due date', channel: 'reminders' },
-  { key: 'approvals', label: 'Date approvals', hint: 'Due dates asked for and decided', channel: 'approvals' },
+  { key: 'approvals', label: 'Approvals', hint: 'Due dates and discounts asked for and decided', channel: 'approvals' },
   { key: 'followups', label: 'Order follow-ups', hint: 'A step on an order you own is due or late', channel: 'reminders' },
   // The sales calendar's own events (services/salesCalendar/notify.js).
   { key: 'calendar', label: 'Sales calendar', hint: 'Reminders, and events someone adds you to', channel: 'reminders' },
@@ -62,6 +62,13 @@ const KINDS = Object.freeze({
   approval_decided: { group: 'approvals', title: () => 'Due date decided', body: saidOrAbout },
   late_requested: { group: 'approvals', title: (r) => `${who(r)} asks for a new date`, body: saidOrAbout },
   late_decided: { group: 'approvals', title: () => 'New date decided', body: saidOrAbout },
+  // Quotations above 10% off (services/quotationApprovalService.js). No customer name, no amount.
+  discount_requested: { group: 'approvals', title: (r) => clip(r.title, 100) || 'A discount needs approval', body: (r) => clip(r.text, 200) },
+  discount_decided: { group: 'approvals', title: (r) => clip(r.title, 100) || 'Discount decided', body: (r) => clip(r.text, 200) },
+  // An order request from the Carkart app, free for any seller (services/partnerQuotationService.js).
+  carkart_request: { group: 'leads', title: () => 'New Carkart order request', body: (r) => clip(r.text, 200) },
+  // Training given to a person, or its buddy (services/staffTrainingService.js).
+  training_assigned: { group: 'assigned', title: (r) => clip(r.title, 100) || 'You have new training', body: (r) => clip(r.text, 200) },
   followup_due: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is due', body: (r) => clip(r.text, 200) },
   followup_escalated: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is late', body: (r) => clip(r.text, 200) },
   release_alert: { group: 'releases', title: (r) => clip(r.title, 100) || 'Website release needs you', body: (r) => clip(r.text, 300) },
@@ -81,6 +88,7 @@ const KINDS = Object.freeze({
 });
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
+const QUOTATION_KINDS = new Set(['discount_requested', 'discount_decided', 'carkart_request']);
 const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'sales_none', 'sales_month']);
 const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|calls|whatsapp-chats|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
 
@@ -88,6 +96,11 @@ const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|calls|whatsa
 export function pathFor(r) {
   // Sales alerts carry their own app path: a lead's screen, or the leads tab.
   if (SALES_KINDS.has(r.kind)) return SALES_PATH_RE.test(String(r.path || '')) ? r.path : '/leads';
+  if (QUOTATION_KINDS.has(r.kind)) return subjectPath('quotation', r.ref);
+  if (r.kind === 'training_assigned') {
+    const a = idOf(r.ref);
+    return OBJECT_ID_RE.test(a) ? `/training/${a}` : '/';
+  }
   if (r.kind === 'soup_summary') return '/hot-soup';
   if (r.kind.startsWith('calendar_')) {
     const e = idOf(r.event);
