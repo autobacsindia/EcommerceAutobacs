@@ -34,6 +34,26 @@ export type Employee = {
   manualAttendance?: boolean;
   anywhereAllowed?: boolean;
   onboarding?: { key: string; label: string; done: boolean; doneAt: string | null }[];
+  /** Version for a change: sent back, so two people cannot overwrite each other. */
+  rev?: number;
+  /** The linked staff login's id (null = not linked). */
+  user?: string | null;
+  manager?: string | null;
+  /** Empty when there is no manager, or that login is gone. */
+  managerName?: string;
+  confirmationDate?: string | null;
+  shift?: string | null;
+  workSites?: string[];
+  personalEmail?: string;
+  altPhone?: string;
+  gender?: string;
+  bloodGroup?: string;
+  maritalStatus?: string;
+  guardianName?: string;
+  permanentAddress?: string;
+  education?: string;
+  experience?: string;
+  taxRegime?: string;
 };
 
 /** One row of GET /hr/employees (HR/admin; keyset by name). */
@@ -420,6 +440,9 @@ export type CorrectionInput = {
 export type Correction = {
   id: string;
   employee?: string;
+  /** HR's list only (older servers omit them). */
+  employeeName?: string;
+  employeeCode?: string;
   rev?: number;
   createdAt?: string;
   date: string;
@@ -497,6 +520,8 @@ export type LeaveRequest = {
   firstHalfOnly: boolean;
   secondHalfOnly: boolean;
   halfDays: number;
+  /** false = this leave is not paid (older servers omit it). */
+  paid?: boolean;
   reason: string;
   status: LeaveStatus;
   /** Server-set: someone else in my team is off on one of these days → management (admin) approves. */
@@ -634,6 +659,9 @@ export type SalaryStructure = {
   grossMonthlyPaise: number;
   pfApplicable: boolean;
   esiApplicable: boolean;
+  /** Older servers omit these. */
+  punctualityBonusEligible?: boolean;
+  reason?: string;
 };
 
 // ── HR: clock-ins the face/location check doubted (GET /hr/punches/review) ───
@@ -643,6 +671,9 @@ export type ReviewReason = 'face' | 'offline_late' | 'impossible_jump' | string;
 export type ReviewPunch = {
   id: string;
   employee: string;
+  /** Older servers omit them. */
+  employeeName?: string;
+  employeeCode?: string;
   type: PunchType;
   at: string;
   date: string;
@@ -651,3 +682,66 @@ export type ReviewPunch = {
   face: { verdict: string; score: number | null };
   reasons: ReviewReason[];
 };
+
+// ── HR: records of other people (src/api/staffAdmin.ts) ──────────────────────
+
+/** What HR may send for a profile. ID, PF and bank numbers are entered on the website only. */
+export type EmployeeInput = Partial<{
+  /** Create only: the staff login this person signs in with. */
+  user: string;
+  name: string; designation: string; phone: string; workEmail: string; personalEmail: string; altPhone: string;
+  joinDate: string | null; confirmationDate: string | null; dob: string | null;
+  employmentType: string; status: 'onboarding' | 'active'; manager: string | null;
+  shift: string | null; workSites: string[]; manualAttendance: boolean; anywhereAllowed: boolean;
+  gender: string; bloodGroup: string; maritalStatus: string; guardianName: string;
+  address: string; permanentAddress: string; education: string; experience: string;
+  emergencyContact: { name: string; relation: string; phone: string };
+}>;
+
+/** A staff login HR can link to a profile (GET /hr/logins). Never carries secrets. */
+export type StaffLogin = {
+  id: string; name: string;
+  /** Empty for a company account: it signs in with `username`. */
+  email: string; username: string; role: string; team: string; active: boolean;
+  linkedTo?: { id: string; name: string; employeeCode: string } | null;
+};
+
+export type EmployeeDevice = {
+  deviceId: string; platform: 'ios' | 'android'; model: string; active: boolean; pendingApproval: boolean;
+  boundAt: string; approvedBy: string | null; revokedAt: string | null;
+};
+
+export type HrShift = { id: string; name: string; start: string; end: string; active: boolean };
+export type HrSite = { id: string; name: string; active: boolean };
+
+/** GET /hr/holidays?home=true. A home day is a normal working day everyone works from home. */
+export type HolidayKind = 'holiday' | 'work_from_home';
+export type HolidayRecord = Holiday & { kind?: HolidayKind; sites: string[]; updatedAt?: string };
+
+/** One person on the attendance board (GET /hr/attendance/today). */
+export type TodayRow = {
+  /** The employee's id (added by the app, so pages join without repeats). */
+  id: string;
+  employee: { id: string; name: string; employeeCode: string; team: string; designation: string };
+  day: AttendanceDay | null;
+  state: 'not_in' | 'in' | 'out';
+};
+
+/** One answer to an attendance alarm, for HR and the team head. */
+export type AlarmAnswerRow = AlarmAnswer & {
+  headNotified: boolean;
+  employee?: { id: string; name: string; employeeCode: string; team: string };
+};
+
+/** Half-days. */
+export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode: string; team: string; balance: number };
+
+export type AudiencePerson = { id: string; name: string; team: string };
+/** A notice as HR sees it: who it is for, and how many have opened it. */
+export type HrAnnouncement = Omit<Announcement, 'seen'> & {
+  status: 'published' | 'archived';
+  audience: { mode: 'all' | 'teams' | 'people'; teams: string[]; employees: string[]; people: AudiencePerson[] };
+  seenCount?: number;
+};
+export type SeenPerson = AudiencePerson & { employeeCode: string; seenAt?: string };
+export type SeenReport = { audienceCount: number; seenCount: number; notSeenTotal: number; notSeen: SeenPerson[]; seen: SeenPerson[] };

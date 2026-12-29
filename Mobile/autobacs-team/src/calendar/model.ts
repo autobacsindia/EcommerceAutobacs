@@ -23,9 +23,11 @@ export type CompanyItem = Timed & {
 export type HrItem = Timed & {
   key: string; kind: 'hr'; category: 'holiday' | 'leave' | 'home' | 'salary'; id: string; title: string;
   half: boolean; mine: boolean; can: { edit: boolean }; person?: string; employeeId?: string;
+  /** A home day for the whole company (HR's record), not one person's. */
+  everyone?: boolean;
   optional?: boolean; sites?: string[]; updatedAt?: string; chosen?: boolean; usual?: string;
 };
-/** The sales calendar (GTM, Marketing, admin) and the viewer's own tasks: shown here, changed in the panel. */
+/** The sales calendar (GTM, Marketing, admin) and the viewer's own tasks: shown here; an event can be marked done, the rest is changed in the panel. */
 export type SalesItem = Timed & {
   key: string; kind: 'event' | 'lead' | 'meta' | 'due' | 'task'; id: string; title: string; done?: boolean; late?: boolean;
   wholeTeam?: boolean; people?: Person[]; customerName?: string;
@@ -103,6 +105,16 @@ export const sourcesText = (keys: string[]) => keys.map((k) => SOURCES[k] ?? k).
 // ── days ─────────────────────────────────────────────────────────────────────
 
 export type CalendarView = 'month' | 'week' | 'day';
+/** How this person left the calendar: the view, and the types they hid. Kept on the phone. */
+export type CalendarPrefs = { view: CalendarView; hidden: Layer[] };
+export const DEFAULT_PREFS: CalendarPrefs = { view: 'month', hidden: [] };
+export function parsePrefs(raw: unknown): CalendarPrefs {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    view: r.view === 'week' || r.view === 'day' ? r.view : 'month',
+    hidden: Array.isArray(r.hidden) ? LAYER_KEYS.filter((l) => (r.hidden as unknown[]).includes(l)) : [],
+  };
+}
 const range = (from: string, to: string) => {
   const out: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
@@ -146,7 +158,7 @@ export function whenText(i: Timed): string {
 }
 /** The small line under a title. */
 export function detailText(i: FeedItem): string {
-  if (i.kind === 'hr') return [lookOf(i).one === i.title ? '' : lookOf(i).one, i.half ? 'Half day' : '', i.optional ? 'Optional' : ''].filter(Boolean).join(' · ');
+  if (i.kind === 'hr') return [lookOf(i).one === i.title ? '' : lookOf(i).one, i.everyone ? 'Everyone' : '', i.half ? 'Half day' : '', i.optional ? 'Optional' : ''].filter(Boolean).join(' · ');
   if (i.kind === 'company') return [timeText(i), i.mine ? 'You are on it' : i.audience.label].join(' · ');
   return [timeText(i), i.customerName ?? '', i.late ? 'Late' : i.done ? 'Done' : ''].filter(Boolean).join(' · ');
 }
@@ -253,3 +265,9 @@ function valueText(field: string, v: unknown): string {
 }
 export const changeLine = (c: { field: string; from: unknown; to: unknown }) =>
   `${FIELDS[c.field] ?? c.field}: ${valueText(c.field, c.from)} → ${c.to == null && c.field === 'date' ? 'cancelled' : valueText(c.field, c.to)}`;
+
+/** One of HR's holiday records as the calendar item its form opens with. */
+export const holidayItem = (h: { id: string; date: string; name: string; optional: boolean; kind?: string; sites: string[]; updatedAt?: string }): HrItem => ({
+  key: `holiday:${h.id}`, kind: 'hr', id: h.id, title: h.name, day: h.date, endDay: h.date, time: null, endTime: null, half: false, mine: false, can: { edit: true },
+  optional: h.optional, sites: h.sites, updatedAt: h.updatedAt, ...(h.kind === 'work_from_home' ? { category: 'home', everyone: true } : { category: 'holiday' }),
+});

@@ -8,6 +8,8 @@ export const SUPPORT_EMAIL = 'support@autobacsindia.com';
 export const SUPPORT_PHONE = '+919895413505';
 export const WHATSAPP_URL = `https://wa.me/${SUPPORT_PHONE.replace('+', '')}`;
 export const PRIVACY_URL = `${SITE}/privacy`;
+/** Garages and dealers apply to work with us here. */
+export const PARTNERSHIP_URL = `${SITE}/partnership`;
 export const TERMS_URL = `${SITE}/terms`;
 
 /**

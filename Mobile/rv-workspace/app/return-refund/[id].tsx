@@ -467,7 +467,7 @@ export default function ReturnRefund() {
   const qc = useQueryClient();
   const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: returnRefundKey(id) }));
   if (q.isPending) return <DetailSkeleton />;
-  if (q.error) {
+  if (q.error && !q.data) {
     return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   }
   const r = q.data;

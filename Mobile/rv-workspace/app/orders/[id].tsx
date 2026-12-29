@@ -27,6 +27,7 @@ import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
 import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
+import { PartDispatches } from '../../src/orders/PartDispatch';
 import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { OrderInstallerCard } from '../../src/orders/OrderInstaller';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
@@ -36,6 +37,7 @@ import { gstInvoiceKey, orderInstallerKey, orderPaymentsKey } from '../../src/wo
 import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
+import { OrderRating } from '../../src/orders/OrderRating';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { SalesPayment } from '../../src/sales/SalesPayment';
@@ -63,7 +65,7 @@ function Parcels({ order }: { order: WorkOrder }) {
             <Chip label={statusLabel(p.status)} tone={p.status === 'delivered' ? 'ok' : p.status === 'lost' ? 'bad' : 'info'} />
           </View>
           {p.courier || p.trackingNumber ? <T>{[p.courier, p.trackingNumber].filter(Boolean).join(' · ')}</T> : null}
-          {p.items.length ? <T kind="small">{p.items.map((it) => `${it.name} × ${it.quantity}`).join(', ')}</T> : null}
+          {p.items.length ? <T kind="small">{p.items.map((it) => `${it.name}${it.part ? ` (${it.part})` : ''} × ${it.quantity}`).join(', ')}</T> : null}
           {p.shippedAt ? <T kind="caption">Shipped {formatWhen(p.shippedAt)}</T> : null}
           {p.deliveredAt ? <T kind="caption">Delivered {formatWhen(p.deliveredAt)}</T> : null}
           {p.eta?.date && !p.deliveredAt ? (
@@ -112,6 +114,7 @@ function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }
       </Section>
       {/* Keyed on the lines' stages so a form starts fresh whenever the order moves. */}
       {o.canDispatchOwn ? <OwnStockForm key={`own-${stageKey(o)}`} order={o} /> : null}
+      <PartDispatches order={o} />
       {o.canShip ? <ShipForm key={`ship-${stageKey(o)}`} order={o} /> : null}
       <Parcels order={o} />
       {o.canRaiseReturn ? (
@@ -164,7 +167,7 @@ export default function OrderScreen() {
     () => (access.supplierCredit ? qc.invalidateQueries({ queryKey: orderPaymentsKey(id) }) : undefined),
   );
   if (main.isPending) return <DetailSkeleton />;
-  if (main.error) {
+  if (main.error && !main.data) {
     return (
       <Screen>
         <ErrorState message={errorMessage(main.error)} onRetry={() => void main.refetch()} />
@@ -240,6 +243,7 @@ export default function OrderScreen() {
 
       {/* Sales and the admin; the server says whether it can still be sent. */}
       {o.status === 'delivered' ? <ReviewWhatsApp orderId={o.id} /> : null}
+      {kind === 'sales' || (o.source === 'sales' && o.status === 'delivered') ? <OrderRating orderId={o.id} /> : null}
 
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 

@@ -144,6 +144,29 @@ export function mediaKind(m: Pick<ChatMessage, 'type' | 'media'>): 'image' | 'au
   return 'file';
 }
 
+/**
+ * The files the phone may open: documents only. Anything else a customer sends
+ * (an app, a script, an unknown type) is never handed to the phone.
+ */
+const OPENABLE: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+};
+/** How to save and open the file on this message, or null when the phone should not. */
+export function openableFile(m: Pick<ChatMessage, 'id' | 'type' | 'media'>): { mime: string; name: string } | null {
+  if (mediaKind(m) !== 'file') return null;
+  const mime = (m.media?.mime ?? '').split(';')[0].trim().toLowerCase();
+  const ext = Object.hasOwn(OPENABLE, mime) ? OPENABLE[mime] : '';
+  return ext ? { mime, name: `whatsapp-${m.id.replace(/[^\w-]/g, '').slice(-24) || 'file'}.${ext}` } : null;
+}
+
 /** What the phone says about media it cannot play (the app adds no native audio/video player). */
 export function mediaNote(kind: 'audio' | 'video' | 'file'): string {
   if (kind === 'audio') return 'Voice note. Open the chat on RV web to play it.';

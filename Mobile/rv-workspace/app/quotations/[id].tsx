@@ -26,7 +26,7 @@ import { errorMessage, salesApi, workApi } from '../../src/api';
 import { useAccess } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { addressLine, rupees, statusLabel, whatsappNumber } from '../../src/lib/format';
-import { editState, quotationMessage } from '../../src/lib/sales';
+import { editState, quotationMessage, revisionLine } from '../../src/lib/sales';
 import { quotationActions, quotationChip } from '../../src/lib/deal';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { CarkartRequest } from '../../src/sales/CarkartRequest';
@@ -106,7 +106,7 @@ export default function QuotationScreen() {
   });
 
   if (query.isPending) return <DetailSkeleton />;
-  if (query.error) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
+  if (query.error && !query.data) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
   const q = query.data;
   const a = q.approval;
   const address = addressLine(q.shippingAddress ?? null);
@@ -221,6 +221,9 @@ export default function QuotationScreen() {
       </Section>
 
       {q.notes ? <Section title="Notes"><T>{q.notes}</T></Section> : null}
+      {q.revisions?.length ? (
+        <Section title="Earlier versions">{q.revisions.map((r) => <T key={r.version} kind="small">{revisionLine(r)}</T>)}</Section>
+      ) : null}
 
       {canAsk ? (
         <Section title="Needs approval">

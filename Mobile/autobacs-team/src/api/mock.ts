@@ -121,7 +121,13 @@ export function createMockApi(): HrApi {
     {
       id: 'i1', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', leaveType: 'cl', leaveTypeCode: 'CL',
       leaveTypeName: 'Casual leave', from: '2026-12-08', to: '2026-12-09', firstHalfOnly: false, secondHalfOnly: false, halfDays: 4,
-      reason: 'Sister wedding', status: 'pending_hr', createdAt: '2026-11-25T09:00:00Z',
+      reason: 'Sister wedding', status: 'pending_hr', createdAt: '2026-11-25T09:00:00Z', paid: false,
+    },
+    {
+      id: 'i2', rev: 0, employee: 'e3', employeeName: 'Meera Sample', employeeCode: 'AB-0012', leaveType: 'sl', leaveTypeCode: 'SL',
+      leaveTypeName: 'Sick leave', from: '2026-12-14', to: '2026-12-17', firstHalfOnly: false, secondHalfOnly: false, halfDays: 8,
+      reason: 'Fever', status: 'pending_hr', createdAt: '2026-12-14T04:00:00Z', documentRequired: true,
+      certificate: { documentId: 'doc-i2', fileName: 'certificate.pdf', mimeType: 'application/pdf', at: '2026-12-15T04:00:00Z' },
     },
   ];
   const fixes: Correction[] = [
