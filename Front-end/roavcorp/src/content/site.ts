@@ -98,37 +98,45 @@ export const CASE_STUDY = {
   ],
 } as const;
 
-/**
- * How the group fits together. Roavion is the parent (investors deal with it),
- * Roavcorp builds the technology and does the hiring, Autobacs India is the marketplace.
- */
+/** The parent company. Investors and shareholders deal with it. */
+export const PARENT = {
+  name: 'Roavion',
+  role: 'The parent company',
+  line: 'Roavion Automotive Private Limited owns the group’s three companies and is where investors and shareholders deal with us.',
+  url: 'https://roavion.com',
+} as const;
+
+/** Roavion's three companies. `self` marks Roavcorp's own card. */
 export const GROUP = [
   {
-    name: 'Roavion',
-    role: 'The parent company',
-    line: 'Roavion Automotive Private Limited owns the group’s businesses and is where investors and shareholders deal with us.',
-    url: 'https://roavion.com',
+    name: 'Autobacs India',
+    role: 'The online store',
+    line: 'India’s premium online store for car aftermarket parts, with fitting by partner installers across the country.',
+    url: 'https://www.autobacsindia.com',
+    self: false,
+  },
+  {
+    name: 'Roav4x4',
+    role: 'Our 4x4 product line',
+    line: 'Our own 4x4 products, designed and manufactured by Roavion and sold through Autobacs India.',
+    url: null,
+    self: false,
   },
   {
     name: 'Roavcorp',
-    role: 'Technology and people',
-    line: 'Builds the group’s products and software, and hires the engineers, designers and operators behind them.',
+    role: 'Technology',
+    line: 'A technology company providing tech solutions to the automotive industry: Sprocket AI, Rexa AI, our CRM and our marketplace.',
     url: null,
-  },
-  {
-    name: 'Autobacs India',
-    role: 'The marketplace',
-    line: 'India’s premium online store for car aftermarket parts, with fitting by partner installers across the country.',
-    url: 'https://www.autobacsindia.com',
+    self: true,
   },
 ] as const;
 
 /**
- * The unnamed stock platform. Its name stays off the site until launch;
- * only the idea is public, not the full plan.
+ * Our marketplace: a trade platform for automotive stock, in development.
+ * Its name stays off the site until launch; only the idea is public, not the full plan.
  */
-export const STOCK_PLATFORM = {
-  title: 'A trade platform for automotive stock.',
+export const MARKETPLACE = {
+  title: 'Our marketplace: a trade platform for automotive stock.',
   intro:
     'Warehouses and distributors list the stock they want to move, including whole inventories they want to clear. Stores and sellers source from it to sell on their own channels, without holding the stock themselves.',
   points: [
@@ -139,16 +147,21 @@ export const STOCK_PLATFORM = {
   ],
 } as const;
 
-/** Products Roavcorp builds besides the stock platform. Both already run at Autobacs India. */
+/** Roavcorp products besides the marketplace. All three already run at Autobacs India. */
 export const PRODUCTS = [
   {
-    name: 'Sprocket',
+    name: 'Sprocket AI',
     kind: 'AI assistant for teams',
     line: 'Answers staff questions about orders, tasks and the day ahead, right inside the tools the team already uses.',
   },
   {
-    name: 'Rexa',
+    name: 'Rexa AI',
     kind: 'AI assistant for customers',
     line: 'Replies to customers on WhatsApp and the website, day and night, and hands over to a person when it should.',
+  },
+  {
+    name: 'CRM',
+    kind: 'Staff panel',
+    line: 'One workspace for sales, operations, procurement and accounts to run every order, from enquiry to delivery.',
   },
 ] as const;
