@@ -44,6 +44,8 @@ export type Access = {
   bankTransfers: boolean;
   /** Google reviews: GTM sends screenshots, the marketing head (and admin) checks them. */
   googleReviews: boolean;
+  /** Website orders a GTM seller handled by phone: sellers claim, the marketing head (and admin) approves. */
+  orderClaims: boolean;
   /** Order work queues (GET /staff/work?queue=): procurement To do, Deliveries, Customer decisions, Refunds. */
   workQueues: WorkQueue[];
   /** Returns tabs this person works (GET /staff/returns?queue=); empty = no Returns. */
@@ -149,7 +151,7 @@ export const NO_ACCESS: Access = {
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
-  followUps: false, calls: false, salesReport: false, salesCoupons: false,
+  followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
   salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false,
 };
 
@@ -173,7 +175,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // Training set-up is /admin on RV web (like Lessons and Training above).
       couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
-      followUps: false, calls: true, salesReport: true, salesCoupons: false,
+      followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
       salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
     };
@@ -224,6 +226,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     roavPoints: sales,
     bankTransfers: s.team === 'accounts' || seller,
     googleReviews: sales || (s.team === 'marketing' && s.isHead),
+    orderClaims: seller || (s.team === 'marketing' && s.isHead),
     workQueues,
     returnQueues,
     extraCharges: team === 'accounts' || seller,

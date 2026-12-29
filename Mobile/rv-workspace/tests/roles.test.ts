@@ -26,7 +26,7 @@ describe('accessFor mirrors the RV web menu', () => {
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
       couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: false,
-      followUps: true, calls: true, salesReport: true, salesCoupons: true,
+      followUps: true, calls: true, salesReport: true, salesCoupons: true, orderClaims: true,
       salesInbox: true, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: false, productQuestions: true, allPayments: false,
     });
   });
@@ -82,7 +82,7 @@ describe('accessFor mirrors the RV web menu', () => {
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
         profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false, roavPointsAll: false, salesPlaybook: false,
         couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
-        followUps: false, calls: false, salesReport: false, salesCoupons: false,
+        followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
         salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: team === 'marketing', qrCoupons: team === 'marketing', qrEdit: team === 'marketing', productQuestions: false, allPayments: false,
       });
     }
@@ -100,7 +100,7 @@ describe('accessFor mirrors the RV web menu', () => {
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
-      followUps: false, calls: true, salesReport: true, salesCoupons: false,
+      followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
     });
   });
@@ -182,6 +182,11 @@ describe('every-team pages (same as the RV web menu)', () => {
 
   test('Google reviews: GTM, the marketing head and the admin — not marketing members', () => {
     expect(accessFor(staff({ team: 'sales' })).googleReviews).toBe(true);
+    // Claims: only GTM sellers send them; the marketing head decides.
+    expect(accessFor(staff({ team: 'sales', canSell: true })).orderClaims).toBe(true);
+    expect(accessFor(staff({ team: 'sales' })).orderClaims).toBe(false);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).orderClaims).toBe(true);
+    expect(accessFor(staff({ team: 'marketing' })).orderClaims).toBe(false);
     expect(accessFor(staff({ team: 'marketing', isHead: true })).googleReviews).toBe(true);
     expect(accessFor(staff({ team: 'marketing' })).googleReviews).toBe(false);
     expect(accessFor(staff({ team: 'operations', isHead: true })).googleReviews).toBe(false);

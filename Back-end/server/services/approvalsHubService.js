@@ -33,6 +33,7 @@ import { can as priceCorrectionCan } from './priceCorrectionService.js';
 import { workflowCan } from './teamWorkflowService.js';
 import { QUEUES as RETURN_QUEUES } from './returnService.js';
 import { mayReview as mayReviewGoogleReview } from './googleReviewService.js';
+import { mayDecide as mayDecideOrderClaim } from './orderClaimService.js';
 import { approvalsOr as taskDateApprovalsOr } from './staffTaskService.js';
 
 import approvalsHubRepository from '../repositories/approvalsHubRepository.js';
@@ -169,6 +170,13 @@ export const SECTIONS = Object.freeze([
     // Never your own submission (googleReviewService refuses it too).
     filter: (u) => ({ status: 'pending', submittedBy: { $ne: u._id } }),
     href: (u) => panel(u, 'google-reviews'),
+  },
+  {
+    key: 'order_claims', group: 'team', label: 'Website orders claimed by GTM',
+    hint: 'A salesperson handled this website order by phone. Approve it to credit them (Roav Points), or reject it.',
+    model: 'orderClaim', may: mayDecideOrderClaim,
+    filter: (u) => ({ status: 'waiting', submittedBy: { $ne: u._id } }), // never your own (orderClaimService refuses it too)
+    href: (u) => panel(u, 'order-claims'),
   },
   {
     key: 'task_dates', group: 'team', label: 'Task dates',
