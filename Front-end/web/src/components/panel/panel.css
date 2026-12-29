@@ -88,6 +88,10 @@
   font-family: var(--font-dm-sans), system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
+/* `body:has(…)`: a pop-up drawn into <body> (the date picker, the call bar, a
+   dialog) sits outside `.panel-theme` and would keep the light status colours on
+   a dark surface. While a panel is on the page, <body> carries the values too. */
+[data-theme='dark'] body:has(.panel-theme),
 [data-theme='dark'] .panel-theme {
   --pn-bg: #0f1212;
   /* Deeper still in the dark theme, so the sidebar sits back from the cards. */
@@ -109,14 +113,15 @@
      that), so here it keeps its meaning. */
   --color-black: #000;
 
-  /* The site's inverted ramp (globals.css), in the store's hue. */
+  /* The site's inverted ramp (globals.css), in the store's hue, with 200–600
+     lifted: 300 is the outline of a field (3:1), 400 and 500 are small text. */
   --color-gray-50:  oklch(19% 0.006 165);
   --color-gray-100: oklch(23% 0.007 165);
-  --color-gray-200: oklch(28% 0.008 165);
-  --color-gray-300: oklch(36% 0.009 165);
-  --color-gray-400: oklch(52% 0.011 165);
-  --color-gray-500: oklch(64% 0.012 165);
-  --color-gray-600: oklch(74% 0.012 165);
+  --color-gray-200: oklch(32% 0.008 165);
+  --color-gray-300: oklch(50% 0.009 165);
+  --color-gray-400: oklch(66% 0.011 165);
+  --color-gray-500: oklch(70% 0.012 165);
+  --color-gray-600: oklch(78% 0.012 165);
   --color-gray-700: oklch(83% 0.010 165);
   --color-gray-800: oklch(90% 0.007 165);
   --color-gray-900: oklch(96% 0.004 165);
@@ -136,36 +141,36 @@
   --color-blue-900: #c4efd6;
   --color-blue-950: #e6f8ee;
 
-  /* Status families: 50–200 are badge / note backgrounds, 700–900 their ink.
-     Inks are Tailwind's 300/200 steps; each clears 9:1 on its own tint. */
-  --color-green-50: #10241a;   --color-green-100: #14291d;   --color-green-200: #1d3d2a;
-  --color-green-700: #86efac;  --color-green-800: #86efac;   --color-green-900: #bbf7d0;
-  --color-emerald-50: #0f241c; --color-emerald-100: #13291f; --color-emerald-200: #1b3d2e;
-  --color-emerald-700: #6ee7b7; --color-emerald-800: #6ee7b7; --color-emerald-900: #a7f3d0;
-  --color-red-50: #2a1316;     --color-red-100: #2c1418;     --color-red-200: #4a1d24;
-  --color-red-700: #fca5a5;    --color-red-800: #fca5a5;     --color-red-900: #fecaca;
-  --color-rose-50: #2a1319;    --color-rose-100: #2d141b;    --color-rose-200: #4b1d29;
-  --color-rose-700: #fda4af;   --color-rose-800: #fda4af;    --color-rose-900: #fecdd3;
-  --color-amber-50: #261d0e;   --color-amber-100: #2a2110;   --color-amber-200: #4a3714;
-  --color-amber-700: #fcd34d;  --color-amber-800: #fcd34d;   --color-amber-900: #fde68a;
-  --color-yellow-50: #26220d;  --color-yellow-100: #2a250f;  --color-yellow-200: #4a4114;
-  --color-yellow-700: #fde047; --color-yellow-800: #fde047;  --color-yellow-900: #fef08a;
-  --color-orange-50: #2a1a0e;  --color-orange-100: #2e1c10;  --color-orange-200: #4d2e15;
-  --color-orange-700: #fdba74; --color-orange-800: #fdba74;  --color-orange-900: #fed7aa;
-  --color-sky-50: #0d1f2b;     --color-sky-100: #0f2433;     --color-sky-200: #173a52;
-  --color-sky-700: #7dd3fc;    --color-sky-800: #7dd3fc;     --color-sky-900: #bae6fd;
-  --color-purple-50: #21162b;  --color-purple-100: #24182f;  --color-purple-200: #3b2650;
-  --color-purple-700: #d8b4fe; --color-purple-800: #d8b4fe;  --color-purple-900: #e9d5ff;
-  --color-indigo-50: #171a33;  --color-indigo-100: #1a1d38;  --color-indigo-200: #2a2f5c;
-  --color-indigo-700: #a5b4fc; --color-indigo-800: #a5b4fc;  --color-indigo-900: #c7d2fe;
-  --color-teal-50: #0d2423;    --color-teal-100: #10292a;    --color-teal-200: #184140;
-  --color-teal-700: #5eead4;   --color-teal-800: #5eead4;    --color-teal-900: #99f6e4;
-  /* Team chat's Accounts badge and the "ask the customer" stage. */
-  --color-violet-50: #1f1830;  --color-violet-100: #221a35;  --color-violet-200: #382a5a;
-  --color-violet-700: #c4b5fd; --color-violet-800: #c4b5fd;  --color-violet-900: #ddd6fe;
-  --color-pink-50: #2a1322;    --color-pink-100: #2e1526;    --color-pink-200: #4d1f3d;
-  --color-pink-700: #f9a8d4;   --color-pink-800: #f9a8d4;    --color-pink-900: #fbcfe8;
+  /* Status families, EVERY step of EVERY family. A step left out keeps its light
+     value and turns up as dark ink on a dark tint: that is how `text-amber-950`
+     on `bg-amber-50` shipped unreadable, and `text-red-600` on a dark card.
+       50–200   tints (badges, notes)
+       300      outlines: ≥3:1 on a card
+       400–600  icons, links, and solid buttons carrying the dark `text-white`
+       700–950  ink on a tint
+     Measured by panelDarkContrast.test.ts: ink ≥4.5:1 on cards, the page and its
+     own tints; `text-white` ≥4.5:1 on 500–900. */
+  --color-red-50: #2b1818; --color-red-100: #361d1c; --color-red-200: #4e2726; --color-red-300: #9c4e4d; --color-red-400: #e26b6a; --color-red-500: #f67c7b; --color-red-600: #ff8f8d; --color-red-700: #ffafac; --color-red-800: #febab6; --color-red-900: #fed2cf; --color-red-950: #fee6e5;
+  --color-rose-50: #2b181a; --color-rose-100: #361d20; --color-rose-200: #4d272c; --color-rose-300: #9b4d59; --color-rose-400: #e1697c; --color-rose-500: #f47a8d; --color-rose-600: #fd8e9d; --color-rose-700: #ffaeb7; --color-rose-800: #feb8bf; --color-rose-900: #ffd1d5; --color-rose-950: #fee6e8;
+  --color-pink-50: #29181f; --color-pink-100: #341d27; --color-pink-200: #4b2736; --color-pink-300: #974d6d; --color-pink-400: #da6a9c; --color-pink-500: #ed7bad; --color-pink-600: #f68eba; --color-pink-700: #feaacc; --color-pink-800: #feb5d2; --color-pink-900: #fecfe1; --color-pink-950: #fee5ee;
+  --color-fuchsia-50: #251927; --color-fuchsia-100: #2e1f31; --color-fuchsia-200: #422a46; --color-fuchsia-300: #85538d; --color-fuchsia-400: #bf73cb; --color-fuchsia-500: #d184de; --color-fuchsia-600: #dc96e7; --color-fuchsia-700: #e9aff2; --color-fuchsia-800: #edb8f5; --color-fuchsia-900: #f5cffa; --color-fuchsia-950: #fae5fd;
+  --color-purple-50: #211b2a; --color-purple-100: #292035; --color-purple-200: #3b2c4c; --color-purple-300: #76589a; --color-purple-400: #aa7bdf; --color-purple-500: #bb8cf2; --color-purple-600: #c79efa; --color-purple-700: #d6b7ff; --color-purple-800: #dac0fe; --color-purple-900: #e6d5fe; --color-purple-950: #f1e8ff;
+  --color-violet-50: #1f1b2b; --color-violet-100: #262137; --color-violet-200: #362e4f; --color-violet-300: #6d5c9f; --color-violet-400: #9b80e7; --color-violet-500: #ac92fa; --color-violet-600: #b9a3fe; --color-violet-700: #cabcff; --color-violet-800: #d0c4ff; --color-violet-900: #dfd8fe; --color-violet-950: #edeafe;
+  --color-indigo-50: #1b1d2c; --color-indigo-100: #212339; --color-indigo-200: #2d3151; --color-indigo-300: #5b62a4; --color-indigo-400: #8189ef; --color-indigo-500: #929bff; --color-indigo-600: #a3adfe; --color-indigo-700: #bac3fe; --color-indigo-800: #c2cafe; --color-indigo-900: #d6dcfe; --color-indigo-950: #e8ecff;
+  --color-sky-50: #0f202a; --color-sky-100: #102836; --color-sky-200: #10384e; --color-sky-300: #15719d; --color-sky-400: #01a1e1; --color-sky-500: #1eb3f7; --color-sky-600: #4ec1fe; --color-sky-700: #86d2ff; --color-sky-800: #96d7ff; --color-sky-900: #bbe5ff; --color-sky-950: #dbf1ff;
+  --color-cyan-50: #0b2227; --color-cyan-100: #082a31; --color-cyan-200: #003b47; --color-cyan-300: #047689; --color-cyan-400: #03a7c2; --color-cyan-500: #01bad8; --color-cyan-600: #0ac9ea; --color-cyan-700: #66daf4; --color-cyan-800: #7adff7; --color-cyan-900: #a8ebfb; --color-cyan-950: #d0f4fe;
+  --color-teal-50: #0c231f; --color-teal-100: #092c27; --color-teal-200: #003e36; --color-teal-300: #017a6d; --color-teal-400: #00ad9b; --color-teal-500: #00c0ac; --color-teal-600: #18d0bb; --color-teal-700: #69dfcd; --color-teal-800: #7ce3d3; --color-teal-900: #aaeee1; --color-teal-950: #d1f6ef;
+  --color-emerald-50: #10231a; --color-emerald-100: #112b1f; --color-emerald-200: #123d2b; --color-emerald-300: #1a7b56; --color-emerald-400: #06b079; --color-emerald-500: #27c389; --color-emerald-600: #54cf9a; --color-emerald-700: #81deb1; --color-emerald-800: #8fe3ba; --color-emerald-900: #b5edd0; --color-emerald-950: #d6f6e5;
+  --color-green-50: #142216; --color-green-100: #162b1b; --color-green-200: #1c3c24; --color-green-300: #357a47; --color-green-400: #41ae61; --color-green-500: #55c072; --color-green-600: #6fcc85; --color-green-700: #92dca1; --color-green-800: #9ee1ab; --color-green-900: #beecc6; --color-green-950: #dbf5df;
+  --color-lime-50: #192112; --color-lime-100: #1f2914; --color-lime-200: #2a3a19; --color-lime-300: #54752f; --color-lime-400: #9bd25b; --color-lime-500: #95cb54; --color-lime-600: #a0d466; --color-lime-700: #b5e285; --color-lime-800: #bae48f; --color-lime-900: #cfe8b7; --color-lime-950: #e4f3d7;
+  --color-yellow-50: #221e0d; --color-yellow-100: #2a250d; --color-yellow-200: #3c340b; --color-yellow-300: #796908; --color-yellow-400: #d9bd1c; --color-yellow-500: #d3b708; --color-yellow-600: #dbc139; --color-yellow-700: #e8d266; --color-yellow-800: #e9d574; --color-yellow-900: #eadfaa; --color-yellow-950: #f4eed0;
+  --color-amber-50: #261c0d; --color-amber-100: #2f230d; --color-amber-200: #44300b; --color-amber-300: #886108; --color-amber-400: #f3b01d; --color-amber-500: #ecaa0b; --color-amber-600: #f3b539; --color-amber-700: #fec766; --color-amber-800: #fecb74; --color-amber-900: #f7daaa; --color-amber-950: #fbebcf;
+  --color-orange-50: #291a11; --color-orange-100: #351f12; --color-orange-200: #4b2b16; --color-orange-300: #975529; --color-orange-400: #db772f; --color-orange-500: #ee8842; --color-orange-600: #f79a5e; --color-orange-700: #ffb486; --color-orange-800: #ffbd96; --color-orange-900: #fed4bb; --color-orange-950: #fee8db;
 }
+
+/* A finished calendar item is faded and crossed out. On a dark page 60% also
+   lets the dark through, so its own words drop under 3:1; fade it less. */
+[data-theme='dark'] .panel-theme .line-through.opacity-60 { opacity: 0.85; }
 
 /* Cards: Tailwind's `shadow` is a hard grey edge on a near-white page. A soft,
    slightly green-tinted lift plus a hairline reads as one consistent card. */
@@ -312,10 +317,16 @@
   color-scheme: light;
   --color-white: #fff;
   --color-black: #000;
+  --color-gray-50:  oklch(98.4% 0.003 165);
+  --color-gray-100: oklch(96.6% 0.004 165);
+  --color-gray-200: oklch(92.7% 0.006 165);
   --color-gray-300: oklch(87.1% 0.008 165);
   --color-gray-400: oklch(70.7% 0.012 165);
   --color-gray-500: oklch(52% 0.014 165);
   --color-gray-600: oklch(44.6% 0.014 165);
+  --color-gray-700: oklch(37.3% 0.013 165);
+  --color-gray-800: oklch(27.8% 0.012 165);
+  --color-gray-900: oklch(21% 0.010 165);
   --color-blue-600: #0b7d41;
   --color-blue-700: #096a36;
   background: #fff;

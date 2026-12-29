@@ -389,7 +389,7 @@ function Comparison({ e }: { e: Enquiry }) {
                     <li key={s.id} className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm ${best ? 'bg-green-50' : ''}`}>
                       <span className="min-w-0">
                         <span className="font-medium text-gray-900">{s.name}</span>
-                        {best && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-green-600 px-2 py-0.5 text-xs font-semibold text-[#fff]"><Trophy className="h-3 w-3" /> Best price</span>}
+                        {best && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-green-600 px-2 py-0.5 text-xs font-semibold text-white"><Trophy className="h-3 w-3" /> Best price</span>}
                         <span className="block text-xs text-gray-500">
                           {[AVAIL[q.available], q.dispatchDays != null ? `dispatch in ${q.dispatchDays} day${q.dispatchDays === 1 ? '' : 's'}` : '', q.note].filter(Boolean).join(' · ') || '—'}
                         </span>

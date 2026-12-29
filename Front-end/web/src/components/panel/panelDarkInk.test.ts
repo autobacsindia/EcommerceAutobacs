@@ -34,6 +34,11 @@ const SRC = path.join(__dirname, '..', '..');
 const PANEL_DIRS = [
   'app/admin', 'app/team', 'components/admin', 'components/staff', 'components/panel',
   'components/chat', 'components/payments', 'components/tasks', 'components/notifications',
+  'app/hr', 'components/hr', 'components/calls', 'components/incentives', 'components/hotSoup', 'components/delays',
+  'components/companyCalendar', 'components/procurement', 'components/accounts', 'components/approvals', 'components/problems',
+  'components/training', 'components/lessons', 'components/workflows', 'components/sprocket', 'components/handover',
+  'components/pastMembers', 'components/orderClaims', 'components/googleReviews', 'components/features', 'components/live',
+  'components/clientErrors', 'components/careers-admin', 'components/seo',
 ].map((d) => path.join(SRC, d));
 
 function sourceFiles(dir: string): string[] {
@@ -57,6 +62,12 @@ const STATUS = 'green|emerald|red|rose|amber|yellow|orange|sky|purple|indigo|tea
 const TINT = new RegExp(`(?:^|\\s)bg-(${STATUS})-(50|100|200)(?=[\\s/]|$)`, 'g');
 const INK = new RegExp(`(?:^|\\s)text-(${STATUS})-(\\d+)(?=[\\s/]|$)`, 'g');
 const LITERAL_BG = /(?:^|\s)bg-\[#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\](?!\/)/g;
+const LITERAL_INK = /(?:^|\s)text-\[#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\](?=[\s/]|$)/g;
+const FLIPPING_WHITE = /(?:^|\s)text-white(?=[\s/]|$)/;
+const FLIPPING_FILL = new RegExp(`(?:^|\\s)bg-(?:${STATUS}|gray)-[5-9]00(?=\\s|$)`);
+/** MessagePreview's phone wallpaper: only fixed-colour bubbles sit on it. */
+const WHATSAPP_WALLPAPER = /(?:^|\s)bg-\[#e5ddd5\](?=\s|$)/;
+const OVERLAY_WHITE = /(?:^|\s)bg-black\/[4-9]0(?=\s|$)/;
 const OPACITY_UTILITY = /(?:^|\s)(?:[a-z-]+:)?(bg|text|border|ring|divide|placeholder)-opacity-\d+(?=\s|$)/;
 const ZINC = /(?:^|\s)(?:[a-z-]+:)?(?:bg|text|border|divide|ring)-zinc-\d+/;
 const BLACK_TEXT = /(?:^|\s)text-black(?=[\s/]|$)/;
@@ -80,7 +91,15 @@ export function offences(source: string, redefined: Set<string>): string[] {
     const stuckInk = [...s.matchAll(INK)].find((m) => !redefined.has(`${m[1]}-${m[2]}`));
     if (tinted && stuckInk) out.push(`${stuckInk[0].trim()} on a dark-theme tint: ${literal}`);
     const light = [...s.matchAll(LITERAL_BG)].find((m) => luminance(m[1]) > 0.7);
-    if (light) out.push(`literal light surface ${light[0].trim()}: ${literal}`);
+    // A fixed light surface with its own fixed ink (a WhatsApp look-alike) is the same in both themes.
+    if (light && !s.includes(' text-[#') && !WHATSAPP_WALLPAPER.test(s)) out.push(`literal light surface ${light[0].trim()}: ${literal}`);
+    // A fixed colour next to one that flips: only one side of the pair changes.
+    const darkFill = [...s.matchAll(LITERAL_BG)].find((m) => luminance(m[1]) < 0.18);
+    if (darkFill && FLIPPING_WHITE.test(s)) out.push(`text-white is dark on the fixed ${darkFill[0].trim()} (use text-[#fff]): ${literal}`);
+    if (OVERLAY_WHITE.test(s) && FLIPPING_WHITE.test(s)) out.push(`text-white is dark on a black overlay (use text-[#fff]): ${literal}`);
+    const fixedInk = [...s.matchAll(LITERAL_INK)];
+    if (/(?:^|\s)bg-white(?=\s|$)/.test(s) && fixedInk.some((m) => luminance(m[1]) < 0.18)) out.push(`fixed dark text on bg-white, which turns dark: ${literal}`);
+    if (FLIPPING_FILL.test(s) && fixedInk.some((m) => luminance(m[1]) > 0.8)) out.push(`fixed white text on a fill that turns light (use text-white): ${literal}`);
     const opacity = s.match(OPACITY_UTILITY);
     if (opacity) out.push(`${opacity[0].trim()} does nothing in Tailwind v4 (use bg-black/50): ${literal}`);
     const zinc = s.match(ZINC);
@@ -105,14 +124,23 @@ describe('panel dark theme — inks that flip with their surface', () => {
   it('reads the redefined steps from panel.css', () => {
     expect(redefined.has('amber-100')).toBe(true);
     expect(redefined.has('amber-900')).toBe(true);
-    expect(redefined.has('amber-950')).toBe(false);
+    // Every step flips since 2026-12-29; panelDarkContrast.test.ts holds that.
+    expect(redefined.has('amber-950')).toBe(true);
   });
 
   it('flags the shapes that shipped unreadable, and accepts their fixes', () => {
-    expect(offences(`className="bg-amber-100 text-amber-950"`, redefined)).toHaveLength(1);
-    expect(offences(`'bg-emerald-100 text-emerald-950'`, redefined)).toHaveLength(1);
+    // As panel.css stood when these shipped: no 950 inks, no fuchsia.
+    const before = new Set([...redefined].filter((k) => !/-950$|^fuchsia/.test(k)));
+    expect(offences(`className="bg-amber-100 text-amber-950"`, before)).toHaveLength(1);
+    expect(offences(`'bg-emerald-100 text-emerald-950'`, before)).toHaveLength(1);
+    expect(offences(`className="bg-amber-100 text-amber-950"`, redefined)).toHaveLength(0);
     expect(offences(`className="bg-[#f2f6fc] p-0"`, redefined)).toHaveLength(1);
-    expect(offences(`'bg-fuchsia-100 text-fuchsia-800'`, redefined)).toHaveLength(1);
+    expect(offences(`'bg-fuchsia-100 text-fuchsia-800'`, before)).toHaveLength(1);
+    expect(offences(`className="bg-[#0A5C33] text-white"`, redefined)).toHaveLength(1);
+    expect(offences(`className="bg-white text-[#0A5C33]"`, redefined)).toHaveLength(1);
+    expect(offences(`className="bg-green-600 text-[#fff]"`, redefined)).toHaveLength(1);
+    expect(offences(`className="rounded bg-black/60 text-white"`, redefined)).toHaveLength(1);
+    expect(offences(`className="bg-gray-900 text-[#fff]"`, redefined)).toHaveLength(1);
     expect(offences(`<span className="rounded-full text-white" style={{ background: GREEN }}>`, redefined)).toHaveLength(1);
     expect(offences(`<button className="h-10 text-white"\n  style={{ background: GREEN }}>`, redefined)).toHaveLength(1);
     expect(offences(`className="fixed inset-0 bg-black bg-opacity-50"`, redefined)).toHaveLength(1);
@@ -124,6 +152,8 @@ describe('panel dark theme — inks that flip with their surface', () => {
     expect(offences(`'bg-amber-300 text-amber-950'`, redefined)).toHaveLength(0);
     expect(offences(`className="bg-[var(--pn-chat,#f2f6fc)]"`, redefined)).toHaveLength(0);
     expect(offences(`className="bg-[#25D366] text-white"`, redefined)).toHaveLength(0);
+    expect(offences(`className="bg-[#0A5C33] text-[#fff]"`, redefined)).toHaveLength(0);
+    expect(offences(`className="bg-green-600 text-white"`, redefined)).toHaveLength(0);
     expect(offences(`<span className="text-[#fff]" style={{ background: GREEN }}>`, redefined)).toHaveLength(0);
     expect(offences(`className="fixed inset-0 bg-black/50"`, redefined)).toHaveLength(0);
     expect(offences(`className="pn-paper bg-white p-8 text-black"`, redefined)).toHaveLength(0);

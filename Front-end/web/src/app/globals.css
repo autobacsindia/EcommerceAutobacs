@@ -395,6 +395,12 @@ textarea::placeholder {
 .rte-content.rte-light .ProseMirror a { color: #2563eb; }
 .rte-content.rte-light .ProseMirror p.is-editor-empty:first-child::before { color: #9ca3af; }
 
+/* The light variant sits on `bg-white`, which the dark theme turns dark. */
+[data-theme='dark'] .rte-content.rte-light .ProseMirror { color: var(--color-gray-900); }
+[data-theme='dark'] .rte-content.rte-light .ProseMirror blockquote { border-left-color: var(--color-gray-300); color: var(--color-gray-600); }
+[data-theme='dark'] .rte-content.rte-light .ProseMirror a { color: var(--color-link); }
+[data-theme='dark'] .rte-content.rte-light .ProseMirror p.is-editor-empty:first-child::before { color: var(--color-gray-400); }
+
 /* ───────────────────────────────────────────────────────────────────────────
    DARK THEME
    ───────────────────────────────────────────────────────────────────────────
