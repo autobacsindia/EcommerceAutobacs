@@ -37,7 +37,7 @@ import {
   addressFromSaved, paymentLinkAction, pickStartAddress, sameAddress, updatesOrderFields, updatesProblem,
 } from '../src/checkout/checkoutChoices';
 import { fetchAddresses, MAX_ADDRESSES, saveAddresses, toSavedAddress, type SavedAddress } from '../src/api/profile';
-import { PRIVACY_URL, TERMS_URL } from '../src/support';
+import { PARTNERSHIP_URL, PRIVACY_URL, TERMS_URL } from '../src/support';
 import { Pressable, Text } from '../src/ui/selectable';
 
 interface Address {
@@ -590,6 +590,13 @@ export default function CheckoutScreen() {
               label="Save this address for next time"
             />
           )}
+          {/* Opens in the browser, so everything typed here stays. */}
+          <Text style={{ ...type.small, color: colors.muted, marginTop: spacing.md }}>
+            Do you want to become our partner?{' '}
+            <Text style={{ fontFamily: font.semibold, color: colors.green }} onPress={() => Linking.openURL(PARTNERSHIP_URL).catch(() => {})} accessibilityRole="link">
+              See how it works
+            </Text>
+          </Text>
         </Card>
 
         <Card style={{ marginTop: spacing.lg }}>
