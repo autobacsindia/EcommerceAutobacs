@@ -5,6 +5,7 @@
  *                         operations, GTM head, admin) — stage processing|delivered
  *   /staff/work/orders/:id  one paid order with its lines, parcels and history
  *   /staff/sales/orders/:id one order still being sold (unpaid / on hold)
+ *   /staff/orders/:id/pin   POST / DELETE: keep an order at the top of my own lists
  * The server decides who sees what; a 403 here means the panel would refuse too.
  * Lists are keyset-cursor pages, never offsets.
  */
@@ -24,9 +25,13 @@ export interface OrdersApi {
   confirmShipsFrom(id: string, body: ShipsFromBody): Promise<WorkOrder>;
   shipsFromCities(): Promise<string[]>;
   salesOrder(id: string): Promise<SalesOrder>;
+  /** Top of my own lists. The server allows 5 and refuses a sixth in its own words. */
+  setPinned(id: string, pinned: boolean): Promise<void>;
 }
 
 const enc = encodeURIComponent;
+
+export const pinPath = (id: string) => `/staff/orders/${enc(id)}/pin`;
 
 /** The path for one list page. Exported for tests. */
 export function orderListPath(list: OrderList, { cursor, q, anyStage, filters }: OrderListOpts = {}): string {
@@ -47,6 +52,7 @@ export function createOrdersApi(http: Http): OrdersApi {
     workOrder: async (id) => (await http.get<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}`)).order,
     confirmShipsFrom: async (id, body) => (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}/ships-from`, body)).order,
     shipsFromCities: async () => (await http.get<{ cities: string[] }>('/suppliers/ships-from-cities')).cities,
+    setPinned: async (id, pinned) => { await (pinned ? http.post(pinPath(id), {}) : http.del(pinPath(id))); },
     salesOrder: async (id) => (await http.get<{ order: SalesOrder }>(`/staff/sales/orders/${enc(id)}`)).order,
   };
 }

@@ -72,11 +72,20 @@ export type OrderRow = {
   linkState?: 'active' | 'expired' | null;
   bankTransferPending?: boolean;
   hold?: { until: string | null; note: string } | null;
+  /** "Ship before payment": `due` while the customer has still to pay. null on an ordinary order. */
+  payLater?: { due?: boolean } | null;
+  /** B2B / B2C: accounts' check on a sales-panel order, else what the order was bought as. */
+  salesType?: { type: 'b2b' | 'b2c'; label?: string } | null;
+  buyerType?: 'b2b' | 'b2c' | null;
   /** The customer needs an installer: where Operations' search is up to. */
   installer?: 'needed' | 'found' | 'done' | null;
 };
 
-export type ListSummary = { count: number; total: number | null; capped: boolean };
+export type ListSummary = {
+  count: number; total: number | null; capped: boolean;
+  /** Pay-later orders in the count; what they owe is never part of `total`. */
+  notPaid?: { count: number; total: number | null };
+};
 export type OrderPage = { orders: OrderRow[]; nextCursor: string | null; scope?: 'mine' | 'team'; summary?: ListSummary };
 
 /** One dispatch proof of a parcel (photo or PDF). */

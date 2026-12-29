@@ -82,7 +82,7 @@ const ORDERS: OrderRow[] = [
     items: [{ name: 'Pioneer SPH-10BT stereo', variantLabel: null, quantity: 1, price: 18400 }],
     customer: { name: 'Arjun Menon', email: 'arjun@example.test', phone: '9800000001' },
     shippingAddress: { city: 'Kochi', state: 'Kerala', postalCode: '682001', addressLine1: '12 Marine Drive' },
-    salesPerson: 'Demo Staff', source: 'sales', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
+    salesPerson: 'Demo Staff', source: 'sales', buyerType: 'b2b', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
   },
   {
     id: 'o2', orderNumber: 'AB-24112', createdAt: ago(28), paidAt: ago(27), status: 'shipped', paymentStatus: 'paid', totalAmount: 6250,
@@ -155,6 +155,8 @@ export function mockWorkOrder(id: string): WorkOrder {
   };
 }
 
+const pins = new Set<string>();
+
 export function createMockOrdersApi(): OrdersApi {
   const pick = (list: OrderList) =>
     list === 'on_hold' ? [] : list === 'delivered' ? [] : list === 'processing' ? ORDERS.filter((o) => o.paymentStatus === 'paid') : ORDERS;
@@ -162,8 +164,19 @@ export function createMockOrdersApi(): OrdersApi {
     async list(list, { q, filters }) {
       await wait();
       const word = (q ?? filters?.q ?? '').trim().toLowerCase();
-      const orders = pick(list).filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word));
-      return { orders, nextCursor: null };
+      const seller = list === 'mine' || list === 'on_hold';
+      const orders = pick(list)
+        .filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word))
+        .filter((o) => seller || filters?.payment !== 'pay_later' || o.payLater?.due)
+        .filter((o) => !filters?.source || o.source === filters.source)
+        .map((o) => ({ ...o, pinned: pins.has(o.id) }))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+      return { orders, nextCursor: null, summary: { count: orders.length, total: null, capped: false } };
+    },
+    async setPinned(id, pinned) {
+      await wait();
+      if (pinned && !pins.has(id) && pins.size >= 5) throw new ApiError('You can pin up to 5 orders. Unpin one first.', 409);
+      if (pinned) pins.add(id); else pins.delete(id);
     },
     async workOrder(id) {
       await wait();

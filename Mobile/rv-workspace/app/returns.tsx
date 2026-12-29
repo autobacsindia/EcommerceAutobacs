@@ -19,7 +19,7 @@ import { RETURNS_KEY } from '../src/work/keys';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { listFilters } from '../src/lib/listFilters';
-import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { ListFilters, ResultLine, useListFilters } from '../src/ui/ListFilters';
 import { PressScale } from '../src/ui/premium';
 
 function Row({ r, last, toRefund }: { r: ReturnRow; last: boolean; toRefund: boolean }) {
@@ -72,6 +72,7 @@ export default function Returns() {
         <Segmented value={queue} onChange={setPicked} options={queues.map((v) => ({ value: v, label: RETURN_QUEUE_LABELS[v] }))} />
       ) : null}
       <ListFilters list={list} placeholder="Return no., order no., customer or product" />
+      <ResultLine summary={query.data?.pages[0]?.summary} noun={['return', 'returns']} money={false} />
       <PagedList
         query={query}
         what="Returns"

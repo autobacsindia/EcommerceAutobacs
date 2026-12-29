@@ -77,7 +77,9 @@ export type MyPayment = {
   /** What this person may do now — the server's answer (paymentRequestService shape). */
   can?: { cancel?: boolean; hold?: boolean; release?: boolean; approve?: boolean; decline?: boolean; pay?: boolean };
 };
-export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
+/** The count and rupee total. `pending` foreign bills have no rupees yet: they are not in `total`. */
+export type PaymentSummaryLine = { count: number; total?: number | null; capped?: boolean; pending?: number; foreign?: { currency: string; amount: number }[] | null };
+export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: PaymentSummaryLine };
 
 export type ExpenseCategory = { value: string; label: string; noteRequired?: boolean };
 export type CustomOptions = { modes: { value: string; label: string }[]; maxRows: number; maxRoundOff: number; gstRates: number[]; labels: string[] };
