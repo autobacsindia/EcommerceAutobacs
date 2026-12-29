@@ -43,6 +43,7 @@ import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { AdminOrderCard } from '../../src/orders/AdminOrder';
 import { CustomerBankCard } from '../../src/orders/CustomerBank';
+import { OrderExtrasCard } from '../../src/orders/OrderExtras';
 import { PriceCorrectionsCard } from '../../src/orders/PriceCorrections';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
 import { OrderRating } from '../../src/orders/OrderRating';
@@ -251,6 +252,9 @@ export default function OrderScreen() {
           ))}
         </Section>
       )}
+
+      {/* Paid orders only; the server decides who sees them and who may add one. */}
+      {kind === 'work' || salesPaid ? <OrderExtrasCard orderId={o.id} customer={o.customer.name} /> : null}
 
       {/* A seller's order still being sold: payment links, hold, cancel — the server's figures and state only. */}
       {kind === 'sales' && sales.data && access.newQuotation ? (

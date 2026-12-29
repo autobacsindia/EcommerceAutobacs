@@ -6,7 +6,7 @@
  * Every figure — each row's original / extra / new total and the totals for the
  * whole filter — is the server's. Voided entries are listed but not counted.
  * Edit and Void show when the server's `can` allows them (src/orders/ExtraActions.tsx).
- * Adding an entry stays on RV web (on the order).
+ * A new entry is added on the order (src/orders/OrderExtras.tsx).
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -138,7 +138,7 @@ export default function ExtraReceived() {
         empty={<Empty icon="wallet-outline" title={`No extra payments recorded${from || to ? ' in these dates' : ' yet'}`} />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((r) => <Entry key={r.id} r={r} canOpenOrder={canOpenOrder} />)}</View>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Adding an entry: RV web, on the order.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>To add an entry, open the order.</T>
     </Screen>
   );
 }

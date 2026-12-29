@@ -2,9 +2,9 @@
  * Extra charges on paid orders (GET /staff/extra-charges?tab=…) — same as RV
  * web: GTM sellers follow what they asked for; accounts approve or send back
  * (POST /:id/approve|reject) only when the server says so (can.decide — never
- * your own request). Editing, voiding, the receipt and "show as the product's new
- * price" are src/orders/ExtraActions.tsx. Payment links, bank transfers and refunds
- * stay on RV web.
+ * your own request). Everything after that (edit, payment link, bank transfer,
+ * cancel, refund, receipt, void) is src/orders/ExtraActions.tsx. A new one is asked for
+ * on the order.
  * Every amount is the server's; nothing changes on screen until it answered.
  */
 import { useState } from 'react';
@@ -103,7 +103,7 @@ export default function ExtraCharges() {
         empty={<Empty icon="cash-outline" title="Nothing here" />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((x) => <ExtraCard key={x.id} x={x} />)}</View>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Asking for an extra charge, cancelling one, payment links and refunds: RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>To ask for a new extra charge, open the order.</T>
     </Screen>
   );
 }
