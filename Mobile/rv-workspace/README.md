@@ -100,8 +100,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
 its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, the admin's
-bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
-foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
+bank/UPI refund payout, made-to-order supplier deals, the supplier credit report (CSV), return pickups/inspections,
 product editing (the web form saves every field and the image gallery in one request, with no version field), the rest of marketing (products, brands, categories, vehicles, orders, blog, page SEO, campaigns, spin, the leads sheet; making or editing a coupon or a banner; the festival theme's choice and dates), approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), a partner's login / password reset / uploaded documents, margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
 the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; recording a resignation and
 changing its dates / successor; adding, correcting or voiding an extra payment;
