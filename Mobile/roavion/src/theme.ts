@@ -125,6 +125,8 @@ export const elevation = {
   e0: { shadowColor: palette.ink, shadowOpacity: 0, shadowRadius: 0, shadowOffset: { width: 0, height: 0 }, elevation: 0 },
   /** Resting card. */
   e1: { shadowColor: palette.ink, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  /** White content card on the light page: soft and wide, never a hard line. */
+  card: { shadowColor: palette.ink, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 2 },
   /** Floating chip, sticky bar. */
   e2: { shadowColor: palette.ink, shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
   /** Tab bar, sheet, toast. */

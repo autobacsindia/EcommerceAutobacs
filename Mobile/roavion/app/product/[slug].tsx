@@ -384,7 +384,7 @@ export default function ProductScreen() {
             {needsOption && !variant ? (
               <View style={s.fromRow}>
                 <Text style={s.fromText}>From</Text>
-                <Price price={festivalRange ? festivalRange.min : p.priceFrom} size="lg" />
+                <Price price={festivalRange ? festivalRange.min : p.priceFrom} size="lg" brand />
               </View>
             ) : (
               <Price
@@ -392,7 +392,7 @@ export default function ProductScreen() {
                 mrp={shownMrp}
                 offPercent={variant ? variant.discountPercent : p.discountPercent}
                 festivalPrice={festivalOffer?.finalPrice ?? null}
-                size="lg"
+                size="lg" brand
                 style={{ marginTop: spacing.lg }}
               />
             )}
