@@ -266,7 +266,7 @@ describe('core limiters key anonymous visitors on the real client IP', () => {
   });
 
   it('limiters without a custom keyGenerator expose undefined (core default key applies)', () => {
-    expect(limiters.wishlistRateLimit.keyGenerator).toBeUndefined();
+    expect(limiters.apiRateLimit.keyGenerator).toBeUndefined();
   });
 });
 

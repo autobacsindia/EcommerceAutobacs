@@ -17,7 +17,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
 import { isAdminUser, hrOrAdmin } from '../middleware/hrAuth.js';
 import { cacheMiddleware } from '../middleware/cacheControl.js';
-import { contactFormRateLimit, consultationRateLimit } from '../middleware/rateLimitMiddleware.js';
+import { careersUploadRateLimit, careersApplyRateLimit } from '../middleware/rateLimitMiddleware.js';
 import {
   listOpenPostings,
   getOpenPostingBySlug,
@@ -77,14 +77,14 @@ router.get('/postings/:slug', cacheMiddleware('static-data'), asyncHandler(getOp
 
 // ── Public applications (unauthenticated → stricter, per-endpoint rate limits) ──
 // Signature is fetched once per submission; the submit itself is heavily capped.
-router.post('/applications/upload-signature', contactFormRateLimit, asyncHandler(getUploadSignature));
-router.post('/applications', consultationRateLimit, asyncHandler(submitApplication));
+router.post('/applications/upload-signature', careersUploadRateLimit, asyncHandler(getUploadSignature));
+router.post('/applications', careersApplyRateLimit, asyncHandler(submitApplication));
 /*
   Cleanup for uploads whose submission never completed. Public because the
   careers form is, and safe because the handler only ever deletes assets under
   autobacs/careers/ that NO application references — see cleanupOrphanedUploads.
   Shares the signature endpoint's limiter: it is called on the same failure path.
 */
-router.post('/applications/cleanup', contactFormRateLimit, asyncHandler(cleanupOrphanedUploads));
+router.post('/applications/cleanup', careersUploadRateLimit, asyncHandler(cleanupOrphanedUploads));
 
 export default router;

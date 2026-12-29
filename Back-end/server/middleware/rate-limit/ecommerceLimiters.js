@@ -56,16 +56,45 @@ export const returnsRateLimit = rateLimit({
   }
 });
 
+/**
+ * Each limiter below names its own counter. Without a `keyGenerator` the core keys on the
+ * bare visitor (`rl:<user or ip>`), so every such limiter adds to ONE shared count and is
+ * judged against its own, different maximum: until 2026-12-29 a job applicant whose upload
+ * failed twice had used up the "consultation" limit and could not send the third try.
+ */
+const visitorKey = (name) => (req) => `rate_limit:${name}:${req.user?.id || getClientIp(req)}`;
+
 export const wishlistRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
-  message: 'Too many wishlist requests, please try again later'
+  message: 'Too many wishlist requests, please try again later',
+  keyGenerator: visitorKey('wishlist')
 });
 
 export const contactFormRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
-  message: 'Too many contact form submissions. Please wait before trying again.'
+  message: 'Too many contact form submissions. Please wait before trying again.',
+  keyGenerator: visitorKey('contact')
+});
+
+/**
+ * Job applications (/careers): preparing an upload, and handing back the files of a failed
+ * try. One failed try uses both, so 20 is ten tries an hour on a poor connection.
+ */
+export const careersUploadRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: 'You have tried to upload many times in the last hour. Please wait an hour and try again.',
+  keyGenerator: visitorKey('careers-upload')
+});
+
+/** Sending the finished job application. */
+export const careersApplyRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'You have sent this application several times in the last hour. Please wait an hour and try again.',
+  keyGenerator: visitorKey('careers-apply')
 });
 
 /**
@@ -85,7 +114,8 @@ export const partnershipRateLimit = rateLimit({
 export const consultationRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
-  message: 'Too many consultation requests. Please wait before trying again.'
+  message: 'Too many consultation requests. Please wait before trying again.',
+  keyGenerator: visitorKey('consultation')
 });
 
 /**
@@ -101,7 +131,8 @@ export const consultationRateLimit = rateLimit({
 export const supportSubmitRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
-  message: 'Too many support messages. Please wait before sending another.'
+  message: 'Too many support messages. Please wait before sending another.',
+  keyGenerator: visitorKey('support')
 });
 
 /**
