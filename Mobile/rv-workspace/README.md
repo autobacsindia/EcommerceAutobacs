@@ -12,7 +12,11 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Home (today's numbers + menu) | everyone | `/staff/tasks/summary` (+ accounts: first page of each approval queue) |
 | Search (from Home): orders, leads, customers, tasks and quotations in one box, one page of each, grouped; a group that fails says so on its own | everyone; only the groups their role and the feature switches allow (`src/lib/globalSearch.ts`) | the lists' own `q`: `/staff/orders/paid`, `/staff/sales/orders`, `/staff/leads`, `/staff/meta-leads`, `/staff/customers`, `/staff/tasks`, `/staff/sales/quotations`, `/orders/admin/all` (marketing) |
 | Notifications (bell) | everyone | `/staff/tasks/inbox` (read one / read all) |
-| Tasks (my tasks + jobs) | everyone | `/staff/tasks` |
+| Tasks: List / Board / Week / Month / Jobs; mine, given, followed, my team's, Personal, Dates to approve, comments given to me, Trash; group by, `#tag` search, change several at once | everyone; approvals for heads and the admin; each change by the server's `can` | `/staff/tasks` (`view`, `state`, `scope`, `tag`, `list`), `/staff/tasks/{month,bulk,assigned-comments}` |
+| One task: title, notes, dates, tags, estimate, repeat, order, project, list; steps, sub-tasks, linked tasks, time, any files, comments (edit, delete, react, give to someone), duplicate, share link, Trash | the task's `can` | `/staff/tasks/:id` + `/checklist`, `/subtasks`, `/links`, `/time`, `/files`, `/comments`; `/staff/tasks/time/{current,stop}` |
+| Folders and lists of a team | the team; changed by its head or the admin (`canManage`) | `/staff/tasks/space`, `/space/items` |
+| Jobs (projects): create, edit, delete / restore, lists, own statuses, job details (fill from an order), slips as PDF, updates with or without files (edit, delete, versions, by person) | the project's `can`; `canCreate` from the list. Job templates are made on RV web | `/staff/tasks/projects*` |
+| Daily project reminder (Home) | whoever the server has one for; Got it hides it for the day | `/staff/tasks/projects/reminder`, `POST …/dismiss` |
 | New dates on a task: ask with a reason, approve / another date / not approve | the task's `can.askNewDate` / `decideNewDate` / `approveDue` | `POST /staff/tasks/:id/{new-date,new-date/decision,due-approval}` |
 | Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |
 | Orders: My/Team orders, On hold | GTM head + GTM leads (sellers) | `/staff/sales/orders`, `/staff/sales/orders/:id` |
@@ -116,7 +120,9 @@ One helper everywhere (`src/ui/Attachments.tsx`, `src/files/pick.ts`, limits in
 Photos are shrunk to a 1280 px JPEG; a PDF goes as it is. The phone refuses a
 wrong type or a file over 10 MB (40 MB / 20 files in one save — the server's
 numbers) before sending, and still shows the server's message if it refuses.
-Task, job, problem and profile photos stay photo-only. A return's evidence
+Tasks, comments and job updates take photos, videos (MP4, MOV, WebM up to
+40 MB), PDFs, spreadsheets, Word and text files (`src/lib/taskFiles.ts`).
+Problem and profile photos stay photo-only. A return's evidence
 uploads straight to private storage (`src/files/returnUpload.ts`); the video is
 streamed from its file, never read into memory. Needs the native build that
 includes `expo-image-picker` and `expo-document-picker`.

@@ -175,9 +175,11 @@ function Gate() {
         <Stack.Screen name="search" options={{ title: 'Search' }} />
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
+        <Stack.Screen name="jobs/new" options={{ title: 'New project' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
         <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="tasks/lists" options={{ title: 'Folders and lists' }} />
         <Stack.Screen name="tasks/new" options={{ title: 'New task', presentation: 'modal' }} />
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />

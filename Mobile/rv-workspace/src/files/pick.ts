@@ -13,6 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { kindOf, type PickedFile } from '../lib/attachments';
+import { TASK_PICK_TYPES, taskFileType } from '../lib/taskFiles';
 import { onTrip } from '../settings/lockRules';
 
 export const PICK_FAILED = 'Could not open that file. Try again, or choose another one.';
@@ -95,4 +96,18 @@ export async function chooseVideo(): Promise<PickedFile | null> {
     name: a.fileName || undefined,
     size: a.fileSize ?? a.file?.size ?? sizeOf(a.uri),
   };
+}
+
+/** Any file a task takes (photos, videos, PDFs, spreadsheets, Word, text). Photos are shrunk; the rest go as they are. */
+export async function chooseTaskFiles(max: number): Promise<PickedFile[]> {
+  const res = await onTrip(() => DocumentPicker.getDocumentAsync({ type: TASK_PICK_TYPES, multiple: max > 1, copyToCacheDirectory: true }));
+  if (res.canceled) return [];
+  const out: PickedFile[] = [];
+  for (const a of res.assets) {
+    const picked: PickedFile = { uri: a.uri, mimeType: a.mimeType || '', name: a.name, size: a.size ?? sizeOf(a.uri) };
+    const type = taskFileType(picked);
+    // A GIF would lose its movement as a JPEG.
+    out.push(type.startsWith('image/') && type !== 'image/gif' ? await shrink(a.uri, a.name) : picked);
+  }
+  return out;
 }

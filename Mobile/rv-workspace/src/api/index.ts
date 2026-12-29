@@ -10,6 +10,8 @@ import { createMockLeadsApi, createMockOrdersApi, createMockStaffApi } from './m
 import { createOrdersApi, type OrdersApi } from './orders';
 import { createStaffApi, type StaffApi } from './staff';
 import { createTasksApi, type TasksApi } from './tasks';
+import { createTaskToolsApi, type TaskToolsApi } from './taskTools';
+import { createMockTaskToolsApi } from './taskToolsMock';
 import { createQueuesApi, type QueuesApi } from './queues';
 import { createMockQueuesApi } from './queuesMock';
 import { createTeamsApi, type TeamsApi } from './teams';
@@ -83,6 +85,8 @@ export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ 
 export const tasksApi: TasksApi = IS_MOCK
   ? createMockTasksApi()
   : createTasksApi({ http: real().http, isWeb: Platform.OS === 'web', downloadPdf: downloadToCache, baseUrl: real().API_URL });
+/** Task links, time, month, many-at-once, team lists and projects (also /staff/tasks). */
+export const taskToolsApi: TaskToolsApi = IS_MOCK ? createMockTaskToolsApi(tasksApi) : createTaskToolsApi(real().http);
 
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
@@ -169,6 +173,7 @@ export const customerMoneyApi: CustomerMoneyApi = IS_MOCK ? createMockCustomerMo
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
+export type * from './taskTools';
 export type * from './teams';
 export type * from './payDesk';
 export type * from './customerMessages';
