@@ -74,7 +74,7 @@ export type ProjectReminder = {
   day: string; weekly: boolean;
   mine: { overdue: ReminderItem[]; today: ReminderItem[]; soon: ReminderItem[]; noDate: ReminderItem[]; counts: { overdue: number; today: number; soon: number; noDate: number; later: number } };
   deadlines: { id: string; name: string; dueOn: string; daysLate: number; open: number }[];
-  projects: { id: string; name: string; open: number; late: number; dueToday: number; projectLate: boolean; projectDueToday: boolean; notUpdated: LatePerson[] }[];
+  projects: { id: string; name: string; open: number; late: number; dueToday: number; projectLate: boolean; projectDueToday: boolean; lateTasks: { id: string; title: string }[]; dueTodayTasks: { id: string; title: string }[]; notUpdated: LatePerson[] }[];
   team: LatePerson[];
 };
 

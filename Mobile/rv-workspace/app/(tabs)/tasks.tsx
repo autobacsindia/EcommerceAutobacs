@@ -11,9 +11,9 @@
  * "Whose tasks" also holds Personal, Dates to approve, Trash and the comments
  * given to me. `?view=approvals` (from Approvals and Home) opens the dates.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -297,22 +297,30 @@ function JobLine({ j, last }: { j: Job; last: boolean }) {
 }
 
 function Jobs() {
+  const [state, setState] = useState<'active' | 'archived'>('active');
   const q = useInfiniteQuery({
-    queryKey: JOBS_KEY,
-    queryFn: ({ pageParam }) => tasksApi.jobs(pageParam),
+    queryKey: [...JOBS_KEY, state],
+    queryFn: ({ pageParam }) => tasksApi.jobs(pageParam, state),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
   const v = loaded(q);
-  if (v.kind === 'loading') return <ListSkeleton />;
-  if (v.kind === 'failed') return <Failed error={v.error} retry={() => void q.refetch()} what="Jobs" />;
-  const rows = v.data.pages.flatMap((p) => p.projects);
-  if (!rows.length) return <Card style={{ padding: 0 }}><Illustrated icon="construct-outline" title="No jobs yet" hint="Fitting and service jobs you are on show up here." /></Card>;
+  const first = q.data?.pages[0];
+  const rows = q.data?.pages.flatMap((p) => p.projects) ?? [];
   return (
     <>
-      <Card style={{ paddingVertical: 4 }}>
-        {rows.map((j, i) => <JobLine key={j.id} j={j} last={i === rows.length - 1} />)}
-      </Card>
+      <ChipRow>
+        <FilterChip label="Active" on={state === 'active'} onPress={() => setState('active')} />
+        <FilterChip label="Deleted" on={state === 'archived'} onPress={() => setState('archived')} />
+      </ChipRow>
+      {first?.canCreate && state === 'active' ? <Button label="New project" icon="add" onPress={() => router.push({ pathname: '/jobs/new', params: { pickOwner: first.canPickOwner ? '1' : '0' } })} /> : null}
+      {v.kind === 'loading' ? <ListSkeleton /> : v.kind === 'failed' ? <Failed error={v.error} retry={() => void q.refetch()} what="Jobs" /> : rows.length ? (
+        <Card style={{ paddingVertical: 4 }}>
+          {rows.map((j, i) => <JobLine key={j.id} j={j} last={i === rows.length - 1} />)}
+        </Card>
+      ) : (
+        <Card style={{ padding: 0 }}><Illustrated icon="construct-outline" title={state === 'active' ? 'No jobs yet' : 'No deleted projects'} hint={state === 'active' ? 'Fitting and service jobs you are on show up here.' : 'A deleted project can be restored from here.'} /></Card>
+      )}
       {q.hasNextPage ? <Button label="Show more" onPress={() => void q.fetchNextPage()} loading={q.isFetchingNextPage} /> : null}
     </>
   );
@@ -335,19 +343,23 @@ function TasksTabContent() {
   const [list, setList] = useState('');
   const [groupBy, setGroupBy] = useState<TaskGrouping>('');
   const [everyone, setEveryone] = useState(false);
-  const pickWhose = useCallback((v: Whose) => { setWhose(v); setAssignee(''); setTeam(''); setList(''); }, []);
-  // Opened from Approvals or Home: works when the tab is already open, and again the next time.
-  const params = useLocalSearchParams<{ view?: string }>();
-  useEffect(() => {
-    if (params.view !== 'approvals') return;
-    setView('list');
-    setQuick('all');
-    setSearch('');
-    pickWhose('approvals');
-    router.setParams({ view: undefined });
-  }, [params.view, pickWhose]);
   const [assignee, setAssignee] = useState('');
   const [sort, setSort] = useState('');
+  const pickWhose = (v: Whose) => { setWhose(v); setAssignee(''); setTeam(''); setList(''); };
+  // Opened from Approvals or Home: works when the tab is already open. The
+  // param is taken off once used, so opening it again works the next time too.
+  const params = useLocalSearchParams<{ view?: string }>();
+  const navigation = useNavigation<{ setParams: (p: { view?: string }) => void }>();
+  const [asked, setAsked] = useState<string | undefined>();
+  if (params.view !== asked) {
+    setAsked(params.view);
+    if (params.view === 'approvals') {
+      setView('list');
+      setSearch('');
+      pickWhose('approvals');
+    }
+  }
+  useEffect(() => { if (params.view) navigation.setParams({ view: undefined }); }, [params.view, navigation]);
   const people = useQuery({ queryKey: PEOPLE_KEY, queryFn: () => tasksApi.people(), enabled: whose === 'team', staleTime: 5 * 60_000 });
   const spaceTeam = isAdmin ? team : me?.staff?.team ?? '';
   const space = useQuery({ queryKey: spaceKey(spaceTeam), queryFn: () => taskToolsApi.space(spaceTeam), enabled: whose === 'team' && !!spaceTeam, staleTime: 60_000, retry: 0 });

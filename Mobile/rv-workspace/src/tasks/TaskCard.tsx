@@ -90,6 +90,7 @@ export function TaskCard({ t, compact = false, swipe = true, picked, onPick }: {
           {t.priority === 'urgent' || t.priority === 'high' ? (
             <View style={styles.flag}><Ionicons name="flag" size={11} color={PRIORITY_COLOR[t.priority]} /><Text style={[styles.dueText, { color: PRIORITY_COLOR[t.priority] }]}>{t.priorityLabel}</Text></View>
           ) : null}
+          {t.needsReason ? <View style={[styles.due, { backgroundColor: colors.badSoft }]}><Text style={[styles.dueText, { color: colors.bad }]}>Say why it is late</Text></View> : null}
           {t.needsAccept ? <View style={[styles.due, { backgroundColor: colors.infoSoft }]}><Text style={[styles.dueText, { color: colors.info }]}>New · accept</Text></View> : null}
           {t.checklist.total ? (
             <View style={styles.flag}><Ionicons name="checkbox-outline" size={12} color={colors.muted} /><Text style={styles.metaText}>{t.checklist.done}/{t.checklist.total}</Text></View>

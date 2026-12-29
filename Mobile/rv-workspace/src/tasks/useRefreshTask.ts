@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { Task } from '../api';
 import { SUMMARY_KEY } from '../work/keys';
-import { JOBS_KEY, SPACE_ROOT, subtasksKey, taskKey, TASKS_ROOT, jobKey } from './keys';
+import { JOBS_KEY, REMINDER_KEY, SPACE_ROOT, subtasksKey, taskKey, TASKS_ROOT, jobKey } from './keys';
 
 export function useRefreshTask() {
   const qc = useQueryClient();
@@ -14,6 +14,7 @@ export function useRefreshTask() {
       qc.invalidateQueries({ queryKey: TASKS_ROOT }),
       qc.invalidateQueries({ queryKey: SUMMARY_KEY }),
       qc.invalidateQueries({ queryKey: SPACE_ROOT }),
+      qc.invalidateQueries({ queryKey: REMINDER_KEY }),
       ...(next ? [qc.invalidateQueries({ queryKey: subtasksKey(next.id) })] : []),
       ...jobs, ...parent,
     ]);

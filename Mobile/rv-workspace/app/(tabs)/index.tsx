@@ -22,8 +22,9 @@ import { useUnread } from '../../src/push/useUnread';
 import { routeFor } from '../../src/push/routes';
 import { MyLevel } from '../../src/sales/MyLevel';
 import { SalesMonthCard } from '../../src/sales/SalesMonthCard';
+import { ProjectReminder } from '../../src/tasks/ProjectReminder';
 import { TaskCard } from '../../src/tasks/TaskCard';
-import { TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
+import { REMINDER_KEY, TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
 import { HOME_KEY, ROAV_KEY, SALES_ACTIVITY_KEY, SUMMARY_KEY } from '../../src/work/keys';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, gradients, radius, shadow, spacing } from '../../src/theme';
@@ -151,7 +152,7 @@ export default function Home() {
             await Promise.all([
               qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY }),
               qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY }), qc.invalidateQueries({ queryKey: ROAV_KEY }),
-              qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: NOTICES_KEY }),
+              qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: REMINDER_KEY }), qc.invalidateQueries({ queryKey: NOTICES_KEY }),
             ]);
           } finally {
             setRefreshing(false);
@@ -216,6 +217,8 @@ export default function Home() {
             {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfer${transferCount === 1 ? '' : 's'} to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}
           </View>
         ) : null}
+
+        {showTasks ? <ProjectReminder /> : null}
 
         {late.length ? (
           <View style={{ gap: spacing.sm }}>
