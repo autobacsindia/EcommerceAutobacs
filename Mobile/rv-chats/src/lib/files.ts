@@ -31,7 +31,7 @@ export function prettySize(bytes: number | undefined): string {
 }
 
 /** Same limits as the web chat (Front-end/web/src/lib/attachments.ts): the server enforces them too. */
-export const MAX_FILES = 10;
+export const MAX_FILES = 20;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 /**

@@ -58,7 +58,7 @@ function Work({ d }: { d: Departure }) {
   });
   const title = `What ${d.user.name} still has`;
   if (q.isPending) return <Section title={title}><Bone width="60%" /><Bone width="85%" /></Section>;
-  if (q.error) {
+  if (q.error && !q.data) {
     return (
       <Section title={title}>
         <T kind="small" style={{ color: colors.bad }}>{errorMessage(q.error)}</T>

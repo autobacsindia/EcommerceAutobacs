@@ -13,7 +13,7 @@ const staff = (p: Partial<StaffProfile> & { team: StaffProfile['team'] }): Pick<
 const section = (key: string, count: number | null = 1): ApprovalSection => ({ key, group: 'orders', label: key, hint: '', href: '', count, oldestAt: null });
 
 /** What services/approvalsHubService.js gives the marketing head (approvalsHub.test.js on the server). */
-const MARKETING_HEAD_KINDS = ['customer_decisions', 'google_reviews', 'order_claims', 'task_dates', 'leave', 'overtime'];
+const MARKETING_HEAD_KINDS = ['customer_decisions', 'google_reviews', 'order_claims', 'task_dates', 'leave'];
 
 describe('approvalTarget', () => {
   const marketingHead = accessFor(staff({ team: 'marketing', isHead: true }));
@@ -24,7 +24,8 @@ describe('approvalTarget', () => {
     expect(approvalTarget('customer_decisions', marketingHead)).toEqual({ kind: 'screen', href: { pathname: '/work-queue', params: { queue: 'decisions' } } });
     expect(approvalTarget('google_reviews', marketingHead)).toEqual({ kind: 'screen', href: '/google-reviews' });
     expect(approvalTarget('order_claims', marketingHead)).toEqual({ kind: 'screen', href: '/order-claims' });
-    for (const k of ['task_dates', 'leave', 'overtime']) expect(approvalTarget(k, marketingHead)).toEqual({ kind: 'web' });
+    expect(approvalTarget('task_dates', marketingHead)).toEqual({ kind: 'screen', href: { pathname: '/tasks', params: { view: 'approvals' } } });
+    expect(approvalTarget('leave', marketingHead)).toEqual({ kind: 'web' });
     // Accounts' money kinds never become a tab for someone without those lists.
     expect(approvalTarget('payments', marketingHead)).toEqual({ kind: 'web' });
     expect(otherSections(MARKETING_HEAD_KINDS.map((k) => section(k)), marketingHead).map((s) => s.key)).toEqual(MARKETING_HEAD_KINDS);
@@ -40,7 +41,7 @@ describe('approvalTarget', () => {
     expect(approvalTarget('ship_before_payment', accounts)).toEqual({ kind: 'screen', href: { pathname: '/pay-later', params: { view: 'b2b_unpaid' } } });
     expect(approvalTarget('return_refunds', accounts)).toEqual({ kind: 'screen', href: '/refunds' });
     expect(approvalTarget('out_of_stock_refunds', accounts)).toEqual({ kind: 'screen', href: { pathname: '/work-queue', params: { queue: 'refunds' } } });
-    expect(approvalTarget('price_corrections', accounts)).toEqual({ kind: 'web' });
+    expect(approvalTarget('price_corrections', accounts)).toEqual({ kind: 'screen', href: '/price-corrections' });
     const kinds = ['payments', 'bank_transfers', 'extra_charges', 'price_corrections'].map((k) => section(k));
     expect(otherSections(kinds, accounts).map((s) => s.key)).toEqual(['extra_charges', 'price_corrections']);
   });

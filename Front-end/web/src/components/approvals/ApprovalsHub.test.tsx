@@ -20,7 +20,6 @@ jest.mock('@/components/payments/payLater/SalesTypeChecks', () => ({ __esModule:
 jest.mock('@/components/staff/returns/ReturnsBoard', () => ({ __esModule: true, ReturnList: ({ queue }: { queue: string }) => <p>returns {queue}</p> }));
 jest.mock('@/components/staff/work/WorkQueueList', () => ({ __esModule: true, default: ({ queue }: { queue: string }) => <p>work {queue}</p> }));
 jest.mock('@/components/hr/LeaveInbox', () => ({ __esModule: true, default: () => <p>leave inbox</p> }));
-jest.mock('@/components/hr/OvertimeQueue', () => ({ __esModule: true, default: () => <p>overtime queue</p> }));
 jest.mock('./DiscountApprovalsList', () => ({ __esModule: true, default: ({ adminDecides }: { adminDecides?: boolean }) => <p>discounts {adminDecides ? 'admin' : 'head'}</p> }));
 jest.mock('./PriceCorrectionQueue', () => ({ __esModule: true, default: () => <p>price corrections</p> }));
 

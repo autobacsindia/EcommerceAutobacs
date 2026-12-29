@@ -72,8 +72,12 @@ export function jobVehicle(details: JobDetails | null | undefined): string {
 
 export const isImage = (f: { mime?: string; kind?: string }): boolean => f.kind === 'image' || /^image\//.test(f.mime || '');
 
-/** A photo update's text: "Before photo — scratch on bumper". */
-export function photoNote(stage: 'before' | 'after' | 'progress', note: string): string {
+/** What a job update is: plain words, or a photo of the work at one stage. */
+export type PhotoStage = 'note' | 'before' | 'after' | 'progress';
+
+/** An update's text: the words alone, or "Before photo — scratch on bumper". */
+export function photoNote(stage: PhotoStage, note: string): string {
+  if (stage === 'note') return note.trim();
   const head = stage === 'before' ? 'Before photo' : stage === 'after' ? 'After photo' : 'Work photo';
   const n = note.trim();
   return n ? `${head} — ${n}` : head;
@@ -133,4 +137,57 @@ export function followersLine(followers: { name: string }[] | undefined, max = 2
   if (!list.length) return 'Nobody yet';
   const shown = list.slice(0, max).map((f) => f.name).join(', ');
   return list.length > max ? `${shown} +${list.length - max}` : shown;
+}
+
+export type TaskGrouping = '' | 'status' | 'assignee' | 'priority';
+export const TASK_GROUPINGS: { value: Exclude<TaskGrouping, ''>; label: string }[] = [
+  { value: 'status', label: 'Status' }, { value: 'assignee', label: 'Person' }, { value: 'priority', label: 'Priority' },
+];
+
+/** The list's groups by something other than the due date, from the rows loaded; a shared task sits under each of its people (as on RV web). */
+export function groupTasksBy(rows: TaskRow[], by: Exclude<TaskGrouping, ''>): { key: string; title: string; tasks: TaskRow[] }[] {
+  if (by === 'status') {
+    return ([['in_progress', 'In progress'], ['waiting', 'Waiting'], ['todo', 'To do'], ['done', 'Done']] as const)
+      .map(([key, title]) => ({ key, title, tasks: rows.filter((t) => t.status === key) })).filter((g) => g.tasks.length);
+  }
+  if (by === 'priority') {
+    return ([['urgent', 'Urgent'], ['high', 'High'], ['normal', 'Normal'], ['low', 'Low']] as const)
+      .map(([key, title]) => ({ key, title, tasks: rows.filter((t) => t.priority === key) })).filter((g) => g.tasks.length);
+  }
+  const people = new Map<string, { key: string; title: string; tasks: TaskRow[] }>();
+  for (const t of rows) {
+    for (const p of t.assignees) {
+      const key = p.id ?? p.name;
+      if (!people.has(key)) people.set(key, { key, title: p.name || 'Someone', tasks: [] });
+      people.get(key)!.tasks.push(t);
+    }
+  }
+  return [...people.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** What was typed in the list's search box: "#hilux" asks for a tag, anything else for words. */
+export function searchFilter(text: string): { q?: string; tag?: string } {
+  const s = text.trim();
+  if (!s.startsWith('#')) return s ? { q: s } : {};
+  const tag = s.slice(1).trim().toLowerCase();
+  return tag ? { tag } : {};
+}
+
+/** The earliest month the server accepts. */
+export const FIRST_TASK_MONTH = '2025-01';
+
+/** What the month says about one task, in RV web's words. */
+export function monthOutcome(t: { bucket: string; month: { late: boolean; completed: boolean; overdue: boolean } }): { text: string; tone: 'ok' | 'bad' | 'grey' } {
+  if (t.month.completed) return t.month.late ? { text: 'Done late', tone: 'bad' } : { text: 'Done on time', tone: 'ok' };
+  if (t.month.overdue) return { text: t.bucket === 'done' ? 'Done late' : 'Late, still open', tone: 'bad' };
+  return { text: 'Not done yet', tone: 'grey' };
+}
+
+/** What a change to many tasks did: "3 changed. 1 not changed: You can't edit this task." */
+export function bulkWords(r: { changed: number; unchanged: number; failed: number; results: { ok: boolean; error?: string }[] }): string {
+  const reasons = [...new Set(r.results.filter((x) => !x.ok).map((x) => x.error).filter(Boolean))];
+  return [
+    r.changed ? `${r.changed} changed.` : r.failed ? '' : 'Already like that.',
+    r.failed ? `${r.failed} not changed${reasons.length ? `: ${reasons.slice(0, 2).join(' ')}` : '.'}` : '',
+  ].filter(Boolean).join(' ');
 }

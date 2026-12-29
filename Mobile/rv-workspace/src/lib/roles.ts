@@ -64,6 +64,8 @@ export type Access = {
   featureSwitches: boolean;
   /** Website errors: the developer team (fix + mark resolved) and the marketing team (read only; the server scopes the list and decides canResolve). */
   siteErrors: boolean;
+  /** Support tickets, product reviews and stock requests: the server lets only the admin in. */
+  adminDesk: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
   hotSoup: boolean;
   /** Handover (someone leaving: last day, note, open work — /staff/departures): every team; the server scopes the list. */
@@ -152,7 +154,7 @@ export const NO_ACCESS: Access = {
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
-  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false, adminDesk: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -177,7 +179,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
-      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false, adminDesk: true,
     };
   }
   const s = me.staff;
@@ -235,6 +237,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     enquiries: team === 'procurement',
     // Developer: every website error, to fix. Marketing: its panel's read-only list (payments / checkout / careers — the server scopes it and sends canResolve: false).
     siteErrors: team === 'developer' || team === 'marketing',
+    adminDesk: false,
     featureSwitches: team === 'developer' && s.isHead === true,
     hotSoup: true,
     handover: true,

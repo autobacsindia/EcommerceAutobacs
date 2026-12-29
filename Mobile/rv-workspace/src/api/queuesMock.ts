@@ -3,11 +3,21 @@
  * returns, extra charges, suppliers and errors, in memory. Nothing is sent
  * anywhere. Amounts are fixed demo figures, never worked out here.
  */
-import type { PayLaterState, SalesTypeRow, QueuesApi } from './queues';
+import { ApiError } from './http';
+import type { PayLaterState, SalesTypeRow, QueuesApi, SiteErrorDetail } from './queues';
 import { mockReturnRows, mockSupplierRows } from './supplyMock';
+import { mockExtras, mockExtraTab } from './orderMoneyMock';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+
+const demoErrors: SiteErrorDetail[] = [
+  {
+    _id: 'c1', feature: 'checkout', step: 'gateway-load', level: 'error', name: 'Error', message: 'Payment window closed before load', path: '/checkout', count: 4, firstSeenAt: ago(50), lastSeenAt: ago(2), status: 'open', reopenedAt: ago(20), reopenCount: 1, resolvedNote: 'Waited longer for the window', lastRelease: 'demo-1',
+    samples: [{ at: ago(2), url: '/checkout', message: 'Payment window closed before load', browser: 'Chrome 140', os: 'Android', device: 'mobile', release: 'demo-1', user: { _id: 'u1', name: 'Rahul Menon', email: 'rahul@example.test' }, orderId: 'or1', context: { step: 'pay' }, stack: 'Error: closed\n  at checkout.js:12' }],
+  },
+  { _id: 'c2', feature: 'page-crash', step: 'uncaught', name: 'TypeError', message: 'Wallet extension script failed', path: '/', count: 9, firstSeenAt: ago(90), lastSeenAt: ago(9), status: 'noise', noiseRule: 'crypto-wallet', samples: [] },
+];
 
 export function createMockQueuesApi(): QueuesApi {
   /** Orders let ship before payment in this demo, with the reason. */
@@ -38,6 +48,15 @@ export function createMockQueuesApi(): QueuesApi {
       };
     },
     async lineAction() { await wait(); },
+    async suppliersOwe(_cursor, filters) {
+      await wait();
+      const all = [
+        { returnId: 'r1', returnRef: 'RET-1042', claimId: 'c1', supplierName: 'Demo Supplier', kind: 'credit_note', amount: 3200, reference: 'CN-88', paymentRequestRef: 'PR-0107', promisedAt: new Date(Date.now() - 34 * 864e5).toISOString(), ageDays: 34 },
+        { returnId: 'r2', returnRef: 'RET-1039', claimId: 'c2', supplierName: 'Demo Lights', kind: 'refund', amount: 900, reference: null, paymentRequestRef: null, promisedAt: new Date(Date.now() - 4 * 864e5).toISOString(), ageDays: 4 },
+      ];
+      const items = all.filter((c) => (!filters?.supplier || c.supplierName === filters.supplier) && (!filters?.kind || c.kind === filters.kind));
+      return { items, nextCursor: null, totals: [{ supplierName: 'Demo Supplier', amount: 3200, claims: 1 }, { supplierName: 'Demo Lights', amount: 900, claims: 1 }], summary: { count: items.length } };
+    },
     async returns(queue) {
       await wait();
       // Accounts' "Returned items": the two demo returns the refund screen opens (api/moneyMock.ts).
@@ -52,9 +71,10 @@ export function createMockQueuesApi(): QueuesApi {
       }
       return { nextCursor: null, returns: mockReturnRows(queue) };
     },
-    async extras() {
+    async extras(tab) {
       await wait();
-      return { nextCursor: null, extras: [{ id: 'x1', orderNumber: 'AB-10418', customer: { name: 'Karthik Rao', city: 'Mysuru' }, salesPerson: 'Rahul (GTM)', amount: 2500, reason: 'Fitting at partner garage', status: 'awaiting_accounts', statusLabel: 'Waiting for accounts', requestedAt: ago(4), can: { decide: true } }] };
+      if (tab !== 'awaiting_accounts') return { nextCursor: null, extras: mockExtras().filter((x) => mockExtraTab(x) === tab) };
+      return { nextCursor: null, extras: [...mockExtras().filter((x) => mockExtraTab(x) === tab), { id: 'x1', orderNumber: 'AB-10418', customer: { name: 'Karthik Rao', city: 'Mysuru' }, salesPerson: 'Rahul (GTM)', amount: 2500, reason: 'Fitting at partner garage', status: 'awaiting_accounts', statusLabel: 'Waiting for accounts', requestedAt: ago(4), can: { decide: true } }] };
     },
     async decideExtra() { await wait(); },
     async payLater(view) {
@@ -99,10 +119,21 @@ export function createMockQueuesApi(): QueuesApi {
       await wait();
       return { nextAfter: null, enquiries: [{ id: 'e1', ref: 'EQ-0042', status: 'sent', createdAt: ago(20), createdByName: 'Demo Staff', neededBy: null, items: [{ name: 'Fender flares, Thar 2023', qty: 2, unit: 'pcs' }], itemCount: 1, supplierCount: 3, sentCount: 3, repliedCount: 1 }] };
     },
-    async siteErrors() {
+    async siteErrors(status, _cursor, filters = {}) {
       await wait();
-      return { nextCursor: null, canResolve: true, errors: [{ _id: 'c1', feature: 'checkout', step: 'pay', message: 'Payment window closed before load', count: 4, firstSeenAt: ago(50), lastSeenAt: ago(2), status: 'open' }] };
+      const rows = demoErrors.filter((e) => (status === 'all' ? e.status !== 'noise' : e.status === status) && (!filters.feature || e.feature === filters.feature) && (!filters.q || e.message.toLowerCase().includes(filters.q.toLowerCase())));
+      return { nextCursor: null, canResolve: true, features: ['checkout', 'page-crash'], errors: rows.map(({ samples: _s, ...e }) => e) };
     },
-    async setSiteError() { await wait(); },
+    async siteError(id) {
+      await wait();
+      const error = demoErrors.find((e) => e._id === id);
+      if (!error) throw new ApiError('Not found.', 404);
+      return { error: { ...error }, canResolve: true };
+    },
+    async setSiteError(id, status, note) {
+      await wait();
+      const e = demoErrors.find((x) => x._id === id);
+      if (e) Object.assign(e, status === 'resolved' ? { status, resolvedNote: note, resolvedAt: new Date().toISOString(), resolvedBy: { name: 'Demo Staff' } } : { status });
+    },
   };
 }

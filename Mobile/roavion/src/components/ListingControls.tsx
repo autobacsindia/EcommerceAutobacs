@@ -22,47 +22,19 @@
  * wants both, and single-select would make them look twice. Price is a single
  * range because two disjoint price windows is not a thing anyone shops for.
  */
+import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Facets } from '../api/catalogue';
 import { elevation, colors, font, inr, radius, spacing, fs } from '../theme';
 import { PremiumButton, PressScale, Sheet, StripeLoader } from '../ui';
-import { Text } from '../ui/selectable';
+import { Pressable, Text } from '../ui/selectable';
+import {
+  SORTS, activeFilterCount, hubIsOn, pickMake, pickModel, toggle, toggleChild, toggleHub, toggleMyCar,
+  type CategoryOption, type Filters,
+} from './listingRules';
 
-export const SORTS = [
-  { key: '', label: 'Relevance' },
-  { key: 'price', label: 'Price: low to high' },
-  { key: '-price', label: 'Price: high to low' },
-  { key: '-createdAt', label: 'Newest' },
-  { key: '-averageRating', label: 'Top rated' },
-] as const;
-
-export interface Filters {
-  sort: string;
-  brands: string[];
-  ratings: number[];
-  minPrice?: number;
-  maxPrice?: number;
-  inStock: boolean;
-  /** Restrict to parts that fit the car saved in the garage. */
-  fitsMyCar: boolean;
-}
-
-export const EMPTY_FILTERS: Filters = { sort: '', brands: [], ratings: [], inStock: false, fitsMyCar: false };
-
-/** How many filters are on — drives the badge, so the customer can tell. */
-export function activeFilterCount(f: Filters): number {
-  return (
-    f.brands.length +
-    f.ratings.length +
-    (f.minPrice != null || f.maxPrice != null ? 1 : 0) +
-    (f.inStock ? 1 : 0) +
-    (f.fitsMyCar ? 1 : 0)
-  );
-}
-
-const toggle = <T,>(list: T[], v: T): T[] =>
-  list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+export { EMPTY_FILTERS, activeFilterCount, toggleMyCar, type Filters } from './listingRules';
 
 export function ListingToolbar({
   total,
@@ -151,6 +123,41 @@ function Choice({ label, count, on, onPress }: { label: string; count: number; o
   );
 }
 
+/** How many options show before "More". The picked ones always show. */
+const FIRST_OPTIONS = 12;
+
+/** A titled set of options; a long one starts short and opens with "More". */
+function ChoiceGroup<T>({
+  title, options, keyOf, label, isOn, onPick, more,
+}: {
+  title: string;
+  options: (T & { count: number })[];
+  keyOf: (o: T) => string;
+  label: (o: T) => string;
+  isOn: (o: T) => boolean;
+  onPick: (o: T) => void;
+  /** Plural for the "More" button: "makes". */
+  more: string;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!options.length) return null;
+  const shown = open ? options : options.filter((o, i) => i < FIRST_OPTIONS || isOn(o));
+  const hidden = options.length - shown.length;
+  return (
+    <>
+      <Text style={s.group}>{title}</Text>
+      <View style={s.choices}>
+        {shown.map((o) => <Choice key={keyOf(o)} label={label(o)} count={o.count} on={isOn(o)} onPress={() => onPick(o)} />)}
+      </View>
+      {(open ? options.length > FIRST_OPTIONS : hidden > 0) && (
+        <Pressable onPress={() => setOpen((v) => !v)} hitSlop={8} style={s.more} accessibilityRole="button">
+          <Text style={s.moreText}>{open ? 'Show less' : `More ${more} (${hidden})`}</Text>
+        </Pressable>
+      )}
+    </>
+  );
+}
+
 function Toggle({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <PressScale onPress={onPress} haptic="selection" scaleTo={0.99} style={s.toggleRow} accessibilityRole="switch" accessibilityState={{ checked: on }}>
@@ -167,6 +174,8 @@ export function FilterSheet({
   filters,
   facets,
   carLabel,
+  scopeCategoryId,
+  hideVehicle = false,
   onChange,
   onClear,
   onClose,
@@ -176,6 +185,10 @@ export function FilterSheet({
   /** Null while the first facet request is in flight. */
   facets: Facets | null;
   carLabel?: string | null;
+  /** On a department page: that department, so only its sub-departments are offered. */
+  scopeCategoryId?: string;
+  /** The page is already one car's parts. */
+  hideVehicle?: boolean;
   onChange: (next: Filters) => void;
   onClear: () => void;
   onClose: () => void;
@@ -188,6 +201,13 @@ export function FilterSheet({
 
   const inStockFacet = facets?.availability.find((a) => a.value === 'in');
   const count = activeFilterCount(filters);
+  const cats = facets?.categories ?? [];
+  const childrenOf = (id: string) => cats.filter((c) => c.parentId === id && (c.count > 0 || filters.categories.includes(c.id)));
+  const hubs = cats.filter((c) => !c.parentId && (c.count > 0 || hubIsOn(filters.categories, c.id, cats)));
+  const models = filters.vehicleMake
+    ? (facets?.vehicleModels ?? []).filter((m) => m.make.toLowerCase() === filters.vehicleMake.toLowerCase())
+    : [];
+  const setCats = (categories: string[]) => onChange({ ...filters, categories });
 
   return (
     <Sheet
@@ -221,27 +241,79 @@ export function FilterSheet({
           <Toggle
             label={`Only parts that fit my ${carLabel}`}
             on={filters.fitsMyCar}
-            onPress={() => onChange({ ...filters, fitsMyCar: !filters.fitsMyCar })}
+            onPress={() => onChange(toggleMyCar(filters))}
           />
         </>
       )}
 
-      {!!facets?.brands.length && (
+      {!hideVehicle && (
         <>
-          <Text style={s.group}>Brand</Text>
-          <View style={s.choices}>
-            {facets.brands.slice(0, 20).map((b) => (
-              <Choice
-                key={b.value}
-                label={b.value}
-                count={b.count}
-                on={filters.brands.includes(b.value)}
-                onPress={() => onChange({ ...filters, brands: toggle(filters.brands, b.value) })}
-              />
-            ))}
-          </View>
+          <ChoiceGroup
+            title="Vehicle make"
+            more="makes"
+            options={facets?.vehicleMakes ?? []}
+            keyOf={(m) => m.value}
+            label={(m) => m.value}
+            isOn={(m) => filters.vehicleMake === m.value}
+            onPick={(m) => onChange(pickMake(filters, m.value))}
+          />
+          <ChoiceGroup
+            title={`${filters.vehicleMake} model`}
+            more="models"
+            options={models}
+            keyOf={(m) => m.value}
+            label={(m) => m.value}
+            isOn={(m) => filters.vehicleModel === m.value}
+            onPick={(m) => onChange(pickModel(filters, m.value))}
+          />
         </>
       )}
+
+      {scopeCategoryId ? (
+        <ChoiceGroup<CategoryOption>
+          title="Refine"
+          more="categories"
+          options={childrenOf(scopeCategoryId)}
+          keyOf={(c) => c.id}
+          label={(c) => c.label}
+          isOn={(c) => filters.categories.includes(c.id)}
+          onPick={(c) => setCats(toggle(filters.categories, c.id))}
+        />
+      ) : (
+        <>
+          <ChoiceGroup<CategoryOption>
+            title="Category"
+            more="categories"
+            options={hubs}
+            keyOf={(c) => c.id}
+            label={(c) => c.label}
+            isOn={(c) => hubIsOn(filters.categories, c.id, cats)}
+            onPick={(c) => setCats(toggleHub(filters.categories, c.id, cats))}
+          />
+          {hubs.filter((h) => hubIsOn(filters.categories, h.id, cats)).map((h) => (
+            <ChoiceGroup<CategoryOption>
+              key={h.id}
+              title={`In ${h.label}`}
+              more="categories"
+              options={childrenOf(h.id)}
+              keyOf={(c) => c.id}
+              label={(c) => c.label}
+              isOn={(c) => filters.categories.includes(c.id)}
+              onPick={(c) => setCats(toggleChild(filters.categories, c, cats))}
+            />
+          ))}
+        </>
+      )}
+
+      <ChoiceGroup
+        title="Brand"
+        more="brands"
+        options={facets?.brands ?? []}
+        keyOf={(b) => b.value}
+        label={(b) => b.value}
+        isOn={(b) => filters.brands.includes(b.value)}
+        onPick={(b) => onChange({ ...filters, brands: toggle(filters.brands, b.value) })}
+      />
 
       <Text style={s.group}>
         Price{facets?.price ? ` · ${inr(facets.price.min)} – ${inr(facets.price.max)}` : ''}
@@ -379,6 +451,8 @@ const s = StyleSheet.create({
   knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.card },
   knobOn: { alignSelf: 'flex-end' },
 
+  more: { alignSelf: 'flex-start', paddingVertical: spacing.sm, marginTop: spacing.xs },
+  moreText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   choice: {
     flexDirection: 'row',

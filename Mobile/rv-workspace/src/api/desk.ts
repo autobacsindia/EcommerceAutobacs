@@ -19,6 +19,7 @@
  * it said). Amounts are the server's; nothing here adds or works out money.
  * Writes return the record as it now is, and the screens show only that.
  */
+import type { ExtraCharge, ExtraReceived } from './queues';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import { withPhoto } from './tasks';
@@ -37,6 +38,8 @@ function withQuery(base: string, params: Record<string, string | null | undefine
 
 export type DispatchInput = {
   itemIds: string[];
+  /** One supplier's part of an item bought from several suppliers. */
+  partId?: string;
   /** [field, value] pairs from lib/dispatch partnerFields. */
   partner: [string, string][];
   trackingNumber: string;
@@ -56,6 +59,8 @@ export type GstShow = 'missing' | 'unsent';
 export type GstPendingRow = {
   orderId: string; orderRef: string; status: string; customer: string; total: number | null;
   placedAt: string; dispatchedAt: string | null; number: string;
+  /** Uploaded invoices only (the "unsent" tab): where the email to the customer stands. */
+  sendCount?: number; sending?: boolean; lastSendFailed?: boolean; sendError?: string | null; hasEmail?: boolean;
 };
 export type GstPendingPage = { orders: GstPendingRow[]; nextCursor: string | null; summary?: { count: number; capped: boolean } };
 
@@ -140,10 +145,10 @@ export type ReceivedRow = {
   newTotal: number;
   /** Voided / refunded entries are listed but not counted in the totals. */
   counted: boolean;
-  received?: {
-    on: string; reference: string; purposeLabel: string; gst: number;
-    proof: { id: string; name: string; contentType: string }[];
-  } | null;
+  received?: ExtraReceived | null;
+  paidVia?: ExtraCharge['paidVia'];
+  rev?: number;
+  can?: ExtraCharge['can'];
   voided?: { by: string; at: string | null; reason: string } | null;
 };
 export type ReceivedTotals = { entries: number; orders: number; originalTotal: number; extraReceived: number; extraGst: number; newTotal: number };
@@ -183,12 +188,13 @@ export const deskPaths = {
   departure: (id: string) => `/staff/departures/${enc(id)}`,
   extraReceived: (o: { from?: string; to?: string; cursor?: string | null }) =>
     withQuery('/staff/extra-received', { from: o.from, to: o.to, cursor: o.cursor }),
+  extraReceipt: (extraId: string) => `/api/v1/staff/extra-charges/${enc(extraId)}/receipt`,
   receivedProof: (extraId: string, fileId: string) => `/api/v1/staff/extra-charges/${enc(extraId)}/proof/${enc(fileId)}`,
 };
 
 /** The multipart fields of a dispatch, in order (photos are appended separately). Pure, tested. */
 export function dispatchFields(input: Omit<DispatchInput, 'photos'>, kind: 'ship' | 'own'): [string, string][] {
-  const out: [string, string][] = [['itemIds', JSON.stringify(input.itemIds)], ...input.partner];
+  const out: [string, string][] = [['itemIds', JSON.stringify(input.itemIds)], ...(input.partId ? [['partId', input.partId] as [string, string]] : []), ...input.partner];
   const tracking = input.trackingNumber.trim();
   // The warehouse form requires tracking (the server refuses a blank); the supplier one sends it only if known.
   if (tracking || kind === 'own') out.push(['trackingNumber', tracking]);

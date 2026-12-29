@@ -20,7 +20,7 @@ import { normaliseCoupon, rupeesExact, summaryRows, type CheckoutQuote } from '.
 import { Pressable, Text } from '../ui/selectable';
 
 /** "Have a promo code?" Type a code, or remove the one on the cart. */
-export function PromoBox({ serverError }: { serverError: string | null }) {
+export function PromoBox({ serverError, note = null }: { serverError: string | null; /** Not an error: shown calmly under the code. */ note?: string | null }) {
   const { cart, applyCoupon, removeCoupon } = useApp();
   const toast = useToast();
   const [input, setInput] = useState('');
@@ -129,6 +129,7 @@ export function PromoBox({ serverError }: { serverError: string | null }) {
           ))}
         </ScrollView>
       )}
+      {!shownError && applied && !!note && <Text style={s.blockSub}>{note}</Text>}
       {!!shownError && <Text style={s.blockError} accessibilityLiveRegion="polite">{shownError}</Text>}
     </View>
   );

@@ -118,6 +118,9 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       },
       lead: was?.lead ?? (lead ? { ...lead, name: 'Demo lead' } : null),
       notes: body.notes ?? '', validUntil: new Date(Date.now() + 7 * 86_400_000).toISOString(), salesPerson: 'Demo Staff', orderId: null,
+      revisions: was ? [...(was.revisions ?? []), {
+        version: was.version, totalAmount: was.totalAmount, discount: was.discount, savedAt: new Date().toISOString(), savedByName: 'Demo Staff', wasAccepted: was.status === 'accepted',
+      }] : [],
       createdAt: was?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
       buyer: body.buyer.type === 'enterprise'
         ? { type: 'enterprise', legalName: body.buyer.legalName, gstin: body.buyer.gstin, billingAddress: body.buyer.billingAddress }
@@ -292,7 +295,19 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       await wait();
       return [{ id: 'u-me', name: 'Demo Staff', current: true }, { id: 'u9', name: 'Anil', current: false }];
     },
+    async pastSaleTotals() {
+      await wait();
+      // Fixed demo figures, as the server would send them.
+      return { sellers: [{ id: 'u-me', name: 'Demo Staff', sales: 2, value: 42000 }], total: { sales: 2, value: 42000 } };
+    },
 
+    async orderRating() { await wait(); return { rating: null, rated: false, canShareLink: true }; },
+    async ratingLink() {
+      await wait(300);
+      const url = 'https://example.test/rate/demo';
+      const message = `Hi Demo, thank you for buying from us! How was your experience with our team? Please rate us here (takes 10 seconds): ${url}`;
+      return { url, message, whatsappUrl: `https://wa.me/919845011122?text=${encodeURIComponent(message)}`, expiresAt: ago(-24 * 30) };
+    },
     async ratings(month) {
       await wait();
       if (!/^\d{4}-\d{2}$/.test(month)) throw new ApiError('Choose a month.', 400);

@@ -12,12 +12,13 @@ One of three staff apps: RV Team (HR), **RV Chats** (this), RV Workspace.
 | Screen | What |
 |---|---|
 | Chats | Every 1-to-1, group and team space you can read, newest first, unread badges, filter (All / Unread / Groups & teams), find by name |
-| A chat | Live messages, photos, videos and files (PDF, Excel, Word, CSV), @mentions, emoji reactions, edit/delete your own (30 min, like the web), "Tap to try again" if sending failed |
+| A chat | Live messages, photos, videos and files (PDF, Excel, Word, CSV; up to 20 in a message), linked orders, @mentions of people, whole teams and @all (the website's rule for who may), pinned messages under the header, a Google Meet call button in groups and spaces, emoji reactions, edit/delete your own (30 min, like the web), "Tap to try again" if sending failed |
 | Thread | Reply in a thread, like the web |
 | New chat | Tap a person for a 1-to-1; long-press several for a group (up to 8 people) |
 | Mentions | Every message that @mentions you, your team or @all |
 | Search | Search all your chats (same search as the web) |
 | Chat info | People, notifications for this chat (All / @ only / Off — the same setting as the web), pinned messages, shared files |
+| Deleted groups | Company admin only (Me tab): bring a deleted group back |
 | Make a task | Long-press a message: a short form makes a task in the staff Tasks list (`/staff/tasks`, same login and rules), for you or one other person. Switch: Feature switches → RV Chats → Make a task |
 | Send to… | Opens when something is shared into RV Chats from another app (Android): pick a chat, it waits in that chat's box until you tap Send |
 
@@ -80,5 +81,6 @@ npm run typecheck && npm run lint && npm test
 4. Test APK: `eas build -p android --profile preview` (an installable APK; this
    is a paid cloud build — run it when you are ready).
 
-The app icon is the Autobacs Team icon for now; swap `assets/icon.png`,
-`adaptive-icon.png` and `splash-icon.png` when there is an RV Chats icon.
+The app icon is the owner's RV Chat logo (29 Dec 2026): `assets/icon.png`,
+`adaptive-icon.png` (the badge fits Android's round mask), `splash-icon.png`
+and `badge.png` (inside the app).

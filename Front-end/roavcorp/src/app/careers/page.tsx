@@ -8,7 +8,7 @@ const WHY = [
   { title: 'Real users, day one', line: 'What you build is used by our own teams and customers the same week.' },
   { title: 'Own the problem', line: 'Whoever finds a problem fixes it or moves it forward. No waiting for permission.' },
   { title: 'Small team, wide work', line: 'Web, mobile, AI and operations, all in one place, in Kochi.' },
-  { title: 'New products to build', line: 'A trade platform for automotive stock, and our Sprocket and Rexa AI assistants.' },
+  { title: 'New products to build', line: 'Our marketplace (in development), our CRM, and the Sprocket AI and Rexa AI assistants.' },
 ];
 
 export default function CareersPage() {

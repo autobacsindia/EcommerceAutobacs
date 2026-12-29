@@ -151,6 +151,8 @@ export type SupplierPayInput = {
 };
 export type SupplierInput = {
   name: string; contactPerson: string; phone: string; email: string; gstin: string; address: string; notes: string;
+  /** The city their parcels leave from; customers may read it. Sent only when known or picked. */
+  shipsFromCity?: string;
   payment: SupplierPayInput;
 };
 /** GET /suppliers/:id — `payment.accountNumber` is filled only for those who edit suppliers (procurement, admin). */
@@ -161,6 +163,8 @@ export type SupplierFull = SupplierInput & {
   bankChangedAt: string | null;
   bankChangedBy: string;
   updatedAt: string;
+  /** What they owe us, per currency: only for the teams the server shows it to. */
+  credit?: { currency: string; owed: number; owedText: string }[];
   can: { edit: boolean; revealAccount?: boolean };
 };
 

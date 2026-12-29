@@ -90,6 +90,16 @@ export type ReturnRow = {
   createdAt: string;
   ageDays?: number;
 };
+/** Money a supplier promised on a return and has not paid yet. */
+export type OwedClaim = {
+  returnId: string; returnRef: string; claimId: string; supplierName: string; kind: string | null; amount: number;
+  reference: string | null; paymentRequestRef: string | null; promisedAt: string | null; ageDays: number | null;
+};
+/** `totals` (every supplier) comes on the first page only. */
+export type OwedPage = {
+  items: OwedClaim[]; totals: { supplierName: string; amount: number; claims: number }[] | null;
+  nextCursor: string | null; summary?: { count: number; capped?: boolean; total?: number | null };
+};
 export type ReturnPage = { returns: ReturnRow[]; nextCursor: string | null; summary?: { count: number; capped?: boolean } };
 
 // ── extra charges ────────────────────────────────────────────────────────────
@@ -105,7 +115,27 @@ export type ExtraCharge = {
   status: string;
   statusLabel: string;
   requestedAt: string;
-  can?: { decide?: boolean };
+  requestedBy?: string;
+  orderId?: string;
+  decidedBy?: string; decidedAt?: string | null; decisionNote?: string;
+  paidVia?: 'razorpay' | 'bank_transfer' | 'received_outside' | null;
+  paidAt?: string | null;
+  received?: ExtraReceived | null;
+  /** Edit counter of a "money received" entry: a save on an older one is refused. */
+  rev?: number;
+  edited?: { by: string; at: string } | null;
+  voided?: { by: string; at: string | null; reason: string } | null;
+  refund?: { status: string; dueReason?: string; reference?: string; completedAt?: string | null; failureReason?: string } | null;
+  /** What the server lets this person do to it now. */
+  can?: { decide?: boolean; edit?: boolean; void?: boolean; editReceived?: boolean; makePriceChange?: boolean };
+};
+export type ReceivedPurpose = 'product' | 'delivery' | 'packing' | 'other';
+/** Money the customer paid outside the website, or a paid extra shown as a product's new price. */
+export type ExtraReceived = {
+  on: string; reference: string; purposeLabel: string; gst: number;
+  proof: { id: string; name: string; contentType: string }[];
+  purpose?: ReceivedPurpose; gstRate?: number; taxable?: number;
+  item?: { lineId: string; name: string } | null;
 };
 export type ExtraPage = { extras: ExtraCharge[]; nextCursor: string | null };
 
@@ -172,6 +202,8 @@ export type SupplierRow = {
   phone?: string;
   email?: string;
   gstin?: string;
+  /** The city their parcels leave from. */
+  shipsFromCity?: string;
   active: boolean;
   /** Never the full account number: the list drops it (see `listRow`). */
   payment?: { method?: string; accountMasked?: string; upiId?: string; bankName?: string } | null;
@@ -191,7 +223,7 @@ export type SupplierStatus = 'active' | 'inactive' | 'all';
 export function listRow(s: SupplierRow & { payment?: Record<string, unknown> | null }): SupplierRow {
   const p = s.payment;
   return {
-    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, active: s.active !== false,
+    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, shipsFromCity: s.shipsFromCity || '', active: s.active !== false,
     payment: p ? { method: p.method as string, accountMasked: p.accountMasked as string, upiId: p.upiId as string, bankName: p.bankName as string } : null,
     bankChangedAt: s.bankChangedAt ?? null, bankChangedBy: s.bankChangedBy,
     can: { edit: s.can?.edit === true, revealAccount: s.can?.revealAccount === true },
@@ -230,13 +262,29 @@ export type SiteError = {
   firstSeenAt: string;
   lastSeenAt: string;
   status: SiteErrorStatus;
+  /** Why it is under Filtered: the outside source that threw it. */
+  noiseRule?: string;
+  reopenedAt?: string | null;
+  reopenCount?: number;
 };
-export type SiteErrorPage = { errors: SiteError[]; nextCursor: string | null; canResolve?: boolean };
+/** One time it happened. */
+export type SiteErrorSample = {
+  at: string; url?: string; message?: string; stack?: string; browser?: string; os?: string; device?: string; release?: string;
+  user?: { _id: string; name?: string; email?: string } | null;
+  orderId?: string | null;
+  context?: Record<string, unknown>;
+};
+export type SiteErrorDetail = SiteError & {
+  lastRelease?: string; resolvedAt?: string | null; resolvedNote?: string; resolvedBy?: { name?: string } | null; samples?: SiteErrorSample[];
+};
+export type SiteErrorTab = SiteErrorStatus | 'all';
+export type SiteErrorPage = { errors: SiteError[]; nextCursor: string | null; canResolve?: boolean; features?: string[] };
 
 // ── paths (pure, tested) ─────────────────────────────────────────────────────
 
 export const queuePaths = {
   work: (queue: WorkQueue, o: { cursor?: string | null; q?: string; filters?: ListQuery } = {}) => withQuery('/staff/work', { ...o.filters, queue, q: word(o.q ?? o.filters?.q), cursor: o.cursor }),
+  suppliersOwe: (cursor?: string | null, filters?: ListQuery) => withQuery('/staff/returns/suppliers-owe-us', { ...filters, cursor }),
   returns: (queue: ReturnQueue, cursor?: string | null, filters?: ListQuery) => withQuery('/staff/returns', { ...filters, queue, cursor }),
   extras: (tab: ExtraTab, cursor?: string | null) => withQuery('/staff/extra-charges', { tab, cursor }),
   payLater: (view: 'due' | 'paid', cursor?: string | null) => withQuery('/staff/pay-later', { view, cursor }),
@@ -244,7 +292,8 @@ export const queuePaths = {
   orderPay: (id: string, what: 'pay-later' | 'sales-type-check' | 'sales-type-change') => `/staff/orders/${enc(id)}/${what}`,
   suppliers: (o: { q?: string; after?: string | null; status?: SupplierStatus; filters?: ListQuery }) => withQuery('/suppliers', { ...o.filters, status: o.status ?? 'active', q: word(o.q ?? o.filters?.q), after: o.after }),
   enquiries: (status: EnquiryStatus, after?: string | null, filters?: ListQuery) => withQuery('/supplier-enquiries', { ...filters, status, after }),
-  siteErrors: (status: 'open' | 'resolved', cursor?: string | null) => withQuery('/client-errors', { status, cursor }),
+  /** "All" sends no status: every error of ours, open or resolved. */
+  siteErrors: (status: SiteErrorTab, cursor?: string | null, filters?: ListQuery) => withQuery('/client-errors', { ...filters, status: status === 'all' ? null : status, cursor }),
 };
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -252,6 +301,7 @@ export const queuePaths = {
 export interface QueuesApi {
   work(queue: WorkQueue, o?: { cursor?: string | null; q?: string; filters?: ListQuery }): Promise<WorkPage>;
   lineAction(orderId: string, itemId: string, a: LineAction): Promise<void>;
+  suppliersOwe(cursor?: string | null, filters?: ListQuery): Promise<OwedPage>;
   returns(queue: ReturnQueue, cursor?: string | null, filters?: ListQuery): Promise<ReturnPage>;
   extras(tab: ExtraTab, cursor?: string | null): Promise<ExtraPage>;
   decideExtra(id: string, decision: 'approve' | 'reject', note: string): Promise<void>;
@@ -264,7 +314,8 @@ export interface QueuesApi {
   changeSalesType(orderId: string, body: ReturnType<typeof typeChangeBody>): Promise<void>;
   suppliers(o: { q?: string; after?: string | null; status?: SupplierStatus; filters?: ListQuery }): Promise<SupplierPage>;
   enquiries(status: EnquiryStatus, after?: string | null, filters?: ListQuery): Promise<EnquiryPage>;
-  siteErrors(status: 'open' | 'resolved', cursor?: string | null): Promise<SiteErrorPage>;
+  siteErrors(status: SiteErrorTab, cursor?: string | null, filters?: ListQuery): Promise<SiteErrorPage>;
+  siteError(id: string): Promise<{ error: SiteErrorDetail; canResolve?: boolean }>;
   setSiteError(id: string, status: 'open' | 'resolved', note: string): Promise<void>;
 }
 
@@ -275,6 +326,7 @@ export function createQueuesApi(http: Http): QueuesApi {
       const { path, body } = lineActionRequest(orderId, itemId, a);
       await http.post(path, body);
     },
+    suppliersOwe: (cursor, filters) => http.get<OwedPage>(queuePaths.suppliersOwe(cursor, filters)),
     returns: (queue, cursor, filters) => http.get<ReturnPage>(queuePaths.returns(queue, cursor, filters)),
     extras: (tab, cursor) => http.get<ExtraPage>(queuePaths.extras(tab, cursor)),
     async decideExtra(id, decision, note) {
@@ -291,7 +343,8 @@ export function createQueuesApi(http: Http): QueuesApi {
       return { ...page, suppliers: (page.suppliers ?? []).map(listRow) };
     },
     enquiries: (status, after, filters) => http.get<EnquiryPage>(queuePaths.enquiries(status, after, filters)),
-    siteErrors: (status, cursor) => http.get<SiteErrorPage>(queuePaths.siteErrors(status, cursor)),
+    siteErrors: (status, cursor, filters) => http.get<SiteErrorPage>(queuePaths.siteErrors(status, cursor, filters)),
+    siteError: (id) => http.get<{ error: SiteErrorDetail; canResolve?: boolean }>(`/client-errors/${enc(id)}`),
     async setSiteError(id, status, note) {
       await http.patch(`/client-errors/${enc(id)}/status`, { status, note: note.trim() });
     },

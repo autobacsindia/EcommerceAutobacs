@@ -11,12 +11,12 @@ import type { FollowUpInput, LeadsApi } from './leads';
 import type { OrderList, OrdersApi } from './orders';
 import type { StaffApi } from './staff';
 import type {
+  ProductChanges,
   LeadWrite, Me, MetaLead, MetaLeadDetail, OrderRow, StaffProfile, WebsiteLeadDetail, WorkOrder,
 } from './types';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-const ahead = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
 
 const PROFILES: Record<string, StaffProfile> = {
   sales: { team: 'sales', teamLabel: 'GTM', isHead: true, gtmRole: 'head', roleLabel: 'GTM head', canSell: true },
@@ -82,7 +82,7 @@ const ORDERS: OrderRow[] = [
     items: [{ name: 'Pioneer SPH-10BT stereo', variantLabel: null, quantity: 1, price: 18400 }],
     customer: { name: 'Arjun Menon', email: 'arjun@example.test', phone: '9800000001' },
     shippingAddress: { city: 'Kochi', state: 'Kerala', postalCode: '682001', addressLine1: '12 Marine Drive' },
-    salesPerson: 'Demo Staff', source: 'sales', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
+    salesPerson: 'Demo Staff', source: 'sales', buyerType: 'b2b', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
   },
   {
     id: 'o2', orderNumber: 'AB-24112', createdAt: ago(28), paidAt: ago(27), status: 'shipped', paymentStatus: 'paid', totalAmount: 6250,
@@ -110,6 +110,11 @@ const WORK: WorkOrder = {
     { itemId: 'l2', name: 'Reverse camera', sku: 'CAM-R1', variantLabel: null, quantity: 1, price: 0, stage: 'own_stock', stageLabel: 'Our warehouse', actions: ['dispatch_own'], unshipped: 1 },
   ],
   parcels: [],
+  payment: { razorpayPaymentId: 'pay_DEMO0000000001' },
+  money: {
+    lines: [{ itemId: 'l1', quantity: 1, price: 18400, listPrice: null, lineTotal: 18400, gst: 2806.78 }, { itemId: 'l2', quantity: 1, price: 0, listPrice: null, lineTotal: 0 }],
+    itemsTotal: 18400, subtotal: 18400, discount: 0, couponCode: '', shipping: 0, tax: 2806.78, total: 18400,
+  },
   shipsFrom: {
     rev: null, canConfirm: process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'procurement', confirmedAt: null, confirmedBy: '', customer: null,
     lines: [
@@ -148,12 +153,31 @@ export function mockWorkOrder(id: string): WorkOrder {
       id: 'p1', sequence: 1, status: 'shipped', courier: 'DTDC', courierCode: 'DTDC', trackingNumber: 'D12345678', shippedAt: ago(20), deliveredAt: null,
       items: o.items.map((it) => ({ name: it.name, quantity: it.quantity })),
       steps: [{ status: 'in_transit', label: 'In transit', note: '', at: ago(10), by: 'Operations' }],
-      eta: { date: ahead(48).slice(0, 10), setBy: 'Operations', setAt: ago(10) }, etaState: 'upcoming',
+      eta: { date: ago(48).slice(0, 10), setBy: 'Operations', setAt: ago(60) }, etaState: 'overdue', canExplainOverdue: true,
       canEdit: true, canUndoDelivered: process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'operations',
       photos: [{ id: 'ph1', url: 'https://placehold.co/400x400/png?text=Parcel', contentType: 'image/png', name: 'parcel.jpg' }],
     }],
   };
 }
+
+const changeStore = new Map<string, ProductChanges>();
+export function setMockProductChanges(id: string, c: ProductChanges): void { changeStore.set(id, c); }
+export function mockProductChanges(id: string): ProductChanges {
+  const kept = changeStore.get(id);
+  if (kept) return kept;
+  const agreementChannels = [{ value: 'phone', label: 'Phone call' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'email', label: 'Email' }];
+  if (id !== 'o2') return { changes: [], invoiceNeedsReplacing: false, changeable: id === 'o1' ? [{ lineId: 'l2', name: 'Reverse camera', quantity: 1 }] : [], agreementChannels };
+  return {
+    invoiceNeedsReplacing: false, changeable: [], agreementChannels,
+    changes: [{
+      id: 'pc1', from: { name: 'Seat cover set, tan', quantity: 1 }, to: { name: 'Seat cover set, black', quantity: 1 }, by: 'Demo Marketing head', at: ago(24),
+      agreement: { howLabel: 'Phone call', at: ago(25), note: 'Black is fine', proof: [] }, money: { old: 6250, new: 6250, difference: 0, settlement: 'none' },
+      moneyStatus: '', absorbReason: '', waitingForPayment: false, undone: null,
+    }],
+  };
+}
+
+const pins = new Set<string>();
 
 export function createMockOrdersApi(): OrdersApi {
   const pick = (list: OrderList) =>
@@ -162,8 +186,23 @@ export function createMockOrdersApi(): OrdersApi {
     async list(list, { q, filters }) {
       await wait();
       const word = (q ?? filters?.q ?? '').trim().toLowerCase();
-      const orders = pick(list).filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word));
-      return { orders, nextCursor: null };
+      const seller = list === 'mine' || list === 'on_hold';
+      const orders = pick(list)
+        .filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word))
+        .filter((o) => seller || filters?.payment !== 'pay_later' || o.payLater?.due)
+        .filter((o) => !filters?.source || o.source === filters.source)
+        .map((o) => ({ ...o, pinned: pins.has(o.id) }))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+      return { orders, nextCursor: null, summary: { count: orders.length, total: null, capped: false } };
+    },
+    async productChanges(id) {
+      await wait();
+      return mockProductChanges(id);
+    },
+    async setPinned(id, pinned) {
+      await wait();
+      if (pinned && !pins.has(id) && pins.size >= 5) throw new ApiError('You can pin up to 5 orders. Unpin one first.', 409);
+      if (pinned) pins.add(id); else pins.delete(id);
     },
     async workOrder(id) {
       await wait();
@@ -227,7 +266,10 @@ const meta: MetaLeadDetail[] = [
   {
     id: 'm1', tab: 'Suspension', leadDate: ago(6), dateRaw: '', dateHasTime: true, name: 'Joseph K', phone: '9800000021', email: '', contactHidden: false,
     revision: 1, salesPerson: '', extras: [{ label: 'which_vehicle_do_you_own?', value: 'Hilux', readOnly: false }],
-    product: 'Old Man Emu kit', campaign: 'Hilux Dec', status: '', followUpStatus: { status: 'no_response', label: 'No response', at: ago(5) },
+    rowNumber: 14, removedFromSheet: false, reschedules: 2, lateReason: null, explanation: null, sheet: { waiting: false, problem: null },
+    others: [{ tab: 'Lights', product: 'Light bar', followingUp: 'Demo Seller' }], inWebsiteLeads: true, followUp1: 'Called, asked to ring back', followUp2: '',
+    edits: [{ at: ago(4), who: 'Demo Staff', changes: [{ field: 'Product / form', from: '', to: 'Old Man Emu kit' }] }],
+    product: 'Old Man Emu kit', campaign: 'Hilux Dec', status: 'Call later', followUpStatus: { status: 'no_response', label: 'No response', at: ago(5) },
     followingUp: { userId: 'u-me', name: 'Demo Staff', at: ago(6), mine: true }, quietDays: 0,
     nextFollowUp: { at: ago(1), overdue: true, overdueMinutes: 60, dueSoon: false, lateReasonNeeded: true },
     history: [{ type: 'follow_up', label: 'Follow-up · No response', at: ago(5), who: 'Demo Staff', notes: '', nextAt: ago(1) }],
@@ -235,6 +277,13 @@ const meta: MetaLeadDetail[] = [
   {
     id: 'm2', tab: 'Lights', leadDate: ago(2), dateRaw: '', name: 'Anita R', phone: '9800000022', email: 'anita@example.test', contactHidden: false,
     product: 'Light bar', campaign: 'Night drive', status: '', followUpStatus: null, followingUp: null, quietDays: 0, nextFollowUp: null, history: [],
+    sheet: { waiting: false, problem: 'not_in_sheet' },
+  },
+  {
+    id: 'm3', tab: 'Lights', leadDate: ago(30), dateRaw: '', name: 'Suresh B', phone: '9800000023', email: '', contactHidden: false,
+    product: 'Fog lamps', campaign: 'Night drive', status: '', followUpStatus: null, quietDays: 0, history: [],
+    followingUp: { userId: 'u-2', name: 'Demo Seller', at: ago(28), mine: false },
+    nextFollowUp: { at: ago(3), overdue: true, overdueMinutes: 180, dueSoon: false, lateReasonNeeded: true },
   },
 ];
 
@@ -272,7 +321,7 @@ export function createMockLeadsApi(): LeadsApi {
     websiteEdit: async (id, next) => write(web, id, (l) => ({ ...l, name: next.name, contact: next })),
     metaPeople: async () => SELLERS,
     metaMove: async (id, userId) => write(meta, id, (l) => ({ ...l, followingUp: given(userId) })),
-    metaEdit: async (id, { revision, changes, extras }) => write(meta, id, (l) => ({ ...l, ...changes, revision: revision + 1, extras: l.extras?.map((x) => ({ ...x, value: extras[x.label] ?? x.value })) })),
+    metaEdit: async (id, { revision, changes, extras }) => write(meta, id, (l) => ({ ...l, ...(changes as Partial<MetaLeadDetail>), revision: revision + 1, extras: l.extras?.map((x) => ({ ...x, value: extras[x.label] ?? x.value })) })),
     async websiteList({ view, q, person, followUp }) {
       await wait();
       return { leads: filter(web, view).filter(named(q)).filter(picked(person, followUp)), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };
@@ -282,9 +331,17 @@ export function createMockLeadsApi(): LeadsApi {
       const l = web.find((x) => x.id === id);
       if (!l) throw new ApiError('Lead not found.', 404);
       if (id !== web[0].id) return { ...l, canResolve: true };
-      // The first lead came from Instagram and is still waiting.
+      // The first lead came from Instagram and is still waiting; they wrote on WhatsApp and called too.
       return {
-        ...l, canResolve: true, detail: { ...l.detail, instagram: { username: 'demo.customer', keywords: ['PRICE'] } },
+        ...l, canResolve: true,
+        whatsapp: { phone: '+919800000401', needsHuman: true, lastMessageAt: ago(0.2), preview: { dir: 'in', text: 'Is the roof rack available?', type: 'text' } },
+        phone: {
+          calls: [{
+            id: 'c1', phone: '9800000011', customerName: 'Vivek S', leadId: 'l1', status: 'missed', durationSec: 0, startedAt: ago(1), agent: null, agentPhone: null, usualAgent: null,
+            callback: { needed: true, owner: null, doneAt: null, doneByName: '', how: null }, hasRecording: false, canPlay: false, canMarkCalledBack: true,
+          }],
+          orders: [{ id: 'o3', ref: 'AB-24109', status: 'awaiting_payment', total: 42900, createdAt: ago(50) }],
+        }, detail: { ...l.detail, instagram: { username: 'demo.customer', keywords: ['PRICE'] } },
         instagramChat: { id: '9000001', needsHuman: true, lastMessageAt: ago(21), replyUntil: ago(-3), preview: { text: 'Is this available for my Hilux?', dir: 'in', type: 'text' } },
       };
     },
@@ -295,7 +352,8 @@ export function createMockLeadsApi(): LeadsApi {
 
     async metaList({ view, q, person, followUp, tab }) {
       await wait();
-      return { leads: (filter(meta, view) as MetaLead[]).filter(named(q)).filter(picked(person, followUp)).filter((l) => !tab || l.tab === tab), nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }] };
+      return { leads: (filter(meta, view) as MetaLead[]).filter(named(q)).filter(picked(person, followUp)).filter((l) => !tab || l.tab === tab), nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true }, tabs: [{ name: 'Leads', rows: 40 }, { name: 'Project enquiries', rows: 6 }],
+        sync: { lastSuccessAt: ago(0.1), connected: true, stale: false, columnsMoved: [], skippedTabs: ['Old leads'], writeBack: { pending: 1, notInSheet: 1, lastSuccessAt: ago(0.2), error: null, robotEmail: null } } };
     },
     async meta(id) {
       await wait();
@@ -312,5 +370,22 @@ export function createMockLeadsApi(): LeadsApi {
       })),
     metaReschedule: async (id, { nextAt }) =>
       write(meta, id, (l) => ({ ...l, nextFollowUp: { at: nextAt, overdue: false, overdueMinutes: 0, dueSoon: false, lateReasonNeeded: false } })),
+    metaAsk: async (id, question) => write(meta, id, (l) => {
+      if (l.explanation?.open) throw new ApiError('An explanation is already waiting on this lead.', 409);
+      return { ...l, explanation: { question, askedBy: 'Demo Staff', askedAt: new Date().toISOString(), answer: '', answeredAt: null, open: true, canAnswer: false } };
+    }),
+    metaAnswer: async (id, answer) => write(meta, id, (l) => ({ ...l, explanation: l.explanation ? { ...l.explanation, answer, answeredAt: new Date().toISOString(), open: false, canAnswer: false } : null })),
+    async metaActivity(days) {
+      await wait();
+      return {
+        days, from: ago(days * 24),
+        people: [
+          { userId: 'u-me', name: 'Demo Staff', holding: 4, overdue: 1, dueToday: 2, openExplanations: 0, taken: 3, followUps: 9, onTime: 8, late: 1, rescheduled: 2, avgMinutesToFirst: 35, onTimeRate: 89 },
+          { userId: 'u-2', name: 'Demo Seller', holding: 6, overdue: 2, dueToday: 1, openExplanations: 1, taken: 2, followUps: 5, onTime: 3, late: 2, rescheduled: 0, avgMinutesToFirst: null, onTimeRate: 60 },
+        ],
+        overdue: [{ id: 'm3', name: 'Suresh B', product: 'Fog lamps', tab: 'Lights', followingUp: 'Demo Seller', dueAt: ago(3), overdueMinutes: 180, lateReason: '', explanationOpen: false }],
+        reasons: [{ leadId: 'm1', tab: 'Suspension', product: 'Old Man Emu kit', type: 'reschedule', label: 'Moved the next follow-up', who: 'Demo Staff', at: ago(5), text: 'Customer asked us to call on Friday' }],
+      };
+    },
   };
 }

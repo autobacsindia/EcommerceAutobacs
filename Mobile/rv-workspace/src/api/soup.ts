@@ -4,6 +4,7 @@
  * Staff only — the admin oversees and never holds soup (lib/roles.ts hotSoup).
  * The server owns heat, deadlines and who holds what; the phone only shows it.
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 
 export type Heat = 'cool' | 'warm' | 'hot' | 'burning';
@@ -22,20 +23,42 @@ export type SoupItem = {
   pct: number;
   heat: Heat;
   late: boolean;
-  delayId: string | null;
-  pausedUntil: string | null;
-  lastReason: { code: string; note: string; nextAt: string | null; at: string; by: string } | null;
+  /** Board rows: who holds it. */
+  owner?: { id: string | null; name: string; team: string; source: string };
+  delayId?: string | null;
+  pausedUntil?: string | null;
+  lastReason?: { code: string; note: string; nextAt: string | null; at: string; by: string } | null;
 };
-export type MySoup = { items: SoupItem[]; counts: Record<Heat, number>; summaryAt: string; reasons: SoupReason[] };
+export type MySoup = { items: SoupItem[]; counts: Record<Heat, number>; summaryAt: number; reasons: SoupReason[] };
+
+export type HeatCounts = Record<Heat, number>;
+/** Every team for the admin, their own team for a head: the server decides (GET /staff/hot-soup/board). */
+export type SoupBoard = {
+  scope: { team: string | null; admin: boolean };
+  totals: HeatCounts;
+  byTeam: Record<string, HeatCounts>;
+  hottestHolders: { id: string; name: string; team: string; counts: HeatCounts; total: number; longestMin: number }[];
+  items: SoupItem[];
+  nextCursor: string | null;
+  /** Sources that had too much to read at once, or could not be read. */
+  truncated: string[];
+  failed: string[];
+};
+export type SoupTrend = { days: number; rows: { day: string; subject: string; late: number; stillOpen: number }[] };
+export type TrendDays = '7' | '30';
 
 export interface SoupApi {
   mine(): Promise<MySoup>;
+  board(filters: ListQuery, cursor?: string | null): Promise<SoupBoard>;
+  trend(days: TrendDays, team?: string): Promise<SoupTrend>;
   giveReason(delayId: string, input: { code: string; note?: string; nextAt?: string | null }): Promise<void>;
 }
 
 export function createSoupApi(http: Http): SoupApi {
   return {
     mine: () => http.get<MySoup>('/staff/hot-soup/me'),
+    board: (filters, cursor) => http.get<SoupBoard>(`/staff/hot-soup/board?${new URLSearchParams({ ...filters, limit: '60', ...(cursor ? { cursor } : {}) })}`),
+    trend: (days, team) => http.get<SoupTrend>(`/staff/hot-soup/trend?${new URLSearchParams({ days, ...(team ? { team } : {}) })}`),
     giveReason: async (delayId, input) => {
       await http.post(`/staff/hot-soup/${encodeURIComponent(delayId)}/reason`, input);
     },
@@ -60,7 +83,21 @@ export function createMockSoupApi(): SoupApi {
       await new Promise((r) => setTimeout(r, 200));
       const counts = { cool: 0, warm: 0, hot: 0, burning: 0 };
       items.forEach((i) => { counts[i.heat] += 1; });
-      return { items: items.map((i) => ({ ...i })), counts, summaryAt: '17:30', reasons };
+      return { items: items.map((i) => ({ ...i })), counts, summaryAt: 1050, reasons };
+    },
+    async board(filters) {
+      await new Promise((r) => setTimeout(r, 200));
+      const held = items.map((i, n) => ({ ...i, owner: { id: n ? 'a'.repeat(24) : null, name: n ? 'Demo Staff' : '', team: n ? 'operations' : 'procurement', source: n ? 'moved' : 'team' } }));
+      return {
+        scope: { team: null, admin: true }, totals: { cool: 4, warm: 1, hot: 1, burning: 1 },
+        byTeam: { operations: { cool: 3, warm: 1, hot: 1, burning: 0 }, procurement: { cool: 1, warm: 0, hot: 0, burning: 1 } },
+        hottestHolders: [{ id: 'a'.repeat(24), name: 'Demo Staff', team: 'operations', counts: { cool: 0, warm: 1, hot: 1, burning: 0 }, total: 2, longestMin: 420 }],
+        items: held.filter((i) => !filters.heat || i.heat === filters.heat), nextCursor: null, truncated: [], failed: [],
+      };
+    },
+    async trend(days) {
+      await new Promise((r) => setTimeout(r, 200));
+      return { days: Number(days), rows: [48, 24, 0].map((h, n) => ({ day: ago(h).slice(0, 10), subject: 'order', late: 4 - n, stillOpen: n })) };
     },
     async giveReason(delayId, { code, note = '', nextAt = null }) {
       await new Promise((r) => setTimeout(r, 200));

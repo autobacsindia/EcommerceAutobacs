@@ -34,6 +34,26 @@ export type Employee = {
   manualAttendance?: boolean;
   anywhereAllowed?: boolean;
   onboarding?: { key: string; label: string; done: boolean; doneAt: string | null }[];
+  /** Version for a change: sent back, so two people cannot overwrite each other. */
+  rev?: number;
+  /** The linked staff login's id (null = not linked). */
+  user?: string | null;
+  manager?: string | null;
+  /** Empty when there is no manager, or that login is gone. */
+  managerName?: string;
+  confirmationDate?: string | null;
+  shift?: string | null;
+  workSites?: string[];
+  personalEmail?: string;
+  altPhone?: string;
+  gender?: string;
+  bloodGroup?: string;
+  maritalStatus?: string;
+  guardianName?: string;
+  permanentAddress?: string;
+  education?: string;
+  experience?: string;
+  taxRegime?: string;
 };
 
 /** One row of GET /hr/employees (HR/admin; keyset by name). */
@@ -53,7 +73,7 @@ export type StaffPayslipRow = PayslipSummary & { released: boolean };
 
 /** GET /hr/me/app — what this login may do. Only decides what the app SHOWS. */
 export type AppCapabilities = {
-  canApprove: { leave: boolean; fixDay: boolean; overtime: boolean };
+  canApprove: { leave: boolean; fixDay: boolean };
   /** Today dashboard (GET /hr/team/today). Missing on older servers = no. */
   canSeeToday?: boolean;
   isHr: boolean;
@@ -208,9 +228,6 @@ export type AttendanceDay = {
   /** The server's mark: late/early on a `present` day only (a half day is not marked). */
   lateMark?: boolean;
   earlyMark?: boolean;
-  overtimeMinutes: number;
-  overtimeApprovedMinutes?: number;
-  overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;
   autoClosed: boolean;
   needsReview: boolean;
   /** Approved on-duty (work away from the office) on this day: counts as present. */
@@ -343,15 +360,13 @@ export type MonthSummary = {
   weeklyOffDays: number;
   lateMarks: number;
   unresolvedDays: number;
-  // Attendance policy (late/early marks, overtime) — optional until that
+  // Attendance policy (late/early marks) — optional until that
   // server branch lands. The app only shows what the server counted.
   lateCount?: number;
   earlyCount?: number;
   marks?: number;
   marksPerHalfDayLop?: number;
   marksLopDays?: number;
-  otApprovedMinutes?: number;
-  otPendingMinutes?: number;
   rules?: MarkRules;
 };
 
@@ -360,8 +375,6 @@ export type MarkRules = {
   graceMinutes?: number;
   earlyGraceMinutes?: number;
   marksPerHalfDayLop?: number;
-  overtimeAfterMinutes?: number;
-  overtimeMultiplier?: number;
   punctualityBonusPaise?: number;
 };
 
@@ -427,6 +440,9 @@ export type CorrectionInput = {
 export type Correction = {
   id: string;
   employee?: string;
+  /** HR's list only (older servers omit them). */
+  employeeName?: string;
+  employeeCode?: string;
   rev?: number;
   createdAt?: string;
   date: string;
@@ -504,6 +520,8 @@ export type LeaveRequest = {
   firstHalfOnly: boolean;
   secondHalfOnly: boolean;
   halfDays: number;
+  /** false = this leave is not paid (older servers omit it). */
+  paid?: boolean;
   reason: string;
   status: LeaveStatus;
   /** Server-set: someone else in my team is off on one of these days → management (admin) approves. */
@@ -598,7 +616,6 @@ export type PayslipAttendance = {
   marks?: number;
   lateCount?: number;
   earlyCount?: number;
-  overtimeMinutes?: number;
 };
 
 /** GET /hr/me/payslips/:id, with lines split into earnings and deductions. */
@@ -627,17 +644,6 @@ export type Holiday = { id: string; date: string; year: number; name: string; op
 
 // ── approvals (heads / HR) ───────────────────────────────────────────────────
 
-/** One pending overtime day (mapped from GET /hr/overtime/pending, api/hr.ts). */
-export type OvertimeItem = {
-  dayId: string;
-  employeeId: string;
-  employeeName?: string;
-  employeeCode?: string;
-  date: string;
-  workedMinutes: number;
-  overtimeMinutes: number;
-};
-
 export type Decision = 'approved' | 'rejected';
 
 // ── my salary (GET /hr/me/salary — newest first) ─────────────────────────────
@@ -653,7 +659,9 @@ export type SalaryStructure = {
   grossMonthlyPaise: number;
   pfApplicable: boolean;
   esiApplicable: boolean;
-  overtimeEligible: boolean;
+  /** Older servers omit these. */
+  punctualityBonusEligible?: boolean;
+  reason?: string;
 };
 
 // ── HR: clock-ins the face/location check doubted (GET /hr/punches/review) ───
@@ -663,6 +671,9 @@ export type ReviewReason = 'face' | 'offline_late' | 'impossible_jump' | string;
 export type ReviewPunch = {
   id: string;
   employee: string;
+  /** Older servers omit them. */
+  employeeName?: string;
+  employeeCode?: string;
   type: PunchType;
   at: string;
   date: string;
@@ -671,3 +682,66 @@ export type ReviewPunch = {
   face: { verdict: string; score: number | null };
   reasons: ReviewReason[];
 };
+
+// ── HR: records of other people (src/api/staffAdmin.ts) ──────────────────────
+
+/** What HR may send for a profile. ID, PF and bank numbers are entered on the website only. */
+export type EmployeeInput = Partial<{
+  /** Create only: the staff login this person signs in with. */
+  user: string;
+  name: string; designation: string; phone: string; workEmail: string; personalEmail: string; altPhone: string;
+  joinDate: string | null; confirmationDate: string | null; dob: string | null;
+  employmentType: string; status: 'onboarding' | 'active'; manager: string | null;
+  shift: string | null; workSites: string[]; manualAttendance: boolean; anywhereAllowed: boolean;
+  gender: string; bloodGroup: string; maritalStatus: string; guardianName: string;
+  address: string; permanentAddress: string; education: string; experience: string;
+  emergencyContact: { name: string; relation: string; phone: string };
+}>;
+
+/** A staff login HR can link to a profile (GET /hr/logins). Never carries secrets. */
+export type StaffLogin = {
+  id: string; name: string;
+  /** Empty for a company account: it signs in with `username`. */
+  email: string; username: string; role: string; team: string; active: boolean;
+  linkedTo?: { id: string; name: string; employeeCode: string } | null;
+};
+
+export type EmployeeDevice = {
+  deviceId: string; platform: 'ios' | 'android'; model: string; active: boolean; pendingApproval: boolean;
+  boundAt: string; approvedBy: string | null; revokedAt: string | null;
+};
+
+export type HrShift = { id: string; name: string; start: string; end: string; active: boolean };
+export type HrSite = { id: string; name: string; active: boolean };
+
+/** GET /hr/holidays?home=true. A home day is a normal working day everyone works from home. */
+export type HolidayKind = 'holiday' | 'work_from_home';
+export type HolidayRecord = Holiday & { kind?: HolidayKind; sites: string[]; updatedAt?: string };
+
+/** One person on the attendance board (GET /hr/attendance/today). */
+export type TodayRow = {
+  /** The employee's id (added by the app, so pages join without repeats). */
+  id: string;
+  employee: { id: string; name: string; employeeCode: string; team: string; designation: string };
+  day: AttendanceDay | null;
+  state: 'not_in' | 'in' | 'out';
+};
+
+/** One answer to an attendance alarm, for HR and the team head. */
+export type AlarmAnswerRow = AlarmAnswer & {
+  headNotified: boolean;
+  employee?: { id: string; name: string; employeeCode: string; team: string };
+};
+
+/** Half-days. */
+export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode: string; team: string; balance: number };
+
+export type AudiencePerson = { id: string; name: string; team: string };
+/** A notice as HR sees it: who it is for, and how many have opened it. */
+export type HrAnnouncement = Omit<Announcement, 'seen'> & {
+  status: 'published' | 'archived';
+  audience: { mode: 'all' | 'teams' | 'people'; teams: string[]; employees: string[]; people: AudiencePerson[] };
+  seenCount?: number;
+};
+export type SeenPerson = AudiencePerson & { employeeCode: string; seenAt?: string };
+export type SeenReport = { audienceCount: number; seenCount: number; notSeenTotal: number; notSeen: SeenPerson[]; seen: SeenPerson[] };

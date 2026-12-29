@@ -30,9 +30,11 @@ import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
 import { accessFor, canOpenOrders } from '../src/lib/roles';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
+import { wireAppFocus } from '../src/lib/freshness';
 import { Text } from '../src/ui/selectable';
 
 installCrashReports('rv-workspace');
+wireAppFocus();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**
@@ -173,9 +175,11 @@ function Gate() {
         <Stack.Screen name="search" options={{ title: 'Search' }} />
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
+        <Stack.Screen name="jobs/new" options={{ title: 'New project' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
         <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="tasks/lists" options={{ title: 'Folders and lists' }} />
         <Stack.Screen name="tasks/new" options={{ title: 'New task', presentation: 'modal' }} />
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
@@ -191,9 +195,29 @@ function Gate() {
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
         <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
         <Stack.Screen name="payments/[id]" options={{ title: 'Payment' }} />
+        <Stack.Screen name="payments/edit" options={{ title: 'Edit payment' }} />
+        <Stack.Screen name="payments/correct" options={{ title: 'Correct a payment record' }} />
+        <Stack.Screen name="payments/imports/index" options={{ title: 'Imports' }} />
+        <Stack.Screen name="payments/imports/[id]" options={{ title: 'Import' }} />
+        <Stack.Screen name="payments/subscriptions/index" options={{ title: 'Subscriptions and dues' }} />
+        <Stack.Screen name="payments/subscriptions/form" options={{ title: 'Subscription' }} />
+        <Stack.Screen name="payments/subscriptions/[id]" options={{ title: 'Subscription' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.paymentsDesk}>
+        <Stack.Screen name="payments/manual" options={{ title: 'Add a payment already made' }} />
+        <Stack.Screen name="payments/reimbursements" options={{ title: 'Reimbursements' }} />
+        <Stack.Screen name="payments/pay-many/index" options={{ title: 'Pay many in one transfer' }} />
+        <Stack.Screen name="payments/pay-many/[id]" options={{ title: 'Pay many' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.supplierCredit}>
+        <Stack.Screen name="supplier-ledger/[id]" options={{ title: 'Supplier credit' }} />
+        <Stack.Screen name="payments/bills/index" options={{ title: 'Bills we owe suppliers' }} />
+        <Stack.Screen name="payments/bills/form" options={{ title: 'Supplier bill' }} />
+        <Stack.Screen name="payments/bills/[id]" options={{ title: 'Supplier bill' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.bankTransfers}>
         <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />
+        <Stack.Screen name="bank-transfer/[id]" options={{ title: 'Bank transfer' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
@@ -267,6 +291,7 @@ function Gate() {
         <Stack.Screen name="marketing/banner-edit" options={{ title: 'Promo banner' }} />
         <Stack.Screen name="marketing/banners" options={{ title: 'Promo banners' }} />
         <Stack.Screen name="marketing/leads" options={{ title: 'Leads' }} />
+        <Stack.Screen name="marketing/lead" options={{ title: 'Lead' }} />
         <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
@@ -289,6 +314,8 @@ function Gate() {
         <Stack.Screen name="marketing/vehicle-edit" options={{ title: 'Vehicle' }} />
         <Stack.Screen name="marketing/blog" options={{ title: 'Blog & media' }} />
         <Stack.Screen name="marketing/post-edit" options={{ title: 'Post' }} />
+        <Stack.Screen name="marketing/post-new" options={{ title: 'New post' }} />
+        <Stack.Screen name="marketing/media-edit" options={{ title: 'Photo or video' }} />
         <Stack.Screen name="marketing/seo" options={{ title: 'Page SEO' }} />
         <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>
@@ -302,7 +329,14 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.siteErrors}>
         <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
+        <Stack.Screen name="site-error" options={{ title: 'Website error' }} />
         <Stack.Screen name="feature-switches" options={{ title: 'Feature switches' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.adminDesk}>
+        <Stack.Screen name="support" options={{ title: 'Support' }} />
+        <Stack.Screen name="support-ticket" options={{ title: 'Ticket' }} />
+        <Stack.Screen name="product-reviews" options={{ title: 'Product reviews' }} />
+        <Stack.Screen name="stock-requests" options={{ title: 'Stock requests' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
@@ -329,6 +363,9 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.salesRatings}>
         <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.approvals}>
+        <Stack.Screen name="price-corrections" options={{ title: 'Price corrections' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && (access.approvals || access.approvalsTab)}>
         <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
       </Stack.Protected>
@@ -345,8 +382,8 @@ function Gate() {
         {/* The role alone, not the switch: a link from a notification then says it is switched off. */}
         <Stack.Screen name="meta-leads/[id]" options={{ title: 'Meta lead' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.hotSoup}>
-        <Stack.Screen name="hot-soup" options={{ title: 'My hot soup' }} />
+      <Stack.Protected guard={signedIn && (access.hotSoup || access.teamSummary)}>
+        <Stack.Screen name="hot-soup" options={{ title: 'Hot soup' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.handover}>
         <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />

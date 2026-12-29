@@ -30,7 +30,7 @@ function demoSections(): ApprovalSection[] {
       s('supplier_changes', 'Supplier changes', 0, null));
   }
   if (admin || (team === 'marketing' && head)) out.push(s('customer_decisions', 'Customer decisions', null, null), s('google_reviews', 'Google review screenshots', 2, 5), s('order_claims', 'Website orders claimed by GTM', 1, 2));
-  if (admin || head) out.push(s('task_dates', 'Task dates', 1, 4), s('leave', 'Leave requests', 1, 30), s('overtime', 'Overtime', 0, null));
+  if (admin || head) out.push(s('task_dates', 'Task dates', 1, 4), s('leave', 'Leave requests', 1, 30));
   return out;
 }
 

@@ -5,18 +5,23 @@
  *             PUT /media/admin/articles/:id { status }                        publish / unpublish — states the wanted value
  *   Comments  GET /media/admin/comments?page=&limit=50&type=blog[&approved=]
  *             PATCH /media/admin/comments/:id/approve                         the server FLIPS approval (RV web's button)
- * Tapping a post opens its form (marketing/post-edit). Writing a new post (the
- * rich-text editor), the gallery and videos, and deleting are on RV web.
+ *   Photos, Videos and the counts: src/marketing/BlogExtras
+ * Tapping a post opens its form (marketing/post-edit); marketing/post-new writes
+ * one. Deleting is the admin's, on RV web. The server has no search for posts:
+ * RV web looks through the page it loaded, and this looks through every page.
  * Nothing is optimistic: after every answer the list is read again.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, errorMessage, type BlogComment, type PostRow, type PostStatus } from '../../src/api';
 import { CATALOGUE_KEYS } from '../../src/api/catalogue';
 import { nextPageOf } from '../../src/api/marketing';
-import { WebOnly } from '../../src/catalogue/parts';
+import { BlogStatsCard, MediaTab } from '../../src/marketing/BlogExtras';
+import { MEDIA_KEY } from '../../src/api/blogMedia';
+import { matchesPost } from '../../src/lib/blogForms';
+import { SearchBar } from '../../src/ui/premium';
 import { formatWhen } from '../../src/lib/dates';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T } from '../../src/ui';
@@ -60,7 +65,11 @@ function PostCard({ p }: { p: PostRow }) {
   );
 }
 
+/** How many pages of 20 a search reads before it waits for "Show more". */
+const SEARCH_PAGES = 15;
+
 function Posts() {
+  const [words, setWords] = useState('');
   const [status, setStatus] = useState<PostStatus | 'all'>('all');
   const query = useInfiniteQuery({
     queryKey: [...CATALOGUE_KEYS.posts, 'list', status],
@@ -68,15 +77,28 @@ function Posts() {
     initialPageParam: 1,
     getNextPageParam: (last) => nextPageOf(last),
   });
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
+  const read = query.data?.pages.length ?? 0;
+  const reading = !!words.trim() && hasNextPage && !isFetchNextPageError && read < SEARCH_PAGES;
+  useEffect(() => { if (reading && !isFetchingNextPage) void fetchNextPage(); }, [reading, isFetchingNextPage, fetchNextPage]);
+  const found = query.data?.pages.flatMap((p) => p.posts).filter((p) => matchesPost(p, words)) ?? [];
   return (
     <>
+      <Button label="New post" icon="add" variant="primary" onPress={() => router.push('/marketing/post-new')} />
+      <BlogStatsCard />
+      <SearchBar value={words} onChange={setWords} placeholder="Title or author" />
       <Segmented value={status} onChange={setStatus} options={[{ value: 'all', label: 'All' }, { value: 'published', label: 'Published' }, { value: 'draft', label: 'Drafts' }]} />
       <PagedList
         query={query}
         what="Blog posts"
         rowsOf={(p) => p.posts}
-        empty={<Empty icon="book-outline" title="No posts here" hint="New posts are written on RV web." />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <PostCard key={p._id} p={p} />)}</View>}
+        empty={<Empty icon="book-outline" title="No posts here" hint="Tap New post to write one." />}
+        render={() => (
+          <View style={{ gap: spacing.sm }}>
+            {words.trim() ? <T kind="caption">{reading ? 'Looking through every post…' : `${found.length} found${hasNextPage ? ' in the posts loaded so far. Show more to look further.' : ''}`}</T> : null}
+            {found.map((p) => <PostCard key={p._id} p={p} />)}
+          </View>
+        )}
       />
     </>
   );
@@ -96,6 +118,7 @@ function CommentCard({ c }: { c: BlogComment }) {
         <Chip label={c.approved ? 'Shown' : 'Waiting'} tone={c.approved ? 'ok' : 'warn'} />
         {c.parent ? <Chip label="Reply" tone="grey" /> : null}
       </View>
+      {c.email ? <T kind="small" selectable>{c.email}</T> : null}
       <T kind="body">{c.comment}</T>
       <T kind="caption">{[c.article?.title ? `On “${c.article.title}”` : null, formatWhen(c.createdAt)].filter(Boolean).join(' · ')}</T>
       {flip.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(flip.error)}</T> : null}
@@ -135,14 +158,14 @@ function Comments() {
 
 export default function Blog() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'posts' | 'comments'>('posts');
-  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: tab === 'posts' ? CATALOGUE_KEYS.posts : CATALOGUE_KEYS.comments }));
+  const [tab, setTab] = useState<'posts' | 'photos' | 'videos' | 'comments'>('posts');
+  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: tab === 'posts' ? CATALOGUE_KEYS.posts : tab === 'comments' ? CATALOGUE_KEYS.comments : MEDIA_KEY }));
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Blog & media' }} />
-      <Segmented value={tab} onChange={setTab} options={[{ value: 'posts', label: 'Posts' }, { value: 'comments', label: 'Comments' }]} />
-      {tab === 'posts' ? <Posts /> : <Comments />}
-      <WebOnly>Writing a new post and changing a post’s body use RV web’s rich-text editor. The photo gallery, videos, and deleting posts or comments are on RV web too.</WebOnly>
+      <Segmented value={tab} onChange={setTab} options={[{ value: 'posts', label: 'Posts' }, { value: 'photos', label: 'Photos' }, { value: 'videos', label: 'Videos' }, { value: 'comments', label: 'Comments' }]} />
+      {tab === 'posts' ? <Posts /> : tab === 'comments' ? <Comments /> : <MediaTab key={tab} kind={tab === 'photos' ? 'image' : 'video'} />}
+      <T kind="caption">Posts, photos, videos and comments are deleted on RV web.</T>
     </Screen>
   );
 }

@@ -27,8 +27,9 @@ export function stageTone(stage: LineStage | null | undefined): Tone {
 }
 
 /** Paid / Not paid yet / Refunded… as a chip. */
-export function paymentChip(o: Pick<OrderRow, 'paymentStatus' | 'bankTransferPending'>): { label: string; tone: Tone } {
+export function paymentChip(o: Pick<OrderRow, 'paymentStatus' | 'bankTransferPending' | 'payLater'>): { label: string; tone: Tone } {
   if (o.bankTransferPending) return { label: 'Bank transfer to check', tone: 'warn' };
+  if (o.payLater?.due) return { label: 'Pay later · not paid', tone: 'warn' };
   switch (o.paymentStatus) {
     case 'paid':
       return { label: 'Paid', tone: 'ok' };
@@ -51,6 +52,12 @@ export function paymentChip(o: Pick<OrderRow, 'paymentStatus' | 'bankTransferPen
  */
 export function detailKind(list: OrderList): 'work' | 'sales' {
   return list === 'processing' || list === 'delivered' ? 'work' : 'sales';
+}
+
+/** "B2B" / "B2C" on a list row; '' when the server did not say. */
+export function buyerTag(o: Pick<OrderRow, 'salesType' | 'buyerType'>): string {
+  const type = o.salesType?.type ?? o.buyerType;
+  return o.salesType?.label || (type === 'b2b' ? 'B2B' : type === 'b2c' ? 'B2C' : '');
 }
 
 /** "1 item" / "3 items" from the order's own lines. */

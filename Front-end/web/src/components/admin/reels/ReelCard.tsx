@@ -46,14 +46,14 @@ export default function ReelCard({ reel }: { reel: Reel }) {
             aria-label={`Reel by ${reel.creator?.name ?? 'unknown creator'}`}
           />
         ) : (
-          <div className="flex h-full items-center justify-center p-4 text-center text-sm text-gray-300">
+          <div className="flex h-full items-center justify-center p-4 text-center text-sm text-[#d1d5db]">
             {reel.status === 'processing'
               ? 'Converting this video so it plays on every phone. This takes a minute or two.'
               : reel.status === 'rejected' ? 'This video could not be converted, so there is nothing to play.' : 'Video is not available.'}
           </div>
         )}
         {reel.durationSec ? (
-          <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">
+          <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-[#fff]">
             {Math.round(reel.durationSec)}s
           </span>
         ) : null}

@@ -13,7 +13,8 @@
  * "Record payment" moves no money: it stores how the admin paid, the reference
  * and the screenshot, and sends back the figures this screen showed (payVersion)
  * so a request edited meanwhile is refused.
- * Editing a request, correcting a paid record and linking a project stay on RV web.
+ *     Edit · Edit payment        their own screens (payments/edit, payments/correct)
+ * What it is linked to (order, project, task, other ID) is changed in LinkRows; supplier credit and refunds in SupplierMoney.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -21,6 +22,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deskApi, errorMessage, payDeskApi, type Frame, type PayAction, type PayDetail, type PayFile, type PayInput, type PaidMethod } from '../../src/api';
 import { amountText, billAmount, fileLabel, HISTORY_LABELS, kindLine, PAID_METHODS, payByLine, payPaths, payProblem } from '../../src/api/payDesk';
+import { AMOUNT_MISMATCH, MAX_PROOF_REASON, payProofProblem, payProofState } from '../../src/lib/payProof';
+import { useSlipReader } from '../../src/payments/useSlipReader';
 import { courierAmountText, paidAlreadyLine } from '../../src/lib/courierExpense';
 import { MAX_ATTACHMENTS } from '../../src/lib/attachments';
 import { formatDay, formatWhen, istDate } from '../../src/lib/dates';
@@ -28,8 +31,13 @@ import { rupees } from '../../src/lib/format';
 import { isoOfWhen, whenOf, type When } from '../../src/lib/marketingForms';
 import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
+import { LinkRows } from '../../src/payments/LinkRows';
 import { MoveToCourier } from '../../src/payments/MoveToCourier';
-import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
+import { useAccess } from '../../src/auth/session';
+import { importable } from '../../src/api/imports';
+import { ImportTracker, StartImport } from '../../src/payments/ImportTracker';
+import { CreditOnPayment, SupplierRefundCard } from '../../src/payments/SupplierMoney';
+import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY, WORK_QUEUE_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { AttachmentStrip } from '../../src/ui/Attachments';
@@ -117,14 +125,27 @@ function PayForm({ r, busy, error, onBack, onSend }: { r: PayDetail; busy: boole
   const [account, setAccount] = useState('');
   const [note, setNote] = useState('');
   const [proof, setProof] = useState<Frame[]>([]);
+  const [proofReason, setProofReason] = useState('');
   const [confirming, setConfirming] = useState(false);
+  // The screenshot is read as it is attached; it fills the empty reference and the time, to be checked.
+  const slip = useSlipReader({
+    files: proof,
+    excludeId: r.id,
+    onRead: (f) => {
+      if (f.reference) setReference((v) => (v.trim() ? v : f.reference));
+      if (f.transactionAt && Date.parse(f.transactionAt) <= Date.now()) setWhen(whenOf(f.transactionAt));
+      setConfirming(false);
+    },
+  });
+  const proofCheck = payProofState({ state: slip.state, amount: slip.amount, hasFiles: proof.length > 0, expectedAmount: r.amount, foreign: Boolean(foreign) });
   const [problem, setProblem] = useState('');
 
   const input = (): PayInput => ({
     method, reference, transactionAt: isoOfWhen(when) || '', paidFrom, rupees: rupeesDebited, sentAmount: sent, accountLabel: account, note, proof,
+    check: proofCheck, slipToken: slip.token, proofReason,
   });
   const check = () => {
-    const p = payProblem(r, input());
+    const p = payProblem(r, input()) || payProofProblem(proofCheck, proofReason);
     setProblem(p);
     if (!p) setConfirming(true);
   };
@@ -165,7 +186,18 @@ function PayForm({ r, busy, error, onBack, onSend }: { r: PayDetail; busy: boole
       </View>
       <Field label="Payout ID / UTR (optional)" value={reference} onChangeText={(v) => { setReference(v); setConfirming(false); }} autoCapitalize="characters" maxLength={120} />
       <WhenField label="When the money was sent" value={when} onChange={(w) => { setWhen(w); setConfirming(false); }} />
-      <AttachmentStrip label="Payment screenshots" files={proof} onChange={setProof} max={MAX_ATTACHMENTS} />
+      <AttachmentStrip label="Payment screenshots" files={proof} onChange={(f) => { setProof(f); setConfirming(false); }} max={MAX_ATTACHMENTS} />
+      {proofCheck.kind === 'reading' ? <T kind="small">Reading the screenshot…</T> : null}
+      {proofCheck.kind === 'matched' ? <T kind="small" style={{ color: colors.green }}>Screenshot shows {rupees(proofCheck.amount)}. It matches the {rupees(r.amount)} to pay.</T> : null}
+      {proofCheck.kind === 'mismatch' ? <Notice tone="bad">{`${AMOUNT_MISMATCH} Screenshot: ${rupees(proofCheck.amount)}. To pay: ${rupees(r.amount)}.`}</Notice> : null}
+      {proof.length ? slip.warnings.filter((w) => w.code !== 'amount_mismatch').map((w) => <Notice key={w.code} tone="warn">{w.message}</Notice>) : null}
+      {proofCheck.kind === 'reason' ? (
+        <Field
+          label={`${proof.length && slip.message ? slip.message : proofCheck.why} Type why you are sure this payment of ${foreign || rupees(r.amount)} is right. Accounts will see it.`}
+          value={proofReason} onChangeText={(v) => { setProofReason(v); setConfirming(false); }} multiline maxLength={MAX_PROOF_REASON}
+          placeholder="e.g. Photo is blurry, checked the amount in the HDFC statement"
+        />
+      ) : null}
       <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />
       {problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
       {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
@@ -196,10 +228,12 @@ export default function PaymentDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const query = useQuery({ queryKey: [...PAYMENT_KEY, id], queryFn: () => payDeskApi.get(id) });
+  const mayTrack = useAccess().supplierEdit; // procurement and the admin; the server checks again
   const [mode, setMode] = useState<Mode>(null);
   const pull = usePullRefresh(query.refetch);
 
-  const lists = () => Promise.all([MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
+  // The order screen shows its supplier payments and stages, so it catches up too.
+  const lists = () => Promise.all([MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY, ['order'], ['orders'], WORK_QUEUE_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
   const done = (next: PayDetail) => {
     qc.setQueryData([...PAYMENT_KEY, id], next);
     setMode(null);
@@ -235,7 +269,7 @@ export default function PaymentDetail() {
   const can = r.can ?? {};
   const below = !!r.margin?.below;
   const busy = act.isPending || pay.isPending;
-  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel || can.editCourierExpense;
+  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel || can.edit || can.editPayment || can.editCourierExpense;
   const who = r.payee?.name || 'the payee';
   const open = (m: Mode) => { act.reset(); pay.reset(); setMode(m); };
 
@@ -297,10 +331,7 @@ export default function PaymentDetail() {
         {r.reimbursement?.type === 'fuel' && r.reimbursement.km != null ? (
           <Row k="Fuel" v={`${r.reimbursement.km} km × ₹${r.reimbursement.ratePerKm ?? '—'} per km = ${rupees(r.amount)}`} />
         ) : null}
-        <Row k="Order" v={r.order?.number} copy />
-        <Row k="Project" v={r.project ? `${r.project.code} ${r.project.name}`.trim() : null} />
-        <Row k="Task" v={r.task ? `${r.task.code} ${r.task.title}`.trim() : null} />
-        <Row k="Other ID" v={r.reference} copy />
+        <LinkRows r={r} onSaved={(next) => { void done(next); }} />
         <Row k="Items" v={(r.itemNames ?? []).join(', ')} />
         <Row k="For" v={r.kind === 'supplier' && !r.order ? (r.supplierBillId ? 'A supplier bill (We owe suppliers)' : 'Stock / not for one order') : null} />
         <Row k="Customer" v={r.customer?.name ? [r.customer.name, r.customer.phone, r.customer.city].filter(Boolean).join(' · ') : null} />
@@ -328,6 +359,10 @@ export default function PaymentDetail() {
           <Row k="Reference" v={r.payment.reference} copy />
           <Row k="Sent on" v={formatWhen(r.payment.transactionAt || r.payment.paidAt)} />
           <Row k="Recorded" v={formatWhen(r.payment.paidAt)} />
+          <Row k="Added by hand" v={r.manual ? `by ${r.manual.addedByName} · ${formatWhen(r.manual.addedAt)}. Paid outside the panel` : null} />
+          <Row k="Paid from" v={r.manual?.paidFrom} />
+          <Row k="Sent by" v={r.manual?.paidBy} />
+          <Row k="Related" v={r.manual?.relatedPayment?.number} />
         </Section>
       ) : null}
       {r.status === 'declined' && r.decisionNote ? <Notice tone="bad">{`Declined: ${r.decisionNote}`}</Notice> : null}
@@ -369,6 +404,8 @@ export default function PaymentDetail() {
             </View>
           ) : (
             <View style={{ gap: spacing.sm }}>
+              {can.editPayment ? <Button label="Edit payment" icon="create-outline" onPress={() => router.push({ pathname: '/payments/correct', params: { id: r.id } })} /> : null}
+              {can.edit ? <Button label={r.status === 'submitted' ? 'Edit' : 'Edit and send again'} icon="create-outline" onPress={() => router.push({ pathname: '/payments/edit', params: { id: r.id } })} /> : null}
               {can.editCourierExpense ? (
                 <Button label={r.status === 'incomplete' ? 'Fill in details' : r.status === 'declined' ? 'Edit and send again' : 'Edit'} variant={r.status === 'incomplete' ? 'primary' : 'outline'}
                   icon="create-outline" onPress={() => router.push({ pathname: '/couriers/expense', params: { id: r.id } })} />
@@ -384,6 +421,20 @@ export default function PaymentDetail() {
         </Section>
       ) : null}
 
+      {r.importShipment ? <ImportTracker id={r.importShipment.id} /> : mayTrack && importable(r) ? <StartImport requestId={r.id} /> : null}
+      {r.supplierRefund ? <SupplierRefundCard r={r} refund={r.supplierRefund} /> : null}
+      {can.credit && r.supplier?.id ? <CreditOnPayment r={r} /> : null}
+      {r.edits?.length ? (
+        <Section title="What was changed">
+          {r.edits.map((e, i) => (
+            <View key={i} style={{ gap: 2 }}>
+              <T kind="small" style={{ color: colors.ink }}>{e.byName} · {formatWhen(e.at)}</T>
+              {e.changes.map((c, j) => <T key={j} kind="small">{c.field}: was {c.from || 'empty'}, now {c.to || 'empty'}</T>)}
+              <T kind="caption">Reason: {e.reason}</T>
+            </View>
+          ))}
+        </Section>
+      ) : null}
       <Section title="History">
         {r.history.map((h, i) => (
           <View key={i} style={{ gap: 2 }}>
@@ -393,7 +444,6 @@ export default function PaymentDetail() {
           </View>
         ))}
       </Section>
-      <T kind="caption" style={{ textAlign: 'center' }}>Editing a request, correcting a paid record and linking a project are on RV web.</T>
     </Screen>
   );
 }

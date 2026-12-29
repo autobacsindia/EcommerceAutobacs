@@ -102,7 +102,7 @@ export function createMockDeskApi(): DeskApi {
       await wait();
       return show === 'missing'
         ? { nextCursor: null, summary: { count: 1, capped: false }, orders: [{ orderId: 'o2', orderRef: 'AB-24112', status: 'shipped', customer: 'Fatima Khan', total: 6250, placedAt: ago(28), dispatchedAt: ago(20), number: '' }] }
-        : { nextCursor: null, summary: { count: 1, capped: false }, orders: [{ orderId: 'o2', orderRef: 'AB-24112', status: 'shipped', customer: 'Fatima Khan', total: 6250, placedAt: ago(28), dispatchedAt: ago(20), number: gst.number }] };
+        : { nextCursor: null, summary: { count: 1, capped: false }, orders: [{ orderId: 'o2', orderRef: 'AB-24112', status: 'shipped', customer: 'Fatima Khan', total: 6250, placedAt: ago(28), dispatchedAt: ago(20), number: gst.number, sendCount: gst.sendCount, sending: false, lastSendFailed: true, sendError: 'the email service was down', hasEmail: true }] };
     },
     async gstInvoice() { await wait(); return gst; },
     async gstUpload(_orderId, fields, file) {

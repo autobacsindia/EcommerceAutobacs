@@ -1,6 +1,8 @@
 /** React Query keys for the work sections, shared by lists, details and Home. */
 export const SUMMARY_KEY = ['summary'] as const;
 export const HOME_KEY = ['home'] as const;
+/** Under Home's key, so whatever refreshes Home refreshes hot soup too. */
+export const SOUP_KEY = ['home', 'soup'] as const;
 export const INBOX_KEY = ['inbox'] as const;
 export const PROBLEMS_KEY = ['problems'] as const;
 export const problemKey = (id: string) => ['problem', id] as const;
@@ -30,6 +32,16 @@ export const DELIVERY_FEES_KEY = ['delivery-fees'] as const;
 export const REFUNDS_KEY = ['refunds'] as const;
 export const returnRefundKey = (id: string) => ['return-refund', id] as const;
 export const orderPaymentsKey = (orderId: string) => ['order', orderId, 'supplier-payments'] as const;
+export const productChangesKey = (orderId: string) => ['order', orderId, 'product-changes'] as const;
+export const orderWorkKey = (orderId: string) => ['order', orderId, 'work'] as const;
+/** Masked details only: the full account number never enters the cache. */
+/** Admin only: the order's own status and refund, and its cancellations. */
+export const adminOrderKey = (orderId: string) => ['order', orderId, 'admin'] as const;
+export const cancellationsKey = (orderId: string) => ['order', orderId, 'cancellations'] as const;
+export const customerBankKey = (orderId: string) => ['order', orderId, 'customer-bank'] as const;
+export const priceCorrectionsKey = (orderId: string) => ['order', orderId, 'price-corrections'] as const;
+export const CORRECTION_QUEUE_KEY = ['price-corrections', 'approval'] as const;
+export const orderCreditKey = (orderId: string) => ['supplier-credit', 'order', orderId] as const;
 export const SUPPLIER_CREDIT_KEY = ['supplier-credit'] as const;
 export const quotationFormKey = (id: string) => ['quotation', id, 'form'] as const;
 export const CUSTOMERS_KEY = ['customers'] as const;
@@ -60,6 +72,10 @@ export const productKey = (id: string) => ['products', 'one', id] as const;
 export const couponKey = (id: string) => ['marketing', 'coupons', 'one', id] as const;
 export const bannerKey = (id: string) => ['marketing', 'banners', 'one', id] as const;
 export const MARKETING_LEADS_KEY = ['marketing', 'leads'] as const;
+/** One lead, the counts and the owners sit under the list's key, so one refresh reaches them all. */
+export const siteLeadKey = (id: string) => [...MARKETING_LEADS_KEY, 'one', id] as const;
+export const LEAD_REPS_KEY = [...MARKETING_LEADS_KEY, 'reps'] as const;
+export const LEAD_STATS_KEY = [...MARKETING_LEADS_KEY, 'stats'] as const;
 export const MARKETING_ORDERS_KEY = ['marketing', 'orders'] as const;
 // Marketing offers: Instagram auto-DM, campaigns, spin to win.
 export const IG_STATUS_KEY = ['marketing', 'instagram', 'status'] as const;
@@ -87,3 +103,14 @@ export const SCORECARD_KEY = ['scorecard'] as const;
 export const QR_KEY = ['qr-coupons'] as const;
 export const QUESTIONS_KEY = ['product-questions'] as const;
 export const ALL_PAYMENTS_KEY = ['all-payments'] as const;
+// ── payments: subscriptions, bills we owe, imports, reports ──
+export const SUBSCRIPTIONS_KEY = ['subscription-dues'] as const;
+export const SUPPLIER_BILLS_KEY = ['supplier-bills'] as const;
+export const IMPORTS_KEY = ['import-shipments'] as const;
+export const REIMBURSEMENTS_KEY = ['reimbursements'] as const;
+export const PAY_BATCH_KEY = ['pay-batch'] as const;
+// ── the admin's customer desk: support, product reviews, stock requests ──
+export const SUPPORT_KEY = ['support'] as const;
+export const ticketKey = (id: string) => [...SUPPORT_KEY, 'one', id] as const;
+export const PRODUCT_REVIEWS_KEY = ['product-reviews'] as const;
+export const STOCK_REQUESTS_KEY = ['stock-requests'] as const;

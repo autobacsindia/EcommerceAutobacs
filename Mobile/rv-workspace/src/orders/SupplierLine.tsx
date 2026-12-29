@@ -2,7 +2,7 @@
  * Supplier money on one order line — RV web's LineSupplierPayment + SupplierParts:
  *   - the line's supplier payments (the server's amounts and status)
  *   - "Request supplier payment" when procurement may (opens the form screen)
- *   - a made-to-order deal's figures, read only (set up and paid in parts on RV web)
+ *   - a made-to-order deal: set up, paid in parts, changed, removed (SupplierDeal.tsx)
  *   - supplier parts: split an item across suppliers, change a supplier with a
  *     reason, edit or remove a part, each part with its own payments
  *   - the change history, and accounts' Approve / Reject of a change
@@ -17,8 +17,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, moneyApi, type OrderPayment, type OrderPayments, type SupplierDeal, type SupplierPart, type WorkOrder } from '../api';
-import { formatDay, formatWhen } from '../lib/dates';
+import { errorMessage, moneyApi, type OrderPayment, type OrderPayments, type SupplierPart, type WorkOrder } from '../api';
+import { formatWhen } from '../lib/dates';
 import {
   CHANGE_REASONS, changeNotes, changeProblem, lineSupplierView, livePayment, money, PART_STATE_LABEL, partFlags, partName,
   paymentMoney, paymentsByPart, reviewText,
@@ -28,6 +28,7 @@ import { colors, radius, spacing } from '../theme';
 import { Button, Chip, Field, T, type Tone } from '../ui';
 import { ReasonBox } from '../ui/kit';
 import { Pressable } from '../ui/selectable';
+import { DealCard, NewDealForm } from './SupplierDeal';
 
 type Line = WorkOrder['lines'][number];
 
@@ -52,22 +53,6 @@ function PaymentRow({ r, muted }: { r: OrderPayment; muted?: boolean }) {
       {r.credit ? <T kind="caption">{money(r.credit.amount, r.currency)} of it from supplier credit</T> : null}
       {r.status === 'on_hold' && r.hold?.note ? <T kind="caption" style={{ color: colors.warn }}>On hold: {r.hold.note}</T> : null}
       {r.status === 'declined' && r.decisionNote ? <T kind="caption" style={{ color: colors.bad }}>Declined: {r.decisionNote}</T> : null}
-    </View>
-  );
-}
-
-/** A made-to-order deal: the server's figures, read only. */
-function DealCard({ d }: { d: SupplierDeal }) {
-  return (
-    <View style={{ backgroundColor: colors.bg, borderRadius: radius.md, padding: 10, gap: 4 }}>
-      <T kind="bodyBold">Made to order — paid in parts · {d.supplierName}</T>
-      <T kind="small">Agreed {money(d.agreedTotal, d.currency)} · paid {money(d.paid, d.currency)}{d.waiting > 0 ? ` · waiting ${money(d.waiting, d.currency)}` : ''}</T>
-      <T kind="small" style={d.fullyPaid ? undefined : { color: colors.warn }}>
-        {d.fullyPaid ? 'Fully paid' : `Balance due ${money(d.balanceDue, d.currency)} — it ships once this is paid`}
-      </T>
-      {d.completionDate ? <T kind="caption">Ready by {formatDay(d.completionDate)}</T> : null}
-      {d.payments.map((p) => <T key={p.id} kind="caption">{p.number} · {p.partLabel} · {money(p.amount, d.currency)} · {p.statusLabel}</T>)}
-      <T kind="caption">The next part is raised on RV web.</T>
     </View>
   );
 }
@@ -167,7 +152,7 @@ function ChangeForm({ part, payments, busy, onCancel, onSubmit }: {
   );
 }
 
-type Mode = null | { kind: 'add' } | { kind: 'change' | 'edit' | 'remove' | 'reject'; part: SupplierPart };
+type Mode = null | { kind: 'add' | 'deal' } | { kind: 'change' | 'edit' | 'remove' | 'reject'; part: SupplierPart };
 
 const itemLabel = (line: Line) => (line.variantLabel ? `${line.name} — ${line.variantLabel}` : line.name);
 
@@ -213,7 +198,7 @@ export function LineSupplier({ order, line, pay }: { order: WorkOrder; line: Lin
   if (view.deal) {
     return (
       <View style={{ marginTop: spacing.xs }}>
-        {view.dealShownHere ? <DealCard d={view.deal} /> : <T kind="caption">Paid in parts with {view.deal.itemNames[0]} — see above.</T>}
+        {view.dealShownHere ? <DealCard orderId={order.id} d={view.deal} /> : <T kind="caption">Paid in parts with {view.deal.itemNames[0]} — see above.</T>}
       </View>
     );
   }
@@ -275,7 +260,8 @@ export function LineSupplier({ order, line, pay }: { order: WorkOrder; line: Lin
         {view.canRaise && !mode ? (
           <>
             <Button label="Request supplier payment" variant="primary" icon="cash-outline" onPress={() => raise(order, line)} />
-            <T kind="caption">Only when ordering from a supplier — our own stock ships without this. “Made to order — pay in parts” is set up on RV web.</T>
+            <T kind="caption">Only when ordering from a supplier — our own stock ships without this.</T>
+            <Button label="Made to order: pay in parts" onPress={() => open({ kind: 'deal' })} />
           </>
         ) : null}
         {canEdit && !mode ? (
@@ -284,6 +270,7 @@ export function LineSupplier({ order, line, pay }: { order: WorkOrder; line: Lin
             <Button label="Split across suppliers" icon="git-branch-outline" onPress={() => open({ kind: 'add' })} style={{ flexGrow: 1 }} />
           </View>
         ) : null}
+        {mode?.kind === 'deal' ? <NewDealForm orderId={order.id} line={line} onClose={() => setMode(null)} /> : null}
         {mode?.kind === 'change' ? (
           <ChangeForm part={mode.part} payments={byPart.get(mode.part.id) ?? []} busy={busy} onCancel={() => setMode(null)}
             onSubmit={(b) => send.mutate(() => moneyApi.changeSupplier(order.id, line.itemId, mode.part.id, b))} />

@@ -7,7 +7,7 @@
  *   - registers this phone's Expo token with the server on every launch, and
  *     again whenever Expo rotates it (token refresh);
  *   - a notification arriving while the app is open shows as a banner and
- *     refreshes the notification centre and the badge;
+ *     refreshes the badge and every open screen's data (lib/freshness.ts);
  *   - tapping one (app open, in the background, or killed) marks its line read
  *     and opens the exact task / job / order / list (src/push/routes.ts).
  *
@@ -28,6 +28,7 @@ import { useAccess } from '../auth/session';
 import { ensureChannels } from './channels';
 import { NOTICES_KEY, UNREAD_KEY } from './keys';
 import { routeFor } from './routes';
+import { refreshScreenData } from '../lib/freshness';
 import { classifyTokenError, pushStatus, type PushStatus } from './status';
 import { createTapHandler } from './tap';
 import { savedToken } from './token';
@@ -145,11 +146,13 @@ export function usePush(): void {
     const refresh = () => {
       void qc.invalidateQueries({ queryKey: NOTICES_KEY });
     };
+    // A push means something changed on the server: every open screen catches up (new task, approval, status).
+    const arrived = () => { void refreshScreenData(qc); };
     const onTap = createTapHandler({
       markRead: (id) => notifyApi.setRead(id, true),
       routeOf: (path) => routeFor(path, accessRef.current),
       navigate: (to) => router.push(to as never),
-      refresh,
+      refresh: arrived,
     });
     const open = (res: Notifications.NotificationResponse) => {
       onTap({ identifier: res.notification.request.identifier, data: res.notification.request.content.data as never });
@@ -157,7 +160,7 @@ export function usePush(): void {
       Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
 
-    const received = Notifications.addNotificationReceivedListener(refresh);
+    const received = Notifications.addNotificationReceivedListener(arrived);
     const tapped = Notifications.addNotificationResponseReceivedListener(open);
     const rotated = Notifications.addPushTokenListener((t) => {
       // Only for a token that really changed: the event also fires on every read of the

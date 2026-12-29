@@ -116,7 +116,7 @@ export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem
   if (team === 'operations') nav.push({ href: '/team/installers', label: 'Installers', icon: MapPin });
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
   // Every approval the Marketing head may decide, in one place (owner, 2026-12-12) — the server picks the kinds.
-  // Every head decides leave, overtime and task dates there (Accounts has the link already).
+  // Every head decides leave and task dates there (Accounts has the link already).
   if (isHead && team !== 'accounts') nav.push({ href: '/team/approvals', label: 'Approvals', icon: ClipboardCheck });
   // The Marketing head answers out-of-stock website orders (no seller, no sales head) — the server's can.decide.
   if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });

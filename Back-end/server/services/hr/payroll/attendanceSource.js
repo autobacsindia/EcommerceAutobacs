@@ -1,44 +1,33 @@
 /**
- * THE one import payroll uses for attendance (hr-phase2-contract.md):
+ * THE one import payroll uses for attendance. The policy itself lives in
+ * services/hr/attendance (monthPolicy.js → monthRules.js); nothing is worked
+ * out again here.
  *
- *   monthAttendanceSummary(employeeId, 'YYYY-MM') →
- *     { daysInMonth, payableDays, lopDays, marks, marksLopDays, lateCount, earlyCount,
- *       otApprovedMinutes, absentUnapproved, shiftMinutes?, unresolvedDays? }
- *
- * The real function is being built by the attendance-policy session in
- * services/hr/attendance. Until it lands, this is a STUB with the same signature,
- * adapted from phase-1 `monthSummary` (no early-leave marks yet, no paid/unpaid
- * leave split: every leave day is treated as paid).
- *
- * Switching = replace the body below with ONE line:
- *   export { monthAttendanceSummary } from '../attendance/index.js';
- *
- * Contract payroll relies on (tell the attendance-policy session if it differs):
- *   - lopDays = unapproved absences + unpaid leave, in whole or half days;
- *     days before joinDate / after exitDate are NOT in it (payroll counts those);
- *   - marksLopDays is already worked out (every N marks = ½ day);
- *   - otApprovedMinutes is only overtime someone approved.
+ * What payroll relies on:
+ *   - lopDays = unapproved absences + unpaid leave + the un-worked half of a half
+ *     day, in whole or half days. Days before joinDate / after exitDate are NOT in
+ *     it: calculate.js counts those itself, so no day is deducted twice;
+ *   - marksLopDays is already worked out from late + early marks and HR's own
+ *     "marks per half day" setting. A day that already costs pay carries no mark;
+ *   - overtime is not in the summary (removed 2026-12-29).
  */
-import { monthSummary, markMonthLocked, markMonthUnlocked } from '../attendance/index.js';
-import { PAYROLL_DEFAULTS } from './rules.js';
+import {
+  monthAttendanceSummary as attendanceSummary, markMonthLocked, markMonthUnlocked,
+} from '../attendance/index.js';
 
-export async function monthAttendanceSummary(employeeId, month) {
-  const s = await monthSummary(employeeId, month);
-  const lopDays = (s.absentDays || 0) + (s.halfDays || 0) * 0.5;
-  const marks = s.lateMarks || 0;
-  const perHalf = PAYROLL_DEFAULTS.marksPerHalfDayLop;
+/**
+ * @param {string|import('mongoose').Types.ObjectId} employeeId EmployeeProfile id
+ * @param {string} month 'YYYY-MM' (IST)
+ * @param {{ now?: Date }} [opts]
+ */
+export async function monthAttendanceSummary(employeeId, month, opts) {
+  const s = await attendanceSummary(employeeId, month, opts);
+  const b = s.breakdown;
   return {
-    daysInMonth: s.daysInMonth,
-    payableDays: s.daysInMonth - lopDays,
-    lopDays,
-    marks,
-    marksLopDays: perHalf > 0 ? Math.floor(marks / perHalf) * 0.5 : 0,
-    lateCount: marks,
-    earlyCount: 0,
-    otApprovedMinutes: s.overtimeApprovedMinutes || 0,
-    absentUnapproved: s.absentDays || 0,
-    unresolvedDays: s.unresolvedDays || 0,
-    shiftMinutes: PAYROLL_DEFAULTS.defaultShiftMinutes,
+    ...s,
+    // The two names the payslip snapshot stores (models/hr/Payslip.js `attendance`).
+    presentDays: b.presentDays + b.halfDays * 0.5,
+    leaveDays: b.paidLeaveDays + b.unpaidLeaveDays,
   };
 }
 

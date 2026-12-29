@@ -110,6 +110,12 @@ export async function removeFromCart(productId: string, variantId?: string | nul
   return toCart(res.cart ?? {});
 }
 
+/** Take everything out. The server empties the cart and answers with it. */
+export async function clearCart(): Promise<Cart> {
+  const res = await api.del<{ cart?: Parameters<typeof toCart>[0] }>('/cart/clear');
+  return toCart(res.cart ?? {});
+}
+
 /** Hand a guest cart to the account that just signed in. */
 export async function mergeGuestCart(): Promise<void> {
   await api.post('/cart/merge', {});
