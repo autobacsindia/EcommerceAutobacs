@@ -45,7 +45,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | On a lead: move it to someone, edit its details (Meta: the date stays on RV web) | GTM head, admin move; the person following up may edit a website lead; + marketing head edits Meta (server decides) | `POST …/:id/reassign`, `PATCH …/:id`, `GET …/people` |
 | Instagram chat, from the Sales inbox (read, reply, pause the AI, move, hide) | GTM, admin | `/staff/instagram-chats` |
 | My delays (say why a parcel is late, mark a task done); by person: a head sees their team, the admin everyone | everyone; by person: heads, admin | `/staff/delays/me`, `/staff/delays`, `/staff/delays/people/:id`, `PATCH /staff/tasks/:id` |
-| Hot soup: mine (reason, next step, follow-up time); the board with holders and the daily trend, view only | mine: staff · board: heads, admin | `/staff/hot-soup/{me,board,trend}`, `POST /staff/hot-soup/:id/reason` |
+| Hot soup: mine (reason, next step, follow-up time); the board with holders and the daily trend; the admin gives an item nobody holds to someone | mine: staff · board: heads, admin | `/staff/hot-soup/{me,board,trend}`, `POST /staff/hot-soup/:id/reason`, `POST /staff/hot-soup/assign` |
 | Payments: my requests (+ cancel while waiting), raise an expense (+ Custom payment for accounts/operations) | everyone (the server scopes types and lists) | `/payment-requests`, `/payment-requests/expense-options`, `POST /payment-requests/expenses`, `POST /payment-requests/:id/cancel` |
 | My Roav Points (read only) | GTM | `/incentives/me`, `/incentives/me/orders` |
 | Google reviews: mine / check (verify, reject) | GTM / marketing head, admin | `/google-reviews/policy`, `/google-reviews[/mine]`, `POST /google-reviews/:id/verify\|reject` |
@@ -94,6 +94,9 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Marketing orders list: filters, refund mark, export to a file. Opening an order needs the order screen, so only the admin | marketing, admin | `/orders/admin/all`, `/staff/orders/export` |
 | Blog: new post, search, edit (a saved text only when its formatting goes back exactly as saved), photos, videos, counts, comments. No deletes | marketing, admin | `/media/admin/articles`, `/media/admin/media-items`, `/media/stats`, `/uploads/signature` |
 | Support tickets (reply, team note, status, priority) · Product reviews (approve, reject) · Stock requests (who asked, mark contacted). No deletes | admin (server `admin`) | `/support/admin/tickets`, `/reviews/admin`, `PUT /reviews/:id/approve`, `/reject`, `/stock-notifications/admin` |
+| Company overview for one day · Team activity (what each team holds, step times, one order's steps) · Company revenue (summary and months). Read only | admin | `/admin/overview`, `/admin/team-activity/{waiting,performance,orders/:id}`, `/admin/revenue` |
+| Staff and teams: every team's people, change team / head / GTM role, remove a login. Never a password | admin | `GET /staff/team`, `PUT /staff/members/:id`, `POST /staff/members/:id/deactivate` |
+| Customer reels (watch, approve, reject with a reason, remove) · Press coverage (add, edit, picture) · Carkart trade price, on the product's edit screen | admin | `/admin/reels` (+`/:id/{approve,reject,remove}`), `/media/admin/press`, `/products/:id/trade-price` |
 | Marketing, products: list with type, category and facts · add a product · edit name, plain descriptions, prices, models, sale and offer dates, pictures, sizes, years, specifications and more (only the changed fields are sent, after reading the product again) · Diwali offer, SEO work, old link of a switched-off product · Diwali offer or size class for up to 200 products · products of a brand or a vehicle · coupons for chosen vehicles. A description with formatting the box cannot hold is read only; removing a saved model and every delete stay on RV web | the marketing team, admin (server `adminOrMarketing`) | `/products*`, `/brands/:id/products`, `/vehicles/:id/products`, `/coupons/:id` |
 | Marketing, campaigns: discount tiers and product tiers, putting reviewed products in a tier, products that match but are in no tier, the invited list (search, share as CSV, add). Clearing a tier is the admin's, on RV web | the marketing team, admin | `PUT /campaigns/:id`, `/campaigns/:id/product-tiers*`, `/campaigns/:id/members` |
 | QR coupons: the QR on screen for each place, its link, results and the people who registered. Marketing and the admin also make, change, pause and stop campaigns, each asked first. The picture file for print is on RV web | GTM (view), marketing, admin | `GET /staff/qr-campaigns`, `/:id/summary`, `/:id/registrations`, `POST /staff/qr-campaigns`, `PATCH /staff/qr-campaigns/:id` |
@@ -114,7 +117,7 @@ server on its own; if they ever disagree the server wins and the screen shows
 its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, the admin's
 bank/UPI refund payout, the supplier credit report (CSV), return pickups/inspections,
 importing products from a file and deleting anything in the catalogue, the standard box of each size class, deleting a post, photo, video or comment, links, bold text and pictures inside a post, the festival theme's choice and dates, approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), a partner's login / password reset / uploaded documents, margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
-the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; recording a resignation and
+showing or setting a staff password and new logins for any team (admin), Zoho bill uploads and checks, a team reel upload, deleting a press story, a claim paid into a bank account; recording a resignation and
 changing its dates / successor; adding, correcting or voiding an extra payment;
 the remote-area PIN list and the delivery-fee on/off switches (admin). HR (leave, attendance, salary) is the
 RV Team app.
@@ -151,7 +154,7 @@ screen closes, and a revealed number lives in its card until Hide. Nothing is
 logged or written to storage.
 
 Still on RV web for these areas: enquiry item photos, and adding or correcting
-a supplier's credit. Giving a hot soup item to someone is on RV web too.
+a supplier's credit.
 A supplier partner's bank account shows as its last four digits only on the
 phone, and that read is not kept after the screen closes.
 
