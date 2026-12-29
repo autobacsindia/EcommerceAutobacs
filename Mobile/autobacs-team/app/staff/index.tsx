@@ -58,6 +58,7 @@ export default function StaffList() {
   return (
     <Screen edges={['bottom']} onRefresh={() => list.refetch()}>
       <Button label="Reports and HR tools" icon="grid-outline" onPress={() => router.push('/staff/tools')} />
+      <Button label="Add employee" icon="person-add-outline" onPress={() => router.push('/staff/edit')} />
       <Field
         label="Search by name or code"
         value={text}

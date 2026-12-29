@@ -197,6 +197,7 @@ function Gate() {
         {/* HR only (a team head may open the board and the alarm answers): each screen also checks, and the server refuses anyone else. */}
         <Stack.Screen name="staff/index" options={{ title: 'All staff' }} />
         <Stack.Screen name="staff/[id]" options={{ title: 'Staff' }} />
+        <Stack.Screen name="staff/edit" options={{ title: 'Employee' }} />
         <Stack.Screen name="staff/tools" options={{ title: 'HR tools' }} />
         <Stack.Screen name="staff/board" options={{ title: 'Attendance board' }} />
         <Stack.Screen name="staff/alarm-answers" options={{ title: 'Alarm answers' }} />

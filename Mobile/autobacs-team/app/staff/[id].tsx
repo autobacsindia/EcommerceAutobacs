@@ -5,9 +5,9 @@
  *   Leave       GET /hr/employees/:id/leave/balances, /leave
  *   Salary      GET /hr/employees/:id/salary, /payslips, /payslips/:pid/pdf
  *   Profile     GET /hr/employees/:id, /documents
- * HR also adds a clock-in, leave, home days and a balance correction here, links the app
- * login and approves a phone (src/staff). New salaries, ID and bank numbers and exits stay
- * on the website.
+ * HR also changes their details, adds a clock-in, leave, home days, a balance correction and
+ * documents here, links the app login and approves a phone (src/staff). New salaries, ID and
+ * bank numbers and exits stay on the website.
  * Every figure is the server's; the app adds nothing up. PAN and bank arrive as
  * last-4 only and are shown masked.
  */
@@ -349,6 +349,7 @@ function ProfileTab({ id }: { id: string }) {
       <PhonesCard employee={e} readOnly={readOnly} />
       <FaceCard employee={e} readOnly={readOnly} />
       <OnboardingCard employee={e} readOnly={readOnly} />
+      {readOnly ? null : <Button label="Change details" icon="create-outline" onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} />}
       <ProfileCards employee={e} />
       <T kind="h2">Documents</T>
       {readOnly ? null : <UploadDocument employeeId={id} />}
