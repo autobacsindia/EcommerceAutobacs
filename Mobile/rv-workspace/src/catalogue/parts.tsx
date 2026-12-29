@@ -110,7 +110,7 @@ export function PickList({ options, selected, onChange, single, allowNone, place
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {selected.map((id) => (
             <Pressable key={id} onPress={() => (single && !allowNone ? undefined : toggle(id))} accessibilityRole="button" accessibilityLabel={`Remove ${byId.get(id)?.label ?? id}`}>
-              <Chip label={`${byId.get(id)?.label ?? 'Not in the list (kept)'}${single && !allowNone ? '' : '  ✕'}`} tone="ok" />
+              <Chip label={`${byId.get(id)?.label ?? 'Not in the list (kept)'}${single && !allowNone ? '' : ' · remove'}`} tone="ok" />
             </Pressable>
           ))}
         </View>

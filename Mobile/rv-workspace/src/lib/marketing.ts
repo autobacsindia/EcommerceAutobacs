@@ -31,7 +31,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: '/marketing/seo' },
   { key: 'coupons', label: 'Coupons', text: 'Make and edit discount codes, and switch them on or off.', href: '/marketing/coupons' },
   { key: 'qr-campaigns', label: 'QR coupons', text: 'QR codes for posts and posters: people scan, get a personal coupon, and you see who bought.', href: '/qr-coupons' },
-  { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits and dates. The discount ladders and invite lists are on RV web.', href: '/marketing/campaigns' },
+  { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits, dates, discount tiers and the invited list.', href: '/marketing/campaigns' },
   { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes, stock and the live odds — publish, switch off, clone.', href: '/marketing/spin' },
   { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — make, edit, switch on or off.', href: '/marketing/banners' },
   { key: 'festival-theme', label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look — choose it, set its dates, switch it on or off.', href: '/marketing/festival' },

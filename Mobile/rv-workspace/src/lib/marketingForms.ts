@@ -262,6 +262,8 @@ export const BANNER_SLOT_SPECS: Record<BannerSlot, { label: string; width: numbe
   tablet: { label: 'Tablet', width: 2048, height: 256, ratio: 8, shows: 'tablets' },
   mobile: { label: 'Mobile', width: 1280, height: 320, ratio: 4, shows: 'phones' },
 };
+/** The width a chosen banner picture is sent at: the slot's, or the picture's own when it is smaller (never blown up). */
+export const artworkSize = (wanted: number, own?: number | null) => (own && own > 0 ? Math.min(wanted, own) : wanted);
 /** RV web SIZE_TOLERANCE: how far under the wanted width before saying so. */
 export const BANNER_SIZE_TOLERANCE = 0.9;
 
