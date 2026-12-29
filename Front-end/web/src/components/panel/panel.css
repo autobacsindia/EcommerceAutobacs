@@ -88,23 +88,35 @@
   font-family: var(--font-dm-sans), system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
+/* The page's own scrollbar is drawn by <html>, which carries the theme. */
+[data-theme='dark']:has(.panel-theme) { color-scheme: dark; }
+
 /* `body:has(…)`: a pop-up drawn into <body> (the date picker, the call bar, a
    dialog) sits outside `.panel-theme` and would keep the light status colours on
    a dark surface. While a panel is on the page, <body> carries the values too. */
 [data-theme='dark'] body:has(.panel-theme),
 [data-theme='dark'] .panel-theme {
-  --pn-bg: #0f1212;
+  /* The browser's own parts too: scrollbars, date pickers, open drop-downs. */
+  color-scheme: dark;
+
+  /* LAYERS, darkest at the back: page → bar → card → quiet fill → hover. Before
+     2026-12-29 a card was darker than the page behind it, so nothing lifted.
+       page  --pn-bg      #0c100e
+       bar   --pn-bar     #111513
+       card  --color-white 20.5%   gray-50 23.5%   gray-100 28%  */
+  --pn-bg: #0c100e;
+  --color-white: oklch(20.5% 0.007 165);
   /* Deeper still in the dark theme, so the sidebar sits back from the cards. */
   --pn-side: linear-gradient(180deg, #03190e 0%, #062b19 45%, #083a22 100%);
   --pn-side-glow: radial-gradient(120% 45% at 100% 0%, rgba(92, 214, 140, 0.10), transparent 62%);
-  --pn-active-bg: #e9f8ef;
-  --pn-active-ink: #064a26;
-  --pn-active-icon: #0b7d41;
-  --pn-bar: #141919;
-  --pn-bar-line: #263030;
+  /* The current page: a green glow, not a white pill that outshines the work. */
+  --pn-active-bg: linear-gradient(90deg, #17613c, #124a2f);
+  --pn-active-ink: #ecfdf3;    /* ≥7:1 */
+  --pn-active-icon: #86efac;
+  --pn-bar: #111513;
+  --pn-bar-line: #232a27;
   --pn-focus: #37b074;
-  /* A step above the (dark) cards, so the conversation card still reads as one. */
-  --pn-chat: #1a2020;
+  --pn-chat: #0c100e;
 
   /* Black stays black in the panel. globals.css turns it near-white for the
      storefront's `text-black`, which made every `bg-black/50` dialog backdrop a
@@ -115,9 +127,9 @@
 
   /* The site's inverted ramp (globals.css), in the store's hue, with 200–600
      lifted: 300 is the outline of a field (3:1), 400 and 500 are small text. */
-  --color-gray-50:  oklch(19% 0.006 165);
-  --color-gray-100: oklch(23% 0.007 165);
-  --color-gray-200: oklch(32% 0.008 165);
+  --color-gray-50:  oklch(23.5% 0.006 165);
+  --color-gray-100: oklch(28% 0.007 165);
+  --color-gray-200: oklch(33.5% 0.008 165);
   --color-gray-300: oklch(53% 0.009 165);
   --color-gray-400: oklch(71% 0.011 165);
   --color-gray-500: oklch(74% 0.012 165);
@@ -129,11 +141,11 @@
 
   /* Tints dark, ink light. 600 holds the (dark) `text-white` at 8.6:1 and reads
      as a link on a dark card at 8.6:1. */
-  --color-blue-50:  #11201a;
-  --color-blue-100: #142b20;
-  --color-blue-200: #1b3a2a;
-  --color-blue-300: #245038;
-  --color-blue-400: #2f6e4b;
+  --color-blue-50:  #14271d;
+  --color-blue-100: #183425;
+  --color-blue-200: #1f4631;
+  --color-blue-300: #2f7a50;
+  --color-blue-400: #369160;
   --color-blue-500: #37b074;
   --color-blue-600: #4cc282;
   --color-blue-700: #6fd39c;
@@ -172,6 +184,12 @@
    fills every panel field, which shows as a darker block inside the pill. */
 [data-theme='dark'] .panel-theme input.bg-transparent { background-color: transparent; }
 
+/* A chart's legend is written in its line's own (light-mode) colour. The dot
+   keeps that colour; the words are plain text. */
+[data-theme='dark'] .panel-theme .recharts-legend-item-text { color: var(--color-gray-700) !important; }
+/* An icon needs 3:1 on every layer, hover included. */
+[data-theme='dark'] .panel-theme svg.text-gray-300 { color: var(--color-gray-400); }
+
 /* `gray-300` is an outline first; the few chips that fill with it need the
    brightest ink on a dark page. */
 [data-theme='dark'] .panel-theme .bg-gray-300.text-gray-700 { color: var(--color-gray-950); }
@@ -188,8 +206,15 @@
 }
 [data-theme='dark'] .panel-theme .shadow,
 [data-theme='dark'] .panel-theme .shadow-sm {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 24px -14px rgba(0, 0, 0, 0.7);
 }
+/* A breath of the brand green behind the top of the page. It scrolls away with
+   the page, and is far too faint to change any text's contrast. */
+[data-theme='dark'] .panel-theme.min-h-screen {
+  background: radial-gradient(60rem 28rem at 70% -12rem, rgba(76, 194, 130, 0.07), transparent 70%), var(--pn-bg);
+}
+[data-theme='dark'] .pn-side { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.05), 8px 0 30px -12px rgba(0, 0, 0, 0.6); }
+[data-theme='dark'] .pn-nav[aria-current='page'] { box-shadow: inset 0 0 0 1px rgba(134, 239, 172, 0.22), inset 3px 0 0 #4ade80; }
 
 /* Keyboard focus: a green ring on buttons and links. Fields keep the ring their
    own classes draw (they match :focus-visible on a mouse click). */

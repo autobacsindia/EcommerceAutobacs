@@ -37,6 +37,7 @@ import { gstInvoiceKey, orderInstallerKey, orderPaymentsKey } from '../../src/wo
 import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
+import { OrderRating } from '../../src/orders/OrderRating';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { SalesPayment } from '../../src/sales/SalesPayment';
@@ -242,6 +243,7 @@ export default function OrderScreen() {
 
       {/* Sales and the admin; the server says whether it can still be sent. */}
       {o.status === 'delivered' ? <ReviewWhatsApp orderId={o.id} /> : null}
+      {kind === 'sales' || (o.source === 'sales' && o.status === 'delivered') ? <OrderRating orderId={o.id} /> : null}
 
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 

@@ -10,7 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, tasksApi, type Frame } from '../api';
 import type { TaskFile } from '../api/tasks';
 import { chooseTaskFiles, choosePhotos, PICK_FAILED } from '../files/pick';
-import { openFile } from '../lib/openPdf';
+import { openDocument } from '../lib/openPdf';
 import { addTaskFiles, fileIcon, localName, sizeText } from '../lib/taskFiles';
 import { isImage } from '../lib/tasks';
 import { colors, radius, spacing } from '../theme';
@@ -34,7 +34,7 @@ export function FileList({ files, onRemove, busy, photoSize = 96 }: {
     setOpening(f.url);
     setError('');
     try {
-      await openFile(await tasksApi.downloadFile(f.url, localName(f)), f.name, f.mime || 'application/octet-stream');
+      await openDocument(await tasksApi.downloadFile(f.url, localName(f)), f.name, f.mime || 'application/octet-stream');
     } catch (e) {
       setError(errorMessage(e));
     } finally {

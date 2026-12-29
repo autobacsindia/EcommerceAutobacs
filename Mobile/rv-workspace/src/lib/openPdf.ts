@@ -1,8 +1,8 @@
 /**
- * Show a downloaded file (a PDF, a photo, a video, a document).
- *   Android  hand it to the phone's viewer for its type (VIEW intent on a content:// uri,
+ * Show a downloaded PDF (or another document, with its type).
+ *   Android  hand it to the phone's viewer for that type (VIEW intent on a content:// uri,
  *            read permission granted just for that app); no viewer → share sheet
- *   iOS      the share sheet opens Quick Look, which previews the file
+ *   iOS      the share sheet opens Quick Look, which previews it
  *   web      not supported (preview surface only)
  */
 import { Platform } from 'react-native';
@@ -13,9 +13,11 @@ import { onTrip } from '../settings/lockRules';
 
 const FLAG_GRANT_READ_URI_PERMISSION = 1;
 
-export const openPdf = (uri: string, title: string): Promise<void> => openFile(uri, title, 'application/pdf');
+const PDF = 'application/pdf';
 
-export async function openFile(uri: string, title: string, mime: string): Promise<void> {
+export const openPdf = (uri: string, title: string): Promise<void> => openDocument(uri, title, PDF);
+
+export async function openDocument(uri: string, title: string, mime: string): Promise<void> {
   if (Platform.OS === 'android') {
     try {
       const data = await getContentUriAsync(uri);
@@ -26,10 +28,10 @@ export async function openFile(uri: string, title: string, mime: string): Promis
       }));
       return;
     } catch {
-      // No app for this type installed: fall back to "open with / share".
+      // No app for it installed: fall back to "open with / share".
     }
   }
   if (Platform.OS !== 'web' && (await Sharing.isAvailableAsync())) {
-    await onTrip(() => Sharing.shareAsync(uri, { mimeType: mime, ...(mime === 'application/pdf' ? { UTI: 'com.adobe.pdf' } : {}), dialogTitle: title }));
+    await onTrip(() => Sharing.shareAsync(uri, { mimeType: mime, ...(mime === PDF ? { UTI: 'com.adobe.pdf' } : {}), dialogTitle: title }));
   }
 }
