@@ -168,6 +168,10 @@
   --color-orange-50: #291a11; --color-orange-100: #351f12; --color-orange-200: #4b2b16; --color-orange-300: #975529; --color-orange-400: #e47001; --color-orange-500: #ed7506; --color-orange-600: #fb7c01; --color-orange-700: #ffb486; --color-orange-800: #ffbd96; --color-orange-900: #fed4bb; --color-orange-950: #fee8db;
 }
 
+/* A search box drawn by its wrapper (`bg-transparent` on the input): globals.css
+   fills every panel field, which shows as a darker block inside the pill. */
+[data-theme='dark'] .panel-theme input.bg-transparent { background-color: transparent; }
+
 /* `gray-300` is an outline first; the few chips that fill with it need the
    brightest ink on a dark page. */
 [data-theme='dark'] .panel-theme .bg-gray-300.text-gray-700 { color: var(--color-gray-950); }
