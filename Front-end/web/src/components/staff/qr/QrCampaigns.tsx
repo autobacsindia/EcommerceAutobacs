@@ -36,7 +36,11 @@ const MOVES: Record<QrStatus, { to: QrStatus; label: string; ask: string }[]> = 
   off: [{ to: 'live', label: 'Go live again', ask: 'Go live again? Coupons that have not expired will work again too.' }],
 };
 
-export default function QrCampaigns({ canEdit, orderHref }: { canEdit: boolean; orderHref: (id: string) => string }) {
+export default function QrCampaigns({ canEdit, orderHref, followUps = false }: {
+  canEdit: boolean; orderHref: (id: string) => string;
+  /** Sales: start on the people who did not buy, with a Follow up button on each. */
+  followUps?: boolean;
+}) {
   const [picked, setPicked] = useState('');
   const [form, setForm] = useState<'' | 'new' | 'edit'>('');
   const q = useQuery({ queryKey: staffKeys.qrCampaigns(), queryFn: () => apiClient.get<QrList>('/staff/qr-campaigns') });
@@ -51,7 +55,7 @@ export default function QrCampaigns({ canEdit, orderHref }: { canEdit: boolean; 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-xl">
           <h1 className="text-2xl font-bold text-gray-900">QR coupons</h1>
-          <p className="text-sm text-gray-500">People scan the QR, fill in a short form and get a personal coupon. Everyone who registers is listed here and in the leads.</p>
+          <p className="text-sm text-gray-500">People scan the QR, fill in a short form and get a personal coupon. {followUps ? 'Pick someone who did not buy and they become your follow-up.' : 'Everyone who registers is listed here and in the leads.'}</p>
         </div>
         {canEdit && !form && <button type="button" className={primary} onClick={() => setForm('new')}><Plus className="h-4 w-4" /> New campaign</button>}
       </div>
@@ -77,7 +81,7 @@ export default function QrCampaigns({ canEdit, orderHref }: { canEdit: boolean; 
         <>
           <Header c={c} canEdit={canEdit} onEdit={() => setForm('edit')} />
           <QrNumbers key={`n${c.id}`} id={c.id} />
-          <QrPeople key={`p${c.id}`} id={c.id} orderHref={orderHref} />
+          <QrPeople key={`p${c.id}`} id={c.id} orderHref={orderHref} followUps={followUps} />
           <QrDownload key={`q${c.id}`} slug={c.slug} sources={sources} />
         </>
       )}
