@@ -19,7 +19,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Daily project reminder (Home) | whoever the server has one for; Got it hides it for the day | `/staff/tasks/projects/reminder`, `POST …/dismiss` |
 | New dates on a task: ask with a reason, approve / another date / not approve | the task's `can.askNewDate` / `decideNewDate` / `approveDue` | `POST /staff/tasks/:id/{new-date,new-date/decision,due-approval}` |
 | Problems log | everyone | `/staff/problems` (report with files, edit, add / remove files, add what I tried, solved, reopen) |
-| Workflows: step-by-step guides for each role (`src/lib/workflows` is a copy of the web's; a test fails when they differ) | everyone (Me tab), each role's own | none (static) |
+| Workflows: step-by-step guides for each role (`src/lib/workflows` is a copy of the web's; a test fails when they differ) | everyone (Tools and learning), each role's own | none (static) |
 | Waiting for you (Home): counts of what needs this person | whoever the server has counts for | `/notifications/summary` |
 | Orders: My/Team orders, On hold | GTM head + GTM leads (sellers) | `/staff/sales/orders`, `/staff/sales/orders/:id` |
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
@@ -41,7 +41,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Customers · B2B / B2C (search, switch type, GST details, reason, history) | Accounts, admin | `/staff/customers`, `/staff/customers/:id`, `PUT …/account-type` (`expectedType`) |
 | Past sales (search, dates, salesman, bill total, totals per salesman, details + history; Add a past sale; Correct one with the server's `version`; Delete / Restore after a yes) | Accounts, sellers, admin (the server scopes the list; buttons only when the sale's `can.delete` / `can.restore`) | `/staff/past-sales`, `/staff/past-sales/:id`, `POST /staff/past-sales`, `PUT …/:id`, `/staff/past-sales/sellers`, `/staff/past-sales/totals`, `DELETE …/:id`, `POST …/:id/restore` |
 | Service ratings (read only, by month) | GTM head, admin | `/order-ratings/panel/monthly?month=` |
-| Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
+| Waiting for approval: payments, bank transfers | Accounts, every team head, admin (the server picks the kinds) | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
 | Leads: Website / Meta (open on All, newest first; new leads belong to nobody until taken) | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
 | On a lead: move it to someone, edit its details (Meta: the date stays on RV web) | GTM head, admin move; the person following up may edit a website lead; + marketing head edits Meta (server decides) | `POST …/:id/reassign`, `PATCH …/:id`, `GET …/people` |
