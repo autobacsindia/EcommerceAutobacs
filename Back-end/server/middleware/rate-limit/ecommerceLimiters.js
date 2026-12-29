@@ -56,16 +56,53 @@ export const returnsRateLimit = rateLimit({
   }
 });
 
+/**
+ * A counter of its own per form. Without a keyGenerator the core falls back to the
+ * bare visitor id/IP, so every such limiter shares ONE counter: ten contact-form
+ * calls also used up the 5 consultation calls and the 20 support messages, and a
+ * careers applicant who retried a failed video upload was refused.
+ */
+const ownBucket = (name) => (req) => `rate_limit:${name}:${req.user?.id || getClientIp(req)}`;
+
 export const wishlistRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
-  message: 'Too many wishlist requests, please try again later'
+  message: 'Too many wishlist requests, please try again later',
+  keyGenerator: ownBucket('wishlist')
 });
 
 export const contactFormRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
-  message: 'Too many contact form submissions. Please wait before trying again.'
+  message: 'Too many contact form submissions. Please wait before trying again.',
+  keyGenerator: ownBucket('contact')
+});
+
+/**
+ * Careers applications. Each has its own counter, because one attempt makes up to
+ * three calls (upload permission, submit, clean-up) and applicants send two videos
+ * over mobile data, where uploads drop and are retried. Counting them together, and
+ * together with the contact form, refused people after a few honest tries.
+ */
+export const careersUploadRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many upload attempts. Please wait an hour and try again.',
+  keyGenerator: ownBucket('careers-upload')
+});
+
+export const careersSubmitRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many applications from this connection. Please wait an hour and try again.',
+  keyGenerator: ownBucket('careers-submit')
+});
+
+export const careersCleanupRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: 'Too many requests. Please wait before trying again.',
+  keyGenerator: ownBucket('careers-cleanup')
 });
 
 /**
@@ -85,7 +122,8 @@ export const partnershipRateLimit = rateLimit({
 export const consultationRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
-  message: 'Too many consultation requests. Please wait before trying again.'
+  message: 'Too many consultation requests. Please wait before trying again.',
+  keyGenerator: ownBucket('consultation')
 });
 
 /**
@@ -101,7 +139,8 @@ export const consultationRateLimit = rateLimit({
 export const supportSubmitRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 20,
-  message: 'Too many support messages. Please wait before sending another.'
+  message: 'Too many support messages. Please wait before sending another.',
+  keyGenerator: ownBucket('support')
 });
 
 /**
