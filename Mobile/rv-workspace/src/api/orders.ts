@@ -11,7 +11,7 @@
  */
 import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
-import type { OrderPage, SalesOrder, ShipsFromBody, WorkOrder } from './types';
+import type { OrderPage, ProductChanges, SalesOrder, ShipsFromBody, WorkOrder } from './types';
 
 export type OrderList = 'mine' | 'on_hold' | 'processing' | 'delivered';
 
@@ -25,12 +25,20 @@ export interface OrdersApi {
   confirmShipsFrom(id: string, body: ShipsFromBody): Promise<WorkOrder>;
   shipsFromCities(): Promise<string[]>;
   salesOrder(id: string): Promise<SalesOrder>;
+  /** Products changed on the order after the customer agreed. Read only. */
+  productChanges(id: string): Promise<ProductChanges>;
   /** Top of my own lists. The server allows 5 and refuses a sixth in its own words. */
   setPinned(id: string, pinned: boolean): Promise<void>;
 }
 
 const enc = encodeURIComponent;
 
+/** Files opened with the app's login (deskApi.downloadFile, AuthImage). */
+export const orderFiles = {
+  summary: (id: string) => `/api/v1/staff/orders/${enc(id)}/order-summary`,
+  saleProof: (id: string, fileId: string) => `/api/v1/staff/attribution/orders/${enc(id)}/proof/${enc(fileId)}`,
+  productProof: (id: string, changeId: string, fileId: string) => `/api/v1/staff/orders/${enc(id)}/product-changes/${enc(changeId)}/proof/${enc(fileId)}`,
+};
 export const pinPath = (id: string) => `/staff/orders/${enc(id)}/pin`;
 
 /** The path for one list page. Exported for tests. */
@@ -52,6 +60,10 @@ export function createOrdersApi(http: Http): OrdersApi {
     workOrder: async (id) => (await http.get<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}`)).order,
     confirmShipsFrom: async (id, body) => (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}/ships-from`, body)).order,
     shipsFromCities: async () => (await http.get<{ cities: string[] }>('/suppliers/ships-from-cities')).cities,
+    productChanges: async (id) => {
+      const r = await http.get<Partial<ProductChanges>>(`/staff/orders/${enc(id)}/product-changes`);
+      return { changes: r.changes ?? [], invoiceNeedsReplacing: r.invoiceNeedsReplacing === true };
+    },
     setPinned: async (id, pinned) => { await (pinned ? http.post(pinPath(id), {}) : http.del(pinPath(id))); },
     salesOrder: async (id) => (await http.get<{ order: SalesOrder }>(`/staff/sales/orders/${enc(id)}`)).order,
   };

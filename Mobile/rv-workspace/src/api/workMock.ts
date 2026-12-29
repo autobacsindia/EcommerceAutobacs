@@ -7,6 +7,8 @@ import { ApiError } from './http';
 import type {
   BankTransfer, InboxItem, PaymentRequest, Problem, ProblemRow, Quotation, WorkApi,
 } from './work';
+import { OVERDUE_REASONS } from '../lib/overdue';
+import { mockWorkOrder, setMockWorkOrder } from './mock';
 import type { WorkOrder } from './types';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
@@ -269,6 +271,18 @@ export function createMockWorkApi(): WorkApi {
     addParcelStep: async () => noOrder(),
     setParcelEta: async () => noOrder(),
     markDelivered: async () => noOrder(),
+    async giveOverdueReason(orderId, shipmentId, input) {
+      await wait();
+      const o = mockWorkOrder(orderId);
+      const given = { code: input.code, label: OVERDUE_REASONS.find((r) => r.value === input.code)!.label, note: input.note.trim(), by: 'Demo Staff', at: new Date().toISOString() };
+      const next = { ...o, parcels: o.parcels.map((p) => (p.id !== shipmentId ? p : {
+        ...p,
+        overdueReason: { ...given, text: given.note ? `${given.label} — ${given.note}` : given.label },
+        overdueReasonHistory: [{ ...given, forDate: input.expectedDate }, ...(p.overdueReasonHistory ?? [])],
+      })) };
+      setMockWorkOrder(next);
+      return next;
+    },
     undoDelivered: async () => noOrder(),
   };
 }

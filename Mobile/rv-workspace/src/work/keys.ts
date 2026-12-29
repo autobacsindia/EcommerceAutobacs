@@ -30,6 +30,8 @@ export const DELIVERY_FEES_KEY = ['delivery-fees'] as const;
 export const REFUNDS_KEY = ['refunds'] as const;
 export const returnRefundKey = (id: string) => ['return-refund', id] as const;
 export const orderPaymentsKey = (orderId: string) => ['order', orderId, 'supplier-payments'] as const;
+export const productChangesKey = (orderId: string) => ['order', orderId, 'product-changes'] as const;
+export const orderCreditKey = (orderId: string) => ['supplier-credit', 'order', orderId] as const;
 export const SUPPLIER_CREDIT_KEY = ['supplier-credit'] as const;
 export const quotationFormKey = (id: string) => ['quotation', id, 'form'] as const;
 export const CUSTOMERS_KEY = ['customers'] as const;

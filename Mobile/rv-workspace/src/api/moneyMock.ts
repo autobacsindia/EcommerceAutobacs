@@ -204,7 +204,10 @@ export function createMockMoneyApi(): MoneyApi {
 
     async orderPayments(orderId) {
       await wait();
-      return { requests: payments.filter((p) => p.id.startsWith(`${orderId}:`)), deals: [] };
+      return { requests: payments.filter((p) => p.id.startsWith(`${orderId}:`)), deals: [], bills: orderId !== 'o1' ? [] : [{
+        id: 'sb1', number: 'SB-0007', supplier: { name: 'Demo Supplier' }, billNumber: 'DS/441', amount: 9000, paid: 4000, owed: 5000, waiting: 0,
+        state: 'part_paid', stateLabel: 'Part paid', payments: [{ id: 'pr7', number: 'PR-0107', statusLabel: 'Paid' }],
+      }] };
     },
     async pickSuppliers(prefix) {
       await wait(150);
@@ -236,6 +239,7 @@ export function createMockMoneyApi(): MoneyApi {
     async setPaymentCredit() { await wait(); },
 
     async creditOwing() { await wait(); return { suppliers: owing, capped: false }; },
+    async orderCredit(orderId) { await wait(); return { entries: credit.filter((e) => e.order?.id === orderId), nextAfter: null }; },
     async creditPending() { await wait(); return { entries: credit.filter((e) => e.status === 'pending'), nextAfter: null }; },
     async decideCredit(e, action) {
       await wait(400);
