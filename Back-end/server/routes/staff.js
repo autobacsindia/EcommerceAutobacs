@@ -780,10 +780,11 @@ router.get('/extra-charges', validateExtraChargeList, validateRequest, asyncHand
   res.json({ success: true, ...(await extraCharges.listExtras(req.user, req.query)) });
 }));
 
-// @route  PUT /staff/extra-charges/:id { amount?, reason? } — until Accounts has decided
+// @route  PUT /staff/extra-charges/:id { amount?, reason?, editReason? } — until Accounts has decided.
+//         editReason: why, required when the person did not raise the charge (Accounts, admin).
 router.put('/extra-charges/:id', validateExtraChargeId, validateRequest, asyncHandler(async (req, res) => {
-  const { amount, reason } = req.body;
-  res.json({ success: true, extra: await extraCharges.editExtra(req.user, req.params.id, { amount, reason }, req) });
+  const { amount, reason, editReason } = req.body;
+  res.json({ success: true, extra: await extraCharges.editExtra(req.user, req.params.id, { amount, reason, editReason }, req) });
 }));
 
 for (const [action, handler] of [
