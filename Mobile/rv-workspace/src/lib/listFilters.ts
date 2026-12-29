@@ -27,6 +27,14 @@ export type FilterDef = {
 /** What a list adds to its request. Empty values are never sent (api/query.ts). */
 export type ListQuery = Record<string, string>;
 
+/** Hot soup's kinds of work, in RV web's words. */
+export const SOUP_SOURCES: Record<string, string> = {
+  order: 'Orders', task: 'Tasks & job cards', meta_lead: 'Meta leads', lead: 'Website leads', quotation: 'Quotations',
+  payment_request: 'Payments & expenses', bank_transfer: 'Bank transfers', extra_charge: 'Extra charges', return: 'Returns & refunds',
+  supplier_return: 'Supplier returns', leave: 'Leave', enquiry: 'Procurement enquiries', problem: 'Problems log', gst_invoice: 'GST invoices',
+  order_installer: 'Installers to find',
+};
+
 const NEWEST = 'Newest first';
 export const DAY_OPTIONS: readonly FilterOption[] = [
   { value: 'today', label: 'Today' },
@@ -89,6 +97,15 @@ export const listFilters = {
     sort(NEWEST, OLDEST, HIGH, LOW),
     { key: 'paid', label: 'Payment', allLabel: 'Paid or not', options: [{ value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Not paid yet' }] },
     ...seller(c.sellers), dates('Ordered on'),
+  ],
+  delayPeople: (teams: readonly FilterOption[]): FilterDef[] => [
+    ...some({ key: 'team', label: 'Team', allLabel: 'All teams', options: teams }),
+    { key: 'control', label: 'Late because', allLabel: 'Late for any reason', options: [{ value: 'inside', label: 'Inside our control (incl. no reason)' }, { value: 'outside', label: 'Outside our control' }] },
+    dates('Due'),
+  ],
+  soupBoard: (teams: readonly FilterOption[]): FilterDef[] => [
+    ...some({ key: 'team', label: 'Team', allLabel: 'All teams', options: teams.length ? [...teams, { value: 'unassigned', label: 'Unassigned' }, { value: 'admins', label: 'Admin to act' }] : [] }),
+    { key: 'subject', label: 'Kind of work', allLabel: 'Everything', options: Object.entries(SOUP_SOURCES).map(([value, label]) => ({ value, label })) },
   ],
   workQueue: (deliveries: boolean): FilterDef[] => [sort(NEWEST, OLDEST), ...(deliveries ? [ETA] : []), STEP, SOURCE, dates('Ordered on')],
   /** `paidTab`: the server opens the Paid list on the latest payment, every other list on the newest. */

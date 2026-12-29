@@ -29,6 +29,7 @@ function withQuery(base: string, params: Record<string, string | null | undefine
 // ── My delays ────────────────────────────────────────────────────────────────
 
 export type DelayBucket = 'late' | 'today' | 'pending';
+export type DelayControl = 'inside' | 'outside';
 export type DelayItem = {
   key: string;
   kind: 'order_step' | 'parcel' | 'task' | 'project';
@@ -38,13 +39,24 @@ export type DelayItem = {
   stageLabel?: string | null;
   dueAt?: string | null;
   minutesLate?: number | null;
-  reason?: { label: string; note?: string } | null;
+  reason?: { code?: string; label: string; note?: string; control?: DelayControl } | null;
+  /** The day of the next planned follow-up. */
+  nextFollowUp?: string | null;
+  flags?: { noEta?: boolean };
+  shipmentId?: string | null;
+  /** A parcel's expected delivery day. */
+  etaDay?: string | null;
   order?: { id: string; number: string } | null;
-  task?: { id: string; number?: number | string } | null;
+  task?: { id: string; number?: number | string; rev?: number } | null;
   project?: { id: string; code?: string } | null;
 };
 export type DelaySummary = { late: number; today: number; pending: number; noReason?: number; noEta?: number };
-export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; asOf?: string };
+export type DelayPerson = {
+  key: string; id: string | null; name: string; teamLabel: string; late: number; today: number; pending: number; noReason: number; minutesLate: number;
+};
+/** Who holds the most late work: a head sees their own team, the admin everyone. */
+export type DelayPeoplePage = { totals: DelaySummary & { outside?: number }; people: DelayPerson[]; nextCursor: string | null; truncated?: boolean; asOf?: string };
+export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; truncated?: boolean; asOf?: string };
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
@@ -180,6 +192,8 @@ export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; p
 
 export const teamPaths = {
   delays: (cursor?: string | null, bucket?: DelayBucket) => withQuery('/staff/delays/me', { bucket, cursor }),
+  delayPeople: (cursor?: string | null, filters?: ListQuery) => withQuery('/staff/delays', { ...filters, cursor }),
+  personDelays: (id: string, cursor?: string | null, filters?: ListQuery) => withQuery(`/staff/delays/people/${enc(id)}`, { ...filters, cursor }),
   expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
   payments: (tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery) => withQuery('/payment-requests', { ...filters, status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
@@ -213,6 +227,10 @@ export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, stri
 
 export interface TeamsApi {
   delays(cursor?: string | null, bucket?: DelayBucket): Promise<DelayPage>;
+  delayPeople(cursor?: string | null, filters?: ListQuery): Promise<DelayPeoplePage>;
+  personDelays(id: string, cursor?: string | null, filters?: ListQuery): Promise<DelayPage>;
+  /** "Mark done" on a late task, with the version on screen. */
+  finishTask(task: { id: string; rev?: number }): Promise<void>;
 
   myPayments(tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery): Promise<MyPaymentPage>;
   cancelPayment(id: string): Promise<void>;
@@ -236,6 +254,9 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
   const PR = '/payment-requests';
   return {
     delays: (cursor, bucket) => http.get<DelayPage>(teamPaths.delays(cursor, bucket)),
+    delayPeople: (cursor, filters) => http.get<DelayPeoplePage>(teamPaths.delayPeople(cursor, filters)),
+    personDelays: (id, cursor, filters) => http.get<DelayPage>(teamPaths.personDelays(id, cursor, filters)),
+    finishTask: async (t) => { await http.patch(`/staff/tasks/${enc(t.id)}`, { rev: t.rev, status: 'done' }); },
 
     myPayments: (tab, cursor, filters) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor, filters)),
     cancelPayment: async (id) => {

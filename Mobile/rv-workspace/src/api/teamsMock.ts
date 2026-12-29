@@ -4,7 +4,7 @@
  * are fixed demo figures, never worked out here.
  */
 import { createMockPayDeskApi, mockAddPayRow, mockPayRows } from './payDeskMock';
-import type { GoogleReview, TeamsApi } from './teams';
+import type { DelayItem, GoogleReview, TeamsApi } from './teams';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -16,16 +16,25 @@ export function createMockTeamsApi(): TeamsApi {
     { id: 'g2', status: 'verified', submittedBy: { name: 'Rahul (GTM)' }, customerName: 'Meera S', orderNumber: 'AB-10377', claimedStars: 5, stars: 5, points: 20, createdAt: ago(80), version: 2 },
   ];
 
+  const count = (b: DelayItem['bucket']) => delays.filter((d) => d.bucket === b).length;
+  const page = () => ({ summary: { late: count('late'), today: count('today'), pending: count('pending'), noReason: 1, noEta: 1 }, nextCursor: null, items: delays });
+  let delays: DelayItem[] = [
+    { key: 'd1', kind: 'parcel', bucket: 'late', title: 'AB-10402 · parcel to Pune', subtitle: 'Customer: Anil P', stageLabel: 'Out for delivery', dueAt: ago(26), minutesLate: 540, reason: null, order: { id: 'o2', number: 'AB-10402' }, shipmentId: 's1', etaDay: ago(48).slice(0, 10) },
+    { key: 'd2', kind: 'task', bucket: 'today', title: 'T-118 · Call back Mr. Iyer', stageLabel: 'Task', dueAt: ago(-4), reason: null, task: { id: 't1', number: 118, rev: 1 } },
+    { key: 'd3', kind: 'order_step', bucket: 'pending', title: 'AB-10431 · stock check', stageLabel: 'Stock check', dueAt: ago(-20), reason: null, order: { id: 'o1', number: 'AB-10431' }, flags: { noEta: true } },
+  ];
+
   return {
-    async delays() {
+    async delays() { await wait(); return page(); },
+    async personDelays() { await wait(); return page(); },
+    async finishTask(t) { await wait(); delays = delays.filter((d) => d.task?.id !== t.id); },
+    async delayPeople() {
       await wait();
       return {
-        summary: { late: 1, today: 1, pending: 1 },
-        nextCursor: null,
-        items: [
-          { key: 'd1', kind: 'parcel', bucket: 'late', title: 'AB-10402 · parcel to Pune', subtitle: 'Customer: Anil P', stageLabel: 'Out for delivery', dueAt: ago(26), minutesLate: 540, reason: null, order: { id: 'o2', number: 'AB-10402' } },
-          { key: 'd2', kind: 'task', bucket: 'today', title: 'T-118 · Call back Mr. Iyer', stageLabel: 'Task', dueAt: ago(-4), reason: null, task: { id: 't1', number: 118 } },
-          { key: 'd3', kind: 'order_step', bucket: 'pending', title: 'AB-10431 · stock check', stageLabel: 'Stock check', dueAt: ago(-20), reason: null, order: { id: 'o1', number: 'AB-10431' } },
+        totals: { late: 3, today: 1, pending: 4, noReason: 2, outside: 1 }, nextCursor: null, asOf: ago(0),
+        people: [
+          { key: 'p1', id: 'u1', name: 'Demo Staff', teamLabel: 'Operations', late: 2, today: 1, pending: 3, noReason: 1, minutesLate: 1020 },
+          { key: 'p2', id: 'u2', name: 'Demo Procurement', teamLabel: 'Procurement', late: 1, today: 0, pending: 1, noReason: 1, minutesLate: 180 },
         ],
       };
     },

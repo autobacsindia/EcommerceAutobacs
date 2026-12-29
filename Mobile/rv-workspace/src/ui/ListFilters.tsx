@@ -37,11 +37,11 @@ export function useListFilters(defs: readonly FilterDef[], startText = '') {
   };
 }
 
-export function ListFilters({ list, placeholder }: { list: ReturnType<typeof useListFilters>; placeholder: string }) {
+export function ListFilters({ list, placeholder }: { list: ReturnType<typeof useListFilters>; /** Leave out where the server has no search. */ placeholder?: string }) {
   const on = list.defs.some((d) => list.values[d.key]);
   return (
     <>
-      <SearchBar value={list.text} onChange={list.setText} placeholder={placeholder} />
+      {placeholder ? <SearchBar value={list.text} onChange={list.setText} placeholder={placeholder} /> : null}
       {list.defs.length ? (
         <FilterRow active={on} onClear={list.clear}>
           {list.defs.map((d) => (
