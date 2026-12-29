@@ -170,10 +170,18 @@ export const listFilters = {
     { key: 'changed', label: 'Bank details', allLabel: 'Any bank details', options: [{ value: 'recent', label: 'Changed in the last 30 days' }] },
   ],
   /** Marketing: every website and sales order, to look at only. */
-  siteOrders: (): FilterDef[] => [
+  /** Marketing's list of every order. `sellers`: GET /staff/attribution/sellers. */
+  siteOrders: (sellers: readonly FilterOption[] = []): FilterDef[] => [
+    sort(NEWEST, OLDEST, HIGH, LOW),
     { key: 'status', label: 'Status', allLabel: 'Any status', options: [{ value: 'awaiting_payment', label: 'Awaiting payment' }, { value: 'processing', label: 'Processing' }, { value: 'shipped', label: 'Shipped' }, { value: 'delivered', label: 'Delivered' }, { value: 'returned', label: 'Returned' }, { value: 'cancelled', label: 'Cancelled' }] },
-    { key: 'seller', label: 'Sold by', allLabel: 'Website + salesmen', options: [{ value: 'website', label: 'Website orders' }] },
-    { ...day('Ordered on'), range: ['startDate', 'endDate'] },
+    {
+      key: 'paymentStatus', label: 'Payment', allLabel: 'Paid, waiting or refunded', options: [
+        { value: 'paid', label: 'Paid' }, { value: 'pending', label: 'Waiting for payment' }, { value: 'refunded', label: 'Refunded' }, { value: 'failed,cancelled,expired', label: 'Unpaid / abandoned' },
+      ],
+    },
+    { key: 'seller', label: 'Sold by', allLabel: 'Website + salesmen', options: [{ value: 'website', label: 'Website orders' }, ...sellers] },
+    { ...dates('Ordered on'), range: ['startDate', 'endDate'] },
+    AMOUNT,
   ],
   /** `reps`: the sales names a lead can belong to (GET /leads/reps). */
   siteLeads: (reps: readonly FilterOption[] = []): FilterDef[] => [

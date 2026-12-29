@@ -25,7 +25,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: '/marketing/brands' },
   { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: '/marketing/categories' },
   { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: '/marketing/vehicles' },
-  { key: 'orders', label: 'Orders', text: 'Every order with its status, payment and source — to look at. Export and order pages are on RV web.', href: '/marketing/orders' },
+  { key: 'orders', label: 'Orders', text: 'Every order with its status, payment, refund and source, and export to Excel. To look at: the order page is on RV web.', href: '/marketing/orders' },
   { key: 'extra-received', label: 'Extra payments received', text: 'Extra money customers paid outside the website, with screenshot and reason.', href: '/extra-received' },
   { key: 'blog', label: 'Blog & media', text: 'Edit and publish blog posts, approve comments. New posts, the gallery and videos are on RV web.', href: '/marketing/blog' },
   { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: '/marketing/seo' },

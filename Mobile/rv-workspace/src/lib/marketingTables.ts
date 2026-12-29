@@ -40,7 +40,9 @@ export type SiteOrderRow = {
   gatewayOffer?: { discount?: number; amountPaid?: number } | null;
   extras?: { added: number; totalToCollect: number; balanceDue: number } | null;
   user?: { name?: string; email?: string } | null;
-  items?: unknown[];
+  items?: { _id?: string; quantity?: number }[];
+  refundDetails?: { status?: string } | null;
+  cancellations?: { lines?: { itemId: string; quantity: number }[]; refund?: { status?: string } | null }[];
   buyer?: { type?: string; gstin?: string };
 };
 

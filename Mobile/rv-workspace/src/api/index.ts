@@ -41,6 +41,7 @@ import { createMockSprocketApi } from './sprocketMock';
 import { createMarketingApi, type MarketingApi } from './marketing';
 import { createCustomerMessagesApi, createMockCustomerMessagesApi, type CustomerMessagesApi } from './customerMessages';
 import { createMockMarketingApi, demoLeads } from './marketingMock';
+import { createMockSiteOrdersApi, createSiteOrdersApi, type SiteOrdersApi } from './siteOrders';
 import { createMockSiteLeadsApi, createSiteLeadsApi, type SiteLeadsApi } from './siteLeads';
 import { createCatalogueApi, type CatalogueApi } from './catalogue';
 import { createMockCatalogueApi } from './catalogueMock';
@@ -166,6 +167,9 @@ export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : c
 
 /** Working the marketing Leads sheet: claim, owner, status, log a contact, many at once. */
 export const siteLeadsApi: SiteLeadsApi = IS_MOCK ? createMockSiteLeadsApi(demoLeads) : createSiteLeadsApi(real().http);
+
+/** The marketing Orders list's salesmen filter and its export. */
+export const siteOrdersApi: SiteOrdersApi = IS_MOCK ? createMockSiteOrdersApi() : createSiteOrdersApi({ http: real().http, baseUrl: real().API_URL, download: downloadToCache });
 
 /** Messages sent to customers (admin + marketing), read only. */
 export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);
