@@ -103,6 +103,24 @@ export const changeFlag = (orderId, value, set) => IncentiveOrderFlag.findOneAnd
   { $set: { specialSourcing: value, ...set }, $inc: { rev: 1 } },
   { upsert: true, new: true }
 ).lean();
+/**
+ * "Sold by" changed: new revision, and a note that the ledger owes this order a run.
+ * Joins the caller's transaction, so the seller and the note land together or not at all.
+ */
+export const noteSellerChange = (orderId, { cleared, at }, session) => IncentiveOrderFlag.updateOne(
+  { order: orderId },
+  { $set: { sellerCleared: cleared, sellerChangedAt: at }, $inc: { rev: 1 } },
+  { upsert: true, session }
+);
+/**
+ * Seller changes the ledger still owes a run, oldest first. Unindexed on purpose: the
+ * collection holds one small row per hand-changed order, not one per order.
+ */
+export const owedSellerChanges = (limit) => IncentiveOrderFlag.find({ sellerChangedAt: { $type: 'date' } })
+  .select('order rev').sort({ sellerChangedAt: 1 }).limit(limit).lean();
+/** Done — unless the seller changed again meanwhile (`rev` moved on). */
+export const settleSellerChange = ({ order, rev }) =>
+  IncentiveOrderFlag.updateOne({ order, rev }, { $unset: { sellerChangedAt: '' } });
 
 // ── Ledger (insert-only) ─────────────────────────────────────────────────────
 

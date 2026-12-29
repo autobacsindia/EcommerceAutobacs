@@ -23,6 +23,9 @@
  *   - The whole order refunded or cancelled → everything left.
  *   - The order's earn set changing (seller reassigned, special-sourcing
  *     toggled) → the old rows fully, then the new rows are earned.
+ *   - "Sold by" set to nobody → the old rows fully. A seller change is noted on the
+ *     order's IncentiveOrderFlag in the same transaction; the sweep works through those
+ *     notes, so one is never lost however old the order is.
  *   - The product was changed to a cheaper one and the difference went back to the
  *     customer (a PAID price correction, reason product_changed) → the points on that
  *     difference (owner, 2026-12-29). Other price corrections do not touch points.
@@ -113,10 +116,16 @@ export async function earnersFor(order, cache = {}) {
   return [];
 }
 
+/**
+ * "Sold by" was set to nobody. Only a noted change counts, so orders cleared before
+ * these notes existed keep what they have.
+ */
+const isUncredited = (order, flag) => !order.salesUser && !!flag?.sellerCleared;
+
 /** Build the earn rows this order SHOULD have right now (not yet inserted). */
 export async function desiredEarnRows(order, ctx) {
   const proof = verifyPaid(order, ctx.payments, ctx.transfers);
-  if (!proof.verified) return { proof, rows: [] };
+  if (!proof.verified || isUncredited(order, ctx.flag)) return { proof, rows: [] };
   const earners = await earnersFor(order, ctx.cache);
   if (!earners.length) return { proof, rows: [] };
 
@@ -351,11 +360,14 @@ export async function processOrder(order, ctx) {
   const extraValue = (ctx.extras || []).filter(extraEarns).reduce((a, x) => a + (Number(x.amount) || 0) / (1 + rules.gstRate), 0);
   const belowBonus = !!cut.at && cut.valueAfter + extraValue < (rules.perOrderBonusMinValue || 0);
 
+  const uncredited = isUncredited(order, ctx.flag);
   const out = [];
   for (const e of earns) {
     let fraction = 0; let reason = null; let at = ctx.now;
     const extra = e.component === 'extra' ? extraById.get(String(e.inputs?.extraId)) : null;
-    if (e.component === 'extra' && extra && !extraEarns(extra)) {
+    if (uncredited) {
+      fraction = 1; reason = 'recompute';
+    } else if (e.component === 'extra' && extra && !extraEarns(extra)) {
       fraction = 1; reason = extra.status === 'voided' ? 'extra_void' : extra.refund ? 'extra_refund' : 'recompute';
       at = extra.voidedAt || extra.refund?.completedAt || ctx.now;
     } else if (e.component === 'extra' && extra && paidBeforeStart(extra, ctx)) {
@@ -427,9 +439,31 @@ export async function loadBatchContext(orders) {
 
 export const { ORDER_FIELDS } = repo;
 
+/** Seller changes one sweep settles; the rest wait for the next one. */
+const SELLER_CHANGES_PER_SWEEP = 500;
+
+/**
+ * The seller changes still owed a run (see IncentiveOrderFlag.sellerChangedAt). Runs
+ * after the main pass, on a fresh read of each order, so it also puts right anything
+ * that pass wrote from a copy read just before the change. A failure stays owed.
+ */
+async function settleSellerChanges({ now, log, totals }) {
+  for (const owed of await repo.owedSellerChanges(SELLER_CHANGES_PER_SWEEP)) {
+    try {
+      const r = await processOrderById(owed.order, now);
+      totals.earned += r.earned; totals.reversed += r.reversed;
+      await repo.settleSellerChange(owed);
+    } catch (err) {
+      totals.failed += 1;
+      log.error?.(`[Incentives] seller change on order ${owed.order} failed: ${err.message}`);
+    }
+  }
+}
+
 /**
  * The scheduled sweep. Looks at sales orders paid in the last `lookbackDays`
- * (long enough for the return window plus refund processing), in batches.
+ * (long enough for the return window plus refund processing), in batches, then at
+ * every seller change not yet followed, whatever the order's age.
  */
 export async function runSweep({ now = new Date(), lookbackDays = 120, batchSize = 200, log = console } = {}) {
   const since = new Date(now.getTime() - lookbackDays * DAY);
@@ -458,6 +492,7 @@ export async function runSweep({ now = new Date(), lookbackDays = 120, batchSize
     after = orders[orders.length - 1];
     if (orders.length < batchSize) break;
   }
+  await settleSellerChanges({ now, log, totals });
   return totals;
 }
 

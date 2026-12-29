@@ -6,8 +6,9 @@
  * so it is missing from that salesman's orders and reports. Admin and marketing
  * fix that here.
  *
- * What this may change: `salesUser` and nothing else. Never price, payment or
- * status. Hence the limits:
+ * What this may change: `salesUser` and nothing else on the order. Never price,
+ * payment or status. The seller's Roav Points follow (services/incentives/ledgerService.js):
+ * the change and a note for the points sweep are saved together. Hence the limits:
  *   - any PAID order — a website order credited to a salesman, a salesman's order
  *     moved to another salesman, or either set back to "Website order" (the admin
  *     orders list's "Sold by" dropdown).
@@ -25,10 +26,13 @@
  */
 
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
 import userRepository from '../repositories/userRepository.js';
+import { noteSellerChange } from '../repositories/incentiveRepository.js';
+import { processOrderById } from './incentives/ledgerService.js';
 import { STAFF_TEAMS, canSell } from '../config/staff.js';
 import { orderNumber } from './invoiceService.js';
 import { pinnedIds, inPinOrder } from './orderPinService.js';
@@ -238,6 +242,34 @@ const entryFor = (order, changeId, actor) => (order?.salesAttribution || [])
 const loadRow = (orderId) => orderRepository.model.findById(orderId).populate(ROW_POPULATE).lean();
 
 /**
+ * Save the seller, its record and the note for the points sweep, together or not at all.
+ * @returns {Promise<boolean>} false when the order no longer matches `filter`
+ */
+async function saveSeller(filter, { to, entry }) {
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(async () => {
+      const { matchedCount } = await orderRepository.model.updateOne(
+        filter, { $set: { salesUser: to }, $push: { salesAttribution: entry } }, { session },
+      );
+      if (matchedCount) await noteSellerChange(filter._id, { cleared: !to, at: entry.at }, session);
+      return matchedCount > 0;
+    });
+  } finally {
+    await session.endSession();
+  }
+}
+
+/** Points now rather than in a few minutes. A failure loses nothing: the sweep reads the saved note. */
+async function movePoints(orderId) {
+  try {
+    await processOrderById(orderId);
+  } catch (err) {
+    console.error(`[Attribution] points for order ${orderId} left to the sweep: ${err.message}`);
+  }
+}
+
+/**
  * Credit (or un-credit, `salesUserId: null`) a paid website order.
  * @param {{ salesUserId: string|null, expectedSalesUserId: string|null, changeId: string, note?: string }} input
  *   `expectedSalesUserId` — the seller the person saw on screen (null = "no one").
@@ -287,25 +319,20 @@ export async function setSeller(actor, orderId, { salesUserId = null, expectedSa
     changeId,
     ...(proofFiles.length && { proofFiles }),
   };
-  let updated;
+  let saved;
   try {
-    // One atomic write: the seller, the record and the retry guard land together or not at all.
-    updated = await orderRepository.model.findOneAndUpdate(
-      {
-        _id: order._id,
-        paymentStatus: 'paid',
-        salesUser: expected,
-        'salesAttribution.changeId': { $ne: changeId },
-        [`salesAttribution.${MAX_CHANGES - 1}`]: { $exists: false },
-      },
-      { $set: { salesUser: to }, $push: { salesAttribution: entry } },
-      { new: true },
-    ).populate(ROW_POPULATE).lean();
+    saved = await saveSeller({
+      _id: order._id,
+      paymentStatus: 'paid',
+      salesUser: expected,
+      'salesAttribution.changeId': { $ne: changeId },
+      [`salesAttribution.${MAX_CHANGES - 1}`]: { $exists: false },
+    }, { to, entry });
   } catch (err) {
     await removeProof(proofFiles);
     throw err;
   }
-  if (!updated) {
+  if (!saved) {
     await removeProof(proofFiles);
     // Lost to our own double-click (it went through) or to another person (it did not).
     const now = await loadRow(order._id);
@@ -316,7 +343,8 @@ export async function setSeller(actor, orderId, { salesUserId = null, expectedSa
   auditLogger.logAction(req, 'UPDATE', 'Order', idOf(order._id), {
     change: 'sales_attribution', from: expected, to, note: text || undefined, files: proofFiles.length, changeId,
   });
-  return shapeRow(updated);
+  await movePoints(order._id);
+  return shapeRow(await loadRow(order._id));
 }
 
 /** One proof file, streamed through us (never a public link) to those who may see the credit history. */
