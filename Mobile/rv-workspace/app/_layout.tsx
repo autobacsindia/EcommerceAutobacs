@@ -291,6 +291,7 @@ function Gate() {
         <Stack.Screen name="marketing/banner-edit" options={{ title: 'Promo banner' }} />
         <Stack.Screen name="marketing/banners" options={{ title: 'Promo banners' }} />
         <Stack.Screen name="marketing/leads" options={{ title: 'Leads' }} />
+        <Stack.Screen name="marketing/lead" options={{ title: 'Lead' }} />
         <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />

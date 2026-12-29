@@ -40,7 +40,8 @@ import { createSprocketApi, type SprocketApi } from './sprocket';
 import { createMockSprocketApi } from './sprocketMock';
 import { createMarketingApi, type MarketingApi } from './marketing';
 import { createCustomerMessagesApi, createMockCustomerMessagesApi, type CustomerMessagesApi } from './customerMessages';
-import { createMockMarketingApi } from './marketingMock';
+import { createMockMarketingApi, demoLeads } from './marketingMock';
+import { createMockSiteLeadsApi, createSiteLeadsApi, type SiteLeadsApi } from './siteLeads';
 import { createCatalogueApi, type CatalogueApi } from './catalogue';
 import { createMockCatalogueApi } from './catalogueMock';
 import { createPartnersApi, type PartnersApi } from './partners';
@@ -162,6 +163,9 @@ export const sprocketApi: SprocketApi = IS_MOCK ? createMockSprocketApi() : crea
 
 /** The marketing panel's phone parts: coupons, promo banners, festival theme, consultations. */
 export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : createMarketingApi(real().http);
+
+/** Working the marketing Leads sheet: claim, owner, status, log a contact, many at once. */
+export const siteLeadsApi: SiteLeadsApi = IS_MOCK ? createMockSiteLeadsApi(demoLeads) : createSiteLeadsApi(real().http);
 
 /** Messages sent to customers (admin + marketing), read only. */
 export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);

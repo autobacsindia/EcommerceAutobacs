@@ -32,7 +32,8 @@ const consultations: Consultation[] = [
   { _id: 'cs3', name: 'Arun Das', whatsapp: '9800000113', city: 'Thrissur', makeModel: 'Maruti Jimny', upgrades: ['Roof rack'], status: 'completed', createdAt: ago(200) },
 ];
 
-const leads: SiteLeadRow[] = [
+/** Shared with the demo lead screen (siteLeads.ts). */
+export const demoLeads: SiteLeadRow[] = [
   { _id: 'ld1', name: 'Vishnu Prasad', phone: '9800000201', sources: [{ type: 'cart_abandoned' }, { type: 'payment_failed' }], status: 'new', assignedRep: null, leadScore: 72, hasPurchased: false, createdAt: ago(3) },
   { _id: 'ld2', name: 'Meera Joseph', phone: '9800000202', sources: [{ type: 'consultation' }], status: 'contacted', assignedRep: { _id: 'r1', name: 'Anoop' }, leadScore: 41, hasPurchased: true, nextFollowUpAt: new Date(Date.now() + 86400_000).toISOString(), createdAt: ago(50) },
   { _id: 'ld3', name: 'Sajan Thomas', phone: '9800000203', sources: [{ type: 'dormant_user' }], status: 'lost', assignedRep: { _id: 'r2', name: 'Divya' }, leadScore: 0, hasPurchased: false, createdAt: ago(400) },
@@ -50,7 +51,7 @@ export function createMockMarketingApi(): MarketingApi {
     async leads({ assignment, bucket, search }) {
       await wait();
       const term = search.trim().toLowerCase();
-      const rows = leads.filter((l) => (assignment === 'all' || !l.assignedRep)
+      const rows = demoLeads.filter((l) => (assignment === 'all' || !l.assignedRep)
         && (bucket === 'all' || (bucket === 'active' ? l.status !== 'lost' && l.status !== 'won' : l.status === 'lost'))
         && (!term || [l.name, l.phone].some((v) => (v ?? '').toLowerCase().includes(term))));
       return { leads: rows.map((l) => ({ ...l })), page: 1, pages: 1, total: rows.length };

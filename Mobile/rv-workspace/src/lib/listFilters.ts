@@ -175,7 +175,8 @@ export const listFilters = {
     { key: 'seller', label: 'Sold by', allLabel: 'Website + salesmen', options: [{ value: 'website', label: 'Website orders' }] },
     { ...day('Ordered on'), range: ['startDate', 'endDate'] },
   ],
-  siteLeads: (): FilterDef[] => [
+  /** `reps`: the sales names a lead can belong to (GET /leads/reps). */
+  siteLeads: (reps: readonly FilterOption[] = []): FilterDef[] => [
     sort(NEWEST, { value: 'score', label: 'Best leads (score)' }, { value: 'updated', label: 'Recently active' }, OLDEST, { value: 'recent_contact', label: 'Recently contacted' }, { value: 'follow_up', label: 'Follow-up date' }),
     {
       key: 'source', label: 'Source', allLabel: 'All sources', options: [
@@ -186,6 +187,7 @@ export const listFilters = {
         { value: 'order_cancelled', label: 'Order cancelled' },
         { value: 'cart_abandoned', label: 'Abandoned cart' },
         { value: 'backorder_waitlist', label: 'Backorder waitlist' },
+        { value: 'whatsapp_chat', label: 'WhatsApp chat' },
         { value: 'partner_application', label: 'Partner application' },
         { value: 'instagram_comment', label: 'Instagram comment' },
         { value: 'instagram_dm', label: 'Instagram message' },
@@ -196,7 +198,11 @@ export const listFilters = {
     },
     { key: 'status', label: 'Status', allLabel: 'All statuses', options: [{ value: 'new', label: 'New' }, { value: 'contacted', label: 'Contacted' }, { value: 'qualified', label: 'Qualified' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }] },
     { key: 'hasPurchased', label: 'Bought before', allLabel: 'Anyone', options: [{ value: 'true', label: 'Existing customers' }, { value: 'false', label: 'Never bought' }] },
-    { ...day('Came in'), range: ['createdFrom', 'createdTo'] },
+    { key: 'followUpDue', label: 'Follow-up', allLabel: 'Any follow-up', options: [{ value: 'true', label: 'Follow-up due' }] },
+    { key: 'neverContacted', label: 'Contact', allLabel: 'Contacted or not', options: [{ value: 'true', label: 'Never contacted' }] },
+    { key: 'reopened', label: 'Came back', allLabel: 'First time or back', options: [{ value: 'true', label: 'Reopened' }] },
+    ...some({ key: 'rep', label: 'Owner', allLabel: 'Any owner', options: reps }),
+    { ...dates('Came in'), range: ['createdFrom', 'createdTo'] },
   ],
   /** `sellers`: only for those who manage every sale (accounts, admin). Null = no salesman filter. */
   pastSales: (sellers: { id: string; name: string; current: boolean }[] | null = null): FilterDef[] => [

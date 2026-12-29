@@ -1,5 +1,5 @@
 /**
- * The marketing panel's two read-only tables on the phone — Leads and Orders —
+ * The marketing panel's two tables on the phone — Leads and Orders —
  * in RV web's words (lib/leads.ts labels, admin/orders/page.tsx row). Pure,
  * tested in tests/marketingTables.test.ts. Every amount printed is the server's
  * own figure; nothing is added up here.
@@ -57,6 +57,12 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   order_cancelled: 'Order cancelled',
   cart_abandoned: 'Abandoned cart',
   backorder_waitlist: 'Backorder waitlist',
+  whatsapp_chat: 'WhatsApp chat',
+  partner_application: 'Partner application',
+  instagram_comment: 'Instagram comment',
+  instagram_dm: 'Instagram message',
+  qr_coupon: 'QR coupon',
+  gift_coupon: 'Gift coupon',
   dormant_user: 'Never purchased',
 };
 

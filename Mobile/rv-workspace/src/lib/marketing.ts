@@ -35,7 +35,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes, stock and the live odds — publish, switch off, clone.', href: '/marketing/spin' },
   { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — make, edit, switch on or off.', href: '/marketing/banners' },
   { key: 'festival-theme', label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look — choose it, set its dates, switch it on or off.', href: '/marketing/festival' },
-  { key: 'leads', label: 'Leads', text: 'Every enquiry from the website and where each one is up to — to look at. Claiming and status changes are on RV web.', href: '/marketing/leads' },
+  { key: 'leads', label: 'Leads', text: 'Every enquiry from the website and where each one is up to: claim them, change status and log contacts.', href: '/marketing/leads' },
   { key: 'instagram-autodm', label: 'Instagram auto-DM', text: 'People who comment a keyword on our reels get your message and link by DM, and become GTM leads.', href: '/marketing/instagram' },
   { key: 'consultation', label: 'Consultations', text: 'Specialist consultation requests from the website.', href: '/marketing/consultations' },
   { key: 'customer-messages', label: 'Messages sent to customers', text: 'Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day.', href: '/customer-messages' },
