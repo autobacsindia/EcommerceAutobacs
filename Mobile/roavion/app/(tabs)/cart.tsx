@@ -23,7 +23,7 @@ import { Text } from '../../src/ui/selectable';
 export default function CartScreen() {
   const reelsOn = useFeature('reels');
   const router = useRouter();
-  const { cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, setQuantity, removeItem, customer } = useApp();
+  const { cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, setQuantity, removeItem, clearCart, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const deliveryFees = useDeliveryFees();
@@ -60,6 +60,12 @@ export default function CartScreen() {
     Alert.alert('Remove item', `Remove "${name}" from your cart?`, [
       { text: 'Keep', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => write(() => removeItem(productId, variantId)) },
+    ]);
+
+  const confirmClear = () =>
+    Alert.alert('Clear cart', 'Clear all items from cart?', [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Clear cart', style: 'destructive', onPress: () => write(clearCart) },
     ]);
 
   const soldOut = cart.items.some((i) => i.stock === 'out');
@@ -190,6 +196,19 @@ export default function CartScreen() {
           ))}
         </View>
 
+        <PressScale
+          onPress={confirmClear}
+          disabled={cartBusy}
+          haptic="selection"
+          hitSlop={8}
+          style={[s.clear, cartBusy && { opacity: 0.4 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Clear cart"
+        >
+          <Ionicons name="trash-outline" size={15} color={colors.red} />
+          <Text style={s.clearText}>Clear cart</Text>
+        </PressScale>
+
         <View style={s.note}>
           <Ionicons name="information-circle-outline" size={16} color={colors.green} />
           <Text style={s.noteText}>
@@ -274,6 +293,8 @@ const s = StyleSheet.create({
   stepBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   qty: { fontFamily: font.bold, fontSize: fs(14), color: colors.ink, minWidth: 28, textAlign: 'center' },
 
+  clear: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 6, minHeight: 36, marginBottom: spacing.md },
+  clearText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.red },
   note: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'center', padding: spacing.md,
     backgroundColor: colors.greenFaint, borderRadius: radius.md,

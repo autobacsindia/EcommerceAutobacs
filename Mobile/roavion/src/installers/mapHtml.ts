@@ -93,6 +93,7 @@ function handle(raw){
   if(m.type==='focus'){touched=true;var p=P.filter(function(x){return x.s===m.slug;})[0];if(p){selected=p.s;map.setView([p.a,p.o],Math.max(map.getZoom(),13));draw();}}
   if(m.type==='clear'){selected=null;draw();}
   if(m.type==='frame'){frame();}
+  if(m.type==='nome'&&me){map.removeLayer(me);me=null;touched=false;frame();}
   if(m.type==='me'&&typeof m.lat==='number'&&typeof m.lng==='number'){touched=true;
     if(me)map.removeLayer(me);
     me=L.circleMarker([m.lat,m.lng],{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);

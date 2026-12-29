@@ -1,9 +1,10 @@
 /**
  * Installer Finder: the same public endpoints the website uses.
- * GET /installers (cursor-paginated, A→Z) and GET /installers/:slug.
+ * GET /installers (cursor-paginated, A→Z), GET /installers/:slug and
+ * GET /installers/area (where a typed area is).
  */
-import { api } from './client';
-import { toInstaller, type Installer } from '../installers/rules';
+import { ApiError, api } from './client';
+import { toArea, toInstaller, type Area, type Installer } from '../installers/rules';
 
 /** Rows per request; the server caps it at 500. */
 const PAGE = 500;
@@ -31,4 +32,15 @@ export async function fetchInstallers(signal?: AbortSignal): Promise<Installer[]
 export async function fetchInstaller(slug: string, signal?: AbortSignal): Promise<Installer | null> {
   const res = await api.get<{ installer?: unknown }>(`/installers/${encodeURIComponent(slug)}`, signal);
   return toInstaller(res.installer);
+}
+
+/** Where an area or PIN is ("Kakkanad", "682030"). Null when nothing has that name; throws when the lookup is down. */
+export async function fetchArea(text: string): Promise<Area | null> {
+  try {
+    const res = await api.get<{ area?: unknown }>(`/installers/area?q=${encodeURIComponent(text.trim())}`);
+    return toArea(res.area, text);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
 }

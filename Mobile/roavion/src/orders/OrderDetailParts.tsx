@@ -17,7 +17,9 @@ import { rupeesExact } from '../checkout/summary';
 import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, haptic, useToast } from '../ui';
 import { safePayUrl } from './orderActions';
-import type { ExtraCharge, OrderMoney, ShippingAddress } from './orderMoney';
+import type { Buyer } from './buyer';
+import type { HistoryRow } from './history';
+import { refundMethodLabel, refundStatusLabel, type ExtraCharge, type OrderMoney, type RefundInfo, type ShippingAddress } from './orderMoney';
 import { RATING_COMMENT_MAX, STAR_LABELS, ratingEditNote, ratingWanted } from './serviceRating';
 import { Pressable, Text } from '../ui/selectable';
 
@@ -223,6 +225,72 @@ export function DeliveryAddressCard({ address }: { address: ShippingAddress | nu
   );
 }
 
+/** The order's refund: the amount, where it has got to and how it is sent (the server's record). */
+export function RefundInfoCard({ refund }: { refund: RefundInfo | null }) {
+  if (!refund) return null;
+  return (
+    <View style={s.card}>
+      <Text style={s.title}>Refund information</Text>
+      <Row label="Refund amount" value={money(refund.amount)} strong />
+      {refund.status ? <Row label="Status" value={refundStatusLabel(refund.status)} /> : null}
+      {refund.method ? <Row label="Method" value={refundMethodLabel(refund.method)} /> : null}
+    </View>
+  );
+}
+
+/** "Billed to" on a business order: the name and GSTIN exactly as billed. */
+export function BilledToCard({ buyer }: { buyer: Buyer | null }) {
+  if (!buyer) return null;
+  return (
+    <View style={s.card}>
+      <View style={s.titleRow}>
+        <Ionicons name="business-outline" size={16} color={colors.green} />
+        <Text style={s.title}>Billed to</Text>
+      </View>
+      <View style={{ gap: 2 }}>
+        {buyer.legalName ? <Text style={s.rowStrong}>{buyer.legalName}</Text> : null}
+        {buyer.gstin ? <Text style={s.addr}>GSTIN {buyer.gstin}</Text> : null}
+        {buyer.address.map((l, i) => <Text key={i} style={s.addr}>{l}</Text>)}
+      </View>
+    </View>
+  );
+}
+
+/** Every status change with its date, reason and notes. Closed until tapped. */
+export function OrderTimeline({ rows }: { rows: HistoryRow[] }) {
+  const [open, setOpen] = useState(false);
+  if (!rows.length) return null;
+  return (
+    <View style={s.card}>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        style={s.timelineHead}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel="Order timeline"
+      >
+        <Text style={[s.title, { flex: 1 }]}>Order timeline ({rows.length})</Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+      </Pressable>
+      {open ? rows.map((r, i) => (
+        <View key={r.key} style={s.event}>
+          <View style={s.eventRail}>
+            <View style={s.eventDot} />
+            {i < rows.length - 1 ? <View style={s.eventLine} /> : null}
+          </View>
+          <View style={s.eventBody}>
+            <Text style={s.rowStrong}>{r.label}</Text>
+            {r.when ? <Text style={s.muted}>{r.when}</Text> : null}
+            {r.reason ? <Text style={s.addr}>Reason: {r.reason}</Text> : null}
+            {r.notes ? <Text style={s.addr}>Notes: {r.notes}</Text> : null}
+          </View>
+        </View>
+      )) : null}
+    </View>
+  );
+}
+
 /** "How was your experience with our team?" — delivered orders only, as on the website. */
 export function ServiceRatingCard({ orderId, status }: { orderId: string; status: string }) {
   const wanted = ratingWanted(status);
@@ -343,6 +411,12 @@ const s = StyleSheet.create({
   },
   noticeTitle: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink },
   noticeBody: { ...type.caption, color: colors.ink2, lineHeight: fs(17) },
+  timelineHead: { flexDirection: 'row', alignItems: 'center', minHeight: 28 },
+  event: { flexDirection: 'row', gap: spacing.md },
+  eventRail: { width: 10, alignItems: 'center', paddingTop: 6 },
+  eventDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green },
+  eventLine: { flex: 1, width: 2, marginTop: 4, backgroundColor: colors.line },
+  eventBody: { flex: 1, gap: 2, paddingBottom: spacing.md },
   stars: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   input: {
     minHeight: 76, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,

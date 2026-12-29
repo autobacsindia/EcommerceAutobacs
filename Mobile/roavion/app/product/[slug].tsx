@@ -58,6 +58,7 @@ import { ZoomViewer } from '../../src/product/ZoomViewer';
 import { useSaved } from '../../src/product/useSaved';
 import { htmlToText } from '../../src/product/htmlText';
 import AboutText from '../../src/product/AboutText';
+import { ConsultBanner, QuantityStepper, VehicleCompatibility, WhyChoose } from '../../src/product/ProductInfo';
 import { DeliveryEstimateLine, EmiInfo, FestivalTag, SaleCountdown } from '../../src/product/BuyBoxExtras';
 import { JoinWaitlistButton } from '../../src/product/JoinWaitlistButton';
 import { ComplementaryRail, RecentlyViewedRail, SimilarRail } from '../../src/product/ProductRails';
@@ -118,6 +119,7 @@ export default function ProductScreen() {
   const [pastGallery, setPastGallery] = useState(false);
   /** Two labelled buttons with icons do not fit side by side under this width. */
   const narrow = width < 380;
+  const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [buying, setBuying] = useState(false);
   /** Chosen option of a `variable` product. Never pre-picked: the customer chooses. */
@@ -238,7 +240,7 @@ export default function ProductScreen() {
     if (needsOption && !variant) return askForOption();
     haptic.light();
     try {
-      await addItem(p.id, 1, variant?.id ?? null);
+      await addItem(p.id, qty, variant?.id ?? null);
       haptic.success();
       showAdded();
     } catch (err) {
@@ -251,7 +253,7 @@ export default function ProductScreen() {
     haptic.medium();
     setBuying(true);
     try {
-      await addItem(p.id, 1, variant?.id ?? null);
+      await addItem(p.id, qty, variant?.id ?? null);
       router.push(customer ? '/checkout' : '/login?next=/checkout');
     } catch (err) {
       fail(err);
@@ -445,6 +447,8 @@ export default function ProductScreen() {
               </View>
             )}
 
+            {!soldOut && !backorder && <QuantityStepper qty={qty} onChange={setQty} disabled={cartBusy || buying} />}
+
             {/* Trust chips — each one is backed by real data. */}
             <View style={s.trustRow}>
               {fits && <TrustChip icon="checkmark-circle" label={`Fits your ${carName}`} tone="green" />}
@@ -520,6 +524,8 @@ export default function ProductScreen() {
               </View>
             )}
 
+            <WhyChoose product={p} />
+
             {p.specs.length > 0 && (
               <View style={s.block}>
                 <Overline>Details</Overline>
@@ -549,6 +555,10 @@ export default function ProductScreen() {
                 </View>
               </View>
             )}
+
+            <VehicleCompatibility product={p} />
+
+            <ConsultBanner productName={p.name} />
 
             <View style={s.assure}>
               {[
