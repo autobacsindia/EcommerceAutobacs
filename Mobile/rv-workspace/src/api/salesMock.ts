@@ -301,6 +301,13 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       return { sellers: [{ id: 'u-me', name: 'Demo Staff', sales: 2, value: 42000 }], total: { sales: 2, value: 42000 } };
     },
 
+    async orderRating() { await wait(); return { rating: null, rated: false, canShareLink: true }; },
+    async ratingLink() {
+      await wait(300);
+      const url = 'https://example.test/rate/demo';
+      const message = `Hi Demo, thank you for buying from us! How was your experience with our team? Please rate us here (takes 10 seconds): ${url}`;
+      return { url, message, whatsappUrl: `https://wa.me/919845011122?text=${encodeURIComponent(message)}`, expiresAt: ago(-24 * 30) };
+    },
     async ratings(month) {
       await wait();
       if (!/^\d{4}-\d{2}$/.test(month)) throw new ApiError('Choose a month.', 400);

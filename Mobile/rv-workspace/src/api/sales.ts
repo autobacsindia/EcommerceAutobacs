@@ -15,6 +15,7 @@
  *                    POST /staff/past-sales, PUT /staff/past-sales/:id { …, version }   enter / correct one (amounts as typed;
  *                    `version` = the sale as read, so a stale edit is refused; `allowDuplicate` only after the server asks)
  *                    GET  /staff/past-sales/sellers   the "Sold by" list (accounts, admin)
+ *   Order rating     GET  /order-ratings/panel/order/:id · POST …/share-link
  *   Sales ratings    GET  /order-ratings/panel/monthly?month=YYYY-MM   (read only; admin all, a team head their team)
  *
  * The server checks every request and decides who may. Every amount on a
@@ -130,6 +131,16 @@ export const PAST_SALE_PAYMENT: Record<string, string> = {
 // ── ratings ──────────────────────────────────────────────────────────────────
 
 export type RatingRow = { salesperson: { id: string; name: string; team: string }; count: number; average: number; low: number; flagged: number };
+/** The customer's rating of our team on one order. `rating` only comes to managers; `rated` tells a salesman it is done. */
+export type OrderRating = {
+  rating: {
+    stars: number; comment: string; source: 'link' | 'account' | 'salesperson-link'; createdAt: string; editCount: number;
+    salesperson: { id: string; name: string } | null; sentBy: { id: string; name: string } | null; sameNetworkAsSender: boolean;
+  } | null;
+  rated: boolean;
+  canShareLink: boolean;
+};
+export type RatingLink = { url: string; message: string; whatsappUrl: string; expiresAt: string };
 export type RatingMonth = { month: string; rows: RatingRow[] };
 
 const Q = '/staff/sales/quotations';
@@ -155,6 +166,7 @@ export const salesPaths = {
   restorePastSale: (id: string) => `${PS}/${enc(id)}/restore`,
   pastSaleSellers: () => `${PS}/sellers`,
   pastSaleTotals: (o: { from?: string; to?: string; seller?: string }) => withQuery(`${PS}/totals`, { from: o.from, to: o.to, seller: o.seller }),
+  orderRating: (orderId: string) => `/order-ratings/panel/order/${enc(orderId)}`,
   ratings: (month: string) => `/order-ratings/panel/monthly?month=${enc(month)}`,
 };
 
@@ -191,6 +203,9 @@ export interface SalesApi {
   pastSaleSellers(): Promise<PastSaleSeller[]>;
   pastSaleTotals(o: { from?: string; to?: string; seller?: string }): Promise<PastSaleTotals>;
   ratings(month: string): Promise<RatingMonth>;
+  orderRating(orderId: string): Promise<OrderRating>;
+  /** A link for the customer to rate our team. Nothing is sent: the salesman sends the message. */
+  ratingLink(orderId: string): Promise<RatingLink>;
 }
 
 export function createSalesApi(http: Http): SalesApi {
@@ -228,5 +243,7 @@ export function createSalesApi(http: Http): SalesApi {
     pastSaleSellers: async () => (await http.get<{ sellers: PastSaleSeller[] }>(salesPaths.pastSaleSellers())).sellers,
     pastSaleTotals: (o) => http.get<PastSaleTotals>(salesPaths.pastSaleTotals(o)),
     ratings: (month) => http.get<RatingMonth>(salesPaths.ratings(month)),
+    orderRating: (id) => http.get<OrderRating>(salesPaths.orderRating(id)),
+    ratingLink: (id) => http.post<RatingLink>(`${salesPaths.orderRating(id)}/share-link`, {}),
   };
 }

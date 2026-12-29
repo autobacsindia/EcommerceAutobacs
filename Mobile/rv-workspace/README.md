@@ -22,6 +22,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Quotes to chase (top of Quotations) | sellers (own), GTM head and admin (team) | `/staff/sales/quotations-to-chase` |
 | Make a quote from a lead, and the lead's quotations | sellers; the server checks who may quote the lead | `/staff/sales/leads/:kind/:id/{quote-prefill,quotations}` |
 | Send review request on a delivered order (one WhatsApp per order, after a yes) | sales team, admin | `/staff/sales-inbox/reviews/:orderId/whatsapp` |
+| Customer rating of our team on an order, and the link the salesman sends the customer to rate us (nothing is sent from the app) | the order’s salesman, team heads, admin (the server decides) | `/order-ratings/panel/order/:id`, `POST …/share-link` |
 | GTM team points (on My Roav Points) | sales team | `/incentives/team/points` |
 | Review asked / delivered, and who is on call after hours (Sales report) | GTM head, admin; on call: admin only | `/staff/sales-inbox/reviews/stats`, `/staff/sales-activity/on-call` |
 | What a partner can do in the Partner app (warehouse / Carkart buyer) | procurement, admin | `PATCH /procurement/partners/accounts/:id/roles` |
