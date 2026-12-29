@@ -327,6 +327,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.siteErrors}>
         <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
+        <Stack.Screen name="site-error" options={{ title: 'Website error' }} />
         <Stack.Screen name="feature-switches" options={{ title: 'Feature switches' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>

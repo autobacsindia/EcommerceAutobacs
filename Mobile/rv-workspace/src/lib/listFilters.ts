@@ -170,6 +170,10 @@ export const listFilters = {
     { key: 'changed', label: 'Bank details', allLabel: 'Any bank details', options: [{ value: 'recent', label: 'Changed in the last 30 days' }] },
   ],
   /** Marketing: every website and sales order, to look at only. */
+  /** `features`: the parts of the site this person's list covers (the server says). */
+  siteErrors: (features: readonly FilterOption[] = []): FilterDef[] => [
+    ...(features.length > 1 ? [{ key: 'feature', label: 'Feature', allLabel: 'Every feature', options: features }] : []), dates('Last happened'),
+  ],
   /** Marketing's list of every order. `sellers`: GET /staff/attribution/sellers. */
   siteOrders: (sellers: readonly FilterOption[] = []): FilterDef[] => [
     sort(NEWEST, OLDEST, HIGH, LOW),

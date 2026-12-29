@@ -39,7 +39,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { key: 'instagram-autodm', label: 'Instagram auto-DM', text: 'People who comment a keyword on our reels get your message and link by DM, and become GTM leads.', href: '/marketing/instagram' },
   { key: 'consultation', label: 'Consultations', text: 'Specialist consultation requests from the website.', href: '/marketing/consultations' },
   { key: 'customer-messages', label: 'Messages sent to customers', text: 'Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day.', href: '/customer-messages' },
-  { key: 'site-errors', label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, and why.', href: '/site-errors' },
+  { key: 'site-errors', label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, with examples of each.', href: '/site-errors' },
 ];
 
 /** RV web admin/coupons `describe`: what the code gives, in words. Prints the server's saved values. */
