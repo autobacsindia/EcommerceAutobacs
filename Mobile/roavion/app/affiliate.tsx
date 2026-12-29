@@ -7,9 +7,8 @@
  *  - Applied: "under review" / "paused" / "not approved", as the website says.
  *  - Active: the share link and code, and what has been earned so far.
  *
- * Read-only on money: every amount comes from the server (in paise) and the
- * payout itself is arranged by our team. The full commission list and the
- * "request a payout" button stay on the website, linked below.
+ * Every amount comes from the server (in paise). "Request payout" only tells our
+ * team, who make the transfer (src/account/AffiliateLedger.tsx).
  */
 import { useMemo, useState, type ComponentProps } from 'react';
 import { Linking, RefreshControl, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
@@ -17,6 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchMyAffiliate, applyAsAffiliate } from '../src/api/affiliates';
+import { PayoutPanel, ReferredOrders } from '../src/account/AffiliateLedger';
 import { affiliateLink, affiliateStatusCopy, rupeesFromPaise, type AffiliateView } from '../src/account/affiliateRules';
 import { affiliateProblems, EMPTY_AFFILIATE_FORM, stateNames, type AffiliateForm } from '../src/account/formRules';
 import { GST_STATE_BY_CODE } from '../src/account/accountTypeRules';
@@ -40,6 +40,7 @@ export default function AffiliateScreen() {
 }
 
 function AffiliateBody({ customer }: { customer: Customer }) {
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: ['affiliate-me'], queryFn: ({ signal }) => fetchMyAffiliate(signal) });
   if (q.isPending) return <View style={s.page}><ListSkeleton /></View>;
   if (q.isError) return <View style={s.page}><ErrorState error={q.error} onRetry={() => q.refetch()} /></View>;
@@ -59,7 +60,7 @@ function AffiliateBody({ customer }: { customer: Customer }) {
     }
     return <ApplyForm customer={customer} />;
   }
-  return <Dashboard view={view} refreshing={q.isRefetching} onRefresh={() => q.refetch()} />;
+  return <Dashboard view={view} refreshing={q.isRefetching} onRefresh={() => void qc.invalidateQueries({ queryKey: ['affiliate-me'] })} />;
 }
 
 function Dashboard({ view, refreshing, onRefresh }: { view: AffiliateView; refreshing: boolean; onRefresh: () => void }) {
@@ -94,7 +95,13 @@ function Dashboard({ view, refreshing, onRefresh }: { view: AffiliateView; refre
         </View>
         <Text style={s.link} selectable>{link}</Text>
         {a.code ? <Text style={s.small}>Your code: <Text style={s.code}>{a.code}</Text>{a.discountPercent > 0 ? ` · gives your buyers ${a.discountPercent}% off` : ''}</Text> : null}
-        {a.commissionPercent != null && <Text style={s.small}>You earn {a.commissionPercent}% on referred orders.</Text>}
+        {a.commissionPercent != null && (
+          <Text style={s.small}>
+            {a.repeatCommissionPercent != null && a.repeatCommissionPercent !== a.commissionPercent
+              ? `You earn ${a.commissionPercent}% on orders from customers who are new to us, and ${a.repeatCommissionPercent > 0 ? `${a.repeatCommissionPercent}%` : 'nothing'} when they have bought from us before.`
+              : `You earn ${a.commissionPercent}% on referred orders.`}
+          </Text>
+        )}
         <PremiumButton
           label="Share my link"
           variant="green"
@@ -112,20 +119,8 @@ function Dashboard({ view, refreshing, onRefresh }: { view: AffiliateView; refre
         <Tile label="Ready to pay" value={inr(rupeesFromPaise(e.approvedPaise))} hint="In your next payout" />
         <Tile label="Paid" value={inr(rupeesFromPaise(e.paidPaise))} hint="Sent to your bank" />
       </View>
-      {e.minPayoutPaise > 0 && (
-        <Text style={[s.small, { marginTop: spacing.md }]}>
-          Payable now: {inr(rupeesFromPaise(e.payablePaise))}. Payouts start from {inr(rupeesFromPaise(e.minPayoutPaise))}.
-        </Text>
-      )}
-      <PremiumButton
-        label="Full dashboard on the website"
-        variant="outline"
-        icon="open-outline"
-        style={{ marginTop: spacing.lg }}
-        onPress={() => Linking.openURL(`${SITE}/account/affiliate`).catch(() => {})}
-        full
-      />
-      <Text style={[s.small, { marginTop: spacing.sm }]}>Every referred order and payout requests are on the website dashboard.</Text>
+      <PayoutPanel view={view} />
+      <ReferredOrders />
     </ScrollView>
   );
 }

@@ -20,14 +20,37 @@ export type CancelReason = (typeof CANCEL_REASONS)[number]['value'];
 
 export const CANCEL_NOTES_MAX = 500;
 
+export interface CancelOrderInput {
+  status: string;
+  items: { itemId: string | null; quantity: number }[];
+  shipments: { status: string; lines: { itemId: string; quantity: number }[] }[];
+  cancellations: { lines: { itemId: string; quantity: number }[] }[];
+}
+
 /**
- * Show "Cancel order"? Only before anything has shipped. Once a parcel is on its
- * way the website can cancel the remaining items; the app sends the customer to
- * a return or to support instead, so it never offers a half-right cancel.
+ * Units that could still be cancelled: ordered, minus cancelled, minus those in a
+ * shipped or delivered parcel (a packed box can still be opened). Mirror of the
+ * website's remainingCancellableUnits; the server works it out again.
  */
-export function canCancelOrder(status: string | null | undefined): boolean {
-  const s = (status ?? '').toLowerCase();
-  return s === 'awaiting_payment' || s === 'processing';
+export function remainingCancellableUnits(o: CancelOrderInput): number {
+  const used = new Map<string, number>();
+  const take = (lines: { itemId: string; quantity: number }[]) => {
+    for (const l of lines) used.set(l.itemId, (used.get(l.itemId) ?? 0) + (l.quantity || 0));
+  };
+  for (const sh of o.shipments) if (sh.status === 'shipped' || sh.status === 'delivered') take(sh.lines);
+  for (const c of o.cancellations) take(c.lines);
+  return o.items.reduce((n, i) => n + Math.max(0, (i.quantity || 0) - (used.get(i.itemId ?? '') ?? 0)), 0);
+}
+
+/**
+ * What "Cancel" would do (website customerCancelScope):
+ * `full` nothing has left yet; `partial` a parcel has left but some units have not,
+ * so only those can go; `none` everything has gone, or the order is closed.
+ */
+export function cancelScope(o: CancelOrderInput): 'full' | 'partial' | 'none' {
+  const s = (o.status ?? '').toLowerCase();
+  if (s === 'awaiting_payment' || s === 'processing') return 'full';
+  return s === 'shipped' && remainingCancellableUnits(o) > 0 ? 'partial' : 'none';
 }
 
 /** What to tell the customer once the server has cancelled the order. */

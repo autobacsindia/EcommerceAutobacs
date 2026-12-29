@@ -8,14 +8,18 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { colors, font, spacing, fs } from '../theme';
-import { trackerProgress, trackerSteps } from './tracker';
+import { fromAbroadText, progressEstimate, progressHeadline, progressSteps, trackerProgress, trackerSteps, type OrderProgress } from './tracker';
 import { Text } from '../ui/selectable';
 
 const DOT = 18;
 const LABEL_W = 84;
 
-export function OrderTracker({ status }: { status: string }) {
-  const steps = trackerSteps(status);
+/**
+ * `progress` is the server's own list of steps; without it (unpaid orders) the bar
+ * follows the status. `headline` is off when the picture above already says it.
+ */
+export function OrderTracker({ status, progress, headline }: { status: string; progress: OrderProgress | null; headline: boolean }) {
+  const steps = progress ? progressSteps(progress) : trackerSteps(status);
   const reduce = useReducedMotion();
   const target = steps ? trackerProgress(steps) : 0;
   const fill = useSharedValue(reduce ? target : 0);
@@ -39,8 +43,13 @@ export function OrderTracker({ status }: { status: string }) {
 
   if (!steps) return null;
   const current = steps.find((s) => s.state === 'current') ?? steps[steps.length - 1];
+  const notes = steps.some((x) => x.note);
+  const lines = progress
+    ? [headline ? progressHeadline(progress) : '', progressEstimate(progress), fromAbroadText(progress)].filter(Boolean)
+    : [];
 
   return (
+    <View style={s.outer}>
     <View
       style={s.wrap}
       accessible
@@ -62,7 +71,7 @@ export function OrderTracker({ status }: { status: string }) {
           ))}
         </View>
       </View>
-      <View style={s.labels} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
+      <View style={[s.labels, notes && s.labelsTall]} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
         {steps.map((st, i) => {
           const edge = i === 0 ? s.labelFirst : i === steps.length - 1 ? s.labelLast : null;
           const isEnd = i === 0 || i === steps.length - 1;
@@ -79,15 +88,21 @@ export function OrderTracker({ status }: { status: string }) {
               >
                 {st.label}
               </Text>
+              {st.note ? (
+                <Text style={[s.label, edge, fit, s.note, st.state === 'current' && s.noteNow]} numberOfLines={1}>{st.note}</Text>
+              ) : null}
             </View>
           );
         })}
       </View>
     </View>
+    {lines.map((l, i) => <Text key={l} style={i === 0 && headline ? s.headline : s.line}>{l}</Text>)}
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  outer: { gap: spacing.xs },
   wrap: { gap: spacing.sm, paddingVertical: spacing.xs },
   track: { height: DOT, justifyContent: 'center' },
   // The line runs between the first and last dot centres; the fill is a share of it.
@@ -106,6 +121,11 @@ const s = StyleSheet.create({
     position: 'absolute', top: 0, width: LABEL_W, maxWidth: LABEL_W, left: (DOT - LABEL_W) / 2,
     textAlign: 'center', fontFamily: font.regular, fontSize: fs(11.5), lineHeight: fs(16), color: colors.muted,
   },
+  labelsTall: { height: fs(34) },
+  note: { top: fs(17), fontSize: fs(10.5) },
+  noteNow: { fontFamily: font.semibold, color: colors.green },
+  headline: { fontFamily: font.semibold, fontSize: fs(13.5), lineHeight: fs(19), color: colors.ink },
+  line: { fontFamily: font.regular, fontSize: fs(13), lineHeight: fs(18), color: colors.muted },
   labelTight: { fontSize: fs(10.5), letterSpacing: -0.1 },
   labelFirst: { left: 0, textAlign: 'left' },
   labelLast: { left: DOT - LABEL_W, textAlign: 'right' },

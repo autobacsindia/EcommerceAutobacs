@@ -110,6 +110,7 @@ export default function CategoryScreen() {
         title={category?.name ?? titleFromSlug(String(slug))}
         blurb={category?.description || undefined}
         categorySlug={String(slug)}
+        categoryId={category?.id}
       />
     </>
   );

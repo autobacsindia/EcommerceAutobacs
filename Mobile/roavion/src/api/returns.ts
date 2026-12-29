@@ -9,7 +9,7 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { api } from './client';
-import type { ExistingReturn, UploadedFile } from '../returns/rules';
+import type { ExistingReturn, ReturnRefund, UploadedFile } from '../returns/rules';
 
 // ── reads ────────────────────────────────────────────────────────────────────
 
@@ -17,6 +17,11 @@ export interface CustomerReturn extends ExistingReturn {
   id: string;
   createdAt: string;
   rejectionReason: string | null;
+  items: { orderItemId: string | null; productId: string | null; quantity: number; name: string; reason: string }[];
+  /** The pickup courier and its AWB, once booked. */
+  courier: { provider: string; trackingNumber: string } | null;
+  inspectionPassed: boolean | null;
+  refund: ReturnRefund;
 }
 
 interface RawReturn {
@@ -24,7 +29,10 @@ interface RawReturn {
   status?: string;
   createdAt?: string;
   rejectionReason?: string | null;
-  items?: { orderItemId?: string | null; product?: { _id?: string } | string | null; quantity?: number }[];
+  items?: { orderItemId?: string | null; product?: { _id?: string; name?: string } | string | null; quantity?: number; reason?: string }[];
+  courier?: { provider?: string; trackingNumber?: string } | null;
+  inspection?: { passed?: boolean } | null;
+  refund?: { status?: string; finalAmount?: number | null; method?: string } | null;
 }
 
 /** Every return on ONE of the customer's orders (a handful at most; the server bounds it). */
@@ -39,7 +47,16 @@ export async function fetchOrderReturns(orderId: string, signal?: AbortSignal): 
       orderItemId: i.orderItemId ? String(i.orderItemId) : null,
       productId: typeof i.product === 'string' ? i.product : i.product?._id ?? null,
       quantity: i.quantity ?? 0,
+      name: (typeof i.product === 'object' && i.product?.name) || '',
+      reason: i.reason ?? '',
     })),
+    courier: r.courier?.trackingNumber ? { provider: r.courier.provider ?? '', trackingNumber: r.courier.trackingNumber } : null,
+    inspectionPassed: typeof r.inspection?.passed === 'boolean' ? r.inspection.passed : null,
+    refund: {
+      status: r.refund?.status ?? '',
+      finalAmount: typeof r.refund?.finalAmount === 'number' ? r.refund.finalAmount : null,
+      method: r.refund?.method ?? '',
+    },
   }));
 }
 
