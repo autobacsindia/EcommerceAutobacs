@@ -99,7 +99,7 @@ it('a retry after a failed save keeps the same key', async () => {
 
 it('history: who, when, how agreed, and the hold; no amounts for a team that sees none', async () => {
   show(view({ changes: [change({ money: null, moneyStatus: '' })], invoiceNeedsReplacing: true }));
-  expect(await screen.findByText(/Changed by Meera.*phone call/)).toBeInTheDocument();
+  expect(await screen.findByText(/Changed by Meera.*agreed \(Phone call\)/)).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('Do not buy or send');
   expect(screen.getByText(/GST invoice on this order still shows the old product/)).toBeInTheDocument();
   expect(screen.queryByText(/₹/)).not.toBeInTheDocument();
@@ -114,4 +114,16 @@ it('taking a change back needs a reason', async () => {
   fireEvent.change(screen.getByLabelText(/Why is the change taken back/), { target: { value: 'Customer said no' } });
   fireEvent.click(screen.getByRole('button', { name: 'Take the change back' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/orders/o1/product-changes/c1/settle', { action: 'undo', reason: 'Customer said no' }));
+});
+
+it('never says "more to pay" for money the customer does not owe', async () => {
+  const agreement = { how: 'whatsapp', howLabel: 'WhatsApp', at: '2026-12-28T05:00:00Z', note: '', proof: [] };
+  show(view({ changes: [
+    change({ id: 'a', agreement, waitingForPayment: false, moneyStatus: 'Given at the old price', money: { old: 5000, new: 7000, difference: 2000, settlement: 'absorbed', extraSequence: 1 } }),
+    change({ id: 'b', waitingForPayment: false, moneyStatus: 'The extra charge was cancelled', undone: { by: 'Meera', at: '2026-12-28T07:00:00Z', reason: 'Customer said no' } }),
+  ] }));
+  expect(await screen.findByText('₹5,000 → ₹7,000 · ₹2,000 given away · Given at the old price')).toBeInTheDocument();
+  expect(screen.getByText('₹5,000 → ₹7,000')).toBeInTheDocument();
+  expect(screen.queryByText(/more to pay/)).not.toBeInTheDocument();
+  expect(screen.getByText(/Customer agreed \(WhatsApp\) on/)).toBeInTheDocument();
 });

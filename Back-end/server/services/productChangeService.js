@@ -442,7 +442,7 @@ async function write(actor, order, p, { change, now }) {
   const held = change.settlement === SETTLEMENT.EXTRA;
   const reprice = change.settlement === SETTLEMENT.REPRICED;
   const words = `${snapshotName(change.from)} → ${snapshotName(change.to)}${change.to.quantity > 1 ? ` ×${change.to.quantity}` : ''}. `
-    + `Customer agreed by ${AGREEMENT_CHANNELS[change.agreement.how].toLowerCase()}`;
+    + `Customer agreed (${AGREEMENT_CHANNELS[change.agreement.how]})`;
   const set = {
     ...itemSet(change.to),
     'workflow.lines.$[l]': {
