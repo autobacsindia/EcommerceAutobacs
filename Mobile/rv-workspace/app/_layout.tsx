@@ -347,8 +347,8 @@ function Gate() {
         {/* The role alone, not the switch: a link from a notification then says it is switched off. */}
         <Stack.Screen name="meta-leads/[id]" options={{ title: 'Meta lead' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.hotSoup}>
-        <Stack.Screen name="hot-soup" options={{ title: 'My hot soup' }} />
+      <Stack.Protected guard={signedIn && (access.hotSoup || access.teamSummary)}>
+        <Stack.Screen name="hot-soup" options={{ title: 'Hot soup' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.handover}>
         <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />

@@ -58,6 +58,8 @@ export type GstShow = 'missing' | 'unsent';
 export type GstPendingRow = {
   orderId: string; orderRef: string; status: string; customer: string; total: number | null;
   placedAt: string; dispatchedAt: string | null; number: string;
+  /** Uploaded invoices only (the "unsent" tab): where the email to the customer stands. */
+  sendCount?: number; sending?: boolean; lastSendFailed?: boolean; sendError?: string | null; hasEmail?: boolean;
 };
 export type GstPendingPage = { orders: GstPendingRow[]; nextCursor: string | null; summary?: { count: number; capped: boolean } };
 

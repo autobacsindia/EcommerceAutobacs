@@ -14,6 +14,7 @@
  * shows the server's message and re-reads. Nothing here is optimistic.
  */
 import type { ListQuery } from '../lib/listFilters';
+import { overdueBody, overdueFields, type OverdueInput } from '../lib/overdue';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import { withPhoto } from './tasks';
@@ -270,6 +271,8 @@ export interface WorkApi {
   addParcelStep(orderId: string, shipmentId: string, input: { status: ParcelStepStatus; note: string; expectedSteps: number }): Promise<WorkOrder>;
   setParcelEta(orderId: string, shipmentId: string, input: { date: string; previousDate: string | null }): Promise<WorkOrder>;
   markDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
+  /** Why an overdue parcel is late. The same requestId twice adds one entry. */
+  giveOverdueReason(orderId: string, shipmentId: string, input: OverdueInput): Promise<WorkOrder>;
   /** Operations: a parcel marked delivered by mistake goes back in transit. */
   undoDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
 }
@@ -348,6 +351,14 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
       })).order,
     setParcelEta: async (orderId, shipmentId, { date, previousDate }) =>
       (await http.put<{ order: WorkOrder }>(`${paths.parcel(orderId, shipmentId)}/eta`, { date, previousDate })).order,
+    async giveOverdueReason(orderId, shipmentId, input) {
+      const path = `${paths.parcel(orderId, shipmentId)}/overdue-reason`;
+      if (!input.file) return (await http.put<{ order: WorkOrder }>(path, overdueBody(input))).order;
+      const form = new FormData();
+      for (const [k, v] of overdueFields(input)) form.append(k, v);
+      await withPhoto(form, input.file, isWeb, 'file');
+      return (await http.upload<{ order: WorkOrder }>(path, form, 'PUT')).order;
+    },
     markDelivered: async (orderId, shipmentId) =>
       (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/delivered`, { shipmentId })).order,
     undoDelivered: async (orderId, shipmentId) =>

@@ -22,8 +22,10 @@ import { colors } from '../src/theme';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { InstallerChip } from '../src/orders/OrderInstaller';
+import { PinButton } from '../src/orders/PinButton';
+import { loadedCount } from '../src/lib/listResult';
 import { listFilters } from '../src/lib/listFilters';
-import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { ListFilters, ResultLine, useListFilters } from '../src/ui/ListFilters';
 import { Pressable } from '../src/ui/selectable';
 
 const EMPTY: Record<WorkQueue, string> = {
@@ -57,6 +59,7 @@ function Row({ o, last }: { o: WorkRow; last: boolean }) {
             <T kind="caption">{[o.city, o.soldBy, formatWhen(o.enteredAt ?? o.paidAt ?? o.createdAt)].filter(Boolean).join(' · ')}</T>
           </View>
         </View>
+        <PinButton orderId={o.id} pinned={!!o.pinned} />
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </Li>
     </Pressable>
@@ -95,6 +98,7 @@ export default function WorkQueueScreen() {
         <Segmented value={queue} onChange={setPicked} options={queues.map((v) => ({ value: v, label: WORK_QUEUE_LABELS[v] }))} />
       ) : null}
       <ListFilters list={list} placeholder="Order number, customer or phone" />
+      <ResultLine summary={loadedCount(query.data?.pages, query.hasNextPage)} noun={['order', 'orders']} money={false} />
       <PagedList
         query={query}
         what={WORK_QUEUE_LABELS[queue]}

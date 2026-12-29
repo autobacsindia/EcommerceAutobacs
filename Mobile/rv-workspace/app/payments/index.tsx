@@ -25,7 +25,8 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { Empty, PagedList, ReasonBox } from '../../src/ui/kit';
 import { listFilters } from '../../src/lib/listFilters';
-import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
+import { foreignText } from '../../src/lib/listResult';
+import { ListFilters, ResultLine, useListFilters } from '../../src/ui/ListFilters';
 import { ToPayList } from '../../src/ui/ToPayList';
 
 const tone = (status: string): Tone =>
@@ -143,7 +144,7 @@ export default function Payments() {
   const [tab, setTab] = useState<MyPaymentTab>(admin ? 'to_pay' : access.paymentsDesk ? 'to_approve' : 'open');
   const [refreshing, setRefreshing] = useState(false);
   const choices = useQuery({ queryKey: ['filter-choices', 'payments'], queryFn: () => filterChoices('payments'), staleTime: 5 * 60_000 });
-  const list = useListFilters(listFilters.payments(choices.data, tab === 'paid' || tab === 'all'));
+  const list = useListFilters(listFilters.payments(choices.data, tab === 'paid' || tab === 'all', tab === 'paid'));
   const query = useInfiniteQuery({
     queryKey: [...MY_PAYMENTS_KEY, tab, list.query],
     queryFn: ({ pageParam }) => teamsApi.myPayments(tab, pageParam, list.query),
@@ -194,6 +195,7 @@ export default function Payments() {
       )}
       {admin && tab === 'to_pay' ? <ToPayList /> : <>
       <ListFilters list={list} placeholder="PR number, payee, amount, UTR or order no." />
+      <ResultLine summary={query.data?.pages[0]?.summary} noun={['payment', 'payments']} also={foreignText(query.data?.pages[0]?.summary)} />
       <PagedList
         query={query}
         what="Payments"

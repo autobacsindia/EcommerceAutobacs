@@ -90,6 +90,16 @@ export type ReturnRow = {
   createdAt: string;
   ageDays?: number;
 };
+/** Money a supplier promised on a return and has not paid yet. */
+export type OwedClaim = {
+  returnId: string; returnRef: string; claimId: string; supplierName: string; kind: string | null; amount: number;
+  reference: string | null; paymentRequestRef: string | null; promisedAt: string | null; ageDays: number | null;
+};
+/** `totals` (every supplier) comes on the first page only. */
+export type OwedPage = {
+  items: OwedClaim[]; totals: { supplierName: string; amount: number; claims: number }[] | null;
+  nextCursor: string | null; summary?: { count: number; capped?: boolean; total?: number | null };
+};
 export type ReturnPage = { returns: ReturnRow[]; nextCursor: string | null; summary?: { count: number; capped?: boolean } };
 
 // ── extra charges ────────────────────────────────────────────────────────────
@@ -172,6 +182,8 @@ export type SupplierRow = {
   phone?: string;
   email?: string;
   gstin?: string;
+  /** The city their parcels leave from. */
+  shipsFromCity?: string;
   active: boolean;
   /** Never the full account number: the list drops it (see `listRow`). */
   payment?: { method?: string; accountMasked?: string; upiId?: string; bankName?: string } | null;
@@ -191,7 +203,7 @@ export type SupplierStatus = 'active' | 'inactive' | 'all';
 export function listRow(s: SupplierRow & { payment?: Record<string, unknown> | null }): SupplierRow {
   const p = s.payment;
   return {
-    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, active: s.active !== false,
+    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, shipsFromCity: s.shipsFromCity || '', active: s.active !== false,
     payment: p ? { method: p.method as string, accountMasked: p.accountMasked as string, upiId: p.upiId as string, bankName: p.bankName as string } : null,
     bankChangedAt: s.bankChangedAt ?? null, bankChangedBy: s.bankChangedBy,
     can: { edit: s.can?.edit === true, revealAccount: s.can?.revealAccount === true },
@@ -237,6 +249,7 @@ export type SiteErrorPage = { errors: SiteError[]; nextCursor: string | null; ca
 
 export const queuePaths = {
   work: (queue: WorkQueue, o: { cursor?: string | null; q?: string; filters?: ListQuery } = {}) => withQuery('/staff/work', { ...o.filters, queue, q: word(o.q ?? o.filters?.q), cursor: o.cursor }),
+  suppliersOwe: (cursor?: string | null, filters?: ListQuery) => withQuery('/staff/returns/suppliers-owe-us', { ...filters, cursor }),
   returns: (queue: ReturnQueue, cursor?: string | null, filters?: ListQuery) => withQuery('/staff/returns', { ...filters, queue, cursor }),
   extras: (tab: ExtraTab, cursor?: string | null) => withQuery('/staff/extra-charges', { tab, cursor }),
   payLater: (view: 'due' | 'paid', cursor?: string | null) => withQuery('/staff/pay-later', { view, cursor }),
@@ -252,6 +265,7 @@ export const queuePaths = {
 export interface QueuesApi {
   work(queue: WorkQueue, o?: { cursor?: string | null; q?: string; filters?: ListQuery }): Promise<WorkPage>;
   lineAction(orderId: string, itemId: string, a: LineAction): Promise<void>;
+  suppliersOwe(cursor?: string | null, filters?: ListQuery): Promise<OwedPage>;
   returns(queue: ReturnQueue, cursor?: string | null, filters?: ListQuery): Promise<ReturnPage>;
   extras(tab: ExtraTab, cursor?: string | null): Promise<ExtraPage>;
   decideExtra(id: string, decision: 'approve' | 'reject', note: string): Promise<void>;
@@ -275,6 +289,7 @@ export function createQueuesApi(http: Http): QueuesApi {
       const { path, body } = lineActionRequest(orderId, itemId, a);
       await http.post(path, body);
     },
+    suppliersOwe: (cursor, filters) => http.get<OwedPage>(queuePaths.suppliersOwe(cursor, filters)),
     returns: (queue, cursor, filters) => http.get<ReturnPage>(queuePaths.returns(queue, cursor, filters)),
     extras: (tab, cursor) => http.get<ExtraPage>(queuePaths.extras(tab, cursor)),
     async decideExtra(id, decision, note) {
