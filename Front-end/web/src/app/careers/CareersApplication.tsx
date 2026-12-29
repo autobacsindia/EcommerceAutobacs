@@ -411,6 +411,9 @@ function buildMarkup(postings: CareerPosting[]) {
     .replace('<!--ROLE_OPTIONS-->', roleOptionsHtml(postings));
 }
 
+/** Waits before the 2nd, 3rd and 4th try of a dropped file upload. */
+const UPLOAD_RETRY_DELAYS_MS = [2000, 5000, 10000];
+
 /** A random id for one filled-in application form (see the submit handler). */
 function newSubmissionId(): string {
   try {
@@ -571,7 +574,7 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
       bucket), which is why the server re-reads the object's first bytes and
       identifies it by magic number before accepting the application.
     */
-    function uploadFileToR2(
+    function putToR2Once(
       file: File, target: R2Target,
       labelEl: HTMLElement | null, progressWrapEl: HTMLElement | null, progressBarEl: HTMLElement | null,
     ): Promise<UploadedRef> {
@@ -595,12 +598,36 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
             // it back rather than deriving anything client-side.
             resolve({ publicId: target.key, provider: 'r2' });
           } else {
-            reject(new Error(`Upload failed: HTTP ${xhr.status}`));
+            reject(Object.assign(new Error(`Upload failed: HTTP ${xhr.status}`), { retryable: xhr.status >= 500 }));
           }
         };
-        xhr.onerror = () => reject(new Error('Network error during upload.'));
+        xhr.onerror = () => reject(Object.assign(new Error('Network error during upload.'), { retryable: true }));
         xhr.send(file);
       });
+    }
+
+    /*
+      Applicants send two videos over mobile data, so one dropped connection (or a
+      momentary 5xx from storage) is normal. Without a retry it failed the whole
+      application and every file had to be sent again. Each file now retries on its
+      own. Safe to repeat: the presigned PUT always writes the same object key. A 4xx
+      (expired or refused link) is not retried, since the answer would be the same.
+    */
+    async function uploadFileToR2(
+      file: File, target: R2Target,
+      labelEl: HTMLElement | null, progressWrapEl: HTMLElement | null, progressBarEl: HTMLElement | null,
+    ): Promise<UploadedRef> {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await putToR2Once(file, target, labelEl, progressWrapEl, progressBarEl);
+        } catch (err) {
+          const wait = UPLOAD_RETRY_DELAYS_MS[attempt];
+          if (unmounted || wait === undefined || !(err as { retryable?: boolean }).retryable) throw err;
+          if (labelEl) labelEl.textContent = 'Connection dropped. Trying again…';
+          await new Promise((r) => { setTimeout(r, wait); });
+          if (unmounted) throw err;
+        }
+      }
     }
     function uploadFileToCloudinary(
       file: File, sig: UploadSig, resourceType: 'video' | 'raw',
