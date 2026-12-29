@@ -79,7 +79,6 @@ export function createMockStaffAdmin(api: HrApi): StaffAdminApi {
     async sites() { await wait(); return [{ id: 'w1', name: 'Main showroom', active: true }, { id: 'w2', name: 'Warehouse', active: true }]; },
     async createEmployee(input) { await wait(); return change(`new-${Date.now()}`, { ...profile(input), employeeCode: 'AB-0099' }); },
     async updateEmployee(id, _rev, input) { await wait(); return change(id, profile(input)); },
-    async salaryHistory(id) { await wait(); return api.staffSalary(id); },
     async uploadDocument(_id, kind, note, file) {
       await wait();
       const d: EmployeeDocument = { id: `up-${docs.length + 1}`, kind, note, fileName: file.name, mimeType: file.mimeType, sizeBytes: file.size ?? 0, createdAt: now() };

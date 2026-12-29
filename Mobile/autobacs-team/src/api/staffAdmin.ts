@@ -8,7 +8,7 @@ import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
   CompOffBalanceRow, Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, FaceStatus, HolidayRecord, HrAnnouncement, HrShift, HrSite,
-  LeaveRequest, LeaveType, OnDutyRequest, OnDutySession, Page, PunchType, SalaryStructure, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
+  LeaveRequest, LeaveType, OnDutyRequest, OnDutySession, Page, PunchType, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -46,7 +46,6 @@ export interface StaffAdminApi {
   sites(): Promise<HrSite[]>;
   createEmployee(input: EmployeeInput): Promise<Employee>;
   updateEmployee(employeeId: string, rev: number, input: EmployeeInput): Promise<Employee>;
-  salaryHistory(employeeId: string, cursor?: string | null): Promise<Page<SalaryStructure>>;
   uploadDocument(employeeId: string, kind: string, note: string, file: PickedFile): Promise<EmployeeDocument>;
 
   // everyone
@@ -108,7 +107,6 @@ export function createStaffAdminApi({ http, isWeb, readFile }: Deps): StaffAdmin
     sites: async () => (await http.get<{ items: HrSite[] }>('/hr/sites?active=all&limit=50')).items ?? [],
     createEmployee: async (input) => (await http.post<{ employee: Employee }>('/hr/employees', input)).employee,
     updateEmployee: async (id, rev, input) => (await http.patch<{ employee: Employee }>(person(id), { ...input, rev, reason: '' })).employee,
-    salaryHistory: (id, cursor) => listPage<SalaryStructure>(http, `${person(id)}/salary?limit=20`, cursor),
     async uploadDocument(id, kind, note, file) {
       const form = new FormData();
       form.append('kind', kind);

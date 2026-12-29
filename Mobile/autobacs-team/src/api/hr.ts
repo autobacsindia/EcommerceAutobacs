@@ -154,7 +154,7 @@ export interface HrApi {
   staffFace(employeeId: string): Promise<FaceStatus>;
   staffLeaveBalances(employeeId: string, year: number): Promise<LeaveBalance[]>;
   staffLeave(employeeId: string, cursor?: string | null): Promise<Page<LeaveRequest>>;
-  staffSalary(employeeId: string): Promise<Page<SalaryStructure>>;
+  staffSalary(employeeId: string, cursor?: string | null): Promise<Page<SalaryStructure>>;
   staffPayslips(employeeId: string, cursor?: string | null): Promise<Page<StaffPayslipRow>>;
   /** Downloads one person's payslip PDF to a local file; returns its uri. */
   staffPayslipPdf(employeeId: string, payslipId: string): Promise<string>;
@@ -481,10 +481,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       const r = await http.get<Page<LeaveRequest>>(`/hr/employees/${enc(id)}/leave?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`);
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
     },
-    staffSalary: async (id) => {
-      const r = await http.get<Page<SalaryStructure>>(`/hr/employees/${enc(id)}/salary?limit=5`);
-      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
-    },
+    staffSalary: (id, cursor) => listPage<SalaryStructure>(http, `/hr/employees/${enc(id)}/salary?limit=20`, cursor),
     staffPayslips: async (id, cursor) =>
       toStaffPayslipPage(await http.get<Page<RawPayslip>>(`/hr/employees/${enc(id)}/payslips?limit=12${cursor ? `&cursor=${enc(cursor)}` : ''}`)),
     async staffPayslipPdf(id, payslipId) {

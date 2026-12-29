@@ -39,6 +39,8 @@ import { Note } from '../../src/calendar/ui';
 import { FaceCard, LoginCard, OnboardingCard, PhonesCard } from '../../src/staff/AccessCards';
 import { canCancel } from '../../src/staff/forms';
 import { ProfileCards } from '../../src/staff/ProfileCards';
+import { SalaryHistory } from '../../src/staff/SalaryHistory';
+import { UploadDocument } from '../../src/staff/UploadDocument';
 import { AddPunch, ApplyForThem, AwaySection, CancelBox, CorrectBalance, useLeaveTypes } from '../../src/staff/WorkForms';
 import { ShowMore } from '../../src/ui/ShowMore';
 import { DocumentList } from '../../src/ui/DocumentList';
@@ -268,7 +270,6 @@ function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
 // ── Salary ───────────────────────────────────────────────────────────────────
 
 function SalaryTab({ id }: { id: string }) {
-  const salary = useQuery({ queryKey: ['staff', id, 'salary'], queryFn: () => api.staffSalary(id) });
   const slips = useInfiniteQuery({
     queryKey: ['staff', id, 'payslips'],
     queryFn: ({ pageParam }) => api.staffPayslips(id, pageParam),
@@ -276,7 +277,6 @@ function SalaryTab({ id }: { id: string }) {
     getNextPageParam: (last) => last.nextCursor,
   });
   const rows = slips.data?.pages.flatMap((p) => p.items) ?? [];
-  const current = salary.data?.items[0];
   const [busy, setBusy] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
@@ -296,39 +296,7 @@ function SalaryTab({ id }: { id: string }) {
   return (
     <>
       <T kind="h2">Salary</T>
-      {salary.isPending ? (
-        <SkeletonList rows={2} />
-      ) : salary.error && !salary.data ? (
-        <ErrorState message={errorMessage(salary.error)} onRetry={() => void salary.refetch()} />
-      ) : current ? (
-        <Card style={{ paddingVertical: 4 }}>
-          <Li last={!SALARY_FIGURES_ON_PHONE}>
-            <View style={{ flex: 1 }}>
-              <T kind="bodyBold">Set from {formatMonth(current.effectiveFrom)}</T>
-              <T kind="small">
-                {[current.pfApplicable ? 'PF' : 'No PF', current.esiApplicable ? 'ESI' : 'No ESI'].join(' · ')}
-              </T>
-            </View>
-            {SALARY_FIGURES_ON_PHONE ? <T kind="bodyBold">{formatPaise(current.grossMonthlyPaise)}</T> : null}
-          </Li>
-          {SALARY_FIGURES_ON_PHONE
-            ? current.components.map((c, i, all) => (
-                <Li key={c.code} last={i === all.length - 1}>
-                  <T kind="small">{c.label}</T>
-                  <T kind="small">
-                    {c.kind === 'deduction' ? '− ' : ''}
-                    {formatPaise(c.monthlyPaise)}
-                  </T>
-                </Li>
-              ))
-            : null}
-        </Card>
-      ) : (
-        <Card>
-          <EmptyState icon="cash-outline" title="No salary set" message="HR has not set a salary for this person yet (web panel)." />
-        </Card>
-      )}
-      {!SALARY_FIGURES_ON_PHONE ? <T kind="caption">Amounts are on the web HR panel and in the payslip PDF.</T> : null}
+      {SALARY_FIGURES_ON_PHONE ? <SalaryHistory id={id} /> : <T kind="caption">Amounts are on the web HR panel and in the payslip PDF.</T>}
 
       <T kind="h2">Payslips</T>
       {slips.isPending ? (
@@ -383,6 +351,7 @@ function ProfileTab({ id }: { id: string }) {
       <OnboardingCard employee={e} readOnly={readOnly} />
       <ProfileCards employee={e} />
       <T kind="h2">Documents</T>
+      {readOnly ? null : <UploadDocument employeeId={id} />}
       <DocumentList employeeId={id} emptyMessage="No documents added for this person yet." />
     </>
   );
