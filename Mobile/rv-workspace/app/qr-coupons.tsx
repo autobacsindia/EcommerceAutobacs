@@ -162,6 +162,7 @@ export default function QrCoupons() {
   const [picked, setPicked] = useState('');
   const [form, setForm] = useState<'' | 'new' | 'edit'>('');
   const [rules, setRules] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   if (q.isPending) return <DetailSkeleton />;
   if (!q.data) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const { campaigns } = q.data;
@@ -179,9 +180,11 @@ export default function QrCoupons() {
       {c && !form ? (
         <>
           <Head key={`h${c.id}`} c={c} canEdit={access.qrEdit} onEdit={() => setForm('edit')} />
-          <Code key={`q${c.id}`} slug={c.slug} sources={q.data.sources} />
-          <Results key={`r${c.id}`} id={c.id} />
+          {/* Sales comes here for the people, so they are first and the QR is one press away; Marketing sees the QR and numbers first. */}
+          {access.qrEdit || qrOpen ? <Code key={`q${c.id}`} slug={c.slug} sources={q.data.sources} /> : null}
+          {access.qrEdit ? <Results key={`r${c.id}`} id={c.id} /> : <Button label={qrOpen ? 'Hide the QR code' : 'Show the QR code'} icon="qr-code-outline" variant="ghost" onPress={() => setQrOpen((v) => !v)} />}
           <People key={`p${c.id}`} id={c.id} canOpen={access.orderLists.includes('processing')} followUps={!access.qrEdit} />
+          {access.qrEdit ? null : <Results key={`r${c.id}`} id={c.id} />}
         </>
       ) : null}
       <Button label={rules ? 'Hide how the discount works' : 'How the discount works (staff only)'} variant="ghost" onPress={() => setRules((v) => !v)} />

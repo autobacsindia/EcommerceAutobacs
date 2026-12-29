@@ -80,8 +80,10 @@ export default function QrCampaigns({ canEdit, orderHref, followUps = false }: {
       {c && (
         <>
           <Header c={c} canEdit={canEdit} onEdit={() => setForm('edit')} />
-          <QrNumbers key={`n${c.id}`} id={c.id} />
+          {/* Sales comes here for the people; Marketing for the numbers. */}
+          {!followUps && <QrNumbers key={`n${c.id}`} id={c.id} />}
           <QrPeople key={`p${c.id}`} id={c.id} orderHref={orderHref} followUps={followUps} />
+          {followUps && <QrNumbers key={`n${c.id}`} id={c.id} />}
           <QrDownload key={`q${c.id}`} slug={c.slug} sources={sources} />
         </>
       )}
