@@ -8,7 +8,7 @@ export function usePaymentSaved() {
   return (next?: PayDetail) => {
     if (next) qc.setQueryData(['payment-request', next.id], next);
     return Promise.all([
-      ...(next ? [] : [['payment-request']]),
+      ['payment-request'], ['supplier'], // one correction can change every payment of the same transfer
       MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY, COURIERS_KEY, SUPPLIER_CREDIT_KEY, SUPPLIER_BILLS_KEY, ALL_PAYMENTS_KEY, WORK_QUEUE_KEY, ['order'], ['orders'],
     ].map((queryKey) => qc.invalidateQueries({ queryKey })));
   };

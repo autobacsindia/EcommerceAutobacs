@@ -14,7 +14,7 @@
  * and the screenshot, and sends back the figures this screen showed (payVersion)
  * so a request edited meanwhile is refused.
  *     Edit · Edit payment        their own screens (payments/edit, payments/correct)
- * What it is linked to (order, project, task, other ID) is changed in LinkCard.
+ * What it is linked to (order, project, task, other ID) is changed in LinkRows; supplier credit and refunds in SupplierMoney.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -33,6 +33,7 @@ import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { LinkRows } from '../../src/payments/LinkRows';
 import { MoveToCourier } from '../../src/payments/MoveToCourier';
+import { CreditOnPayment, SupplierRefundCard } from '../../src/payments/SupplierMoney';
 import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY, WORK_QUEUE_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
@@ -416,6 +417,8 @@ export default function PaymentDetail() {
         </Section>
       ) : null}
 
+      {r.supplierRefund ? <SupplierRefundCard r={r} refund={r.supplierRefund} /> : null}
+      {can.credit && r.supplier?.id ? <CreditOnPayment r={r} /> : null}
       {r.edits?.length ? (
         <Section title="What was changed">
           {r.edits.map((e, i) => (

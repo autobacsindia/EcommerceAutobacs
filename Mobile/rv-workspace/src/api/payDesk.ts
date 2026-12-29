@@ -75,6 +75,8 @@ export type PayDetail = {
   supplier?: { id: string } | null;
   /** Added by hand on the Paid list (paid outside the panel). */
   manual?: { addedByName: string; addedAt: string; paidFrom: string; paidBy: string; relatedPayment: { id: string; number: string } | null } | null;
+  /** Paid, then the order changed: the money the supplier must give back. */
+  supplierRefund?: import('./supplierLedger').SupplierRefund | null;
   /** Each edit's reason and old and new values. */
   edits?: { at: string; byName: string; role?: string; reason: string; changes: { field: string; from: string; to: string }[] }[];
   requestedBy: string;

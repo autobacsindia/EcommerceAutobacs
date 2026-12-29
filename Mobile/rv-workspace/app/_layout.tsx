@@ -203,6 +203,7 @@ function Gate() {
         <Stack.Screen name="payments/manual" options={{ title: 'Add a payment already made' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.supplierCredit}>
+        <Stack.Screen name="supplier-ledger/[id]" options={{ title: 'Supplier credit' }} />
         <Stack.Screen name="payments/bills/index" options={{ title: 'Bills we owe suppliers' }} />
         <Stack.Screen name="payments/bills/form" options={{ title: 'Supplier bill' }} />
         <Stack.Screen name="payments/bills/[id]" options={{ title: 'Supplier bill' }} />

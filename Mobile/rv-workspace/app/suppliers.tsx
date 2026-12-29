@@ -56,6 +56,7 @@ function RevealAccount({ supplierId }: { supplierId: string }) {
 
 function SupplierCard({ s }: { s: SupplierRow }) {
   const qc = useQueryClient();
+  const access = useAccess();
   // Not optimistic: the list is read again after the server answered.
   const toggle = useMutation({
     meta: { haptic: true },
@@ -82,6 +83,7 @@ function SupplierCard({ s }: { s: SupplierRow }) {
           <Button label={s.active ? 'Mark inactive' : 'Reactivate'} style={{ flex: 1 }} loading={toggle.isPending} onPress={() => toggle.mutate()} />
         </View>
       ) : null}
+      {access.supplierCredit ? <Button label="Supplier credit" icon="swap-vertical-outline" onPress={() => router.push({ pathname: '/supplier-ledger/[id]', params: { id: s.id } })} /> : null}
       {toggle.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(toggle.error)}</T> : null}
     </Card>
   );

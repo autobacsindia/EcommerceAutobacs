@@ -50,6 +50,8 @@ import { createPayDeskApi, type PayDeskApi } from './payDesk';
 import { createBankTransfersApi, createMockBankTransfersApi, type BankTransfersApi } from './bankTransfers';
 import { createDuesApi, type DuesApi } from './dues';
 import { createMockDuesApi } from './duesMock';
+import { createSupplierLedgerApi, type SupplierLedgerApi } from './supplierLedger';
+import { createMockSupplierLedgerApi } from './supplierLedgerMock';
 import { createSupplierBillsApi, type SupplierBillsApi } from './supplierBills';
 import { createMockSupplierBillsApi } from './supplierBillsMock';
 import { createGtmApi, type GtmApi } from './gtm';
@@ -97,6 +99,9 @@ export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Supplier credit, entry by entry. */
+export const supplierLedgerApi: SupplierLedgerApi = IS_MOCK ? createMockSupplierLedgerApi() : createSupplierLedgerApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** One customer bank transfer: details, edit, withdraw. */
 export const bankTransfersApi: BankTransfersApi = IS_MOCK
@@ -186,6 +191,7 @@ export type * from './teams';
 export type * from './payDesk';
 export type { TransferDetails, TransferFull } from './bankTransfers';
 export type { Due, DueOptions, DuesApi } from './dues';
+export type { LedgerBalance, LedgerEntry, SupplierLedgerApi } from './supplierLedger';
 export type { SupplierBill, SupplierBillsApi } from './supplierBills';
 export type * from './customerMessages';
 export type * from './queues';
