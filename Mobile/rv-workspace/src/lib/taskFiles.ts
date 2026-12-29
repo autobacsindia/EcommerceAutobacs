@@ -9,6 +9,11 @@ import { kindOf, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, mb, type Pic
 
 export const TASK_FILES_MAX = 30;
 export const COMMENT_FILES_MAX = 10;
+/** The problems log (server services/staffProblemService.js): the same file types. */
+export const PROBLEM_FILES_MAX = 20;
+export const PROBLEM_FILES_PER_UPLOAD = 10;
+export const PROBLEM_TITLE_MAX = 200;
+export const PROBLEM_TEXT_MAX = 5000;
 export const MAX_TASK_VIDEO_BYTES = 40 * 1024 * 1024;
 
 const DOC_MIME: Record<string, string> = {

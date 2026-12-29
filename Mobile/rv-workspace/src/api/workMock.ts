@@ -9,7 +9,7 @@ import type {
 } from './work';
 import { OVERDUE_REASONS } from '../lib/overdue';
 import { mockWorkOrder, setMockWorkOrder } from './mock';
-import type { WorkOrder } from './types';
+import type { Frame, WorkOrder } from './types';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -32,6 +32,8 @@ const savedQuotations = new Map<string, Quotation>();
 export function mockSaveQuotation(q: Quotation): void {
   savedQuotations.set(q.id, q);
 }
+
+const demoFile = (f: Frame) => ({ url: f.uri, name: f.name || 'photo.jpg', mime: f.mimeType, size: f.size ?? 0, kind: f.mimeType.split('/')[0], canRemove: true });
 
 export function createMockWorkApi(): WorkApi {
   let inbox: InboxItem[] = [
@@ -173,12 +175,12 @@ export function createMockWorkApi(): WorkApi {
       await wait();
       return find(problems, id);
     },
-    async createProblem({ title, description }) {
+    async createProblem({ title, description, files = [] }) {
       await wait(250);
       const p: Problem = {
         id: `p${problems.length + 1}`, title: title.trim(), status: 'open', statusLabel: 'Open', by: 'Demo Staff', mine: true,
         teamLabel: 'GTM', attemptCount: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), resolvedAt: null,
-        canEdit: true, description: description.trim(), resolution: '', attempts: [], files: [],
+        canEdit: true, description: description.trim(), resolution: '', attempts: [], files: files.map(demoFile),
       };
       problems = [p, ...problems];
       return p;
@@ -210,10 +212,25 @@ export function createMockWorkApi(): WorkApi {
       return next;
     },
 
-    async addProblemPhoto(id, photo) {
+    async updateProblem(id, { title, description }) {
+      await wait(200);
+      if (!title.trim()) throw new ApiError('Give the problem a title.', 400);
+      const next: Problem = { ...find(problems, id), title: title.trim(), description: description.trim() };
+      problems = problems.map((x) => (x.id === id ? next : x));
+      return next;
+    },
+    async removeProblemFile(id, url) {
+      await wait(200);
+      const p = find(problems, id);
+      const next: Problem = { ...p, files: p.files.filter((f) => f.url !== url) };
+      problems = problems.map((x) => (x.id === id ? next : x));
+      return next;
+    },
+    async addProblemFiles(id, files) {
       await wait(400);
       const p = find(problems, id);
-      const next: Problem = { ...p, files: [...p.files, { url: photo.uri, name: `photo-${p.files.length + 1}.jpg`, mime: 'image/jpeg', size: 0 }] };
+      if (p.files.length + files.length > 20) throw new ApiError('A problem can hold up to 20 files.', 400);
+      const next: Problem = { ...p, files: [...p.files, ...files.map(demoFile)] };
       problems = problems.map((x) => (x.id === id ? next : x));
       return next;
     },
