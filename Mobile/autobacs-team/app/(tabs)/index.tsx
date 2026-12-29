@@ -17,7 +17,7 @@ import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { useFeature } from '../../src/featureFlags';
-import { formatClock, formatCounter, formatDay, formatMinutes, formatTime, formatTimeSeconds, formatWorked, greeting, istMonth } from '../../src/lib/dates';
+import { formatClock, formatCounter, formatDay, formatMinutes, formatTime, formatTimeSeconds, formatWorked, greeting, istDate, istMonth } from '../../src/lib/dates';
 import { leaveChip, PUNCH_LABEL } from '../../src/lib/labels';
 import { awayKind, waitingFor } from '../../src/lib/onDutyForm';
 import { faceSetup } from '../../src/lib/faceSetup';
@@ -28,6 +28,7 @@ import { ON_DUTY_KEY } from '../../src/ui/OnDutyPanel';
 import { SiteMap } from '../../src/ui/SiteMap';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Bone, Button, Card, Chip, ComingSoon, ErrorState, FadeIn, haptic, Li, PressScale, Row, Screen, SkeletonToday, T } from '../../src/ui';
+import { PHOTO_GONE } from '../../src/punch/queue';
 import { readStatus } from '../../src/punch/status';
 import { Pressable, Text } from '../../src/ui/selectable';
 
@@ -146,6 +147,13 @@ export default function Today() {
                   {PUNCH_LABEL[q.input.type]} · {formatTime(q.input.at)}
                 </T>
                 {q.message && q.state !== 'pending' ? <T kind="small">{q.message}</T> : null}
+                {q.state === 'expired' || q.code === PHOTO_GONE ? (
+                  <Button
+                    label="Ask HR to fix this day"
+                    variant="outline"
+                    onPress={() => router.push(`/fix-day?date=${istDate(new Date(q.input.at ?? q.createdAt))}`)}
+                  />
+                ) : null}
               </View>
               {q.state === 'pending' ? (
                 <Chip label="Waiting to send" tone="warn" />

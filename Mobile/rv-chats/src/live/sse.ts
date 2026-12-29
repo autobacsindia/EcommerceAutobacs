@@ -123,3 +123,10 @@ export function openStream(
     },
   };
 }
+
+/**
+ * What to show when the live feed drops. The server closes it on purpose now and
+ * then, and a phone waking up loses it once: neither means "Offline". Only two
+ * drops in a row with no answer at all do.
+ */
+export const afterDrop = (status: number, failedBefore: number): 'connecting' | 'offline' => (status === 0 && failedBefore > 0 ? 'offline' : 'connecting');
