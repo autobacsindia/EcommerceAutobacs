@@ -1,6 +1,7 @@
 /**
  * Pay several supplier payments in one transfer (admin), and the reimbursement report (accounts, admin).
  *   GET  /payment-requests/to-pay/suppliers?q=&method=&sort= · /to-pay/suppliers/:groupId
+ *   GET  /courier-partners/to-pay · /to-pay/:id     the same, for courier partners (never mixed with suppliers)
  *   POST /payment-requests/pay-batch   multipart: ids(JSON), batchKey, expectedTotal, method, reference, transactionAt,
  *                                      slipRead, proofReason, proof. The server adds the total up again, checks the
  *                                      screenshot against it, and answers a repeated batchKey with the same payment.
@@ -14,7 +15,8 @@ import { withQuery } from './query';
 import type { Frame } from './types';
 
 /** `total` never counts payments on hold (`onHoldTotal`). */
-export type PayGroup = { id: string; name: string; destination: string; count: number; total: number; onHold: number; onHoldTotal?: number; bankNotice?: unknown };
+export type PayGroup = { id: string; name: string; destination: string; count: number; total: number; onHold: number; onHoldTotal?: number; bankNotice?: unknown; /** Couriers: false when its payments go to different accounts. */ oneTransfer?: boolean };
+export type PayWho = 'suppliers' | 'couriers';
 export type PayGroupList = { groups: PayGroup[]; summary?: { count: number; total: number; onHoldTotal?: number }; truncated: boolean };
 export type PayGroupFull = { id: string; name: string; destination: string; total: number; onHoldTotal?: number; requests: PayDetail[] };
 /** The server's limit for one transfer. */
@@ -54,18 +56,19 @@ export type FuelRate = { fuelRatePerKm: number; updatedAt: string | null; update
 export const rateOf = (text: string): number | null => (isMoney(text) ? Number(cleanMoneyText(text)) : null);
 
 export interface PayReportsApi {
-  groups(params: { q?: string; method?: string; sort?: string }): Promise<PayGroupList>;
-  group(id: string): Promise<PayGroupFull>;
+  groups(who: PayWho, params: { q?: string; method?: string; sort?: string }): Promise<PayGroupList>;
+  group(who: PayWho, id: string): Promise<PayGroupFull>;
   payBatch(fields: [string, string][], proof: Frame[]): Promise<void>;
   report(month: string): Promise<ReimbursementReport>;
   fuelRate(): Promise<FuelRate>;
   setFuelRate(fuelRatePerKm: number): Promise<FuelRate>;
 }
 const PR = '/payment-requests';
+const TO_PAY: Record<PayWho, string> = { suppliers: `${PR}/to-pay/suppliers`, couriers: '/courier-partners/to-pay' };
 export function createPayReportsApi({ http, isWeb }: { http: Http; isWeb: boolean }): PayReportsApi {
   return {
-    groups: (params) => http.get<PayGroupList>(withQuery(`${PR}/to-pay/suppliers`, params)),
-    group: async (id) => (await http.get<{ group: PayGroupFull }>(`${PR}/to-pay/suppliers/${encodeURIComponent(id)}`)).group,
+    groups: (who, params) => http.get<PayGroupList>(who === 'couriers' ? TO_PAY.couriers : withQuery(TO_PAY.suppliers, params)),
+    group: async (who, id) => (await http.get<{ group: PayGroupFull }>(`${TO_PAY[who]}/${encodeURIComponent(id)}`)).group,
     payBatch: async (fields, proof) => { await http.upload(`${PR}/pay-batch`, await formOf(fields, { proof }, isWeb)); },
     report: async (month) => (await http.get<{ report: ReimbursementReport }>(withQuery(`${PR}/reimbursements/report`, { month }))).report,
     fuelRate: async () => (await http.get<{ settings: FuelRate }>(`${PR}/reimbursements/settings`)).settings,
@@ -82,7 +85,7 @@ export function createMockPayReportsApi(): PayReportsApi {
   const group = (): PayGroupFull => ({ id: 'g1', name: 'Demo Auto Parts', destination: 'Bank XXXX1234', total: sumRupees(left.map((r) => r.amount)), requests: left });
   const sums: Sums = { count: 2, amount: 900, paid: 500, waiting: 400, km: 100 };
   return {
-    async groups() { const g = group(); return { groups: left.length ? [{ ...g, count: left.length, onHold: 0 }] : [], summary: { count: left.length ? 1 : 0, total: g.total }, truncated: false }; },
+    async groups(who) { if (who === 'couriers') return { groups: [], truncated: false }; const g = group(); return { groups: left.length ? [{ ...g, count: left.length, onHold: 0 }] : [], summary: { count: left.length ? 1 : 0, total: g.total }, truncated: false }; },
     async group() { return group(); },
     async payBatch(fields) { const ids = JSON.parse(Object.fromEntries(fields).ids) as string[]; left = left.filter((r) => !ids.includes(r.id)); },
     async report(month) { return { month, total: sums, capped: false, people: [{ ...sums, id: 'u1', name: 'Demo Staff', teamLabel: 'Operations', byType: { fuel: 450, food: 450, transport: 0, other: 0 } }], tasks: [] }; },

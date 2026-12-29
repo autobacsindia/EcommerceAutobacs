@@ -171,7 +171,7 @@ export default function Payments() {
         <NavRow icon="repeat-outline" label="Subscriptions and dues" hint="Tools and bills, and when each is due" last={!access.supplierCredit && !maySeeImports(access)} onPress={() => router.push('/payments/subscriptions')} />
         {maySeeImports(access) ? <NavRow icon="airplane-outline" label="Imports" hint="Where each overseas purchase is" last={!access.supplierCredit} onPress={() => router.push('/payments/imports')} /> : null}
         {access.paymentsDesk ? <NavRow icon="car-outline" label="Reimbursements" hint="By month, person and task" onPress={() => router.push('/payments/reimbursements')} /> : null}
-        {admin ? <NavRow icon="layers-outline" label="Pay many in one transfer" hint="One supplier’s bills, one payment" onPress={() => router.push('/payments/pay-many')} /> : null}
+        {admin ? <NavRow icon="layers-outline" label="Pay many in one transfer" hint="One supplier’s or courier’s bills, one payment" onPress={() => router.push('/payments/pay-many')} /> : null}
         {access.supplierCredit ? (
           <>
             <NavRow icon="receipt-outline" label="Bills we owe suppliers" hint="What is owed, due and overdue" onPress={() => router.push('/payments/bills')} />

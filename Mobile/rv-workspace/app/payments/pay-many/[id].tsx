@@ -25,12 +25,14 @@ import { usePullRefresh } from '../../../src/ui/usePullRefresh';
 import { WhenField } from '../../../src/ui/WhenField';
 import { PAY_BATCH_KEY } from '../../../src/work/keys';
 
-const about = (r: PayDetail) => [r.order?.number && `order ${r.order.number}`, r.itemNames?.length ? r.itemNames.join(', ') : 'stock, not for one order', r.customer?.name, formatWhen(r.createdAt)].filter(Boolean).join(' · ');
+const about = (r: PayDetail) => [r.order?.number && `order ${r.order.number}`, r.courierPartner ? 'courier charges' : r.itemNames?.length ? r.itemNames.join(', ') : 'stock, not for one order', r.customer?.name, formatWhen(r.createdAt)].filter(Boolean).join(' · ');
 
 export default function PayManyOne() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; who?: string }>();
+  const id = params.id;
+  const who = params.who === 'couriers' ? 'couriers' : 'suppliers';
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: [...PAY_BATCH_KEY, 'one', id], queryFn: () => payReportsApi.group(id), retry: false, staleTime: 0 });
+  const q = useQuery({ queryKey: [...PAY_BATCH_KEY, 'one', who, id], queryFn: () => payReportsApi.group(who, id), retry: false, staleTime: 0 });
   const [ticked, setTicked] = useState<string[]>([]);
   const [method, setMethod] = useState<PaidMethod>('bank');
   const [reference, setReference] = useState('');

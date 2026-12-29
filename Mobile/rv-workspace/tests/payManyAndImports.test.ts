@@ -63,7 +63,10 @@ test('the endpoints, with the version on every import change', async () => {
   const log = (m: string) => async (p: string, b?: unknown) => { calls.push(`${m} ${p}${b && !(b instanceof FormData) ? ` ${JSON.stringify(b)}` : ''}`); return {}; };
   const http = { get: log('GET'), post: log('POST'), put: log('PUT'), upload: log('UPLOAD') } as never;
   const pay = createPayReportsApi({ http, isWeb: false });
-  await pay.groups({ q: '', method: 'bank', sort: '' });
+  await pay.groups('suppliers', { q: '', method: 'bank', sort: '' });
+  await pay.group('suppliers', 'g');
+  await pay.groups('couriers', { q: 'x' });
+  await pay.group('couriers', 'c');
   await pay.payBatch([], []);
   await pay.setFuelRate(5);
   const imp = createImportsApi({ http, isWeb: false });
@@ -72,7 +75,7 @@ test('the endpoints, with the version on every import change', async () => {
   await imp.correct({ id: 'i', rev: 2 }, 'customs', 'why');
   await imp.update({ id: 'i', rev: 2 }, { mode: 'air', trackingNumber: 'T', carrier: '' });
   expect(calls).toEqual([
-    'GET /payment-requests/to-pay/suppliers?method=bank', 'UPLOAD /payment-requests/pay-batch', 'PUT /payment-requests/reimbursements/settings {"fuelRatePerKm":5}',
+    'GET /payment-requests/to-pay/suppliers?method=bank', 'GET /payment-requests/to-pay/suppliers/g', 'GET /courier-partners/to-pay', 'GET /courier-partners/to-pay/c', 'UPLOAD /payment-requests/pay-batch', 'PUT /payment-requests/reimbursements/settings {"fuelRatePerKm":5}',
     'POST /import-shipments {"requestId":"pr1","mode":"","trackingNumber":"","carrier":""}', 'UPLOAD /import-shipments/i/stage', 'POST /import-shipments/i/correct {"stage":"customs","reason":"why","rev":2}',
     'PUT /import-shipments/i {"mode":"air","trackingNumber":"T","carrier":"","rev":2}',
   ]);
