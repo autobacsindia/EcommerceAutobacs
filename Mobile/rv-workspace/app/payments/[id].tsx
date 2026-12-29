@@ -13,7 +13,8 @@
  * "Record payment" moves no money: it stores how the admin paid, the reference
  * and the screenshot, and sends back the figures this screen showed (payVersion)
  * so a request edited meanwhile is refused.
- * Editing a request, correcting a paid record and linking a project stay on RV web.
+ *     Edit · Edit payment        their own screens (payments/edit, payments/correct)
+ * What it is linked to (order, project, task, other ID) is changed in LinkCard.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -30,6 +31,7 @@ import { rupees } from '../../src/lib/format';
 import { isoOfWhen, whenOf, type When } from '../../src/lib/marketingForms';
 import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
+import { LinkRows } from '../../src/payments/LinkRows';
 import { MoveToCourier } from '../../src/payments/MoveToCourier';
 import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY, WORK_QUEUE_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
@@ -262,7 +264,7 @@ export default function PaymentDetail() {
   const can = r.can ?? {};
   const below = !!r.margin?.below;
   const busy = act.isPending || pay.isPending;
-  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel || can.editCourierExpense;
+  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel || can.edit || can.editPayment || can.editCourierExpense;
   const who = r.payee?.name || 'the payee';
   const open = (m: Mode) => { act.reset(); pay.reset(); setMode(m); };
 
@@ -324,10 +326,7 @@ export default function PaymentDetail() {
         {r.reimbursement?.type === 'fuel' && r.reimbursement.km != null ? (
           <Row k="Fuel" v={`${r.reimbursement.km} km × ₹${r.reimbursement.ratePerKm ?? '—'} per km = ${rupees(r.amount)}`} />
         ) : null}
-        <Row k="Order" v={r.order?.number} copy />
-        <Row k="Project" v={r.project ? `${r.project.code} ${r.project.name}`.trim() : null} />
-        <Row k="Task" v={r.task ? `${r.task.code} ${r.task.title}`.trim() : null} />
-        <Row k="Other ID" v={r.reference} copy />
+        <LinkRows r={r} onSaved={(next) => { void done(next); }} />
         <Row k="Items" v={(r.itemNames ?? []).join(', ')} />
         <Row k="For" v={r.kind === 'supplier' && !r.order ? (r.supplierBillId ? 'A supplier bill (We owe suppliers)' : 'Stock / not for one order') : null} />
         <Row k="Customer" v={r.customer?.name ? [r.customer.name, r.customer.phone, r.customer.city].filter(Boolean).join(' · ') : null} />
@@ -355,6 +354,10 @@ export default function PaymentDetail() {
           <Row k="Reference" v={r.payment.reference} copy />
           <Row k="Sent on" v={formatWhen(r.payment.transactionAt || r.payment.paidAt)} />
           <Row k="Recorded" v={formatWhen(r.payment.paidAt)} />
+          <Row k="Added by hand" v={r.manual ? `by ${r.manual.addedByName} · ${formatWhen(r.manual.addedAt)}. Paid outside the panel` : null} />
+          <Row k="Paid from" v={r.manual?.paidFrom} />
+          <Row k="Sent by" v={r.manual?.paidBy} />
+          <Row k="Related" v={r.manual?.relatedPayment?.number} />
         </Section>
       ) : null}
       {r.status === 'declined' && r.decisionNote ? <Notice tone="bad">{`Declined: ${r.decisionNote}`}</Notice> : null}
@@ -396,6 +399,8 @@ export default function PaymentDetail() {
             </View>
           ) : (
             <View style={{ gap: spacing.sm }}>
+              {can.editPayment ? <Button label="Edit payment" icon="create-outline" onPress={() => router.push({ pathname: '/payments/correct', params: { id: r.id } })} /> : null}
+              {can.edit ? <Button label={r.status === 'submitted' ? 'Edit' : 'Edit and send again'} icon="create-outline" onPress={() => router.push({ pathname: '/payments/edit', params: { id: r.id } })} /> : null}
               {can.editCourierExpense ? (
                 <Button label={r.status === 'incomplete' ? 'Fill in details' : r.status === 'declined' ? 'Edit and send again' : 'Edit'} variant={r.status === 'incomplete' ? 'primary' : 'outline'}
                   icon="create-outline" onPress={() => router.push({ pathname: '/couriers/expense', params: { id: r.id } })} />
@@ -411,6 +416,17 @@ export default function PaymentDetail() {
         </Section>
       ) : null}
 
+      {r.edits?.length ? (
+        <Section title="What was changed">
+          {r.edits.map((e, i) => (
+            <View key={i} style={{ gap: 2 }}>
+              <T kind="small" style={{ color: colors.ink }}>{e.byName} · {formatWhen(e.at)}</T>
+              {e.changes.map((c, j) => <T key={j} kind="small">{c.field}: was {c.from || 'empty'}, now {c.to || 'empty'}</T>)}
+              <T kind="caption">Reason: {e.reason}</T>
+            </View>
+          ))}
+        </Section>
+      ) : null}
       <Section title="History">
         {r.history.map((h, i) => (
           <View key={i} style={{ gap: 2 }}>
@@ -420,7 +436,6 @@ export default function PaymentDetail() {
           </View>
         ))}
       </Section>
-      <T kind="caption" style={{ textAlign: 'center' }}>Editing a request, correcting a paid record and linking a project are on RV web.</T>
     </Screen>
   );
 }

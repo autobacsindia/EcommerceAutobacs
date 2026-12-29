@@ -7,7 +7,7 @@ import type { SlipFields, SlipReadResult, SlipState } from '../lib/payProof';
  * file is read again. A stale answer (the file was removed or swapped while it
  * was being read) is dropped. The server only suggests: nothing is saved here.
  */
-export function useSlipReader({ files, excludeId, onRead }: { files: Frame[]; excludeId: string; onRead: (f: SlipFields) => void }) {
+export function useSlipReader({ files, excludeId, onRead }: { files: Frame[]; excludeId?: string; onRead: (f: SlipFields) => void }) {
   // The answer is kept with the file it belongs to, so an old one never counts for a new file.
   const [answer, setAnswer] = useState<{ uri: string; result: SlipReadResult } | null>(null);
   const onReadRef = useRef(onRead);

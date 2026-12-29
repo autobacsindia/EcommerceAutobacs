@@ -85,6 +85,8 @@ export type ExpenseOptions = {
   team?: string;
   categories: ExpenseCategory[];
   baseCurrency?: string;
+  /** What a bill may be in. More than one: the form offers the choice. */
+  currencies?: { code: string; label: string }[];
   /** Present when a fuel / travel claim is allowed: its kinds, today's per-km fuel rate and the limits. */
   reimbursement?: ReimbursementOptions | null;
   custom?: CustomOptions | null;

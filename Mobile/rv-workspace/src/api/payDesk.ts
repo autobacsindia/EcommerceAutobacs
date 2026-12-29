@@ -10,6 +10,9 @@
  *        method, reference, transactionAt, rupees | paidFrom+sentAmount+accountLabel, note, payVersion, slipRead, proofReason, proof
  *   POST /slip-reader/read (multipart: slip, excludeId)                   reads the screenshot; its signed token goes back as slipRead
  *   POST /payment-requests/:id/courier-partner { courierPartnerId, rev }  an expense that is a courier charge (can.moveToCourier)
+ *   PUT  /payment-requests/:id (multipart: reason, rev, formKey, …)       correct it before it is paid (can.edit; lib/payEdit.ts)
+ *   PUT  /payment-requests/:id/payment (multipart: reason, formKey, …)    correct how a paid one was paid (can.editPayment)
+ *   POST /payment-requests/:id/order { orderId } · /links { project, task, reference }   what it is for; no money changes
  *   GET  /payment-requests/:id/slip · /files/:fileId                      the slip / receipt PDF, a bill or screenshot
  *
  * The workflow is the server's: a team raises → accounts (or the admin) approves →
@@ -65,7 +68,15 @@ export type PayDetail = {
   kind: 'supplier' | 'expense';
   status: PayStatus;
   statusLabel: string;
+  team?: string;
   teamLabel?: string;
+  /** One part of a made-to-order deal: its currency is the deal's. */
+  dealId?: string | null;
+  supplier?: { id: string } | null;
+  /** Added by hand on the Paid list (paid outside the panel). */
+  manual?: { addedByName: string; addedAt: string; paidFrom: string; paidBy: string; relatedPayment: { id: string; number: string } | null } | null;
+  /** Each edit's reason and old and new values. */
+  edits?: { at: string; byName: string; role?: string; reason: string; changes: { field: string; from: string; to: string }[] }[];
   requestedBy: string;
   amount: number;
   currency?: string;
@@ -311,11 +322,26 @@ export interface PayDeskApi {
   /** The admin records a payment already made from the bank. Moves no money. */
   pay(r: Pick<PayDetail, 'id' | 'currency' | 'foreignAmount' | 'payVersion'>, input: PayInput): Promise<PayDetail>;
   /** Reads one payment screenshot or PDF. Suggestions only: nothing is stored. */
-  readSlip(file: Frame, excludeId: string): Promise<SlipReadResult>;
+  readSlip(file: Frame, excludeId?: string): Promise<SlipReadResult>;
+  /** Correct a request before it is paid. `fields`: lib/payEdit editFields. */
+  edit(id: string, fields: [string, string][], files: { bills: Frame[]; qr: Frame[] }): Promise<PayDetail>;
+  /** Correct how a paid one was paid. `fields`: lib/payEdit paidFields. */
+  editPaid(id: string, fields: [string, string][], proof: Frame[]): Promise<PayDetail>;
+  /** null removes the order. */
+  linkOrder(id: string, orderId: string | null): Promise<PayDetail>;
+  setLinks(id: string, body: { project?: string; task?: string; reference?: string }): Promise<PayDetail>;
   /** The amount and approval stay; the server swaps in the partner's saved pay details. `rev`: refused if it changed since. */
   moveToCourier(r: Pick<PayDetail, 'id' | 'rev'>, courierPartnerId: string): Promise<PayDetail>;
   /** Admin only: one page of everything waiting for the admin to pay. Read-only. */
   toPay(type: string, cursor: string | null): Promise<ToPayPage>;
+}
+
+/** Text fields first, then the files under the server's own field names. */
+export async function formOf(fields: [string, string][], files: Record<string, Frame[]>, isWeb: boolean): Promise<FormData> {
+  const form = new FormData();
+  for (const [k, v] of fields) form.append(k, v);
+  for (const [field, list] of Object.entries(files)) for (let i = 0; i < list.length; i++) await withPhoto(form, list[i], isWeb, field, i + 1);
+  return form;
 }
 
 export function createPayDeskApi({ http, isWeb }: { http: Http; isWeb: boolean }): PayDeskApi {
@@ -331,10 +357,16 @@ export function createPayDeskApi({ http, isWeb }: { http: Http; isWeb: boolean }
     },
     async readSlip(file, excludeId) {
       const form = new FormData();
-      form.append('excludeId', excludeId);
+      if (excludeId) form.append('excludeId', excludeId);
       await withPhoto(form, file, isWeb, 'slip', 1);
       return http.upload<SlipReadResult>('/slip-reader/read', form);
     },
+    edit: async (id, fields, { bills, qr }) =>
+      (await http.upload<{ request: PayDetail }>(payPaths.one(id), await formOf(fields, { bill: bills, qr }, isWeb), 'PUT')).request,
+    editPaid: async (id, fields, proof) =>
+      (await http.upload<{ request: PayDetail }>(`${payPaths.one(id)}/payment`, await formOf(fields, { proof }, isWeb), 'PUT')).request,
+    linkOrder: async (id, orderId) => (await http.post<{ request: PayDetail }>(`${payPaths.one(id)}/order`, { orderId })).request,
+    setLinks: async (id, body) => (await http.post<{ request: PayDetail }>(`${payPaths.one(id)}/links`, body)).request,
     moveToCourier: async (r, courierPartnerId) => (await http.post<{ request: PayDetail }>(`${PR}/${encodeURIComponent(r.id)}/courier-partner`, { courierPartnerId, rev: r.rev })).request,
     toPay: (type, cursor) => http.get<ToPayPage>(toPayPath(type, cursor)),
   };

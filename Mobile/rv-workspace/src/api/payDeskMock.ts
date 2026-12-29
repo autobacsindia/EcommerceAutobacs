@@ -26,6 +26,8 @@ export function mockCan(status: PayStatus, paidByCredit = false): PayCan {
     hold: decides && status === 'approved',
     release: decides && status === 'on_hold',
     cancel: status === 'submitted' && (admin || !decides),
+    edit: decides ? status === 'submitted' || status === 'approved' || status === 'on_hold' : status === 'submitted',
+    editPayment: decides && status === 'paid' && !paidByCredit, linkOrder: true, linkProject: true,
     moveToCourier: (decides || VIEWER === 'operations' || VIEWER === 'procurement') && (status === 'submitted' || status === 'approved'),
   };
 }
@@ -136,6 +138,30 @@ export function createMockPayDeskApi(): PayDeskApi {
       await wait(250);
       const cur = rows.find((x) => x.id === r.id)!;
       return move(r.id, cur.status, 'edited', '', { categoryLabel: 'Courier', payee: { name: `Courier partner ${courierPartnerId}`, method: 'upi', upiId: 'demo@upi' }, can: { ...cur.can, moveToCourier: false } });
+    },
+    async edit(id, fields) {
+      await wait(400);
+      const cur = rows.find((x) => x.id === id)!;
+      const f = Object.fromEntries(fields);
+      return move(id, cur.status, 'edited', f.reason, { rev: (cur.rev ?? 0) + 1, editedAt: new Date().toISOString(), ...(f.amount ? { amount: Number(f.amount) } : {}), description: f.description, ...(f.payee ? { payee: JSON.parse(f.payee) } : {}) });
+    },
+    async editPaid(id, fields) {
+      await wait(400);
+      const cur = rows.find((x) => x.id === id)!;
+      const f = Object.fromEntries(fields);
+      return move(id, 'paid', 'payment_edited', f.reason, { payment: { ...cur.payment!, method: f.method, reference: f.reference, transactionAt: f.transactionAt } });
+    },
+    async linkOrder(id, orderId) {
+      await wait(300);
+      return move(id, rows.find((x) => x.id === id)!.status, 'edited', '', { order: orderId ? { id: orderId, number: `#${orderId.toUpperCase()}` } : null });
+    },
+    async setLinks(id, body) {
+      await wait(300);
+      const cur = rows.find((x) => x.id === id)!;
+      return move(id, cur.status, 'edited', '', {
+        ...('project' in body ? { project: body.project ? { id: 'p', code: body.project, name: '' } : null } : {}),
+        ...('task' in body ? { task: body.task ? { id: 't', code: body.task, title: '' } : null } : {}), ...('reference' in body ? { reference: body.reference } : {}),
+      });
     },
     async readSlip() {
       await wait(600);
