@@ -4,6 +4,9 @@
  * build the same paths and bodies the web sends.
  */
 import type { Http } from './http';
+import type { WorkOrder } from './types';
+import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
+import { isRealDate, istDate } from '../lib/dates';
 
 const e = encodeURIComponent;
 
@@ -11,6 +14,8 @@ export const orderMoneyPaths = {
   checkRazorpay: (orderId: string) => `/orders/${e(orderId)}/refunds/check-razorpay`,
   customerBank: (orderId: string) => `/staff/customer-bank/order/${e(orderId)}`,
   customerBankFull: (orderId: string) => `/staff/customer-bank/order/${e(orderId)}?reveal=1`,
+  markRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-refunded`,
+  markNotRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-not-refunded`,
 };
 
 // ── Check Razorpay ───────────────────────────────────────────────────────────
@@ -63,7 +68,25 @@ export const bankFormBody = (f: BankForm): BankForm => ({
 
 const bankView = (r: CustomerBank): CustomerBank => ({ account: r.account, canReveal: r.canReveal, canSave: r.canSave, hasMobile: r.hasMobile });
 
+// ── a refund that went back outside Razorpay ─────────────────────────────────
+
+export type PaidOutside = { offlineMethod: OfflineRefundMethod | ''; reference: string; paidAt: string };
+export const newPaidOutside = (): PaidOutside => ({ offlineMethod: '', reference: '', paidAt: istDate() });
+
+export function paidOutsideProblem(f: PaidOutside, today = istDate()): string {
+  if (!f.offlineMethod) return 'Choose how it was paid back.';
+  if (f.reference.trim().length < 3) return 'Enter the UTR, cheque or receipt number.';
+  if (!isRealDate(f.paidAt) || f.paidAt > today) return 'Choose the day it was paid back.';
+  return '';
+}
+/** `amount` is the refund the server says is owed; it accepts no other figure. */
+export const paidOutsideBody = (f: PaidOutside, amount: number) => ({ offlineMethod: f.offlineMethod, reference: f.reference.trim(), paidAt: f.paidAt, amount });
+export const methodLabel = (m: string) => OFFLINE_REFUND_METHODS.find((x) => x.value === m)?.label ?? m.replace(/_/g, ' ');
+
 export interface OrderMoneyApi {
+  /** Records a refund that has already gone back. Refused (409) when it is no longer owed. */
+  markRefunded(orderId: string, cancellationId: string, f: PaidOutside, amount: number): Promise<WorkOrder>;
+  markNotRefunded(orderId: string, cancellationId: string, reason: string): Promise<WorkOrder>;
   checkRazorpay(orderId: string): Promise<RazorpayCheck>;
   customerBank(orderId: string): Promise<CustomerBank>;
   /** The full account number. The server writes down who looked. Never cache it. */
@@ -75,6 +98,8 @@ export interface OrderMoneyApi {
 export function createOrderMoneyApi({ http }: { http: Http; isWeb: boolean }): OrderMoneyApi {
   const p = orderMoneyPaths;
   return {
+    markRefunded: async (id, cid, f, amount) => (await http.post<{ order: WorkOrder }>(p.markRefunded(id, cid), paidOutsideBody(f, amount))).order,
+    markNotRefunded: async (id, cid, reason) => (await http.post<{ order: WorkOrder }>(p.markNotRefunded(id, cid), { reason: reason.trim() })).order,
     checkRazorpay: (id) => http.post<RazorpayCheck>(p.checkRazorpay(id), {}),
     customerBank: async (id) => bankView(await http.get<CustomerBank>(p.customerBank(id))),
     customerBankNumber: async (id) => (await http.get<CustomerBank>(p.customerBankFull(id))).account?.accountNumber ?? '',

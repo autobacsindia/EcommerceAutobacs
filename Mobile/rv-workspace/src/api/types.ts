@@ -282,6 +282,11 @@ export type OrderCancellation = {
   /** Why the last send failed (the server's words). */
   refundFailure: string;
   canSendRefund: boolean;
+  /** Admin, accounts, marketing head: set the status by hand while the money is still owed. */
+  canMarkRefunded?: boolean;
+  canMarkNotRefunded?: boolean;
+  /** Recorded as paid outside the website. */
+  refundPaidBy?: { method: string; reference: string } | null;
 };
 
 /** GET /staff/sales/orders/:id — an order still being sold (unpaid, on hold). */

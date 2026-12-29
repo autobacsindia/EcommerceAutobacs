@@ -25,8 +25,9 @@ export const MOCK_REFUND_ORDER: WorkOrder = {
     { itemId: 'r2', name: 'Door visor', sku: 'DV-4', variantLabel: null, quantity: 1, price: 2500, stage: 'cancelled', stageLabel: 'Cancelled', actions: [], unshipped: 0 },
   ],
   parcels: [],
+  canCheckRazorpay: true, canSeeCustomerBank: true,
   cancellations: [
-    { id: 'c1', items: [{ name: 'Door visor', quantity: 1 }], reason: 'out_of_stock', cancelledAt: ago(20), refundStatus: 'failed', refundAmount: 2500, refundFailure: 'The bank did not answer. Try again.', canSendRefund: true },
+    { id: 'c1', items: [{ name: 'Door visor', quantity: 1 }], reason: 'out_of_stock', cancelledAt: ago(20), refundStatus: 'failed', refundAmount: 2500, refundFailure: 'The bank did not answer. Try again.', canSendRefund: true, canMarkRefunded: true },
   ],
   history: [
     { at: ago(22), by: 'Demo Seller', team: 'GTM', action: 'Customer wants a refund', item: 'Roof rail set', note: '' },

@@ -6,7 +6,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { colors, radius, spacing } from '../theme';
-import { Button, haptic, T } from '../ui';
+import type { PaidOutside } from '../api/orderMoney';
+import { istDate } from '../lib/dates';
+import { OFFLINE_REFUND_METHODS } from '../lib/money';
+import { Button, Field, haptic, T } from '../ui';
+import { DateField } from '../ui/DateField';
 import { Pressable } from '../ui/selectable';
 import { showToast } from '../ui/toast';
 import { createSendOnce, readRecords, sendText, type SendResult } from './sendOnce';
@@ -157,6 +161,17 @@ export function Choices({ label, options, value, onChange }: { label?: string; o
           );
         })}
       </View>
+    </View>
+  );
+}
+
+/** How money that has already gone back was paid: method, reference, day. */
+export function PaidOutsideFields({ value, onChange }: { value: PaidOutside; onChange: (v: PaidOutside) => void }) {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Choices label="How was it paid back?" options={OFFLINE_REFUND_METHODS} value={value.offlineMethod} onChange={(m) => onChange({ ...value, offlineMethod: m as PaidOutside['offlineMethod'] })} />
+      <Field label="UTR, cheque or receipt number" value={value.reference} onChangeText={(reference) => onChange({ ...value, reference })} maxLength={120} autoCapitalize="characters" autoCorrect={false} />
+      <DateField label="Day it was paid back" value={value.paidAt} onChange={(paidAt) => onChange({ ...value, paidAt })} max={istDate()} />
     </View>
   );
 }

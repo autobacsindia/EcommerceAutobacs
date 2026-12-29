@@ -1,4 +1,9 @@
-import { bankFormBody, bankFormProblem, createOrderMoneyApi, orderMoneyPaths, razorpayCheckText, type BankForm } from '../src/api/orderMoney';
+import {
+  bankFormBody, bankFormProblem, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem, razorpayCheckText, type BankForm, type PaidOutside,
+} from '../src/api/orderMoney';
+import { createMockOrderMoneyApi } from '../src/api/orderMoneyMock';
+import '../src/api/moneyMock';
+import { mockWorkOrder } from '../src/api/mock';
 import type { Http } from '../src/api/http';
 
 /** Records every call and answers with `reply`. */
@@ -50,5 +55,34 @@ describe('customer bank details', () => {
     await api.saveCustomerBank('o1', form);
     await api.saveCustomerBank('o1', form);
     expect(calls[0]).toEqual(calls[1]);
+  });
+});
+
+describe('refund marked by hand', () => {
+  const f: PaidOutside = { offlineMethod: 'bank_transfer', reference: ' UTR123 ', paidAt: '2026-12-28' };
+  test('what must be filled in', () => {
+    expect(paidOutsideProblem({ ...f, offlineMethod: '' }, '2026-12-29')).toMatch('how');
+    expect(paidOutsideProblem({ ...f, reference: ' 1 ' }, '2026-12-29')).toMatch('UTR');
+    expect(paidOutsideProblem({ ...f, paidAt: '2026-12-30' }, '2026-12-29')).toMatch('day');
+    expect(paidOutsideProblem(f, '2026-12-29')).toBe('');
+  });
+  test('sends the server’s own amount; the answer is the order', async () => {
+    const { calls, api } = fakeHttp({ order: { id: 'o1' } });
+    expect(await api.markRefunded('o1', 'c1', f, 2500.5)).toEqual({ id: 'o1' });
+    await api.markNotRefunded('o1', 'c1', ' wrong order ');
+    expect(calls).toEqual([
+      { method: 'POST', path: '/staff/work/orders/o1/refunds/c1/mark-refunded', body: { offlineMethod: 'bank_transfer', reference: 'UTR123', paidAt: '2026-12-28', amount: 2500.5 } },
+      { method: 'POST', path: '/staff/work/orders/o1/refunds/c1/mark-not-refunded', body: { reason: 'wrong order' } },
+    ]);
+  });
+  test('demo: the second one is refused, and it can be taken back', async () => {
+    const api = createMockOrderMoneyApi();
+    const before = mockWorkOrder('o5').cancellations!.find((c) => c.canMarkRefunded)!;
+    await expect(api.markRefunded('o5', before.id, f, 1)).rejects.toMatchObject({ status: 400 });
+    const done = await api.markRefunded('o5', before.id, f, before.refundAmount!);
+    expect(done.cancellations![0]).toMatchObject({ refundStatus: 'completed', canSendRefund: false });
+    await expect(api.markRefunded('o5', before.id, f, before.refundAmount!)).rejects.toMatchObject({ status: 409 });
+    expect((await api.markNotRefunded('o5', before.id, 'mistake')).cancellations![0].refundStatus).toBe('pending');
+    await expect(api.markNotRefunded('o5', before.id, 'mistake')).rejects.toMatchObject({ status: 409 });
   });
 });
