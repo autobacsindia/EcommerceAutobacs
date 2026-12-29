@@ -17,6 +17,7 @@
  */
 
 import { chunkErrorWillRecover } from '@/lib/chunkErrorRecovery';
+import { isPageTranslated } from '@/lib/pageTranslation';
 
 export type ClientErrorFeature = 'page-crash' | 'script' | 'checkout' | 'payment' | 'careers';
 
@@ -53,6 +54,12 @@ const IGNORED_MESSAGES = [
   // dropped here: the server files them under "Filtered" and keeps a count
   // (Back-end/server/utils/clientErrorNoise.js), so nothing disappears unseen.
 ];
+
+/**
+ * The page changed behind React's back, so React could not remove or insert a node.
+ * Page translation and browser extensions do this. Chrome and Safari word it differently.
+ */
+const DOM_CHANGED_ERROR = /Failed to execute '(removeChild|insertBefore)' on 'Node'|The object can not be found here/i;
 
 let viewerIsStaff = false;
 let sentThisLoad = 0;
@@ -119,6 +126,10 @@ export function reportClientError(input: ClientErrorReport): void {
     const context: Record<string, string | number | boolean> = {};
     for (const [k, v] of Object.entries(input.context || {})) {
       if (v !== null && v !== undefined && v !== '') context[k] = v;
+    }
+    if (DOM_CHANGED_ERROR.test(message)) {
+      context.translated = isPageTranslated() ? 'yes' : 'no';
+      context.msSinceLoad = Math.round(window.performance?.now?.() ?? 0);
     }
 
     const body = JSON.stringify({

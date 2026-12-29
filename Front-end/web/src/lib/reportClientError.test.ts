@@ -1,4 +1,5 @@
 import { httpStatusOf, isStaffPath, reportClientError, resetClientErrorReporter, setReporterViewer } from './reportClientError';
+import { resetPageTranslation } from './pageTranslation';
 
 /**
  * The storefront's error reporter. What matters: it never throws, never sends for
@@ -143,5 +144,47 @@ describe('helpers', () => {
     expect(httpStatusOf({ response: { status: 404 } })).toBe(404);
     expect(httpStatusOf(new Error('x'))).toBeUndefined();
     expect(httpStatusOf(null)).toBeUndefined();
+  });
+});
+
+describe('crashes caused by the page changing behind React', () => {
+  const crash = () =>
+    reportClientError({
+      feature: 'page-crash',
+      step: 'route-error',
+      error: new Error("Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node."),
+      context: { scope: 'products-listing' },
+    });
+
+  beforeEach(() => resetPageTranslation());
+  afterEach(() => {
+    document.documentElement.className = '';
+    document.body.innerHTML = '';
+    resetPageTranslation();
+  });
+
+  test('says the page was not translated, and keeps the page\'s own details', () => {
+    crash();
+    expect(sentBodies()[0].context).toMatchObject({ scope: 'products-listing', translated: 'no' });
+    expect(typeof sentBodies()[0].context.msSinceLoad).toBe('number');
+  });
+
+  test('says when Chrome or Google Translate had rewritten the page', () => {
+    document.body.innerHTML = '<p><font style="vertical-align: inherit;">Produits</font></p>';
+    crash();
+    expect(sentBodies()[0].context.translated).toBe('yes');
+  });
+
+  test('remembers a translation after the crash screen has replaced <html>', async () => {
+    document.documentElement.className = 'translated-ltr';
+    await Promise.resolve(); // the watcher runs in a microtask
+    document.documentElement.className = '';
+    crash();
+    expect(sentBodies()[0].context.translated).toBe('yes');
+  });
+
+  test('adds nothing to other errors', () => {
+    reportClientError({ feature: 'page-crash', error: new Error('x is undefined'), context: { scope: 'cart' } });
+    expect(sentBodies()[0].context).toEqual({ scope: 'cart' });
   });
 });
