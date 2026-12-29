@@ -4,7 +4,7 @@
  * anywhere. Amounts are fixed demo figures, never worked out here.
  */
 import { ApiError } from './http';
-import type { DeskApi, Departure, GstInvoiceState, HandoverWork, RateCard } from './desk';
+import type { DeskApi, Departure, RecordablePerson, GstInvoiceState, HandoverWork, RateCard } from './desk';
 import type { WorkOrder } from './types';
 import { mockWorkOrder, setMockWorkOrder } from './mock';
 
@@ -27,8 +27,16 @@ let departure: Departure = {
   daysLeft: 3, status: 'open', successor: { id: 'u-me', name: 'Demo Staff' }, rev: 2, createdAt: ago(27 * 24),
   createdByName: 'Demo HR', note: 'Om Auto Parts orders go through Mr. Shah. Thar fender flares are with Speedline, due Friday.',
   responsibilities: 'Daily stock checks, supplier follow-up, dispatch photos.', noteByName: 'Kiran Das', noteAt: ago(30),
-  mine: 'taking_over', can: { manage: false, writeNote: true, handover: false },
+  mine: 'taking_over', can: { manage: true, writeNote: true, handover: false },
 };
+
+const people: RecordablePerson[] = [
+  { id: 'u9', name: 'Kiran Das', team: 'procurement', teamLabel: 'Procurement' }, { id: 'u-me', name: 'Demo Staff', team: 'procurement', teamLabel: 'Procurement' },
+  { id: 'u7', name: 'Asha Nair', team: 'operations', teamLabel: 'Operations' },
+];
+let recorded: Departure[] = [];
+const successorOf = (id: string) => { const p = people.find((x) => x.id === id); return p ? { id: p.id, name: p.name } : null; };
+const checkDays = (resignedOn: string, lastDay: string) => { if (resignedOn && lastDay < resignedOn) throw new ApiError('The last day cannot be before the resignation date.', 400); };
 
 const work: HandoverWork = {
   work: {
@@ -128,10 +136,12 @@ export function createMockDeskApi(): DeskApi {
     },
     async gstPdf() { await wait(); throw new ApiError('PDFs open on the phone (demo data has none).', 400); },
 
-    async departures() { await wait(); return { departures: [departure], nextCursor: null, canRecord: false }; },
+    async departures() { await wait(); return { departures: [...recorded, departure], nextCursor: null, canRecord: true }; },
     async myHandovers() { await wait(); return [departure]; },
     async departure(id) {
       await wait();
+      const made = recorded.find((r) => r.id === id);
+      if (made) return made;
       if (id !== departure.id) throw new ApiError('This isn’t available.', 404);
       return departure;
     },
@@ -141,6 +151,33 @@ export function createMockDeskApi(): DeskApi {
       if (d.rev !== departure.rev) throw new ApiError('Someone else saved this a moment ago. Refresh and try again.', 409);
       departure = { ...departure, note, responsibilities, rev: departure.rev + 1, noteByName: 'Demo Staff', noteAt: new Date().toISOString() };
       return departure;
+    },
+    async recordablePeople() { await wait(); return people; },
+    async recordDeparture(userId, input) {
+      await wait(400);
+      checkDays(input.resignedOn, input.lastDay);
+      const who = people.find((p) => p.id === userId);
+      if (!who) throw new ApiError('Choose who is leaving.', 400);
+      const open = [departure, ...recorded].find((r) => r.user.id === userId && r.status === 'open');
+      if (open?.lastDay === input.lastDay && open.resignedOn === input.resignedOn) return open;
+      if (open) throw new ApiError(`${who.name} already has an open record.`, 409);
+      const made: Departure = {
+        id: `d${recorded.length + 2}`, user: { id: who.id, name: who.name }, team: who.team, teamLabel: who.teamLabel, resignedOn: input.resignedOn, lastDay: input.lastDay, reason: input.reason,
+        daysLeft: Math.round((Date.parse(input.lastDay) - Date.parse(day(0))) / 86_400_000), status: 'open', successor: successorOf(input.successorId), rev: 1, createdAt: new Date().toISOString(),
+        createdByName: 'Demo Staff', note: '', responsibilities: '', can: { manage: true, writeNote: false, handover: false },
+      };
+      recorded = [made, ...recorded];
+      return made;
+    },
+    async updateDeparture(d, input) {
+      await wait(400);
+      const old = [departure, ...recorded].find((r) => r.id === d.id);
+      if (!old) throw new ApiError('This isn’t available.', 404);
+      if (d.rev !== old.rev) throw new ApiError('Someone else saved this a moment ago. Refresh and try again.', 409);
+      checkDays(input.resignedOn, input.lastDay);
+      const next: Departure = { ...old, resignedOn: input.resignedOn, lastDay: input.lastDay, reason: input.reason, successor: successorOf(input.successorId), rev: old.rev + 1 };
+      if (old.id === departure.id) departure = next; else recorded = recorded.map((r) => (r.id === next.id ? next : r));
+      return next;
     },
     async cancelDeparture() { await wait(); departure = { ...departure, status: 'cancelled', rev: departure.rev + 1 }; return departure; },
     async startHandover() { await wait(); return { ...work, result: { moved: 0, failed: 0 } }; },

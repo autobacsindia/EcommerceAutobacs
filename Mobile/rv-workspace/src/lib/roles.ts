@@ -115,7 +115,7 @@ export type Access = {
   installerDelete: boolean;
   /** Set up training (RV web /team/training/paths): team heads (server canManageTeam). The admin's own library is on RV web. */
   trainingPaths: boolean;
-  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, the marketing head, the admin. The server picks the kinds. */
+  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, every team head, the admin. The server picks the kinds. */
   approvalsTab: boolean;
   /** Follow-ups (RV web /team/follow-ups): every lead source in one place + today's target + checkout rescue. navFor: GTM only (no admin page). */
   followUps: boolean;
@@ -273,7 +273,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     installers: team === 'operations',
     installerDelete: false,
     trainingPaths: s.isHead === true,
-    approvalsTab: team === 'accounts' || (team === 'marketing' && s.isHead === true),
+    approvalsTab: team === 'accounts' || s.isHead === true,
     followUps: sales,
     calls: sales,
     salesReport: salesHead === true,

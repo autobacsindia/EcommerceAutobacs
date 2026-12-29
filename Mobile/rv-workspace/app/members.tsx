@@ -20,11 +20,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, peopleApi, type Invite, type Member, type TeamList } from '../src/api';
 import { useMe } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
-import { canRemoveMember, filterMembers, isEmail, isIndianMobile, isUsername } from '../src/lib/people';
+import { canRemoveMember, filterMembers, isEmail, isIndianMobile, isUsername, MEMBER_SORTS, memberRoles, type MemberSort } from '../src/lib/people';
 import { MEMBERS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Field, PasswordField, Screen, Segmented, T } from '../src/ui';
 import { ConfirmButton } from '../src/ui/ConfirmButton';
+import { FilterRow, FilterSelect } from '../src/ui/FilterSelect';
 import { Empty, ListSkeleton, Section } from '../src/ui/kit';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
@@ -180,9 +181,14 @@ export default function Members() {
   const q = useQuery({ queryKey: MEMBERS_KEY, queryFn: () => peopleApi.team() });
   const pull = usePullRefresh(() => q.refetch());
   const [search, setSearch] = useState('');
+  const [pickedRole, setRole] = useState('');
+  const [sort, setSort] = useState<MemberSort>('name');
   const team = q.data;
+  const roles = memberRoles(team?.members ?? []);
+  // A role nobody has any more filters nothing.
+  const role = roles.includes(pickedRole) ? pickedRole : '';
   const isAdmin = me.role === 'admin';
-  const shown = team ? filterMembers(team.members, search) : [];
+  const shown = team ? filterMembers(team.members, search, role, sort) : [];
   return (
     <Screen {...pull}>
       {q.isPending ? <ListSkeleton /> : q.error || !team ? (
@@ -197,9 +203,13 @@ export default function Members() {
             </Section>
           ) : null}
           <Field label="Search" placeholder="Name, login, email or mobile" value={search} onChangeText={setSearch} autoCorrect={false} autoCapitalize="none" />
+          <FilterRow>
+            {roles.length > 1 ? <FilterSelect label="Role" allLabel="All roles" value={role} onChange={setRole} options={roles.map((r) => ({ value: r, label: r }))} /> : null}
+            <FilterSelect label="Sort" value={sort} onChange={(v) => setSort((v || 'name') as MemberSort)} options={MEMBER_SORTS} />
+          </FilterRow>
           {shown.length
             ? shown.map((m) => <MemberCard key={m.id} m={m} team={team} myId={me.id} isAdmin={isAdmin} />)
-            : <Empty icon="people-outline" title={search ? 'No members match' : 'No members yet'} />}
+            : <Empty icon="people-outline" title={search || role ? 'No members match' : 'No members yet'} />}
         </>
       )}
     </Screen>

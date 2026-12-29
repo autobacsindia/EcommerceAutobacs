@@ -18,7 +18,9 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Jobs (projects): create, edit, delete / restore, lists, own statuses, job details (fill from an order), slips as PDF, updates with or without files (edit, delete, versions, by person) | the project's `can`; `canCreate` from the list. Job templates are made on RV web | `/staff/tasks/projects*` |
 | Daily project reminder (Home) | whoever the server has one for; Got it hides it for the day | `/staff/tasks/projects/reminder`, `POST …/dismiss` |
 | New dates on a task: ask with a reason, approve / another date / not approve | the task's `can.askNewDate` / `decideNewDate` / `approveDue` | `POST /staff/tasks/:id/{new-date,new-date/decision,due-approval}` |
-| Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |
+| Problems log | everyone | `/staff/problems` (report with files, edit, add / remove files, add what I tried, solved, reopen) |
+| Workflows: step-by-step guides for each role (`src/lib/workflows` is a copy of the web's; a test fails when they differ) | everyone (Tools and learning), each role's own | none (static) |
+| Waiting for you (Home): counts of what needs this person | whoever the server has counts for | `/notifications/summary` |
 | Orders: My/Team orders, On hold | GTM head + GTM leads (sellers) | `/staff/sales/orders`, `/staff/sales/orders/:id` |
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
 | Order lists: search, sort, payment, day or chosen dates, amount and seller filters, the server's count and total, pin an order to the top | as each list | the same lists; pin through `ordersApi.setPinned` |
@@ -39,7 +41,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Customers · B2B / B2C (search, switch type, GST details, reason, history) | Accounts, admin | `/staff/customers`, `/staff/customers/:id`, `PUT …/account-type` (`expectedType`) |
 | Past sales (search, dates, salesman, bill total, totals per salesman, details + history; Add a past sale; Correct one with the server's `version`; Delete / Restore after a yes) | Accounts, sellers, admin (the server scopes the list; buttons only when the sale's `can.delete` / `can.restore`) | `/staff/past-sales`, `/staff/past-sales/:id`, `POST /staff/past-sales`, `PUT …/:id`, `/staff/past-sales/sellers`, `/staff/past-sales/totals`, `DELETE …/:id`, `POST …/:id/restore` |
 | Service ratings (read only, by month) | GTM head, admin | `/order-ratings/panel/monthly?month=` |
-| Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
+| Waiting for approval: payments, bank transfers | Accounts, every team head, admin (the server picks the kinds) | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
 | Leads: Website / Meta (open on All, newest first; new leads belong to nobody until taken) | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
 | On a lead: move it to someone, edit its details (Meta: the date stays on RV web) | GTM head, admin move; the person following up may edit a website lead; + marketing head edits Meta (server decides) | `POST …/:id/reassign`, `PATCH …/:id`, `GET …/people` |
@@ -58,7 +60,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Raise a return for a customer: items + reason, problem, customer photos (required), unboxing video file (up to 100 MB, uploaded straight to private storage with progress and Cancel) or a Drive / YouTube link — after a yes (the customer is emailed) | on the order when the server's `canRaiseReturn` (GTM sellers, operations, admin) | `/staff/returns/orders/:orderId/options`, `POST /staff/returns/upload-targets`, `POST /staff/returns` |
 | Bank transfers (Waiting / Confirmed / Rejected / Withdrawn / All), with the payment screenshot (also under Approvals, before confirming) | Accounts, GTM sellers (their own; the server scopes), admin | `/staff/bank-transfers?status=&cursor=` |
 | One bank transfer: customer, order, quotation, history; edit it (UTR, date, note, or split into payments that add up to the same amount) or withdraw it, each after a yes | the same people, when the transfer's `can.edit` / `can.withdraw` | `/staff/bank-transfers/:id[/details]`, `PUT …/:id`, `POST …/:id/withdraw` |
-| Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling when `can.manage` | `/staff/departures` (+`/mine`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
+| Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying; record a resignation, change its dates or who takes over | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling and changing when `can.manage`; recording when `canRecord` (HR, admin) | `/staff/departures` (+`/mine`, `/people`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
 | Extra payments received (read only, date filter, screenshots) | Accounts, Marketing, admin | `/staff/extra-received`, `/staff/extra-charges/:id/proof/:fileId` |
 | Delivery fees (rates only; switches shown, admin-only) | Procurement, admin | `GET/PUT /staff/delivery-fees` |
 | Refunds: cancelled orders (Approve refund / Send back on the line; Send or Retry refund on the cancellation) · returned items (send to the original payment, ask the admin to pay by bank/UPI, record one already paid) | Accounts, admin | `/staff/work?queue=refunds`, `POST /staff/work/orders/:id/lines/:itemId/refund`, `POST …/refunds/:cancellationId/send`, `/staff/returns?queue=refund`, `/staff/returns/:id`, `POST …/refund-preview`, `…/refund` (`expectedAmount`), `…/payout` (`formKey`, `expectedAmount`, `rev`), `…/payout/cancel` (`rev`) |
@@ -76,12 +78,12 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Extra charges (+ approve / send back when `can.decide`) | accounts, GTM sellers | `/staff/extra-charges`, `POST /:id/approve\|reject` |
 | B2B / B2C · Pay later: approve a GTM order as B2B or B2C, change the type, let an unpaid order ship before payment (each with a reason; also on the order page), what is owed | accounts, admin; the GTM head reads (server `canCheck`) | `/staff/sales-type-checks`, `/staff/orders/:id/{sales-type-check,sales-type-change,pay-later}`, `/staff/pay-later` |
 | Suppliers: Active / Inactive / All, search; Add, Edit, Mark inactive / Reactivate; accounts: Show account number (audit-logged); the city they ship from; Credit: what they owe us, view only | list: procurement + accounts; add/edit: procurement, admin (the row's server `can.edit`); reveal: accounts (`can.revealAccount`) | `/suppliers?status=&q=&after=`, `/suppliers/:id`, `POST /suppliers`, `PUT /suppliers/:id`, `POST /suppliers/:id/active`, `POST /suppliers/:id/account-number` |
-| Supplier enquiries: list, one enquiry (items, quotes, best price), Open WhatsApp (marks sent), Type in / change a supplier's quote, Close / Reopen | procurement, admin | `/supplier-enquiries`, `/supplier-enquiries/:id`, `POST …/suppliers/:rowId/sent`, `PUT …/suppliers/:rowId/quote`, `POST …/close`, `POST …/reopen` |
+| Supplier enquiries: list, one enquiry (items, quotes, best price), Open WhatsApp (marks sent), Type in / change a supplier's quote, item photos (add, remove, share), Close / Reopen | procurement, admin | `/supplier-enquiries`, `/supplier-enquiries/:id`, `POST …/suppliers/:rowId/sent`, `PUT …/suppliers/:rowId/quote`, `POST …/close`, `POST …/reopen` |
 | New / edit a supplier enquiry: items (catalogue search or any typed item), needed by, deliver to, remarks, show target price, which suppliers | procurement, admin | `/supplier-enquiries/products?q=`, `/suppliers?status=active&q=` (or `&sort=name`), `POST /supplier-enquiries` (`formKey`), `PUT /supplier-enquiries/:id` (`updatedAt`) |
 | Edit a raised return: the problem text, items (quantity down, take one off, the reason before approval), which customer photos stay, a new video link, the pickup cost (operations) — after a yes | whoever the return's server `can.edit` allows (`editReason`, `editRemoveLine`, `editPickupCost`); `editLock` says why not | `PATCH /staff/returns/:id` (`updatedAt`) |
 | Sprocket: today's briefing (+ refresh), four quick questions, chat, thumbs up / down, links to the order / task / lead screens this person has. Read only | everyone (staff and admin) | `/staff/sprocket/status`, `/briefing`, `POST /briefing/refresh`, `/conversation`, `POST /feedback`, `POST /chat/stream` |
 | My profile (camera photo, name, phone, job title, date of birth, emergency contact, bio) · Change password | everyone (Me tab); Change password only for staff with their own email login — after a change every device, this phone included, signs in again | `GET/PUT /profile`, `POST/DELETE /profile/avatar`, `POST /staff/password` |
-| My team: members and invites, search; heads: add a company login, invite by email, withdraw an invite, change a company login's password, remove from the team (each after a yes) | every team; the buttons only when the server's `canManage` (never on yourself; a head never on another head) | `/staff/team`, `POST /staff/accounts`, `POST/DELETE /staff/invites`, `POST /staff/members/:id/password`, `…/deactivate` |
+| My team: members and invites, search, role filter, sort; heads: add a company login, invite by email, withdraw an invite, change a company login's password, remove from the team (each after a yes) | every team; the buttons only when the server's `canManage` (never on yourself; a head never on another head) | `/staff/team`, `POST /staff/accounts`, `POST/DELETE /staff/invites`, `POST /staff/members/:id/password`, `…/deactivate` |
 | Past members: list, their work, handover note, tasks / orders, team notes (add, edit with `rev`, delete) | every team (the server scopes to your team; note buttons from `canWrite` / `can.edit` / `can.delete`) | `/staff/past-members` (+`/:id`, `/tasks`, `/orders`, `/notes`) |
 | Lessons: search, sections, read, open files, finished / not finished; owner: mark as checked, who has finished, remove | every team; owner buttons from the lesson's `can` | `/staff/lessons` (+`/meta`, `/:id`, `/done`, `/checked`, `/progress`, `/files/:name`) |
 | Training: mine / buddy / team; the plan, start the test, hand in, results; heads: mark written answers, allow another attempt, sign off, cancel, assign a training | every team; head buttons from the assignment's `can` and training meta `teams` | `/staff/training/assignments` (+`/:id`, `/test`, `/test/submit`, `/test/mark`, `/allow-retry`, `/sign-off`, `/cancel`), `/staff/training/paths`, `POST …/paths/:id/assign` |
@@ -106,6 +108,7 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Carkart requests: the tab on Quotations, take a request, share a version in the buyer's app (asks first) | GTM sellers; the admin looks | `GET /staff/sales/quotations?status=carkart`, `POST /staff/sales/quotations/:id/claim`, `/:id/share` |
 | Product questions: answer and publish, or reject / hide, what customers asked on a product page | GTM, admin (server `questionStaff`) | `GET /product-questions/admin?status=&cursor=`, `PUT /product-questions/:id/answer`, `/:id/reject` |
 | Supplier partners: Suppliers (by status; approve as new / link to a supplier the server suggests; ask to fix, reject, disable / enable login) · Products (read, the server's pricing figures; ask to fix, reject) · Stock (read only) · Price reviews (set the website price — the typed price is checked by the server — or keep it; below-floor needs the server's reason rule) · Margin rules (read only). Every decision after a yes | procurement, admin (server `mayReviewPartners`) | `/procurement/partners/{counts,accounts,listings,stock,price-reviews,margin-rules}`, `POST …/accounts/:id/{approve,request-changes,reject,suspend,unsuspend}`, `POST …/listings/:id/{request-changes,reject}`, `POST …/price-reviews/:id/{apply,keep}` |
+| Supplier partners: make a login, reset its password (the temporary password is shown once and kept nowhere), open GST papers, full stock history | procurement, admin | `/procurement/partners/*` (`src/api/partners.ts`) |
 | Money on an order: Check Razorpay, the customer's bank details, mark a refund as refunded / not refunded, price corrections, change an out-of-stock product, made-to-order supplier deals. Each asks before it records or pays | whoever the server lets (its `can…` flags) | `POST /orders/:id/refunds/check-razorpay`, `/staff/customer-bank/order/:id`, `/payment-requests/deals`; the rest in `orderMoneyPaths` (`src/api/orderMoney.ts`) |
 | Cancel an order or some items, and refund it | admin | `PUT /orders/:id/status`, `/orders/:id/cancellations` (no repeat guard: read again before a retry), `POST /orders/:id/refund`, `/refund-all` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
@@ -114,11 +117,11 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
-its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, the admin's
+its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's "Share as image" and the in-form price calculator, the admin's
 bank/UPI refund payout, the supplier credit report (CSV), return pickups/inspections,
-importing products from a file and deleting anything in the catalogue, the standard box of each size class, deleting a post, photo, video or comment, links, bold text and pictures inside a post, the festival theme's choice and dates, approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), a partner's login / password reset / uploaded documents, margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
-showing or setting a staff password and new logins for any team (admin), Zoho bill uploads and checks, a team reel upload, deleting a press story, a claim paid into a bank account; recording a resignation and
-changing its dates / successor; adding, correcting or voiding an extra payment;
+importing products from a file and deleting anything in the catalogue, the standard box of each size class, deleting a post, photo, video or comment, links, bold text and pictures inside a post, the festival theme's choice and dates, approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
+showing or setting a staff password and new logins for any team (admin), Zoho bill uploads and checks, a team reel upload, deleting a press story, a claim paid into a bank account;
+adding, correcting or voiding an extra payment;
 the remote-area PIN list and the delivery-fee on/off switches (admin). HR (leave, attendance, salary) is the
 RV Team app.
 
@@ -138,7 +141,7 @@ wrong type or a file over 10 MB (40 MB / 20 files in one save — the server's
 numbers) before sending, and still shows the server's message if it refuses.
 Tasks, comments and job updates take photos, videos (MP4, MOV, WebM up to
 40 MB), PDFs, spreadsheets, Word and text files (`src/lib/taskFiles.ts`).
-Problem and profile photos stay photo-only. A return's evidence
+Problems take the same files; profile photos stay photo-only. A return's evidence
 uploads straight to private storage (`src/files/returnUpload.ts`); the video is
 streamed from its file, never read into memory. Needs the native build that
 includes `expo-image-picker` and `expo-document-picker`.
@@ -153,8 +156,7 @@ edit form reads its one supplier fresh and that read is not kept after the
 screen closes, and a revealed number lives in its card until Hide. Nothing is
 logged or written to storage.
 
-Still on RV web for these areas: enquiry item photos, and adding or correcting
-a supplier's credit.
+Still on RV web for these areas: adding or correcting a supplier's credit.
 A supplier partner's bank account shows as its last four digits only on the
 phone, and that read is not kept after the screen closes.
 
