@@ -21,6 +21,7 @@ import userRepository from '../repositories/userRepository.js';
 import { TRAINING_STAGES } from '../models/StaffTraining.js';
 import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../config/staff.js';
 import { sendToUsers } from './pushService.js';
+import { notifyWorkspace } from './workspacePush/index.js';
 
 export const PASS_MARK = 80;
 export const ATTEMPTS_ALLOWED = 3;
@@ -61,13 +62,22 @@ function paged(rows) {
   return { page, nextCursor: more ? encodeCursor(page[page.length - 1]._id) : null };
 }
 
-/** Pop-ups are best effort: the change is already saved, and this never throws. */
-async function notify(actor, ids, assignmentId, message) {
+/**
+ * Pop-ups are best effort: the change is already saved, and this never throws.
+ * `phoneKey` also sends it to the RV Workspace app, once per key and person.
+ */
+async function notify(actor, ids, assignmentId, message, phoneKey) {
   try {
     const wanted = [...new Set(ids.map(String))].filter((x) => x && !same(x, actor._id));
     if (!wanted.length) return;
     const people = await userRepository.findChatUsersByIds(wanted);
     if (!people.length) return;
+    if (phoneKey) {
+      void notifyWorkspace(people.map((u) => ({
+        user: u._id, key: `training:${assignmentId}:${phoneKey}`, kind: 'training_assigned', ref: assignmentId,
+        title: message.title, text: message.body, byName: actor.name,
+      })));
+    }
     await sendToUsers(
       people.map((u) => ({ userId: String(u._id), url: `${isAdmin(u) ? '/admin' : '/team'}/training/${assignmentId}` })),
       { ...message, tag: `training-${assignmentId}` },
@@ -365,8 +375,8 @@ export async function assign(actor, pathId, { userId, buddyId } = {}, req) {
     throw err;
   }
   auditLogger.logAction(req, 'CREATE', 'StaffTrainingAssignment', doc._id, { path: path._id, user: user._id });
-  void notify(actor, [user._id], doc._id, { title: 'You have new training', body: path.title });
-  void notify(actor, [buddy._id], doc._id, { title: `You are ${user.name || 'a new joiner'}'s buddy`, body: path.title });
+  void notify(actor, [user._id], doc._id, { title: 'You have new training', body: path.title }, 'assigned');
+  void notify(actor, [buddy._id], doc._id, { title: `You are ${user.name || 'a new joiner'}'s buddy`, body: path.title }, 'buddy');
   return shapeDetail(actor, doc, []);
 }
 

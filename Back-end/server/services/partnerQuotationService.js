@@ -22,6 +22,7 @@ import salesRepRepository from '../repositories/salesRepRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import accounts from '../repositories/supplierAccountRepository.js';
 import { sendToUsers } from './pushService.js';
+import { notifyWorkspace } from './workspacePush/index.js';
 import { ensureBuyerUser } from './supplierPortal/shop/buyerUser.js';
 import * as cart from './supplierPortal/shop/cart.js';
 import { isId } from './supplierPortal/shop/catalogue.js';
@@ -199,9 +200,15 @@ export async function sendOrder(accountId, body, req) {
 async function tellSellers(q) {
   try {
     const sellers = (await userRepository.findActiveStaff(STAFF_TEAMS.SALES)).filter(canSell);
+    const products = `${q.items.length} product${q.items.length === 1 ? '' : 's'}`;
+    // The phone line shows on a lock screen: no buyer, no amount. Never throws.
+    void notifyWorkspace(sellers.map((u) => ({
+      user: u._id, key: `carkart:${idOf(q._id)}:new`, kind: 'carkart_request', ref: q._id,
+      text: `${products}. Open it to take the request.`,
+    })));
     await sendToUsers(sellers.map((u) => ({ userId: idOf(u), url: `/team/sales/quotations/${idOf(q._id)}` })), {
       title: 'New Carkart order request',
-      body: `${q.partner.companyName}: ${q.items.length} product${q.items.length === 1 ? '' : 's'}, ₹${q.totalAmount.toLocaleString('en-IN')}`,
+      body: `${q.partner.companyName}: ${products}, ₹${q.totalAmount.toLocaleString('en-IN')}`,
       tag: `carkart-${idOf(q._id)}`,
     });
   } catch (err) {

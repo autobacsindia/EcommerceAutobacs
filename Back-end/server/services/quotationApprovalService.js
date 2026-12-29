@@ -20,6 +20,7 @@ import auditLogger from './auditLogger.js';
 import salesQuotationRepository from '../repositories/salesQuotationRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { sendToUsers } from './pushService.js';
+import { notifyWorkspace } from './workspacePush/index.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import {
   APPROVAL_STATUSES, approvalState, cleanApprovalNote, cleanApprovalReason, priceKeyOf,
@@ -61,6 +62,12 @@ async function notifyApprovers(q, actor) {
     }).select('_id role').lean();
     if (!people.length) return;
     const a = q.discountApproval;
+    // The phone line shows on a lock screen: no customer, amount or reason. Never throws.
+    void notifyWorkspace(people.map((u) => ({
+      user: u._id, key: `quote:${idOf(q._id)}:ask:${new Date(a.requestedAt).getTime()}`, kind: 'discount_requested', ref: q._id,
+      title: `Discount approval: ${pct(a.percent)} on ${printedNumber(q)}`,
+      text: `${a.requestedByName || 'A seller'} is waiting for your answer`, byName: a.requestedByName,
+    })));
     await sendToUsers(
       people.map((u) => ({
         userId: idOf(u._id),
@@ -83,6 +90,11 @@ async function notifySeller(q) {
     const word = a.status === APPROVAL_STATUSES.APPROVED ? 'approved' : 'rejected';
     const to = [...new Set([idOf(q.salesUser), idOf(a.requestedBy)])].filter((id) => id && id !== idOf(a.decidedBy));
     if (!to.length) return;
+    void notifyWorkspace(to.map((user) => ({
+      user, key: `quote:${idOf(q._id)}:decided:${new Date(a.decidedAt).getTime()}`, kind: 'discount_decided', ref: q._id,
+      title: `Discount ${word}: ${printedNumber(q)}`,
+      text: `${a.decidedByName || 'The approver'} ${word} ${pct(a.percent)} off`, byName: a.decidedByName,
+    })));
     await sendToUsers(
       to.map((userId) => ({ userId, url: `/team/sales/quotations/${idOf(q._id)}` })),
       {
