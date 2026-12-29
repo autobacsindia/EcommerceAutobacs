@@ -37,6 +37,9 @@ export const userCartFilter = (userId) => ({
   user: { $eq: userId, $type: 'objectId' },
 });
 
+/** As userCartFilter, for several people at once. */
+export const usersCartFilter = (userIds) => ({ user: { $in: userIds, $type: 'objectId' } });
+
 class CartRepository {
   /**
    * Which of these signed-in customers have one of these coupon codes in their cart now,
@@ -44,7 +47,7 @@ class CartRepository {
    */
   async findCouponsInCarts(userIds, codes) {
     if (!userIds.length || !codes.length) return new Map();
-    const rows = await Cart.find({ user: { $in: userIds, $type: 'objectId' }, couponCode: { $in: codes }, 'items.0': { $exists: true } })
+    const rows = await Cart.find({ ...usersCartFilter(userIds), couponCode: { $in: codes }, 'items.0': { $exists: true } })
       .select('user couponCode updatedAt').lean();
     return new Map(rows.map((c) => [String(c.user), { code: c.couponCode, at: c.updatedAt }]));
   }
