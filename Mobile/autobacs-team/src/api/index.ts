@@ -7,6 +7,7 @@ import { createHrApi, type HrApi } from './hr';
 import { createMockApi } from './mock';
 import { createCalendarApi, type CalendarApi } from './calendar';
 import { createMockCalendar } from './calendarMock';
+import { createCareersApi, createMockCareers, type CareersApi } from './careers';
 import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
 import { createMockStaffAdmin } from './staffAdminMock';
 import { downloadToCache, readFileBytes } from '../punch/storage';
@@ -35,6 +36,12 @@ function realStaffAdmin(): StaffAdminApi {
 }
 /** What HR does for other people. The demo shares one set of made-up people with `api`. */
 export const staffAdminApi: StaffAdminApi = IS_MOCK ? createMockStaffAdmin(api) : realStaffAdmin();
+
+function realCareers(): CareersApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createCareersApi((require('./client') as typeof import('./client')).http);
+}
+export const careersApi: CareersApi = IS_MOCK ? createMockCareers() : realCareers();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */
 export function pingApi(): Promise<boolean> {

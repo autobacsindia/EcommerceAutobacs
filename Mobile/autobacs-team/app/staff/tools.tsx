@@ -10,6 +10,7 @@ const LINKS: { to: Href; label: string; hint: string }[] = [
   { to: '/staff/late-early', label: 'Late and early', hint: 'Marks and absences for a month' },
   { to: '/staff/comp-off', label: 'Comp-off balances', hint: 'Who has days to take' },
   { to: '/staff/notices' as Href, label: 'Announcements', hint: 'Post a notice and see who read it' },
+  { to: '/staff/careers' as Href, label: 'Careers', hint: 'Applications and open roles' },
   { to: '/holidays', label: 'Holidays and home days', hint: 'Add, change or remove for everyone' },
 ];
 
