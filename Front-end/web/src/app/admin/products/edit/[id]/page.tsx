@@ -98,6 +98,13 @@ interface Product {
 /** Stable empty gallery — an inline `[]` would be a fresh prop every render. */
 const NO_IMAGES: CloudinaryImage[] = [];
 
+/** Stored UTC instant → the viewer's wall-clock string a datetime-local input takes. */
+const toLocalInput = (iso?: string | null): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
 export default function EditProductPage() {
   const { base: panelBase } = usePanel();
   const router = useRouter();
@@ -338,11 +345,7 @@ export default function EditProductPage() {
         shortDescription: productData.shortDescription || '',
         price: productData.price?.toString() || '',
         originalPrice: productData.originalPrice?.toString() || '',
-        // UTC instant → local wall-clock string for the datetime-local input.
-        saleEndsAt: productData.saleEndsAt
-          ? new Date(new Date(productData.saleEndsAt).getTime() - new Date().getTimezoneOffset() * 60000)
-              .toISOString().slice(0, 16)
-          : '',
+        saleEndsAt: toLocalInput(productData.saleEndsAt),
         brand: productData.brand || '',
         // Normalize legacy numeric stock (e.g. 999) to a valid status so the
         // dropdown shows a real option and saving sends a valid enum value.
@@ -351,8 +354,8 @@ export default function EditProductPage() {
         isFeatured: productData.isFeatured || false,
         isFastMoving: productData.isFastMoving || false,
         isOfferFeatured: productData.isOfferFeatured || false,
-        offerStartDate: productData.offerStartDate ? new Date(productData.offerStartDate).toISOString().slice(0, 16) : '',
-        offerEndDate: productData.offerEndDate ? new Date(productData.offerEndDate).toISOString().slice(0, 16) : '',
+        offerStartDate: toLocalInput(productData.offerStartDate),
+        offerEndDate: toLocalInput(productData.offerEndDate),
         isActive: productData.isActive !== undefined ? productData.isActive : true,
         returnable: productData.returnPolicy?.returnable !== false,
         cancellable: productData.returnPolicy?.cancellable !== false,
@@ -572,8 +575,10 @@ export default function EditProductPage() {
       fd.append('listedSize', JSON.stringify(listedSizeToPayload(listedSize)));
       fd.append('shippingClass', shippingClass);
       fd.append('packingFee', packingFee.trim());
-      if (formData.offerStartDate) fd.append('offerStartDate', formData.offerStartDate);
-      if (formData.offerEndDate)   fd.append('offerEndDate',   formData.offerEndDate);
+      // Absolute UTC instants, like saleEndsAt: the server runs in UTC and would read
+      // a bare "10:00" as 10:00 UTC, 5.5 hours late in India.
+      if (formData.offerStartDate) fd.append('offerStartDate', new Date(formData.offerStartDate).toISOString());
+      if (formData.offerEndDate)   fd.append('offerEndDate',   new Date(formData.offerEndDate).toISOString());
 
       // Use slug from state (auto-generated from name or manually customized)
       if (slug) {
