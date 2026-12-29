@@ -10,7 +10,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
-import { cameIn, deadlineLine, nextChoices } from '../../src/lib/leads';
+import { cameIn, deadlineLine, MOVE_REASON_MAX, moveReasonOk, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { EditMetaLead, MoveLead } from '../../src/leads/ManageLead';
 import { ResolveCard } from '../../src/leads/Resolve';
@@ -18,7 +18,7 @@ import { LeadQuotes } from '../../src/leads/LeadQuotes';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../src/ui';
 import { useNoteCall } from '../../src/sales/useNoteCall';
 import { ContactButtons } from '../../src/ui/Contact';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
@@ -35,6 +35,7 @@ function MetaLeadScreenContent() {
   const noteCall = useNoteCall();
   const [recording, setRecording] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [why, setWhy] = useState('');
   const choices = useMemo(() => nextChoices(), []);
   const take = useLeadWrite(key, LIST, () => leadsApi.metaTake(id));
   const release = useLeadWrite(key, LIST, () => leadsApi.metaRelease(id));
@@ -43,18 +44,21 @@ function MetaLeadScreenContent() {
     setRecording(false);
     return r;
   });
+  // The server asks why every time the date moves; the reason stays in the lead's history.
   const reschedule = useLeadWrite(key, LIST, async (nextAt: string) => {
-    const r = await leadsApi.metaReschedule(id, { nextAt });
+    const r = await leadsApi.metaReschedule(id, { nextAt, reason: why });
     setMoving(false);
+    setWhy('');
     return r;
   });
 
   if (q.isPending) return <DetailSkeleton />;
-  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.error && !q.data) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const { lead: l, you } = q.data;
   const mine = !!l.followingUp?.mine;
   const closed = !!l.resolved;
   const due = deadlineLine(l.nextFollowUp, formatWhen);
+  const canMove = moveReasonOk(why);
   const msg = take.message ?? release.message ?? reschedule.message;
 
   return (
@@ -97,9 +101,10 @@ function MetaLeadScreenContent() {
         ) : null}
         {moving && !closed ? (
           <View style={{ gap: spacing.sm }}>
-            <T kind="small">Move the next follow-up to:</T>
+            <Field label="Why is it moving?" placeholder="e.g. Customer asked us to call after the weekend" value={why} onChangeText={setWhy} multiline maxLength={MOVE_REASON_MAX} />
+            <T kind="small">{canMove ? 'Move the next follow-up to:' : 'Type the reason first, then choose the new time.'}</T>
             {choices.map((c) => (
-              <Button key={c.key} label={c.label} loading={reschedule.isPending && reschedule.variables === c.at.toISOString()} onPress={() => reschedule.mutate(c.at.toISOString())} />
+              <Button key={c.key} label={c.label} disabled={!canMove || reschedule.isPending} loading={reschedule.isPending && reschedule.variables === c.at.toISOString()} onPress={() => reschedule.mutate(c.at.toISOString())} />
             ))}
           </View>
         ) : null}

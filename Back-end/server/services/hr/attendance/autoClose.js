@@ -1,7 +1,6 @@
 /**
  * Auto-close: a day someone forgot to clock out of is closed at the SHIFT END
- * (not at the moment the job runs), marked `autoClosed`, and never counts as
- * overtime (dayRules). The day keeps `needsReview` off only because it is now
+ * (not at the moment the job runs), and marked `autoClosed`. The day keeps `needsReview` off only because it is now
  * closed; HR can still correct it.
  *
  * Runs from the cron (cronJobs.js) every 15 minutes; acts only once the IST

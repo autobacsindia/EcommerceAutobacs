@@ -1,5 +1,5 @@
 /**
- * My late/early marks and overtime for a month (GET /hr/me/attendance?month=).
+ * My late/early marks for a month (GET /hr/me/attendance?month=).
  * Every count is the server's; the app words it (src/lib/marks.ts).
  */
 import { useState } from 'react';
@@ -13,12 +13,6 @@ import { markRows, marksVerdict, minutesText, ruleLines, totalMarks } from '../s
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, EmptyState, ErrorState, LinkRow, Row, Screen, SkeletonList, T } from '../src/ui';
 import { Pressable } from '../src/ui/selectable';
-
-const OT_CHIP: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'grey' }> = {
-  approved: { label: 'Approved', tone: 'ok' },
-  pending: { label: 'Waiting', tone: 'warn' },
-  rejected: { label: 'Not approved', tone: 'bad' },
-};
 
 export default function Marks() {
   const thisMonth = istMonth();
@@ -53,13 +47,9 @@ export default function Marks() {
             <Stat label="Marks" value={String(totalMarks(q.data.summary))} />
             <Stat label="Late" value={String(q.data.summary.lateCount ?? q.data.summary.lateMarks)} />
             <Stat label="Early" value={q.data.summary.earlyCount != null ? String(q.data.summary.earlyCount) : '–'} />
-            <Stat label="OT approved" value={minutesText(q.data.summary.otApprovedMinutes ?? 0)} />
           </View>
           <Card>
             <T kind="bodyBold">{marksVerdict(q.data.summary)}</T>
-            {q.data.summary.otPendingMinutes ? (
-              <T kind="small">{minutesText(q.data.summary.otPendingMinutes)} of overtime is waiting for approval.</T>
-            ) : null}
           </Card>
 
           <Days rows={markRows(q.data.days)} />
@@ -94,7 +84,7 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
   if (!rows.length) {
     return (
       <Card>
-        <EmptyState icon="checkmark-circle-outline" title="A clean month" message="No late, early or overtime days this month." />
+        <EmptyState icon="checkmark-circle-outline" title="A clean month" message="No late or early days this month." />
       </Card>
     );
   }
@@ -108,7 +98,6 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
               {[
                 r.late ? `Late ${minutesText(r.late)}` : '',
                 r.early ? `Left ${minutesText(r.early)} early` : '',
-                r.otMinutes ? `Overtime ${minutesText(r.otMinutes)}${r.otApproved && r.otApproved !== r.otMinutes ? ` (${minutesText(r.otApproved)} approved)` : ''}` : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -116,7 +105,6 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
           </View>
           <View style={{ gap: 4, alignItems: 'flex-end' }}>
             {r.marks ? <Chip label={r.marks === 2 ? '2 marks' : '1 mark'} tone="warn" /> : null}
-            {r.otMinutes ? <Chip label={OT_CHIP[r.otStatus]?.label ?? 'Overtime'} tone={OT_CHIP[r.otStatus]?.tone ?? 'grey'} /> : null}
           </View>
         </LinkRow>
       ))}

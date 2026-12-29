@@ -135,7 +135,7 @@ export function EmployeeAttendance({ employeeId, readOnly = false, manual = fals
           {!days.length ? <p className="text-sm text-gray-500">No days recorded in this month yet.</p> : (
             <div className="overflow-x-auto">
               <table className={`${hrTable} min-w-[640px]`}>
-                <thead><tr><th className={hrTh}>Day</th><th className={hrTh}>Status</th><th className={hrTh}>In – out</th><th className={hrTh}>Worked</th><th className={hrTh}>Late / OT</th></tr></thead>
+                <thead><tr><th className={hrTh}>Day</th><th className={hrTh}>Status</th><th className={hrTh}>In – out</th><th className={hrTh}>Worked</th><th className={hrTh}>Late</th></tr></thead>
                 <tbody>
                   {days.map((d) => {
                     const c = dayChip(d);
@@ -146,8 +146,7 @@ export function EmployeeAttendance({ employeeId, readOnly = false, manual = fals
                         <td className={`${hrTd} whitespace-nowrap`}>{d.firstIn ? `${timeLabel(d.firstIn)} – ${d.lastOut ? timeLabel(d.lastOut) : '…'}` : '—'}</td>
                         <td className={`${hrTd} tabular-nums`}>{d.workedMinutes ? minutesLabel(d.workedMinutes) : '—'}</td>
                         <td className={`${hrTd} text-xs`}>
-                          {d.isLate ? `Late ${d.lateMinutes}m` : ''}{d.isLate && d.overtimeMinutes ? ' · ' : ''}
-                          {d.overtimeMinutes ? `OT ${minutesLabel(d.overtimeMinutes)}${d.overtimeStatus && d.overtimeStatus !== 'none' ? ` (${d.overtimeStatus})` : ''}` : ''}
+                          {d.isLate ? `Late ${d.lateMinutes}m` : ''}
                         </td>
                       </tr>
                     );

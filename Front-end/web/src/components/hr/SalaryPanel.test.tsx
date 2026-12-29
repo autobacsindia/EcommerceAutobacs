@@ -16,7 +16,7 @@ jest.mock('@/lib/hr/api', () => ({
 const row = {
   id: 'S1', employee: 'E1', effectiveFrom: '2026-04', grossMonthlyPaise: 3000000,
   components: [{ code: 'basic', label: 'Basic', kind: 'earning', monthlyPaise: 3000000, prorate: true }],
-  pfApplicable: true, pfCapAtCeiling: true, esiApplicable: false, ptState: '', overtimeEligible: true, overtimeMultiplier: null,
+  pfApplicable: true, pfCapAtCeiling: true, esiApplicable: false, ptState: '',
   punctualityBonusEligible: true, tdsMonthlyPaise: 0, reason: 'Joining salary', createdAt: '2026-04-01T00:00:00Z',
 };
 

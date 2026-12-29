@@ -71,7 +71,7 @@ export default function OrderClaims() {
   });
 
   if (policy.isPending) return <DetailSkeleton />;
-  if (policy.error) return <ErrorState message={errorMessage(policy.error)} onRetry={() => void policy.refetch()} />;
+  if (policy.error && !policy.data) return <ErrorState message={errorMessage(policy.error)} onRetry={() => void policy.refetch()} />;
 
   return (
     <Screen

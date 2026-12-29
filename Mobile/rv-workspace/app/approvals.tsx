@@ -3,7 +3,7 @@
  * /approvals/summary lists the kinds THIS person may decide (the server's own
  * rule per kind: accounts, the marketing head, the admin), each with its count.
  * Kinds decided on another app screen link there; kinds with no phone screen
- * yet (leave, overtime, task dates…) say "on RV web" (lib/approvals.ts).
+ * yet (leave, task dates…) say "on RV web" (lib/approvals.ts).
  *
  * Accounts and the admin also decide these lists right here:
  *   Payments        supplier payments & expenses (POST /payment-requests/:id/approve|decline)

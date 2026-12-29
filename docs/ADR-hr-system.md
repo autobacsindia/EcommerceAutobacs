@@ -68,8 +68,8 @@ Shapes are JSON; every list is `{ items, nextCursor }` (keyset, `limit` ≤ 50).
 - `GET /me/attendance?month=` · `GET /employees/:id/attendance?month=` (scope attendance) · `GET /attendance/today` (HR/admin; head = own team)
 - Corrections: `POST /me/corrections`, `GET /corrections?status=` (HR), `POST /corrections/:id/decide` `{ decision, note, rev }`
 - Review inbox: `GET /punches/review`, `POST /punches/:id/decide`
-- Overtime approval: `POST /employees/:id/attendance/:date/overtime` `{ approvedMinutes }`
-- Exported for payroll: `services/hr/attendance/index.js` → `monthSummary(employeeId, month)` → `{ daysInMonth, presentDays, halfDays, absentDays, leaveDays, holidayDays, weeklyOffDays, lateMarks, overtimeApprovedMinutes, unresolvedDays }`; `markMonthLocked(month, session)`; `changedAfterLock(month)`.
+- Overtime: not tracked or paid since 2026-12-29 (owner). Old rows keep their fields; the old routes answer "none" for older app versions (`services/hr/attendance/noOvertime.js`).
+- Exported for payroll: `services/hr/attendance/index.js` → `monthSummary(employeeId, month)` → `{ daysInMonth, presentDays, halfDays, absentDays, leaveDays, holidayDays, weeklyOffDays, lateMarks, unresolvedDays }`; `markMonthLocked(month, session)`; `changedAfterLock(month)`.
 - Exported for exit: `services/hr/face/index.js` → `eraseFaceData(employeeId, reason, session)`; `services/hr/attendance/devices.js` → `revokeDevices(employeeId, session)`.
 
 **Leave (to build)**

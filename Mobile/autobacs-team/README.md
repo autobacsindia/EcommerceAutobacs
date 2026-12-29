@@ -1,7 +1,7 @@
 # RV Team (staff HR app — was "RV Employee", before that "Autobacs Team")
 
 Expo SDK 58 app for Autobacs staff: clock in/out with a face check, attendance
-history, "ask HR to fix a day", leave, payslips (PDF), marks and overtime,
+history, "ask HR to fix a day", leave, payslips (PDF), late and early marks,
 documents, holidays, profile, phone notifications, and an Approvals tab for
 team heads and HR. Replaces Jibble. Contract:
 [`docs/ADR-hr-system.md`](../../docs/ADR-hr-system.md). Design: owner-approved
@@ -45,7 +45,7 @@ real employees' faces or data.
 |---|---|---|
 | API | `src/api/http.ts` (core, no Expo imports), `client.ts` (wiring), `hr.ts` (typed endpoints), `mock.ts` (demo) | 401 → one refresh → Login; "Route not found" = "Coming soon" state, not an error |
 | Session | `src/auth/session.tsx`, `src/api/http.ts` | Staff login with `X-Client: autobacs-team` → the server returns the Bearer pair in the body (no cookies). Pair in SecureStore; requests go `credentials: 'omit'`. Sign-out revokes the refresh token on the server |
-| Approvals | `app/(tabs)/approvals.tsx`, `src/auth/capabilities.ts` | Tab shown only when `GET /hr/me/app` allows it (heads: leave + overtime; HR/admin: all three). Never optimistic: a card goes only after the server accepted and the list reloaded; 409 = "someone else decided" |
+| Approvals | `app/(tabs)/approvals.tsx`, `src/auth/capabilities.ts` | Tab shown only when `GET /hr/me/app` allows it (heads: leave; HR/admin: also fix-day and held clock-ins). Never optimistic: a card goes only after the server accepted and the list reloaded; 409 = "someone else decided" |
 | Push | `src/push/*`, server `services/hr/notify` | Expo token per install (`PUT /hr/me/push-token`), removed on sign-out. Taps open only allow-listed screens. Fails soft |
 | Notifications (bell) | `app/notifications.tsx`, `src/notifications/*`, server `services/hr/notify/inbox.js` | Every alert is a server row, so the list works even with phone alerts off or no FCM. Unread count drives the header bell and app-icon badge. Tapping a row or a push marks it read and opens the screen |
 | Updates | `src/updates/useOtaUpdate.ts`, `app.json` `updates` + `runtimeVersion: appVersion` | JS fixes ship over the air (EAS Update), no reinstall. See below |
@@ -65,7 +65,7 @@ The phone rings (12 s `assets/sounds/alarm.wav` + vibration, Android alarm strea
 | Alarm | When | Answers |
 |---|---|---|
 | Not clocked in | shift start + grace, then every 5 min × 3 | I'm late (arrival time → rings again then) · not coming · working outside |
-| Not clocked out | shift end, every 5 min × 3 | Overtime (30 min–3 h → rings again after) · forgot · left early |
+| Not clocked out | shift end, every 5 min × 3 | Still working (30 min–3 h → rings again after) · forgot · left early |
 | Left the work site | phone geofence exit while clocked in, **not** on a break | official work · on a break · left for the day · other |
 | Break over | break start + 30 min | End my break |
 

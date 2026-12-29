@@ -133,7 +133,7 @@ export default function Chats() {
               c={item}
               onPress={open}
               onLongPress={rowMenu}
-              draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : '') : undefined}
+              draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : d.orders?.length ? 'Order' : '') : undefined}
               pinned={pinned.includes(item.id)}
               online={!!partner && online.has(partner)}
               typing={who.length ? typingLine(who) : undefined}

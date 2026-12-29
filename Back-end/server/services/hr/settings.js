@@ -16,7 +16,7 @@ const EDITABLE = [
   'deviceChangeCooldownDays', 'autoCloseTime', 'leaveHeadStep', 'compOffExpiryDays', 'monthDayBasis', 'payday', 'paydayOverrides',
   'pfEmployeeRate', 'pfEmployerRate', 'pfWageCeilingPaise', 'esiEmployeeRate', 'esiEmployerRate',
   'esiGrossThresholdPaise', 'ptSlabs', 'includeIncentives', 'onboardingItems',
-  'marksPerHalfDayLop', 'overtimeMultiplier', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',
+  'marksPerHalfDayLop', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',
   'clockInReminder', 'clockOutReminder',
   'alarmClockIn', 'alarmClockOut', 'alarmLeftArea', 'alarmBreakOver', 'alarmRepeatMinutes', 'alarmRepeatTimes',
   'breaksPerDay', 'breakMinutes',

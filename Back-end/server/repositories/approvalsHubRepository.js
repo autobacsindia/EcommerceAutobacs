@@ -21,7 +21,6 @@ import LeaveRequest from '../models/hr/LeaveRequest.js';
 import AttendanceDay from '../models/hr/AttendanceDay.js';
 import AttendanceCorrection from '../models/hr/AttendanceCorrection.js';
 import AttendancePunch from '../models/hr/AttendancePunch.js';
-import EmployeeProfile from '../models/hr/EmployeeProfile.js';
 
 const MODELS = Object.freeze({
   order: Order,
@@ -59,8 +58,4 @@ export const oldestId = async (name, filter) => {
   return doc?._id ?? null;
 };
 
-/** The HR records of one team's members (id + login), bounded. */
-export const teamEmployees = (team, limit) =>
-  EmployeeProfile.find({ team }).select('_id user').limit(limit).lean();
-
-export default { COLLECTIONS, countUpTo, oldestId, teamEmployees };
+export default { COLLECTIONS, countUpTo, oldestId };

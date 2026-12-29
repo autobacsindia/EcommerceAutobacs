@@ -142,6 +142,7 @@ function Gate() {
           <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
           <Stack.Screen name="starred" options={{ title: 'Starred messages' }} />
           <Stack.Screen name="threads" options={{ title: 'Threads' }} />
+          <Stack.Screen name="deleted-groups" options={{ title: 'Deleted groups' }} />
           <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />

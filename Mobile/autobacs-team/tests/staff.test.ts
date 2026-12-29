@@ -34,7 +34,7 @@ describe('who sees the HR area', () => {
   test('HR (and admin, which the server reports as isHr) yes; everyone else no', () => {
     expect(canSeeStaff({ ...NO_CAPS, isHr: true })).toBe(true);
     expect(canSeeStaff(NO_CAPS)).toBe(false);
-    expect(canSeeStaff({ ...NO_CAPS, isHead: true, canSeeToday: true, canApprove: { leave: true, fixDay: true, overtime: true } })).toBe(false);
+    expect(canSeeStaff({ ...NO_CAPS, isHead: true, canSeeToday: true, canApprove: { leave: true, fixDay: true } })).toBe(false);
     expect(canSeeStaff(undefined)).toBe(false);
   });
   test('salary figures are shown to HR (owner decision 2026-12-11)', () => {
@@ -125,19 +125,17 @@ describe('payslip rows', () => {
 describe('attendance day line', () => {
   const base: AttendanceDay = {
     date: '2026-11-03', status: 'present', firstIn: 'in', lastOut: 'out', workedMinutes: 492, breakMinutes: 30,
-    lateMinutes: 13, isLate: true, earlyMinutes: 5, isEarly: true, overtimeMinutes: 60, overtimeStatus: 'approved',
+    lateMinutes: 13, isLate: true, earlyMinutes: 5, isEarly: true,
     autoClosed: false, needsReview: false,
   };
   const t = (iso: string | null) => (iso ? iso.toUpperCase() : '—');
-  test('in/out, hours, late, early and overtime', () => {
+  test('in/out, hours, late and early', () => {
     const line = dayDetail(base, t);
     expect(line).toContain('IN → OUT');
     expect(line).toContain('Late 13m');
     expect(line).toContain('Early 5m');
-    expect(line).toContain('(approved)');
   });
-  test('an empty day says nothing; overtime without a status reads as pending', () => {
-    expect(dayDetail({ ...base, firstIn: null, lastOut: null, workedMinutes: 0, isLate: false, isEarly: false, overtimeMinutes: 0 }, t)).toBe('');
-    expect(dayDetail({ ...base, overtimeStatus: undefined }, t)).toContain('(pending)');
+  test('an empty day says nothing', () => {
+    expect(dayDetail({ ...base, firstIn: null, lastOut: null, workedMinutes: 0, isLate: false, isEarly: false }, t)).toBe('');
   });
 });

@@ -173,7 +173,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     summary: 'In the RV Team phone app, after payroll is approved.',
     keywords: 'salary pay slip month deduction app',
     steps: [
-      { title: 'HR prepares the month', icon: 'calculator', by: 'HR', do: ['They count your days, leave and overtime.'] },
+      { title: 'HR prepares the month', icon: 'calculator', by: 'HR', do: ['They count your days and leave.'] },
       { title: 'The admin approves', icon: 'approve', by: 'Admin', do: ['After that, your payslip appears in the app.'] },
       { title: 'Read it', icon: 'eye', do: ['Open payslips in the RV Team app and choose the month.'], notes: [{ kind: 'rule', text: 'Your salary is private. Your team head cannot see it.' }] },
       { title: 'Something wrong?', icon: 'chat', link: CHAT, do: ['Send HR a direct message with the month and the line. Do not write it in a group.'] },
@@ -223,12 +223,12 @@ export const SHARED_WORKFLOWS: Workflow[] = [
   },
 
   {
-    id: 'approve-for-your-team', title: 'Approve leave, overtime and task dates', group: HEAD_GROUP, icon: 'approve', for: HEADS, page: '/team/approvals',
+    id: 'approve-for-your-team', title: 'Approve leave and task dates', group: HEAD_GROUP, icon: 'approve', for: HEADS, page: '/team/approvals',
     summary: 'Your people wait for your answer.',
-    keywords: 'approval head leave overtime task date on-duty reject',
+    keywords: 'approval head leave task date on-duty reject',
     steps: [
       { title: 'Open Approvals', icon: 'approve', link: APPROVALS, do: ['Open **Approvals**. Everything that waits for you is there.'], notes: [{ kind: 'time', text: 'Leave should be answered within 1 office day.' }] },
-      { title: 'Check before you say yes', icon: 'eye', link: APPROVALS, do: ['Leave: who covers the work on those days?', 'Overtime: did you ask for it?', 'Task date: is the reason real?'] },
+      { title: 'Check before you say yes', icon: 'eye', link: APPROVALS, do: ['Leave: who covers the work on those days?', 'Task date: is the reason real?'] },
       { title: 'Decide', icon: 'decide', link: APPROVALS, do: ['Approve or reject. Rejecting needs a reason, and the person sees it.'], notes: [{ kind: 'rule', text: 'After you, leave goes to HR for the last yes.' }, { kind: 'stop', text: 'You cannot decide your own requests.' }] },
       { title: 'On-duty is in the phone app', icon: 'phone', do: ['Open the RV Team app and look in its approvals.', 'Do it daily. On-duty requests do not show on this website.'], notes: [{ kind: 'rule', text: 'Work from home does not come to you. HR decides it alone.' }] },
     ],

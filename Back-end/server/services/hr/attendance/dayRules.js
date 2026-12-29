@@ -1,7 +1,7 @@
 /**
  * The attendance rules for ONE day, as a pure function: punches + shift + leave
  * + holiday in, the AttendanceDay figures out. Pure so every rule (late, half
- * day, overtime, breaks, overnight, auto-close) is unit-tested without a DB,
+ * day, breaks, overnight, auto-close) is unit-tested without a DB,
  * and so monthSummary can compute days nobody punched on without writing rows.
  */
 import {
@@ -12,8 +12,7 @@ import {
  * Used when an employee has no shift and the company has no default shift yet.
  * Office hours 10:00–18:00 (owner, 2026-12-03; was 10:00–19:00) = 480 minutes
  * on the clock. Breaks up to breakAllowanceMinutes count as worked time, so a
- * 10:00–18:00 day with a lunch hour is a full 480-minute day, and overtime
- * starts after 18:00.
+ * 10:00–18:00 day with a lunch hour is a full 480-minute day.
  */
 export const FALLBACK_SHIFT = Object.freeze({
   _id: null,
@@ -25,7 +24,6 @@ export const FALLBACK_SHIFT = Object.freeze({
   halfDayMinMinutes: 270,
   absentBelowMinutes: 120,
   fullDayMinutes: 480,
-  overtimeAfterMinutes: 480,
   breakAllowanceMinutes: 60,
   weeklyOff: Object.freeze([0]),
 });
@@ -101,29 +99,6 @@ const clockLate = (firstIn, start) => Math.max(0, floorMinute(firstIn) - floorMi
 const clockEarly = (lastOut, end) => Math.max(0, floorMinute(end) - floorMinute(lastOut));
 
 /**
- * The overtime approval state after a recompute, from the row as it was and
- * the freshly computed overtime minutes. Pure.
- *   - no overtime                                   → none (and nothing approved)
- *   - never decided                                 → pending
- *   - decided, and the hours did not grow past it   → the decision stands
- *     (approved minutes shrink with the hours, never grow on their own)
- *   - decided, but more overtime appeared since     → pending again, the approved
- *     minutes kept, so the extra gets its own decision
- */
-export function overtimeStateAfter(before, overtimeMinutes) {
-  if (!(overtimeMinutes > 0)) return { overtimeStatus: 'none', overtimeApprovedMinutes: 0 };
-  const status = before?.overtimeStatus;
-  const approved = Math.min(before?.overtimeApprovedMinutes || 0, overtimeMinutes);
-  if (status !== 'approved' && status !== 'rejected') {
-    // Rows written before overtimeStatus existed may carry an approval already.
-    if (!status && approved > 0) return { overtimeStatus: 'approved', overtimeApprovedMinutes: approved };
-    return { overtimeStatus: 'pending', overtimeApprovedMinutes: approved };
-  }
-  if (overtimeMinutes > (before.overtimeDecidedOn || 0)) return { overtimeStatus: 'pending', overtimeApprovedMinutes: approved };
-  return { overtimeStatus: status, overtimeApprovedMinutes: approved };
-}
-
-/**
  * @param {object} a
  * @param {string} a.date        IST workday
  * @param {object} a.shift       HrShift (or FALLBACK_SHIFT)
@@ -184,9 +159,6 @@ export function computeDay({
   const lateMark = isLate && status === 'present';
   const earlyMark = isEarly && status === 'present';
 
-  // Hours closed by the auto-close job are a guess at the shift end: never overtime.
-  const overtimeMinutes = hasWork && !w.autoClosed ? Math.max(0, workedMinutes - shift.overtimeAfterMinutes) : 0;
-
   return {
     shift: shift._id || null,
     status,
@@ -201,7 +173,6 @@ export function computeDay({
     isEarly,
     lateMark,
     earlyMark,
-    overtimeMinutes,
     autoClosed: w.autoClosed,
     needsReview: pending || (w.open && isPast),
   };

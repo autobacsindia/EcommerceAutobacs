@@ -32,7 +32,7 @@ const real = await import('../services/hr/attendance/index.js');
 jest.unstable_mockModule('../services/hr/payroll/attendanceSource.js', () => ({
   monthAttendanceSummary: async () => ({
     daysInMonth: 31, payableDays: 31, lopDays: 0, marks: 0, marksLopDays: 0, lateCount: 0, earlyCount: 0,
-    otApprovedMinutes: 0, absentUnapproved: 0, unresolvedDays: 0, shiftMinutes: 540,
+    absentUnapproved: 0, unresolvedDays: 0, shiftMinutes: 540,
   }),
   markMonthLocked: real.markMonthLocked,
   markMonthUnlocked: real.markMonthUnlocked,

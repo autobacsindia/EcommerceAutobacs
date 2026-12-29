@@ -19,7 +19,7 @@ jest.mock('@/lib/hr/csv', () => ({ ...jest.requireActual('@/lib/hr/csv'), downlo
 const person = (id: string, name: string) => ({ id, name, employeeCode: `EMP-${id}`, team: 'sales', status: 'active', designation: '', joinDate: null, user: null, phone: '' });
 const summary = {
   daysInMonth: 30, presentDays: 24, halfDays: 0, absentDays: 1, leaveDays: 0,
-  lateCount: 3, earlyCount: 1, marks: 4, marksPerHalfDayLop: 3, marksLopDays: 0.5, otApprovedMinutes: 120,
+  lateCount: 3, earlyCount: 1, marks: 4, marksPerHalfDayLop: 3, marksLopDays: 0.5,
 };
 
 beforeEach(() => { listEmployees.mockReset(); employeeMonth.mockReset(); downloadCsv.mockReset(); });
@@ -31,7 +31,7 @@ it('shows each person’s server counts', async () => {
   const row = (await screen.findByText('Test Person')).closest('tr')!;
   await within(row).findByText('½ day');
   const cells = within(row).getAllByRole('cell').map((c) => c.textContent);
-  expect(cells.slice(1)).toEqual(['3', '1', '4', '½ day', '2h 00m', '1 day']);
+  expect(cells.slice(1)).toEqual(['3', '1', '4', '½ day', '1 day']);
 });
 
 it('one person failing does not hide the others, and CSV exports what loaded', async () => {
@@ -47,7 +47,7 @@ it('one person failing does not hide the others, and CSV exports what loaded', a
   fireEvent.click(btn);
   const [name, csv] = downloadCsv.mock.calls[0];
   expect(name).toMatch(/^late-early-\d{4}-\d{2}\.csv$/);
-  expect(csv.split('\r\n')[1]).toBe('Test Person,EMP-1,GTM,3,1,4,0.5,120,1');
+  expect(csv.split('\r\n')[1]).toBe('Test Person,EMP-1,GTM,3,1,4,0.5,1');
   expect(csv.split('\r\n')[2]).toContain('not loaded');
 });
 

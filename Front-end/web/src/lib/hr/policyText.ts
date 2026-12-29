@@ -31,14 +31,11 @@ export const policyText = {
   absentBelow: (min: number) => `Worked less than ${hoursText(n(min))} in a day = absent (full day salary cut).`,
   halfDayMin: (min: number, absentBelow: number) =>
     `Worked ${hoursText(n(absentBelow))} to under ${hoursText(n(min))} = half day. A short day is not also a mark.`,
-  overtimeAfter: (min: number) =>
-    `Time worked after ${hoursText(n(min))} is overtime. It is paid only after HR or the team head approves it.`,
   marksPerHalfDay: (k: number) => {
     const v = n(k);
     if (v <= 0) return 'Marks never cut salary.';
     return `${v} marks = ½ day salary cut. ${v * 2} marks = 1 day. ${v - 1} marks = no cut.`;
   },
-  overtimeMultiplier: (x: number) => `1 hour of approved overtime is paid as ${n(x)} hours of normal pay.`,
   bonus: (rupees: string, full: number, half: number) => {
     const f = n(full);
     const h = n(half);

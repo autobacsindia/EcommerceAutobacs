@@ -1,7 +1,6 @@
 /**
  * HR's review inbox (punches stored as pending_review: failed face with a
- * photo, offline punch too late, impossible location jump) and the per-day
- * HR overtime route. Every decision is CAS + transaction + audit.
+ * photo, offline punch too late, impossible location jump). Every decision is CAS + transaction + audit.
  */
 import mongoose from 'mongoose';
 import attendancePunchRepository from '../../../repositories/hr/attendancePunchRepository.js';
@@ -17,7 +16,6 @@ import { withEmployeeNames } from './employeeNames.js';
 import { withTx } from './tx.js';
 import { recomputeDay, shapeDay } from './dayService.js';
 import { shapePunch } from './punchService.js';
-import { approveOvertimeForDate } from './overtimeService.js';
 
 const PAGE_MAX = 50;
 const SORT = Object.freeze({ field: 'receivedAt', dir: -1, type: 'date' });
@@ -66,15 +64,4 @@ export async function decidePunch(actor, punchId, { decision, note = '' } = {}, 
     });
     return { punch: shapePunch(row), day: shapeDay(day) };
   });
-}
-
-/**
- * HR approves overtime for one day: 0 ≤ approvedMinutes ≤ the computed overtime
- * (0 = reject). `overtimeMinutes` (what HR saw) is optional CAS. Same rules and
- * the same routine as the approval queue (overtimeService.js).
- */
-export async function approveOvertime(actor, employeeId, date, body = {}, req = null) {
-  const employee = await employeeRepository.findById(employeeId);
-  if (!employee) throw fail('Employee not found', 404);
-  return approveOvertimeForDate(actor, employee, date, body, req);
 }

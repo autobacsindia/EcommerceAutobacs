@@ -24,7 +24,6 @@
  *   request waiting  ./approvalAlerts.js notifyApprovers (leave, on-duty, work from home)
  *   cancelled by HR  cancelLeave / cancelOnDuty → notifyAwayCancelled
  *   missed clock-out  ./cronJobs.js daily → sendMissedPunchReminders
- *   overtime decided  attendance-policy calls notifyOvertimeDecided
  *   payslip ready     payroll calls notifyPayslipReady
  *   task given / @me  services/staffTaskService.js toInboxAll → notifyTaskInbox
  */
@@ -173,10 +172,6 @@ const fmtDate = (s) => {
   return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 };
 export const dayRange = (from, to) => (from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`);
-const hm = (min) => {
-  const m = Math.max(0, Math.round(Number(min) || 0));
-  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
-};
 
 /** Leave reached its final state (approved by the last step, or rejected). */
 export function notifyLeaveDecided({ employeeId, requestId, from, to, decision, typeName = 'Leave' }) {
@@ -219,24 +214,6 @@ export function notifyAwayCancelled({ employeeId, requestId, from, to, kind = 'l
   return notifyEmployee({
     employeeId, type: kind === 'leave' ? 'leave_decided' : 'on_duty_decided', key: `${kind === 'leave' ? 'leave' : 'on_duty'}:${requestId}:cancelled`,
     title: `${name.charAt(0).toUpperCase()}${name.slice(1)} cancelled`, body: `HR cancelled your ${name} for ${dayRange(from, to)}. Ask HR if this is a surprise.`, path: '/leave',
-  });
-}
-
-/**
- * Overtime decided on one day. `decisionId` must change if the same day is
- * decided again (e.g. the day's rev), so a real second decision is a second push.
- */
-export function notifyOvertimeDecided({ employeeId, dayId, decisionId, date, decision, approvedMinutes = 0 }) {
-  const approved = decision === 'approved' && approvedMinutes > 0;
-  return notifyEmployee({
-    employeeId,
-    type: 'overtime_decided',
-    key: `ot:${dayId}:${decisionId ?? decision}`,
-    title: approved ? 'Overtime approved' : 'Overtime not approved',
-    body: approved
-      ? `${hm(approvedMinutes)} of overtime on ${fmtDate(date)} is approved. It is paid at 2x in this month's salary.`
-      : `Overtime on ${fmtDate(date)} was not approved.`,
-    path: '/marks',
   });
 }
 
@@ -339,5 +316,5 @@ export async function sendMissedPunchReminders(now = new Date()) {
 
 export default {
   registerPushToken, unregisterPushToken, notifyEmployee, deliverNotification, notifyTaskInbox,
-  notifyLeaveDecided, notifyOnDutyDecided, notifyOvertimeDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
+  notifyLeaveDecided, notifyOnDutyDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
 };

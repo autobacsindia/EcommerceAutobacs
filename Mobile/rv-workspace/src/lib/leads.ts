@@ -144,3 +144,8 @@ export const LEAD_SOURCES: readonly { value: string; label: string }[] = [
   { value: 'cart_abandoned', label: 'Abandoned cart' },
   { value: 'order_cancelled', label: 'Cancelled orders' },
 ];
+
+/** Moving a Meta lead's follow-up needs a reason (server config/leadConstants.js META_LEAD_REASON_MIN / _MAX). */
+export const MOVE_REASON_MIN = 5;
+export const MOVE_REASON_MAX = 500;
+export const moveReasonOk = (text: string): boolean => text.replace(/\s+/g, ' ').trim().length >= MOVE_REASON_MIN;

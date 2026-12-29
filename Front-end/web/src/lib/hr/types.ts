@@ -128,8 +128,6 @@ export type HrSettings = {
   onboardingItems: { key: string; label: string }[];
   /** Month rules (attendance policy, 2026-11-26). Every N marks = ½ day cut; 0 = never. */
   marksPerHalfDayLop: number;
-  /** Approved overtime is paid at this × the hourly rate (payroll works the amount out). */
-  overtimeMultiplier: number;
   punctualityBonusPaise: number;
   /** Full bonus at or below this many marks… */
   punctualityFullMaxMarks: number;
@@ -155,7 +153,7 @@ export type HrSettings = {
 
 /** The month-level policy rules HR edits on the Attendance rules page. */
 export type PolicySettingsInput = Partial<Pick<HrSettings,
-  'marksPerHalfDayLop' | 'overtimeMultiplier' | 'punctualityBonusPaise' | 'punctualityFullMaxMarks' | 'punctualityHalfMaxMarks'>>;
+  'marksPerHalfDayLop' | 'punctualityBonusPaise' | 'punctualityFullMaxMarks' | 'punctualityHalfMaxMarks'>>;
 
 /** The settings HR edits from the panel (the statutory rates stay with the owner/CA). */
 export type HrSettingsInput = Partial<Pick<HrSettings,
@@ -209,7 +207,6 @@ export type AttendanceDay = {
   workedMinutes: number;
   lateMinutes: number;
   isLate: boolean;
-  overtimeMinutes: number;
   autoClosed: boolean;
   needsReview: boolean;
   breakMinutes?: number;
@@ -217,8 +214,6 @@ export type AttendanceDay = {
   isEarly?: boolean;
   lateMark?: boolean;
   earlyMark?: boolean;
-  overtimeApprovedMinutes?: number;
-  overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected';
   /** Approved work from home / on-duty covering this day. */
   workFromHome?: OnDutySession | null;
   onDuty?: OnDutySession | null;
@@ -249,8 +244,6 @@ export type Shift = {
   /** Worked less than this = half day. */
   halfDayMinMinutes?: number;
   fullDayMinutes?: number;
-  /** Worked minutes beyond this are overtime (paid only once approved). */
-  overtimeAfterMinutes?: number;
   /** Superseded by HrSettings.marksPerHalfDayLop; not read by the server any more. */
   latesPerHalfDayLop: number;
   weeklyOff: number[];
@@ -365,14 +358,6 @@ export type LeaveBalance = {
   available: number;
 };
 
-// ── Overtime approvals (hr-attendance-policy, PR #658) ───────────────────
-export type OvertimeItem = {
-  id: string;
-  employee: { id: string; name: string; employeeCode: string; team: string; designation: string };
-  day: AttendanceDay;
-};
-export type OvertimeDecision = 'approve' | 'reject';
-
 /** GET /hr/employees/:id/attendance?month — the counts the employee is paid on (server-computed). */
 export type MonthSummary = {
   daysInMonth: number;
@@ -385,8 +370,6 @@ export type MonthSummary = {
   marks?: number;
   marksPerHalfDayLop?: number;
   marksLopDays?: number;
-  otApprovedMinutes?: number;
-  otPendingMinutes?: number;
   unresolvedDays?: number;
 };
 export type EmployeeMonth = { month: string; days: AttendanceDay[]; summary: MonthSummary };
@@ -475,8 +458,6 @@ export type SalaryStructure = {
   pfCapAtCeiling: boolean;
   esiApplicable: boolean;
   ptState: string;
-  overtimeEligible: boolean;
-  overtimeMultiplier: number | null;
   punctualityBonusEligible: boolean;
   tdsMonthlyPaise: number;
   reason: string;
@@ -491,8 +472,6 @@ export type SalaryInput = {
   pfCapAtCeiling: boolean;
   esiApplicable: boolean;
   ptState: string;
-  overtimeEligible: boolean;
-  overtimeMultiplier: number | null;
   punctualityBonusEligible: boolean;
   tdsMonthlyPaise: number;
   reason: string;

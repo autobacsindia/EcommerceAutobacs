@@ -9,9 +9,9 @@
  *   - refused punches (fence, accuracy, mocked, sequence, face) are 422 + code and NOT stored
  *   - offline punches: future → refused; older than offlineMaxHours → pending_review
  *   - phone binding: first binds, one change allowed, second change in the cooldown → HR
- *   - corrections + review + overtime are CAS-decided once, recompute the day, audit
+ *   - corrections + review are CAS-decided once, recompute the day, audit
  *   - payroll exports: monthSummary, markMonthLocked → changedAfterLock
- *   - auto-close closes at the shift end, never overtime, idempotent
+ *   - auto-close closes at the shift end, idempotent
  */
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
@@ -231,7 +231,7 @@ describe('auth and who may see what', () => {
       expect((await a.agent.get(`${API}/sites`)).status).toBe(403);
       expect((await a.agent.get(`${API}/punches/review`)).status).toBe(403);
       expect((await a.agent.get(`${API}/corrections`)).status).toBe(403);
-      expect((await a.agent.post(`${API}/employees/${bobP._id}/attendance/2026-12-01/overtime`).send({ approvedMinutes: 10 })).status).toBe(403);
+      expect((await a.agent.post(`${API}/employees/${bobP._id}/attendance/2026-12-01/overtime`).send({ approvedMinutes: 10 })).status).toBe(410);
     }
   });
 });
@@ -926,30 +926,52 @@ describe('HR never decides their own attendance (owner, 2026-12-05)', () => {
   });
 });
 
-describe('overtime, month view, payroll exports, auto-close', () => {
+describe('month view, payroll exports, auto-close', () => {
   const manual = (agent, employeeId, type, at, date) => agent.post(`${API}/employees/${employeeId}/punches`)
     .send({ clientPunchId: uid(), type, at: at.toISOString(), ...(date ? { date } : {}) });
 
-  test('HR manual punches → overtime computed; HR approves at most what was worked', async () => {
+  test('HR manual punches: a long day is one present day, with no overtime', async () => {
     const date = pastWorkday(2);
     expect((await manual(hr.agent, aliceP._id, 'in', istInstant(date, '09:00'))).status).toBe(201);
-    // 09:00–20:00 = 11 h; the fallback shift (10:00–18:00) is a full day at 8 h → 180 overtime.
     const out = await manual(hr.agent, aliceP._id, 'out', istInstant(date, '20:00'));
-    expect(out.body.day).toMatchObject({ overtimeMinutes: 180, status: 'present' });
-    const tooMuch = await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 999 });
-    expect(tooMuch.status).toBe(400);
-    const ok = await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 120, overtimeMinutes: 180 });
-    expect(ok.status).toBe(200);
-    expect(ok.body.day.overtimeApprovedMinutes).toBe(120);
+    expect(out.body.day).toMatchObject({ status: 'present', workedMinutes: 660, overtimeMinutes: 0, overtimeStatus: 'none' });
 
     const month = await alice.agent.get(`${API}/me/attendance?month=${monthOf(date)}`);
     expect(month.status).toBe(200);
-    expect(month.body.days.find((d) => d.date === date)).toMatchObject({ status: 'present', overtimeApprovedMinutes: 120 });
+    expect(month.body.days.find((d) => d.date === date)).toMatchObject({ status: 'present', workedMinutes: 660 });
 
     const s = await monthSummary(aliceP._id, monthOf(date));
     expect(s.presentDays).toBeGreaterThanOrEqual(1);
-    expect(s.overtimeApprovedMinutes).toBe(120);
+    expect(s).not.toHaveProperty('overtimeApprovedMinutes');
     expect(s.daysInMonth).toBeGreaterThanOrEqual(28);
+  });
+
+  test('overtime stored before it was removed: kept in the database, hidden everywhere, harmless to older apps', async () => {
+    const date = pastWorkday(2);
+    await manual(hr.agent, aliceP._id, 'in', istInstant(date, '09:00'));
+    await manual(hr.agent, aliceP._id, 'out', istInstant(date, '20:00'));
+    const stored = { overtimeMinutes: 180, overtimeApprovedMinutes: 120, overtimeStatus: 'approved', overtimeDecidedOn: 180, overtimeNote: 'ok' };
+    const row = await AttendanceDay.findOneAndUpdate({ employee: aliceP._id, date }, { $set: stored }, { new: true }).lean();
+
+    // A recompute (here: leave changes call it) leaves the old figures alone.
+    await recomputeDays(aliceP._id, date, date);
+    expect(await AttendanceDay.findById(row._id).lean()).toMatchObject(stored);
+
+    // Older app versions still read these fields: zeros, never missing.
+    const month = (await alice.agent.get(`${API}/me/attendance?month=${monthOf(date)}`)).body;
+    expect(month.days.find((d) => d.date === date)).toMatchObject({ overtimeMinutes: 0, overtimeApprovedMinutes: 0, overtimeStatus: 'none' });
+    expect(month.summary).toMatchObject({ overtimeApprovedMinutes: 0, otApprovedMinutes: 0, otPendingMinutes: 0 });
+
+    // ...and still call these routes.
+    const list = await hr.agent.get(`${API}/overtime/pending?limit=50`);
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual({ success: true, items: [], nextCursor: null });
+    for (const path of [`/attendance/${row._id}/overtime/decide`, `/employees/${aliceP._id}/attendance/${date}/overtime`]) {
+      const r = await hr.agent.post(API + path).send({ decision: 'approve', approvedMinutes: 10 });
+      expect(r.status).toBe(410);
+      expect(r.body.message).toMatch(/no longer used/);
+    }
+    expect(await AttendanceDay.findById(row._id).lean()).toMatchObject(stored);
   });
 
   test('after markMonthLocked, a later correction shows up in changedAfterLock', async () => {
@@ -962,7 +984,7 @@ describe('overtime, month view, payroll exports, auto-close', () => {
     expect(changed).toEqual([expect.objectContaining({ employee: String(aliceP._id), date })]);
   });
 
-  test('auto-close: closes at the shift end, never overtime, idempotent', async () => {
+  test('auto-close: closes at the shift end, idempotent', async () => {
     const date = pastWorkday(2);
     await manual(hr.agent, aliceP._id, 'in', istInstant(date, '08:00'));
     const r1 = await autoCloseOpenDays(istInstant(addDays(date, 1), '01:00'));
@@ -970,11 +992,10 @@ describe('overtime, month view, payroll exports, auto-close', () => {
     const out = await AttendancePunch.findOne({ employee: aliceP._id, source: 'auto_close' }).lean();
     expect(out.at.toISOString()).toBe(istInstant(date, '18:00').toISOString()); // fallback shift end
     const day = await AttendanceDay.findOne({ employee: aliceP._id, date }).lean();
-    expect(day).toMatchObject({ autoClosed: true, overtimeMinutes: 0, needsReview: false });
+    expect(day).toMatchObject({ autoClosed: true, needsReview: false });
     const r2 = await autoCloseOpenDays(istInstant(addDays(date, 1), '01:15'));
     expect(r2.closed).toBe(0);
     expect(await AttendancePunch.countDocuments({ employee: aliceP._id, source: 'auto_close' })).toBe(1);
-    expect((await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 0 })).status).toBe(409);
   });
 
   test('eraseFaceData removes the template and every review photo (object, then row)', async () => {

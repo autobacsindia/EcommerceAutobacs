@@ -32,8 +32,9 @@ export function upsert(list: Message[], m: Message): Message[] {
   if (i === -1) return sortTimeline([...list, m]);
   const prev = list[i];
   const next = [...list];
-  // Keep my own per-viewer fields (starred) — a broadcast does not carry them.
-  next[i] = { ...m, starred: m.starred ?? prev.starred };
+  // Keep my own per-viewer fields (starred, an admin's earlier versions) — a broadcast does not carry them.
+  const editHistory = m.editHistory ?? prev.editHistory;
+  next[i] = { ...m, starred: m.starred ?? prev.starred, ...(editHistory ? { editHistory } : {}) };
   return sortTimeline(next);
 }
 
@@ -52,7 +53,7 @@ export const setReactions = (list: Message[], id: string, reactions: Reaction[])
 export const setPoll = (list: Message[], id: string, poll: Poll) => patch(list, id, (m) => ({ ...m, poll }));
 
 export const markDeleted = (list: Message[], id: string) =>
-  patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], reactions: [], poll: null, editableUntil: null }));
+  patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], refs: [], reactions: [], poll: null, editableUntil: null }));
 
 /**
  * Messages I deleted for myself while the app is running. Live events go to

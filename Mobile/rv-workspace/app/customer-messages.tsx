@@ -9,6 +9,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useAccess } from '../src/auth/session';
+import { canOpenOrders } from '../src/lib/roles';
 import { customerMessagesApi, type CustomerMessage } from '../src/api';
 import { MESSAGE_STATE, NO_MESSAGE_FILTERS, type MessageFilters } from '../src/api/customerMessages';
 import { formatWhen } from '../src/lib/dates';
@@ -23,7 +25,7 @@ import { Pressable } from '../src/ui/selectable';
 
 const KEY = ['customer-messages'] as const;
 
-function Row({ m }: { m: CustomerMessage }) {
+function Row({ m, canOpenOrder }: { m: CustomerMessage; canOpenOrder: boolean }) {
   const [more, setMore] = useState(false);
   const st = MESSAGE_STATE[m.status];
   return (
@@ -37,7 +39,8 @@ function Row({ m }: { m: CustomerMessage }) {
       <T kind="bodyBold">{m.typeLabel}</T>
       <T kind="small" selectable>{m.customer.name || 'Customer'}{m.to ? ` · ${m.to}` : ''}</T>
       {m.about ? <T kind="caption" numberOfLines={2}>{m.about}</T> : null}
-      {m.order ? (
+      {m.order && !canOpenOrder ? <T kind="small" selectable>Order {m.order.ref}</T> : null}
+      {m.order && canOpenOrder ? (
         <Pressable onPress={() => router.push({ pathname: '/orders/[id]', params: { id: m.order!.id } })} accessibilityRole="link" hitSlop={6}>
           <T kind="label" style={{ color: colors.green }}>Order {m.order.ref} ›</T>
         </Pressable>
@@ -55,6 +58,8 @@ function Row({ m }: { m: CustomerMessage }) {
 }
 
 export default function CustomerMessages() {
+  // Only a team with an order list can open an order (the route guard in _layout.tsx); others see its number.
+  const canOpenOrder = canOpenOrders(useAccess());
   const [picked, setF] = useState<MessageFilters>({ ...NO_MESSAGE_FILTERS, period: 'today' });
   const [typed, setTyped] = useState('');
   const [order, setOrder] = useState('');
@@ -98,7 +103,7 @@ export default function CustomerMessages() {
         what="Messages sent to customers"
         rowsOf={(p) => p.messages}
         empty={<Empty icon="mail-open-outline" title="No messages here" hint="Try a longer period or clear the search." />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((m) => <Row key={m.id} m={m} />)}</View>}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((m) => <Row key={m.id} m={m} canOpenOrder={canOpenOrder} />)}</View>}
       />
     </Screen>
   );
