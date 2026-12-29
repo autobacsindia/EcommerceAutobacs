@@ -19,7 +19,6 @@ import type {
   TodayGroup,
   TodayPerson,
   TodaySummary,
-  OvertimeItem,
   PushRegistration,
   AttendanceStatus,
   Challenge,
@@ -137,13 +136,11 @@ export interface HrApi {
   decideCorrection(id: string, decision: Decision, note: string, rev: number | undefined): Promise<void>;
   /** Name + code for one employee (HR sees all; used to label fix-day requests). */
   employeeName(employeeId: string): Promise<{ name: string; employeeCode: string }>;
-  pendingOvertime(): Promise<Page<OvertimeItem>>;
   /** HR: clock-ins held for a look (face not matched, late offline, location jump). */
   reviewPunches(): Promise<Page<ReviewPunch>>;
   /** HR: a short-lived link to the photo taken at that clock-in (404 = none kept). */
   reviewPhoto(punchId: string): Promise<{ url: string }>;
   decidePunch(punchId: string, decision: Decision, note: string): Promise<void>;
-  decideOvertime(item: OvertimeItem, decision: Decision, approvedMinutes: number, note: string): Promise<void>;
 
   // team views — the server decides whose names come back
   teamCalendar(from: string, to: string): Promise<TeamCalendar>;
@@ -228,31 +225,6 @@ export function toPayslip(r: RawPayslip): Payslip {
     deductions: lines.filter((l) => l.kind === 'deduction').map(line),
     attendance: r.attendance ?? {},
     releasedAt: r.releasedAt ?? null,
-  };
-}
-
-/** GET /hr/overtime/pending as the attendance-policy branch serves it. */
-export type RawOvertimePage = {
-  items: {
-    id: string;
-    employee: { id: string; name: string; employeeCode?: string };
-    day: { date: string; workedMinutes: number; overtimeMinutes: number };
-  }[];
-  nextCursor: string | null;
-};
-
-export function toOvertimePage(raw: RawOvertimePage): Page<OvertimeItem> {
-  return {
-    items: (raw.items ?? []).map((r) => ({
-      dayId: r.id,
-      employeeId: r.employee?.id,
-      employeeName: r.employee?.name,
-      employeeCode: r.employee?.employeeCode,
-      date: r.day.date,
-      workedMinutes: r.day.workedMinutes,
-      overtimeMinutes: r.day.overtimeMinutes,
-    })),
-    nextCursor: raw.nextCursor ?? null,
   };
 }
 
@@ -473,18 +445,6 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       const { employee } = await http.get<{ employee: { name: string; employeeCode: string } }>(`/hr/employees/${enc(employeeId)}`);
       return { name: employee.name, employeeCode: employee.employeeCode };
     },
-    pendingOvertime: async () => toOvertimePage(await http.get<RawOvertimePage>('/hr/overtime/pending?limit=50')),
-    decideOvertime: async (item, decision, approvedMinutes, note) => {
-      // No rev on this route: `overtimeMinutes` is the figure the approver saw,
-      // and the server answers 409 if the day's hours changed since.
-      await http.post(`/hr/attendance/${enc(item.dayId)}/overtime/decide`, {
-        decision,
-        ...(decision === 'approved' ? { minutes: approvedMinutes } : {}),
-        note,
-        overtimeMinutes: item.overtimeMinutes,
-      });
-    },
-
     reviewPunches: async () => {
       const r = await http.get<Page<ReviewPunch>>('/hr/punches/review?limit=50');
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };

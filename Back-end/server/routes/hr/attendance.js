@@ -27,7 +27,7 @@ import {
   createCorrection, listCorrections, listMyCorrections, cancelMyCorrection, decideCorrection,
 } from '../../services/hr/attendance/correctionService.js';
 import {
-  listReviewPunches, reviewPhotoUrl, decidePunch, approveOvertime,
+  listReviewPunches, reviewPhotoUrl, decidePunch,
 } from '../../services/hr/attendance/reviewService.js';
 import { monthView, todayBoard, myStatus } from '../../services/hr/attendance/viewService.js';
 import { dayDetail } from '../../services/hr/attendance/dayDetail.js';
@@ -195,10 +195,6 @@ router.get('/employees/:employeeId/attendance', requireEmployeeAccess('attendanc
 }));
 router.get('/employees/:employeeId/attendance/:date', requireEmployeeAccess('attendance'), handle(async (req, res) => {
   res.json({ success: true, ...(await dayDetail(req.user, req.employee, req.params.date)) });
-}));
-router.post('/employees/:employeeId/attendance/:date/overtime', hrOrAdmin, requireEmployeeAccess('attendance'), handle(async (req, res) => {
-  const day = await approveOvertime(req.user, req.employee._id, req.params.date, req.body || {}, req);
-  res.json({ success: true, day });
 }));
 router.post('/employees/:employeeId/punches', hrOrAdmin, requireEmployeeAccess('attendance'), handle(async (req, res) => {
   const out = await hrManualPunch(req.user, req.employee, req.body || {}, req);

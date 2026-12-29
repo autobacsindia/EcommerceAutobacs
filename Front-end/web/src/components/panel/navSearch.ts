@@ -99,7 +99,6 @@ const PAGE_KEYWORDS: Record<string, string> = {
   // Both the HR team's "HR panel" link and the HR panel's own "Today's attendance".
   '/hr': 'hr attendance today present absent punch',
   '/hr/leave': 'holiday time off absence vacation',
-  '/hr/overtime': 'extra hours ot',
   '/hr/reasons': 'alarm late reasons',
   '/hr/late-early': 'attendance late early report punctuality',
   '/hr/employees': 'staff people team members',

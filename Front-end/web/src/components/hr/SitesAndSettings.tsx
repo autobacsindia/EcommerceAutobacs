@@ -151,7 +151,7 @@ function Shifts() {
         </ul>
       )}
       <HrLoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} />
-      <p className="mt-2 text-xs text-gray-500">Grace, half day, overtime and marks are set on <Link href="/hr/rules" className="font-semibold text-emerald-700 underline">Attendance rules</Link>.</p>
+      <p className="mt-2 text-xs text-gray-500">Grace, half day and marks are set on <Link href="/hr/rules" className="font-semibold text-emerald-700 underline">Attendance rules</Link>.</p>
     </section>
   );
 }

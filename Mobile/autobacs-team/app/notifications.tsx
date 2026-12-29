@@ -101,7 +101,7 @@ export default function Notifications() {
           <EmptyState
             icon="notifications-outline"
             title="You're all caught up"
-            message="Leave and overtime decisions, payslips and clock-in reminders will show here."
+            message="Leave decisions, payslips and clock-in reminders will show here."
           />
         }
         onEndReachedThreshold={0.4}

@@ -1,5 +1,5 @@
 /**
- * Approvals for team heads and HR: leave (with on-duty requests), fix-day requests, overtime, and
+ * Approvals for team heads and HR: leave (with on-duty requests), fix-day requests, and
  * (HR only) clock-ins the face/location check held for a look.
  * The tab exists only when GET /hr/me/app says this login may approve
  * (app/(tabs)/_layout.tsx); each section only if allowed for that kind.
@@ -9,7 +9,7 @@
  * first" (409) refreshes the list and says so.
  */
 import { useRef, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
@@ -17,8 +17,7 @@ import { canApproveAnything, useCapabilityState } from '../../src/auth/capabilit
 import { canSeeStaff } from '../../src/lib/staff';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
-import { clampOtMinutes, conflictText, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
-import { minutesText } from '../../src/lib/marks';
+import { conflictText, decisionError, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { AWAY_LABEL, awayKind, onDutyWhen } from '../../src/lib/onDutyForm';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
@@ -68,10 +67,8 @@ function ApprovalsContent() {
         </>
       ) : section === 'fixDay' ? (
         <FixDayList />
-      ) : section === 'facePunch' ? (
-        <FacePunchList />
       ) : (
-        <OvertimeList />
+        <FacePunchList />
       )}
     </Screen>
   );
@@ -305,54 +302,6 @@ function FixDayList() {
           ))
         ) : (
           <Empty text="No fix-day requests waiting." />
-        )
-      }
-    </ListState>
-  );
-}
-
-// ── overtime ─────────────────────────────────────────────────────────────────
-
-function OvertimeList() {
-  const q = useQuery({ queryKey: KEY('overtime'), queryFn: () => api.pendingOvertime() });
-  const [minutes, setMinutes] = useState<Record<string, number>>({});
-  const m = useDecide<import('../../src/api').OvertimeItem>('overtime', (o) => o.dayId, (o, d, note, mins) => api.decideOvertime(o, d, mins, note));
-  return (
-    <ListState q={q} what="Overtime approvals">
-      {() =>
-        q.data?.items.length ? (
-          q.data.items.map((o) => {
-            const chosen = minutes[o.dayId] ?? o.overtimeMinutes;
-            const set = (v: number) => setMinutes((x) => ({ ...x, [o.dayId]: clampOtMinutes(v, o.overtimeMinutes) }));
-            return (
-              <DecisionCard
-                key={o.dayId}
-                busy={m.busy(o.dayId)}
-                error={m.error(o.dayId)}
-                onDecide={(d, note) => void m.decide(o, d, note, chosen)}
-                extra={
-                  <Row style={{ gap: spacing.sm }}>
-                    <Button label={`−${OT_STEP} min`} variant="ghost" onPress={() => set(chosen - OT_STEP)} disabled={chosen <= 0} />
-                    <View style={{ alignItems: 'center' }}>
-                      <T kind="bodyBold">{minutesText(chosen)}</T>
-                      <T kind="caption">to approve</T>
-                    </View>
-                    <Button label={`+${OT_STEP} min`} variant="ghost" onPress={() => set(chosen + OT_STEP)} disabled={chosen >= o.overtimeMinutes} />
-                  </Row>
-                }
-              >
-                <T kind="bodyBold">
-                  {o.employeeName ?? 'Employee'}
-                  {o.employeeCode ? ` · ${o.employeeCode}` : ''}
-                </T>
-                <T>
-                  {formatDay(o.date)} · worked {minutesText(o.workedMinutes)} · overtime {minutesText(o.overtimeMinutes)}
-                </T>
-              </DecisionCard>
-            );
-          })
-        ) : (
-          <Empty text="No overtime waiting for you." />
         )
       }
     </ListState>

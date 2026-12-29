@@ -3,7 +3,7 @@
  *
  *   monthAttendanceSummary(employeeId, 'YYYY-MM') →
  *     { daysInMonth, payableDays, lopDays, marks, marksLopDays, lateCount, earlyCount,
- *       otApprovedMinutes, absentUnapproved, shiftMinutes?, unresolvedDays? }
+ *       absentUnapproved, shiftMinutes?, unresolvedDays? }
  *
  * The real function is being built by the attendance-policy session in
  * services/hr/attendance. Until it lands, this is a STUB with the same signature,
@@ -16,8 +16,7 @@
  * Contract payroll relies on (tell the attendance-policy session if it differs):
  *   - lopDays = unapproved absences + unpaid leave, in whole or half days;
  *     days before joinDate / after exitDate are NOT in it (payroll counts those);
- *   - marksLopDays is already worked out (every N marks = ½ day);
- *   - otApprovedMinutes is only overtime someone approved.
+ *   - marksLopDays is already worked out (every N marks = ½ day).
  */
 import { monthSummary, markMonthLocked, markMonthUnlocked } from '../attendance/index.js';
 import { PAYROLL_DEFAULTS } from './rules.js';
@@ -35,7 +34,6 @@ export async function monthAttendanceSummary(employeeId, month) {
     marksLopDays: perHalf > 0 ? Math.floor(marks / perHalf) * 0.5 : 0,
     lateCount: marks,
     earlyCount: 0,
-    otApprovedMinutes: s.overtimeApprovedMinutes || 0,
     absentUnapproved: s.absentDays || 0,
     unresolvedDays: s.unresolvedDays || 0,
     shiftMinutes: PAYROLL_DEFAULTS.defaultShiftMinutes,
