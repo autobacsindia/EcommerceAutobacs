@@ -99,7 +99,7 @@ export default function JobScreen() {
       <Stack.Screen options={{
         title: j.code,
         headerRight: j.can?.edit ? () => (
-          <Pressable onPress={() => setEditing(!editing)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit this project"><Ionicons name={editing ? 'close' : 'create-outline'} size={22} color={colors.ink} /></Pressable>
+          <Pressable onPress={() => setEditing(!editing)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit this project" style={{ paddingHorizontal: 12 }}><Ionicons name={editing ? 'close' : 'create-outline'} size={22} color={colors.ink} /></Pressable>
         ) : undefined,
       }} />
       {j.archivedAt ? (

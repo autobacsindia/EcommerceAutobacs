@@ -91,7 +91,10 @@ export function createMockTasksApi(): TasksApi {
       template: 'sales', templateLabel: 'Sales job', order: null, custom: [],
       values: { customerName: 'Sample Customer', vehicleModel: 'Toyota Hilux 2024', vehicleReg: 'KL 07 AB 1234', workToDo: 'Fit leather seat covers', vehicleReceivedOn: ist() },
     },
-    slips: [{ key: 'job_card', label: 'Job card', missing: [] }],
+    slips: [
+      { key: 'job_card', label: 'Job card', missing: [] },
+      { key: 'purchase', label: 'Purchase slip', missing: ['Bought by', 'Shop phone'], values: {}, fields: [{ key: 'buyer', label: 'Bought by', type: 'text' }, { key: 'items', label: 'Items', type: 'items' }] },
+    ],
   };
   const find = (id: string) => {
     const t = tasks.find((x) => x.id === id);

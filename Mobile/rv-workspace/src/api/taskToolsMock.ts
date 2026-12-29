@@ -1,5 +1,5 @@
 /** Demo links, time, month, lists and projects for previews (EXPO_PUBLIC_WS_MOCK=1). In memory; nothing is sent. */
-import { istDate } from '../lib/dates';
+import { addDays, istDate } from '../lib/dates';
 import { ApiError } from './http';
 import type { TasksApi } from './tasks';
 import type { LinkOption, LinkRow, SpaceItem, TaskToolsApi, TimeEntry, Timer } from './taskTools';
@@ -11,6 +11,7 @@ export function createMockTaskToolsApi(tasks: TasksApi): TaskToolsApi {
   const links: Record<string, { waiting_on: LinkRow[]; blocking: LinkRow[]; related: LinkRow[] }> = {};
   const time: Record<string, TimeEntry[]> = {};
   let timer: Timer | null = null;
+  let gotIt = false;
   const items: SpaceItem[] = [{ id: 'l1', kind: 'list', name: 'Follow-ups', colour: 'blue', folderId: null, rev: 1, open: 0 }];
   let n = 1;
   const all = async () => (await tasks.myTasks(null)).tasks;
@@ -111,7 +112,17 @@ export function createMockTaskToolsApi(tasks: TasksApi): TaskToolsApi {
       return Object.assign(j, { rev: (j.rev ?? 0) + 1, details: { template, templateLabel: 'Sales job', values, custom, order: null } });
     },
     async saveSlip(p) { return tasks.job(p.id); },
-    async reminder() { return null; },
-    async dismissReminder() { await wait(); },
+    async reminder() {
+      await wait();
+      if (gotIt) return null;
+      const item = (id: string, title: string, daysLate: number) => ({ id, title, code: '', dueOn: addDays(istDate(), -daysLate), daysLate, project: { id: 'p1', name: 'Seat covers — Hilux' } });
+      return {
+        day: istDate(), weekly: false,
+        mine: { overdue: [item('t101', 'Call customer about delivery time', 1)], today: [item('t102', 'Fit seat covers — KL 07 AB 1234', 0)], soon: [], noDate: [], counts: { overdue: 1, today: 1, soon: 0, noDate: 0, later: 0 } },
+        deadlines: [{ id: 'p1', name: 'Seat covers — Hilux', dueOn: addDays(istDate(), 1), daysLate: 0, open: 1 }],
+        projects: [], team: [{ id: 'u-ravi', name: 'Ravi', late: 2, daysLate: 3, lastUpdate: null }],
+      };
+    },
+    async dismissReminder() { await wait(); gotIt = true; },
   };
 }
