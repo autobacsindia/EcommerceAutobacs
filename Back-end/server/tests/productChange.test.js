@@ -216,6 +216,27 @@ describe('amounts', () => {
     expect(await status(corrections.raise(accounts, id(o), { reason: 'product_changed', lineId: lineOf(o), amount: 10, note: 'by hand', clientKey: key() }, req))).toBe(400);
   });
 
+  it('cheaper: the seller\'s Roav Points drop when the money goes back, once', async () => {
+    const seller = await makeUser('staff', 'marketing');
+    const order = await makeOrder({ salesUser: seller._id, listDate: new Date() });
+    const db = mongoose.connection.db;
+    await db.collection('payments').insertOne({ order: order._id, amount: 7000, paymentGateway: 'razorpay', gatewayPaymentId: `pay_${key()}`, status: 'completed', createdAt: new Date() });
+    const { processOrderById } = await import('../services/incentives/ledgerService.js');
+    await processOrderById(id(order));
+    await doChange(order, await makeProduct('Roof rail Y', 3500), -1500);
+    const reversed = () => db.collection('incentiveledgerentries').find({ order: order._id, type: 'reverse' }).toArray();
+    const c = id((await reload(order)).priceCorrections[0]);
+    await corrections.approve(accounts, id(order), c, {}, req);
+    await processOrderById(id(order));
+    expect(await reversed()).toHaveLength(0); // approved, not sent: nothing moves yet
+    const payout = { method: 'bank_transfer', reference: 'UTR12345' };
+    expect((await corrections.pay(accounts, id(order), c, payout, req)).changed).toBe(true);
+    expect((await corrections.pay(accounts, id(order), c, payout, req)).changed).toBe(false);
+    const rows = await reversed();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ reason: 'product_changed', component: 'core', centi: -2492, earnerKey: `u:${id(seller)}` });
+  });
+
   it('same price: no money record at all', async () => {
     const order = await makeOrder();
     const y = await makeProduct('Roof rail Y', 5000);
@@ -470,6 +491,32 @@ describe('the customer does not pay the difference', () => {
     expect(o.workflow.history.filter((h) => h.action === 'product_change_undone')).toHaveLength(1);
     // The same product can be chosen again later.
     await doChange(order, { _id: change.to.productId }, 2000);
+  });
+
+  it('the reason for the old price reaches only the money people, on every screen', async () => {
+    const { order, change } = await setup();
+    const why = 'Repeat buyer, our delay';
+    await changes.settle(mkt, id(order), change.id, { action: 'absorb', reason: why }, req);
+    const [member, sales, ops] = await Promise.all([makeUser('staff', 'marketing'), makeUser('staff', 'sales', true), makeUser('staff', 'operations')]);
+    const urls = [`/orders/${id(order)}`, `/staff/work/orders/${id(order)}`, `/staff/orders/${id(order)}/extra-charges`, `/staff/orders/${id(order)}/product-changes`];
+    for (const u of [member, sales, ops, proc]) {
+      const s = await signIn(u);
+      const texts = await Promise.all(urls.map(async (url) => (await s.get(url)).text));
+      expect(texts.filter((t) => t.includes(why))).toEqual([]);
+    }
+    const a = await signIn(accounts);
+    expect((await a.get(urls[3])).body.changes[0].absorbReason).toBe(why);
+    // The history still says what happened and to which products.
+    const o = await reload(order);
+    expect(o.workflow.history.find((h) => h.action === 'product_change_absorbed').note).toBe('Roof rail X → Roof rail Y');
+  });
+
+  it('the order itself carries only the old name, new name and date, for staff too', async () => {
+    const { order } = await setup();
+    for (const u of [admin, mkt, await makeUser('staff', 'marketing')]) {
+      const { body } = await (await signIn(u)).get(`/orders/${id(order)}`);
+      expect(body.order.productChanges).toEqual([{ lineId: lineOf(order), from: 'Roof rail X', to: 'Roof rail Y', at: expect.any(String) }]);
+    }
   });
 
   it('give it at the old price instead, also after Accounts rejected the charge', async () => {

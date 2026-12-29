@@ -23,7 +23,11 @@
  *   - The whole order refunded or cancelled → everything left.
  *   - The order's earn set changing (seller reassigned, special-sourcing
  *     toggled) → the old rows fully, then the new rows are earned.
- * The +200 per-order points go only when every line is gone.
+ *   - The product was changed to a cheaper one and the difference went back to the
+ *     customer (a PAID price correction, reason product_changed) → the points on that
+ *     difference (owner, 2026-12-29). Other price corrections do not touch points.
+ * The +200 per-order points go when every line is gone, or when a cheaper product
+ * takes the order below the smallest value that earns them.
  *
  * ── Extra money already received (OrderExtraCharge paidVia 'received_outside') ─
  * The seller earns on it at the ORDER's rate (owner, 2026-12-03): the same rule set,
@@ -42,6 +46,9 @@ import { computeOrderPoints, allocate, roundHalfAway, bracketPoints, toCenti } f
 import { verifyPaid } from './paymentProof.js';
 import { rulesCache } from './ruleService.js';
 import { monthOf, addMonths } from './months.js';
+import { CORRECTION_STATUS } from '../../config/priceCorrection.js';
+import { PRODUCT_CHANGE_REASON } from '../../config/productChange.js';
+import { fromPaise } from '../../utils/money.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -270,6 +277,41 @@ export function lineGoneFractions(order, returns, paidAt, rules) {
 }
 
 /**
+ * Points value of the money sent back because a product was changed to a cheaper one.
+ * The difference comes off the TOP of the order's value brackets, the mirror of how
+ * extra money received is added. `points`/`flatPoints` are before keep and share.
+ * A unit later cancelled or returned takes its own share back by quantity, so only the
+ * units still with the customer count here (`live`), never the same rupee twice.
+ *
+ * Only PAID corrections: until the money has left, Accounts can still cancel it, and a
+ * reversal is never undone.
+ */
+export function cheaperChangeCuts(order, orderValue, fractions, rules) {
+  const qty = new Map((order.items || []).map((it) => [String(it._id), Number(it.quantity) || 0]));
+  const byLine = new Map();
+  let value = orderValue;
+  const cuts = (order.priceCorrections || [])
+    .filter((c) => c.reason === PRODUCT_CHANGE_REASON && c.status === CORRECTION_STATUS.PAID && c.lineId)
+    .sort((a, b) => (a.sequence || 0) - (b.sequence || 0));
+  for (const c of cuts) {
+    const lineId = String(c.lineId);
+    const next = Math.max(0, value - fromPaise(c.amountPaise) / (1 + rules.gstRate));
+    const before = bracketPoints(value, rules);
+    const after = bracketPoints(next, rules);
+    value = next;
+    const units = (qty.get(lineId) || 0) * (1 - (fractions.get(lineId)?.f || 0));
+    const live = c.units > 0 ? Math.min(1, units / c.units) : 1;
+    const sum = byLine.get(lineId) || { points: 0, flatPoints: 0, at: null };
+    byLine.set(lineId, {
+      points: sum.points + (before.points - after.points) * live,
+      flatPoints: sum.flatPoints + (before.flatPoints - after.flatPoints) * live,
+      at: c.paidAt || sum.at,
+    });
+  }
+  return { byLine, valueAfter: value, at: cuts.at(-1)?.paidAt || null };
+}
+
+/**
  * Bring one order's ledger rows up to date. Safe to call any number of times.
  * @returns {{ earned:number, reversed:number }}
  */
@@ -303,6 +345,12 @@ export async function processOrder(order, ctx) {
   const { rules } = await ctx.getRules(monthOf(paidAt));
   const gone = lineGoneFractions(order, ctx.returns || [], paidAt, rules);
 
+  // The order-level snapshot every core row carries; the current revision's when there are several.
+  const coreRow = earns.filter((e) => e.component === 'core').sort((a, b) => b.rev - a.rev)[0];
+  const cut = cheaperChangeCuts(order, Number(coreRow?.inputs?.valueExGst) || 0, gone.fractions, rules);
+  const extraValue = (ctx.extras || []).filter(extraEarns).reduce((a, x) => a + (Number(x.amount) || 0) / (1 + rules.gstRate), 0);
+  const belowBonus = !!cut.at && cut.valueAfter + extraValue < (rules.perOrderBonusMinValue || 0);
+
   const out = [];
   for (const e of earns) {
     let fraction = 0; let reason = null; let at = ctx.now;
@@ -323,11 +371,21 @@ export async function processOrder(order, ctx) {
       if (g?.f) { fraction = g.f; reason = g.reason; at = g.at || ctx.now; }
     } else if (gone.allLinesGone) {
       fraction = 1; reason = gone.events.at(-1)?.reason || 'return'; at = gone.events.at(-1)?.at || ctx.now;
+    } else if (e.component === 'order' && belowBonus) {
+      fraction = 1; reason = PRODUCT_CHANGE_REASON; at = cut.at;
     }
-    if (!fraction) continue;
-    const target = fraction >= 1 ? e.centi : roundHalfAway(e.centi * fraction);
-    const targetFlat = fraction >= 1 ? e.flatCenti : roundHalfAway(e.flatCenti * fraction);
+    const cheaper = e.component === 'core' && fraction < 1 ? cut.byLine.get(e.lineId) : null;
+    if (!fraction && !cheaper) continue;
+    let target = fraction >= 1 ? e.centi : roundHalfAway(e.centi * fraction);
+    let targetFlat = fraction >= 1 ? e.flatCenti : roundHalfAway(e.flatCenti * fraction);
     const done = reversedBy.get(e.key) || { centi: 0, flatCenti: 0, n: 0 };
+    if (cheaper) {
+      // Whatever the returned units do not explain is the cheaper product.
+      if (done.centi >= target && done.flatCenti >= targetFlat) { reason = PRODUCT_CHANGE_REASON; at = cheaper.at || ctx.now; }
+      const kept = (e.inputs?.discountKeep ?? 1) * (e.inputs?.sourcingKeep ?? 1) * (e.share ?? 1);
+      target = Math.min(e.centi, target + toCenti(cheaper.points * kept));
+      targetFlat = Math.min(e.flatCenti, targetFlat + toCenti(cheaper.flatPoints * kept));
+    }
     const delta = target - done.centi;
     const deltaFlat = targetFlat - done.flatCenti;
     if (delta <= 0 && deltaFlat <= 0) continue;
@@ -416,4 +474,21 @@ export async function processOrderById(orderId, now = new Date()) {
     returns: b.returns.get(k) || [], flag: b.flags.get(k) || null, ledger: b.ledger.get(k) || [],
     extras: b.extras.get(k) || [],
   });
+}
+
+/**
+ * The points an order would earn if it were credited to `userId`, worked out by the same
+ * code that writes the ledger, saving nothing. Later returns or refunds are not in it.
+ * @returns {Promise<{ points: number, paymentChecked: boolean }>}
+ */
+export async function previewOrderPoints(orderId, userId, now = new Date()) {
+  const order = await repo.orderById(orderId);
+  if (!order) return { points: 0, paymentChecked: false };
+  const b = await loadBatchContext([order]);
+  const k = String(order._id);
+  const { proof, rows } = await desiredEarnRows({ ...order, salesUser: userId, salesRep: null }, {
+    getRules: rulesCache(), months: monthStatusCache(), now, cache: {},
+    payments: b.payments.get(k) || [], transfers: b.transfers.get(k) || [], flag: b.flags.get(k) || null,
+  });
+  return { points: rows.reduce((sum, r) => sum + r.centi, 0) / 100, paymentChecked: proof.verified };
 }

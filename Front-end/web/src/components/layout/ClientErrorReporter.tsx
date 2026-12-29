@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { reportClientError, setReporterViewer } from '@/lib/reportClientError';
+import { isPageTranslated } from '@/lib/pageTranslation';
 // Side effect: every page loads this component, so animations are made safe before any run.
 import '@/lib/motionSupport';
 
@@ -106,14 +107,11 @@ export function hydrationClues(doc: Document = document, win: Window = window): 
   const count = (selector: string) => {
     try { return doc.querySelectorAll(selector).length; } catch { return 0; }
   };
-  const html = doc.documentElement;
-  const translated =
-    /\btranslated-(ltr|rtl)\b/.test(html.className) || count('font[style*="vertical-align"]') > 0;
   return {
     annotations: count('chrome_annotation'),
     detectorLinks: count('a[x-apple-data-detectors]'),
     detectorsSeen: browserAddedNodes,
-    translated: translated ? 'yes' : 'no',
+    translated: isPageTranslated(doc) ? 'yes' : 'no',
     queryChanged: win.location.search !== SEARCH_AT_LOAD ? 'yes' : 'no',
     msSinceLoad: Math.round(win.performance?.now?.() ?? 0),
   };

@@ -54,6 +54,32 @@ beforeEach(() => {
   window.confirm = jest.fn(() => true);
 });
 
+describe('a changed product on the seller\'s order page', () => {
+  const side = (name: string) => ({ productId: 'p', variantId: null, name, image: '', quantity: 1 });
+  const CHANGES = {
+    changeable: [], invoiceNeedsReplacing: false, agreementChannels: [],
+    changes: [{
+      id: 'c1', lineId: 'l1', from: side('Roof rail X'), to: side('Roof rail Y'), by: 'Meera', at: '2026-12-28T06:00:00Z',
+      agreement: { how: 'call', howLabel: 'Phone call', at: '2026-12-28T05:00:00Z', note: '', proof: [] },
+      money: null, moneyStatus: '', absorbReason: '', waitingForPayment: false, undone: null, canSettle: false,
+    }],
+  };
+  const asked = () => get.mock.calls.some(([url]) => String(url).includes('/product-changes'));
+
+  it('shows the old and new product once the order is paid, and asks nothing before that', async () => {
+    let order = ORDER();
+    get.mockImplementation((url: string) => Promise.resolve(String(url).includes('/product-changes') ? CHANGES : order));
+    const { unmount } = wrap(<SalesOrderPayment id="o1" />);
+    await screen.findByRole('button', { name: /Customer already paid/ });
+    expect(asked()).toBe(false);
+    unmount();
+
+    order = ORDER({ status: 'processing', paymentStatus: 'paid' });
+    wrap(<SalesOrderPayment id="o1" />);
+    expect(await screen.findByRole('region', { name: 'Product changes' })).toHaveTextContent('Roof rail Y');
+  });
+});
+
 describe('recording a bank transfer (salesman)', () => {
   it('sends the full order total, the UTR, the date and the screenshots as one form', async () => {
     get.mockResolvedValue(ORDER());

@@ -27,6 +27,7 @@ import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { OrderTracker } from '../../src/orders/OrderTracker';
 import { ParcelTracking } from '../../src/orders/ParcelTracking';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
+import { goBack } from '../../src/net/leave';
 import { useApp } from '../../src/store';
 import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, Sheet, StripeLoader, haptic, useToast } from '../../src/ui';
@@ -229,7 +230,7 @@ export default function OrderScreen() {
             toast.show({ message: 'Order deleted', tone: 'success' });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
             queryClient.removeQueries({ queryKey: ['order', o.id] });
-            router.back();
+            goBack(router);
           } catch (err) {
             haptic.error();
             toast.show({ message: (err as Error)?.message || 'Could not delete this order. Please try again.', tone: 'error' });

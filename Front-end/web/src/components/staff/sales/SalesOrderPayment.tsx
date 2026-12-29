@@ -11,6 +11,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import BankTransferForm from './BankTransferForm';
 import CustomerBankCard from './CustomerBankCard';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
+import ProductChanges from '@/components/staff/work/ProductChanges';
 import { OrderCollectionBox } from '@/components/payments/extras/OrderCollection';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
@@ -327,6 +328,14 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
       <div className="rounded-2xl border border-gray-200 bg-white p-4 empty:hidden">
         <OrderExtraCharges orderId={o.id} />
       </div>
+
+      {/* An out-of-stock product changed for another one: the seller answers the customer's questions about it.
+          Never on an order still waiting for its payment, so nothing is asked for there. */}
+      {!open && (
+        <div className="rounded-2xl border border-gray-200 bg-white p-4 empty:hidden">
+          <ProductChanges orderId={o.id} />
+        </div>
+      )}
 
       <CustomerBankCard kind="order" id={o.id} />
 

@@ -155,6 +155,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
       { href: '/admin/incentives', label: 'Roav Points (staff rewards)', icon: Trophy, keywords: 'incentives' },
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },
+      { href: '/admin/order-claims', label: 'Claimed website orders', icon: HandCoins, keywords: 'gtm claim sold by salesman points' },
       { href: '/admin/sales-report', label: 'Sales team report', icon: BarChart3 },
       { href: '/admin/sales-ratings', label: 'Service ratings', icon: Star },
       { href: '/admin/past-sales', label: 'Past sales', icon: History, keywords: 'offline import' },

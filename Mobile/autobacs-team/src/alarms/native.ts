@@ -18,6 +18,7 @@ import type { Ring } from './plan';
 import AlarmTone from '../../modules/alarm-tone';
 import { settingsStore } from '../settings';
 import { ALARM_CHANNEL_BASE, alarmChannelSpec, type AlarmChannelSpec } from '../settings/model';
+import { clipAtVolume } from './quietCopy';
 import { CHANNEL_NAME, DEFAULT_CHANNEL, savedTone } from './tone';
 
 export const ALARM_CHANNEL = DEFAULT_CHANNEL;
@@ -28,6 +29,10 @@ const PREFIX = 'alarm-';
 
 /** The channel last made (or checked) this run, so each alarm does not redo it. */
 let ready: { id: string; done: Promise<void> } | null = null;
+/** Channels are made one at a time: each removes the others, so two at once (a dragged slider) could remove the newer one. */
+let making: Promise<void> = Promise.resolve();
+/** Alarms are replaced one list at a time, so an older list cannot land after a newer one, on a removed channel. */
+let scheduling: Promise<unknown> = Promise.resolve();
 
 /** The sound and vibration alarms use now (Settings + picked tone). */
 export async function currentAlarmSpec(): Promise<AlarmChannelSpec> {
@@ -50,7 +55,7 @@ export async function ensureAlarmChannel(): Promise<string> {
       if (!(await N.getNotificationChannelAsync(spec.id).catch(() => null))) {
         const tone = spec.song ? await savedTone() : null;
         if (tone && AlarmTone) {
-          await AlarmTone.setChannel(spec.id, CHANNEL_NAME, tone.clipUri, spec.vibration ? ALARM_VIBRATION : [], []);
+          await AlarmTone.setChannel(spec.id, CHANNEL_NAME, await clipAtVolume(tone.clipUri, spec.songVolume ?? 100), spec.vibration ? ALARM_VIBRATION : [], []);
         } else {
           await N.setNotificationChannelAsync(spec.id, {
             name: CHANNEL_NAME,
@@ -70,12 +75,14 @@ export async function ensureAlarmChannel(): Promise<string> {
         if (c.id.startsWith(ALARM_CHANNEL_BASE) && c.id !== spec.id) await N.deleteNotificationChannelAsync(c.id).catch(() => {});
       }
     };
-    const done = make().catch(() => {
-      ready = null;
+    const mine = { id: spec.id, done: Promise.resolve() };
+    mine.done = making.then(make).catch(() => {
+      if (ready === mine) ready = null;
     });
-    ready = { id: spec.id, done };
+    making = mine.done;
+    ready = mine;
   }
-  await ready!.done;
+  await ready.done;
   return spec.id;
 }
 
@@ -103,7 +110,13 @@ async function pendingAlarmIds(kind?: RingKind): Promise<string[]> {
 }
 
 /** Replace every pending alarm with `rings`. Returns how many are scheduled. */
-export async function scheduleRings(rings: Ring[]): Promise<number> {
+export function scheduleRings(rings: Ring[]): Promise<number> {
+  const run = scheduling.then(() => replaceRings(rings));
+  scheduling = run.catch(() => {});
+  return run;
+}
+
+async function replaceRings(rings: Ring[]): Promise<number> {
   const N = notifications();
   if (!N) return 0;
   const channelId = await ensureAlarmChannel();

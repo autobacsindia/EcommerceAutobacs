@@ -143,20 +143,18 @@ export default function SettingsScreen() {
         <View style={{ gap: 2 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <T kind="bodyBold">Alarm volume</T>
-            <T kind="small">{s.sound ? (song ? 'Song' : VOLUME_TEXT[s.volume]) : 'Off'}</T>
+            <T kind="small">{s.sound ? VOLUME_TEXT[s.volume] : 'Off'}</T>
           </View>
           <StepSlider
             steps={VOLUME_LEVELS}
             value={s.volume}
-            disabled={!s.sound || song}
+            disabled={!s.sound}
             label="Alarm volume"
             valueText={(v) => VOLUME_TEXT[v]}
             onChange={(v) => save({ volume: v }, { alarms: true })}
           />
           <T kind="small">
-            {song
-              ? 'Your alarm is a song, which plays at its own loudness. Pick the built-in tone to use this slider.'
-              : "How loud RV Team's own alarm tone is."}{' '}
+            {song ? 'How loud your alarm song is.' : "How loud RV Team's own alarm tone is."}{' '}
             {"Apps cannot change the phone's main volume: alarms play at the phone's alarm volume, so use its volume buttons for that."}
           </T>
         </View>

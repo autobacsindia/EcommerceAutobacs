@@ -18,7 +18,9 @@ import IncentiveRuleSet from '../models/IncentiveRuleSet.js';
 import mongoose from 'mongoose';
 
 export const ORDER_FIELDS = 'wpId salesUser salesRep items._id items.product items.variantId items.quantity items.price items.listPrice '
-  + 'discount tax totalAmount gatewayOffer buyer.type paymentStatus status paidAt listDate cancellations updatedAt';
+  + 'discount tax totalAmount gatewayOffer buyer.type paymentStatus status paidAt listDate cancellations updatedAt '
+  + 'priceCorrections.sequence priceCorrections.lineId priceCorrections.units priceCorrections.amountPaise '
+  + 'priceCorrections.reason priceCorrections.status priceCorrections.paidAt';
 
 // ── Source rows (read-only) ──────────────────────────────────────────────────
 
