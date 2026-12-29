@@ -46,6 +46,7 @@ describe('incentive helpers', () => {
   test('describes ledger rows in plain words', () => {
     const r = { _id: '1', orderNumber: '#A', points: -5, eventAt: '', component: 'core', type: 'reverse' as const, reason: 'return' };
     expect(describeRow(r)).toBe('Order value — returned');
+    expect(describeRow({ ...r, reason: 'product_changed' })).toBe('Order value — changed to a cheaper product');
     expect(describeRow({ ...r, type: 'earn', component: 'order', reason: null })).toBe('Paid order bonus');
   });
 });

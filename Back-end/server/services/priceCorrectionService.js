@@ -61,6 +61,7 @@ import {
   correctionPayoutLabel, MAX_CORRECTIONS_PER_ORDER, MAX_CORRECTION_NOTE_CHARS,
   MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, MIN_CORRECTION_NOTE_CHARS,
 } from '../config/priceCorrection.js';
+import { PRODUCT_CHANGE_REASON } from '../config/productChange.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const rupees = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -636,10 +637,25 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
   // A paid correction can be the last rupee of the order going back (the rest already
   // refunded): the order's payment status follows the money. Idempotent, never throws.
   await syncOrderPaymentStatus(orderId);
+  if (c.reason === PRODUCT_CHANGE_REASON) await refreshRoavPoints(orderId);
   audit(req, orderId, 'price_correction_paid', {
     correctionId: String(correctionId), amount: fromPaise(c.amountPaise), method: body.method, reference, paidAt,
   });
   return { correction: shape(findCorrection(updated, correctionId), actor), changed: true, warnings };
+}
+
+/**
+ * The seller's points follow the lower price at once. The money is already recorded, so
+ * a failure here never fails the payout: the points sweep does the same work later.
+ */
+async function refreshRoavPoints(orderId) {
+  try {
+    const { processOrderById } = await import('./incentives/ledgerService.js');
+    await processOrderById(orderId);
+  } catch (err) {
+    console.error('[PriceCorrection] points refresh failed (ignored):', err.message);
+    Sentry.captureException(err, { extra: { orderId: String(orderId) } });
+  }
 }
 
 /** Why a compare-and-set found nothing: the record is missing, or it moved on. */

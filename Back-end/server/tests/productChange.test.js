@@ -216,6 +216,27 @@ describe('amounts', () => {
     expect(await status(corrections.raise(accounts, id(o), { reason: 'product_changed', lineId: lineOf(o), amount: 10, note: 'by hand', clientKey: key() }, req))).toBe(400);
   });
 
+  it('cheaper: the seller\'s Roav Points drop when the money goes back, once', async () => {
+    const seller = await makeUser('staff', 'marketing');
+    const order = await makeOrder({ salesUser: seller._id, listDate: new Date() });
+    const db = mongoose.connection.db;
+    await db.collection('payments').insertOne({ order: order._id, amount: 7000, paymentGateway: 'razorpay', gatewayPaymentId: `pay_${key()}`, status: 'completed', createdAt: new Date() });
+    const { processOrderById } = await import('../services/incentives/ledgerService.js');
+    await processOrderById(id(order));
+    await doChange(order, await makeProduct('Roof rail Y', 3500), -1500);
+    const reversed = () => db.collection('incentiveledgerentries').find({ order: order._id, type: 'reverse' }).toArray();
+    const c = id((await reload(order)).priceCorrections[0]);
+    await corrections.approve(accounts, id(order), c, {}, req);
+    await processOrderById(id(order));
+    expect(await reversed()).toHaveLength(0); // approved, not sent: nothing moves yet
+    const payout = { method: 'bank_transfer', reference: 'UTR12345' };
+    expect((await corrections.pay(accounts, id(order), c, payout, req)).changed).toBe(true);
+    expect((await corrections.pay(accounts, id(order), c, payout, req)).changed).toBe(false);
+    const rows = await reversed();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ reason: 'product_changed', component: 'core', centi: -2492, earnerKey: `u:${id(seller)}` });
+  });
+
   it('same price: no money record at all', async () => {
     const order = await makeOrder();
     const y = await makeProduct('Roof rail Y', 5000);
