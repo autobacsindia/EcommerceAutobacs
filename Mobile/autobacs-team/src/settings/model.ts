@@ -105,6 +105,8 @@ export type AlarmChannelSpec = {
   vibration: boolean;
   /** Use the picked song's clip (made by the native module). */
   song: boolean;
+  /** How loud the song's clip plays (src/alarms/quietCopy.ts). Only with `song`. */
+  songVolume?: VolumeLevel;
 };
 
 /**
@@ -115,10 +117,11 @@ export type AlarmChannelSpec = {
 export function alarmChannelSpec(s: Pick<Settings, 'sound' | 'volume' | 'vibration'>, toneChannelId: string | null): AlarmChannelSpec {
   const vib = s.vibration ? '' : '-novib';
   if (!s.sound) return { id: `${ALARM_CHANNEL_BASE}-silent`, sound: null, vibration: true, song: false };
-  if (toneChannelId) return { id: `${toneChannelId}${vib}`, sound: null, vibration: s.vibration, song: true };
   const full = s.volume === 100;
+  const vol = full ? '' : `-v${s.volume}`;
+  if (toneChannelId) return { id: `${toneChannelId}${vol}${vib}`, sound: null, vibration: s.vibration, song: true, songVolume: s.volume };
   return {
-    id: `${ALARM_CHANNEL_BASE}${full ? '' : `-v${s.volume}`}${vib}`,
+    id: `${ALARM_CHANNEL_BASE}${vol}${vib}`,
     sound: full ? 'alarm.wav' : `alarm_${s.volume}.wav`,
     vibration: s.vibration,
     song: false,

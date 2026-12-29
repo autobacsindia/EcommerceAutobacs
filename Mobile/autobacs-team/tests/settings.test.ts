@@ -123,8 +123,12 @@ describe('which alarm channel the settings use', () => {
     expect(alarmChannelSpec({ ...DEFAULT_SETTINGS, sound: false, vibration: false }, null)).toEqual({ id: 'attendance-alarm-silent', sound: null, vibration: true, song: false });
   });
   test('a picked song keeps its channel; vibration off makes a sibling channel', () => {
-    expect(alarmChannelSpec(DEFAULT_SETTINGS, 'attendance-alarm-17')).toEqual({ id: 'attendance-alarm-17', sound: null, vibration: true, song: true });
+    expect(alarmChannelSpec(DEFAULT_SETTINGS, 'attendance-alarm-17')).toEqual({ id: 'attendance-alarm-17', sound: null, vibration: true, song: true, songVolume: 100 });
     expect(alarmChannelSpec({ ...DEFAULT_SETTINGS, vibration: false }, 'attendance-alarm-17').id).toBe('attendance-alarm-17-novib');
+  });
+  test('a picked song follows the volume too, on its own channel', () => {
+    expect(alarmChannelSpec({ ...DEFAULT_SETTINGS, volume: 50 }, 'attendance-alarm-17')).toMatchObject({ id: 'attendance-alarm-17-v50', song: true, songVolume: 50 });
+    expect(alarmChannelSpec({ ...DEFAULT_SETTINGS, volume: 25, vibration: false }, 'attendance-alarm-17').id).toBe('attendance-alarm-17-v25-novib');
   });
   test('every mix has a different channel id (Android fixes sound and vibration per channel)', () => {
     const ids = new Set<string>();
