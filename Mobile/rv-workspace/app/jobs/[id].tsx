@@ -17,6 +17,7 @@ import { loaded } from '../../src/lib/queryState';
 import { colourOf } from '../../src/tasks/ColourPicker';
 import { JobDetailsCard } from '../../src/tasks/JobDetailsCard';
 import { JobUpdates } from '../../src/tasks/JobUpdates';
+import { LinkedMoney } from '../../src/tasks/LinkedMoney';
 import { ProjectForm } from '../../src/tasks/ProjectForm';
 import { jobKey, JOBS_KEY, jobTasksKey, PROJECT_PICK_KEY } from '../../src/tasks/keys';
 import { colors, spacing } from '../../src/theme';
@@ -134,6 +135,7 @@ export default function JobScreen() {
 
       <JobDetailsCard p={j} reload={reload} />
       <Work j={j} />
+      <LinkedMoney kind="project" id={j.id} code={j.code} people={[j.owner.id]} />
       <JobUpdates jobId={j.id} live={!j.archivedAt} />
     </Screen>
   );
