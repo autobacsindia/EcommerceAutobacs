@@ -170,3 +170,14 @@ describe('files that wait', () => {
     expect(safeName('..')).toBe('file');
   });
 });
+
+test('@all, @team and linked orders survive closing the app, so a retry sends the same message', async () => {
+  const refs = [{ type: 'order', code: 'AB-1', id: 'o1' }];
+  await addUnsent(unsent('m1', { refs }, { mentionAll: true, mentionTeams: ['sales'], orderIds: ['o1'] }));
+  await addUnsent(unsent('m2'));
+  await restart();
+  expect(getUnsent('m1')?.input).toMatchObject({ mentionAll: true, mentionTeams: ['sales'], orderIds: ['o1'] });
+  expect(unsentMessage(getUnsent('m1')!, 'failed')).toMatchObject({ mentionAll: true, mentionTeams: ['sales'], refs });
+  expect(getUnsent('m2')?.input.mentionAll).toBeUndefined();
+  expect(cleanOutbox([{ ...unsent('m3'), input: { ...unsent('m3').input, mentionAll: 'yes' } }], Date.now())[0].input.mentionAll).toBeUndefined();
+});
