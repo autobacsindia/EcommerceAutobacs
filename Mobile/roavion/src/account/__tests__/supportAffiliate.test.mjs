@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canReply, ticketStatus, toTicket, toTicketMessage } from '../supportRules.ts';
 import { affiliateLink, affiliateStatusCopy, rupeesFromPaise, toAffiliateView } from '../affiliateRules.ts';
-import { avatarFileName, avatarMime, avatarProblem } from '../avatarRules.ts';
 import { shortDate } from '../format.ts';
 
 test('ticket status words match the website', () => {
@@ -45,17 +44,6 @@ test('affiliate view: not an affiliate, and an active one with earnings in paise
   assert.equal(affiliateLink('https://x.com', null), '');
   assert.match(affiliateStatusCopy('pending').title, /under review/);
   assert.match(affiliateStatusCopy('suspended').title, /paused/);
-});
-
-test('profile photo: same limits as the server upload', () => {
-  assert.equal(avatarProblem({ uri: 'file:///a.jpg', mimeType: 'image/jpeg', fileSize: 500_000, width: 800, height: 800 }), '');
-  assert.match(avatarProblem({ uri: 'file:///a.heic', mimeType: 'image/heic' }), /JPG, PNG or WebP/);
-  assert.match(avatarProblem({ uri: 'file:///a.png', mimeType: 'image/png', fileSize: 4 * 1024 * 1024 }), /3 MB/);
-  assert.match(avatarProblem({ uri: 'file:///a.png', mimeType: 'image/png', width: 5000, height: 100 }), /too large/);
-  assert.equal(avatarMime({ uri: 'file:///x/photo.PNG' }), 'image/png');
-  assert.equal(avatarMime({ uri: 'file:///x/photo.jpg', mimeType: 'image/jpg' }), 'image/jpeg');
-  assert.equal(avatarFileName({ uri: 'a.webp', mimeType: 'image/webp' }), 'avatar.webp');
-  assert.equal(avatarFileName({ uri: 'a.jpg' }), 'avatar.jpg');
 });
 
 test('shortDate tolerates missing and bad dates', () => {

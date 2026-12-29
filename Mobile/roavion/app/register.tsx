@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, font, spacing, type, fs } from '../src/theme';
 import { PremiumButton, PressScale } from '../src/ui';
 import { AuthShell, Field, FormMessage } from '../src/account/AuthShell';
+import { finishTo } from '../src/net/leave';
 import { useApp } from '../src/store';
 import { GoogleButton } from '../src/auth/GoogleButton';
 import { Text } from '../src/ui/selectable';
@@ -34,7 +35,7 @@ export default function RegisterScreen() {
     try {
       await signUp(name, email, password, phone || undefined);
       // Back to what they were doing (Buy now → checkout), else Home.
-      router.replace((next || '/(tabs)') as never);
+      finishTo(router, next || '/(tabs)');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -61,7 +62,7 @@ export default function RegisterScreen() {
 
       <PremiumButton label="Create account" variant="green" onPress={submit} loading={busy} iconRight="arrow-forward" full style={{ marginTop: spacing.sm }} />
       <GoogleButton
-        onDone={() => router.replace((next || '/(tabs)') as never)}
+        onDone={() => finishTo(router, next || '/(tabs)')}
         onError={setError}
       />
 

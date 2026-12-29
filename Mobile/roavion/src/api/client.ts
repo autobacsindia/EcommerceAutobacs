@@ -265,6 +265,12 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
     if (err instanceof TimeoutError) {
       throw new ApiError('This is taking longer than usual. Please check your connection and try again.', 0, 'TIMEOUT');
     }
+    // An upload can also fail on the phone itself (the file is gone, a part that
+    // cannot be sent). Blaming the signal then sends the customer in circles, so
+    // ask the server first: if it answers, the connection was fine.
+    if (form && (await pingApi())) {
+      throw new ApiError('The photo could not be sent. Please try again or choose another one.', 0, 'UPLOAD_FAILED');
+    }
     reportNetworkFailure();
     // No connection, flight mode, captive wifi… one clear sentence, not a stack.
     throw new ApiError('No internet connection. Please check your network and try again.', 0, 'OFFLINE');
