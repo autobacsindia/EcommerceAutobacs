@@ -600,9 +600,9 @@ export default function CheckoutScreen() {
               <Photo uri={i.image} style={s.sumImage} />
               <View style={{ flex: 1 }}>
                 <Text style={s.sumName} numberOfLines={2}>{i.name}</Text>
-                <Text style={s.sumQty}>Qty {i.quantity}</Text>
+                <Text style={s.sumQty}>Qty {i.quantity}{i.quantity > 1 ? ` · ${inr(i.price)} each` : ''}</Text>
               </View>
-              <Text style={s.sumValue}>{inr(i.price * i.quantity)}</Text>
+              {(i.lineTotal !== null || i.quantity === 1) && <Text style={s.sumValue}>{inr(i.lineTotal ?? i.price)}</Text>}
             </View>
           ))}
           {offersAllowed && <PromoBox serverError={pricing.settled ? quote?.couponError ?? null : null} />}

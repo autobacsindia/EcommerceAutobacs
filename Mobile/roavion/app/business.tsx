@@ -20,6 +20,7 @@ import {
   businessFormErrors, businessFormFrom, COMPANY_NAME_MAX, GST_STATE_BY_CODE, isBusiness, normalizeGstin, type BusinessForm,
 } from '../src/account/accountTypeRules';
 import { saveAccountType } from '../src/api/me';
+import { goBack } from '../src/net/leave';
 import { useApp } from '../src/store';
 import type { Customer } from '../src/api/account';
 import { WHATSAPP_URL } from '../src/support';
@@ -94,7 +95,7 @@ function BusinessEditor({ customer }: { customer: Customer }) {
       haptic.success();
       toast.show({ message: business ? 'GST details saved' : 'This is now a business account', tone: 'success' });
       if (business) setEditing(false);
-      else router.back();
+      else goBack(router);
     } catch (err) {
       haptic.error();
       setServerError((err as Error)?.message || 'Could not save. Please try again.');
