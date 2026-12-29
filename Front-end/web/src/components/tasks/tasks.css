@@ -107,10 +107,11 @@
   --tk-qa-hover: #221d3d;
 
   /* The inverted ramp (globals.css / panel.css), in the cool hue. */
-  --color-gray-50:  oklch(19% 0.006 265);
-  --color-gray-100: oklch(23% 0.008 265);
-  --color-gray-200: oklch(32% 0.010 265);
-  --color-gray-300: oklch(50% 0.011 265);
+  --color-white: #1b1d25;
+  --color-gray-50:  oklch(25% 0.012 265);
+  --color-gray-100: oklch(28.5% 0.013 265);
+  --color-gray-200: oklch(34% 0.010 265);
+  --color-gray-300: oklch(53% 0.011 265);
   --color-gray-400: oklch(66% 0.013 265);
   --color-gray-500: oklch(71% 0.014 265);
   --color-gray-600: oklch(78% 0.013 265);
