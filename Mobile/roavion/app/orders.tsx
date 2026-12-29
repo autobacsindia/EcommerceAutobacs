@@ -16,7 +16,7 @@ import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/
 import { EmptyState, ErrorState, ListSkeleton, StaggerIn, PremiumButton } from '../src/ui';
 import { useApp } from '../src/store';
 import { orderStatus, paymentLabel } from '../src/orders/orderStatus';
-import { ORDER_STATUS_FILTERS, filterOrders, isFiltering } from '../src/orders/orderSearch';
+import { ORDER_SORTS, ORDER_STATUS_FILTERS, filterOrders, isFiltering, sortOrders, type OrderSort } from '../src/orders/orderSearch';
 import { Pressable, Text } from '../src/ui/selectable';
 
 /**
@@ -32,6 +32,7 @@ function OrderRow({ order, onPress }: { order: Order; onPress?: () => void }) {
   const first = order.items[0];
   const more = order.items.length - 1;
   const paid = order.paymentStatus === 'paid';
+  const tags = [order.parcelLabel, order.partCancelled ? 'Part cancelled' : '', order.business ? 'Business' : ''].filter(Boolean);
 
   return (
     <Pressable
@@ -40,7 +41,7 @@ function OrderRow({ order, onPress }: { order: Order; onPress?: () => void }) {
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityHint={onPress ? 'Opens this order' : undefined}
-      accessibilityLabel={`Order ${order.code}, ${status.label}, ${inr(order.total)}${paid ? ' paid' : ''}, ${when}`}
+      accessibilityLabel={`Order ${order.code}, ${status.label}, ${inr(order.total)}${paid ? ' paid' : ''}, ${[when, ...tags].join(', ')}`}
     >
       <Photo uri={first?.image ?? ''} style={s.thumb} />
       <View style={s.rowBody}>
@@ -50,6 +51,15 @@ function OrderRow({ order, onPress }: { order: Order; onPress?: () => void }) {
           {more > 0 ? ` · +${more} more ${more === 1 ? 'item' : 'items'}` : ''}
         </Text>
         <Text style={s.sub} numberOfLines={1}>{[order.code, when].filter(Boolean).join(' · ')}</Text>
+        {tags.length ? (
+          <View style={s.tags}>
+            {tags.map((x) => (
+              <View key={x} style={s.tag}>
+                <Text style={[s.tagText, x === 'Part cancelled' && { color: colors.red }]}>{x}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
         <View style={s.rowFoot}>
           <View style={[s.pill, { backgroundColor: tone.bg }]}>
             <View style={[s.pillDot, { backgroundColor: tone.fg }]} />
@@ -86,8 +96,9 @@ export default function OrdersScreen() {
   // Search box + status filter, like the website: over the pages already loaded.
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
+  const [sort, setSort] = useState<OrderSort>('date-desc');
   const all = orders.data;
-  const shown = useMemo(() => (all ? filterOrders(all, status, query) : []), [all, status, query]);
+  const shown = useMemo(() => (all ? sortOrders(filterOrders(all, status, query), sort) : []), [all, status, query, sort]);
   const filtering = isFiltering(status, query);
 
   if (!customer) {
@@ -166,6 +177,24 @@ export default function OrdersScreen() {
           );
         })}
       </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipRow} contentContainerStyle={s.chips} keyboardShouldPersistTaps="handled">
+        {ORDER_SORTS.map((x) => {
+          const on = sort === x.value;
+          return (
+            <Pressable
+              key={x.value}
+              onPress={() => setSort(x.value)}
+              style={s.sort}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`Sort: ${x.label}`}
+            >
+              <Text style={[s.sortText, on && s.sortOn]}>{x.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {sort !== 'date-desc' && pages.hasNextPage ? <Text style={s.paidNote}>Sorting the orders loaded so far. Scroll down to load older ones.</Text> : null}
     </View>
   );
 
@@ -245,6 +274,12 @@ const s = StyleSheet.create({
   chipOn: { borderColor: colors.green, backgroundColor: colors.green },
   chipText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2 },
   chipTextOn: { color: colors.white, fontFamily: font.semibold },
+  sort: { minHeight: 32, justifyContent: 'center', paddingRight: spacing.sm },
+  sortText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.muted },
+  sortOn: { fontFamily: font.semibold, color: colors.green },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: 2 },
+  tag: { paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
+  tagText: { fontFamily: font.medium, fontSize: fs(11), color: colors.ink2 },
   noMatch: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xxl },
   noMatchTitle: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
   clear: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.green },
