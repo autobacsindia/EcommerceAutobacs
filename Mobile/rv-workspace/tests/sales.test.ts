@@ -2,7 +2,7 @@ import { createSalesApi, salesPaths, type SalesProduct, type SalesQuotation } fr
 import { createMockSalesApi } from '../src/api/salesMock';
 import {
   MAX_QTY, maxQuantity, lineProblem as quantityProblem, accountChangeProblems, accountTypeBody, addProduct, altMobileProblem, approvalBlocks, customLine, discountRuleProblem, editState, emptyForm,
-  formFromQuotation, formProblem, isDeepDiscount, lineProblem, mobileProblem, moveLine, normalizeMobile, quotationBody, quotationMessage,
+  formFromQuotation, formProblem, isDeepDiscount, lineProblem, mobileProblem, moveLine, normalizeMobile, quotationBody, quotationMessage, revisionLine,
   type FormLine, type QuotationForm,
 } from '../src/lib/sales';
 import { accessFor } from '../src/lib/roles';
@@ -366,4 +366,10 @@ describe('past sale form (enter / correct)', () => {
     expect(saved.sale.totalAmount).toBe(6000);
     expect(saved.warnings).toHaveLength(1);
   });
+});
+
+test('an earlier version says its total, discount, who changed it, and a cancelled order', () => {
+  const r = { version: 1, totalAmount: 5000, discount: { percent: 8 }, savedAt: '2026-12-20T05:00:00Z', savedByName: 'Asha', wasAccepted: true };
+  expect(revisionLine(r)).toMatch(/^v1 ₹5,000 \(discount 8%\) · had been accepted, its unpaid order was cancelled · changed .+ by Asha$/);
+  expect(revisionLine({ ...r, discount: null, savedByName: null, wasAccepted: false })).toMatch(/^v1 ₹5,000 · changed [^·]+$/);
 });

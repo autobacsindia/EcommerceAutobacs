@@ -53,6 +53,10 @@ export type SalesQuotation = Omit<Quotation, 'customer' | 'items'> & {
     billingAddress: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string } | null;
   };
   updatedAt?: string;
+  /** Earlier versions, as saved when it was edited. */
+  revisions?: {
+    version: number; totalAmount: number; discount: { percent?: number } | null; savedAt: string; savedByName: string | null; wasAccepted: boolean;
+  }[];
   /** Only on a single accepted quotation. */
   editAfterAccept?: { allowed: boolean; reason: string | null; payDetailsShared: boolean };
 };

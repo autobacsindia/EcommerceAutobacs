@@ -76,3 +76,9 @@ test('a half-typed amount is never sent', () => {
   expect(amountQuery('5.', '1.2.3')).toEqual({});
   expect(amountQuery('-5', 'abc')).toEqual({});
 });
+
+test('quotations: the follow-up order is offered and sent on the On hold tab only', () => {
+  const picked = { sort: 'follow_up' };
+  expect(filterQuery(listFilters.quotations({}, true), picked, '', TODAY)).toEqual({ sort: 'follow_up' });
+  expect(filterQuery(listFilters.quotations(), picked, '', TODAY)).toEqual({});
+});

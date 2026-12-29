@@ -107,7 +107,11 @@ export const listFilters = {
     { key: 'origin', label: 'Came from', allLabel: 'Raised anywhere', options: [{ value: 'website', label: 'Website' }, { value: 'staff', label: 'Raised by the team' }, { value: 'recorded', label: 'Recorded by admin' }] },
     day('Raised on'),
   ],
-  quotations: (c: FilterChoices = {}): FilterDef[] => [sort(NEWEST, OLDEST, HIGH, LOW), ...seller(c.sellers), day('Created on')],
+  /** Only on the On hold tab, where every quotation has a follow-up date (the server ignores that order elsewhere). */
+  quotations: (c: FilterChoices = {}, onHoldTab = false): FilterDef[] => [
+    sort(NEWEST, OLDEST, HIGH, LOW, ...(onHoldTab ? [{ value: 'follow_up', label: 'Follow-up date (soonest)' }] : [])),
+    ...seller(c.sellers), day('Created on'),
+  ],
   problems: (c: FilterChoices = {}, solvedTab = false): FilterDef[] => [
     sort(NEWEST, OLDEST, { value: 'updated', label: 'Recently updated' }),
     ...(solvedTab ? [] : some({ key: 'status', label: 'Status', allLabel: 'Any status', options: c.statuses ?? [] })),
