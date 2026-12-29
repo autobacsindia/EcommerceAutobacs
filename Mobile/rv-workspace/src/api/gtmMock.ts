@@ -101,7 +101,7 @@ const chats: ChatDetail[] = [
     lastMessageAt: ago(30), lastInboundAt: ago(30), canMove: true, canHide: true, hidden: null, lead: null,
     reply: { allowed: true, windowOpen: false, windowClosesAt: null, optedOut: false },
     firstReply: null, ai: null, customerLanguage: null,
-    messages: [msg('n1', 'in', 'Need seat covers for Creta', 30), msg('n2', 'in', '', 29.9, { type: 'audio', media: { mime: 'audio/ogg' } })],
+    messages: [msg('n1', 'in', 'Need seat covers for Creta', 30), msg('n2', 'in', '', 29.9, { type: 'audio', media: { mime: 'audio/ogg' } }), msg('n3', 'in', '', 29.8, { type: 'document', media: { mime: 'application/pdf' } })],
   },
 ];
 const rowOf = (c: ChatDetail): ChatRow => {
