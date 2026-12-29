@@ -88,6 +88,7 @@ function SupplierCard({ s }: { s: SupplierRow }) {
       ) : null}
       {access.supplierCredit ? <Button label={showCredit ? 'Hide credit' : 'Credit'} variant="ghost" onPress={() => setShowCredit(!showCredit)} /> : null}
       {showCredit ? <SupplierCreditList supplierId={s.id} /> : null}
+      {showCredit ? <Button label="Open credit to add or change" icon="swap-vertical-outline" onPress={() => router.push({ pathname: '/supplier-ledger/[id]', params: { id: s.id } })} /> : null}
       {toggle.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(toggle.error)}</T> : null}
     </Card>
   );

@@ -225,7 +225,7 @@ export function createMockMoneyApi(): MoneyApi {
         }
         payments = [...payments, {
           id: `${orderId}:${number}`, number, status: 'submitted', statusLabel: 'Waiting for accounts', amount: Number(input.amount) || 0,
-          itemIds, itemNames: [], payee: s?.name ?? 'Supplier', createdAt: ago(0), partId: partId ?? null, kind: 'supplier',
+          itemIds, itemNames: [], payee: s?.name ?? input.payee?.name ?? 'Supplier', createdAt: ago(0), partId: partId ?? null, kind: 'supplier',
         }];
         patchLine(orderId, itemIds[0], (l) => ({
           ...l, stage: 'payment_pending', stageLabel: 'Payment pending',

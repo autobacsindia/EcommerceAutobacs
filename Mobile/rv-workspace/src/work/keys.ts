@@ -91,3 +91,9 @@ export const SCORECARD_KEY = ['scorecard'] as const;
 export const QR_KEY = ['qr-coupons'] as const;
 export const QUESTIONS_KEY = ['product-questions'] as const;
 export const ALL_PAYMENTS_KEY = ['all-payments'] as const;
+// ── payments: subscriptions, bills we owe, imports, reports ──
+export const SUBSCRIPTIONS_KEY = ['subscription-dues'] as const;
+export const SUPPLIER_BILLS_KEY = ['supplier-bills'] as const;
+export const IMPORTS_KEY = ['import-shipments'] as const;
+export const REIMBURSEMENTS_KEY = ['reimbursements'] as const;
+export const PAY_BATCH_KEY = ['pay-batch'] as const;
