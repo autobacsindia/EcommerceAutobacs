@@ -13,6 +13,7 @@ import OrderExtraCharge from '../models/OrderExtraCharge.js';
 import SupplierLedgerEntry from '../models/SupplierLedgerEntry.js';
 import ReturnRequest from '../models/ReturnRequest.js';
 import GoogleReviewSubmission from '../models/GoogleReviewSubmission.js';
+import OrderClaim from '../models/OrderClaim.js';
 import Reel from '../models/Reel.js';
 import Affiliate from '../models/Affiliate.js';
 import StaffTask from '../models/StaffTask.js';
@@ -31,6 +32,7 @@ const MODELS = Object.freeze({
   supplierLedgerEntry: SupplierLedgerEntry,
   returnRequest: ReturnRequest,
   googleReviewSubmission: GoogleReviewSubmission,
+  orderClaim: OrderClaim,
   reel: Reel,
   affiliate: Affiliate,
   staffTask: StaffTask,

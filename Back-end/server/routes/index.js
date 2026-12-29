@@ -123,6 +123,7 @@ import gstInvoiceRoutes from './gstInvoices.js';
 import whatsappRoutes from './whatsapp.js';
 import incentiveRoutes from './incentives.js';
 import googleReviewRoutes from './googleReviews.js';
+import orderClaimRoutes from './orderClaims.js';
 import supplierRoutes from './suppliers.js';
 import courierPartnerRoutes from './courierPartners.js';
 import supplierEnquiryRoutes from './supplierEnquiries.js';
@@ -309,6 +310,8 @@ apiRouter.use('/whatsapp', whatsappRoutes);
 apiRouter.use('/incentives', incentiveRoutes);
 // Google review bonus (salesperson sends a screenshot, marketing head / admin verifies → Roav Points).
 apiRouter.use('/google-reviews', googleReviewRoutes);
+// A GTM seller claims a website order they handled by phone (services/orderClaimService.js).
+apiRouter.use('/order-claims', orderClaimRoutes);
 apiRouter.use('/suppliers', supplierRoutes);
 apiRouter.use('/courier-partners', courierPartnerRoutes);
 apiRouter.use('/supplier-enquiries', supplierEnquiryRoutes);

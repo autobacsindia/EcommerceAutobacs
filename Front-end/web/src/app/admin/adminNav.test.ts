@@ -42,6 +42,8 @@ const OLD_MENU = [
   '/admin/calendar',
   // Added Dec 2026: customer questions on product pages.
   '/admin/questions',
+  // Added Dec 2026: website orders a GTM seller says they handled by phone.
+  '/admin/order-claims',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
