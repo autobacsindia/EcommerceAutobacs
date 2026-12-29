@@ -7,6 +7,7 @@ import type { Http } from './http';
 import type { WorkOrder } from './types';
 import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
 import { isRealDate, istDate } from '../lib/dates';
+import { rupees } from '../lib/format';
 
 const e = encodeURIComponent;
 
@@ -16,6 +17,9 @@ export const orderMoneyPaths = {
   customerBankFull: (orderId: string) => `/staff/customer-bank/order/${e(orderId)}?reveal=1`,
   markRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-refunded`,
   markNotRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-not-refunded`,
+  corrections: (orderId: string) => `/staff/orders/${e(orderId)}/price-corrections`,
+  correction: (orderId: string, id: string, action: 'approve' | 'reject' | 'cancel' | 'pay') => `/staff/orders/${e(orderId)}/price-corrections/${e(id)}/${action}`,
+  correctionQueue: (cursor?: string | null) => `/staff/price-corrections?tab=approval${cursor ? `&cursor=${e(cursor)}` : ''}`,
 };
 
 // ── Check Razorpay ───────────────────────────────────────────────────────────
@@ -83,7 +87,93 @@ export function paidOutsideProblem(f: PaidOutside, today = istDate()): string {
 export const paidOutsideBody = (f: PaidOutside, amount: number) => ({ offlineMethod: f.offlineMethod, reference: f.reference.trim(), paidAt: f.paidAt, amount });
 export const methodLabel = (m: string) => OFFLINE_REFUND_METHODS.find((x) => x.value === m)?.label ?? m.replace(/_/g, ' ');
 
+// ── amounts typed in ─────────────────────────────────────────────────────────
+
+/** Is the typed amount one the server could take? `max` is the server's own ceiling. */
+export function amountProblem(text: string, max?: number): string {
+  const t = text.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(t) || Number(t) <= 0) return 'Enter the amount in rupees.';
+  if (max !== undefined && Number(t) > max) return `At most ${rupees(max)}.`;
+  return '';
+}
+
+// ── price corrections: money sent back on an order the customer keeps ────────
+
+export type PriceCorrection = {
+  id: string; sequence: number; lineId: string | null; lineName: string; deliveryFee?: boolean;
+  amount: number; reason: string; reasonLabel: string; note: string;
+  status: 'awaiting_approval' | 'approved' | 'paid' | 'rejected' | 'cancelled';
+  raisedByName: string; raisedAt: string | null; decidedByName: string; decisionNote: string;
+  payout: { method: string; methodLabel: string; reference: string; paidAt: string | null; recordedByName: string } | null;
+  creditNoteNo: string; cancelReason: string;
+  can: { approve: boolean; reject: boolean; pay: boolean; cancel: boolean };
+};
+export type PriceCorrections = {
+  corrections: PriceCorrection[];
+  /** `maxCorrection`: what each line can still be sent back, worked out by the server. */
+  lines: { lineId: string; name: string; units: number; paid: number; maxCorrection: number }[];
+  deliveryFees?: { charged: number; maxCorrection: number };
+  summary: { orderTotal: number; sentBack: number; toSend: number; stillRefundable: number };
+  reasons: { value: string; label: string }[];
+  payoutMethods?: { value: string; label: string }[];
+  canRaise: boolean;
+  canRaiseFees?: boolean;
+};
+export type CorrectionQueueOrder = { orderId: string; orderTotal: number; orderStatus?: string; customerName: string; corrections: PriceCorrection[] };
+export type CorrectionQueuePage = { rows: CorrectionQueueOrder[]; nextCursor: string | null };
+
+export const DELIVERY_FEE = 'delivery_fee';
+export const CORRECTION_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'info' | 'grey' }> = {
+  awaiting_approval: { label: 'Waiting for approval', tone: 'warn' },
+  approved: { label: 'Approved — to send', tone: 'info' },
+  paid: { label: 'Sent back', tone: 'ok' },
+  rejected: { label: 'Rejected', tone: 'grey' },
+  cancelled: { label: 'Cancelled', tone: 'grey' },
+};
+
+/** `target`: an order line, or DELIVERY_FEE. */
+export type CorrectionForm = { target: string; reason: string; amount: string; note: string };
+/** What the money may be sent back for, with the server's ceilings. Delivery fees first, as on RV web. */
+export function correctionTargets(v: PriceCorrections): { value: string; name: string; max: number }[] {
+  const fees = v.canRaiseFees && v.deliveryFees && v.deliveryFees.charged > 0 ? [{ value: DELIVERY_FEE, name: 'Delivery fees', max: v.deliveryFees.maxCorrection }] : [];
+  return [...fees, ...(v.canRaise ? v.lines.map((l) => ({ value: l.lineId, name: l.name, max: l.maxCorrection })) : [])];
+}
+export function correctionProblem(f: CorrectionForm, v: PriceCorrections): string {
+  const target = correctionTargets(v).find((t) => t.value === f.target);
+  if (!target) return 'Choose what the money is for.';
+  if (target.max <= 0) return `Nothing is left to send back for ${target.name}.`;
+  if (f.target !== DELIVERY_FEE && !f.reason) return 'Choose the reason.';
+  return amountProblem(f.amount, target.max) || (f.note.trim().length < 5 ? 'Write a note (at least 5 characters).' : '');
+}
+/** `clientKey` stays the same for every press of one open form, so the server records it once. */
+export const correctionBody = (f: CorrectionForm, clientKey: string) => ({
+  clientKey, amount: Number(f.amount.trim()), note: f.note.trim(),
+  ...(f.target === DELIVERY_FEE ? { reason: DELIVERY_FEE } : { reason: f.reason, lineId: f.target }),
+});
+
+export type CorrectionPayout = { method: string; reference: string; paidAt: string; creditNoteNo: string };
+export function correctionPayoutProblem(f: CorrectionPayout, today = istDate()): string {
+  const ref = f.reference.trim();
+  if (!f.method) return 'Choose how the money went back.';
+  if (f.method === 'razorpay' && !/^rfnd_[A-Za-z0-9]{6,40}$/.test(ref)) return 'Enter the Razorpay refund id. It starts with rfnd_.';
+  if (!ref) return 'Enter the UTR, cheque or receipt number.';
+  if (!isRealDate(f.paidAt) || f.paidAt > today) return 'Choose the day the money went back.';
+  return '';
+}
+export const correctionPayoutBody = (f: CorrectionPayout) => ({
+  method: f.method, reference: f.reference.trim(), paidAt: f.paidAt, ...(f.creditNoteNo.trim() ? { creditNoteNo: f.creditNoteNo.trim() } : {}),
+});
+
 export interface OrderMoneyApi {
+  priceCorrections(orderId: string): Promise<PriceCorrections>;
+  correctionQueue(cursor?: string | null): Promise<CorrectionQueuePage>;
+  /** Asks for approval. The same clientKey twice makes one record. */
+  raiseCorrection(orderId: string, f: CorrectionForm, clientKey: string): Promise<PriceCorrection>;
+  approveCorrection(orderId: string, id: string): Promise<PriceCorrection>;
+  rejectCorrection(orderId: string, id: string, note: string): Promise<PriceCorrection>;
+  cancelCorrection(orderId: string, id: string, reason: string): Promise<PriceCorrection>;
+  /** Records how the money went back; sends nothing. The same reference twice is one payout. */
+  payCorrection(orderId: string, id: string, f: CorrectionPayout): Promise<PriceCorrection>;
   /** Records a refund that has already gone back. Refused (409) when it is no longer owed. */
   markRefunded(orderId: string, cancellationId: string, f: PaidOutside, amount: number): Promise<WorkOrder>;
   markNotRefunded(orderId: string, cancellationId: string, reason: string): Promise<WorkOrder>;
@@ -97,7 +187,15 @@ export interface OrderMoneyApi {
 
 export function createOrderMoneyApi({ http }: { http: Http; isWeb: boolean }): OrderMoneyApi {
   const p = orderMoneyPaths;
+  const correct = async (path: string, body: unknown) => (await http.post<{ correction: PriceCorrection }>(path, body)).correction;
   return {
+    priceCorrections: (id) => http.get<PriceCorrections>(p.corrections(id)),
+    correctionQueue: (cursor) => http.get<CorrectionQueuePage>(p.correctionQueue(cursor)),
+    raiseCorrection: (id, f, key) => correct(p.corrections(id), correctionBody(f, key)),
+    approveCorrection: (id, cid) => correct(p.correction(id, cid, 'approve'), {}),
+    rejectCorrection: (id, cid, note) => correct(p.correction(id, cid, 'reject'), { note: note.trim() }),
+    cancelCorrection: (id, cid, reason) => correct(p.correction(id, cid, 'cancel'), { reason: reason.trim() }),
+    payCorrection: (id, cid, f) => correct(p.correction(id, cid, 'pay'), correctionPayoutBody(f)),
     markRefunded: async (id, cid, f, amount) => (await http.post<{ order: WorkOrder }>(p.markRefunded(id, cid), paidOutsideBody(f, amount))).order,
     markNotRefunded: async (id, cid, reason) => (await http.post<{ order: WorkOrder }>(p.markNotRefunded(id, cid), { reason: reason.trim() })).order,
     checkRazorpay: (id) => http.post<RazorpayCheck>(p.checkRazorpay(id), {}),

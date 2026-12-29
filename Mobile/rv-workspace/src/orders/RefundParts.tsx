@@ -31,7 +31,7 @@ import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
 import { ReasonBox } from '../ui/kit';
 import { showToast } from '../ui/toast';
-import { Actions, ActionText, Box, ConfirmMoney, PaidOutsideFields, useMoneyAction } from './moneyParts';
+import { Actions, ActionText, Box, ConfirmMoney, PaidOutsideFields, ReasonAction, useMoneyAction } from './moneyParts';
 
 /** After a refund answer (done or refused): show the server's order, re-read the queues it left. */
 function useRefundWrite<A>(orderId: string, fn: (arg: A) => Promise<WorkOrder>, done: string) {
@@ -139,15 +139,7 @@ function MarkRefund({ orderId, customer, c }: { orderId: string; customer: strin
   if (step === 'not' && c.canMarkNotRefunded) {
     return (
       <View style={{ gap: spacing.sm }}>
-        <ActionText act={undo} />
-        <ReasonBox
-          label="Why was this not refunded after all? It goes back to “refund not sent yet”."
-          confirmLabel={undo.mustRead ? 'Check first' : 'Mark as not refunded'}
-          min={5}
-          busy={undo.busy}
-          onCancel={() => setStep(null)}
-          onConfirm={(reason) => void undo.run(reason)}
-        />
+        <ReasonAction act={undo} label="Why was this not refunded after all? It goes back to “refund not sent yet”." confirmLabel="Mark as not refunded" onBack={() => setStep(null)} />
       </View>
     );
   }

@@ -36,6 +36,8 @@ export const productChangesKey = (orderId: string) => ['order', orderId, 'produc
 export const orderWorkKey = (orderId: string) => ['order', orderId, 'work'] as const;
 /** Masked details only: the full account number never enters the cache. */
 export const customerBankKey = (orderId: string) => ['order', orderId, 'customer-bank'] as const;
+export const priceCorrectionsKey = (orderId: string) => ['order', orderId, 'price-corrections'] as const;
+export const CORRECTION_QUEUE_KEY = ['price-corrections', 'approval'] as const;
 export const orderCreditKey = (orderId: string) => ['supplier-credit', 'order', orderId] as const;
 export const SUPPLIER_CREDIT_KEY = ['supplier-credit'] as const;
 export const quotationFormKey = (id: string) => ['quotation', id, 'form'] as const;

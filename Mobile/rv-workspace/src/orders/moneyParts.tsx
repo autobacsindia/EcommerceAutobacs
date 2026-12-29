@@ -11,6 +11,7 @@ import { istDate } from '../lib/dates';
 import { OFFLINE_REFUND_METHODS } from '../lib/money';
 import { Button, Field, haptic, T } from '../ui';
 import { DateField } from '../ui/DateField';
+import { ReasonBox } from '../ui/kit';
 import { Pressable } from '../ui/selectable';
 import { showToast } from '../ui/toast';
 import { createSendOnce, readRecords, sendText, type SendResult } from './sendOnce';
@@ -135,6 +136,16 @@ export function ConfirmMoney({ title, rows, note, act, label, onConfirm, onBack,
       <ActionText act={act} />
       <Actions act={act} label={label} onPress={onConfirm} onBack={onBack} danger={danger} />
     </Box>
+  );
+}
+
+/** An action that needs a reason in words (the server asks for at least five characters). */
+export function ReasonAction({ act, label, confirmLabel, onBack }: { act: MoneyAction<string>; label: string; confirmLabel: string; onBack: () => void }) {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <ActionText act={act} />
+      <ReasonBox label={label} confirmLabel={act.mustRead ? 'Check first' : confirmLabel} min={5} busy={act.busy} onCancel={onBack} onConfirm={(reason) => void act.run(reason)} />
+    </View>
   );
 }
 

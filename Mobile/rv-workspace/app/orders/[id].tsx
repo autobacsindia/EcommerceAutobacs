@@ -37,10 +37,11 @@ import { OrderInstallerCard } from '../../src/orders/OrderInstaller';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess } from '../../src/auth/session';
-import { gstInvoiceKey, orderCreditKey, orderInstallerKey, customerBankKey, orderPaymentsKey, productChangesKey } from '../../src/work/keys';
+import { gstInvoiceKey, orderCreditKey, orderInstallerKey, customerBankKey, orderPaymentsKey, priceCorrectionsKey, productChangesKey } from '../../src/work/keys';
 import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
 import { CustomerBankCard } from '../../src/orders/CustomerBank';
+import { PriceCorrectionsCard } from '../../src/orders/PriceCorrections';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
 import { OrderRating } from '../../src/orders/OrderRating';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
@@ -132,6 +133,7 @@ function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }
       ) : null}
       <OrderRefunds order={o} />
       <OrderMoneyCard o={o} />
+      <PriceCorrectionsCard orderId={o.id} customer={o.customer.name} />
       {o.canSeeCustomerBank ? <CustomerBankCard orderId={o.id} /> : null}
       <SaleHistoryCard o={o} />
       {supplierMoney ? <OrderSupplierRecords orderId={o.id} pay={pay.data} /> : null}
@@ -172,6 +174,7 @@ export default function OrderScreen() {
     () => (access.supplierCredit ? Promise.all([qc.invalidateQueries({ queryKey: orderPaymentsKey(id) }), qc.invalidateQueries({ queryKey: orderCreditKey(id) })]) : undefined),
     () => qc.invalidateQueries({ queryKey: productChangesKey(id) }),
     () => qc.invalidateQueries({ queryKey: customerBankKey(id) }),
+    () => qc.invalidateQueries({ queryKey: priceCorrectionsKey(id) }),
   );
   if (main.isPending) return <DetailSkeleton />;
   if (main.error && !main.data) {

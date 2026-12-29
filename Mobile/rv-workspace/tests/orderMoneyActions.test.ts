@@ -1,5 +1,6 @@
 import {
-  bankFormBody, bankFormProblem, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem, razorpayCheckText, type BankForm, type PaidOutside,
+  bankFormBody, bankFormProblem, correctionPayoutProblem, correctionProblem, correctionTargets, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem,
+  razorpayCheckText, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections,
 } from '../src/api/orderMoney';
 import { createMockOrderMoneyApi } from '../src/api/orderMoneyMock';
 import '../src/api/moneyMock';
@@ -84,5 +85,70 @@ describe('refund marked by hand', () => {
     await expect(api.markRefunded('o5', before.id, f, before.refundAmount!)).rejects.toMatchObject({ status: 409 });
     expect((await api.markNotRefunded('o5', before.id, 'mistake')).cancellations![0].refundStatus).toBe('pending');
     await expect(api.markNotRefunded('o5', before.id, 'mistake')).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('price corrections', () => {
+  const view: PriceCorrections = {
+    corrections: [], lines: [{ lineId: 'l1', name: 'Stereo', units: 1, paid: 900, maxCorrection: 200 }, { lineId: 'l2', name: 'Mat', units: 0, paid: 0, maxCorrection: 0 }],
+    deliveryFees: { charged: 300, maxCorrection: 150.5 }, summary: { orderTotal: 1, sentBack: 0, toSend: 0, stillRefundable: 1 },
+    reasons: [{ value: 'missed_offer', label: 'Missed offer' }], canRaise: true, canRaiseFees: true,
+  };
+  const f: CorrectionForm = { target: 'l1', reason: 'missed_offer', amount: '200', note: 'offer missed' };
+
+  test('only what the server allows can be chosen, up to its own ceiling', () => {
+    expect(correctionTargets(view).map((t) => [t.value, t.max])).toEqual([['delivery_fee', 150.5], ['l1', 200], ['l2', 0]]);
+    expect(correctionTargets({ ...view, canRaise: false }).map((t) => t.value)).toEqual(['delivery_fee']);
+    expect(correctionTargets({ ...view, canRaiseFees: false }).map((t) => t.value)).toEqual(['l1', 'l2']);
+    expect(correctionProblem(f, view)).toBe('');
+    expect(correctionProblem({ ...f, amount: '200.01' }, view)).toBe('At most ₹200.');
+    expect(correctionProblem({ ...f, target: 'l2' }, view)).toMatch('Nothing is left');
+    expect(correctionProblem({ ...f, note: 'no' }, view)).toMatch('note');
+    for (const amount of ['', '0', '-5', '1e3', '10.555']) expect(correctionProblem({ ...f, amount }, view)).toMatch('rupees');
+  });
+
+  test('a retry of the same form carries the same clientKey; a delivery fee has no line', async () => {
+    const { calls, api } = fakeHttp({ correction: { id: 'c1' } });
+    await api.raiseCorrection('o1', f, 'ws-key-12345678');
+    await api.raiseCorrection('o1', f, 'ws-key-12345678');
+    expect(calls[0]).toEqual({ method: 'POST', path: '/staff/orders/o1/price-corrections', body: { clientKey: 'ws-key-12345678', amount: 200, note: 'offer missed', reason: 'missed_offer', lineId: 'l1' } });
+    expect(calls[1]).toEqual(calls[0]);
+    await api.raiseCorrection('o1', { ...f, target: 'delivery_fee' }, 'k');
+    expect(calls[2].body).toEqual({ clientKey: 'k', amount: 200, note: 'offer missed', reason: 'delivery_fee' });
+  });
+
+  test('payout: the reference must fit the method', async () => {
+    const p = { method: 'bank_transfer', reference: ' UTR9 ', paidAt: '2026-12-28', creditNoteNo: '' };
+    expect(correctionPayoutProblem(p, '2026-12-29')).toBe('');
+    expect(correctionPayoutProblem({ ...p, method: 'razorpay' }, '2026-12-29')).toMatch('rfnd_');
+    expect(correctionPayoutProblem({ ...p, method: 'razorpay', reference: 'rfnd_Abc12345' }, '2026-12-29')).toBe('');
+    expect(correctionPayoutProblem({ ...p, paidAt: '2027-01-01' }, '2026-12-29')).toMatch('day');
+    const { calls, api } = fakeHttp({ correction: {} });
+    await api.payCorrection('o1', 'c1', p);
+    await api.rejectCorrection('o1', 'c1', ' not agreed ');
+    await api.cancelCorrection('o1', 'c1', 'entered twice');
+    await api.approveCorrection('o1', 'c1');
+    await api.correctionQueue('a b');
+    expect(calls.map((c) => [c.path, c.body])).toEqual([
+      ['/staff/orders/o1/price-corrections/c1/pay', { method: 'bank_transfer', reference: 'UTR9', paidAt: '2026-12-28' }],
+      ['/staff/orders/o1/price-corrections/c1/reject', { note: 'not agreed' }],
+      ['/staff/orders/o1/price-corrections/c1/cancel', { reason: 'entered twice' }],
+      ['/staff/orders/o1/price-corrections/c1/approve', {}],
+      ['/staff/price-corrections?tab=approval&cursor=a%20b', undefined],
+    ]);
+  });
+
+  test('demo: raised twice with one key is one record; approve and pay repeat safely; reject after that is refused', async () => {
+    const api = createMockOrderMoneyApi();
+    const n = (await api.priceCorrections('o1')).corrections.length;
+    const a = await api.raiseCorrection('o1', f, 'one-key');
+    expect((await api.raiseCorrection('o1', { ...f, amount: '50' }, 'one-key')).amount).toBe(a.amount);
+    expect((await api.priceCorrections('o1')).corrections).toHaveLength(n + 1);
+    await api.approveCorrection('o1', a.id);
+    expect((await api.approveCorrection('o1', a.id)).status).toBe('approved');
+    await expect(api.rejectCorrection('o1', a.id, 'too late')).rejects.toMatchObject({ status: 409 });
+    const p = { method: 'upi', reference: 'U1', paidAt: '2026-12-28', creditNoteNo: '' };
+    await api.payCorrection('o1', a.id, p);
+    expect((await api.payCorrection('o1', a.id, p)).status).toBe('paid');
   });
 });
