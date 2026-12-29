@@ -332,6 +332,12 @@ function Gate() {
         <Stack.Screen name="site-error" options={{ title: 'Website error' }} />
         <Stack.Screen name="feature-switches" options={{ title: 'Feature switches' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.adminDesk}>
+        <Stack.Screen name="support" options={{ title: 'Support' }} />
+        <Stack.Screen name="support-ticket" options={{ title: 'Ticket' }} />
+        <Stack.Screen name="product-reviews" options={{ title: 'Product reviews' }} />
+        <Stack.Screen name="stock-requests" options={{ title: 'Stock requests' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
       </Stack.Protected>

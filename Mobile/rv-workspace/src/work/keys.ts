@@ -101,3 +101,8 @@ export const SUPPLIER_BILLS_KEY = ['supplier-bills'] as const;
 export const IMPORTS_KEY = ['import-shipments'] as const;
 export const REIMBURSEMENTS_KEY = ['reimbursements'] as const;
 export const PAY_BATCH_KEY = ['pay-batch'] as const;
+// ── the admin's customer desk: support, product reviews, stock requests ──
+export const SUPPORT_KEY = ['support'] as const;
+export const ticketKey = (id: string) => [...SUPPORT_KEY, 'one', id] as const;
+export const PRODUCT_REVIEWS_KEY = ['product-reviews'] as const;
+export const STOCK_REQUESTS_KEY = ['stock-requests'] as const;
