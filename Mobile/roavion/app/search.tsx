@@ -23,8 +23,10 @@ import {
   FilterSheet,
   ListingToolbar,
   SortSheet,
+  toggleMyCar,
   type Filters,
 } from '../src/components/ListingControls';
+import { vehicleQuery } from '../src/components/listingRules';
 import ProductCard from '../src/components/ProductCard';
 import FitsMyCarBar from '../src/components/FitsMyCarBar';
 import { GridSkeleton, useGrid } from '../src/components/ProductListing';
@@ -93,8 +95,8 @@ function SearchBody({ params }: { params: SearchParams }) {
     () => ({
       search: query.trim() || undefined,
       brand: filters.brands.length ? filters.brands : params.brand,
-      vehicleMake: filters.fitsMyCar && garage ? garage.make : params.vehicleMake,
-      vehicleModel: filters.fitsMyCar && garage ? garage.model || undefined : params.vehicleModel,
+      category: filters.categories.length ? filters.categories.join(',') : undefined,
+      ...vehicleQuery(filters, garage, { vehicleMake: params.vehicleMake, vehicleModel: params.vehicleModel }),
       sort: filters.sort || undefined,
       rating: filters.ratings.length ? filters.ratings : undefined,
       minPrice: filters.minPrice,
@@ -182,7 +184,7 @@ function SearchBody({ params }: { params: SearchParams }) {
         {searching && !params.vehicleMake && !showSuggestions && (
           <FitsMyCarBar
             on={filters.fitsMyCar && !!garage}
-            onToggle={() => setFilters((f) => ({ ...f, fitsMyCar: !f.fitsMyCar }))}
+            onToggle={() => setFilters(toggleMyCar)}
           />
         )}
 
@@ -298,6 +300,7 @@ function SearchBody({ params }: { params: SearchParams }) {
           filters={filters}
           facets={facets.data ?? null}
           carLabel={garage ? carName(garage) : null}
+          hideVehicle={!!params.vehicleMake}
           onChange={setFilters}
           onClear={() => setFilters(EMPTY_FILTERS)}
           onClose={() => setSheet('none')}

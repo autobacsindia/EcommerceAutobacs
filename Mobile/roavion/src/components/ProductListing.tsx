@@ -46,8 +46,10 @@ import {
   ListingToolbar,
   SortSheet,
   activeFilterCount,
+  toggleMyCar,
   type Filters,
 } from './ListingControls';
+import { vehicleQuery } from './listingRules';
 import { useHeaderScroll, useScrollToTop } from './useHeaderScroll';
 import { useApp } from '../store';
 import { colors, font, spacing, type, fs } from '../theme';
@@ -96,6 +98,7 @@ export default function ProductListing({
   title,
   blurb,
   categorySlug,
+  categoryId,
   brandName,
   chips,
   onPickChip,
@@ -115,6 +118,8 @@ export default function ProductListing({
   blurb?: string;
   /** Pins the listing to one department. Undefined means the whole catalogue. */
   categorySlug?: string;
+  /** The same department's id, once known: the filter then offers its sub-departments. */
+  categoryId?: string;
   /** Pins the listing to one brand (the brand page). */
   brandName?: string;
   /** Department chips, when the screen offers switching. */
@@ -144,16 +149,15 @@ export default function ProductListing({
   */
   const query = useMemo(
     () => ({
-      category: categorySlug,
+      // A picked sub-department takes the page's department's place (it is inside it).
+      category: filters.categories.length ? filters.categories.join(',') : categorySlug,
       sort: filters.sort || undefined,
       brand: brandName ? [brandName] : filters.brands.length ? filters.brands : undefined,
       rating: filters.ratings.length ? filters.ratings : undefined,
       minPrice: filters.minPrice,
       maxPrice: filters.maxPrice,
       inStock: filters.inStock || undefined,
-      ...(filters.fitsMyCar && garage
-        ? { vehicleMake: garage.make, vehicleModel: garage.model || undefined }
-        : {}),
+      ...vehicleQuery(filters, garage),
     }),
     [categorySlug, brandName, filters, garage],
   );
@@ -206,10 +210,16 @@ export default function ProductListing({
   const zeroDelivery = useZeroDelivery(productIds);
   const filtered = activeFilterCount(filters) > 0 || !!filters.sort;
 
+  /** Another department: sub-departments picked in the old one no longer apply. */
+  const pickChip = (slug: string | null) => {
+    setFilters((f) => (f.categories.length ? { ...f, categories: [] } : f));
+    onPickChip?.(slug);
+  };
+
   const fitsBar = (
     <FitsMyCarBar
       on={filters.fitsMyCar && !!garage}
-      onToggle={() => setFilters((f) => ({ ...f, fitsMyCar: !f.fitsMyCar }))}
+      onToggle={() => setFilters(toggleMyCar)}
       style={hero && s.overlap}
     />
   );
@@ -243,7 +253,7 @@ export default function ProductListing({
           contentContainerStyle={s.chipRow}
         >
           <PressScale
-            onPress={() => onPickChip?.(null)}
+            onPress={() => pickChip(null)}
             haptic="selection"
             style={[s.chip, !categorySlug && s.chipOn]}
             accessibilityState={{ selected: !categorySlug }}
@@ -255,7 +265,7 @@ export default function ProductListing({
             return (
               <PressScale
                 key={c.id}
-                onPress={() => onPickChip?.(c.slug)}
+                onPress={() => pickChip(c.slug)}
                 haptic="selection"
                 style={[s.chip, on && s.chipOn]}
                 accessibilityState={{ selected: on }}
@@ -298,6 +308,7 @@ export default function ProductListing({
         filters={filters}
         facets={facets.data ?? null}
         carLabel={carLabel}
+        scopeCategoryId={categoryId}
         onChange={setFilters}
         onClear={() => setFilters(EMPTY_FILTERS)}
         onClose={() => setSheet('none')}
