@@ -1,5 +1,5 @@
 /** List filters send RV web's own query names, and never a choice the open list does not offer. */
-import { filterQuery, isNarrowed, listFilters } from '../src/lib/listFilters';
+import { amountQuery, filterQuery, isNarrowed, listFilters } from '../src/lib/listFilters';
 import { queuePaths } from '../src/api/queues';
 import { teamPaths } from '../src/api/teams';
 import { orderListPath } from '../src/api/orders';
@@ -60,4 +60,19 @@ test('tasks: a person is sent in the team view only', () => {
 
 test('messages to customers: order number, type and order', () => {
   expect(messagesPath({ ...NO_MESSAGE_FILTERS, order: ' AB-10391 ', type: 'order_shipped', sort: 'oldest' }, 'c1')).toBe('/customer-messages?order=AB-10391&type=order_shipped&sort=oldest&cursor=c1');
+});
+
+test('past sales: the salesman filter is only for those who manage every sale', () => {
+  const people = [{ id: 'u1', name: 'Asha', current: true }, { id: 'u9', name: 'Anil', current: false }];
+  expect(filterQuery(listFilters.pastSales(), { seller: 'u9' }, '', TODAY)).toEqual({});
+  expect(filterQuery(listFilters.pastSales(people), { seller: 'u9' }, '', TODAY)).toEqual({ seller: 'u9' });
+  expect(filterQuery(listFilters.pastSales([]), { seller: 'none' }, '', TODAY)).toEqual({ seller: 'none' });
+  expect(listFilters.pastSales(people).find((d) => d.key === 'seller')?.options.map((o) => o.label)).toEqual(['No salesman', 'Asha', 'Anil (former)']);
+});
+
+test('a half-typed amount is never sent', () => {
+  expect(amountQuery(' 500 ', '1000.50')).toEqual({ min: '500', max: '1000.50' });
+  expect(amountQuery('0', '')).toEqual({ min: '0' });
+  expect(amountQuery('5.', '1.2.3')).toEqual({});
+  expect(amountQuery('-5', 'abc')).toEqual({});
 });

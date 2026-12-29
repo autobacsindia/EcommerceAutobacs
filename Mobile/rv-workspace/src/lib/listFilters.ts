@@ -148,12 +148,23 @@ export const listFilters = {
     { key: 'hasPurchased', label: 'Bought before', allLabel: 'Anyone', options: [{ value: 'true', label: 'Existing customers' }, { value: 'false', label: 'Never bought' }] },
     { ...day('Came in'), range: ['createdFrom', 'createdTo'] },
   ],
-  pastSales: (): FilterDef[] => [
+  /** `sellers`: only for those who manage every sale (accounts, admin). Null = no salesman filter. */
+  pastSales: (sellers: { id: string; name: string; current: boolean }[] | null = null): FilterDef[] => [
     sort('Newest sale first', { value: 'oldest', label: 'Oldest sale first' }, HIGH, LOW),
+    ...(sellers ? [{
+      key: 'seller', label: 'Salesman', allLabel: 'Everyone',
+      options: [{ value: 'none', label: 'No salesman' }, ...sellers.map((s) => ({ value: s.id, label: `${s.name}${s.current ? '' : ' (former)'}` }))],
+    }] : []),
     { key: 'channel', label: 'How sold', allLabel: 'Sold any way', options: [{ value: 'store', label: 'Store' }, { value: 'phone', label: 'Phone' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'home_visit', label: 'Home visit' }, { value: 'event', label: 'Event' }, { value: 'other', label: 'Other' }] },
     { key: 'payment', label: 'Paid by', allLabel: 'Paid any way', options: [{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'card', label: 'Card' }, { value: 'bank_transfer', label: 'Bank transfer' }, { value: 'cheque', label: 'Cheque' }, { value: 'other', label: 'Other' }] },
   ],
 };
+
+/** A typed rupee amount for min / max. Anything that is not a plain amount is left out, never sent. */
+export function amountQuery(min: string, max: string): ListQuery {
+  const ok = (s: string) => /^\d+(\.\d+)?$/.test(s.trim());
+  return { ...(ok(min) ? { min: min.trim() } : {}), ...(ok(max) ? { max: max.trim() } : {}) };
+}
 
 /** The longest search text any of these lists accepts. */
 const MAX_SEARCH = 60;

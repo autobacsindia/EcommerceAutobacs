@@ -292,6 +292,11 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       await wait();
       return [{ id: 'u-me', name: 'Demo Staff', current: true }, { id: 'u9', name: 'Anil', current: false }];
     },
+    async pastSaleTotals() {
+      await wait();
+      // Fixed demo figures, as the server would send them.
+      return { sellers: [{ id: 'u-me', name: 'Demo Staff', sales: 2, value: 42000 }], total: { sales: 2, value: 42000 } };
+    },
 
     async ratings(month) {
       await wait();

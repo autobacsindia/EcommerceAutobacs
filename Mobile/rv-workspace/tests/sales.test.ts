@@ -38,6 +38,8 @@ describe('paths are the panel’s own', () => {
     expect(salesPaths.pastSales({ q: 'nair', from: '2026-11-01', to: '2026-11-30', deleted: true, cursor: 'x' }))
       .toBe('/staff/past-sales?q=nair&from=2026-11-01&to=2026-11-30&deleted=1&cursor=x');
     expect(salesPaths.restorePastSale('s1')).toBe('/staff/past-sales/s1/restore');
+    expect(salesPaths.pastSales({ filters: { seller: 'none', min: '500' } })).toBe('/staff/past-sales?seller=none&min=500');
+    expect(salesPaths.pastSaleTotals({ from: '', to: '2026-11-30', seller: 'u9' })).toBe('/staff/past-sales/totals?to=2026-11-30&seller=u9');
     expect(salesPaths.ratings('2026-12')).toBe('/order-ratings/panel/monthly?month=2026-12');
   });
 

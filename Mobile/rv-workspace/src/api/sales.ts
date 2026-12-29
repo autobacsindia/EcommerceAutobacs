@@ -108,6 +108,9 @@ export type PastSale = {
 export type PastSalePage = { sales: PastSale[]; nextCursor: string | null; summary?: { count: number; total: number | null; capped: boolean } };
 export type PastSaleFilters = { q?: string; from?: string; to?: string; deleted?: boolean; cursor?: string | null; filters?: ListQuery };
 
+/** What each salesman sold over the dates (deleted ones never count). The server scopes it like the list. */
+export type PastSaleTotals = { sellers: { id: string | null; name: string; sales: number; value: number }[]; total: { sales: number; value: number } };
+
 export type PastSaleBody = ReturnType<typeof pastSaleBody>;
 export type PastSaleSeller = { id: string; name: string; current: boolean };
 /** What a save answers: the sale as the server stored it, and anything it wants the person to know. */
@@ -147,6 +150,7 @@ export const salesPaths = {
   pastSale: (id: string) => `${PS}/${enc(id)}`,
   restorePastSale: (id: string) => `${PS}/${enc(id)}/restore`,
   pastSaleSellers: () => `${PS}/sellers`,
+  pastSaleTotals: (o: { from?: string; to?: string; seller?: string }) => withQuery(`${PS}/totals`, { from: o.from, to: o.to, seller: o.seller }),
   ratings: (month: string) => `/order-ratings/panel/monthly?month=${enc(month)}`,
 };
 
@@ -181,6 +185,7 @@ export interface SalesApi {
   /** `body.version` is the sale as it was read: the server refuses if it changed since. */
   updatePastSale(id: string, body: PastSaleBody): Promise<PastSaleSaved>;
   pastSaleSellers(): Promise<PastSaleSeller[]>;
+  pastSaleTotals(o: { from?: string; to?: string; seller?: string }): Promise<PastSaleTotals>;
   ratings(month: string): Promise<RatingMonth>;
 }
 
@@ -217,6 +222,7 @@ export function createSalesApi(http: Http): SalesApi {
       return { sale: r.sale, warnings: r.warnings ?? [] };
     },
     pastSaleSellers: async () => (await http.get<{ sellers: PastSaleSeller[] }>(salesPaths.pastSaleSellers())).sellers,
+    pastSaleTotals: (o) => http.get<PastSaleTotals>(salesPaths.pastSaleTotals(o)),
     ratings: (month) => http.get<RatingMonth>(salesPaths.ratings(month)),
   };
 }
