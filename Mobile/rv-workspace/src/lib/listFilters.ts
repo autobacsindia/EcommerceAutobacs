@@ -88,7 +88,7 @@ export const listFilters = {
   customerMoney: (): FilterDef[] => [sort(NEWEST, OLDEST), day('Date')],
   bankTransfers: (c: FilterChoices = {}): FilterDef[] => [
     sort('Newest recorded first', { value: 'oldest', label: 'Oldest recorded first' }, { value: 'paid_recent', label: 'Latest paid date first' }, HIGH, LOW),
-    ...seller(c.sellers), day('Paid on'),
+    ...seller(c.sellers), { key: 'dateOf', label: 'Which date', allLabel: 'Date paid', options: [{ value: 'recorded', label: 'Date recorded' }] }, day('Date'),
   ],
   returns: (): FilterDef[] => [
     sort(NEWEST, { value: 'oldest', label: 'Waiting longest first' }),

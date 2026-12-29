@@ -187,6 +187,7 @@ export default function Payments() {
           {DESK_TOP.includes(tab) ? null : (
             <Segmented value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'paid', label: 'Paid' }, { value: 'declined', label: 'Declined' }]} />
           )}
+          {tab === 'paid' ? <Button label="Add a payment already made" icon="add-circle-outline" onPress={() => router.push('/payments/manual')} /> : null}
           {admin && tab === 'to_pay' ? null : <T kind="caption">
             {tab === 'to_pay' ? 'Approved — waiting for the admin to pay.'
               : tab === 'to_approve' ? 'Waiting for a decision. Open one to see the bill and bank details, then approve or decline.'

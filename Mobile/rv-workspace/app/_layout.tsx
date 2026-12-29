@@ -199,6 +199,9 @@ function Gate() {
         <Stack.Screen name="payments/subscriptions/form" options={{ title: 'Subscription' }} />
         <Stack.Screen name="payments/subscriptions/[id]" options={{ title: 'Subscription' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.paymentsDesk}>
+        <Stack.Screen name="payments/manual" options={{ title: 'Add a payment already made' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.supplierCredit}>
         <Stack.Screen name="payments/bills/index" options={{ title: 'Bills we owe suppliers' }} />
         <Stack.Screen name="payments/bills/form" options={{ title: 'Supplier bill' }} />
@@ -206,6 +209,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.bankTransfers}>
         <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />
+        <Stack.Screen name="bank-transfer/[id]" options={{ title: 'Bank transfer' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />

@@ -188,7 +188,7 @@ export type BankTransfer = {
 };
 /** A transfer's screenshot, served with the app's login. */
 export const transferFile = (id: string, fileId: string) => `/api/v1/staff/bank-transfers/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`;
-export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'all';
+export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'withdrawn' | 'all';
 export type BankTransferPage = { transfers: BankTransfer[]; nextCursor: string | null; summary?: { count: number } };
 
 // ── parcels (operations / procurement) ───────────────────────────────────────

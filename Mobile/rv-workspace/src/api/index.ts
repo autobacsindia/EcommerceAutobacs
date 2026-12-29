@@ -47,6 +47,7 @@ import { createIncentivesApi, type IncentivesApi } from './incentives';
 import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
 import { createPayDeskApi, type PayDeskApi } from './payDesk';
+import { createBankTransfersApi, createMockBankTransfersApi, type BankTransfersApi } from './bankTransfers';
 import { createDuesApi, type DuesApi } from './dues';
 import { createMockDuesApi } from './duesMock';
 import { createSupplierBillsApi, type SupplierBillsApi } from './supplierBills';
@@ -96,6 +97,10 @@ export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** One customer bank transfer: details, edit, withdraw. */
+export const bankTransfersApi: BankTransfersApi = IS_MOCK
+  ? createMockBankTransfersApi(async (id) => (await workApi.bankTransfers(null, 'all')).transfers.find((t) => t.id === id)) : createBankTransfersApi(real().http);
 
 /** Subscriptions and dues, and the bills we owe suppliers. */
 export const duesApi: DuesApi = IS_MOCK ? createMockDuesApi() : createDuesApi({ http: real().http, isWeb: Platform.OS === 'web' });
@@ -179,6 +184,7 @@ export type * from './types';
 export type * from './tasks';
 export type * from './teams';
 export type * from './payDesk';
+export type { TransferDetails, TransferFull } from './bankTransfers';
 export type { Due, DueOptions, DuesApi } from './dues';
 export type { SupplierBill, SupplierBillsApi } from './supplierBills';
 export type * from './customerMessages';

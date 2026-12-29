@@ -151,6 +151,18 @@ export function createMockPayDeskApi(): PayDeskApi {
       const f = Object.fromEntries(fields);
       return move(id, 'paid', 'payment_edited', f.reason, { payment: { ...cur.payment!, method: f.method, reference: f.reference, transactionAt: f.transactionAt } });
     },
+    async addManual(fields) {
+      await wait(400);
+      const f = Object.fromEntries(fields);
+      const cur = rows.find((x) => x.status === 'paid') ?? rows[0];
+      const row: PayDetail = {
+        ...cur, id: `pr-manual-${rows.length}`, number: `PR-2026-09${rows.length}`, kind: 'expense', status: 'paid', statusLabel: 'Paid', amount: Number(f.amount), description: f.description, credit: null, files: [],
+        payee: { name: f.payee ? JSON.parse(f.payee).name : 'Demo payee', method: '' }, payment: { method: f.method, reference: f.reference, transactionAt: f.transactionAt, paidAt: new Date().toISOString() },
+        manual: { addedByName: 'Demo Accounts', addedAt: new Date().toISOString(), paidFrom: f.paidFrom, paidBy: f.paidBy, relatedPayment: null },
+      };
+      rows = [row, ...rows];
+      return row;
+    },
     async linkOrder(id, orderId) {
       await wait(300);
       return move(id, rows.find((x) => x.id === id)!.status, 'edited', '', { order: orderId ? { id: orderId, number: `#${orderId.toUpperCase()}` } : null });
