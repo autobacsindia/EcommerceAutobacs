@@ -7,6 +7,7 @@
  *   Products     GET  /products/admin/list?page=&limit=20&search=&status=&productType=&category=   the server pages by number, as on RV web
  *                GET  /products/:id/admin-fetch                                one product, drafts included
  *                PUT  /products/:id   JSON, only the fields that changed       (the server takes a partial update)
+ *                POST /products       JSON, a new product (always with its web address, so a repeat is refused)
  *                POST /uploads/signature { folder: 'products', subId, files }  where a new picture goes
  *   Pickers      GET  /brands?make=false&active=true&limit=500 · /categories/admin/all?counts=false · /vehicles/admin/list
  *   Brands       GET  /brands?page=&limit=20&make=false[&active=true][&search=] · GET /brands/:id
@@ -178,6 +179,8 @@ export type VariantBody = {
 /** The JSON body of a product save (lib/catalogueForms productBody). Only changed keys are present. */
 export type ProductBody = {
   name?: string;
+  /** HTML, as RV web's editor saves it. */
+  description?: string;
   shortDescription?: string;
   productType?: ProductType;
   price?: number;
@@ -240,6 +243,7 @@ export const cataloguePaths = {
       + `${type !== 'all' ? `&productType=${type}` : ''}${category ? `&category=${enc(category)}` : ''}`;
   },
   product: (id: string) => `/products/${enc(id)}/admin-fetch`,
+  productsRoot: '/products',
   productSave: (id: string) => `/products/${enc(id)}`,
   uploadSignature: '/uploads/signature',
   brandOptions: '/brands?make=false&active=true&limit=500',
@@ -292,6 +296,8 @@ export interface CatalogueApi {
   products(input: { page: number; search: string; status: ProductStatusFilter; filters?: ProductFilters }): Promise<ProductPage>;
   product(id: string): Promise<CatalogueProduct>;
   saveProduct(id: string, body: ProductBody): Promise<void>;
+  /** Returns the new product's id. */
+  createProduct(body: ProductBody): Promise<string>;
   /** A signed target for one new product picture, in the product's own folder (null = a product not made yet). */
   productImageTarget(productId: string | null, contentType: string): Promise<ImageUploadCreds>;
   brandOptions(): Promise<BrandOption[]>;
@@ -348,6 +354,7 @@ export function createCatalogueApi({ http, isWeb }: { http: Http; isWeb: boolean
       return p;
     },
     async saveProduct(id, body) { await http.put(cataloguePaths.productSave(id), body); },
+    createProduct: async (body) => (await http.post<{ product: { _id: string } }>(cataloguePaths.productsRoot, body)).product._id,
     productImageTarget: (productId, contentType) => signFor('products', productId, contentType),
     async brandOptions() {
       const r = await http.get<{ brands?: BrandOption[]; data?: BrandOption[] }>(cataloguePaths.brandOptions);

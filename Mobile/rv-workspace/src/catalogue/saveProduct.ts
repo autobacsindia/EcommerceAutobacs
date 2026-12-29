@@ -10,7 +10,7 @@ import type { CatalogueApi, CatalogueProduct } from '../api/catalogue';
 import type { ImageUploadCreds } from '../files/imageUpload';
 import type { PickedFile } from '../lib/attachments';
 import {
-  changedSince, modelPhotoKey, NOTHING_CHANGED, productBody, productValue, resolveGallery, StaleError, type ProductDraft,
+  changedSince, modelPhotoKey, newProductBody, NOTHING_CHANGED, productBody, productValue, resolveGallery, StaleError, type ProductDraft,
 } from '../lib/catalogueForms';
 
 export type UploadImage = (file: PickedFile, target: (contentType: string) => Promise<ImageUploadCreds>) => Promise<{ url: string; publicId: string }>;
@@ -36,4 +36,13 @@ export async function saveProductChanges(api: Pick<CatalogueApi, 'product' | 'pr
   const final = productBody(await uploadDraftPictures(api, id, d, upload), saved);
   if (!final.body) throw new Error(Object.values(final.errors)[0] ?? NOTHING_CHANGED);
   await api.saveProduct(id, final.body);
+}
+
+/** A new product: check, upload its pictures, send it once. Returns its id. */
+export async function createNewProduct(api: Pick<CatalogueApi, 'productImageTarget' | 'createProduct'>, d: ProductDraft, upload: UploadImage): Promise<string> {
+  const first = newProductBody(d);
+  if (!first.body) throw new Error(Object.values(first.errors)[0] ?? 'Fill in the product first.');
+  const final = newProductBody(await uploadDraftPictures(api, null, d, upload));
+  if (!final.body) throw new Error(Object.values(final.errors)[0] ?? 'Fill in the product first.');
+  return api.createProduct(final.body);
 }

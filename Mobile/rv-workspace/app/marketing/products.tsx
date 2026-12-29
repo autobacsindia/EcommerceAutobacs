@@ -4,8 +4,8 @@
  *   GET /products/admin/list?page=&limit=20&search=&status=&productType=&category=    drafts included; the server pages by number
  *   GET /categories/:id                                        the picked category's name and parent
  * Search is the server's (the same catalogue search RV web uses). Tapping a
- * product opens its edit form (marketing/product-edit). New products, bulk
- * changes, import and delete stay on RV web.
+ * product opens its edit form (marketing/product-edit). Import and delete stay
+ * on RV web.
  */
 import { useState } from 'react';
 import { Image, Linking, View } from 'react-native';
@@ -98,6 +98,7 @@ export default function Products() {
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Products' }} />
+      <Button label="New product" icon="add-circle-outline" variant="primary" onPress={() => router.push('/marketing/product-new')} />
       <Field label="Search" placeholder="Name, SKU or brand" value={text} onChangeText={setText} autoCorrect={false} returnKeyType="search" />
       <Segmented value={status} onChange={setStatus} options={[{ value: 'all', label: 'All' }, { value: 'active', label: 'Live' }, { value: 'inactive', label: 'Drafts' }]} />
       <FilterRow active={type !== 'all' || !!category} onClear={() => { setType('all'); router.setParams({ category: '', categoryName: '' }); }}>
@@ -122,7 +123,7 @@ export default function Products() {
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <ProductRow key={p._id} p={p} />)}</View>}
       />
       <WebOnly>
-        New products, the long description, changes to many products at once, import and delete are on RV web.
+        Changes to many products at once, import and delete are on RV web.
       </WebOnly>
     </Screen>
   );

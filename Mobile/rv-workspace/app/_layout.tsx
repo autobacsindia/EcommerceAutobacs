@@ -304,6 +304,7 @@ function Gate() {
         <Stack.Screen name="marketing/spin-prize" options={{ title: 'Prize' }} />
         {/* Catalogue and content (batch 5): products, brands, categories, vehicles, blog, page SEO. */}
         <Stack.Screen name="marketing/products" options={{ title: 'Products' }} />
+        <Stack.Screen name="marketing/product-new" options={{ title: 'New product' }} />
         <Stack.Screen name="marketing/product-edit" options={{ title: 'Product' }} />
         <Stack.Screen name="marketing/brands" options={{ title: 'Brands' }} />
         <Stack.Screen name="marketing/brand-edit" options={{ title: 'Brand' }} />

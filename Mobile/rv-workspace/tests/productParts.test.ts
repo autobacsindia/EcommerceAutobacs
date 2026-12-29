@@ -1,7 +1,7 @@
 import type { CatalogueApi, CatalogueProduct, ProductBody } from '../src/api/catalogue';
-import { saveProductChanges } from '../src/catalogue/saveProduct';
+import { createNewProduct, saveProductChanges } from '../src/catalogue/saveProduct';
 import {
-  mergeVehicles, productBody, productDraftOf, productSummary, StaleError, type ProductDraft,
+  descriptionForEditing, mergeVehicles, newProductBody, newProductDraft, newProductSummary, productBody, productDraftOf, productSummary, StaleError, type ProductDraft,
 } from '../src/lib/catalogueForms';
 import { attributeNameOf, modelErrors, modelsLocked, newModel, sizeError, yearsBody, yearsError } from '../src/lib/productParts';
 
@@ -206,5 +206,55 @@ describe('the save', () => {
     expect((await run(simple(), simple(), {})).err?.message).toMatch(/Nothing/);
     expect((await run(simple(), simple(), { price: 'x' })).sent).toEqual([]);
     expect((await run(simple(), simple(), { slug: 'taken' }, new Error('Slug already used'))).err?.message).toBe('Slug already used');
+  });
+});
+
+describe('description: only edited when nothing saved can be lost', () => {
+  test('lines and back; formatting the box cannot hold is read only and never sent', () => {
+    expect(body(simple(), { description: '## New\nLonger words\n- one' }).body).toEqual({ description: '<h2>New</h2><p>Longer words</p><ul><li><p>one</p></li></ul>' });
+    expect(body(simple(), { description: 'short' }).errors.description).toMatch(/10/);
+    for (const html of ['<p>Has <strong>bold</strong></p>', '<p>See <a href="/x">this</a></p>', '<div>Old shop text</div>', 'Plain with <b>one tag</b>', 'Fish &amp; chips', '<table><tr><td>1</td></tr></table>', '<p class="x">Styled</p>']) {
+      const p = simple({ description: html });
+      expect(descriptionForEditing(html)).toEqual({ text: '', editable: false });
+      expect(body(p, { description: 'Typed over the top of it' }).body).toBeNull();
+      expect(body(p, { slug: 'x' }).body).toEqual({ slug: 'x' });
+    }
+    expect(descriptionForEditing('Older plain words')).toEqual({ text: 'Older plain words', editable: true });
+    expect(descriptionForEditing(undefined).editable).toBe(true);
+  });
+});
+
+describe('a new product', () => {
+  const ready = (over: Partial<ProductDraft> = {}): ProductDraft => ({ ...newProductDraft(), name: 'Roof Rack 4x4', description: 'A strong roof rack.', price: '18,000', categories: ['c1'], ...over });
+  test('starts as RV web does, and names what is missing', () => {
+    expect(newProductDraft()).toMatchObject({ isActive: true, stock: 'in', type: 'simple', returnable: true, cancellable: true });
+    expect(Object.keys(newProductBody(newProductDraft(), NOW).errors).sort()).toEqual(['categories', 'description', 'name', 'price', 'slug'].filter((k) => k !== 'slug'));
+    expect(newProductBody(ready({ name: 'കാർ റാക്ക്' }), NOW).errors.slug).toBeTruthy();
+    expect(newProductBody(ready({ type: 'variable' }), NOW).errors.models).toMatch(/at least one/);
+  });
+  test('sends only what was filled, always with its address', () => {
+    expect(newProductBody(ready(), NOW).body).toEqual({
+      name: 'Roof Rack 4x4', slug: 'roof-rack-4x4', description: '<p>A strong roof rack.</p>', productType: 'simple', price: 18000, stock: 'in', isActive: true, categories: ['c1'],
+    });
+    const m = newProductBody(ready({ type: 'variable', price: '', models: [{ ...newModel(), label: 'Thar', price: '100' }, newModel()], isActive: false }), NOW).body;
+    expect(m).toMatchObject({ productType: 'variable', isActive: false, variants: [{ label: 'Thar', price: 100 }] });
+    expect(m && ('price' in m || 'stock' in m)).toBe(false);
+    expect(m && newProductSummary(m)).toMatch(/Thar at ₹100.*OFF/);
+  });
+  test('pictures upload with no product folder, then one POST; a repeat is the server’s to refuse', async () => {
+    const targets: (string | null)[] = [];
+    const sent: ProductBody[] = [];
+    const api = {
+      productImageTarget: async (id: string | null) => { targets.push(id); return { provider: 'mock' }; },
+      createProduct: async (b: ProductBody) => { if (sent.length) throw new Error('This web address is already used'); sent.push(b); return 'p9'; },
+    } as unknown as CatalogueApi;
+    const upload = async (_f: unknown, target: (ct: string) => Promise<unknown>) => { await target('image/jpeg'); return { url: 'https://cdn/n.jpg', publicId: 'n' }; };
+    const file = { uri: 'file:///x.jpg', mimeType: 'image/jpeg' };
+    const d = ready({ gallery: [{ key: 'local:1', url: file.uri, isNew: true, variantOwned: false, file }], primaryKey: 'local:1' });
+    await expect(createNewProduct(api, d, upload)).resolves.toBe('p9');
+    expect(targets).toEqual([null]);
+    expect(sent[0]).toMatchObject({ uploadedImages: [{ url: 'https://cdn/n.jpg', public_id: 'n' }], primaryImage: 'n' });
+    await expect(createNewProduct(api, d, upload)).rejects.toThrow('already used');
+    await expect(createNewProduct(api, ready({ price: '' }), upload)).rejects.toThrow(/price/);
   });
 });

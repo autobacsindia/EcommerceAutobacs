@@ -21,7 +21,7 @@ export type MarketingArea = {
 };
 
 export const MARKETING_AREAS: MarketingArea[] = [
-  { key: 'products', label: 'Products', text: 'Edit products — names, prices, images, stock and SEO. New products and models are added on RV web.', href: '/marketing/products' },
+  { key: 'products', label: 'Products', text: 'Add and edit products: names, prices, models, images, stock and SEO.', href: '/marketing/products' },
   { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: '/marketing/brands' },
   { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: '/marketing/categories' },
   { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: '/marketing/vehicles' },

@@ -18,6 +18,7 @@
 import { ApiError } from '../api/http';
 import type { PickedFile } from './attachments';
 import { formatWhen } from './dates';
+import { isRichText, linesToRich, notesForEditing } from './richText';
 import { isoOfWhen, whenOf, type When } from './marketingForms';
 import {
   amountOf, attributeNameOf, firstSizeError, linesBody, listedBody, listedDraftOf, modelDraftOf, modelErrors, modelsBody, modelsEdited, modelsLocked,
@@ -194,8 +195,22 @@ export type GalleryItem = { key: string; url: string; isNew: boolean; variantOwn
 export const imageKey = (img: Pick<ProductImage, 'public_id' | 'url'>): string => img.public_id || img.url || '';
 export const MAX_NEW_IMAGES = 24;
 
+/**
+ * The saved description as lines the phone can edit, only when turning them
+ * back gives exactly the same description (lib/richText notesForEditing).
+ * Bold, links, pictures, tables or anything else the box cannot hold: not
+ * editable, so it stays as it is and is changed on RV web.
+ */
+export function descriptionForEditing(html: string | null | undefined): { text: string; editable: boolean } {
+  const saved = html ?? '';
+  if (!isRichText(saved) && /<[a-z!/]|&(#\d+|#x[\da-f]+|[a-z]+);/i.test(saved)) return { text: '', editable: false };
+  return notesForEditing(saved);
+}
+
 export type ProductDraft = {
   name: string;
+  /** As lines (descriptionForEditing); '' when it can only be read here. */
+  description: string;
   shortDescription: string;
   price: string;
   originalPrice: string;
@@ -234,7 +249,7 @@ export type ProductDraft = {
   /** Filled at save time: the address of each uploaded model photo, by its key. */
   uploadedPhotos?: Record<string, string>;
 };
-export type ProductField = 'name' | 'shortDescription' | 'price' | 'originalPrice' | 'stock' | 'isActive' | 'brand' | 'categories' | 'vehicles' | 'images' | 'seo'
+export type ProductField = 'name' | 'description' | 'shortDescription' | 'price' | 'originalPrice' | 'stock' | 'isActive' | 'brand' | 'categories' | 'vehicles' | 'images' | 'seo'
   | 'type' | 'models' | 'slug' | 'sku' | 'tags' | 'features' | 'whyChoose' | 'packageContents' | 'specs' | 'isFeatured' | 'isFastMoving'
   | 'isOfferFeatured' | 'offerStarts' | 'offerEnds' | 'saleEnds' | 'packingFee' | 'returnPolicy' | 'years' | 'shippingSize' | 'listedSize' | 'shippingClass';
 
@@ -252,6 +267,7 @@ function galleryOf(p: CatalogueProduct): { gallery: GalleryItem[]; primaryKey: s
 export function productDraftOf(p: CatalogueProduct): ProductDraft {
   return {
     name: p.name ?? '',
+    description: descriptionForEditing(p.description).text,
     shortDescription: p.shortDescription ?? '',
     price: p.price != null ? String(p.price) : '',
     originalPrice: p.originalPrice != null ? String(p.originalPrice) : '',
@@ -293,6 +309,7 @@ export function productDraftOf(p: CatalogueProduct): ProductDraft {
 export function productValue(p: CatalogueProduct, f: ProductField): unknown {
   switch (f) {
     case 'name': return p.name ?? '';
+    case 'description': return p.description ?? '';
     case 'shortDescription': return p.shortDescription ?? '';
     case 'price': return p.price ?? null;
     case 'originalPrice': return p.originalPrice ?? null;
@@ -399,6 +416,12 @@ export function productBody(d: ProductDraft, saved: CatalogueProduct, now: numbe
     mark('name');
     if (d.name.trim().length < 3) e.name = 'At least 3 characters.';
     else body.name = d.name.trim();
+  }
+  if (d.description.trim() !== was.description.trim() && descriptionForEditing(saved.description).editable) {
+    mark('description');
+    const rich = linesToRich(d.description);
+    if (plainText(rich).length < 10) e.description = 'At least 10 characters.';
+    else body.description = rich;
   }
   if (d.shortDescription.trim() !== was.shortDescription.trim()) {
     mark('shortDescription');
@@ -605,11 +628,52 @@ export function productSummary(b: ProductBody, saved: CatalogueProduct): string 
   if (b.isActive !== undefined) parts.push(b.isActive ? 'switched ON (visible on the website)' : 'switched OFF (hidden from the website)');
   if (b.slug !== undefined) parts.push(`web address from ${saved.slug || 'none'} to ${b.slug}`);
   const other = ([
-    'name', 'shortDescription', 'brand', 'categories', 'compatibleVehicles', 'vehicleFitYears', 'seo', 'sku', 'tags', 'features', 'whyChoose', 'packageContents',
+    'name', 'description', 'shortDescription', 'brand', 'categories', 'compatibleVehicles', 'vehicleFitYears', 'seo', 'sku', 'tags', 'features', 'whyChoose', 'packageContents',
     'specifications', 'isFeatured', 'isFastMoving', 'returnPolicy', 'shippingSize', 'listedSize', 'shippingClass',
   ] as const).filter((k) => k in b).length + (b.imageOrder || b.deletePublicIds || b.uploadedImages ? 1 : 0);
   if (other) parts.push(`${other} other change${other === 1 ? '' : 's'}`);
   return parts.join(', ');
+}
+
+// ── a new product (RV web admin/products/create) ────────────────────────────
+
+const NO_PRODUCT = { _id: '', name: '', productType: 'simple', price: null, stock: 'in', isActive: true } as unknown as CatalogueProduct;
+/** RV web's starting values: on, in stock, one price, can be returned and cancelled. */
+export const newProductDraft = (): ProductDraft => productDraftOf(NO_PRODUCT);
+
+export type NewProductBody = ProductBody & { name: string; slug: string; description: string; productType: ProductType; isActive: boolean; categories: string[] };
+
+/**
+ * The POST /products body, or the reasons it cannot be sent. Every rule is the
+ * edit form's; on top, the parts a product must have. The web address always
+ * goes: it is unique, so sending the same product twice (a retry after a lost
+ * answer) is refused by the server instead of making a second one.
+ */
+export function newProductBody(d: ProductDraft, now: number = Date.now(), vehicleName?: (id: string) => string): { body: NewProductBody | null; errors: ProductCheck['errors'] } {
+  const slug = d.slug.trim() || slugify(d.name);
+  const { body, errors } = productBody({ ...d, slug }, NO_PRODUCT, now, vehicleName);
+  const e = { ...errors };
+  if (d.name.trim().length < 3) e.name = 'At least 3 characters.';
+  else if (!slug) e.slug = 'Type a web address in small letters and numbers.';
+  if (!e.description && plainText(linesToRich(d.description)).length < 10) e.description = 'At least 10 characters.';
+  if (d.type !== 'variable' && !e.price && amountOf(d.price) === null) e.price = 'Type the price in rupees, e.g. 12999.';
+  if (!d.categories.length) e.categories = 'Pick at least one category.';
+  if (!body || Object.keys(e).length) return { body: null, errors: e };
+  return {
+    errors: e,
+    body: {
+      ...body, name: d.name.trim(), slug, description: linesToRich(d.description), productType: d.type, isActive: d.isActive, categories: [...d.categories],
+      ...(d.type === 'variable' ? {} : { stock: d.stock }),
+    },
+  };
+}
+
+/** The question before a new product is made: its money and whether customers see it. */
+export function newProductSummary(b: NewProductBody): string {
+  const price = b.variants
+    ? b.variants.map((v) => `${v.label} at ₹${v.price}${v.originalPrice ? ` (MRP ₹${v.originalPrice})` : ''}`).join(', ')
+    : `price ₹${b.price}${b.originalPrice ? `, MRP ₹${b.originalPrice}` : ''}${b.saleEndsAt ? `, sale ends ${formatWhen(b.saleEndsAt)}` : ''}`;
+  return `“${b.name}”: ${price}. ${b.isActive ? 'It is ON: customers can find and buy it as soon as it is saved.' : 'It is OFF: a draft, hidden from the website.'}`;
 }
 
 // ── brands (RV web admin/brands/create, /[id]) ──────────────────────────────

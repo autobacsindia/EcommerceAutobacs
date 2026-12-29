@@ -10,7 +10,8 @@ import { catalogueApi, errorMessage, type CatalogueProduct } from '../api';
 import { CATALOGUE_KEYS } from '../api/catalogue';
 import { choosePhotos, PICK_FAILED } from '../files/pick';
 import {
-  hasModels, idOf, knownVehicles, saleRunning, slugify, STOCK_OPTIONS, vehicleLabel, type Errors, type GalleryItem, type ProductDraft, type ProductField,
+  descriptionForEditing, hasModels, idOf, knownVehicles, plainText, saleRunning, slugify, STOCK_OPTIONS, vehicleLabel,
+  type Errors, type GalleryItem, type ProductDraft, type ProductField,
 } from '../lib/catalogueForms';
 import {
   modelErrors, modelsLocked, newModel, RETURN_REASONS, SIZE_CLASS_OPTIONS, SIZE_KEYS, SIZE_LABELS, sizeError, sourceUrlError, type ModelDraft,
@@ -247,13 +248,33 @@ function Size<S extends SizeDraft>({ value, onChange, busy }: { value: S; onChan
   );
 }
 
+export function DescriptionSection({ draft, set, errors, serverErrors, saved, busy }: FieldsProps) {
+  const { editable } = descriptionForEditing(saved?.description);
+  return (
+    <Section title={saved ? 'Description' : 'Description *'}>
+      {editable ? (
+        <>
+          <Field label="Description" value={draft.description} onChangeText={(description) => set({ description })} multiline error={errors.description ?? serverErrors.description} editable={!busy} />
+          <T kind="caption">Start a line with ## for a heading, or with - for a list. Bold words, links and pictures are added on RV web.</T>
+        </>
+      ) : (
+        <>
+          <T kind="small" numberOfLines={8}>{plainText(saved?.description) || 'No description yet.'}</T>
+          <T kind="caption">This description has formatting (bold words, links, pictures or a table) that would be lost here, so it can only be read. Change it on RV web.</T>
+        </>
+      )}
+    </Section>
+  );
+}
+
 export function MoreSections({ draft, set, errors, serverErrors, saved, busy }: FieldsProps) {
   return (
     <>
       <Fold title="Offers page and badges" error={errors.offerStarts || errors.offerEnds ? 'Fix the offer dates.' : undefined}>
         <Toggle label="Featured product" value={draft.isFeatured} onChange={(isFeatured) => set({ isFeatured })} disabled={busy} />
         <Toggle label="Fast moving" value={draft.isFastMoving} onChange={(isFastMoving) => set({ isFastMoving })} disabled={busy} />
-        <Toggle label="Feature on the offers page" hint="The discount shows by itself when the MRP is higher than the price." value={draft.isOfferFeatured} onChange={(isOfferFeatured) => set({ isOfferFeatured })} disabled={busy} />
+        {/* As on RV web, a new product gets these after it is made. */}
+        {saved ? <Toggle label="Feature on the offers page" hint="The discount shows by itself when the MRP is higher than the price." value={draft.isOfferFeatured} onChange={(isOfferFeatured) => set({ isOfferFeatured })} disabled={busy} /> : null}
         {draft.isOfferFeatured ? (
           <>
             <WhenField label="Offer starts" value={draft.offerStarts} onChange={(offerStarts) => set({ offerStarts })} error={errors.offerStarts} />
@@ -292,7 +313,7 @@ export function MoreSections({ draft, set, errors, serverErrors, saved, busy }: 
         <Toggle label="This size is an estimate" value={draft.listedSize.estimated} onChange={(estimated) => set({ listedSize: { ...draft.listedSize, estimated } })} disabled={busy} />
         <T kind="small">Size class</T>
         <FilterSelect label="Size class" allLabel="Automatic: follow the sizes" value={draft.shippingClass} onChange={(v) => set({ shippingClass: v as ProductDraft['shippingClass'] })} options={SIZE_CLASS_OPTIONS} />
-        <Field label="Packing fee for this product (₹ per unit)" placeholder="Empty = the rate for its size" value={draft.packingFee} onChangeText={(packingFee) => set({ packingFee })} keyboardType="decimal-pad" editable={!busy} />
+        {saved ? <Field label="Packing fee for this product (₹ per unit)" placeholder="Empty = the rate for its size" value={draft.packingFee} onChangeText={(packingFee) => set({ packingFee })} keyboardType="decimal-pad" editable={!busy} /> : null}
       </Fold>
 
       <Fold title="Returns and cancellation">

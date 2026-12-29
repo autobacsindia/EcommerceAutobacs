@@ -21,17 +21,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, errorMessage } from '../../src/api';
 import { CATALOGUE_KEYS } from '../../src/api/catalogue';
 import { SeoFields, Toggle, WebOnly } from '../../src/catalogue/parts';
-import { CatalogueSections, MoreSections, PriceSection } from '../../src/catalogue/ProductFields';
+import { CatalogueSections, DescriptionSection, MoreSections, PriceSection } from '../../src/catalogue/ProductFields';
 import { saveProductChanges } from '../../src/catalogue/saveProduct';
 import { uploadPublicImage } from '../../src/files/imageUpload';
 import {
-  fieldErrorsOf, NOTHING_CHANGED, plainText, productBody, productDraftOf, productSummary, saveErrorText, seoEdited, StaleError, type ProductDraft,
+  fieldErrorsOf, NOTHING_CHANGED, productBody, productDraftOf, productSummary, saveErrorText, seoEdited, StaleError, type ProductDraft,
 } from '../../src/lib/catalogueForms';
 import { loaded } from '../../src/lib/queryState';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
-import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { DetailSkeleton } from '../../src/ui/kit';
 
 export default function ProductEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -64,7 +64,6 @@ export default function ProductEdit() {
     return <Screen><Stack.Screen options={{ title: 'Product' }} /><ErrorState message={errorMessage(state.kind === 'failed' ? state.error : null)} onRetry={() => void one.refetch()} /></Screen>;
   }
   const busy = save.isPending;
-  const description = plainText(saved.description);
   const fields = { draft, set, errors, serverErrors, saved, busy };
 
   return (
@@ -86,10 +85,7 @@ export default function ProductEdit() {
 
       <SeoFields value={draft.seo} onChange={(seo) => set({ seo })} edited={seoEdited(draft.seo, saved.seo)} error={errors.seo} defaults={{ title: saved.name, description: saved.shortDescription }} />
 
-      <Section title="Description">
-        <T kind="small" numberOfLines={8}>{description || 'No description yet.'}</T>
-        <T kind="caption">The description has headings, lists and links from RV web’s editor, so it is shown here but changed on RV web.</T>
-      </Section>
+      <DescriptionSection {...fields} />
 
       <WebOnly>Removing a saved model, changing a product with models back to one price, and the picture descriptions are on RV web. Saving here sends only what you changed.</WebOnly>
 

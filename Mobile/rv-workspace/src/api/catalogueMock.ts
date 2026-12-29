@@ -122,6 +122,14 @@ export function createMockCatalogueApi(): CatalogueApi {
     },
     async product(id) { await wait(); return clone(find(products, id, 'Product')); },
     async saveProduct(id, body) { await wait(500); applyProduct(find(products, id, 'Product'), body); },
+    async createProduct(body) {
+      await wait(500);
+      if (products.some((x) => x.slug === body.slug)) throw new ApiError('A product with this web address already exists.', 409);
+      const p = { _id: nextId('p'), name: body.name ?? '', price: 0, stock: 'in', isActive: true, images: [] } as CatalogueProduct;
+      applyProduct(p, body);
+      products.unshift(p);
+      return p._id;
+    },
     async productImageTarget() { await wait(); return { provider: 'mock' }; },
     async brandOptions() { await wait(); return brands.filter((b) => b.isActive).map(({ _id, name }) => ({ _id, name })); },
     async categories() { await wait(); return categories.map((c) => ({ ...c })); },
