@@ -43,8 +43,8 @@ export const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest first' },
   { value: 'updated', label: 'Recently active' },
 ];
-/** What RV web opens on, and what Clear goes back to. */
-export const FIRST_SORT: LeadSort = 'score';
+/** What the lists open on and Clear goes back to. Newest, not RV web's score order: sales missed new leads otherwise. */
+export const FIRST_SORT: LeadSort = 'newest';
 export const PICK_DAYS = 'days';
 export const CAME_IN_FILTERS = [
   { value: 'today', label: 'Came in today' },

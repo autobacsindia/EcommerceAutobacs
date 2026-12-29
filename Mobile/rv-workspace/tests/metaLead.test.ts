@@ -94,9 +94,9 @@ test('changing the lead date: sent only when changed, in India time; emptied mea
 });
 
 describe('website leads filters', () => {
-  test('opens hottest first, as RV web', () => {
-    expect(FIRST_SORT).toBe('score');
-    expect(leadListPath('website', { view: 'all', sort: FIRST_SORT, source: 'consultation' })).toBe('/staff/leads?view=all&status=open&source=consultation&sort=score');
+  test('opens newest first, so new leads are seen; hottest first is a choice', () => {
+    expect(FIRST_SORT).toBe('newest');
+    expect(leadListPath('website', { view: 'all', sort: 'score', source: 'consultation' })).toBe('/staff/leads?view=all&status=open&source=consultation&sort=score');
   });
   test('chosen days: the first day alone shows that day, and an end never comes before its start', () => {
     expect(CAME_IN_FILTERS.map((c) => c.value)).toContain(PICK_DAYS);

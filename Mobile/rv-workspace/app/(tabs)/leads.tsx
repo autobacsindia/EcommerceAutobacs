@@ -6,7 +6,7 @@
  *   Meta      Facebook/Meta form leads with a "next follow-up by" (/staff/meta-leads)
  * Who sees which is lib/roles.ts; who may follow up is the server's answer.
  * Views: All · Free (nobody following up) · Mine · Resolved (closed by the team). Opens
- * on All, hottest first (RV web's order). Filters are RV web's own (lib/leadFilters.ts), run by the server.
+ * on All, newest first. Filters are RV web's own (lib/leadFilters.ts), run by the server.
  * Meta keeps two shortcuts, My overdue / My due today, which are parts of Mine.
  */
 import { useState } from 'react';
