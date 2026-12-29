@@ -395,6 +395,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.handover}>
         <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />
+        <Stack.Screen name="handover/new" options={{ title: 'Record a resignation' }} />
         <Stack.Screen name="handover/[id]" options={{ title: 'Handover' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.extraReceived}>
