@@ -24,7 +24,7 @@ import { Pressable } from '../src/ui/selectable';
 
 const INTRO: Record<string, string> = {
   journey: 'Every sale follows the same six steps. Do them in order — do not jump to the price.',
-  panel: 'The same sale, step by step in the panel. The buttons open the same page in this app. “Quotes to chase”, “Create quotation” on a lead and “Send review request” are on RV web only.',
+  panel: 'The same sale, step by step in the panel. The buttons open the same page in this app.',
   points: 'Read from the panel now, so these are always today’s rules.',
   questions: 'Ask these before you recommend anything. One question at a time.',
   dos: 'The same situation, done right and done wrong.',

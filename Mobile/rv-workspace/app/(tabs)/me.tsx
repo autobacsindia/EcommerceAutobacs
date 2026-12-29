@@ -80,7 +80,7 @@ export default function Me() {
         <T kind="label">In this app for you</T>
         {shows.map((s) => <T key={s}>• {s}</T>)}
         <T kind="small">
-          The same as your RV web menu. Everything else (product editing, marketing, reports) stays on RV web.
+          The same as your RV web menu. A screen tells you when one step can only be done on RV web.
           Attendance, leave and pay are in the RV Team app.
         </T>
       </Card>
