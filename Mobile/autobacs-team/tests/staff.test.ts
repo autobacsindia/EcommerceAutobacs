@@ -87,7 +87,7 @@ describe('API routes (existing /hr/employees/:id/* routes)', () => {
       '/hr/employees/e1/face',
       '/hr/employees/e1/leave/balances?year=2026',
       '/hr/employees/e1/leave?limit=20&cursor=k',
-      '/hr/employees/e1/salary?limit=5',
+      '/hr/employees/e1/salary?limit=20',
       '/hr/employees/e1/payslips?limit=12',
     ]);
     expect(calls.every((c) => c.method === 'GET')).toBe(true);

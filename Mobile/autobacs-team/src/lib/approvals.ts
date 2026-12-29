@@ -62,11 +62,21 @@ export function approvalsTab(c: AppCapabilities, ready: boolean): 'shown' | 'wai
 /**
  * A plain "someone else decided" only for a real race (stale rev / gone). A 409
  * that carries a reason — a team clash sent to management, dates overlapping
- * approved leave — keeps the server's words, or the approver never learns why.
+ * approved leave, a medical certificate still missing — keeps the server's words, or the approver never learns why.
  */
 export const conflictText = (err: unknown) => {
   if (!(err instanceof ApiError)) return errorMessage(err);
-  const reasoned = err.code === 'TEAM_CLASH' || /overlap/i.test(err.message);
+  const reasoned = err.code === 'TEAM_CLASH' || /overlap|management|certificate/i.test(err.message);
   if (err.status === 409 && reasoned) return `${err.message} The list is refreshed.`;
   return err.status === 409 || err.status === 404 ? 'Someone else already decided this. The list is refreshed.' : errorMessage(err);
 };
+
+/**
+ * The number on the Approve tab: leave plus work from home and on-duty, the same count as
+ * the website. Another page behind either list makes it "50+", never a wrong exact number.
+ */
+export function waitingBadge(lists: { items: unknown[]; nextCursor: string | null }[]): string | undefined {
+  const n = lists.reduce((sum, l) => sum + l.items.length, 0);
+  if (!n) return undefined;
+  return lists.some((l) => l.nextCursor) ? `${n}+` : String(n);
+}

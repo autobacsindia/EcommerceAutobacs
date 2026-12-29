@@ -1,5 +1,5 @@
 import { ApiError } from '../src/api/http';
-import { canApproveAnything, conflictText, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
+import { canApproveAnything, conflictText, waitingBadge, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
 import { pushTarget } from '../src/push/routes';
 import { toPayslip, toPayslipPage } from '../src/api/hr';
 
@@ -87,5 +87,23 @@ describe('conflictText', () => {
   });
   test('other errors keep their message', () => {
     expect(conflictText(new ApiError('Our server had a problem.', 500))).toBe('Our server had a problem.');
+  });
+});
+
+describe('medical certificate on a leave request', () => {
+  test('an approval refused for a missing certificate says why', () => {
+    const e = new ApiError('A medical certificate is needed before this can be approved.', 409);
+    expect(conflictText(e)).toMatch(/^A medical certificate is needed/);
+  });
+});
+
+describe('number on the Approve tab', () => {
+  const list = (n: number, nextCursor: string | null = null) => ({ items: Array.from({ length: n }), nextCursor });
+  test('leave and home requests together; nothing waiting shows nothing', () => {
+    expect(waitingBadge([list(2), list(1)])).toBe('3');
+    expect(waitingBadge([list(0), list(0)])).toBeUndefined();
+  });
+  test('more pages behind it is "+", not a wrong exact number', () => {
+    expect(waitingBadge([list(50, 'next'), list(1)])).toBe('51+');
   });
 });

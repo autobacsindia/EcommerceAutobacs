@@ -1,11 +1,15 @@
 /** The company calendar API (/staff/company-calendar), and the HR writes the calendar offers to HR. */
 import type { Change, Clashes, CompanyEvent, EventWrite, Feed, HistoryPage, PickList } from '../calendar/model';
+import type { DoneBody, SalesEventDetail } from '../calendar/sales';
 import { ApiError, type Http } from './http';
+import type { HolidayKind } from './types';
 
 const BASE = '/staff/company-calendar';
+const SALES = '/staff/calendar';
 const enc = encodeURIComponent;
 
-export type HolidayInput = { date: string; name: string; optional: boolean; sites: string[] };
+/** kind work_from_home = a normal working day the whole company works from home. */
+export type HolidayInput = { date: string; name: string; kind: HolidayKind; optional: boolean; sites: string[] };
 export type HolidaySaved = { onLeave?: { name: string }[] };
 export type HomeDaysInput = { batchId: string; employeeIds: string[]; from: string; to: string; reason: string };
 export type HomeDaysResult = Record<'added' | 'waiting' | 'skipped', { id: string; name: string; why?: string }[]>;
@@ -27,6 +31,10 @@ export interface CalendarApi {
   changeHoliday(id: string, updatedAt: string, input: HolidayInput): Promise<HolidaySaved>;
   removeHoliday(id: string): Promise<void>;
   addHomeDays(input: HomeDaysInput): Promise<HomeDaysResult>;
+  /** An event of the sales calendar (GTM, Marketing and admin). */
+  salesEvent(id: string): Promise<SalesEventDetail>;
+  /** `rev` = the version on screen; 409 with the event as it now is when someone saved first. */
+  salesDone(id: string, body: DoneBody): Promise<SalesEventDetail | null>;
 }
 
 export function createCalendarApi(http: Http): CalendarApi {
@@ -45,11 +53,12 @@ export function createCalendarApi(http: Http): CalendarApi {
     changeHoliday: (id, updatedAt, input) => http.patch<HolidaySaved>(`/hr/holidays/${enc(id)}`, { ...input, updatedAt }),
     removeHoliday: async (id) => { await http.del(`/hr/holidays/${enc(id)}`); },
     addHomeDays: (input) => http.post<HomeDaysResult>('/hr/on-duty/home-days', input),
+    salesEvent: async (id) => (await http.get<{ event: SalesEventDetail }>(`${SALES}/events/${enc(id)}`)).event,
+    salesDone: async (id, body) => (await http.post<{ event?: SalesEventDetail }>(`${SALES}/events/${enc(id)}/done`, body)).event ?? null,
   };
 }
 
 /** The 409 answer: someone saved first, and this is the event as it now is. */
-export function conflictOf(err: unknown): CompanyEvent | null {
-  if (!(err instanceof ApiError) || err.extra.outcome !== 'changed') return null;
-  return (err.extra.event as CompanyEvent | undefined) ?? null;
-}
+const changedEvent = (err: unknown) => (err instanceof ApiError && err.extra.outcome === 'changed' ? err.extra.event ?? null : null);
+export const conflictOf = (err: unknown) => changedEvent(err) as CompanyEvent | null;
+export const salesConflictOf = (err: unknown) => changedEvent(err) as SalesEventDetail | null;

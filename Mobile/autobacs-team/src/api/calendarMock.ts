@@ -24,6 +24,7 @@ export function createMockCalendar(): CalendarApi {
     hr({ category: 'holiday', id: 'h1', title: 'Company holiday', day: addDays(today, 6), sites: [], updatedAt: 'x' }),
     hr({ category: 'leave', id: 'l1', title: 'Ravi Sample: Casual leave', day: today, person: 'Ravi Sample', can: { edit: false } }),
     hr({ category: 'home', id: 'w1', title: 'Neha Sample: Working from home', day: addDays(today, 1), person: 'Neha Sample', can: { edit: false } }),
+    hr({ category: 'home', id: 'hw1', title: 'Office painting', day: addDays(today, 3), everyone: true, sites: [], updatedAt: 'x' }),
     hr({ category: 'salary', id: istMonth(), title: 'Salary date', day: `${istMonth()}-07`, usual: `${istMonth()}-07` }),
   ];
   const find = (id: string) => { const e = events.find((x) => x.id === id); if (!e) throw new ApiError('This event is no longer on the calendar.', 404); return e; };
@@ -50,6 +51,8 @@ export function createMockCalendar(): CalendarApi {
     async addHoliday() { await wait(); return {}; },
     async changeHoliday() { await wait(); return {}; },
     async removeHoliday() { await wait(); },
+    async salesEvent() { throw new ApiError('The sales calendar is not in the demo.', 404); },
+    async salesDone() { return null; },
     async addHomeDays(input) { await wait(); return { added: input.employeeIds.map((id) => ({ id, name: id })), waiting: [], skipped: [] }; },
   };
 }
