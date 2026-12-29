@@ -35,12 +35,11 @@ export function mergeNotes(shown: CartNote[], incoming: CartNote[], dismissed: R
 }
 
 /**
- * The unit price to show, and the price it was added at when that has moved.
- * The line keeps the old price until its quantity changes, while the subtotal is
- * priced from today's catalogue; the server says both in `priceChange`.
+ * Today's unit price, when it is no longer the one the line was added at (else
+ * null). The line and the cart subtotal both keep the added price; checkout
+ * charges today's. Without a word the amount changed between the two screens.
  */
-export function linePrice(price: number | undefined, change: unknown): { price: number; was: number | null } {
+export function priceNow(change: unknown): number | null {
   const c = change as { from?: unknown; to?: unknown } | null | undefined;
-  if (c && typeof c.to === 'number' && typeof c.from === 'number' && c.to !== c.from) return { price: c.to, was: c.from };
-  return { price: price ?? 0, was: null };
+  return c && typeof c.to === 'number' && c.to !== c.from ? c.to : null;
 }

@@ -7,7 +7,7 @@
  */
 import { api } from './client';
 import type { ApiImage } from './catalogue';
-import { cartNotes, linePrice, type CartNote } from '../cart/cartRules';
+import { cartNotes, priceNow, type CartNote } from '../cart/cartRules';
 import { toCheckoutQuote, type CheckoutQuote } from '../checkout/summary';
 
 export interface CartLine {
@@ -16,10 +16,10 @@ export interface CartLine {
   name: string;
   slug: string;
   image: string;
-  /** Today's unit price, as returned by the server. */
+  /** Unit price, as returned by the server. */
   price: number;
-  /** The unit price it was added at, when the shop's price has moved since. */
-  was: number | null;
+  /** Today's price, when it moved since the item was added: what checkout will charge. */
+  priceNow: number | null;
   /** Price × quantity worked out by the server; null from a server that does not send it yet. */
   lineTotal: number | null;
   quantity: number;
@@ -60,7 +60,8 @@ function toLine(raw: RawCartItem): CartLine {
     name: raw.name ?? product?.name ?? 'Item',
     slug: product?.slug ?? '',
     image: raw.image || firstImage(product?.images),
-    ...linePrice(raw.price ?? product?.price, raw.priceChange),
+    price: raw.price ?? product?.price ?? 0,
+    priceNow: priceNow(raw.priceChange),
     lineTotal: typeof raw.lineTotal === 'number' ? raw.lineTotal : null,
     quantity: raw.quantity ?? 1,
     stock: (product?.stock as CartLine['stock']) ?? 'in',

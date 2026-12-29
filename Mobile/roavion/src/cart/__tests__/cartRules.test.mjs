@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cartNotes, linePrice, mergeNotes } from '../cartRules.ts';
+import { cartNotes, priceNow, mergeNotes } from '../cartRules.ts';
 
 const removed = { type: 'REMOVED_OUT_OF_STOCK', productId: 'p1', productName: 'Roll Bar', createdAt: '2026-12-29T05:00:00Z', message: 'x' };
 
@@ -24,9 +24,10 @@ test('the same removal on the next read is not said twice, nor after it was dism
   assert.equal(mergeNotes(first, cartNotes([{ ...removed, productId: 'p2' }]), new Set()).length, 2);
 });
 
-test("a line shows today's price, and the price it was added at when that moved", () => {
-  assert.deepEqual(linePrice(500, { from: 500, to: 450 }), { price: 450, was: 500 });
-  assert.deepEqual(linePrice(500, null), { price: 500, was: null });
-  assert.deepEqual(linePrice(500, { from: 500, to: 500 }), { price: 500, was: null });
-  assert.deepEqual(linePrice(undefined, undefined), { price: 0, was: null });
+test("a price that moved since the item was added is reported; an unchanged one is not", () => {
+  assert.equal(priceNow({ from: 500, to: 450 }), 450);
+  assert.equal(priceNow({ from: 500, to: 500 }), null);
+  assert.equal(priceNow(null), null);
+  assert.equal(priceNow(undefined), null);
+  assert.equal(priceNow({}), null);
 });

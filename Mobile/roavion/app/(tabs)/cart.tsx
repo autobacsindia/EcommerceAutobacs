@@ -152,8 +152,8 @@ export default function CartScreen() {
                   {item.stock === 'out' ? <Text style={s.outText}>  ·  Out of stock</Text> : null}
                   {item.stock === 'low' ? <Text style={s.lowText}>  ·  Only a few left</Text> : null}
                 </Text>
-                {item.was !== null && (
-                  <Text style={s.priceMoved}>Price changed from {inr(item.was)} to {inr(item.price)} since you added it.</Text>
+                {item.priceNow !== null && (
+                  <Text style={s.priceMoved}>This item is now {inr(item.priceNow)}. Checkout uses today&apos;s price.</Text>
                 )}
 
                 <View style={s.stepper}>
