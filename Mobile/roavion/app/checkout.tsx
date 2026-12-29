@@ -24,7 +24,7 @@ import { afterCheck, attemptKeyFor, checkoutFingerprint, classifyCreatePaymentEr
 import * as Crypto from 'expo-crypto';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
-import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
+import { Card, EmptyState, ErrorState, Overline, PremiumButton, haptic } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
 import { PushPrompt } from '../src/notifications/PushPrompt';
@@ -107,7 +107,7 @@ function razorpayPage(opts: { key: string; orderId: string; amount: number; name
 export default function CheckoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { cart, customer, refreshCart } = useApp();
+  const { cart, cartError, customer, refreshCart } = useApp();
   const queryClient = useQueryClient();
   const scrollRef = useRef<KeyboardPageRef>(null);
 
@@ -443,11 +443,17 @@ export default function CheckoutScreen() {
       <>
         <Stack.Screen options={{ title: 'Checkout' }} />
         <View style={s.screen}>
-          <EmptyState
-            icon="bag-handle-outline"
-            title="Your cart is empty"
-            action={{ label: 'Start shopping', onPress: () => router.replace('/(tabs)/shop') }}
-          />
+          {cartError ? (
+            // The server did not answer: never tell the customer their cart is empty.
+            <ErrorState message="We couldn't load your cart. Check your connection and try again." onRetry={() => void refreshCart()} />
+          ) : (
+            <EmptyState
+              icon="bag-handle-outline"
+              title="Your cart is empty"
+              body="Browse parts and accessories for your car."
+              action={{ label: 'Start shopping', onPress: () => router.replace('/(tabs)/shop') }}
+            />
+          )}
         </View>
       </>
     );

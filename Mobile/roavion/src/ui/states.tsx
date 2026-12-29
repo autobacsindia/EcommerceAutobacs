@@ -13,7 +13,7 @@
 import { type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, type } from '../theme';
+import { colors, elevation, spacing, type } from '../theme';
 import { PremiumButton } from './primitives';
 import { StripeLoader, Stripes } from './loaders';
 import { Text } from './selectable';
@@ -57,8 +57,10 @@ export function StateLayout({
     <View style={[s.full, style]} accessibilityRole="summary">
       <Stripes width={18} height={5} gap={4} onDark={onDark} style={{ marginBottom: spacing.xl }} />
       {icon && (
-        <View style={[s.disc, onDark && { backgroundColor: colors.carbon2 }]}>
-          <Ionicons name={icon} size={30} color={onDark ? colors.greenOnDark : colors.green} />
+        <View style={[s.halo, onDark && { backgroundColor: colors.carbon2 }]}>
+          <View style={[s.disc, onDark && { backgroundColor: colors.carbon }]}>
+            <Ionicons name={icon} size={34} color={onDark ? colors.greenOnDark : colors.green} />
+          </View>
         </View>
       )}
       <Text style={[type.h2, s.center, onDark && { color: colors.white }]} accessibilityRole="header">
@@ -135,14 +137,24 @@ export function LoadingState({ onDark, label, style }: { onDark?: boolean; label
 
 const s = StyleSheet.create({
   full: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  disc: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  /** Pale ring with a raised white disc inside. */
+  halo: {
+    width: 112,
+    height: 112,
+    borderRadius: 56,
     backgroundColor: colors.greenSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.lg,
+  },
+  disc: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...elevation.card,
   },
   center: { textAlign: 'center' },
   body: { marginTop: 6, maxWidth: 300 },

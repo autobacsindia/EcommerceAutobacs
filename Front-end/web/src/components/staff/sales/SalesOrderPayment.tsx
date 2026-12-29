@@ -16,6 +16,7 @@ import { OrderCollectionBox } from '@/components/payments/extras/OrderCollection
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import OrderNetSummary from '@/components/orders/OrderNetSummary';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import DownloadSummaryButton from '@/components/staff/DownloadSummaryButton';
 import PaymentLinkCard from './PaymentLinkCard';
 import { PayDetailsCard, PayDetailsForm } from './PayDetails';
@@ -225,6 +226,8 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
           </p>
         )}
       </section>
+
+      <OrderInstallerCard orderId={o.id} />
 
       {transferWaiting && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

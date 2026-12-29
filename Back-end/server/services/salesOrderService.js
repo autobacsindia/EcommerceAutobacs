@@ -46,6 +46,7 @@ import { orderNet } from '../utils/orderNet.js';
 import { shapePayDetails } from '../utils/salesPayDetails.js';
 import { isPayLaterDue } from '../config/payLater.js';
 import { shapePayLater } from '../utils/payLater.js';
+import { installerMarks } from './orderInstallerMarks.js';
 import { paidOrdersFilter, payLaterOrdersFilter, paymentGroupFor } from '../utils/teamOrderPayment.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -418,12 +419,14 @@ const UNPAID = { status: 'awaiting_payment', paymentStatus: 'pending' };
 /** A list page's rows: pinned orders (page 1 only) on top, marked, then the page. */
 async function listRows(items, pinned) {
   const all = [...pinned, ...items];
-  const [extras, refunds] = await Promise.all([
-    orderExtraChargeRepository.findMoneyForOrders(all.map((o) => o._id)),
+  const ids = all.map((o) => o._id);
+  const [extras, refunds, marks] = await Promise.all([
+    orderExtraChargeRepository.findMoneyForOrders(ids),
     returnRefundByOrder(all),
+    installerMarks(ids), // "Installer needed / found / done", null when nobody marked it
   ]);
   const byOrder = groupByOrder(extras);
-  const rowOf = (o) => shape(o, byOrder.get(String(o._id)) || [], refunds);
+  const rowOf = (o) => ({ ...shape(o, byOrder.get(String(o._id)) || [], refunds), installer: marks.get(String(o._id)) || null });
   return [...pinned.map((o) => ({ ...rowOf(o), pinned: true })), ...items.map(rowOf)];
 }
 

@@ -21,6 +21,7 @@ import { WORK_QUEUE_KEY } from '../src/work/keys';
 import { colors } from '../src/theme';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { InstallerChip } from '../src/orders/OrderInstaller';
 import { listFilters } from '../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { Pressable } from '../src/ui/selectable';
@@ -49,6 +50,7 @@ function Row({ o, last }: { o: WorkRow; last: boolean }) {
           <T kind="small" numberOfLines={2}>{o.lines.map((l) => `${l.name}${l.quantity > 1 ? ` ×${l.quantity}` : ''}`).join(', ')}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             {o.summary ? <Chip label={o.summary} tone="info" /> : null}
+            <InstallerChip status={o.installer} />
             {e?.overdue ? <Chip label={`${e.overdue} overdue${e.noReason ? ' · no reason' : ''}`} tone="bad" /> : null}
             {e?.dueToday ? <Chip label="Due today" tone="warn" /> : null}
             {e?.missing ? <Chip label="No delivery date" tone="warn" /> : null}

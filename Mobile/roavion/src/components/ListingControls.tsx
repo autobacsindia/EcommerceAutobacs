@@ -25,7 +25,7 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Facets } from '../api/catalogue';
-import { colors, font, inr, radius, spacing, fs } from '../theme';
+import { elevation, colors, font, inr, radius, spacing, fs } from '../theme';
 import { PremiumButton, PressScale, Sheet, StripeLoader } from '../ui';
 import { Text } from '../ui/selectable';
 
@@ -80,8 +80,9 @@ export function ListingToolbar({
   return (
     <View style={s.toolbar}>
       <Text style={s.count}>
-        <Text style={s.countNum}>{total}</Text> {total === 1 ? 'product' : 'products'}
+        <Text style={s.countNum}>{total}</Text> {total === 1 ? 'Product' : 'Products'}
       </Text>
+      <View style={s.rule} />
       <View style={s.toolbarBtns}>
         <PressScale onPress={onToggleSort} haptic="selection" style={[s.pill, !!filters.sort && s.pillOn]} accessibilityLabel={`Sort: ${sortLabel ?? 'Relevance'}`}>
           <Ionicons name="swap-vertical" size={15} color={colors.green} />
@@ -314,15 +315,18 @@ const s = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
   },
-  count: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted },
-  countNum: { fontFamily: font.bold, color: colors.ink },
+  count: { fontFamily: font.medium, fontSize: fs(14), color: colors.ink2 },
+  countNum: { fontFamily: font.heading, fontSize: fs(16), color: colors.ink },
+  /** The thin line between the count and the buttons. */
+  rule: { flex: 1, height: 1, minWidth: 8, backgroundColor: colors.line },
   toolbarBtns: { flexDirection: 'row', gap: spacing.sm, flexShrink: 1 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 36,
+    height: 40,
     maxWidth: 190,
+    ...elevation.e1,
     backgroundColor: colors.card,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md + 2,

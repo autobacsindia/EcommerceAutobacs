@@ -9,16 +9,16 @@
  * The same filter is also in the Filters sheet; both read `filters.fitsMyCar`,
  * so they always agree.
  */
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store';
 import { carName } from '../garage/fitment';
-import { colors, font, radius, spacing, fs } from '../theme';
+import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { PressScale } from '../ui';
 import { Text } from '../ui/selectable';
 
-export default function FitsMyCarBar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+export default function FitsMyCarBar({ on, onToggle, style }: { on: boolean; onToggle: () => void; style?: StyleProp<ViewStyle> }) {
   const router = useRouter();
   const { garage } = useApp();
 
@@ -28,16 +28,16 @@ export default function FitsMyCarBar({ on, onToggle }: { on: boolean; onToggle: 
         onPress={() => router.push('/garage')}
         haptic="selection"
         scaleTo={0.98}
-        style={[s.bar, s.addBar]}
+        style={[s.bar, style]}
         accessibilityRole="button"
         accessibilityLabel="Add your car to see parts that fit"
       >
-        <Ionicons name="car-sport-outline" size={18} color={colors.green} />
+        <View style={s.disc}><Ionicons name="car-sport" size={21} color={colors.white} /></View>
         <View style={s.textCol}>
           <Text style={s.title}>Add your car</Text>
-          <Text style={s.sub} numberOfLines={1}>See which parts fit it</Text>
+          <Text style={s.sub} numberOfLines={1}>See which parts fit it perfectly</Text>
         </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.green} />
+        <View style={s.go}><Ionicons name="chevron-forward" size={17} color={colors.green} /></View>
       </PressScale>
     );
   }
@@ -48,12 +48,12 @@ export default function FitsMyCarBar({ on, onToggle }: { on: boolean; onToggle: 
       onPress={onToggle}
       haptic="selection"
       scaleTo={0.98}
-      style={[s.bar, on && s.barOn]}
+      style={[s.bar, on && s.barOn, style]}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
       accessibilityLabel={`Only parts for my ${name}`}
     >
-      <Ionicons name="car-sport" size={18} color={on ? colors.white : colors.green} />
+      <View style={[s.disc, on && s.discOn]}><Ionicons name="car-sport" size={21} color={colors.white} /></View>
       <Text style={[s.title, s.flex, on && s.titleOn]} numberOfLines={1}>
         Only parts for my {name}
       </Text>
@@ -68,23 +68,27 @@ const s = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radius.lg,
+    paddingVertical: spacing.md,
+    minHeight: 68,
+    borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: colors.greenSoft,
-    backgroundColor: colors.greenFaint,
+    borderColor: colors.card,
+    backgroundColor: colors.greenSoft,
+    ...elevation.e2,
   },
   barOn: { backgroundColor: colors.green, borderColor: colors.green },
-  addBar: { borderStyle: 'dashed' },
+  disc: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  discOn: { backgroundColor: colors.onDarkFaint },
+  go: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   textCol: { flex: 1 },
   flex: { flex: 1 },
-  title: { fontFamily: font.bold, fontSize: fs(14), color: colors.ink },
+  title: { fontFamily: font.heading, fontSize: fs(15), color: colors.ink },
   titleOn: { color: colors.white },
-  sub: { fontFamily: font.regular, fontSize: fs(12), color: colors.muted },
+  sub: { fontFamily: font.regular, fontSize: fs(12.5), color: colors.ink2, marginTop: 1 },
 
   switch: {
     width: 38,

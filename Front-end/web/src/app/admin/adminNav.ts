@@ -19,6 +19,7 @@ import {
   UserMinus, UserRoundCog, Users, Wallet, Zap,
   BarChart3,
   QrCode,
+  Wrench,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
@@ -66,6 +67,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/orders', label: 'Orders', icon: Package },
       { href: '/admin/returns', label: 'Returns', icon: Undo2 },
       { href: '/admin/returns-workflow', label: 'Return steps by team', icon: Undo2, keywords: 'returns workflow' },
+      // Orders whose customer needs someone to fit the parts (Operations finds them; the admin oversees).
+      { href: '/admin/installer-requests', label: 'Installer needed', icon: Wrench, keywords: 'fitting installer find order' },
       { href: '/admin/refunds', label: 'Refunds', icon: HandCoins, keywords: 'money back' },
       { href: '/admin/support', label: 'Customer messages', icon: Inbox, keywords: 'inbox support tickets' },
       // Every email / WhatsApp message to a customer, and whether it went.

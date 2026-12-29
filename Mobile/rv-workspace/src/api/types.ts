@@ -72,6 +72,8 @@ export type OrderRow = {
   linkState?: 'active' | 'expired' | null;
   bankTransferPending?: boolean;
   hold?: { until: string | null; note: string } | null;
+  /** The customer needs an installer: where Operations' search is up to. */
+  installer?: 'needed' | 'found' | 'done' | null;
 };
 
 export type ListSummary = { count: number; total: number | null; capped: boolean };

@@ -1,4 +1,5 @@
 /** Shapes returned by the /staff sales endpoints (Back-end services/salesOrderService.js). */
+import type { InstallerStatus } from '@/components/installerRequests/api';
 import type { LineStage } from '@/components/staff/work/types';
 import type { OrderCollection, RowExtras } from '@/components/payments/extras/OrderCollection';
 import type { PayLaterState } from '@/components/payments/payLater/api';
@@ -128,6 +129,8 @@ export function payDetailsMessage(o: { orderNumber: string; totalAmount: number;
 
 export type SalesOrder = {
   id: string;
+  /** "Customer needs an installer" (null when nobody marked it). */
+  installer?: InstallerStatus | null;
   orderNumber: string;
   createdAt: string;
   /** When the money arrived; null while unpaid. The list sorts by this, else createdAt. */

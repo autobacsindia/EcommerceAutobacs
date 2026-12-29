@@ -68,7 +68,7 @@ function ReelsTabContent() {
 
   const header = (
     <View>
-      <BrandHeader fadeTo={colors.card}
+      <BrandHeader
         title="Reels"
         subtitle="Watch it fitted. Shop it in a tap."
         right={
@@ -84,7 +84,7 @@ function ReelsTabContent() {
         }
       />
       <Text style={s.section}>Creators</Text>
-      <StatusRow groups={groups} loading={loading} onOpen={openGroup} onPost={onPost} myInitial={myInitial} />
+      <StatusRow groups={groups} loading={loading} onOpen={openGroup} onPost={onPost} myInitial={myInitial} myPhoto={customer?.avatar} />
       <View style={s.divider} />
 
       {feed.isError && !feed.reels.length ? (
@@ -170,7 +170,7 @@ function ReelsTabContent() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.card },
+  screen: { flex: 1, backgroundColor: colors.bg },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   title: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.ink, letterSpacing: -0.5 },
   demo: { backgroundColor: colors.gold, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
@@ -178,7 +178,7 @@ const s = StyleSheet.create({
   section: { fontFamily: font.bold, fontSize: fs(16), color: colors.ink, paddingHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginTop: spacing.md },
 
-  tile: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
+  tile: { backgroundColor: colors.card, borderRadius: radius.xl - 2, overflow: 'hidden', ...elevation.card },
   poster: { backgroundColor: colors.carbon, justifyContent: 'flex-end' },
   posterScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 70 },
   play: {

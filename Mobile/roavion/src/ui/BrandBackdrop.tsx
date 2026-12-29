@@ -1,93 +1,62 @@
 /**
- * The premium green "forest" band (owner's mockup, 2026-12-11): deep green at
- * the top, mountain ridges and a pine line low down, and a soft fade into the
- * page so whatever sits on its lower edge (the search bar) floats across it.
+ * The premium green band behind every page title: deep green with the dark 4x4
+ * from the home banner coming out of the shade on the right (owner's Accessories
+ * mockup, 2026-12-29). It replaced the drawn mountain ridges, whose hard-edged
+ * glow and triangles looked rough on large phones.
  *
  *   <View>
- *     <BrandBackdrop fadeTo={colors.screen} />
+ *     <BrandBackdrop />
  *     …header content (white logo, white icons, title)…
  *   </View>
  *
- * Drawn with plain Views (no images, no SVG dependency): it costs nothing to
- * download, scales to any width, and is the same in light and dark.
+ * The photo ships with the app, so the band is never empty while
+ * something loads. `photo={false}` leaves the plain green (Home, whose own banner
+ * shows the same car just below).
  *
  * `useLightStatusBar()` gives a screen with this band white status-bar icons
  * while it is focused, and puts the app's default back when it loses focus.
  */
 import { memo, useCallback } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { alpha, forest, isDark } from '../theme';
 
-/** A triangle: a peak `h` tall on a base `w` wide. */
-function Peak({ x, w, h, color, bottom }: { x: number; w: number; h: number; color: string; bottom: number }) {
-  return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        left: x - w / 2,
-        bottom,
-        width: 0,
-        height: 0,
-        borderLeftWidth: w / 2,
-        borderRightWidth: w / 2,
-        borderBottomWidth: h,
-        borderLeftColor: 'transparent',
-        borderRightColor: 'transparent',
-        borderBottomColor: color,
-      }}
-    />
-  );
-}
-
-// Ridge shapes as fractions of the width, so every phone gets the same skyline.
-const FAR = [
-  [0.08, 0.5, 0.2], [0.34, 0.62, 0.28], [0.62, 0.55, 0.24], [0.9, 0.6, 0.3],
-] as const;
-const NEAR = [
-  [0.0, 0.46, 0.16], [0.22, 0.5, 0.21], [0.5, 0.44, 0.15], [0.76, 0.52, 0.22], [1.0, 0.4, 0.14],
-] as const;
-// A row of pines along the ridge foot, deterministic so it never jumps.
-const PINES = Array.from({ length: 22 }, (_, i) => ({
-  x: (i + 0.5) / 22 + ((i * 37) % 7) / 300,
-  h: 0.05 + (((i * 53) % 5) / 100),
-}));
+const PHOTO = require('../../assets/header-4x4.webp');
 
 export const BrandBackdrop = memo(function BrandBackdrop({
   fadeTo,
-  /** Where the ridges stand, as a fraction of the band's height from the bottom. */
-  ridgeAt = 0.3,
-  scale = 1,
+  photo = true,
 }: {
-  /** Shrinks the ridges and pines for a short band (tab titles). */
-  scale?: number;
   /** The page colour under the band; the last stretch fades into it. Omit for a hard edge. */
   fadeTo?: string;
-  ridgeAt?: number;
+  photo?: boolean;
 }) {
-  const { width } = useWindowDimensions();
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <LinearGradient colors={[forest.top, forest.mid, forest.low]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-      {/* Soft light behind the peaks, like low sun through mist. */}
-      <View style={[s.glow, { width: width * 0.9, height: width * 0.9, borderRadius: width * 0.45, left: width * 0.35 }]} />
-      <View style={[StyleSheet.absoluteFill, { top: undefined, height: `${Math.round(ridgeAt * 100 + 30)}%` }]}>
-        {FAR.map(([x, h, w], i) => (
-          <Peak key={`f${i}`} x={x * width} w={w * width * 2.2} h={h * width * 0.32 * scale} color={forest.ridgeFar} bottom={width * 0.06 * scale} />
-        ))}
-        {NEAR.map(([x, h, w], i) => (
-          <Peak key={`n${i}`} x={x * width} w={w * width * 2.4} h={h * width * 0.22 * scale} color={forest.ridge} bottom={0} />
-        ))}
-        {PINES.map((p, i) => (
-          <Peak key={`p${i}`} x={p.x * width} w={width * 0.035 * scale} h={p.h * width * scale} color={forest.pine} bottom={0} />
-        ))}
-      </View>
-      {fadeTo ? (
-        <LinearGradient colors={[alpha(fadeTo, 0), fadeTo]} style={s.fade} />
+    <View style={[StyleSheet.absoluteFill, s.clip]} pointerEvents="none">
+      <LinearGradient
+        colors={photo ? [forest.top, forest.top, forest.mid] : [forest.top, forest.mid, forest.low]}
+        locations={[0, 0.5, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      {photo ? (
+        <>
+          <Image source={PHOTO} style={s.photo} contentFit="cover" contentPosition="right" transition={0} accessible={false} />
+          {/* The words sit on solid green; the car shows through on the right. */}
+          <LinearGradient
+            colors={[forest.top, alpha(forest.top, 0.9), alpha(forest.top, 0.22), alpha(forest.top, 0.04)]}
+            locations={[0, 0.38, 0.72, 1]}
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
+          {/* Shade behind the status bar and the round buttons. */}
+          <LinearGradient colors={[alpha(forest.top, 0.55), alpha(forest.top, 0)]} style={s.top} />
+        </>
       ) : null}
+      {fadeTo ? <LinearGradient colors={[alpha(fadeTo, 0), fadeTo]} style={s.fade} /> : null}
     </View>
   );
 });
@@ -100,18 +69,27 @@ export function StatusScrim({ height }: { height: number }) {
   return <View pointerEvents="none" style={[s.scrim, { height }]} />;
 }
 
+/** How many focused screens want white icons: moving between two of them must not end dark. */
+let lightScreens = 0;
+
 /** White status-bar icons while this screen is focused (it has the green band at the top). */
 export function useLightStatusBar() {
   useFocusEffect(
     useCallback(() => {
+      lightScreens += 1;
       setStatusBarStyle('light');
-      return () => setStatusBarStyle(isDark ? 'light' : 'dark');
+      return () => {
+        lightScreens -= 1;
+        if (lightScreens === 0) setStatusBarStyle(isDark ? 'light' : 'dark');
+      };
     }, []),
   );
 }
 
 const s = StyleSheet.create({
-  glow: { position: 'absolute', top: '-55%', backgroundColor: forest.mist },
+  clip: { overflow: 'hidden' },
+  photo: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '72%' },
+  top: { position: 'absolute', left: 0, right: 0, top: 0, height: '45%' },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '26%' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: forest.top },
 });
