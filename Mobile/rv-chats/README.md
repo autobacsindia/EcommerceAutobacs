@@ -81,5 +81,6 @@ npm run typecheck && npm run lint && npm test
 4. Test APK: `eas build -p android --profile preview` (an installable APK; this
    is a paid cloud build — run it when you are ready).
 
-The app icon is the Autobacs Team icon for now; swap `assets/icon.png`,
-`adaptive-icon.png` and `splash-icon.png` when there is an RV Chats icon.
+The app icon is the owner's RV Chat logo (29 Dec 2026): `assets/icon.png`,
+`adaptive-icon.png` (the badge fits Android's round mask), `splash-icon.png`
+and `badge.png` (inside the app).
