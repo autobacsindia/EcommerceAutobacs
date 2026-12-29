@@ -63,10 +63,10 @@ test('the summary PDF is offered once paid; files open through the staff-only ad
   expect(orderFiles.productProof('o1', 'c1', 'f1')).toBe('/api/v1/staff/orders/o1/product-changes/c1/proof/f1');
 });
 
-test('product changes, bills and linked credit are only read; an older server sends no bills', async () => {
+test('product changes, bills and linked credit: an older server sends no bills and offers no change', async () => {
   const calls: string[] = [];
   const http = { get: async (p: string) => { calls.push(p); return {}; } } as unknown as Http;
-  expect(await createOrdersApi(http).productChanges('o1')).toEqual({ changes: [], invoiceNeedsReplacing: false });
+  expect(await createOrdersApi(http).productChanges('o1')).toEqual({ changes: [], invoiceNeedsReplacing: false, changeable: [], agreementChannels: [] });
   const api = createMoneyApi({ http } as never);
   expect((await api.orderPayments('o1')).bills).toEqual([]);
   await api.orderCredit('o1', 'c 2');

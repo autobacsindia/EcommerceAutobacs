@@ -1,8 +1,9 @@
 /**
- * What an order's records say, to look at only (RV web's WorkOrderPanel): the money,
+ * What an order's records say (RV web's WorkOrderPanel): the money,
  * who was credited with the sale, products changed, supplier bills, other payments and
  * supplier credit, and the full history. Every figure is the server's; a part the
- * server does not send this person is not shown. Changing any of it is on RV web.
+ * server does not send this person is not shown. The product changes card can also
+ * change a product that is out of stock (ChangeProduct.tsx).
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -18,6 +19,7 @@ import { collectionText, hasSummaryPdf, moneyRows, moneyWarning, netCorrections,
 import { orderCreditKey, productChangesKey } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
+import { ChangeProduct, SettleChange } from './ChangeProduct';
 import { ProofThumbs } from './dispatchParts';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -111,9 +113,10 @@ export function changeMoneyText(c: Pick<ProductChange, 'money' | 'undone' | 'mon
 export function ProductChangesCard({ orderId }: { orderId: string }) {
   const q = useQuery({ queryKey: productChangesKey(orderId), queryFn: () => ordersApi.productChanges(orderId), retry: 0 });
   // Refused, an older server, or nothing changed: show nothing, as on RV web.
-  if (!q.data?.changes.length) return null;
+  if (!q.data || (!q.data.changes.length && !q.data.changeable.length)) return null;
   return (
     <Section title="Product changes">
+      {q.data.changeable.map((l) => <ChangeProduct key={l.lineId} orderId={orderId} line={l} channels={q.data.agreementChannels} />)}
       {q.data.invoiceNeedsReplacing ? <T kind="small" style={{ color: colors.warn }}>The GST invoice on this order still shows the old product. Accounts must upload a corrected one.</T> : null}
       {q.data.changes.map((c) => (
         <View key={c.id} style={{ gap: 4 }}>
@@ -124,6 +127,7 @@ export function ProductChangesCard({ orderId }: { orderId: string }) {
           {c.waitingForPayment ? <T kind="small" style={{ color: colors.bad }}>Do not buy or send this product yet. The customer still has to pay the difference.</T> : null}
           {c.undone ? <T kind="caption">Taken back by {c.undone.by}, {formatWhen(c.undone.at)}: “{c.undone.reason}”</T> : null}
           <ProofThumbs proofs={files(c.agreement.proof, (id) => orderFiles.productProof(orderId, c.id, id))} title="Customer agreed" />
+          {c.canSettle ? <SettleChange orderId={orderId} change={c} /> : null}
         </View>
       ))}
     </Section>

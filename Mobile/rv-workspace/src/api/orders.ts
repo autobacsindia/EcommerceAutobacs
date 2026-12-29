@@ -25,7 +25,7 @@ export interface OrdersApi {
   confirmShipsFrom(id: string, body: ShipsFromBody): Promise<WorkOrder>;
   shipsFromCities(): Promise<string[]>;
   salesOrder(id: string): Promise<SalesOrder>;
-  /** Products changed on the order after the customer agreed. Read only. */
+  /** Products changed on the order after the customer agreed, and the lines that may be changed now. */
   productChanges(id: string): Promise<ProductChanges>;
   /** Top of my own lists. The server allows 5 and refuses a sixth in its own words. */
   setPinned(id: string, pinned: boolean): Promise<void>;
@@ -62,7 +62,7 @@ export function createOrdersApi(http: Http): OrdersApi {
     shipsFromCities: async () => (await http.get<{ cities: string[] }>('/suppliers/ships-from-cities')).cities,
     productChanges: async (id) => {
       const r = await http.get<Partial<ProductChanges>>(`/staff/orders/${enc(id)}/product-changes`);
-      return { changes: r.changes ?? [], invoiceNeedsReplacing: r.invoiceNeedsReplacing === true };
+      return { changes: r.changes ?? [], invoiceNeedsReplacing: r.invoiceNeedsReplacing === true, changeable: r.changeable ?? [], agreementChannels: r.agreementChannels ?? [] };
     },
     setPinned: async (id, pinned) => { await (pinned ? http.post(pinPath(id), {}) : http.del(pinPath(id))); },
     salesOrder: async (id) => (await http.get<{ order: SalesOrder }>(`/staff/sales/orders/${enc(id)}`)).order,

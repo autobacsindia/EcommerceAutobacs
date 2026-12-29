@@ -11,6 +11,7 @@ import type { FollowUpInput, LeadsApi } from './leads';
 import type { OrderList, OrdersApi } from './orders';
 import type { StaffApi } from './staff';
 import type {
+  ProductChanges,
   LeadWrite, Me, MetaLead, MetaLeadDetail, OrderRow, StaffProfile, WebsiteLeadDetail, WorkOrder,
 } from './types';
 
@@ -159,6 +160,23 @@ export function mockWorkOrder(id: string): WorkOrder {
   };
 }
 
+const changeStore = new Map<string, ProductChanges>();
+export function setMockProductChanges(id: string, c: ProductChanges): void { changeStore.set(id, c); }
+export function mockProductChanges(id: string): ProductChanges {
+  const kept = changeStore.get(id);
+  if (kept) return kept;
+  const agreementChannels = [{ value: 'phone', label: 'Phone call' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'email', label: 'Email' }];
+  if (id !== 'o2') return { changes: [], invoiceNeedsReplacing: false, changeable: id === 'o1' ? [{ lineId: 'l2', name: 'Reverse camera', quantity: 1 }] : [], agreementChannels };
+  return {
+    invoiceNeedsReplacing: false, changeable: [], agreementChannels,
+    changes: [{
+      id: 'pc1', from: { name: 'Seat cover set, tan', quantity: 1 }, to: { name: 'Seat cover set, black', quantity: 1 }, by: 'Demo Marketing head', at: ago(24),
+      agreement: { howLabel: 'Phone call', at: ago(25), note: 'Black is fine', proof: [] }, money: { old: 6250, new: 6250, difference: 0, settlement: 'none' },
+      moneyStatus: '', absorbReason: '', waitingForPayment: false, undone: null,
+    }],
+  };
+}
+
 const pins = new Set<string>();
 
 export function createMockOrdersApi(): OrdersApi {
@@ -179,14 +197,7 @@ export function createMockOrdersApi(): OrdersApi {
     },
     async productChanges(id) {
       await wait();
-      return id !== 'o2' ? { changes: [], invoiceNeedsReplacing: false } : {
-        invoiceNeedsReplacing: false,
-        changes: [{
-          id: 'pc1', from: { name: 'Seat cover set, tan', quantity: 1 }, to: { name: 'Seat cover set, black', quantity: 1 }, by: 'Demo Marketing head', at: ago(24),
-          agreement: { howLabel: 'Phone call', at: ago(25), note: 'Black is fine', proof: [] }, money: { old: 6250, new: 6250, difference: 0, settlement: 'none' },
-          moneyStatus: '', absorbReason: '', waitingForPayment: false, undone: null,
-        }],
-      };
+      return mockProductChanges(id);
     },
     async setPinned(id, pinned) {
       await wait();

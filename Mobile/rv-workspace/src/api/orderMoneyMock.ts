@@ -3,10 +3,10 @@
  * figures in memory, with the server's refusals. Nothing is sent anywhere.
  */
 import { ApiError } from './http';
-import { mockWorkOrder, setMockWorkOrder } from './mock';
+import { mockProductChanges, mockWorkOrder, setMockProductChanges, setMockWorkOrder } from './mock';
 import type { OrderCancellation, WorkOrder } from './types';
 import type { ExtraCharge, ExtraTab } from './queues';
-import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type CustomerBank, type OrderMoneyApi, type PriceCorrection, type PriceCorrections } from './orderMoney';
+import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type CustomerBank, type OrderMoneyApi, type PriceCorrection, type PriceCorrections, type SwapAsk, type SwapPreview, type SwapProduct } from './orderMoney';
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -53,6 +53,25 @@ function patchRefund(orderId: string, cid: string, change: (c: OrderCancellation
   return next;
 }
 
+// ── another product ──
+const SWAPS: SwapProduct[] = [
+  { id: 'sw1', name: 'Reverse camera HD', sku: 'CAM-HD', price: 500, available: true, variants: [] },
+  { id: 'sw2', name: 'Reverse camera wide', sku: 'CAM-W', price: 800, available: true, variants: [{ id: 'v1', label: 'Black', price: 800, available: true }, { id: 'v2', label: 'Chrome', price: 900, available: false }] },
+];
+/** Fixed demo figures: the old camera was 0, so the difference is the new amount. */
+function swapPreview(orderId: string, lineId: string, ask: SwapAsk): SwapPreview {
+  const line = mockWorkOrder(orderId).lines.find((l) => l.itemId === lineId);
+  const x = SWAPS.find((v) => v.id === ask.product);
+  if (!line || !x) throw new ApiError('Product not found.', 404);
+  const amount = x.price * ask.quantity;
+  const settlement = ask.absorb ? 'absorbed' : 'extra';
+  return {
+    old: { name: line.name, quantity: line.quantity, amount: 0 }, next: { name: x.name, quantity: ask.quantity, unitPrice: x.price, amount }, difference: amount, settlement, canAbsorb: true,
+    orderTotal: { now: 0, after: 0 },
+    notes: [ask.absorb ? 'The customer gets the new product at the old price.' : 'The customer pays the difference. Accounts approves it first. The new product is not bought until it is paid.'],
+  };
+}
+
 // ── extra charges ──
 let extras: ExtraCharge[] = [
   { id: 'xe1', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, salesPerson: 'Demo Seller', amount: 900, reason: 'Hardwire kit', status: 'awaiting_accounts', statusLabel: 'Waiting for Accounts', requestedAt: now(), requestedBy: 'Demo Seller', can: { edit: true } },
@@ -80,6 +99,43 @@ async function patchExtra(id: string, change: (x: ExtraCharge) => ExtraCharge): 
 
 export function createMockOrderMoneyApi(): OrderMoneyApi {
   return {
+    async swapSearch(q) {
+      await wait();
+      return SWAPS.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
+    },
+    async swapPreview(orderId, lineId, ask) { await wait(); return swapPreview(orderId, lineId, ask); },
+    async swapProduct(orderId, lineId, ask, difference, f, clientKey) {
+      await wait();
+      if (usedKeys.has(clientKey)) return;
+      const view = mockProductChanges(orderId);
+      const line = view.changeable.find((l) => l.lineId === lineId);
+      if (!line) throw new ApiError('This product is not waiting for the customer’s answer any more.', 409);
+      const p = swapPreview(orderId, lineId, ask);
+      if (p.difference !== difference) throw new ApiError('The price changed just now. Check the new amounts and confirm again.', 409);
+      usedKeys.set(clientKey, 'swap');
+      setMockProductChanges(orderId, {
+        ...view, changeable: view.changeable.filter((l) => l !== line),
+        changes: [{
+          id: `pc-${lineId}`, lineId, from: { name: line.name, quantity: line.quantity }, to: { name: p.next.name, quantity: p.next.quantity }, by: 'Demo Marketing head', at: now(),
+          agreement: { howLabel: view.agreementChannels.find((c) => c.value === f.agreedHow)?.label ?? '', at: now(), note: f.agreedNote.trim(), proof: [] },
+          money: { old: p.old.amount, new: p.next.amount, difference: p.difference, settlement: p.settlement },
+          moneyStatus: p.settlement === 'extra' ? 'waiting for Accounts to approve' : '', absorbReason: ask.absorb ? f.absorbReason.trim() : '',
+          waitingForPayment: p.settlement === 'extra', undone: null, canSettle: p.settlement === 'extra',
+        }, ...view.changes],
+      });
+    },
+    async settleSwap(orderId, changeId, action, reason) {
+      await wait();
+      const view = mockProductChanges(orderId);
+      if (!view.changes.find((c) => c.id === changeId)?.canSettle) throw new ApiError('This change has already been settled.', 409);
+      setMockProductChanges(orderId, {
+        ...view,
+        changes: view.changes.map((c) => (c.id !== changeId ? c : {
+          ...c, canSettle: false, waitingForPayment: false, moneyStatus: '',
+          ...(action === 'undo' ? { undone: { by: 'Demo Marketing head', at: now(), reason: reason.trim() } } : { absorbReason: reason.trim(), money: c.money && { ...c.money, settlement: 'absorbed' } }),
+        })),
+      });
+    },
     async extraLines(orderId) { await wait(); return mockWorkOrder(orderId).lines.map((l) => ({ lineId: l.itemId, name: l.name, quantity: l.quantity, price: l.price })); },
     editExtra: (id, f) => patchExtra(id, (x) => {
       if (x.status !== 'awaiting_accounts') throw new ApiError('Accounts has already decided this. Cancel it and raise a new one.', 409);

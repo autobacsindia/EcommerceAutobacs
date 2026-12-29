@@ -1,10 +1,11 @@
 import {
   bankFormBody, bankFormProblem, correctionPayoutProblem, correctionProblem, correctionTargets, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem,
-  extraEditProblem, razorpayCheckText, receivedEditFields, receivedEditProblem, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections, type ReceivedEdit,
+  differenceText, extraEditProblem, swapAsk, swapFields, swapProblem, razorpayCheckText, receivedEditFields, receivedEditProblem, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections, type ReceivedEdit,
+  type SwapForm, type SwapPreview, type SwapProduct,
 } from '../src/api/orderMoney';
 import { createMockOrderMoneyApi } from '../src/api/orderMoneyMock';
 import '../src/api/moneyMock';
-import { mockWorkOrder } from '../src/api/mock';
+import { mockProductChanges, mockWorkOrder } from '../src/api/mock';
 import type { Http } from '../src/api/http';
 
 /** Records every call and answers with `reply`. */
@@ -191,5 +192,57 @@ describe('extra charges', () => {
     const v = await api.voidExtra('xe3', 'wrong order');
     expect(await api.voidExtra('xe3', 'again')).toEqual(v);
     await expect(api.editExtra('xe2', { amount: '1', reason: 'xxxxx', editReason: 'xxx' })).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('another product instead of one out of stock', () => {
+  const product: SwapProduct = { id: 'p1', name: 'Cam', price: 500, available: true, variants: [{ id: 'v1', label: 'Black', price: 500, available: true }] };
+  const f: SwapForm = { quantity: '2', variantId: 'v1', absorb: false, absorbReason: '', agreedHow: 'phone', agreedDate: '2026-12-28', agreedTime: '10:30', agreedNote: '', proof: [] };
+  const preview: SwapPreview = { old: { name: 'Old', quantity: 1, amount: 0 }, next: { name: 'Cam', quantity: 2, unitPrice: 500, amount: 1000 }, difference: 1000, settlement: 'extra', canAbsorb: true, orderTotal: { now: 0, after: 0 }, notes: [] };
+  const now = Date.parse('2026-12-29T00:00:00Z');
+
+  test('no preview is asked for until the choice is complete', () => {
+    expect(swapAsk(null, f)).toBeNull();
+    expect(swapAsk(product, { ...f, variantId: '' })).toBeNull();
+    for (const quantity of ['0', '', '1.5', '101', '-1']) expect(swapAsk(product, { ...f, quantity })).toBeNull();
+    expect(swapAsk(product, f)).toEqual({ product: 'p1', variantId: 'v1', quantity: 2, absorb: false });
+  });
+  test('nothing can be confirmed without the server’s amounts, the agreement, and a reason for the old price', () => {
+    expect(swapProblem(f, undefined, now)).not.toBe('');
+    expect(swapProblem(f, preview, now)).toBe('');
+    expect(swapProblem({ ...f, agreedHow: '' }, preview, now)).toMatch('agreed');
+    expect(swapProblem({ ...f, agreedDate: '2026-12-30' }, preview, now)).toMatch('future');
+    expect(swapProblem({ ...f, absorb: true }, preview, now)).toMatch('old price');
+  });
+  test('the difference sent is the one shown, with the form’s key', () => {
+    const ask = swapAsk(product, f)!;
+    expect(swapFields(ask, 1000, f, 'key-12345')).toEqual([
+      ['product', 'p1'], ['quantity', '2'], ['expectedDifference', '1000'], ['agreedHow', 'phone'], ['agreedAt', '2026-12-28T05:00:00.000Z'], ['clientKey', 'key-12345'], ['variantId', 'v1'],
+    ]);
+    expect(swapFields({ ...ask, absorb: true }, 1000, { ...f, absorbReason: ' our delay ' }, 'k').slice(-2)).toEqual([['absorb', 'true'], ['absorbReason', 'our delay']]);
+    expect([differenceText(5), differenceText(-5), differenceText(0)]).toEqual(['₹5 more to pay', '₹5 to go back', 'No difference']);
+  });
+  test('paths', async () => {
+    const { calls, api } = fakeHttp({ preview, products: [] });
+    await api.swapSearch('a b');
+    await api.swapPreview('o1', 'l1', swapAsk(product, f)!);
+    await api.swapProduct('o1', 'l1', swapAsk(product, f)!, 1000, f, 'k');
+    await api.settleSwap('o1', 'pc1', 'undo', ' no longer ');
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'GET /staff/work/change-product/search?q=a%20b', 'POST /staff/work/orders/o1/lines/l1/change-product/preview', 'UPLOAD /staff/work/orders/o1/lines/l1/change-product', 'POST /staff/orders/o1/product-changes/pc1/settle',
+    ]);
+    expect(calls[3].body).toEqual({ action: 'undo', reason: 'no longer' });
+  });
+  test('demo: a moved price is refused, the same key twice is one change, settling twice is refused', async () => {
+    const api = createMockOrderMoneyApi();
+    const ask = { product: 'sw1', variantId: null, quantity: 1, absorb: false };
+    const p = await api.swapPreview('o1', 'l2', ask);
+    await expect(api.swapProduct('o1', 'l2', ask, p.difference - 1, f, 'swap-key')).rejects.toMatchObject({ status: 409 });
+    await api.swapProduct('o1', 'l2', ask, p.difference, f, 'swap-key');
+    await api.swapProduct('o1', 'l2', ask, p.difference, f, 'swap-key');
+    const view = mockProductChanges('o1');
+    expect(view.changes).toHaveLength(1);
+    await api.settleSwap('o1', view.changes[0].id, 'undo', 'customer said no');
+    await expect(api.settleSwap('o1', view.changes[0].id, 'undo', 'customer said no')).rejects.toMatchObject({ status: 409 });
   });
 });

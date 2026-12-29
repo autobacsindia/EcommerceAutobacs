@@ -8,7 +8,7 @@ import type { Frame, WorkOrder } from './types';
 import type { ExtraCharge, ReceivedPurpose } from './queues';
 import { withPhoto } from './tasks';
 import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
-import { isRealDate, istDate } from '../lib/dates';
+import { isRealDate, istDate, istInstant } from '../lib/dates';
 import { rupees } from '../lib/format';
 
 const e = encodeURIComponent;
@@ -21,6 +21,9 @@ export const orderMoneyPaths = {
   markNotRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-not-refunded`,
   corrections: (orderId: string) => `/staff/orders/${e(orderId)}/price-corrections`,
   correction: (orderId: string, id: string, action: 'approve' | 'reject' | 'cancel' | 'pay') => `/staff/orders/${e(orderId)}/price-corrections/${e(id)}/${action}`,
+  swapSearch: (q: string) => `/staff/work/change-product/search?q=${e(q)}`,
+  swap: (orderId: string, lineId: string) => `/staff/work/orders/${e(orderId)}/lines/${e(lineId)}/change-product`,
+  settleSwap: (orderId: string, changeId: string) => `/staff/orders/${e(orderId)}/product-changes/${e(changeId)}/settle`,
   orderExtras: (orderId: string) => `/staff/orders/${e(orderId)}/extra-charges`,
   extra: (id: string, action?: 'void' | 'received' | 'price-change') => `/staff/extra-charges/${e(id)}${action ? `/${action}` : ''}`,
   correctionQueue: (cursor?: string | null) => `/staff/price-corrections?tab=approval${cursor ? `&cursor=${e(cursor)}` : ''}`,
@@ -205,7 +208,55 @@ export function receivedEditFields(f: ReceivedEdit): [string, string][] {
   ];
 }
 
+// ── another product instead of one that is out of stock ──────────────────────
+
+export type SwapProduct = {
+  id: string; name: string; sku?: string; price: number; available: boolean;
+  variants: { id: string; label: string; price: number; available: boolean }[];
+};
+export type SwapAsk = { product: string; variantId: string | null; quantity: number; absorb: boolean };
+/** The server's amounts for the change, before anything is saved. */
+export type SwapPreview = {
+  old: { name: string; quantity: number; amount: number };
+  next: { name: string; quantity: number; unitPrice: number; amount: number };
+  difference: number; settlement: string; canAbsorb: boolean;
+  orderTotal: { now: number; after: number }; notes: string[];
+};
+export type SwapForm = { quantity: string; variantId: string; absorb: boolean; absorbReason: string; agreedHow: string; agreedDate: string; agreedTime: string; agreedNote: string; proof: Frame[] };
+const MIN_REASON = 5;
+
+/** What to ask the server a preview for, or null while the choice is not complete. */
+export function swapAsk(product: SwapProduct | null, f: Pick<SwapForm, 'quantity' | 'variantId' | 'absorb'>): SwapAsk | null {
+  if (!product || (product.variants.length && !f.variantId)) return null;
+  if (!/^[1-9]\d{0,2}$/.test(f.quantity) || Number(f.quantity) > 100) return null;
+  return { product: product.id, variantId: f.variantId || null, quantity: Number(f.quantity), absorb: f.absorb };
+}
+export function swapProblem(f: SwapForm, p: SwapPreview | undefined, now = Date.now()): string {
+  if (!p) return 'Choose the new product first.';
+  if (f.absorb && p.difference > 0 && f.absorbReason.trim().length < MIN_REASON) return 'Write why the customer gets it at the old price.';
+  if (!f.agreedHow) return 'Choose how the customer agreed.';
+  if (!isRealDate(f.agreedDate) || !/^\d{2}:\d{2}$/.test(f.agreedTime)) return 'Choose when the customer agreed.';
+  return Date.parse(istInstant(f.agreedDate, f.agreedTime)) > now ? 'The time the customer agreed cannot be in the future.' : '';
+}
+/** `difference` is the one the person saw: the server refuses if a price moved since. */
+export function swapFields(ask: SwapAsk, difference: number, f: SwapForm, clientKey: string): [string, string][] {
+  return [
+    ['product', ask.product], ['quantity', String(ask.quantity)], ['expectedDifference', String(difference)],
+    ['agreedHow', f.agreedHow], ['agreedAt', istInstant(f.agreedDate, f.agreedTime)], ['clientKey', clientKey],
+    ...(ask.variantId ? [['variantId', ask.variantId] as [string, string]] : []),
+    ...(f.agreedNote.trim() ? [['agreedNote', f.agreedNote.trim()] as [string, string]] : []),
+    ...(ask.absorb ? [['absorb', 'true'], ['absorbReason', f.absorbReason.trim()]] as [string, string][] : []),
+  ];
+}
+export const differenceText = (n: number) => (n > 0 ? `${rupees(n)} more to pay` : n < 0 ? `${rupees(-n)} to go back` : 'No difference');
+
 export interface OrderMoneyApi {
+  swapSearch(q: string): Promise<SwapProduct[]>;
+  swapPreview(orderId: string, lineId: string, ask: SwapAsk): Promise<SwapPreview>;
+  /** The same clientKey twice makes one change. */
+  swapProduct(orderId: string, lineId: string, ask: SwapAsk, difference: number, f: SwapForm, clientKey: string): Promise<void>;
+  /** The customer will not pay the difference. Refused (409) once settled. */
+  settleSwap(orderId: string, changeId: string, action: 'absorb' | 'undo', reason: string): Promise<void>;
   extraLines(orderId: string): Promise<ExtraLine[]>;
   /** Until Accounts has decided. The same values again change nothing. */
   editExtra(id: string, f: ExtraEdit): Promise<ExtraCharge>;
@@ -238,6 +289,15 @@ export function createOrderMoneyApi({ http, isWeb }: { http: Http; isWeb: boolea
   const p = orderMoneyPaths;
   const correct = async (path: string, body: unknown) => (await http.post<{ correction: PriceCorrection }>(path, body)).correction;
   return {
+    swapSearch: async (q) => (await http.get<{ products: SwapProduct[] }>(p.swapSearch(q))).products,
+    swapPreview: async (id, lineId, ask) => (await http.post<{ preview: SwapPreview }>(`${p.swap(id, lineId)}/preview`, ask)).preview,
+    async swapProduct(id, lineId, ask, difference, f, clientKey) {
+      const form = new FormData();
+      for (const [k, v] of swapFields(ask, difference, f, clientKey)) form.append(k, v);
+      for (const [i, file] of f.proof.entries()) await withPhoto(form, file, isWeb, 'proof', i);
+      await http.upload(p.swap(id, lineId), form);
+    },
+    settleSwap: async (id, changeId, action, reason) => { await http.post(p.settleSwap(id, changeId), { action, reason: reason.trim() }); },
     extraLines: async (id) => (await http.get<{ items?: ExtraLine[] }>(p.orderExtras(id))).items ?? [],
     editExtra: async (id, f) => (await http.put<{ extra: ExtraCharge }>(p.extra(id), extraEditBody(f))).extra,
     voidExtra: async (id, reason) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'void'), { reason: reason.trim() })).extra,

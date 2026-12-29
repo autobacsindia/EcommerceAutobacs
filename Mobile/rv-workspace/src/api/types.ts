@@ -139,16 +139,24 @@ export type SaleHistory = {
 };
 export type OverdueFile = { name: string; mime: string; size: number; url: string };
 type ProductSide = { name: string; quantity: number };
-/** GET /staff/orders/:id/product-changes: read only here. */
+/** GET /staff/orders/:id/product-changes. */
 export type ProductChange = {
-  id: string; from: ProductSide; to: ProductSide; by: string; at: string;
+  id: string; lineId?: string; from: ProductSide; to: ProductSide; by: string; at: string;
   agreement: { howLabel: string; at: string; note: string; proof: StaffFile[] };
   /** null for teams that see no selling prices. */
   money: { old: number; new: number; difference: number; settlement: string } | null;
   moneyStatus: string; absorbReason: string; waitingForPayment: boolean;
   undone: { by: string; at: string; reason: string } | null;
+  /** The customer has not paid the difference: give it at the old price, or take the change back. */
+  canSettle?: boolean;
 };
-export type ProductChanges = { changes: ProductChange[]; invoiceNeedsReplacing: boolean };
+export type ChangeableLine = { lineId: string; name: string; quantity: number };
+export type ProductChanges = {
+  changes: ProductChange[]; invoiceNeedsReplacing: boolean;
+  /** Out-of-stock lines this person may change to another product now (the server's list). */
+  changeable: ChangeableLine[];
+  agreementChannels: { value: string; label: string }[];
+};
 
 /** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
 export type WorkOrder = {
