@@ -142,3 +142,70 @@ it('retry-safe: a timed-out submit and its retry send the SAME submissionId; a "
     global.XMLHttpRequest = orig;
   }
 });
+
+describe('dropped uploads retry on their own', () => {
+  const orig = global.XMLHttpRequest;
+  /** `answer(slot, nth try)` returns an HTTP status, or 0 for a dropped connection. */
+  function fakeUploads(answer: (slot: string, n: number) => number) {
+    const tries: Record<string, number> = {};
+    class FakeXHR {
+      status = 0; upload = { onprogress: null }; onload: (() => void) | null = null; onerror: (() => void) | null = null;
+      url = '';
+      open(_m: string, url: string) { this.url = url; }
+      setRequestHeader() {}
+      send() {
+        const slot = this.url.split('/').pop()!;
+        tries[slot] = (tries[slot] || 0) + 1;
+        this.status = answer(slot, tries[slot]);
+        setTimeout(() => (this.status ? this.onload?.() : this.onerror?.()), 0);
+      }
+    }
+    (global as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = FakeXHR;
+    return tries;
+  }
+  beforeEach(() => {
+    jest.useFakeTimers();
+    post.mockImplementation(async (url: string) => (url.endsWith('upload-signature')
+      ? {
+        success: true, provider: 'r2', folder: 'f',
+        uploads: ['videoOne', 'videoTwo', 'resume'].map((slot) => ({ slot, uploadUrl: `https://r2.test/${slot}`, key: `k/${slot}`, contentType: 'video/mp4' })),
+      }
+      : {}));
+  });
+  afterEach(() => { jest.useRealTimers(); global.XMLHttpRequest = orig; });
+  const calls = (end: string) => post.mock.calls.filter(([u]) => String(u).endsWith(end)).length;
+
+  it('a dropped connection then a 503 still ends in one saved application, re-sending only that file', async () => {
+    const tries = fakeUploads((slot, n) => (slot !== 'videoOne' ? 200 : [0, 503, 200][n - 1]));
+    const { container } = render(<CareersApplication postings={[posting]} />);
+    fillAndSubmit(container);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(container.querySelector('#q1-status')!.textContent).toBe('Connection dropped. Trying again…');
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(tries).toEqual({ videoOne: 3, videoTwo: 1, resume: 1 });
+    expect(calls('upload-signature')).toBe(1);
+    expect(calls('/careers/applications')).toBe(1);
+    expect(report).not.toHaveBeenCalled();
+    expect(container.querySelector<HTMLElement>('#rv-success')!.style.display).toBe('flex');
+  });
+
+  it('gives up after four tries, says so, and lets the applicant press Submit again', async () => {
+    const tries = fakeUploads((slot) => (slot === 'videoTwo' ? 0 : 200));
+    const { container } = render(<CareersApplication postings={[posting]} />);
+    fillAndSubmit(container);
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(tries.videoTwo).toBe(4);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(calls('/careers/applications')).toBe(0);
+    expect(container.querySelector('#rv-errMsg')!.textContent).toBe('Network error during upload.');
+    expect(container.querySelector<HTMLButtonElement>('#rv-submitBtn')!.disabled).toBe(false);
+  });
+
+  it('a refused link (403) is not retried', async () => {
+    const tries = fakeUploads((slot) => (slot === 'resume' ? 403 : 200));
+    const { container } = render(<CareersApplication postings={[posting]} />);
+    fillAndSubmit(container);
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(tries.resume).toBe(1);
+  });
+});
