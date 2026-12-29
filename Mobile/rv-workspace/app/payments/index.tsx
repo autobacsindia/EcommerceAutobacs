@@ -23,7 +23,7 @@ import { rupees } from '../../src/lib/format';
 import { HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T, type Tone } from '../../src/ui';
-import { Empty, PagedList, ReasonBox } from '../../src/ui/kit';
+import { Empty, NavRow, PagedList, ReasonBox } from '../../src/ui/kit';
 import { listFilters } from '../../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 import { ToPayList } from '../../src/ui/ToPayList';
@@ -166,7 +166,15 @@ export default function Payments() {
         <Button label="Raise an expense" variant={access.paySupplier ? 'outline' : 'primary'} icon="add-circle-outline" onPress={() => router.push('/payments/new')} style={{ flexGrow: 1 }} />
         <Button label="Fuel / travel claim" icon="car-outline" onPress={() => router.push('/payments/fuel')} style={{ flexGrow: 1 }} />
       </View>
-      {access.supplierCredit ? <Button label="Supplier credit — what suppliers owe us" icon="swap-vertical-outline" onPress={() => router.push('/supplier-credit')} /> : null}
+      <Card style={{ paddingVertical: 0 }}>
+        <NavRow icon="repeat-outline" label="Subscriptions and dues" hint="Tools and bills, and when each is due" last={!access.supplierCredit} onPress={() => router.push('/payments/subscriptions')} />
+        {access.supplierCredit ? (
+          <>
+            <NavRow icon="receipt-outline" label="Bills we owe suppliers" hint="What is owed, due and overdue" onPress={() => router.push('/payments/bills')} />
+            <NavRow icon="swap-vertical-outline" label="Supplier credit" hint="What suppliers owe us" last onPress={() => router.push('/supplier-credit')} />
+          </>
+        ) : null}
+      </Card>
       {access.paymentsDesk ? (
         <>
           <Segmented
@@ -202,7 +210,7 @@ export default function Payments() {
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <PaymentCard key={p.id} p={p} />)}</View>}
       />
       </>}
-      <T kind="caption" style={{ textAlign: 'center' }}>Raising a foreign bill, paying many supplier bills in one transfer and editing a request are on RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>Raising a foreign bill and paying many supplier bills in one transfer are on RV web.</T>
     </Screen>
   );
 }

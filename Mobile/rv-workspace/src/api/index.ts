@@ -47,6 +47,10 @@ import { createIncentivesApi, type IncentivesApi } from './incentives';
 import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
 import { createPayDeskApi, type PayDeskApi } from './payDesk';
+import { createDuesApi, type DuesApi } from './dues';
+import { createMockDuesApi } from './duesMock';
+import { createSupplierBillsApi, type SupplierBillsApi } from './supplierBills';
+import { createMockSupplierBillsApi } from './supplierBillsMock';
 import { createGtmApi, type GtmApi } from './gtm';
 import { createMockGtmApi } from './gtmMock';
 import { createMockPayDeskApi } from './payDeskMock';
@@ -92,6 +96,10 @@ export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Subscriptions and dues, and the bills we owe suppliers. */
+export const duesApi: DuesApi = IS_MOCK ? createMockDuesApi() : createDuesApi({ http: real().http, isWeb: Platform.OS === 'web' });
+export const supplierBillsApi: SupplierBillsApi = IS_MOCK ? createMockSupplierBillsApi() : createSupplierBillsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** Notification centre, unread badge, mute settings and this phone's push token (/staff/workspace). */
 export const notifyApi: NotifyApi = IS_MOCK ? createMockNotifyApi() : createNotifyApi(real().http);
@@ -171,6 +179,8 @@ export type * from './types';
 export type * from './tasks';
 export type * from './teams';
 export type * from './payDesk';
+export type { Due, DueOptions, DuesApi } from './dues';
+export type { SupplierBill, SupplierBillsApi } from './supplierBills';
 export type * from './customerMessages';
 export type * from './queues';
 export type * from './notify';
