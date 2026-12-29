@@ -3,9 +3,10 @@
  * marketing team and the admin (server: adminOrMarketing).
  *   GET  /media/admin/articles/:id                         the saved post
  *   POST /uploads/signature { folder: 'articles', subId }  a signed target for a new cover picture
- *   PUT  /media/admin/articles/:id                         ONLY the fields that changed — never `content`
- * The body was written in RV web's rich-text editor (headings, links,
- * pictures), so the phone shows its words and leaves it untouched. A changed
+ *   PUT  /media/admin/articles/:id                         ONLY the fields that changed
+ * The body comes from RV web's rich-text editor. It opens for editing only when
+ * the phone can give back exactly the HTML that is saved (lib/blogForms
+ * bodyForEditing); with bold, links or pictures in it, it is shown and never sent. A changed
  * URL is sent only when it changed; a taken URL is refused by the server (409)
  * with its own words. Before saving the post is read again; a change someone
  * else made to the same fields stops the save. The server purges its caches.
@@ -20,6 +21,8 @@ import { SeoFields, Toggle } from '../../src/catalogue/parts';
 import { uploadPublicImage } from '../../src/files/imageUpload';
 import { choosePhotos, PICK_FAILED } from '../../src/files/pick';
 import type { PickedFile } from '../../src/lib/attachments';
+import { bodyForEditing, FORMAT_HINT } from '../../src/lib/blogForms';
+import { linesToRich } from '../../src/lib/richText';
 import {
   changedSince, fieldErrorsOf, NOTHING_CHANGED, plainText, postBody, postDraftOf, postValue, saveErrorText, seoEdited, StaleError, type PostDraft,
 } from '../../src/lib/catalogueForms';
@@ -43,14 +46,21 @@ export default function PostEdit() {
   const set = (patch: Partial<PostDraft>) => { if (draft) setTyped({ ...draft, ...patch }); };
   const shown = draft && cover ? { ...draft, coverImage: cover.uri } : draft;
   const check = shown && saved ? postBody(shown, saved) : null;
+  /** The body's own box: null until typed in, and never offered when formatting would be lost. */
+  const [text, setText] = useState<string | null>(null);
+  const lines = saved ? bodyForEditing(saved.content) : null;
+  const newContent = text !== null && lines !== null && text !== lines ? linesToRich(text) : null;
+  const bodyEmpty = newContent !== null && !text?.trim();
 
   const save = useMutation({
     meta: { haptic: true },
     mutationFn: async () => {
       if (!saved || !draft) throw new Error('The post has not loaded yet.');
       const first = postBody(cover ? { ...draft, coverImage: cover.uri } : draft, saved);
-      if (!first.body) throw new Error(Object.values(first.errors)[0] ?? NOTHING_CHANGED);
+      const [bad] = Object.values(first.errors);
+      if (bad || (!first.body && newContent === null)) throw new Error(bad ?? NOTHING_CHANGED);
       const fresh = await catalogueApi.post(id);
+      if (newContent !== null && (fresh.content ?? '') !== (saved.content ?? '')) throw new StaleError();
       if (changedSince(saved, fresh, first.changed, postValue).length) throw new StaleError();
       let final = draft;
       if (cover) {
@@ -58,8 +68,7 @@ export default function PostEdit() {
         final = { ...draft, coverImage: up.url };
       }
       const r = postBody(final, saved);
-      if (!r.body) throw new Error(Object.values(r.errors)[0] ?? NOTHING_CHANGED);
-      await catalogueApi.savePost(id, r.body);
+      await catalogueApi.savePost(id, { ...r.body, ...(newContent !== null && { content: newContent }) });
     },
     onSuccess: () => router.back(),
     onSettled: () => qc.invalidateQueries({ queryKey: CATALOGUE_KEYS.posts }),
@@ -115,25 +124,34 @@ export default function PostEdit() {
       <SeoFields value={draft.seo} onChange={(seo) => set({ seo })} edited={seoEdited(draft.seo, saved.seo)} error={errors.seo} defaults={{ title: draft.title, description: draft.excerpt || undefined }} />
 
       <Section title="The post">
-        <T kind="small" numberOfLines={12}>{body || 'No text yet.'}</T>
-        <T kind="caption">The post’s body has headings, links and pictures from RV web’s editor, so it is shown here but changed on RV web.</T>
+        {lines !== null ? (
+          <>
+            <Field label="Text *" value={text ?? lines} onChangeText={setText} multiline editable={!busy} error={bodyEmpty ? 'Please write some content for the post.' : undefined} />
+            <T kind="caption">{FORMAT_HINT}</T>
+          </>
+        ) : (
+          <>
+            <T kind="small" numberOfLines={12}>{body || 'No text yet.'}</T>
+            <T kind="caption">This post has formatting the phone would lose (such as bold text, links or pictures), so its text is changed on RV web.</T>
+          </>
+        )}
       </Section>
 
       {save.error instanceof StaleError ? (
         <Card style={{ gap: spacing.sm }}>
           <T kind="small" style={{ color: colors.bad }}>{saveErrorText(save.error)}</T>
-          <Button label="Reload the post" icon="refresh-outline" onPress={() => { save.reset(); setTyped(null); setCover(null); void one.refetch(); }} />
+          <Button label="Reload the post" icon="refresh-outline" onPress={() => { save.reset(); setTyped(null); setCover(null); setText(null); void one.refetch(); }} />
         </Card>
       ) : save.error ? <T kind="small" style={{ color: colors.bad }}>{saveErrorText(save.error)}</T> : null}
       <ConfirmButton
         label="Save changes"
         question={draft.status === 'published' ? 'Save? This post is (or will be) published, so the change shows on the website straight away.' : 'Save the draft? It stays off the website.'}
         confirmLabel="Yes, save"
-        disabled={!check?.body || busy}
+        disabled={(!check?.body && newContent === null) || !!Object.keys(check?.errors ?? {}).length || bodyEmpty || busy}
         loading={busy}
         onConfirm={() => save.mutate()}
       />
-      {!check?.body && !Object.keys(errors).length ? <T kind="caption" style={{ textAlign: 'center' }}>{NOTHING_CHANGED}</T> : null}
+      {!check?.body && newContent === null && !Object.keys(errors).length ? <T kind="caption" style={{ textAlign: 'center' }}>{NOTHING_CHANGED}</T> : null}
     </Screen>
   );
 }

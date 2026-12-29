@@ -314,6 +314,8 @@ function Gate() {
         <Stack.Screen name="marketing/vehicle-edit" options={{ title: 'Vehicle' }} />
         <Stack.Screen name="marketing/blog" options={{ title: 'Blog & media' }} />
         <Stack.Screen name="marketing/post-edit" options={{ title: 'Post' }} />
+        <Stack.Screen name="marketing/post-new" options={{ title: 'New post' }} />
+        <Stack.Screen name="marketing/media-edit" options={{ title: 'Photo or video' }} />
         <Stack.Screen name="marketing/seo" options={{ title: 'Page SEO' }} />
         <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>

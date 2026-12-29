@@ -44,7 +44,8 @@ import { createMockMarketingApi, demoLeads } from './marketingMock';
 import { createMockSiteOrdersApi, createSiteOrdersApi, type SiteOrdersApi } from './siteOrders';
 import { createMockSiteLeadsApi, createSiteLeadsApi, type SiteLeadsApi } from './siteLeads';
 import { createCatalogueApi, type CatalogueApi } from './catalogue';
-import { createMockCatalogueApi } from './catalogueMock';
+import { createMockCatalogueApi, demoPosts } from './catalogueMock';
+import { createBlogMediaApi, createMockBlogMediaApi, type BlogMediaApi } from './blogMedia';
 import { createPartnersApi, type PartnersApi } from './partners';
 import { createMockPartnersApi } from './partnersMock';
 import { createIncentivesApi, type IncentivesApi } from './incentives';
@@ -179,6 +180,11 @@ export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : crea
 
 /** Products, brands, categories, vehicles, blog posts and page SEO (marketing + admin). */
 export const catalogueApi: CatalogueApi = IS_MOCK ? createMockCatalogueApi() : createCatalogueApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** New blog posts, and the blog's photos, videos and counts (marketing + admin). */
+export const blogMediaApi: BlogMediaApi = IS_MOCK
+  ? createMockBlogMediaApi(({ seo, ...b }) => { demoPosts.unshift({ ...b, _id: `a${Date.now()}`, slug: `demo-${Date.now()}`, createdAt: new Date().toISOString(), seo: seo ?? null }); })
+  : createBlogMediaApi(real().http);
 
 /** Everyone's Roav Points, read only (accounts + admin). */
 export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
