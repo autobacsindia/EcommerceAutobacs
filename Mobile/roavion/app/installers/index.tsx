@@ -5,16 +5,19 @@
  * Same data as the website's /installers page.
  */
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Keyboard, Linking, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchInstallers } from '../../src/api/installers';
+import { fetchArea, fetchInstallers } from '../../src/api/installers';
 import InstallerMap, { type InstallerMapHandle } from '../../src/installers/InstallerMap';
-import { filterInstallers, fullAddress, telHref, whatsappHref, type Installer } from '../../src/installers/rules';
+import {
+  areaFromInstallers, citiesOf, distanceKm, filterInstallers, formatKm, fullAddress, inPlace, nearestFirst, statesOf,
+  telHref, whatsappHref, type Area, type Installer,
+} from '../../src/installers/rules';
 import { elevation, colors, font, fs, radius, spacing } from '../../src/theme';
-import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
+import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, Sheet } from '../../src/ui';
 import { WHATSAPP_URL } from '../../src/support';
 import { FeatureScreen } from '../../src/featureFlags';
 import { Text } from '../../src/ui/selectable';
@@ -33,8 +36,64 @@ function InstallersScreenContent() {
 
   const q = useQuery({ queryKey: ['installers'], queryFn: ({ signal }) => fetchInstallers(signal), staleTime: 10 * 60_000 });
   const all = useMemo(() => q.data ?? [], [q.data]);
-  const shown = useMemo(() => filterInstallers(all, query), [all, query]);
-  const points = useMemo(() => shown.map(({ slug, name, lat, lng }) => ({ slug, name, lat, lng })), [shown]);
+  const [state, setState] = useState('');
+  const [city, setCity] = useState('');
+  const [chooser, setChooser] = useState<'state' | 'city' | null>(null);
+  const [areaText, setAreaText] = useState('');
+  const [area, setArea] = useState<Area | null>(null);
+  const [areaStatus, setAreaStatus] = useState<'idle' | 'finding' | 'notfound' | 'error'>('idle');
+  /** Only the latest area search may answer. */
+  const areaRun = useRef(0);
+
+  const matching = useMemo(() => filterInstallers(inPlace(all, state, city), query), [all, state, city, query]);
+  const shown = useMemo(() => (area ? nearestFirst(matching, area) : matching), [matching, area]);
+  // From `matching`, not `shown`: re-ordering the list must not redraw the map.
+  const points = useMemo(() => matching.map(({ slug, name, lat, lng }) => ({ slug, name, lat, lng })), [matching]);
+  const options = chooser === 'state' ? statesOf(all) : citiesOf(all, state);
+  const filtered = !!(state || city || query || area);
+
+  const dropArea = () => {
+    areaRun.current += 1;
+    setArea(null);
+    setAreaStatus('idle');
+  };
+  const clearAll = () => {
+    dropArea();
+    setAreaText('');
+    setState('');
+    setCity('');
+    setQuery('');
+    setPicked(null);
+  };
+  const choose = (value: string) => {
+    if (chooser === 'state') { setState(value); setCity(''); } else setCity(value);
+    dropArea();
+    setPicked(null);
+    setChooser(null);
+  };
+  const findArea = async () => {
+    const text = areaText.trim();
+    if (text.length < 2 || areaStatus === 'finding') return;
+    Keyboard.dismiss();
+    const run = areaRun.current + 1;
+    areaRun.current = run;
+    setState('');
+    setCity('');
+    setQuery('');
+    setPicked(null);
+    const known = areaFromInstallers(all, text);
+    if (known) { setArea(known); setAreaStatus('idle'); return; }
+    setArea(null);
+    setAreaStatus('finding');
+    try {
+      const found = await fetchArea(text);
+      if (areaRun.current !== run) return;
+      setArea(found);
+      setAreaStatus(found ? 'idle' : 'notfound');
+    } catch {
+      if (areaRun.current === run) setAreaStatus('error');
+    }
+  };
   const current = picked ? shown.find((it) => it.slug === picked) ?? null : null;
 
   const pickFromList = (it: Installer) => {
@@ -69,11 +128,44 @@ function InstallersScreenContent() {
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.green} />}
       ListHeaderComponent={
         <View>
+          <View style={[s.searchWrap, s.areaWrap]}>
+            <Ionicons name="location-outline" size={18} color={colors.green} />
+            <TextInput
+              value={areaText}
+              onChangeText={(t) => { setAreaText(t); if (areaStatus !== 'finding') setAreaStatus('idle'); }}
+              onSubmitEditing={() => void findArea()}
+              placeholder="Your area or PIN, e.g. Kakkanad or 682030"
+              placeholderTextColor={colors.muted}
+              style={s.search}
+              returnKeyType="go"
+              autoCorrect={false}
+              maxLength={100}
+              accessibilityLabel="Enter area"
+            />
+            <PremiumButton
+              label={areaStatus === 'finding' ? 'Finding…' : 'Go'}
+              variant="green"
+              size="sm"
+              onPress={() => void findArea()}
+              disabled={areaStatus === 'finding' || areaText.trim().length < 2}
+            />
+          </View>
+          {areaStatus === 'notfound' || areaStatus === 'error' ? (
+            <Text style={s.areaNote} accessibilityLiveRegion="polite">
+              {areaStatus === 'notfound'
+                ? `Couldn't find “${areaText.trim()}”. Try a nearby town or the PIN code.`
+                : "The map search isn't answering right now. Try again in a moment."}
+            </Text>
+          ) : null}
+          <View style={s.selects}>
+            <Select label={state || 'All states'} on={!!state} name="State" onPress={() => setChooser('state')} />
+            <Select label={city || 'All cities'} on={!!city} name="City" onPress={() => setChooser('city')} />
+          </View>
           <View style={s.searchWrap}>
             <Ionicons name="search" size={18} color={colors.muted} />
             <TextInput
               value={query}
-              onChangeText={(t) => { setQuery(t); setPicked(null); }}
+              onChangeText={(t) => { setQuery(t); setPicked(null); if (area) dropArea(); }}
               placeholder="City, pincode or installer name"
               placeholderTextColor={colors.muted}
               style={s.search}
@@ -88,13 +180,35 @@ function InstallersScreenContent() {
             ) : null}
           </View>
           <View style={s.mapBox}>
-            <InstallerMap ref={map} points={points} onPick={setPicked} />
+            <InstallerMap ref={map} points={points} onPick={setPicked} center={area} />
           </View>
           {current ? <PickedCard it={current} onClose={() => { setPicked(null); map.current?.clear(); }} onDetails={() => router.push(`/installers/${current.slug}`)} /> : null}
-          <Text style={s.count}>
-            {shown.length} of {all.length} {all.length === 1 ? 'installer' : 'installers'}
-          </Text>
-          {!shown.length ? <Text style={s.none}>No installer matches “{query}”. Try a city name or the first digits of a pincode.</Text> : null}
+          <View style={s.countRow}>
+            <Text style={s.count}>
+              {area
+                ? `Nearest to ${area.label} first · ${shown.length} ${shown.length === 1 ? 'installer' : 'installers'}`
+                : `${shown.length} of ${all.length} ${all.length === 1 ? 'installer' : 'installers'}`}
+            </Text>
+            {filtered ? (
+              <PressScale onPress={clearAll} haptic="selection" hitSlop={10} accessibilityLabel="Clear and show all installers">
+                <Text style={s.clear}>Clear</Text>
+              </PressScale>
+            ) : null}
+          </View>
+          {!shown.length ? (
+            <Text style={s.none}>{query ? `No installer matches “${query}”. Try a city name or the first digits of a pincode.` : 'No installer matches yet.'}</Text>
+          ) : null}
+          <Sheet visible={chooser !== null} onClose={() => setChooser(null)} title={chooser === 'city' ? 'City' : 'State'}>
+            {['', ...options].map((name) => {
+              const on = (chooser === 'city' ? city : state) === name;
+              return (
+                <PressScale key={name || 'all'} onPress={() => choose(name)} haptic="selection" scaleTo={0.99} style={s.choice} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                  <Text style={[s.choiceText, on && s.choiceOn]}>{name || (chooser === 'city' ? 'All cities' : 'All states')}</Text>
+                  {on ? <Ionicons name="checkmark" size={18} color={colors.green} /> : null}
+                </PressScale>
+              );
+            })}
+          </Sheet>
         </View>
       }
       renderItem={({ item }) => (
@@ -105,6 +219,7 @@ function InstallersScreenContent() {
               <Text style={s.rowName} numberOfLines={1}>{item.name}</Text>
               <Text style={s.rowSub} numberOfLines={1}>{[item.city, item.state].filter(Boolean).join(', ')}</Text>
             </View>
+            {area ? <Text style={s.km}>{formatKm(distanceKm(area, item))}</Text> : null}
           </PressScale>
           <PressScale onPress={() => router.push(`/installers/${item.slug}`)} hitSlop={8} style={s.rowGo} accessibilityLabel={`Details for ${item.name}`}>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -112,6 +227,15 @@ function InstallersScreenContent() {
         </View>
       )}
     />
+  );
+}
+
+function Select({ name, label, on, onPress }: { name: string; label: string; on: boolean; onPress: () => void }) {
+  return (
+    <PressScale onPress={onPress} haptic="selection" style={[s.select, on && s.selectOn]} accessibilityRole="button" accessibilityLabel={`${name}: ${label}`}>
+      <Text style={[s.selectText, on && s.choiceOn]} numberOfLines={1}>{label}</Text>
+      <Ionicons name="chevron-down" size={16} color={on ? colors.green : colors.muted} />
+    </PressScale>
   );
 }
 
@@ -158,7 +282,22 @@ const s = StyleSheet.create({
   cardAddr: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted, marginTop: 2 },
   cardSvc: { fontFamily: font.medium, fontSize: fs(12), color: colors.green, marginTop: 4 },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  count: { fontFamily: font.semibold, fontSize: fs(13), color: colors.muted, marginHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.sm },
+  areaWrap: { marginBottom: 0, paddingRight: 6 },
+  areaNote: { fontFamily: font.regular, fontSize: fs(13), color: colors.ink2, marginHorizontal: spacing.lg, marginTop: spacing.sm },
+  selects: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: -spacing.xs },
+  select: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs, minHeight: 44,
+    paddingHorizontal: spacing.lg, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
+  },
+  selectOn: { borderColor: colors.green },
+  selectText: { flex: 1, fontFamily: font.medium, fontSize: fs(14), color: colors.ink },
+  choice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  choiceText: { fontFamily: font.regular, fontSize: fs(15), color: colors.ink },
+  choiceOn: { fontFamily: font.semibold, color: colors.green },
+  countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.sm },
+  count: { flex: 1, fontFamily: font.semibold, fontSize: fs(13), color: colors.muted },
+  clear: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
+  km: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
   none: { fontFamily: font.regular, fontSize: fs(14), color: colors.muted, marginHorizontal: spacing.lg },
   row: {
     flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.lg, marginBottom: spacing.md,

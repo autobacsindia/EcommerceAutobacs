@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_FORM, deliveredAtForItem, returnableLines, returnedUnits, statusAllowsReturn, stepProblem, firstProblemStep,
-  customerReasonClosed, estimateBody, returnBody, isAllowedVideoLink, fileProblem, returnStatusText, VIDEO_MAX_BYTES, PHOTO_MAX_BYTES,
+  customerReasonClosed, estimateBody, returnBody, isAllowedVideoLink, fileProblem, returnStatusText, refundArrived, returnHeading, returnRefundNote, returnReasonLabel, returnStepsDone, VIDEO_MAX_BYTES, PHOTO_MAX_BYTES,
 } from '../rules.ts';
 
 const DAY = 86400000;
@@ -163,4 +163,40 @@ test('status words', () => {
   assert.equal(returnStatusText('pending'), 'We are checking your photos');
   assert.equal(returnStatusText('refunded'), 'Refunded');
   assert.equal(returnStatusText('something_new'), 'In progress');
+});
+
+const ret = (status, refund, inspectionPassed = null) => ({ status, inspectionPassed, refund: { status: '', finalAmount: null, method: 'original_payment', ...refund } });
+
+test('a return says "Refunded" only when the money has arrived', () => {
+  const at = (s) => returnHeading(ret('refunded', { status: s }));
+  assert.equal(at('completed'), 'Refunded');
+  assert.equal(at(''), 'Refunded'); // older returns carry no refund status
+  assert.equal(at('pending'), 'Refund being arranged');
+  assert.equal(at('processing'), 'Refund on its way');
+  assert.match(at('failed'), /^Refund delayed/);
+  for (const s of ['pending', 'processing', 'failed']) assert.equal(refundArrived(ret('refunded', { status: s })), false, s);
+  assert.equal(returnHeading(ret('received', { status: 'pending' })), returnStatusText('received'));
+});
+
+test('return progress: the last step is ticked only when the refund arrived', () => {
+  const steps = (s, r = {}, i = null) => returnStepsDone(ret(s, r, i));
+  assert.equal(steps('pending'), 1);
+  assert.equal(steps('approved'), 2);
+  assert.equal(steps('courier_booked'), 2);
+  assert.equal(steps('received'), 3);
+  assert.equal(steps('received', {}, false), 3);
+  assert.equal(steps('received', {}, true), 4);
+  assert.equal(steps('refunded', { status: 'failed' }), 4);
+  assert.equal(steps('refunded', { status: 'completed' }), 5);
+  assert.equal(steps('rejected'), 0);
+  assert.equal(steps('cancelled'), 0);
+});
+
+test('refund note: bank transfer never says original payment method', () => {
+  assert.match(returnRefundNote({ status: 'processing', finalAmount: 5, method: 'original_payment' }), /original payment method/);
+  assert.match(returnRefundNote({ status: 'failed', finalAmount: 5, method: 'original_payment' }), /did not go through/);
+  for (const status of ['processing', 'failed', 'completed']) assert.equal(returnRefundNote({ status, finalAmount: 5, method: 'offline' }), 'Paid by bank transfer.');
+  assert.equal(returnRefundNote({ status: 'completed', finalAmount: 5, method: 'original_payment' }), '');
+  assert.equal(returnReasonLabel('installer_damage'), 'Damaged by our installer');
+  assert.equal(returnReasonLabel('new_code'), 'new code');
 });
