@@ -19,6 +19,7 @@ import { SOUP_STAGE_LABELS, ADMINS_TEAM } from '../../config/hotSoup.js';
 import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.js';
 import { ladderFor } from '../taskAlertService.js';
 import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
+import { isLiveForOperations } from '../orderInstallerService.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
@@ -363,8 +364,32 @@ export const gstInvoiceSource = source({
   })],
 });
 
+// ── Installer: Operations finds one by hand for an order somebody marked ─────
+// Its clock starts when Operations can first act: marked, or put back to "looking",
+// or the order reaching them (a quotation order can be marked before it is paid).
+export const orderInstallerSource = source({
+  subject: 'order_installer',
+  read: async (after, limit) => {
+    const docs = await hotSoupRepository.orderInstallers(after, limit);
+    const orders = new Map((await hotSoupRepository.installerOrders(docs.map((d) => d._id))).map((o) => [idOf(o), o]));
+    return docs.map((d) => ({ ...d, order: orders.get(idOf(d)) || null }));
+  },
+  field: '_id',
+  steps: (r, cfg) => {
+    if (!isLiveForOperations(r.order)) return [];
+    const reopened = (r.history || []).filter((h) => h.action === 'reopened').map((h) => h.at);
+    return [soupStep(cfg, {
+      subject: 'order_installer', stage: 'find', id: r._id, team: 'operations', acceptTeams: ['operations'],
+      enteredAt: latest([r.neededAt, r.order.workflow?.enteredAt || r.order.paidAt, ...reopened]),
+      title: 'Customer needs an installer', refLabel: r.order.orderNumber || short(r._id),
+      hrefAdmin: `/admin/orders/${idOf(r._id)}`, hrefTeam: `/team/orders/${idOf(r._id)}`,
+    })];
+  },
+});
+
 /** Every non-order source, in the order the board lists them. */
 export const SOUP_SOURCE_LIST = Object.freeze([
   taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
   extraChargeSource, returnSource, supplierReturnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
+  orderInstallerSource,
 ]);

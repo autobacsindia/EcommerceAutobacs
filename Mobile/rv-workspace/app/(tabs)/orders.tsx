@@ -23,6 +23,7 @@ import { Button, Card, Chip, ComingSoon, ErrorState, Li, Screen, Segmented, T } 
 import { ListSkeleton } from '../../src/ui/kit';
 import { listFilters, type ListQuery } from '../../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
+import { InstallerChip } from '../../src/orders/OrderInstaller';
 import { MarketingOrdersList } from '../marketing/orders';
 import { loaded } from '../../src/lib/queryState';
 import { Pressable } from '../../src/ui/selectable';
@@ -49,6 +50,7 @@ function OrderLine({ o, list, last }: { o: OrderRow; list: OrderList; last: bool
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {o.paymentStatus !== 'paid' || o.bankTransferPending ? <Chip label={pay.label} tone={pay.tone} /> : null}
             {o.workflowSummary ? <Chip label={o.workflowSummary} tone={stageTone(o.workflowStage)} /> : null}
+            <InstallerChip status={o.installer} />
             {o.source === 'website' ? <Chip label="Website" tone="grey" /> : null}
             {o.pinned ? <Chip label="Pinned" icon="pin" tone="info" /> : null}
           </View>

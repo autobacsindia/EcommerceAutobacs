@@ -5,7 +5,7 @@
  */
 import { ApiError } from './http';
 import { mockMe } from './mock';
-import type { CourierPayment, OpsApi } from './ops';
+import type { CourierPayment, InstallerRequest, InstallerRequestRow, OpsApi, OrderInstaller } from './ops';
 import type { ApprovalSection } from '../lib/approvals';
 import type { CourierPartner } from '../lib/couriers';
 import type { InstallerRow } from '../lib/installerForm';
@@ -71,7 +71,57 @@ export function createMockOpsApi(): OpsApi {
     if (!(me.role === 'admin' || me.staff?.team === 'operations')) throw new ApiError('Not allowed.', 403);
   };
 
+  // ── installer needed ──
+  const LABELS = { needed: 'Installer needed', found: 'Installer found', done: 'Fitting done' } as const;
+  type Need = { rev: number; request: InstallerRequest | null; history: OrderInstaller['history'] };
+  const needs = new Map<string, Need>([['o1', {
+    rev: 1,
+    request: { status: 'needed', statusLabel: LABELS.needed, note: 'Wants the camera fitted at home, weekend only.', neededAt: ago(3), neededBy: 'Demo Seller', neededByTeam: 'sales', installer: null, operationsNote: '', updatedAt: ago(3) },
+    history: [{ at: ago(3), by: 'Demo Seller', team: 'sales', action: 'Marked: customer needs an installer', note: 'Wants the camera fitted at home, weekend only.' }],
+  }]]);
+  const finds = me.role === 'admin' || me.staff?.team === 'operations';
+  const needView = (orderId: string): OrderInstaller => {
+    const n = needs.get(orderId) ?? { rev: 0, request: null, history: [] };
+    const r = n.request;
+    return {
+      orderId, rev: n.rev, request: r, waitingForPayment: false, history: [...n.history],
+      can: { mark: !r, editNote: !!r, remove: !!r && (r.status === 'needed' || finds), record: !!r && finds },
+    };
+  };
+  const changeNeed = async (orderId: string, rev: number, action: string, note: string, next: (r: InstallerRequest | null) => InstallerRequest | null) => {
+    await wait(400);
+    const n = needs.get(orderId) ?? { rev: 0, request: null, history: [] };
+    if (n.rev !== rev) throw new ApiError('Someone else just changed this. Please check it and try again.', 409);
+    needs.set(orderId, { rev: n.rev + 1, request: next(n.request), history: [{ at: new Date().toISOString(), by: me.name, team: me.staff?.team ?? '', action, note }, ...n.history] });
+    return needView(orderId);
+  };
+
   return {
+    async installerRequests({ status, q }) {
+      await wait();
+      installerStaff();
+      const rows: InstallerRequestRow[] = [...needs].flatMap(([id, n]) => (n.request?.status === status ? [{
+        id, orderNumber: 'AB-24117', createdAt: ago(5), orderStatus: 'processing', customer: { name: 'Demo Customer', phone: '9800000001' },
+        city: 'Kochi, Kerala', soldBy: 'Demo Seller', items: ['Reverse camera × 1'], request: n.request,
+      }] : []));
+      const t = (q ?? '').trim().toLowerCase();
+      return { requests: rows.filter((r) => !t || `${r.orderNumber} ${r.customer.name}`.toLowerCase().includes(t)), nextCursor: null };
+    },
+    async orderInstaller(id) { await wait(); return needView(id); },
+    markInstallerNeeded: (id, note) => changeNeed(id, needView(id).rev, 'Marked: customer needs an installer', note, () => ({
+      status: 'needed', statusLabel: LABELS.needed, note, neededAt: new Date().toISOString(), neededBy: me.name, neededByTeam: me.staff?.team ?? '',
+      installer: null, operationsNote: '', updatedAt: new Date().toISOString(),
+    })),
+    editInstallerNote: (id, rev, note) => changeNeed(id, rev, 'Note changed', note, (r) => r && { ...r, note }),
+    removeInstallerNeed: (id, rev, reason) => changeNeed(id, rev, 'Installer not needed', reason, () => null),
+    async recordInstaller(id, rev, d) {
+      if (d.status !== 'needed' && !d.name.trim()) throw new ApiError("Enter the installer's name.", 400);
+      return changeNeed(id, rev, LABELS[d.status], d.note, (r) => r && {
+        ...r, status: d.status, statusLabel: LABELS[d.status], operationsNote: d.note,
+        installer: d.status === 'needed' ? null : { installerId: d.installerId, name: d.name.trim(), phone: d.phone, place: d.place, date: d.date },
+      });
+    },
+
     async approvalSummary() {
       await wait();
       const sections = demoSections();
