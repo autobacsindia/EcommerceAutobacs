@@ -46,11 +46,15 @@ export default function PostEdit() {
   const set = (patch: Partial<PostDraft>) => { if (draft) setTyped({ ...draft, ...patch }); };
   const shown = draft && cover ? { ...draft, coverImage: cover.uri } : draft;
   const check = shown && saved ? postBody(shown, saved) : null;
-  /** The body's own box: null until typed in, and never offered when formatting would be lost. */
-  const [text, setText] = useState<string | null>(null);
-  const lines = saved ? bodyForEditing(saved.content) : null;
-  const newContent = text !== null && lines !== null && text !== lines ? linesToRich(text) : null;
-  const bodyEmpty = newContent !== null && !text?.trim();
+  /**
+   * The body's own box: null until typed in, never offered when formatting would
+   * be lost. `from` is the saved body the typing started on: a refresh while
+   * typing must not make someone else's newer text look like ours.
+   */
+  const [text, setText] = useState<{ value: string; from: string } | null>(null);
+  const lines = saved ? bodyForEditing(text?.from ?? saved.content) : null;
+  const newContent = text && lines !== null && text.value !== lines ? linesToRich(text.value) : null;
+  const bodyEmpty = newContent !== null && !text?.value.trim();
 
   const save = useMutation({
     meta: { haptic: true },
@@ -60,7 +64,7 @@ export default function PostEdit() {
       const [bad] = Object.values(first.errors);
       if (bad || (!first.body && newContent === null)) throw new Error(bad ?? NOTHING_CHANGED);
       const fresh = await catalogueApi.post(id);
-      if (newContent !== null && (fresh.content ?? '') !== (saved.content ?? '')) throw new StaleError();
+      if (newContent !== null && (fresh.content ?? '') !== text?.from) throw new StaleError();
       if (changedSince(saved, fresh, first.changed, postValue).length) throw new StaleError();
       let final = draft;
       if (cover) {
@@ -126,7 +130,7 @@ export default function PostEdit() {
       <Section title="The post">
         {lines !== null ? (
           <>
-            <Field label="Text *" value={text ?? lines} onChangeText={setText} multiline editable={!busy} error={bodyEmpty ? 'Please write some content for the post.' : undefined} />
+            <Field label="Text *" value={text?.value ?? lines} onChangeText={(value) => setText({ value, from: text?.from ?? saved.content ?? '' })} multiline editable={!busy} error={bodyEmpty ? 'Please write some content for the post.' : undefined} />
             <T kind="caption">{FORMAT_HINT}</T>
           </>
         ) : (
