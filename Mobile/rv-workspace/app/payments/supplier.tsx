@@ -15,7 +15,7 @@
  * A double tap or a retry cannot raise two: the button is off while sending, and
  * the server refuses a second open payment for the same item / part (409); a
  * payment not for an order carries one clientId per form, stored once.
- * Kept on RV web: made-to-order deals paid in parts.
+ * Made-to-order deals paid in parts are on the order itself (src/orders/SupplierDeal).
  */
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -199,7 +199,7 @@ export default function SupplierPayment() {
         </>
       )}
       <T kind="caption" style={{ textAlign: 'center' }}>
-        Made-to-order deals paid in parts are raised on RV web.
+        Made-to-order deals paid in parts are set up on the order itself.
       </T>
     </Screen>
   );
