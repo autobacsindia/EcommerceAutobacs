@@ -3,8 +3,8 @@
  * team and the admin (server: adminOrMarketing).
  *   GET /vehicles/admin/all?page=&limit=20[&search=]    make or model; the server pages by number, as on RV web
  * Tapping a vehicle opens its form (marketing/vehicle-edit), where it is also
- * switched on or off. Delete is the admin's; fitting many products at once is
- * on RV web (one product's vehicles are set in its own form here).
+ * switched on or off. From there its products open too
+ * (marketing/linked-products). Delete is the admin's.
  */
 import { useState } from 'react';
 import { Image, View } from 'react-native';
@@ -65,7 +65,7 @@ export default function Vehicles() {
         empty={<Empty icon="car-outline" title={search ? 'No vehicle matches' : 'No vehicles yet'} hint="Tap New vehicle to add one." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((v) => <VehicleRow key={v._id} v={v} />)}</View>}
       />
-      <WebOnly>Fitting many products to a vehicle at once is on RV web. One product’s vehicles are set in its product form here. Deleting a vehicle is the admin’s.</WebOnly>
+      <WebOnly>Deleting a vehicle is the admin’s, on RV web. To see or add the products that fit a vehicle, open the vehicle.</WebOnly>
     </Screen>
   );
 }

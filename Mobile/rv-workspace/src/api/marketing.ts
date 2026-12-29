@@ -60,7 +60,7 @@ export type Coupon = {
   startsAt?: string | null;
   firstOrderOnly?: boolean;
   usageLimitPerUser?: number | null;
-  /** "Only on…" limits. Ids, or populated documents. Edited on RV web; the phone sends them back as saved. */
+  /** "Only on…" limits. Ids, or populated documents. The phone edits the vehicles; the others go back as saved. */
   appliesTo?: {
     categories?: (string | { _id?: string })[];
     brandSlugs?: string[];

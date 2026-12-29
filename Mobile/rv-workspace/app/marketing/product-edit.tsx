@@ -29,20 +29,21 @@ import { uploadPublicImage } from '../../src/files/imageUpload';
 import {
   fieldErrorsOf, NOTHING_CHANGED, productBody, productDraftOf, productSummary, saveErrorText, seoEdited, StaleError, type ProductDraft,
 } from '../../src/lib/catalogueForms';
-import { festivalState } from '../../src/lib/productOffers';
 import { loaded } from '../../src/lib/queryState';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton } from '../../src/ui/kit';
+import { useBase } from '../../src/ui/useBase';
 
 export default function ProductEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const one = useQuery({ queryKey: CATALOGUE_KEYS.product(id), queryFn: () => catalogueApi.product(id) });
   const state = loaded(one);
-  const saved = state.kind === 'ready' ? state.data : null;
+  const live = state.kind === 'ready' ? state.data : null;
   const [typed, setTyped] = useState<ProductDraft | null>(null);
+  const saved = useBase(live, typed !== null);
   const draft = typed ?? (saved ? productDraftOf(saved) : null);
   const set = (patch: Partial<ProductDraft>) => { if (draft) setTyped({ ...draft, ...patch }); };
   // Where the old link goes while the product is off: read when it matters, saved with the product.
@@ -116,8 +117,8 @@ export default function ProductEdit() {
       {!ready && !Object.keys(errors).length ? <T kind="caption" style={{ textAlign: 'center' }}>{NOTHING_CHANGED}</T> : null}
 
       <SeoScoreCard draft={draft} saved={saved} />
-      <SeoReviewCard product={saved} />
-      <FestivalCard key={festivalState(saved)} product={saved} />
+      <SeoReviewCard product={live ?? saved} />
+      <FestivalCard product={live ?? saved} />
     </Screen>
   );
 }

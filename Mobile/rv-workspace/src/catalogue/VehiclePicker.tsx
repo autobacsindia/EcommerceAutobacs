@@ -2,9 +2,10 @@
  * Pick vehicles for a product or a coupon.
  *   GET /vehicles/admin/list                      the first 500 (the server says `truncated` when there are more)
  *   GET /vehicles/admin/all?page=1&limit=20&search=   only when the list was cut: what is typed is searched on the server
- * `known` labels the vehicles already picked, so one outside the first 500 still shows its name.
+ *   GET /vehicles/:id                             a picked vehicle outside the first 500 that nobody named
+ * `known` labels the vehicles already picked, when the screen has their names.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { catalogueApi, errorMessage, type VehicleOption } from '../api';
 import { CATALOGUE_KEYS } from '../api/catalogue';
@@ -16,11 +17,13 @@ import { PickList } from './parts';
 
 const PICKER_STALE = 5 * 60_000;
 
-export function VehiclePicker({ selected, onChange, known = [], error }: {
+export function VehiclePicker({ selected, onChange, known = [], error, onNames }: {
   selected: string[];
   /** `vehicles` = every vehicle this picker can name, for the screen's own labels. */
   onChange: (ids: string[], vehicles: VehicleOption[]) => void;
   known?: VehicleOption[];
+  /** Told the name of every vehicle the picker knows (for the question before saving). */
+  onNames?: (names: Map<string, string>) => void;
   error?: string;
 }) {
   const [text, setText] = useState('');
@@ -35,8 +38,17 @@ export function VehiclePicker({ selected, onChange, known = [], error }: {
     enabled: cut && search.length > 1,
     staleTime: PICKER_STALE,
   });
+  const unnamed = cut ? selected.filter((id) => !mergeVehicles(all.data?.vehicles ?? [], picked, known).some((v) => v._id === id)).slice(0, 50) : [];
+  const rest = useQuery({
+    queryKey: [...CATALOGUE_KEYS.pickers, 'vehicles', 'named', unnamed.join()],
+    queryFn: () => Promise.all(unnamed.map((id) => catalogueApi.vehicle(id))),
+    enabled: unnamed.length > 0,
+    staleTime: PICKER_STALE,
+  });
+  const vehicles = mergeVehicles(all.data?.vehicles ?? [], more.data?.vehicles ?? [], picked, known, rest.data ?? []);
+  const nameText = JSON.stringify(vehicles.map((v) => [v._id, vehicleLabel(v)]));
+  useEffect(() => { onNames?.(new Map(JSON.parse(nameText) as [string, string][])); }, [nameText, onNames]);
   if (all.error && !all.data) return <ErrorState message={errorMessage(all.error)} onRetry={() => void all.refetch()} />;
-  const vehicles = mergeVehicles(all.data?.vehicles ?? [], more.data?.vehicles ?? [], picked, known);
   return (
     <>
       <PickList

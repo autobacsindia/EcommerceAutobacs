@@ -23,15 +23,17 @@ import { ConfirmButton } from '../ui/ConfirmButton';
 import { FilterSelect } from '../ui/FilterSelect';
 import { Section } from '../ui/kit';
 import { Pressable } from '../ui/selectable';
+import { useBase } from '../ui/useBase';
 import { useDebounced } from '../ui/useDebounced';
 
 const Bad = ({ text }: { text?: string }) => (text ? <T kind="small" style={{ color: colors.bad }}>{text}</T> : null);
 
 // ── Diwali offer ─────────────────────────────────────────────────────────────
 
-export function FestivalCard({ product }: { product: CatalogueProduct }) {
+export function FestivalCard({ product: live }: { product: CatalogueProduct }) {
   const qc = useQueryClient();
   const [typed, setTyped] = useState<FestivalDraft | null>(null);
+  const product = useBase(live, typed !== null);
   const draft = typed ?? festivalDraftOf(product);
   const set = (patch: Partial<FestivalDraft>) => { save.reset(); setTyped({ ...draft, ...patch }); };
   const check = festivalSave(draft, product);

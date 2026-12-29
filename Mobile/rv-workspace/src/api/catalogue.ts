@@ -19,6 +19,8 @@
  *                POST /brands · PUT /brands/:id   multipart (`logo` file), like RV web
  *   Categories   GET  /categories/admin/all · GET /categories/:id
  *                POST /categories · PUT /categories/:id   multipart (`image` file)
+ *   Their products  GET /brands/:id/products?page= · POST { productIds } · DELETE /brands/:id/products/:productId
+ *                GET /vehicles/:id/products?page=[&search=] · POST /vehicles/:id/products/map { productIds } · DELETE /vehicles/:id/products/:productId
  *   Vehicles     GET  /vehicles/admin/all?page=&limit=20[&search=] · GET /vehicles/:id
  *                POST /vehicles · PUT /vehicles/:id   multipart (`image` file)
  *   Blog         GET  /media/admin/articles?page=&limit=20&type=blog[&status=] · GET /media/admin/articles/:id
@@ -167,6 +169,10 @@ export type Brand = { _id: string; name: string; slug?: string; description?: st
 export type BrandPage = { brands: Brand[]; page: number; pages: number; total: number };
 
 export type Vehicle = { _id: string; make: string; model: string; slug: string; isActive?: boolean; image?: { url?: string; alt?: string } | null; productCount?: number };
+/** A brand's or a vehicle's live products. */
+export type LinkedKind = 'brand' | 'vehicle';
+export type LinkedProduct = Pick<CatalogueProduct, '_id' | 'name' | 'price' | 'images'> & { brand?: string };
+export type LinkedPage = { products: LinkedProduct[]; page: number; pages: number; total: number };
 export type VehiclePage = { vehicles: Vehicle[]; page: number; pages: number; total: number };
 
 export type PostStatus = 'draft' | 'published';
@@ -269,6 +275,12 @@ export const cataloguePaths = {
   sizeClassList: (cls: ShippingClass | 'none', cursor: string | null) => `/products/admin/shipping-class?class=${cls}&limit=50${cursor ? `&cursor=${enc(cursor)}` : ''}`,
   /** Live products only (the shop's own search): to pick a replacement, or to add to a brand or vehicle. */
   liveProducts: (search: string, limit: number) => `/products?search=${enc(search.trim().slice(0, 100))}&limit=${limit}`,
+  brandProducts: (id: string, page: number) => `/brands/${enc(id)}/products?page=${page}&limit=${CATALOGUE_PAGE_SIZE}`,
+  brandProductsAdd: (id: string) => `/brands/${enc(id)}/products`,
+  brandProduct: (id: string, pid: string) => `/brands/${enc(id)}/products/${enc(pid)}`,
+  vehicleProducts: (id: string, page: number, search: string) => `/vehicles/${enc(id)}/products?page=${page}&limit=${CATALOGUE_PAGE_SIZE}${search.trim() ? `&search=${enc(search.trim().slice(0, 100))}` : ''}`,
+  vehicleProductsAdd: (id: string) => `/vehicles/${enc(id)}/products/map`,
+  vehicleProduct: (id: string, pid: string) => `/vehicles/${enc(id)}/products/${enc(pid)}`,
   uploadSignature: '/uploads/signature',
   brandOptions: '/brands?make=false&active=true&limit=500',
   categoriesAll: (counts: boolean) => `/categories/admin/all${counts ? '' : '?counts=false'}`,
@@ -356,6 +368,11 @@ export interface CatalogueApi {
 
   vehicles(input: { page: number; search: string }): Promise<VehiclePage>;
   vehicle(id: string): Promise<Vehicle>;
+  /** `search` works for a vehicle only: the server has none for a brand. */
+  linkedProducts(kind: LinkedKind, id: string, input: { page: number; search: string }): Promise<LinkedPage>;
+  /** How many products changed. Adding to a brand takes the product from its old brand. */
+  linkProducts(kind: LinkedKind, id: string, productIds: string[]): Promise<number>;
+  unlinkProduct(kind: LinkedKind, id: string, productId: string): Promise<void>;
   createVehicle(fields: FormFields, image: PickedFile | null): Promise<void>;
   updateVehicle(id: string, fields: FormFields, image: PickedFile | null): Promise<void>;
 
@@ -434,6 +451,13 @@ export function createCatalogueApi({ http, isWeb }: { http: Http; isWeb: boolean
       const r = await http.get<{ vehicles?: Vehicle[]; pagination?: Paged }>(cataloguePaths.vehicles(page, search));
       return { vehicles: r.vehicles ?? [], ...pageOf(r.pagination, page) };
     },
+    async linkedProducts(kind, id, { page, search }) {
+      const r = await http.get<{ products?: LinkedProduct[]; pagination?: Paged }>(kind === 'brand' ? cataloguePaths.brandProducts(id, page) : cataloguePaths.vehicleProducts(id, page, search));
+      return { products: r.products ?? [], ...pageOf(r.pagination, page) };
+    },
+    linkProducts: async (kind, id, productIds) =>
+      (await http.post<{ modifiedCount?: number }>(kind === 'brand' ? cataloguePaths.brandProductsAdd(id) : cataloguePaths.vehicleProductsAdd(id), { productIds })).modifiedCount ?? 0,
+    async unlinkProduct(kind, id, pid) { await http.del(kind === 'brand' ? cataloguePaths.brandProduct(id, pid) : cataloguePaths.vehicleProduct(id, pid)); },
     vehicle: async (id) => (await http.get<{ vehicle: Vehicle }>(cataloguePaths.vehicle(id))).vehicle,
     createVehicle: (fields, image) => multipart(cataloguePaths.vehiclesRoot, 'POST', fields, image, 'image'),
     updateVehicle: (id, fields, image) => multipart(cataloguePaths.vehicle(id), 'PUT', fields, image, 'image'),

@@ -215,6 +215,28 @@ export function createMockCatalogueApi(): CatalogueApi {
       const r = page(vehicles.filter((v) => !t || `${v.make} ${v.model}`.toLowerCase().includes(t)), p, 20);
       return { vehicles: r.rows.map((v) => ({ ...v })), page: r.page, pages: r.pages, total: r.total };
     },
+    async linkedProducts(kind, id, { page: p, search }) {
+      await wait();
+      const brand = kind === 'brand' ? find(brands, id, 'Brand').name.toLowerCase() : '';
+      const t = search.trim().toLowerCase();
+      const r = page(products.filter((x) => x.isActive !== false && (kind === 'brand'
+        ? (x.brand ?? '').toLowerCase() === brand
+        : (x.compatibleVehicles ?? []).some((v) => (typeof v === 'string' ? v : v._id) === id) && x.name.toLowerCase().includes(t))), p, 20);
+      return { products: clone(r.rows), page: r.page, pages: r.pages, total: r.total };
+    },
+    async linkProducts(kind, id, ids) {
+      await wait();
+      const rows = products.filter((x) => ids.includes(x._id));
+      if (kind === 'brand') { const { name } = find(brands, id, 'Brand'); rows.forEach((x) => { x.brand = name; }); }
+      else { const v = find(vehicles, id, 'Vehicle'); rows.forEach((x) => { x.compatibleVehicles = [...(x.compatibleVehicles ?? []), v]; }); }
+      return rows.length;
+    },
+    async unlinkProduct(kind, id, pid) {
+      await wait();
+      const x = find(products, pid, 'Product');
+      if (kind === 'brand') x.brand = '';
+      else x.compatibleVehicles = (x.compatibleVehicles ?? []).filter((v) => (typeof v === 'string' ? v : v._id) !== id);
+    },
     async vehicle(id) { await wait(); return clone(find(vehicles, id, 'Vehicle')); },
     async createVehicle(f, image) {
       await wait(500);
