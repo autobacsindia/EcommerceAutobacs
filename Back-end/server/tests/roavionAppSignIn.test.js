@@ -119,6 +119,14 @@ describe('the customer app is a body-token client', () => {
     expect(me.body.user.email).toBe(u.email);
   });
 
+  test('sign-in and /auth/me carry the customer\'s own mobile number (it looked lost on Edit profile)', async () => {
+    const { email } = await makeUser();
+    const res = await request(server).post('/api/v1/auth/login').set(APP).send({ email, password: PASSWORD });
+    expect(res.body.user.phone).toBe('9876543210');
+    const me = await request(server).get('/api/v1/auth/me').set(APP).set('Authorization', `Bearer ${res.body.accessToken}`);
+    expect(me.body.user.phone).toBe('9876543210');
+  });
+
   test('refresh: the body token renews the session, and the old one stops working', async () => {
     const u = await makeUser();
     const login = await request(server).post('/api/v1/auth/login').set(APP).send({ email: u.email, password: PASSWORD });
