@@ -420,6 +420,9 @@ export type CorrectionInput = {
 export type Correction = {
   id: string;
   employee?: string;
+  /** HR's list only (older servers omit them). */
+  employeeName?: string;
+  employeeCode?: string;
   rev?: number;
   createdAt?: string;
   date: string;
@@ -497,6 +500,8 @@ export type LeaveRequest = {
   firstHalfOnly: boolean;
   secondHalfOnly: boolean;
   halfDays: number;
+  /** false = this leave is not paid (older servers omit it). */
+  paid?: boolean;
   reason: string;
   status: LeaveStatus;
   /** Server-set: someone else in my team is off on one of these days → management (admin) approves. */
@@ -643,6 +648,9 @@ export type ReviewReason = 'face' | 'offline_late' | 'impossible_jump' | string;
 export type ReviewPunch = {
   id: string;
   employee: string;
+  /** Older servers omit them. */
+  employeeName?: string;
+  employeeCode?: string;
   type: PunchType;
   at: string;
   date: string;

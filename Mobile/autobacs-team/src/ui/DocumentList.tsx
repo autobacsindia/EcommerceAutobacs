@@ -24,6 +24,7 @@ const KIND: Record<string, string> = {
   education: 'Education',
   experience: 'Experience letter',
   relieving_letter: 'Relieving letter',
+  medical_certificate: 'Medical certificate',
   other: 'Other',
 };
 

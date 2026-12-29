@@ -127,17 +127,17 @@ export interface HrApi {
   announcementFileUrl(id: string): Promise<{ url: string; fileName: string; mimeType: string }>;
 
   // approvals — every decision is the server's; the app never assumes it worked
-  leaveInbox(): Promise<Page<LeaveRequest>>;
+  leaveInbox(cursor?: string | null): Promise<Page<LeaveRequest>>;
   decideLeave(id: string, decision: Decision, note: string, rev: number | undefined): Promise<LeaveRequest>;
   /** On-duty waiting for me (same people as the leave inbox). */
-  onDutyInbox(): Promise<Page<OnDutyRequest>>;
+  onDutyInbox(cursor?: string | null): Promise<Page<OnDutyRequest>>;
   decideOnDuty(id: string, decision: Decision, note: string, rev: number | undefined): Promise<OnDutyRequest>;
-  pendingCorrections(): Promise<Page<Correction>>;
+  pendingCorrections(cursor?: string | null): Promise<Page<Correction>>;
   decideCorrection(id: string, decision: Decision, note: string, rev: number | undefined): Promise<void>;
   /** Name + code for one employee (HR sees all; used to label fix-day requests). */
   employeeName(employeeId: string): Promise<{ name: string; employeeCode: string }>;
   /** HR: clock-ins held for a look (face not matched, late offline, location jump). */
-  reviewPunches(): Promise<Page<ReviewPunch>>;
+  reviewPunches(cursor?: string | null): Promise<Page<ReviewPunch>>;
   /** HR: a short-lived link to the photo taken at that clock-in (404 = none kept). */
   reviewPhoto(punchId: string): Promise<{ url: string }>;
   decidePunch(punchId: string, decision: Decision, note: string): Promise<void>;
@@ -161,6 +161,12 @@ export interface HrApi {
 }
 
 const enc = encodeURIComponent;
+
+/** One page of a list. `path` already has its `?limit=`; the server's cursor is added for the next page. */
+export async function listPage<T>(http: Pick<Http, 'get'>, path: string, cursor?: string | null): Promise<Page<T>> {
+  const r = await http.get<Partial<Page<T>>>(`${path}${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+  return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+}
 
 /** A payslip as the payroll branch serves it (list rows have no lines). */
 export type RawPayslip = {
@@ -427,16 +433,13 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     announcementFileUrl: (id) =>
       http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/me/announcements/${enc(id)}/attachment`),
 
-    leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
-    onDutyInbox: async () => {
-      const r = await http.get<Page<OnDutyRequest>>('/hr/on-duty/inbox?limit=50');
-      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
-    },
+    leaveInbox: (cursor) => listPage<LeaveRequest>(http, '/hr/leave/inbox?limit=50', cursor),
+    onDutyInbox: (cursor) => listPage<OnDutyRequest>(http, '/hr/on-duty/inbox?limit=50', cursor),
     decideOnDuty: async (id, decision, note, rev) =>
       (await http.post<{ request: OnDutyRequest }>(`/hr/on-duty/${enc(id)}/decide`, { decision, note, rev })).request,
     decideLeave: async (id, decision, note, rev) =>
       (await http.post<{ request: LeaveRequest }>(`/hr/leave/${enc(id)}/decide`, { decision, note, rev })).request,
-    pendingCorrections: () => http.get<Page<Correction>>('/hr/corrections?status=pending&limit=50'),
+    pendingCorrections: (cursor) => listPage<Correction>(http, '/hr/corrections?status=pending&limit=50', cursor),
     decideCorrection: async (id, decision, note, rev) => {
       // The corrections route speaks 'approve' | 'reject'.
       await http.post(`/hr/corrections/${enc(id)}/decide`, { decision: decision === 'approved' ? 'approve' : 'reject', note, rev });
@@ -445,10 +448,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       const { employee } = await http.get<{ employee: { name: string; employeeCode: string } }>(`/hr/employees/${enc(employeeId)}`);
       return { name: employee.name, employeeCode: employee.employeeCode };
     },
-    reviewPunches: async () => {
-      const r = await http.get<Page<ReviewPunch>>('/hr/punches/review?limit=50');
-      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
-    },
+    reviewPunches: (cursor) => listPage<ReviewPunch>(http, '/hr/punches/review?limit=50', cursor),
     reviewPhoto: (punchId) => http.get<{ url: string }>(`/hr/punches/${enc(punchId)}/photo`),
     decidePunch: async (punchId, decision, note) => {
       // This route speaks 'accept' | 'reject'; the server answers 409 if already decided.

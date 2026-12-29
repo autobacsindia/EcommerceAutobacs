@@ -4,6 +4,7 @@
  */
 import { createHrApi } from '../src/api/hr';
 import type { Http } from '../src/api/http';
+import { joinPages } from '../src/lib/pages';
 
 function fakeHttp(reply: unknown = {}) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
@@ -106,5 +107,31 @@ describe('comp-off', () => {
     const { api, calls } = make({ enabled: true });
     expect(await api.myCompOff()).toEqual({ enabled: true, leaveType: undefined, expiryDays: 60, balance: 0, pending: 0, available: 0, credits: [] });
     expect(calls).toEqual([{ method: 'GET', path: '/hr/me/comp-off', body: undefined }]);
+  });
+});
+
+describe('approval lists are read page by page', () => {
+  test('each passes the server cursor on, encoded', async () => {
+    const { api, calls } = make({ items: [], nextCursor: null });
+    await api.leaveInbox('a+b');
+    await api.onDutyInbox('a+b');
+    await api.pendingCorrections('a+b');
+    await api.reviewPunches('a+b');
+    expect(calls.map((c) => c.path)).toEqual([
+      '/hr/leave/inbox?limit=50&cursor=a%2Bb', '/hr/on-duty/inbox?limit=50&cursor=a%2Bb',
+      '/hr/corrections?status=pending&limit=50&cursor=a%2Bb', '/hr/punches/review?limit=50&cursor=a%2Bb',
+    ]);
+  });
+  test('a certificate opens through the document route, by its document id', async () => {
+    const { api, calls } = make({ url: 'https://signed' });
+    await api.documentUrl('d/1');
+    expect(calls[0]).toMatchObject({ method: 'GET', path: '/hr/documents/d%2F1/url' });
+  });
+});
+
+describe('joined pages', () => {
+  test('a row that moved between two loads is shown once', () => {
+    expect(joinPages([{ items: [{ id: 'a' }, { id: 'b' }] }, { items: [{ id: 'b' }, { id: 'c' }] }, {}]).map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(joinPages(undefined)).toEqual([]);
   });
 });
