@@ -1,9 +1,9 @@
 /**
  * Waiting for approval — RV web's Approvals tab (/team/approvals). GET
  * /approvals/summary lists the kinds THIS person may decide (the server's own
- * rule per kind: accounts, the marketing head, the admin), each with its count.
+ * rule per kind: accounts, every team head, the admin), each with its count.
  * Kinds decided on another app screen link there; kinds with no phone screen
- * yet (leave, task dates…) say "on RV web" (lib/approvals.ts).
+ * say where to go instead (lib/approvals.ts).
  *
  * Accounts and the admin also decide these lists right here:
  *   Payments        supplier payments & expenses (POST /payment-requests/:id/approve|decline)
@@ -23,7 +23,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, moneyApi, opsApi, workApi, type BankTransfer, type CreditEntry, type PaymentRequest, type SupplierChange } from '../src/api';
 import { useAccess } from '../src/auth/session';
-import { approvalTarget, countLabel, otherSections, waitedFor, type ApprovalSection } from '../src/lib/approvals';
+import { approvalTarget, countLabel, decidedElsewhere, otherSections, waitedFor, type ApprovalSection } from '../src/lib/approvals';
 import { loaded } from '../src/lib/queryState';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
@@ -276,7 +276,7 @@ function KindRow({ s, onTab }: { s: ApprovalSection; onTab: (t: Tab) => void }) 
       ) : target.kind === 'screen' ? (
         <Button label={s.count ? `Open to decide (${n})` : 'Open the list'} variant="ghost" icon="arrow-forward-outline" onPress={() => router.push(target.href)} />
       ) : (
-        <T kind="caption">Decide this on RV web → Approvals. It is not on the phone yet.</T>
+        <T kind="caption">{decidedElsewhere(s.key)}</T>
       )}
     </Card>
   );
@@ -344,7 +344,7 @@ export default function Approvals() {
         <T kind="small" style={{ color: colors.bad }}>Could not load the approval counts: {errorMessage(sum.error)}</T>
       ) : null}
       {summary.error && sum.kind === 'ready' ? <T kind="caption" style={{ color: colors.warn }}>Could not refresh the counts. Showing what was loaded.</T> : null}
-      {/* Without accounts' lists (the marketing head) the kinds ARE the screen; with them, they follow the lists. */}
+      {/* Without accounts' lists (a team head) the kinds ARE the screen; with them, they follow the lists. */}
       {!lists ? others.map((s) => <KindRow key={s.key} s={s} onTab={setTab} />) : null}
       {!lists ? null : <>
       <Segmented

@@ -325,8 +325,13 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.roavPointsAll}>
         <Stack.Screen name="roav-points-all" options={{ title: 'Roav Points' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.sprocket}>
+        <Stack.Screen name="workflows/index" options={{ title: 'Workflows' }} />
+        <Stack.Screen name="workflows/[id]" options={{ title: 'Workflow' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.partners}>
         <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />
+        <Stack.Screen name="partners/new" options={{ title: 'Add supplier login' }} />
         <Stack.Screen name="partners/account/[id]" options={{ title: 'Supplier partner' }} />
         <Stack.Screen name="partners/listing/[id]" options={{ title: 'Supplier product' }} />
       </Stack.Protected>
@@ -397,6 +402,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.handover}>
         <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />
+        <Stack.Screen name="handover/new" options={{ title: 'Record a resignation' }} />
         <Stack.Screen name="handover/[id]" options={{ title: 'Handover' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.extraReceived}>

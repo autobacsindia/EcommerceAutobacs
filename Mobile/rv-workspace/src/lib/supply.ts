@@ -303,3 +303,12 @@ export function whatsappLink(phone: string, message: string): string {
 
 export const ENQUIRY_STATUS_LABEL: Record<EnquiryFull['status'], string> = { sent: 'Waiting for replies', replied: 'Replies in', closed: 'Closed' };
 export const AVAILABLE_LABEL: Record<string, string> = { yes: 'In stock', partial: 'Part in stock', no: 'Not in stock' };
+
+/** Photos one enquiry item can carry (server supplierEnquiryService MAX_PHOTOS_PER_ITEM). */
+export const ENQUIRY_PHOTOS_MAX = 3;
+
+/** An item's uploaded photos as files the app can show: private, streamed by our API. */
+export const itemPhotoFiles = (enquiryId: string, item: Pick<EnquiryFull['items'][number], 'photos'>) => (item.photos ?? []).map((p) => ({
+  id: p.id, url: `/api/v1/supplier-enquiries/${encodeURIComponent(enquiryId)}/photos/${encodeURIComponent(p.id)}`,
+  name: p.name || 'Photo', mime: p.contentType || 'image/jpeg', size: 0, kind: 'image',
+}));

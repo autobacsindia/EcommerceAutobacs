@@ -25,7 +25,7 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
-      couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: false,
+      couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: true,
       followUps: true, calls: true, salesReport: true, salesCoupons: true, orderClaims: true,
       salesInbox: true, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: false, productQuestions: true, allPayments: false, adminDesk: false,
     });
@@ -136,11 +136,11 @@ describe('ops parity (RV web navFor + server guards)', () => {
     }
   });
 
-  test('Approvals tab: accounts (head or member) and the marketing head only — as navFor', () => {
+  test('Approvals tab: accounts and every team head, as navFor', () => {
     for (const team of ALL) {
       for (const isHead of [false, true]) {
         const a = accessFor(staff({ team, isHead }));
-        expect(a.approvalsTab).toBe(team === 'accounts' || (team === 'marketing' && isHead));
+        expect(a.approvalsTab).toBe(team === 'accounts' || isHead);
       }
     }
     // The marketing head gets the tab, not accounts' money queues.

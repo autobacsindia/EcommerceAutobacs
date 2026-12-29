@@ -10,7 +10,8 @@
  *   GST invoices        GET  /gst-invoices/pending?show=missing|unsent, GET /gst-invoices/orders/:id(+/file),
  *                       POST /gst-invoices/orders/:id/send { expectedSends, confirmResend }   (accounts, admin)
  *                       POST /gst-invoices/orders/:id  multipart: invoice (PDF), number, date, replace?, version?, note?
- *   Handover            GET  /staff/departures(+/mine, /:id, /:id/work), PATCH /:id { rev, note, responsibilities },
+ *   Handover            GET  /staff/departures(+/mine, /people, /:id, /:id/work), POST { userId, resignedOn, lastDay, reason, successorId },
+ *                       PATCH /:id { rev, note, responsibilities } or { rev, lastDay, resignedOn, reason, successorId },
  *                       POST /:id/cancel, POST /:id/handover
  *   Extra received      GET  /staff/extra-received?from&to&cursor (read only; accounts, marketing, admin)
  *   Delivery fees       GET/PUT /staff/delivery-fees (rates only; procurement, admin)
@@ -115,6 +116,9 @@ export type Departure = {
   mine?: 'leaving' | 'taking_over';
   can: { manage: boolean; writeNote: boolean; handover?: boolean };
 };
+/** Someone HR or an admin may record as leaving, or name to take over. */
+export type RecordablePerson = { id: string; name: string; team: string; teamLabel: string };
+export type DepartureInput = { resignedOn: string; lastDay: string; reason: string; successorId: string };
 export type DeparturePage = { departures: Departure[]; nextCursor: string | null; canRecord: boolean };
 export type WorkItem = { id: string; label: string; status?: string };
 export type HandoverMove = {
@@ -233,6 +237,11 @@ export interface DeskApi {
   departure(id: string): Promise<Departure>;
   handoverWork(id: string): Promise<HandoverWork>;
   saveHandoverNote(d: Pick<Departure, 'id' | 'rev'>, input: { note: string; responsibilities: string }): Promise<Departure>;
+  /** Only for people the list says `canRecord`; anyone else gets a 403. */
+  recordablePeople(): Promise<RecordablePerson[]>;
+  /** The same person, dates and all again returns the same record (a retry is one record). */
+  recordDeparture(userId: string, input: DepartureInput): Promise<Departure>;
+  updateDeparture(d: Pick<Departure, 'id' | 'rev'>, input: DepartureInput): Promise<Departure>;
   cancelDeparture(id: string): Promise<Departure>;
   startHandover(id: string): Promise<HandoverWork & { result: { moved: number; failed: number } }>;
 
@@ -295,6 +304,11 @@ export function createDeskApi({ http, baseUrl, downloadPdf, isWeb = false }: Des
     handoverWork: (id) => http.get<HandoverWork>(`${deskPaths.departure(id)}/work`),
     saveHandoverNote: async (d, { note, responsibilities }) =>
       (await http.patch<{ departure: Departure }>(deskPaths.departure(d.id), { rev: d.rev, note, responsibilities })).departure,
+    recordablePeople: async () => (await http.get<{ people: RecordablePerson[] }>(`${D}/people`)).people,
+    recordDeparture: async (userId, input) => (await http.post<{ departure: Departure }>(D, { userId, ...input })).departure,
+    // RV web leaves an unknown resignation date out rather than sending it empty.
+    updateDeparture: async (d, { resignedOn, ...rest }) =>
+      (await http.patch<{ departure: Departure }>(deskPaths.departure(d.id), { rev: d.rev, ...rest, ...(resignedOn ? { resignedOn } : {}) })).departure,
     cancelDeparture: async (id) => (await http.post<{ departure: Departure }>(`${deskPaths.departure(id)}/cancel`, {})).departure,
     startHandover: (id) => http.post<HandoverWork & { result: { moved: number; failed: number } }>(`${deskPaths.departure(id)}/handover`, {}),
 

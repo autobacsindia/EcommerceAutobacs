@@ -3,8 +3,7 @@
  * day, who takes over, their note and open work.
  *   GET /staff/departures/mine   yours (leaving, or taking over from someone)
  *   GET /staff/departures        people leaving your team (admins: every team), cursor pages
- * The server scopes both lists. Recording a resignation and changing its dates
- * or successor (HR / admin, `canRecord` / `can.manage`) stay on RV web.
+ * The server scopes both lists and says who may record a resignation (`canRecord`: HR, admin).
  */
 import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
@@ -13,7 +12,7 @@ import { deskApi, errorMessage, type Departure } from '../../src/api';
 import { dayLabel, timing } from '../../src/lib/handover';
 import { HANDOVER_KEY } from '../../src/work/keys';
 import { spacing } from '../../src/theme';
-import { Card, Chip, ErrorState, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { Empty, ListSkeleton, PagedList } from '../../src/ui/kit';
 import { PressScale } from '../../src/ui/premium';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
@@ -51,6 +50,7 @@ export default function Handover() {
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Handover' }} />
       <T kind="small">When someone on your team leaves, see their last day, main responsibilities, open work and handover note here.</T>
+      {canRecord ? <Button label="Record a resignation" icon="person-remove-outline" onPress={() => router.push('/handover/new')} /> : null}
       {mine.isPending ? <ListSkeleton rows={2} /> : null}
       {mine.error && !mine.data ? <ErrorState message={errorMessage(mine.error)} onRetry={() => void mine.refetch()} /> : null}
       {nothing ? <Empty icon="people-outline" title="No handovers right now" /> : null}
@@ -72,7 +72,6 @@ export default function Handover() {
           />
         </View>
       )}
-      {canRecord ? <T kind="caption" style={{ textAlign: 'center' }}>Recording a resignation: RV web.</T> : null}
     </Screen>
   );
 }

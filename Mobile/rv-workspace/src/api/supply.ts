@@ -31,6 +31,7 @@ import type { Http } from './http';
 import type { ReturnCredentials } from '../files/returnUpload';
 import type { RaiseBody, RaiseOptions } from '../lib/returnRaise';
 import type { Frame } from './types';
+import { uploadTimeout } from '../lib/taskFiles';
 import { withPhoto } from './tasks';
 
 const enc = encodeURIComponent;
@@ -172,7 +173,7 @@ export type SupplierFull = SupplierInput & {
 
 export type EnquiryItemFull = {
   id: string; productId?: string | null; name: string; brand: string; partNo: string; fitment: string; qty: number; unit: string;
-  targetPaise: number | null; note: string; image?: string; photos?: { id: string; name: string }[];
+  targetPaise: number | null; note: string; image?: string; photos?: { id: string; name: string; contentType?: string }[];
 };
 export type EnquiryQuote = {
   itemId: string; unitPaise: number | null; gstRate: number | null; gstIncluded: boolean;
@@ -232,6 +233,9 @@ export interface SupplyApi {
   createEnquiry(body: EnquiryBody): Promise<EnquiryFull>;
   /** PUT with the `updatedAt` it was read with: someone else's change, or a closed enquiry, is a 409. */
   updateEnquiry(id: string, body: EnquiryBody): Promise<EnquiryFull>;
+  /** Photos of one item (up to 3 for each item); a closed enquiry refuses them. */
+  addEnquiryPhotos(id: string, itemId: string, photos: Frame[]): Promise<EnquiryFull>;
+  removeEnquiryPhoto(id: string, photoId: string): Promise<EnquiryFull>;
   markEnquirySent(id: string, rowId: string): Promise<EnquiryFull>;
   closeEnquiry(id: string, input: { note: string; chosenRowId: string | null }): Promise<EnquiryFull>;
   reopenEnquiry(id: string): Promise<EnquiryFull>;
@@ -283,6 +287,12 @@ export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: b
     },
     createEnquiry: async (body) => (await http.post<{ enquiry: EnquiryFull }>(E, body)).enquiry,
     updateEnquiry: async (id, body) => (await http.put<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}`, body)).enquiry,
+    async addEnquiryPhotos(id, itemId, photos) {
+      const form = new FormData();
+      for (const [i, p] of photos.entries()) await withPhoto(form, p, isWeb, 'photo', i + 1);
+      return (await http.upload<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/items/${enc(itemId)}/photos`, form, 'POST', uploadTimeout(photos))).enquiry;
+    },
+    removeEnquiryPhoto: async (id, photoId) => (await http.del<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/photos/${enc(photoId)}`)).enquiry,
     markEnquirySent: async (id, rowId) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/suppliers/${enc(rowId)}/sent`, {})).enquiry,
     closeEnquiry: async (id, input) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/close`, input)).enquiry,
     saveEnquiryQuote: async (id, rowId, body) =>
