@@ -130,6 +130,8 @@ export type WorkOrder = {
     /** Bought from several suppliers / the supplier was changed (supplierPartsService). */
     split?: boolean;
     supplierParts?: SupplierPart[];
+    /** Two or more suppliers: each part is dispatched on its own (action 'ship_part'). */
+    shipByPart?: boolean;
   }[];
   parcels: {
     id: string;
@@ -142,7 +144,7 @@ export type WorkOrder = {
     trackingNumber: string;
     shippedAt: string | null;
     deliveredAt: string | null;
-    items: { name: string; quantity: number }[];
+    items: { name: string; quantity: number; part?: string }[];
     steps?: ParcelStep[];
     eta?: { date: string; setBy: string; setAt: string | null } | null;
     etaState?: 'none' | 'upcoming' | 'due_today' | 'overdue' | null;
@@ -192,6 +194,13 @@ export type SupplierPart = {
   reason?: string;
   /** Accounts' review of this change (null: not a change, or made before reviews existed). */
   review?: { status: 'pending' | 'approved' | 'rejected'; byName: string; at: string | null; note: string } | null;
+  paymentRef?: string;
+  /** Active part of a line shipped part by part: "Part N". */
+  partNo?: number;
+  /** Units of this part still to dispatch (0 once its parcel has gone). */
+  unshipped?: number;
+  /** This part's parcel (null: not dispatched yet). */
+  parcel?: { id: string; sequence: number; status: 'packed' | 'shipped' | 'delivered' | 'lost'; courier: string; trackingNumber: string } | null;
 };
 
 export type OrderCancellation = {

@@ -24,7 +24,8 @@ describe('approvalTarget', () => {
     expect(approvalTarget('customer_decisions', marketingHead)).toEqual({ kind: 'screen', href: { pathname: '/work-queue', params: { queue: 'decisions' } } });
     expect(approvalTarget('google_reviews', marketingHead)).toEqual({ kind: 'screen', href: '/google-reviews' });
     expect(approvalTarget('order_claims', marketingHead)).toEqual({ kind: 'screen', href: '/order-claims' });
-    for (const k of ['task_dates', 'leave']) expect(approvalTarget(k, marketingHead)).toEqual({ kind: 'web' });
+    expect(approvalTarget('task_dates', marketingHead)).toEqual({ kind: 'screen', href: { pathname: '/tasks', params: { view: 'approvals' } } });
+    expect(approvalTarget('leave', marketingHead)).toEqual({ kind: 'web' });
     // Accounts' money kinds never become a tab for someone without those lists.
     expect(approvalTarget('payments', marketingHead)).toEqual({ kind: 'web' });
     expect(otherSections(MARKETING_HEAD_KINDS.map((k) => section(k)), marketingHead).map((s) => s.key)).toEqual(MARKETING_HEAD_KINDS);
