@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { reportClientError, setReporterViewer } from '@/lib/reportClientError';
 import { isPageTranslated } from '@/lib/pageTranslation';
+import { describeSwap, startSwapWatch } from '@/lib/hydrationDiff';
 // Side effect: every page loads this component, so animations are made safe before any run.
 import '@/lib/motionSupport';
 
@@ -80,6 +81,7 @@ export function startDetectorWatch(win: (Window & typeof globalThis) | undefined
 /** Test seam. */
 export const detectorNodesSeen = (): number => browserAddedNodes;
 startDetectorWatch();
+startSwapWatch();
 
 /**
  * What the BROWSER had changed on the page when a hydration error fired.
@@ -99,8 +101,10 @@ startDetectorWatch();
  *  - `msSinceLoad`    early (during first hydration) vs late (after a navigation).
  *  - `detectorsSeen`  the same links/annotations, counted as they were ADDED since
  *                     load — the counts above are taken after React re-rendered.
+ *  - `firstDiff`      the first tag that differed between the server's copy and React's
+ *                     (lib/hydrationDiff.ts): tag and class names and child counts.
  *
- * Counts and yes/no only, never page text or the query itself. Keys avoid every
+ * Counts, yes/no and tag shapes only, never page text or the query itself. Keys avoid every
  * word the backend scrubber drops (see BLOCKED_CONTEXT_KEY in clientErrorScrub.js).
  */
 export function hydrationClues(doc: Document = document, win: Window = window): Record<string, string | number> {
@@ -114,6 +118,7 @@ export function hydrationClues(doc: Document = document, win: Window = window): 
     translated: isPageTranslated(doc) ? 'yes' : 'no',
     queryChanged: win.location.search !== SEARCH_AT_LOAD ? 'yes' : 'no',
     msSinceLoad: Math.round(win.performance?.now?.() ?? 0),
+    firstDiff: describeSwap() || 'none',
   };
 }
 
