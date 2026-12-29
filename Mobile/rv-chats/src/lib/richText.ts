@@ -65,8 +65,9 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function rulesFor(names: string[]): Rule[] {
   const sorted = [...new Set(names.filter(Boolean))].sort((a, b) => b.length - a.length).map(escapeRe);
-  const mention: Rule = { kind: 'mention', re: new RegExp(`@(?:${[...sorted, 'all'].join('|')})(?!\\w)`, 'g') };
-  return [...RULES.slice(0, 3), ...CONTACTS, mention, ...RULES.slice(3)];
+  // Only names the caller gives: "@all" is one of them only when the message really addressed everyone.
+  const mention: Rule[] = sorted.length ? [{ kind: 'mention', re: new RegExp(`@(?:${sorted.join('|')})(?!\\w)`, 'g') }] : [];
+  return [...RULES.slice(0, 3), ...CONTACTS, ...mention, ...RULES.slice(3)];
 }
 
 function nextMatch(text: string, from: number, rules: Rule[]) {
@@ -209,16 +210,39 @@ export function wrapSelection(text: string, start: number, end: number, open: st
   };
 }
 
-/** Start the selected lines (or the caret's line) with "- " / "1. ", or take it off when all have it. */
-export function toggleList(text: string, start: number, end: number, ordered: boolean) {
+/**
+ * A link, as the website makes it: chosen words become "[words](https://)" with
+ * the address selected for pasting; a chosen address becomes "[address](address)";
+ * nothing chosen gives "[link text](https://)" with "link text" selected.
+ */
+export function insertLink(text: string, start: number, end: number) {
+  const picked = text.slice(start, end);
+  const put = (piece: string, from: number, length: number) => ({
+    text: `${text.slice(0, start)}${piece}${text.slice(end)}`,
+    selection: { start: start + from, end: start + from + length },
+  });
+  if (/^(https?:\/\/|mailto:)\S+$/.test(picked)) return put(`[${picked}](${picked})`, 1, picked.length);
+  if (picked) return put(`[${picked}](https://)`, picked.length + 3, 'https://'.length);
+  return put('[link text](https://)', 1, 'link text'.length);
+}
+
+const LINE_STARTS = {
+  bullets: { has: BULLET, start: /^\s*[-*•]\s+/, add: () => '- ' },
+  numbers: { has: NUMBERED, start: /^\s*\d{1,3}[.)]\s+/, add: (i: number) => `${i + 1}. ` },
+  quote: { has: QUOTE, start: /^> ?/, add: () => '> ' },
+} as const;
+export type LineKind = keyof typeof LINE_STARTS;
+
+/** Start the selected lines (or the caret's line) with "- ", "1. " or "> ", or take it off when all have it. */
+export function toggleLines(text: string, start: number, end: number, kind: LineKind) {
   const from = text.lastIndexOf('\n', start - 1) + 1;
   const nl = text.indexOf('\n', Math.max(start, end));
   const to = nl === -1 ? text.length : nl;
   const rows = text.slice(from, to).split('\n');
-  const has = ordered ? NUMBERED : BULLET;
+  const { has, start: mark, add } = LINE_STARTS[kind];
   const all = rows.every((r) => has.test(r));
-  const strip = (r: string) => r.replace(/^\s*(?:[-*•]|\d{1,3}[.)])\s+/, '');
-  const block = rows.map((r, i) => (all ? strip(r) : `${ordered ? `${i + 1}. ` : '- '}${strip(r)}`)).join('\n');
+  const strip = (r: string) => Object.values(LINE_STARTS).reduce((s, k) => s.replace(k.start, ''), r);
+  const block = rows.map((r, i) => (all ? r.replace(mark, '') : `${add(i)}${strip(r)}`)).join('\n');
   const caret = from + block.length;
   return { text: `${text.slice(0, from)}${block}${text.slice(to)}`, selection: { start: caret, end: caret } };
 }
