@@ -50,7 +50,7 @@ function Action({ icon, label, color, onPress, side = 'right' }: { icon: keyof t
 
 export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; compact?: boolean; swipe?: boolean }) {
   const ref = useRef<SwipeableMethods>(null);
-  const { complete, snooze, reschedule } = useTaskActions();
+  const { complete, finish, snooze, reschedule } = useTaskActions();
   const busy = (complete.isPending && complete.variables?.id === t.id) || (reschedule.isPending && reschedule.variables?.t.id === t.id);
   const justDone = complete.isSuccess && complete.variables?.id === t.id;
   const canDone = t.can.status && t.status !== 'done' && t.bucket === 'open';
@@ -90,6 +90,11 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
           {t.checklist.total ? (
             <View style={styles.flag}><Ionicons name="checkbox-outline" size={12} color={colors.muted} /><Text style={styles.metaText}>{t.checklist.done}/{t.checklist.total}</Text></View>
           ) : null}
+          {t.subtasks?.total ? (
+            <View style={styles.flag}><Ionicons name="git-branch-outline" size={12} color={colors.muted} /><Text style={styles.metaText}>{t.subtasks.done}/{t.subtasks.total}</Text></View>
+          ) : null}
+          {t.waitingOn ? <View style={styles.flag}><Ionicons name="hourglass-outline" size={11} color={colors.warn} /><Text style={styles.metaText}>Waiting on {t.waitingOn}</Text></View> : null}
+          {t.tags?.slice(0, 2).map((tag) => <Text key={tag} style={styles.metaText}>#{tag}</Text>)}
           {t.commentCount ? (
             <View style={styles.flag}><Ionicons name="chatbubble-outline" size={11} color={colors.muted} /><Text style={styles.metaText}>{t.commentCount}</Text></View>
           ) : null}
@@ -115,7 +120,7 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
         overshootRight={false}
         containerStyle={{ borderRadius: radius.lg }}
         renderLeftActions={canDone ? () => (
-          <Action side="left" icon="checkmark-done" label="Done" color={colors.green} onPress={() => { ref.current?.close(); complete.mutate(t); }} />
+          <Action side="left" icon="checkmark-done" label="Done" color={colors.green} onPress={() => { ref.current?.close(); finish(t); }} />
         ) : undefined}
         renderRightActions={canMove ? () => (
           <View style={{ flexDirection: 'row' }}>
@@ -126,7 +131,7 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
         onSwipeableWillOpen={() => haptic.light()}
         onSwipeableOpen={(dir) => {
           // A full swipe right is the gesture itself: no second tap needed.
-          if (dir === 'right' && canDone) { ref.current?.close(); complete.mutate(t); }
+          if (dir === 'right' && canDone) { ref.current?.close(); finish(t); }
         }}
       >
         {card}

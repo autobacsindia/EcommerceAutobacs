@@ -120,12 +120,12 @@ describe('tasks API uses the panel endpoints', () => {
 
   test('comment: multipart with the clientId and the photo on `files`', async () => {
     const h = harness(() => ({ status: 201, body: { comment: { id: 'c1' } } }));
-    await h.api.addComment('t1', { text: ' hi ', clientId: 'cid-123456', photo: { uri: 'file:///p.jpg', mimeType: 'image/jpeg' } });
+    await h.api.addComment('t1', { text: ' hi ', clientId: 'cid-123456', files: [{ uri: 'file:///p.jpg', mimeType: 'image/jpeg' }, { uri: 'file:///q.pdf', mimeType: 'application/pdf', name: 'q.pdf' }] });
     const form = h.calls[0].body as FormData;
     expect(h.calls[0]).toMatchObject({ path: '/staff/tasks/t1/comments', method: 'POST' });
     expect(form.get('text')).toBe('hi');
     expect(form.get('clientId')).toBe('cid-123456');
-    expect(form.get('files')).toBeTruthy();
+    expect(form.getAll('files')).toHaveLength(2);
   });
 
   test('jobs are projects; job card is the job_card slip with the auth header', async () => {
@@ -144,6 +144,62 @@ describe('tasks API uses the panel endpoints', () => {
       expect.objectContaining({ Authorization: 'Bearer tok' }),
       'job-card-p1.pdf',
     );
+  });
+
+  test('a job update can be words only, or files only', async () => {
+    const h = harness(() => ({ status: 201, body: { update: { id: 'u1' } } }));
+    await h.api.addJobUpdate('p1', { text: ' Roof rack fitted ', clientId: 'cid-1' });
+    await h.api.addJobUpdate('p1', { text: '', clientId: 'cid-2', files: [{ uri: 'file:///a.pdf', mimeType: 'application/pdf', name: 'a.pdf' }] });
+    const [words, file] = h.calls.map((c) => c.body as FormData);
+    expect([words.get('text'), words.get('files')]).toEqual(['Roof rack fitted', null]);
+    expect([file.get('text'), file.getAll('files').length]).toEqual([null, 1]);
+  });
+
+  test('editing an update sends the revision and the files that stay; a refusal is an error', async () => {
+    const h = harness(() => ({ status: 409, body: { success: false, message: 'Someone changed this update.' } }));
+    await expect(h.api.editJobUpdate('p1', { id: 'u1', rev: 3 }, { text: 'x', keep: ['a.jpg'] })).rejects.toMatchObject({ status: 409 });
+    expect(h.calls[0]).toMatchObject({ path: '/staff/tasks/projects/p1/updates/u1', method: 'PATCH', body: JSON.stringify({ rev: 3, text: 'x', keep: ['a.jpg'] }) });
+  });
+
+  test('task files: added as multipart, removed by their stored name', async () => {
+    const h = harness(() => ({ status: 200, body: { task: { id: 't1' } } }));
+    await h.api.addFiles('t1', [{ uri: 'file:///a.pdf', mimeType: 'application/pdf', name: 'a.pdf' }]);
+    await h.api.removeFile('t1', '/api/v1/staff/tasks/t1/files/ab12%20x.pdf');
+    expect(h.calls.map((c) => [c.method, c.path])).toEqual([['POST', '/staff/tasks/t1/files'], ['DELETE', '/staff/tasks/t1/files/ab12%20x.pdf']]);
+  });
+
+  test('comments: edit, delete, react, give and resolve use the web’s endpoints', async () => {
+    const h = harness(() => ({ status: 200, body: { comment: { id: 'c1' } } }));
+    await h.api.editComment('t1', 'c1', 'new');
+    await h.api.deleteComment('t1', 'c1');
+    await h.api.react('t1', 'c1', '👍', false);
+    await h.api.assignComment('t1', 'c1', null);
+    await h.api.resolveComment('t1', 'c1', true);
+    expect(h.calls.map((c) => [c.method, c.path.replace('/staff/tasks/t1/comments/c1', ''), c.body])).toEqual([
+      ['PATCH', '', '{"text":"new"}'], ['DELETE', '', undefined], ['PUT', '/reactions', '{"emoji":"👍","on":false}'],
+      ['PUT', '/assignee', '{"userId":null}'], ['PUT', '/resolved', '{"resolved":true}'],
+    ]);
+  });
+
+  test('a step added again after a lost answer carries the same id', async () => {
+    const h = harness(() => ({ status: 200, body: { task: { id: 't1' } } }));
+    await h.api.addStep('t1', 'Wash', 'cid-9');
+    await h.api.stepToSubtask('t1', 's1', 'cid-10');
+    expect(h.calls.map((c) => [c.path, c.body])).toEqual([
+      ['/staff/tasks/t1/checklist', '{"text":"Wash","clientId":"cid-9"}'], ['/staff/tasks/t1/checklist/s1/subtask', '{"clientId":"cid-10"}'],
+    ]);
+  });
+
+  test('approvals, personal and Trash lists ask for exactly that', async () => {
+    const h = harness(() => ({ status: 200, body: { tasks: [], nextCursor: null } }));
+    await h.api.myTasks(null, { view: 'approvals', scope: 'all' });
+    await h.api.myTasks(null, { view: 'personal' });
+    await h.api.myTasks(null, { view: 'team', state: 'archived', list: 'l1' });
+    // Scope and list belong to their own views only.
+    await h.api.myTasks(null, { view: 'mine', scope: 'all', list: 'l1' });
+    expect(h.calls.map((c) => c.path.split('?')[1])).toEqual([
+      'view=approvals&state=open&scope=all', 'view=personal&state=open', 'view=team&state=archived&list=l1', 'view=mine&state=open',
+    ]);
   });
 });
 

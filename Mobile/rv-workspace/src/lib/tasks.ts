@@ -72,8 +72,12 @@ export function jobVehicle(details: JobDetails | null | undefined): string {
 
 export const isImage = (f: { mime?: string; kind?: string }): boolean => f.kind === 'image' || /^image\//.test(f.mime || '');
 
-/** A photo update's text: "Before photo — scratch on bumper". */
-export function photoNote(stage: 'before' | 'after' | 'progress', note: string): string {
+/** What a job update is: plain words, or a photo of the work at one stage. */
+export type PhotoStage = 'note' | 'before' | 'after' | 'progress';
+
+/** An update's text: the words alone, or "Before photo — scratch on bumper". */
+export function photoNote(stage: PhotoStage, note: string): string {
+  if (stage === 'note') return note.trim();
   const head = stage === 'before' ? 'Before photo' : stage === 'after' ? 'After photo' : 'Work photo';
   const n = note.trim();
   return n ? `${head} — ${n}` : head;

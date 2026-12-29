@@ -129,7 +129,7 @@ export function DatePanel(p: Props) {
         <Card style={{ gap: spacing.sm }}>
           <T kind="bodyBold">{lr.late ? 'Late: new date asked for' : lr.atStart ? 'Can’t make this date' : 'More time asked for'}</T>
           <T kind="small">{lr.requestedBy.name || 'Someone'} asks for {dueText(lr.dueOn, lr.dueTime)}. {lr.reasonLabel}: “{lr.note}”</T>
-          {t.can.decideNewDate ? <Decide {...p} /> : <T kind="caption">Waiting for {lr.waitingOn || 'a manager'} to approve.</T>}
+          {t.can.decideNewDate ? <Decide key={`${lr.dueOn} ${lr.dueTime}`} {...p} /> : <T kind="caption">Waiting for {lr.waitingOn || 'a manager'} to approve.</T>}
         </Card>
       ) : null}
       {lr?.status === 'rejected' ? <T kind="small" style={{ color: colors.bad }}>{lr.decidedBy?.name || 'Your manager'} did not approve {dueText(lr.dueOn, lr.dueTime)}{lr.decisionNote ? `: “${lr.decisionNote}”` : '.'}</T> : null}
