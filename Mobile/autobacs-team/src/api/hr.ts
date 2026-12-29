@@ -106,7 +106,7 @@ export interface HrApi {
 
   // profile
   capabilities(): Promise<AppCapabilities>;
-  documents(employeeId: string): Promise<Page<EmployeeDocument>>;
+  documents(employeeId: string, cursor?: string | null): Promise<Page<EmployeeDocument>>;
   /** A short-lived (5 min) link to open one document. */
   documentUrl(docId: string): Promise<{ url: string; fileName: string; mimeType: string }>;
   holidays(year: number): Promise<Holiday[]>;
@@ -148,7 +148,7 @@ export interface HrApi {
   todayPeople(group: TodayGroup, cursor?: string | null): Promise<Page<TodayPerson>>;
 
   // HR: everyone's records, read-only (the server answers 403/404 to anyone else)
-  staffList(filter: { q?: string; team?: string }, cursor?: string | null): Promise<Page<StaffRow>>;
+  staffList(filter: StaffFilter, cursor?: string | null): Promise<Page<StaffRow>>;
   staffMember(employeeId: string): Promise<Employee>;
   staffMonth(employeeId: string, month: string): Promise<MonthView>;
   staffFace(employeeId: string): Promise<FaceStatus>;
@@ -202,12 +202,16 @@ export function toStaffPayslipPage(raw: Page<RawPayslip & { released?: boolean }
   };
 }
 
-/** `?q=…&team=…&limit=25&cursor=…`, leaving out empty values. */
-export function staffListQuery(filter: { q?: string; team?: string }, cursor?: string | null): string {
+/** `status` as the HR panel filters it; left out = everyone who works here now. */
+export type StaffFilter = { q?: string; team?: string; status?: 'current' | 'onboarding' | 'exited' | 'all' };
+
+/** `?q=…&team=…&status=…&limit=25&cursor=…`, leaving out empty values. */
+export function staffListQuery(filter: StaffFilter, cursor?: string | null): string {
   const q = new URLSearchParams();
   const words = (filter.q ?? '').trim().slice(0, 60);
   if (words) q.set('q', words);
   if (filter.team) q.set('team', filter.team);
+  if (filter.status && filter.status !== 'current') q.set('status', filter.status);
   q.set('limit', '25');
   if (cursor) q.set('cursor', cursor);
   return q.toString();
@@ -411,7 +415,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     },
 
     capabilities: () => http.get<AppCapabilities>('/hr/me/app'),
-    documents: (employeeId) => http.get<Page<EmployeeDocument>>(`/hr/employees/${enc(employeeId)}/documents`),
+    documents: (employeeId, cursor) => listPage<EmployeeDocument>(http, `/hr/employees/${enc(employeeId)}/documents?limit=25`, cursor),
     documentUrl: (docId) => http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/documents/${enc(docId)}/url`),
     holidays: async (year) => (await http.get<Page<Holiday>>(`/hr/holidays?year=${year}&limit=50`)).items,
     registerPush: async (input) => {

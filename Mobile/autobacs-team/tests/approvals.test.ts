@@ -1,5 +1,5 @@
 import { ApiError } from '../src/api/http';
-import { canApproveAnything, certificateState, conflictText, waitingBadge, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
+import { canApproveAnything, conflictText, waitingBadge, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
 import { pushTarget } from '../src/push/routes';
 import { toPayslip, toPayslipPage } from '../src/api/hr';
 
@@ -91,14 +91,6 @@ describe('conflictText', () => {
 });
 
 describe('medical certificate on a leave request', () => {
-  test('added, still missing, or not needed', () => {
-    const certificate = { documentId: 'd1', fileName: 'c.pdf', mimeType: 'application/pdf', at: '2026-12-15T04:00:00Z' };
-    expect(certificateState({ certificate, documentRequired: true })).toBe('added');
-    // Sent although nobody asked for one: still worth opening.
-    expect(certificateState({ certificate, documentRequired: false })).toBe('added');
-    expect(certificateState({ certificate: null, documentRequired: true })).toBe('missing');
-    expect(certificateState({})).toBe('none');
-  });
   test('an approval refused for a missing certificate says why', () => {
     const e = new ApiError('A medical certificate is needed before this can be approved.', 409);
     expect(conflictText(e)).toMatch(/^A medical certificate is needed/);

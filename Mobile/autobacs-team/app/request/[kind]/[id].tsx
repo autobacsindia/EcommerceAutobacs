@@ -11,6 +11,7 @@ import { api, errorMessage, type LeaveRequest } from '../../../src/api';
 import { useCapabilities } from '../../../src/auth/capabilities';
 import { useEmployee } from '../../../src/auth/session';
 import { formatDay, formatTime, istDate } from '../../../src/lib/dates';
+import { certificateState } from '../../../src/lib/certificate';
 import { decisionTitle } from '../../../src/lib/dayDetail';
 import { halfDaysToDays } from '../../../src/lib/format';
 import { leaveChip } from '../../../src/lib/labels';
@@ -37,7 +38,7 @@ async function load(kind: string, id: string): Promise<View_> {
     when: r.from === r.to ? formatDay(r.from) : `${formatDay(r.from)} – ${formatDay(r.to)}`,
     length: `${halfDaysToDays(r.halfDays)} ${r.halfDays === 2 ? 'day' : 'days'}${r.firstHalfOnly ? ', first half' : r.secondHalfOnly ? ', second half' : ''}`,
     place: '', reason: r.reason, chip: leaveChip(r.status, r.needsManagement), who: r.employeeName ?? '', number: r.number ?? '', createdAt: r.createdAt,
-    certificate: r.certificate || r.documentRequired ? r : null,
+    certificate: certificateState(r) === 'none' ? null : r,
     unpaid: r.paid === false,
     decisions: r.decisions ?? [],
   };

@@ -28,6 +28,15 @@ export const TEAM_OPTIONS: { value: string; label: string }[] = [
   { value: 'hr', label: 'HR' },
 ];
 
+/** Who is listed, as on the website. "Current" = joining, working or on notice. */
+export type StaffStatus = 'current' | 'onboarding' | 'exited' | 'all';
+export const STAFF_STATUSES: { value: StaffStatus; label: string }[] = [
+  { value: 'current', label: 'Current' },
+  { value: 'onboarding', label: 'Joining' },
+  { value: 'exited', label: 'Left' },
+  { value: 'all', label: 'All' },
+];
+
 export function teamLabel(team: string | undefined | null): string {
   if (!team) return '';
   return TEAM_OPTIONS.find((t) => t.value === team)?.label ?? team;

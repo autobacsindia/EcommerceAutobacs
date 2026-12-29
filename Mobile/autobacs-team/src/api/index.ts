@@ -7,6 +7,8 @@ import { createHrApi, type HrApi } from './hr';
 import { createMockApi } from './mock';
 import { createCalendarApi, type CalendarApi } from './calendar';
 import { createMockCalendar } from './calendarMock';
+import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
+import { createMockStaffAdmin } from './staffAdminMock';
 import { downloadToCache, readFileBytes } from '../punch/storage';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_TEAM_MOCK === '1';
@@ -25,6 +27,14 @@ function realCalendar(): CalendarApi {
   return createCalendarApi((require('./client') as typeof import('./client')).http);
 }
 export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendar() : realCalendar();
+
+function realStaffAdmin(): StaffAdminApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { http } = require('./client') as typeof import('./client');
+  return createStaffAdminApi({ http, isWeb: Platform.OS === 'web', readFile: readFileBytes });
+}
+/** What HR does for other people. The demo shares one set of made-up people with `api`. */
+export const staffAdminApi: StaffAdminApi = IS_MOCK ? createMockStaffAdmin(api) : realStaffAdmin();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */
 export function pingApi(): Promise<boolean> {

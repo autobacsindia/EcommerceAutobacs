@@ -6,16 +6,16 @@
 import { useState } from 'react';
 import { Linking } from 'react-native';
 import { api, errorMessage, type LeaveRequest } from '../api';
-import { certificateState } from '../lib/approvals';
+import { certificateState } from '../lib/certificate';
 import { colors } from '../theme';
 import { Button, Chip, T } from './index';
 
-export function CertificateLink({ request, canOpen }: { request: Pick<LeaveRequest, 'certificate' | 'documentRequired'>; canOpen: boolean }) {
+export function CertificateLink({ request, canOpen }: { request: Pick<LeaveRequest, 'status' | 'certificate' | 'documentRequired'>; canOpen: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const state = certificateState(request);
   if (state === 'none') return null;
-  if (state === 'missing') {
+  if (state === 'needed') {
     return (
       <>
         <Chip label="Medical certificate needed" tone="warn" />

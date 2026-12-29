@@ -1,10 +1,13 @@
 /**
- * HR: one person, read-only. Four tabs, each its own existing server route
+ * HR: one person. Four tabs, each its own existing server route
  * (all behind requireEmployeeAccess on the server, so a non-HR login gets 404):
  *   Attendance  GET /hr/employees/:id/attendance?month   (+ /face status)
  *   Leave       GET /hr/employees/:id/leave/balances, /leave
  *   Salary      GET /hr/employees/:id/salary, /payslips, /payslips/:pid/pdf
  *   Profile     GET /hr/employees/:id, /documents
+ * HR also adds a clock-in, leave, home days and a balance correction here, links the app
+ * login and approves a phone (src/staff). New salaries, ID and bank numbers and exits stay
+ * on the website.
  * Every figure is the server's; the app adds nothing up. PAN and bank arrive as
  * last-4 only and are shown masked.
  */
@@ -13,7 +16,7 @@ import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { api, errorMessage, type StaffPayslipRow } from '../../src/api';
+import { api, errorMessage, staffAdminApi, type StaffPayslipRow } from '../../src/api';
 import { useCapabilityState } from '../../src/auth/capabilities';
 import { formatDay, formatMonth, formatTime, istMonth, shiftMonth } from '../../src/lib/dates';
 import { formatPaise, halfDaysToDays } from '../../src/lib/format';
@@ -24,7 +27,6 @@ import {
   canSeeStaff,
   dayDetail,
   employeeStatusLabel,
-  masked,
   payslipStatus,
   PERSON_TABS,
   SALARY_FIGURES_ON_PHONE,
@@ -33,6 +35,12 @@ import {
 } from '../../src/lib/staff';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, FadeIn, Li, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Note } from '../../src/calendar/ui';
+import { FaceCard, LoginCard, OnboardingCard, PhonesCard } from '../../src/staff/AccessCards';
+import { canCancel } from '../../src/staff/forms';
+import { ProfileCards } from '../../src/staff/ProfileCards';
+import { AddPunch, ApplyForThem, AwaySection, CancelBox, CorrectBalance, useLeaveTypes } from '../../src/staff/WorkForms';
+import { ShowMore } from '../../src/ui/ShowMore';
 import { DocumentList } from '../../src/ui/DocumentList';
 import { Pressable } from '../../src/ui/selectable';
 
@@ -46,6 +54,8 @@ export default function StaffMember() {
   const [tab, setTab] = useState<PersonTab>('attendance');
   const qc = useQueryClient();
   const person = useQuery({ queryKey: ['staff', id, 'profile'], queryFn: () => api.staffMember(id), enabled: allowed && !!id });
+  // A person who has left is read-only, as on the website (the server refuses it too).
+  const canAdd = !!person.data && person.data.status !== 'exited';
   const title = person.data?.name || one(params.name) || 'Staff';
 
   if (!ready) return <Screen edges={['bottom']}><SkeletonList rows={6} /></Screen>;
@@ -74,8 +84,8 @@ export default function StaffMember() {
         <ErrorState message={errorMessage(person.error)} onRetry={() => void person.refetch()} />
       ) : null}
       <Segmented options={PERSON_TABS} value={tab} onChange={setTab} />
-      {tab === 'attendance' ? <AttendanceTab id={id} /> : null}
-      {tab === 'leave' ? <LeaveTab id={id} /> : null}
+      {tab === 'attendance' ? <AttendanceTab id={id} canAdd={canAdd} manual={!!person.data?.manualAttendance} /> : null}
+      {tab === 'leave' ? <LeaveTab id={id} canAdd={canAdd} /> : null}
       {tab === 'salary' ? <SalaryTab id={id} /> : null}
       {tab === 'profile' ? <ProfileTab id={id} /> : null}
     </Screen>
@@ -84,7 +94,8 @@ export default function StaffMember() {
 
 // ── Attendance ───────────────────────────────────────────────────────────────
 
-function AttendanceTab({ id }: { id: string }) {
+function AttendanceTab({ id, canAdd, manual }: { id: string; canAdd: boolean; manual: boolean }) {
+  const [adding, setAdding] = useState(false);
   const thisMonth = istMonth();
   const [month, setMonth] = useState(thisMonth);
   const q = useQuery({ queryKey: ['staff', id, 'month', month], queryFn: () => api.staffMonth(id, month) });
@@ -94,6 +105,8 @@ function AttendanceTab({ id }: { id: string }) {
 
   return (
     <>
+      {manual && canAdd ? <Note>This person’s attendance is recorded by HR. Add their clock-in and clock-out here each day.</Note> : null}
+      {adding ? <AddPunch id={id} onClose={() => setAdding(false)} /> : canAdd ? <Button label="Add a clock-in or clock-out" icon="add" onPress={() => setAdding(true)} /> : null}
       <Row>
         <Pressable onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={12}>
           <Ionicons name="chevron-back" size={22} color={colors.ink} />
@@ -159,7 +172,11 @@ function AttendanceTab({ id }: { id: string }) {
 
 // ── Leave ────────────────────────────────────────────────────────────────────
 
-function LeaveTab({ id }: { id: string }) {
+function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
+  const [form, setForm] = useState<'apply' | 'adjust' | null>(null);
+  const [saved, setSaved] = useState('');
+  const types = useLeaveTypes(canAdd);
+  const open = (which: 'apply' | 'adjust') => { setSaved(''); setForm(which); };
   const year = Number(istMonth().slice(0, 4));
   const balances = useQuery({ queryKey: ['staff', id, 'leave', 'balances', year], queryFn: () => api.staffLeaveBalances(id, year) });
   const list = useInfiniteQuery({
@@ -198,6 +215,18 @@ function LeaveTab({ id }: { id: string }) {
         </Card>
       )}
 
+      {saved ? <Note tone="info">{saved}</Note> : null}
+      {form === 'apply' ? (
+        <ApplyForThem id={id} types={types.data ?? []} onClose={(sent) => { setForm(null); setSaved(sent ? 'Sent. It is waiting on the Approve tab.' : ''); }} />
+      ) : form === 'adjust' ? (
+        <CorrectBalance id={id} types={types.data ?? []} onClose={(done) => { setForm(null); setSaved(done ? 'Balance corrected.' : ''); }} />
+      ) : canAdd && types.data?.length ? (
+        <>
+          <Button label="Apply leave for them" icon="leaf-outline" onPress={() => open('apply')} />
+          <Button label="Correct a balance" icon="create-outline" onPress={() => open('adjust')} />
+        </>
+      ) : canAdd && types.isError ? <ErrorState message={errorMessage(types.error)} onRetry={() => void types.refetch()} /> : null}
+
       <T kind="h2">Requests</T>
       {list.isPending ? (
         <SkeletonList rows={3} />
@@ -208,17 +237,20 @@ function LeaveTab({ id }: { id: string }) {
           {rows.map((r, i) => {
             const chip = leaveChip(r.status, r.needsManagement);
             return (
-              <LinkRow key={r.id} last={i === rows.length - 1} label={`Leave ${formatDay(r.from)}, ${chip.label}. Open details`} onPress={() => router.push(`/request/leave/${r.id}`)}>
-                <View style={{ flex: 1 }}>
-                  <T kind="bodyBold">{r.leaveTypeName ?? r.leaveTypeCode ?? r.leaveType}</T>
-                  <T kind="small">
-                    {r.from === r.to ? formatDay(r.from) : `${formatDay(r.from)} – ${formatDay(r.to)}`} · {halfDaysToDays(r.halfDays)}{' '}
-                    {r.halfDays === 2 ? 'day' : 'days'}
-                  </T>
-                  {r.reason ? <T kind="caption" numberOfLines={2}>{r.reason}</T> : null}
-                </View>
-                <Chip label={chip.label} tone={chip.tone} />
-              </LinkRow>
+              <View key={r.id}>
+                <LinkRow last={i === rows.length - 1 || (canAdd && canCancel(r.status))} label={`Leave ${formatDay(r.from)}, ${chip.label}. Open details`} onPress={() => router.push(`/request/leave/${r.id}`)}>
+                  <View style={{ flex: 1 }}>
+                    <T kind="bodyBold">{r.leaveTypeName ?? r.leaveTypeCode ?? r.leaveType}</T>
+                    <T kind="small">
+                      {r.from === r.to ? formatDay(r.from) : `${formatDay(r.from)} – ${formatDay(r.to)}`} · {halfDaysToDays(r.halfDays)}{' '}
+                      {r.halfDays === 2 ? 'day' : 'days'}
+                    </T>
+                    {r.reason ? <T kind="caption" numberOfLines={2}>{r.reason}</T> : null}
+                  </View>
+                  <Chip label={chip.label} tone={chip.tone} />
+                </LinkRow>
+                {canAdd && canCancel(r.status) ? <CancelBox id={id} label="Cancel this leave" ask="Say why it is cancelled (the employee sees this)." cancel={(why) => staffAdminApi.cancelLeave(r.id, why)} /> : null}
+              </View>
             );
           })}
         </Card>
@@ -227,7 +259,8 @@ function LeaveTab({ id }: { id: string }) {
           <EmptyState icon="document-outline" title="No requests" message="This person has not asked for leave." />
         </Card>
       )}
-      {list.hasNextPage ? <Button label="Show more" onPress={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} /> : null}
+      <ShowMore q={list} />
+      <AwaySection id={id} readOnly={!canAdd} />
     </>
   );
 }
@@ -341,46 +374,14 @@ function ProfileTab({ id }: { id: string }) {
   if (q.isPending) return <SkeletonList rows={5} />;
   if (q.error && !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   const e = q.data;
-  const rows: [string, string][] = [
-    ['Code', e.employeeCode],
-    ['Job', e.designation || '—'],
-    ['Team', teamLabel(e.team) || '—'],
-    ['Status', employeeStatusLabel(e.status)],
-    ['Joined', e.joinDate ? formatDay(e.joinDate) : '—'],
-    ...(e.exitDate ? ([['Left', formatDay(e.exitDate)]] as [string, string][]) : []),
-    ['Work email', e.workEmail || '—'],
-    ['Phone', e.phone || '—'],
-    ['Attendance', e.manualAttendance ? 'Recorded by HR' : e.anywhereAllowed ? 'App, anywhere (field)' : 'App, at work sites'],
-    ['PAN', masked(e.panLast4)],
-    ['Bank account', masked(e.bank?.accountLast4)],
-    ['IFSC', e.bank?.ifsc || '—'],
-    ['UAN', e.uan || '—'],
-    ['Emergency contact', e.emergencyContact?.name ? `${e.emergencyContact.name} (${e.emergencyContact.relation}) ${e.emergencyContact.phone}` : '—'],
-  ];
-  const onboarding = e.onboarding ?? [];
+  const readOnly = e.status === 'exited';
   return (
     <>
-      <Card style={{ paddingVertical: 4 }}>
-        {rows.map(([k, v], i) => (
-          <Li key={k} last={i === rows.length - 1}>
-            <T kind="small">{k}</T>
-            <T kind="bodyBold" style={{ flexShrink: 1, textAlign: 'right' }}>{v}</T>
-          </Li>
-        ))}
-      </Card>
-      {onboarding.length ? (
-        <>
-          <T kind="h2">Joining checklist</T>
-          <Card style={{ paddingVertical: 4 }}>
-            {onboarding.map((o, i) => (
-              <Li key={o.key} last={i === onboarding.length - 1}>
-                <T kind="small" style={{ flex: 1 }}>{o.label}</T>
-                <Ionicons name={o.done ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={o.done ? colors.green : colors.muted} />
-              </Li>
-            ))}
-          </Card>
-        </>
-      ) : null}
+      <LoginCard employee={e} readOnly={readOnly} />
+      <PhonesCard employee={e} readOnly={readOnly} />
+      <FaceCard employee={e} readOnly={readOnly} />
+      <OnboardingCard employee={e} readOnly={readOnly} />
+      <ProfileCards employee={e} />
       <T kind="h2">Documents</T>
       <DocumentList employeeId={id} emptyMessage="No documents added for this person yet." />
     </>

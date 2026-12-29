@@ -1,7 +1,7 @@
 /**
  * HR: all staff (GET /hr/employees — HR/admin only on the server; 25 a page,
- * keyset by name). Search by name or employee code, filter by team, tap a
- * person for their attendance, leave, salary and documents. Read-only.
+ * keyset by name). Search by name or employee code, filter by team and by who still works here, tap a
+ * person for their attendance, leave, salary and documents.
  */
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -10,9 +10,10 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../../src/api';
 import { useCapabilityState } from '../../src/auth/capabilities';
-import { canSeeStaff, employeeStatusLabel, searchTerm, TEAM_OPTIONS, teamLabel } from '../../src/lib/staff';
+import { canSeeStaff, employeeStatusLabel, searchTerm, STAFF_STATUSES, TEAM_OPTIONS, teamLabel, type StaffStatus } from '../../src/lib/staff';
 import { colors, radius, spacing } from '../../src/theme';
-import { Button, Card, Chip, EmptyState, ErrorState, Field, haptic, Li, Screen, SkeletonList, T } from '../../src/ui';
+import { Card, Chip, EmptyState, ErrorState, Field, haptic, Li, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { ShowMore } from '../../src/ui/ShowMore';
 import { Pressable } from '../../src/ui/selectable';
 
 /** Wait for typing to stop before asking the server (one request, not one per letter). */
@@ -30,11 +31,12 @@ export default function StaffList() {
   const allowed = canSeeStaff(caps);
   const [text, setText] = useState('');
   const [team, setTeam] = useState('');
+  const [status, setStatus] = useState<StaffStatus>('current');
   const q = searchTerm(useDebounced(text));
 
   const list = useInfiniteQuery({
-    queryKey: ['staff', 'list', q, team],
-    queryFn: ({ pageParam }) => api.staffList({ q, team }, pageParam),
+    queryKey: ['staff', 'list', q, team, status],
+    queryFn: ({ pageParam }) => api.staffList({ q, team, status }, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled: allowed,
@@ -64,6 +66,7 @@ export default function StaffList() {
         returnKeyType="search"
         maxLength={60}
       />
+      <Segmented value={status} onChange={setStatus} options={STAFF_STATUSES} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         {TEAM_OPTIONS.map((t) => {
           const on = t.value === team;
@@ -119,12 +122,10 @@ export default function StaffList() {
         </Card>
       ) : (
         <Card>
-          <EmptyState icon="people-outline" title="No one found" message="Try another name, code or team." />
+          <EmptyState icon="people-outline" title="No one found" message="Try another name, code, team or group." />
         </Card>
       )}
-      {list.hasNextPage ? (
-        <Button label="Show more" onPress={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} />
-      ) : null}
+      <ShowMore q={list} />
     </Screen>
   );
 }

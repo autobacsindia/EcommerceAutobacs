@@ -2,7 +2,7 @@
  * Approvals helpers (pure — tests/approvals.test.ts). The server decides who
  * may approve and whether a decision stands; these only shape the screen.
  */
-import type { AppCapabilities, Decision, LeaveRequest, ReviewReason } from '../api/types';
+import type { AppCapabilities, Decision, ReviewReason } from '../api/types';
 import { ApiError, errorMessage } from '../api/http';
 
 export type Section = 'leave' | 'fixDay' | 'facePunch';
@@ -70,12 +70,6 @@ export const conflictText = (err: unknown) => {
   if (err.status === 409 && reasoned) return `${err.message} The list is refreshed.`;
   return err.status === 409 || err.status === 404 ? 'Someone else already decided this. The list is refreshed.' : errorMessage(err);
 };
-
-/** Where a request stands on its medical certificate. */
-export function certificateState(r: Pick<LeaveRequest, 'certificate' | 'documentRequired'>): 'added' | 'missing' | 'none' {
-  if (r.certificate) return 'added';
-  return r.documentRequired ? 'missing' : 'none';
-}
 
 /**
  * The number on the Approve tab: leave plus work from home and on-duty, the same count as
