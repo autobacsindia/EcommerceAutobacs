@@ -239,6 +239,7 @@ export function createMockMoneyApi(): MoneyApi {
     async setPaymentCredit() { await wait(); },
 
     async creditOwing() { await wait(); return { suppliers: owing, capped: false }; },
+    async supplierCredit(id) { await wait(); return { balances: owing.filter((o) => o.supplier.id === id), entries: credit.filter((e) => e.supplier.id === id), nextAfter: null }; },
     async orderCredit(orderId) { await wait(); return { entries: credit.filter((e) => e.order?.id === orderId), nextAfter: null }; },
     async creditPending() { await wait(); return { entries: credit.filter((e) => e.status === 'pending'), nextAfter: null }; },
     async decideCredit(e, action) {

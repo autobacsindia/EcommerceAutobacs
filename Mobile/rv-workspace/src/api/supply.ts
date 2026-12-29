@@ -151,6 +151,8 @@ export type SupplierPayInput = {
 };
 export type SupplierInput = {
   name: string; contactPerson: string; phone: string; email: string; gstin: string; address: string; notes: string;
+  /** The city their parcels leave from; customers may read it. Sent only when known or picked. */
+  shipsFromCity?: string;
   payment: SupplierPayInput;
 };
 /** GET /suppliers/:id — `payment.accountNumber` is filled only for those who edit suppliers (procurement, admin). */

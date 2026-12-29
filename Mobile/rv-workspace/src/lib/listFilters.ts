@@ -98,6 +98,10 @@ export const listFilters = {
     { key: 'paid', label: 'Payment', allLabel: 'Paid or not', options: [{ value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Not paid yet' }] },
     ...seller(c.sellers), dates('Ordered on'),
   ],
+  suppliersOwe: (): FilterDef[] => [
+    sort('Promised most recently first', { value: 'oldest', label: 'Promised longest ago first' }, HIGH, LOW),
+    { key: 'kind', label: 'Kind', allLabel: 'Any kind', options: [{ value: 'credit_note', label: 'Credit note' }, { value: 'refund', label: 'Refund to us' }, { value: 'free_replacement', label: 'Free replacement' }] },
+  ],
   delayPeople: (teams: readonly FilterOption[]): FilterDef[] => [
     ...some({ key: 'team', label: 'Team', allLabel: 'All teams', options: teams }),
     { key: 'control', label: 'Late because', allLabel: 'Late for any reason', options: [{ value: 'inside', label: 'Inside our control (incl. no reason)' }, { value: 'outside', label: 'Outside our control' }] },
