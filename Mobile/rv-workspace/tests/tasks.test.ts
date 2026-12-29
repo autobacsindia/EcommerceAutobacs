@@ -223,3 +223,27 @@ describe('week and board helpers', () => {
     expect(cols.map((c) => [c.key, c.tasks.length])).toEqual([['todo', 1], ['in_progress', 1], ['waiting', 1], ['done', 1]]);
   });
 });
+
+describe('the list’s search, groups and month words', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { searchFilter, groupTasksBy, monthOutcome, bulkWords } = require('../src/lib/tasks') as typeof import('../src/lib/tasks');
+  test('#word asks for a tag, anything else for words', () => {
+    expect([searchFilter(' hilux '), searchFilter('#Hilux'), searchFilter('#'), searchFilter('')]).toEqual([{ q: 'hilux' }, { tag: 'hilux' }, {}, {}]);
+  });
+  test('groups: a shared task sits under each person, empty groups are left out', () => {
+    const rows = [row('a', null, { assignees: [{ id: '2', name: 'Zed' }, { id: '1', name: 'Asha' }], priority: 'high' }), row('b', null, { status: 'waiting' })];
+    expect(groupTasksBy(rows, 'assignee').map((g) => [g.title, g.tasks.length])).toEqual([['Asha', 1], ['Zed', 1]]);
+    expect(groupTasksBy(rows, 'priority').map((g) => g.key)).toEqual(['high', 'normal']);
+    expect(groupTasksBy(rows, 'status').map((g) => g.key)).toEqual(['waiting', 'todo']);
+  });
+  test('month outcome', () => {
+    const m = (month: object, bucket = 'open') => monthOutcome({ bucket, month: { late: false, completed: false, overdue: false, ...month } }).text;
+    expect([m({ completed: true }, 'done'), m({ completed: true, late: true }, 'done'), m({ overdue: true }), m({ overdue: true }, 'done'), m({})])
+      .toEqual(['Done on time', 'Done late', 'Late, still open', 'Done late', 'Not done yet']);
+  });
+  test('a change to many says what was refused and why', () => {
+    expect(bulkWords({ changed: 2, unchanged: 0, failed: 0, results: [] })).toBe('2 changed.');
+    expect(bulkWords({ changed: 1, unchanged: 0, failed: 2, results: [{ ok: true }, { ok: false, error: 'Not yours.' }, { ok: false, error: 'Not yours.' }] })).toBe('1 changed. 2 not changed: Not yours.');
+    expect(bulkWords({ changed: 0, unchanged: 3, failed: 0, results: [] })).toBe('Already like that.');
+  });
+});

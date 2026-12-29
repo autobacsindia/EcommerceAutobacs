@@ -48,7 +48,11 @@ function Action({ icon, label, color, onPress, side = 'right' }: { icon: keyof t
   );
 }
 
-export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; compact?: boolean; swipe?: boolean }) {
+export function TaskCard({ t, compact = false, swipe = true, picked, onPick }: {
+  t: TaskRow; compact?: boolean; swipe?: boolean;
+  /** Picking several: a tap picks the card instead of opening it. */
+  picked?: boolean; onPick?: () => void;
+}) {
   const ref = useRef<SwipeableMethods>(null);
   const { complete, finish, snooze, reschedule } = useTaskActions();
   const busy = (complete.isPending && complete.variables?.id === t.id) || (reschedule.isPending && reschedule.variables?.t.id === t.id);
@@ -59,11 +63,11 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
   const open = () => router.push({ pathname: '/tasks/[id]', params: { id: t.id } });
 
   const card = (
-    <PressScale onPress={open} accessibilityLabel={`${t.code} ${t.title}${due ? `, ${due.text}` : ''}`} style={[styles.card, busy && { opacity: 0.55 }]}>
+    <PressScale onPress={onPick ?? open} accessibilityLabel={`${t.code} ${t.title}${due ? `, ${due.text}` : ''}`} style={[styles.card, busy && { opacity: 0.55 }, picked && { borderColor: colors.green, backgroundColor: colors.greenSoft }]}>
       <View style={[styles.stripe, { backgroundColor: PRIORITY_COLOR[t.priority] }]} />
       <View style={{ flex: 1, gap: compact ? 4 : 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-          {justDone || t.status === 'done' ? (
+          {onPick ? <Ionicons name={picked ? 'checkbox' : 'square-outline'} size={20} color={picked ? colors.green : colors.muted} /> : justDone || t.status === 'done' ? (
             <Animated.View entering={ZoomIn.springify().damping(10)}><Ionicons name="checkmark-circle" size={20} color={colors.green} /></Animated.View>
           ) : (
             <Ionicons name={STATUS_ICON[t.status].name} size={20} color={STATUS_ICON[t.status].color} />
@@ -106,7 +110,7 @@ export function TaskCard({ t, compact = false, swipe = true }: { t: TaskRow; com
   );
 
   // Web previews: no swipe (mouse drag fights scrolling); tap still opens the task.
-  if (!swipe || Platform.OS === 'web' || (!canDone && !canMove)) {
+  if (!swipe || onPick || Platform.OS === 'web' || (!canDone && !canMove)) {
     return <Animated.View entering={FadeIn} exiting={FadeOut} layout={LinearTransition}>{card}</Animated.View>;
   }
   return (
