@@ -11,7 +11,7 @@ import { BrandHeader } from '../../src/components/AppHeader';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Photo } from '../../src/components/ui';
-import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
+import { elevation, colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { ApiError } from '../../src/api/client';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { useApp } from '../../src/store';
@@ -66,7 +66,7 @@ export default function CartScreen() {
 
   // Premium green band with the title (owner's mockup, 2026-12-11).
   const header = (
-    <BrandHeader fadeTo={colors.card}
+    <BrandHeader
       title="Cart"
       subtitle={cart.items.length > 0 ? `${cart.totalItems} ${cart.totalItems === 1 ? 'item' : 'items'}` : undefined}
     />
@@ -130,22 +130,19 @@ export default function CartScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} colors={[colors.green]} />}
       >
-        {/* Chat-row list: round photo, name, grey details, line amount on the right. */}
+        {/* One white card per item: photo, name, details, then quantity and line amount. */}
         <View style={s.list}>
-          {cart.items.map((item, idx) => (
+          {cart.items.map((item) => (
             <View
               key={`${item.productId}-${item.variantId ?? 'base'}`}
-              style={[s.line, idx < cart.items.length - 1 && s.lineDivider]}
+              style={s.line}
             >
               <PressScale onPress={() => item.slug && router.push(`/product/${item.slug}`)} style={s.imageWrap} accessibilityLabel={`Open ${item.name}`}>
                 <Photo uri={item.image} style={s.image} />
               </PressScale>
 
               <View style={s.lineBody}>
-                <View style={s.lineTop}>
-                  <Text style={s.name} numberOfLines={2}>{item.name}</Text>
-                  <Text style={s.lineTotal}>{inr(item.lineTotal ?? item.price)}</Text>
-                </View>
+                <Text style={s.name} numberOfLines={2}>{item.name}</Text>
                 <Text style={s.unit} numberOfLines={1}>
                   {item.variantLabel ? `${item.variantLabel} · ` : ''}
                   {inr(item.price)} each{item.lineTotal === null && item.quantity > 1 ? ` · Qty ${item.quantity}` : ''}
@@ -156,6 +153,7 @@ export default function CartScreen() {
                   <Text style={s.priceMoved}>This item is now {inr(item.priceNow)}. Checkout uses today&apos;s price.</Text>
                 )}
 
+                <View style={s.lineFoot}>
                 <View style={s.stepper}>
                   <PressScale
                     onPress={() =>
@@ -184,6 +182,8 @@ export default function CartScreen() {
                   >
                     <Ionicons name="add" size={16} color={colors.green} />
                   </PressScale>
+                </View>
+                <Text style={s.lineTotal}>{inr(item.lineTotal ?? item.price)}</Text>
                 </View>
               </View>
             </View>
@@ -249,27 +249,26 @@ export default function CartScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.card },
+  screen: { flex: 1, backgroundColor: colors.bg },
 
-  list: { backgroundColor: colors.card, marginBottom: spacing.md },
-  line: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md, alignItems: 'flex-start' },
-  // Hairline divider inset past the photo, like chat rows.
-  lineDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, marginLeft: 0 },
-  imageWrap: {
-    width: 56, height: 56, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.card,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+  list: { gap: spacing.md, marginBottom: spacing.lg },
+  line: {
+    flexDirection: 'row', gap: spacing.md, padding: spacing.md, alignItems: 'flex-start',
+    backgroundColor: colors.card, borderRadius: radius.xl, ...elevation.card,
   },
-  image: { width: 56, height: 56 },
+  imageWrap: { width: 92, height: 92, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.well },
+  image: { width: 92, height: 92 },
   lineBody: { flex: 1, gap: 2 },
-  lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  name: { flex: 1, fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
+  // The amount drops under the buttons on a narrow phone rather than being cut.
+  lineFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.sm },
+  name: { fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
   unit: { ...type.small, color: colors.muted },
   priceMoved: { ...type.caption, color: colors.ink2, marginTop: 2 },
   outText: { color: colors.red, fontFamily: font.semibold },
   lowText: { color: colors.ink2, fontFamily: font.semibold },
-  lineTotal: { fontFamily: font.heading, fontSize: fs(15), color: colors.ink },
+  lineTotal: { fontFamily: font.extrabold, fontSize: fs(17), letterSpacing: -0.3, color: colors.price },
   stepper: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginTop: spacing.sm,
+    flexDirection: 'row', alignItems: 'center',
     borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, padding: 2,
   },
   stepBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
@@ -286,7 +285,7 @@ const s = StyleSheet.create({
 
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
+    borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, ...elevation.e3,
     padding: spacing.lg, gap: spacing.md,
   },
   barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
@@ -295,12 +294,12 @@ const s = StyleSheet.create({
   barHint: { ...type.caption, color: colors.muted },
   barHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   stale: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.sm,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginTop: spacing.md,
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.goldSoft,
   },
   staleText: { ...type.caption, color: colors.ink2, flex: 1 },
   staleAction: { fontFamily: font.bold, fontSize: fs(13), color: colors.green },
-  barTotal: { fontFamily: font.extrabold, fontSize: fs(22), color: colors.ink },
+  barTotal: { fontFamily: font.extrabold, fontSize: fs(23), letterSpacing: -0.4, color: colors.price },
   warnRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   warn: { fontFamily: font.medium, fontSize: fs(12), color: colors.red },
 });

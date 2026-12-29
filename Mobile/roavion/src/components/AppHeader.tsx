@@ -22,6 +22,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { alpha, colors, elevation, font, forest, palette, radius, spacing, fs, isDark } from '../theme';
 import { useApp } from '../store';
 import { CountBubble, PressScale } from '../ui';
+import { LinearGradient } from 'expo-linear-gradient';
 import { BrandBackdrop, useLightStatusBar } from '../ui/BrandBackdrop';
 import { useInbox } from '../notifications/useInbox';
 import { fetchAddresses } from '../api/profile';
@@ -81,17 +82,24 @@ export function SearchField({ style, floating }: { style?: StyleProp<ViewStyle>;
 
 /**
  * A tab screen's title on the green band (Shop, Cart, Account…): white title,
- * optional line under it and icons on the right. The band fades into the page.
+ * optional line under it and icons on the right.
  */
-export function BrandHeader({ title, subtitle, right, children, fadeTo = colors.bg }: { title: string; subtitle?: string; right?: ReactNode; children?: ReactNode; /** The page colour under the band, so the fade has no seam. */ fadeTo?: string }) {
+export function BrandHeader({ title, subtitle, right, children, overlap }: { title: string; subtitle?: string; right?: ReactNode; children?: ReactNode; /** Room at the bottom for a card that rides the lower edge. */ overlap?: boolean }) {
   const insets = useSafeAreaInsets();
   useLightStatusBar();
   return (
-    <View style={[s.brandHeader, { paddingTop: insets.top + spacing.sm }]}>
-      <BrandBackdrop fadeTo={fadeTo} ridgeAt={0.42} scale={0.55} />
+    <View style={[s.brandHeader, { paddingTop: insets.top + spacing.sm }, overlap && { paddingBottom: 54 }]}>
+      <BrandBackdrop />
       <View style={s.brandRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.brandTitle} accessibilityRole="header" numberOfLines={1}>{title}</Text>
+          <LinearGradient
+            colors={[palette.lime, palette.lime, alpha(palette.lime, 0)]}
+            locations={[0, 0.45, 1]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={s.brandSwoosh}
+          />
           {subtitle ? <Text style={s.brandSub} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
         {right}
@@ -207,7 +215,7 @@ export const HomeHeader = memo(function HomeHeader({ children }: { children?: Re
   const car = garage ? garage.model || garage.make : null;
   return (
     <View style={{ paddingTop: insets.top }}>
-      <BrandBackdrop fadeTo={colors.screen} ridgeAt={0.3} scale={0.8} />
+      <BrandBackdrop fadeTo={colors.screen} photo={false} />
       <View style={s.bar}>
         <RNImage source={LOGO_WEBSITE} style={s.logoBrand} resizeMode="contain" accessibilityRole="image" accessibilityLabel="Autobacs India" />
         <View style={{ flex: 1 }} />
@@ -346,13 +354,14 @@ const s = StyleSheet.create({
   searchTextFloat: { fontSize: fs(15.5), color: colors.ink2 },
   searchAction: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 
-  brandHeader: { paddingBottom: spacing.xxl + 4 },
+  brandHeader: { paddingBottom: spacing.xl, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  brandTitle: { fontFamily: font.extrabold, fontSize: fs(25), lineHeight: fs(30), letterSpacing: -0.5, color: palette.white },
-  brandSub: { fontFamily: font.medium, fontSize: fs(13), color: alpha(palette.white, 0.8), marginTop: 2 },
+  brandSwoosh: { height: 4, width: 56, borderRadius: 2, marginTop: 4, transform: [{ rotate: '-2deg' }] },
+  brandTitle: { fontFamily: font.extrabold, fontSize: fs(29), lineHeight: fs(35), letterSpacing: -0.5, color: palette.white },
+  brandSub: { fontFamily: font.medium, fontSize: fs(13), color: alpha(palette.white, 0.86), marginTop: spacing.sm },
   brandIconBtn: {
     width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: alpha(palette.white, 0.14), borderWidth: 1, borderColor: alpha(palette.white, 0.22),
+    backgroundColor: alpha(palette.void, 0.34), borderWidth: 1, borderColor: alpha(palette.white, 0.26),
   },
 
   chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg },

@@ -145,10 +145,12 @@ export default function AccountScreen() {
         {/* WhatsApp-style: large bold title, then the profile as a chat row. */}
         <BrandHeader
           title="Account"
+          subtitle="Your orders, your car and your rewards"
+          overlap
           right={<BrandIconButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />}
         />
 
-        <View style={{ paddingHorizontal: spacing.lg }}>
+        <View style={s.top}>
           {customer === undefined ? (
             <View style={[s.group, s.profile]}>
               <Shimmer width={56} height={56} radius={28} />
@@ -292,6 +294,8 @@ export default function AccountScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  /** The profile card rides the green band's lower edge. */
+  top: { paddingHorizontal: spacing.lg, marginTop: -34 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   signedOut: { padding: spacing.lg },
@@ -307,7 +311,7 @@ const s = StyleSheet.create({
   email: { ...type.small, color: colors.muted, marginTop: 2 },
 
   groupTitle: { ...type.overline, color: colors.muted, marginBottom: spacing.sm, marginLeft: 4 },
-  group: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden', ...elevation.e1 },
+  group: { backgroundColor: colors.card, borderRadius: radius.xl, ...elevation.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, minHeight: 60 },
   // Chat-row divider: inset to start after the round icon.
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },

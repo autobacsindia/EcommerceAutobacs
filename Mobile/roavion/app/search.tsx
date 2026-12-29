@@ -28,21 +28,31 @@ import {
 import ProductCard from '../src/components/ProductCard';
 import FitsMyCarBar from '../src/components/FitsMyCarBar';
 import { GridSkeleton, useGrid } from '../src/components/ProductListing';
+import { BrandIconButton } from '../src/components/AppHeader';
+import { BrandBackdrop, useLightStatusBar } from '../src/ui/BrandBackdrop';
 import { goBack } from '../src/net/leave';
 import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
-import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
-import { EmptyState, ErrorState, IconButton, Overline, PressScale, PremiumButton } from '../src/ui';
+import { alpha, colors, font, palette, radius, spacing, type, fs } from '../src/theme';
+import { EmptyState, ErrorState, Overline, PressScale, PremiumButton } from '../src/ui';
 import { Text } from '../src/ui/selectable';
 
 /** Results per search page. */
 const SEARCH_PAGE_SIZE = 40;
 
+type SearchParams = { q?: string; brand?: string; vehicleMake?: string; vehicleModel?: string };
+
+/** A link to another search while this page is already open starts it afresh, instead of keeping the old words. */
 export default function SearchScreen() {
-  const params = useLocalSearchParams<{ q?: string; brand?: string; vehicleMake?: string; vehicleModel?: string }>();
+  const params = useLocalSearchParams<SearchParams>();
+  return <SearchBody key={[params.q, params.brand, params.vehicleMake, params.vehicleModel].join('|')} params={params} />;
+}
+
+function SearchBody({ params }: { params: SearchParams }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { garage } = useApp();
+  useLightStatusBar();
 
   const [text, setText] = useState(params.q ?? '');
   const [query, setQuery] = useState(params.q ?? '');
@@ -136,11 +146,12 @@ export default function SearchScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <View style={s.screen}>
         <View style={[s.header, { paddingTop: insets.top + spacing.sm }]}>
+          <BrandBackdrop photo={filtered} />
           <View style={s.searchRow}>
-            <IconButton icon="arrow-back" label="Go back" onPress={() => goBack(router)} tone="plain" size={40} iconSize={22} />
+            <BrandIconButton icon="chevron-back" label="Go back" onPress={() => goBack(router)} />
             {filtered ? (
               <View style={s.filterTitle}>
-                <Overline>{params.brand ? 'Brand' : 'Parts that fit'}</Overline>
+                <Text style={s.filterOver}>{params.brand ? 'Brand' : 'Parts that fit'}</Text>
                 <Text style={s.filterTitleText} numberOfLines={1}>{title}</Text>
               </View>
             ) : (
@@ -297,31 +308,30 @@ export default function SearchScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screen },
+  screen: { flex: 1, backgroundColor: colors.bg },
   header: {
-    backgroundColor: colors.card,
-    paddingLeft: spacing.sm,
-    paddingRight: spacing.lg,
-    paddingBottom: spacing.md,
-    zIndex: 2,
-    ...elevation.e1,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+    marginBottom: spacing.xs,
+    borderBottomLeftRadius: radius.xl,
+    borderBottomRightRadius: radius.xl,
+    overflow: 'hidden',
   },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   inputWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.page,
+    backgroundColor: colors.card,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
     paddingHorizontal: spacing.lg,
-    height: 46,
+    height: 48,
   },
   input: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.ink, padding: 0 },
   filterTitle: { flex: 1, paddingLeft: spacing.xs },
-  filterTitleText: { ...type.h1, fontSize: fs(20), lineHeight: fs(26) },
+  filterOver: { ...type.overline, color: alpha(palette.white, 0.82) },
+  filterTitleText: { ...type.h1, fontSize: fs(20), lineHeight: fs(26), color: palette.white },
 
   column: { gap: spacing.md, paddingHorizontal: spacing.lg },
   content: { paddingBottom: spacing.xxl, gap: spacing.md },
