@@ -4,7 +4,7 @@
  * `mentions` — kept only if the name is still in the text when sent.
  * Pure — tests/mentions.test.ts.
  */
-import type { Message, Person } from '../api/types';
+import type { Channel, Message, Person } from '../api/types';
 
 /** "@" at the start or after a space, then up to 20 letters/digits/spaces, ending at the caret. */
 const TAIL = /(^|\s)@([\w ]{0,20})$/;
@@ -50,6 +50,43 @@ export function insertMention(
 export function mentionIds(text: string, chosen: Pick<Person, 'id' | 'name'>[]): string[] {
   return [...new Set(chosen.filter((p) => text.includes(`@${p.name}`)).map((p) => p.id))];
 }
+
+/** The staff teams (the server's STAFF_TEAMS). In a mention the 'sales' team is written "@gtm". */
+export const TEAMS = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const;
+export const mentionName = (team: string): string => (team === 'sales' ? 'gtm' : team);
+
+/**
+ * Which teams may be @mentioned in a chat, exactly as the website decides it:
+ * the whole-company space and team spaces (any team), a chat between two teams
+ * (those two, when the server names them), and never a group or a direct message.
+ */
+export function mentionableTeams(c: Pick<Channel, 'kind' | 'audience' | 'teams'> | undefined): readonly string[] {
+  if (!c || c.kind !== 'space' || c.audience === 'members') return [];
+  if (c.audience === 'teams') return c.teams ?? [];
+  return TEAMS;
+}
+
+/** May I @all here? Anywhere, except the whole-company space: admins and team heads only. The server checks too. */
+export const mayMentionAll = (c: Pick<Channel, 'audience'> | undefined, me: Pick<Person, 'role' | 'isHead'> | null): boolean =>
+  !!c && (c.audience !== 'all' || me?.role === 'admin' || !!me?.isHead);
+
+/** Teams matching what was typed after "@". */
+export const teamMatches = (teams: readonly string[], query: string): string[] => {
+  const q = query.trim().toLowerCase();
+  return teams.filter((t) => mentionName(t).includes(q)).slice(0, 3);
+};
+export const allMatches = (query: string): boolean => 'all'.startsWith(query.trim().toLowerCase());
+
+/** Chosen teams whose "@team" survived later editing. */
+export const mentionedTeams = (text: string, chosen: readonly string[]): string[] =>
+  [...new Set(chosen.filter((t) => text.includes(`@${mentionName(t)}`)))];
+
+/** "@all" as a word of its own, picked or typed. */
+export const saysAll = (text: string): boolean => /(^|\s)@all\b/i.test(text);
+
+/** What to highlight in a message: people, plus the teams and "all" only when it really addressed them. */
+export const highlightNames = (m: Pick<Message, 'mentionTeams' | 'mentionAll'>, names: string[]): string[] =>
+  m.mentionAll || m.mentionTeams?.length ? [...names, ...(m.mentionTeams ?? []).map(mentionName), ...(m.mentionAll ? ['all'] : [])] : names;
 
 /** Split text into plain and "@Name" parts for highlighting. */
 export function splitMentions(text: string, names: string[]): { text: string; mention: boolean }[] {

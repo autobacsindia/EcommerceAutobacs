@@ -12,6 +12,7 @@ export const DELAYS_KEY = ['delays'] as const;
 export const MY_PAYMENTS_KEY = ['my-payments'] as const;
 export const EXPENSE_OPTIONS_KEY = ['expense-options'] as const;
 export const ROAV_KEY = ['roav-points'] as const;
+export const CLAIMS_KEY = ['order-claims'] as const;
 export const REVIEWS_KEY = ['google-reviews'] as const;
 export const WORK_QUEUE_KEY = ['work-queue'] as const;
 export const RETURNS_KEY = ['returns'] as const;
@@ -73,6 +74,8 @@ export const ROAV_ALL_KEY = ['roav-points-all'] as const;
 // ── ops parity: couriers, installers ──
 export const COURIERS_KEY = ['courier-partners'] as const;
 export const INSTALLERS_KEY = ['installers'] as const;
+export const INSTALLER_REQUESTS_KEY = ['installer-requests'] as const;
+export const orderInstallerKey = (orderId: string) => ['order-installer', orderId] as const;
 /** GTM: the daily target (my day, team report, target setting). Recording a call tap or a follow-up refreshes it. */
 export const SALES_ACTIVITY_KEY = ['sales-activity'] as const;
 export const GTM_METRICS_KEY = ['gtm-metrics'] as const;

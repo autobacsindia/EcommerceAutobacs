@@ -7,7 +7,8 @@
  *   POST /payment-requests/:id/hold    { note } · /release { note }       accounts or the admin
  *   POST /payment-requests/:id/cancel                                     who raised it, their head, the admin
  *   POST /payment-requests/:id/pay  (multipart)                           the admin only — RECORDS a payment
- *        method, reference, transactionAt, rupees | paidFrom+sentAmount+accountLabel, note, payVersion, proof
+ *        method, reference, transactionAt, rupees | paidFrom+sentAmount+accountLabel, note, payVersion, slipRead, proofReason, proof
+ *   POST /slip-reader/read (multipart: slip, excludeId)                   reads the screenshot; its signed token goes back as slipRead
  *   POST /payment-requests/:id/courier-partner { courierPartnerId, rev }  an expense that is a courier charge (can.moveToCourier)
  *   GET  /payment-requests/:id/slip · /files/:fileId                      the slip / receipt PDF, a bill or screenshot
  *
@@ -21,6 +22,7 @@
  * it, so a request edited meanwhile is refused instead of recorded.
  */
 import type { CustomPayment } from '../lib/customPayment';
+import { proofFields, type PayProofState, type SlipReadResult } from '../lib/payProof';
 import type { Http } from './http';
 import { withPhoto } from './tasks';
 import type { Frame } from './types';
@@ -28,7 +30,9 @@ import type { Frame } from './types';
 const enc = encodeURIComponent;
 const PR = '/payment-requests';
 
-export type PayStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled';
+export type PayStatus = 'submitted' | 'approved' | 'on_hold' | 'paid' | 'declined' | 'cancelled'
+  /** A courier payment saved before its partner or amount is known. */
+  | 'incomplete';
 export type PaidMethod = 'razorpay' | 'bank' | 'upi' | 'card' | 'other';
 /** The server's list (paymentRequestService PAID_METHODS), in the order RV web offers them. */
 export const PAID_METHODS: { value: PaidMethod; label: string }[] = [
@@ -50,6 +54,8 @@ export type PayCan = {
   credit?: boolean; edit?: boolean; editPayment?: boolean; linkOrder?: boolean; linkProject?: boolean;
   /** An ordinary expense that is really a courier charge. */
   moveToCourier?: boolean;
+  /** A courier expense with details missing, or already paid and not yet approved: its own form (app/couriers/expense). */
+  editCourierExpense?: boolean;
 };
 
 /** paymentRequestService shape() — only what this screen reads. */
@@ -88,6 +94,11 @@ export type PayDetail = {
   margin?: { below: boolean; pct: number | null; minPct: number; reason?: string; acceptedByName?: string } | null;
   bankNotice?: { at: string; byName?: string } | null;
   orderCancelled?: boolean;
+  courierPartner?: { id: string } | null;
+  /** Paid by the team before accounts saw it: approving closes it as paid. */
+  paidAlready?: { method: string; on: string | null; reference: string } | null;
+  /** What a courier payment with details missing still needs. */
+  missing?: string[];
   files: PayFile[];
   payment?: { method: string; reference?: string; paidByName?: string; paidAt?: string; transactionAt?: string | null } | null;
   decisionNote?: string;
@@ -116,6 +127,10 @@ export type PayInput = {
   accountLabel: string;
   note: string;
   proof: Frame[];
+  /** The screenshot check (lib/payProof.ts): the server refuses a payment without it. */
+  check: PayProofState;
+  slipToken: string;
+  proofReason: string;
 };
 
 // ── pure helpers (tested) ────────────────────────────────────────────────────
@@ -204,6 +219,7 @@ export function payFields(r: Pick<PayDetail, 'currency' | 'foreignAmount' | 'pay
   }
   if (i.note.trim()) f.push(['note', i.note.trim()]);
   if (r.payVersion) f.push(['payVersion', r.payVersion]);
+  f.push(...proofFields(i.check, i.slipToken, i.proofReason));
   return f;
 }
 
@@ -294,6 +310,8 @@ export interface PayDeskApi {
   act(r: Pick<PayDetail, 'id' | 'rev'>, action: PayAction, note?: string, acceptBelowMargin?: boolean): Promise<PayDetail>;
   /** The admin records a payment already made from the bank. Moves no money. */
   pay(r: Pick<PayDetail, 'id' | 'currency' | 'foreignAmount' | 'payVersion'>, input: PayInput): Promise<PayDetail>;
+  /** Reads one payment screenshot or PDF. Suggestions only: nothing is stored. */
+  readSlip(file: Frame, excludeId: string): Promise<SlipReadResult>;
   /** The amount and approval stay; the server swaps in the partner's saved pay details. `rev`: refused if it changed since. */
   moveToCourier(r: Pick<PayDetail, 'id' | 'rev'>, courierPartnerId: string): Promise<PayDetail>;
   /** Admin only: one page of everything waiting for the admin to pay. Read-only. */
@@ -310,6 +328,12 @@ export function createPayDeskApi({ http, isWeb }: { http: Http; isWeb: boolean }
       for (const [k, v] of payFields(r, input)) form.append(k, v);
       for (let i = 0; i < input.proof.length; i++) await withPhoto(form, input.proof[i], isWeb, 'proof', i + 1);
       return (await http.upload<{ request: PayDetail }>(payPaths.act(r.id, 'pay'), form)).request;
+    },
+    async readSlip(file, excludeId) {
+      const form = new FormData();
+      form.append('excludeId', excludeId);
+      await withPhoto(form, file, isWeb, 'slip', 1);
+      return http.upload<SlipReadResult>('/slip-reader/read', form);
     },
     moveToCourier: async (r, courierPartnerId) => (await http.post<{ request: PayDetail }>(`${PR}/${encodeURIComponent(r.id)}/courier-partner`, { courierPartnerId, rev: r.rev })).request,
     toPay: (type, cursor) => http.get<ToPayPage>(toPayPath(type, cursor)),

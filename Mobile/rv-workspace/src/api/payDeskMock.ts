@@ -13,7 +13,7 @@ const VIEWER = process.env.EXPO_PUBLIC_WS_MOCK_TEAM || '';
 
 const LABELS: Record<PayStatus, string> = {
   submitted: 'Waiting for accounts', approved: 'Approved — waiting for admin to pay', on_hold: 'On hold — do not pay yet',
-  paid: 'Paid', declined: 'Declined', cancelled: 'Cancelled',
+  paid: 'Paid', declined: 'Declined', cancelled: 'Cancelled', incomplete: 'Details missing',
 };
 
 export function mockCan(status: PayStatus, paidByCredit = false): PayCan {
@@ -136,6 +136,10 @@ export function createMockPayDeskApi(): PayDeskApi {
       await wait(250);
       const cur = rows.find((x) => x.id === r.id)!;
       return move(r.id, cur.status, 'edited', '', { categoryLabel: 'Courier', payee: { name: `Courier partner ${courierPartnerId}`, method: 'upi', upiId: 'demo@upi' }, can: { ...cur.can, moveToCourier: false } });
+    },
+    async readSlip() {
+      await wait(600);
+      return { status: 'unreadable', message: 'Demo: screenshots are not read.', token: 'demo' };
     },
     async pay(r, input) {
       await wait(400);

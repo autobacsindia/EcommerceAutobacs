@@ -7,7 +7,7 @@
  * link cannot open them.
  */
 import { useEffect, useState } from 'react';
-import { Appearance, AppState, Text, useColorScheme, View } from 'react-native';
+import { Appearance, AppState, useColorScheme, View } from 'react-native';
 import { router, Stack, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -30,6 +30,7 @@ import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
 import { AppLock } from '../src/settings/AppLock';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 installCrashReports('autobacs-team');
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -179,8 +180,11 @@ function Gate() {
         <Stack.Screen name="face/consent" options={{ title: 'Set up face check' }} />
         <Stack.Screen name="face/check" options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="fix-day" options={{ title: 'Ask HR to fix a day', presentation: 'modal' }} />
+        <Stack.Screen name="day/[date]" options={{ title: 'Day' }} />
+        <Stack.Screen name="staff-day/[id]/[date]" options={{ title: 'Day' }} />
+        <Stack.Screen name="request/[kind]/[id]" options={{ title: 'Request' }} />
         <Stack.Screen name="payslip/[id]" options={{ title: 'Payslip' }} />
-        <Stack.Screen name="marks" options={{ title: 'Marks and overtime' }} />
+        <Stack.Screen name="marks" options={{ title: 'Late and early marks' }} />
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
@@ -190,9 +194,19 @@ function Gate() {
         <Stack.Screen name="calendar/edit" options={{ title: 'Add to the calendar', presentation: 'modal' }} />
         <Stack.Screen name="calendar/hr" options={{ title: 'HR', presentation: 'modal' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
-        {/* HR only: each screen also checks caps.isHr, and the server refuses anyone else. */}
+        {/* HR only (a team head may open the board and the alarm answers): each screen also checks, and the server refuses anyone else. */}
         <Stack.Screen name="staff/index" options={{ title: 'All staff' }} />
         <Stack.Screen name="staff/[id]" options={{ title: 'Staff' }} />
+        <Stack.Screen name="staff/edit" options={{ title: 'Employee' }} />
+        <Stack.Screen name="staff/tools" options={{ title: 'HR tools' }} />
+        <Stack.Screen name="staff/board" options={{ title: 'Attendance board' }} />
+        <Stack.Screen name="staff/alarm-answers" options={{ title: 'Alarm answers' }} />
+        <Stack.Screen name="staff/late-early" options={{ title: 'Late and early' }} />
+        <Stack.Screen name="staff/notices" options={{ title: 'Announcements' }} />
+        <Stack.Screen name="staff/notice" options={{ title: 'Announcement' }} />
+        <Stack.Screen name="staff/careers" options={{ title: 'Careers' }} />
+        <Stack.Screen name="staff/applicant/[id]" options={{ title: 'Applicant' }} />
+        <Stack.Screen name="staff/comp-off" options={{ title: 'Comp-off balances' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="announcements/index" options={{ title: 'Announcements' }} />
         <Stack.Screen name="announcements/[id]" options={{ title: 'Announcement' }} />

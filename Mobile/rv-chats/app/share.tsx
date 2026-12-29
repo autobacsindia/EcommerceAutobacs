@@ -5,7 +5,7 @@
  * screen drops the shared item.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { router, useNavigation } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage } from '../src/api';
@@ -23,6 +23,7 @@ import { clearShare, onShare, readShare, setShareOpen } from '../src/share/useSh
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, ErrorState, Loading, T } from '../src/ui';
 import { Avatar } from '../src/ui/chat';
+import { Pressable, Text } from '../src/ui/selectable';
 
 type Item = { text: string; files: LocalFile[]; problems: string[] };
 
@@ -81,7 +82,7 @@ export default function Share() {
         Alert.alert('Not added', 'The files could not be copied. Free some space on this phone and share them again.');
         return;
       }
-      placeDraft(key, { text: joinText(had?.text ?? '', item.text), files: [...(had?.files ?? []), ...files], mentions: had?.mentions ?? [] });
+      placeDraft(key, { ...had, text: joinText(had?.text ?? '', item.text), files: [...(had?.files ?? []), ...files], mentions: had?.mentions ?? [] });
       await flushDrafts();
       const there = chatIsUnder(nav.getState()?.routes, c.id);
       router.dismiss();

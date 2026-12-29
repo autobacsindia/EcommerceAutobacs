@@ -11,7 +11,7 @@
  * unless the person scrolled up to read older ones.
  */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Linking, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Linking, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +21,7 @@ import { CHAT_POLL_MS, SALES_INBOX_KEY, SUMMARY_POLL_MS, WA_LISTS_KEY, WA_PEOPLE
 import { ChatBanner } from '../../src/chats/ChatBanner';
 import { ChatBubble } from '../../src/chats/ChatBubble';
 import { ReplyBox } from '../../src/chats/ReplyBox';
+import { ResolveCard } from '../../src/leads/Resolve';
 import { formatWhen } from '../../src/lib/dates';
 import { dialable } from '../../src/lib/format';
 import { loaded } from '../../src/lib/queryState';
@@ -31,6 +32,7 @@ import { Button, Card, ComingSoon, ErrorState, Screen, T } from '../../src/ui';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { FilterChip } from '../../src/ui/premium';
 import { useScreenFocused } from '../../src/ui/useScreenFocused';
+import { Pressable } from '../../src/ui/selectable';
 
 const NEAR_BOTTOM_PX = 120;
 
@@ -194,6 +196,7 @@ export default function WhatsAppChat() {
           </View>
         </Card>
 
+        <ResolveCard kind="whatsapp" id={phone} resolved={c.resolved} canResolve={c.canResolve} log={c.resolutionLog} lastInboundAt={c.lastInboundAt} refresh={[waChatKey(phone), WA_LISTS_KEY, WA_SUMMARY_KEY]} />
         {confirmHide && !c.hidden ? (
           <Card style={{ gap: spacing.sm }}>
             <T kind="small">Hide this chat from the list for everyone? Nothing is deleted, and it comes back by itself when the customer writes again.</T>
@@ -203,7 +206,7 @@ export default function WhatsAppChat() {
             </View>
           </Card>
         ) : null}
-        {c.hidden ? (
+        {c.hidden && !c.resolved ? (
           <Card style={{ gap: spacing.sm }}>
             <T kind="small">
               Hidden from the list{c.hidden.byName ? ` by ${c.hidden.byName}` : ''}, {formatWhen(c.hidden.at)}. It comes back when the customer writes again.

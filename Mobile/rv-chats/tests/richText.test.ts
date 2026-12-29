@@ -1,4 +1,4 @@
-import { parseMessage, plainText, toggleList, wrapSelection, type Block, type Inline } from '../src/lib/richText';
+import { insertLink, parseMessage, plainText, toggleLines, wrapSelection, type Block, type Inline } from '../src/lib/richText';
 import { previewLine } from '../src/lib/format';
 import { chan } from './fixtures';
 
@@ -34,7 +34,7 @@ test('links: named web/mail links and bare links; never javascript:', () => {
 });
 
 test('mentions of known names and @all', () => {
-  expect(first('hi @Priya Nair and @all!', ['Priya Nair']).filter((n) => n.t === 'mention').map((n) => (n as { v: string }).v))
+  expect(first('hi @Priya Nair and @all!', ['Priya Nair', 'all']).filter((n) => n.t === 'mention').map((n) => (n as { v: string }).v))
     .toEqual(['@Priya Nair', '@all']);
 });
 
@@ -62,7 +62,29 @@ test('editor buttons: wrap the selection, or put the caret between empty markers
 });
 
 test('editor buttons: lists on the selected lines, and off again', () => {
-  expect(toggleList('pack\nship', 0, 9, false).text).toBe('- pack\n- ship');
-  expect(toggleList('- pack\n- ship', 0, 13, false).text).toBe('pack\nship');
-  expect(toggleList('- pack\n- ship', 0, 13, true).text).toBe('1. pack\n2. ship');
+  expect(toggleLines('pack\nship', 0, 9, 'bullets').text).toBe('- pack\n- ship');
+  expect(toggleLines('- pack\n- ship', 0, 13, 'bullets').text).toBe('pack\nship');
+  expect(toggleLines('- pack\n- ship', 0, 13, 'numbers').text).toBe('1. pack\n2. ship');
+});
+
+test('"@all" is marked only when the message really addressed everyone; no names at all is fine', () => {
+  expect(first('hi @all', ['Priya Nair'])).toEqual([{ t: 'text', v: 'hi @all' }]);
+  expect(first('hi @ all')).toEqual([{ t: 'text', v: 'hi @ all' }]);
+});
+
+test('quote button: starts each line with "> ", replaces a list mark, and takes it off again', () => {
+  expect(toggleLines('one\n- two', 0, 9, 'quote').text).toBe('> one\n> two');
+  expect(toggleLines('> one\n> two', 0, 11, 'quote').text).toBe('one\ntwo');
+  expect(parseMessage(toggleLines('one', 0, 0, 'quote').text)[0].t).toBe('quote');
+});
+
+test('link button: words, an address, or nothing chosen, as on the website', () => {
+  const sel = (r: ReturnType<typeof insertLink>) => r.text.slice(r.selection.start, r.selection.end);
+  const words = insertLink('see price list now', 4, 14);
+  expect(words.text).toBe('see [price list](https://) now');
+  expect(sel(words)).toBe('https://');
+  const address = insertLink('https://a.in', 0, 12);
+  expect(address.text).toBe('[https://a.in](https://a.in)');
+  expect(sel(address)).toBe('https://a.in');
+  expect(sel(insertLink('', 0, 0))).toBe('link text');
 });

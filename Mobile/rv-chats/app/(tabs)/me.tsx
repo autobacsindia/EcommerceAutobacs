@@ -1,6 +1,6 @@
 /** Me: who is signed in, edit profile, switch / add accounts, starred messages, notification help, and sign out. */
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, AppState, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
@@ -15,6 +15,7 @@ import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
 import { pushPermission, registerForPush, type PushPermission } from '../../src/push/push';
 import { useFeature } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function MeScreen() {
   // Feature switch "Starred" (Developer head).
@@ -134,6 +135,7 @@ export default function MeScreen() {
       </Card>
       {starredOn ? <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} /> : null}
       <Button label="My threads" variant="outline" icon="chatbubbles-outline" onPress={() => router.push('/threads')} />
+      {person?.role === 'admin' ? <Button label="Deleted groups" variant="outline" icon="trash-outline" onPress={() => router.push('/deleted-groups')} /> : null}
       <Button label="Settings — dark mode, sounds, text size" variant="outline" icon="settings-outline" onPress={() => router.push('/settings')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>

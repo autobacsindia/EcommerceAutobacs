@@ -8,7 +8,7 @@
  * — staff need it for loans and rent. One download serves both buttons.
  */
 import { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage, type PayslipAttendance, type PayslipLine } from '../../src/api';
@@ -19,6 +19,7 @@ import { sharePdf } from '../../src/lib/sharePdf';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Li, Loading, Row, Screen, T } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Text } from '../../src/ui/selectable';
 
 function PayslipDetailContent() {
   const { id } = useLocalSearchParams<{ id: string }>();

@@ -42,10 +42,11 @@ describe('files in one message', () => {
     expect(out.tooBig).toBe(true);
   });
 
-  test('exactly 40 MB is allowed; never more than ten files', () => {
+  test('exactly 40 MB is allowed; never more than twenty files, as on the web', () => {
     expect(fitInMessage([], [f(40)]).fit).toHaveLength(1);
     expect(MAX_TOTAL_BYTES).toBe(40 * MB);
-    const many = fitInMessage([f(1), f(1)], Array.from({ length: 12 }, () => f(1)));
+    expect(MAX_FILES).toBe(20);
+    const many = fitInMessage([f(1), f(1)], Array.from({ length: 22 }, () => f(1)));
     expect(many.fit).toHaveLength(MAX_FILES - 2);
     expect(many).toMatchObject({ tooMany: true, tooBig: false });
   });

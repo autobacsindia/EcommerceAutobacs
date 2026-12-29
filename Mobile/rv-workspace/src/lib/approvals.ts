@@ -34,7 +34,7 @@ export type ApprovalTarget =
   | { kind: 'screen'; href: Href }
   | { kind: 'web' };
 
-type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations'>;
+type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations' | 'paymentsDesk' | 'tasks'>;
 
 /** The Approvals screen's own lists (accounts and the admin: lib/roles.ts `approvals`). */
 const TABS: Record<string, ApprovalTab> = {
@@ -57,6 +57,8 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.workQueues.includes('refunds'), { pathname: '/work-queue', params: { queue: 'refunds' } });
     case 'google_reviews':
       return screen(access.googleReviews, '/google-reviews');
+    case 'order_claims':
+      return screen(access.orderClaims, '/order-claims');
     case 'extra_charges':
       return screen(access.extraCharges, '/extra-charges');
     case 'ship_before_payment':
@@ -67,9 +69,14 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.refunds, '/refunds');
     case 'return_checks':
       return screen(access.returnQueues.includes('review'), '/returns');
+    // The admin's To pay list holds every bank refund waiting; each row opens the refund to record its UTR.
+    case 'return_payouts':
+      return screen(access.refunds && access.paymentsDesk, '/payments');
+    case 'task_dates':
+      return screen(access.tasks, { pathname: '/tasks', params: { view: 'approvals' } });
     case 'discounts':
       return screen(access.quotations, '/quotations');
-    // Leave, overtime, task dates, price corrections, payouts, attendance, reels,
+    // Leave, price corrections, attendance, reels,
     // affiliates: decided on RV web for now (no phone screen decides them yet).
     default:
       return WEB;

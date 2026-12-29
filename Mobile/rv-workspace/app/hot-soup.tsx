@@ -6,9 +6,12 @@
  * screen does not exist for them (app/_layout.tsx guard + lib/roles.ts).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useAccess } from '../src/auth/session';
+import { FALLBACK, routeFor } from '../src/push/routes';
 import { errorMessage, soupApi, type Heat, type SoupItem, type SoupReason } from '../src/api';
 import { formatMinutes, formatWhen } from '../src/lib/dates';
 import { HOME_KEY } from '../src/work/keys';
@@ -17,6 +20,7 @@ import { Button, Card, Chip, ErrorState, Field, Screen, T, type Tone } from '../
 import { ListSkeleton } from '../src/ui/kit';
 import { Illustrated, SectionTitle } from '../src/ui/premium';
 import { showToast } from '../src/ui/toast';
+import { Pressable } from '../src/ui/selectable';
 
 const SOUP_KEY = [...HOME_KEY, 'soup'] as const;
 const HEAT: Record<Heat, { label: string; tone: Tone; icon: 'flame' | 'flame-outline' | 'thermometer-outline' | 'snow-outline' }> = {
@@ -65,6 +69,9 @@ function ReasonForm({ item, reasons, onDone }: { item: SoupItem; reasons: SoupRe
 function Item({ item, reasons }: { item: SoupItem; reasons: SoupReason[] }) {
   const [open, setOpen] = useState(false);
   const h = HEAT[item.heat];
+  const access = useAccess();
+  const to = item.appPath ? routeFor(item.appPath, access) : FALLBACK;
+  const opens = to !== FALLBACK && to !== '/delays';
   const reasonLabel = item.lastReason ? reasons.find((r) => r.code === item.lastReason!.code)?.label ?? item.lastReason.code : null;
   return (
     <Card style={{ gap: 6, borderLeftWidth: 4, borderLeftColor: item.heat === 'burning' ? colors.bad : item.heat === 'hot' ? colors.warn : colors.line }}>
@@ -72,7 +79,11 @@ function Item({ item, reasons }: { item: SoupItem; reasons: SoupReason[] }) {
         <Chip label={h.label} tone={h.tone} icon={h.icon} />
         <T kind="caption">{item.sourceLabel}{item.ref ? ` · ${item.ref}` : ''}</T>
       </View>
-      <T kind="bodyBold">{item.title || item.ref}</T>
+      <Pressable disabled={!opens} onPress={() => router.push(to as never)} accessibilityRole={opens ? 'button' : undefined}
+        accessibilityLabel={opens ? `Open ${item.title || item.ref}` : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: opens ? 40 : undefined }}>
+        <T kind="bodyBold" style={{ flex: 1 }}>{item.title || item.ref}</T>
+        {opens ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
+      </Pressable>
       <T kind="small">{item.stageLabel} · held {formatMinutes(item.heldMin)} of office time{item.late ? ' · past its deadline' : ''}</T>
       {item.lastReason ? (
         <View style={{ backgroundColor: colors.bg, borderRadius: radius.sm, padding: 8 }}>
@@ -93,7 +104,7 @@ export default function HotSoup() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SOUP_KEY, queryFn: () => soupApi.mine() });
   if (q.isPending) return <Screen><ListSkeleton rows={3} /></Screen>;
-  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.error && !q.data) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const { items, counts, reasons, summaryAt } = q.data;
   return (
     <Screen refreshing={q.isRefetching} onRefresh={() => void qc.invalidateQueries({ queryKey: SOUP_KEY })}>

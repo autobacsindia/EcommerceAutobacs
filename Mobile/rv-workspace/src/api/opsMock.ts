@@ -5,7 +5,7 @@
  */
 import { ApiError } from './http';
 import { mockMe } from './mock';
-import type { CourierPayment, OpsApi } from './ops';
+import type { CourierPayment, InstallerRequest, InstallerRequestRow, OpsApi, OrderInstaller } from './ops';
 import type { ApprovalSection } from '../lib/approvals';
 import type { CourierPartner } from '../lib/couriers';
 import type { InstallerRow } from '../lib/installerForm';
@@ -29,8 +29,8 @@ function demoSections(): ApprovalSection[] {
       s('out_of_stock_refunds', 'Out-of-stock refunds', null, null), s('supplier_credit', 'Supplier refunds & credit', 0, null),
       s('supplier_changes', 'Supplier changes', 0, null));
   }
-  if (admin || (team === 'marketing' && head)) out.push(s('customer_decisions', 'Customer decisions', null, null), s('google_reviews', 'Google review screenshots', 2, 5));
-  if (admin || head) out.push(s('task_dates', 'Task dates', 1, 4), s('leave', 'Leave requests', 1, 30), s('overtime', 'Overtime', 0, null));
+  if (admin || (team === 'marketing' && head)) out.push(s('customer_decisions', 'Customer decisions', null, null), s('google_reviews', 'Google review screenshots', 2, 5), s('order_claims', 'Website orders claimed by GTM', 1, 2));
+  if (admin || head) out.push(s('task_dates', 'Task dates', 1, 4), s('leave', 'Leave requests', 1, 30));
   return out;
 }
 
@@ -71,16 +71,66 @@ export function createMockOpsApi(): OpsApi {
     if (!(me.role === 'admin' || me.staff?.team === 'operations')) throw new ApiError('Not allowed.', 403);
   };
 
+  // ── installer needed ──
+  const LABELS = { needed: 'Installer needed', found: 'Installer found', done: 'Fitting done' } as const;
+  type Need = { rev: number; request: InstallerRequest | null; history: OrderInstaller['history'] };
+  const needs = new Map<string, Need>([['o1', {
+    rev: 1,
+    request: { status: 'needed', statusLabel: LABELS.needed, note: 'Wants the camera fitted at home, weekend only.', neededAt: ago(3), neededBy: 'Demo Seller', neededByTeam: 'sales', installer: null, operationsNote: '', updatedAt: ago(3) },
+    history: [{ at: ago(3), by: 'Demo Seller', team: 'sales', action: 'Marked: customer needs an installer', note: 'Wants the camera fitted at home, weekend only.' }],
+  }]]);
+  const finds = me.role === 'admin' || me.staff?.team === 'operations';
+  const needView = (orderId: string): OrderInstaller => {
+    const n = needs.get(orderId) ?? { rev: 0, request: null, history: [] };
+    const r = n.request;
+    return {
+      orderId, rev: n.rev, request: r, waitingForPayment: false, history: [...n.history],
+      can: { mark: !r, editNote: !!r, remove: !!r && (r.status === 'needed' || finds), record: !!r && finds },
+    };
+  };
+  const changeNeed = async (orderId: string, rev: number, action: string, note: string, next: (r: InstallerRequest | null) => InstallerRequest | null) => {
+    await wait(400);
+    const n = needs.get(orderId) ?? { rev: 0, request: null, history: [] };
+    if (n.rev !== rev) throw new ApiError('Someone else just changed this. Please check it and try again.', 409);
+    needs.set(orderId, { rev: n.rev + 1, request: next(n.request), history: [{ at: new Date().toISOString(), by: me.name, team: me.staff?.team ?? '', action, note }, ...n.history] });
+    return needView(orderId);
+  };
+
   return {
+    async installerRequests({ status, q }) {
+      await wait();
+      installerStaff();
+      const rows: InstallerRequestRow[] = [...needs].flatMap(([id, n]) => (n.request?.status === status ? [{
+        id, orderNumber: 'AB-24117', createdAt: ago(5), orderStatus: 'processing', customer: { name: 'Demo Customer', phone: '9800000001' },
+        city: 'Kochi, Kerala', soldBy: 'Demo Seller', items: ['Reverse camera × 1'], request: n.request,
+      }] : []));
+      const t = (q ?? '').trim().toLowerCase();
+      return { requests: rows.filter((r) => !t || `${r.orderNumber} ${r.customer.name}`.toLowerCase().includes(t)), nextCursor: null };
+    },
+    async orderInstaller(id) { await wait(); return needView(id); },
+    markInstallerNeeded: (id, note) => changeNeed(id, needView(id).rev, 'Marked: customer needs an installer', note, () => ({
+      status: 'needed', statusLabel: LABELS.needed, note, neededAt: new Date().toISOString(), neededBy: me.name, neededByTeam: me.staff?.team ?? '',
+      installer: null, operationsNote: '', updatedAt: new Date().toISOString(),
+    })),
+    editInstallerNote: (id, rev, note) => changeNeed(id, rev, 'Note changed', note, (r) => r && { ...r, note }),
+    removeInstallerNeed: (id, rev, reason) => changeNeed(id, rev, 'Installer not needed', reason, () => null),
+    async recordInstaller(id, rev, d) {
+      if (d.status !== 'needed' && !d.name.trim()) throw new ApiError("Enter the installer's name.", 400);
+      return changeNeed(id, rev, LABELS[d.status], d.note, (r) => r && {
+        ...r, status: d.status, statusLabel: LABELS[d.status], operationsNote: d.note,
+        installer: d.status === 'needed' ? null : { installerId: d.installerId, name: d.name.trim(), phone: d.phone, place: d.place, date: d.date },
+      });
+    },
+
     async approvalSummary() {
       await wait();
       const sections = demoSections();
       return { sections, total: sections.reduce((n, s) => n + (s.count || 0), 0) };
     },
 
-    async couriers(status) {
+    async couriers(status, _after, q = '') {
       await wait();
-      return { partners: partners.filter((p) => (status === 'all' ? true : status === 'active' ? p.active : !p.active)), nextAfter: null };
+      return { partners: partners.filter((p) => (status === 'all' ? true : status === 'active' ? p.active : !p.active) && p.name.toLowerCase().includes(q.toLowerCase())), nextAfter: null };
     },
     async courier(id) { await wait(); return find(id); },
     async saveCourier(body, id) {
@@ -117,7 +167,8 @@ export function createMockOpsApi(): OpsApi {
         on_hold: (p) => !!p.hold,
         paid: (p) => p.status === 'paid',
         closed: (p) => p.status === 'declined' || p.status === 'cancelled',
-        all: () => true,
+        incomplete: (p) => p.status === 'incomplete',
+        all: (p) => p.status !== 'incomplete',
       };
       const name = partner ? find(partner).name : null;
       return { requests: payments.filter((p) => by[tab](p) && (!name || p.payee.name === name)), nextCursor: null };
@@ -132,6 +183,25 @@ export function createMockOpsApi(): OpsApi {
       };
       payments = [row, ...payments];
       return { id: row.id, number: row.number, amount: row.amount, payee: row.payee };
+    },
+    async saveCourierExpense(fields, _files, id) {
+      await wait(400);
+      if (!manages) throw new ApiError('Only operations or procurement record courier payments.', 403);
+      const v = Object.fromEntries(fields);
+      const name = v.courierPartnerId ? find(v.courierPartnerId).name : '';
+      const missing = [...(name ? [] : ['Courier partner']), ...(v.amount ? [] : ['Amount'])];
+      const row: CourierPayment = {
+        id: id ?? `cp${Date.now()}`, number: payments.find((p) => p.id === id)?.number ?? `PR-0${600 + payments.length}`, createdAt: new Date().toISOString(), payee: { name },
+        requestedBy: me.name, teamLabel: me.staff?.teamLabel ?? 'Admin', status: missing.length ? 'incomplete' : 'submitted',
+        statusLabel: missing.length ? 'Details missing' : 'Waiting for approval', amount: Number(v.amount || 0), missing,
+        paidAlready: v.paid === 'true' ? { method: v.method, on: v.paidOn || null, reference: v.reference } : null,
+      };
+      payments = [row, ...payments.filter((p) => p.id !== id)];
+      return { ...row, payment: null, hold: null, kind: 'expense', status: missing.length ? 'incomplete' : 'submitted', payee: { name }, files: [], history: [], can: {} };
+    },
+    async orderLookup(q) {
+      await wait();
+      return [{ id: 'o1', number: '#DD97FE16', customer: 'Demo Customer', total: 12500, createdAt: ago(30) }].filter((o) => `${o.number} ${o.customer}`.toLowerCase().includes(q.toLowerCase()));
     },
 
     async installers({ status, q }) {

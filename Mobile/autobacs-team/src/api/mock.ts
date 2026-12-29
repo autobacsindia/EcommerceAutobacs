@@ -14,8 +14,8 @@ import type {
   AttendanceDay,
   AttendanceStatus,
   Correction,
+  DayDetail,
   LeaveBalance,
-  OvertimeItem,
   LeaveRequest,
   OnDutyRequest,
   MonthView,
@@ -37,7 +37,7 @@ const notices: Announcement[] = [
 const bell: AppNotification[] = [
   { id: 'n1', type: 'leave_decided', title: 'Leave approved', body: 'Your Casual leave for 12 Dec is approved.', path: '/leave', createdAt: ago(12), read: false },
   { id: 'n2', type: 'payslip_ready', title: 'Payslip ready', body: 'Your payslip for November 2026 is ready.', path: '/payslips', createdAt: ago(190), read: false },
-  { id: 'n3', type: 'overtime_decided', title: 'Overtime approved', body: '1 h 30 min of overtime on 2 Dec is approved. It is paid at 2x in this month\'s salary.', path: '/marks', createdAt: ago(60 * 26), read: true },
+  { id: 'n3', type: 'on_duty_decided', title: 'Work from home approved', body: 'Your home day on 2 Dec is approved.', path: '/leave', createdAt: ago(60 * 26), read: true },
   { id: 'n4', type: 'missed_punch', title: 'You did not clock out', body: 'You did not clock out on 1 Dec. Ask HR to fix the day if the time is wrong.', path: '/history', createdAt: ago(60 * 50), read: true },
   { id: 'n5', type: 'clock_in_reminder', title: 'Time to clock in', body: 'Your shift starts at 10:00. Clock in with a quick look at the camera.', path: '/', createdAt: ago(60 * 74), read: true },
   { id: 'n6', type: 'task_assigned', title: 'New task for you', body: 'Call back Mr. Sample about his seat covers.', path: '/tasks', createdAt: ago(60 * 24 * 4), read: true },
@@ -62,7 +62,6 @@ function day(date: string, status: string, inAt: string | null, outAt: string | 
     breakMinutes: 0,
     lateMinutes: late,
     isLate: late > 0,
-    overtimeMinutes: 0,
     autoClosed: false,
     needsReview: !!inAt && !outAt && status !== 'in_progress',
   };
@@ -70,19 +69,18 @@ function day(date: string, status: string, inAt: string | null, outAt: string | 
 
 const demoSlip: Payslip = {
   id: 'ps1', number: 'PS-2026-10-0007', month: '2026-10', kind: 'monthly',
-  grossPaise: 3104000, deductionsPaise: 250000, netPaise: 2854000, releasedAt: '2026-11-05T09:00:00Z',
+  grossPaise: 3000000, deductionsPaise: 250000, netPaise: 2750000, releasedAt: '2026-11-05T09:00:00Z',
   earnings: [
     { label: 'Basic', amountPaise: 1500000 },
     { label: 'HRA', amountPaise: 750000 },
     { label: 'Other allowance', amountPaise: 750000 },
-    { label: 'Overtime', amountPaise: 104000, note: '4 h approved × 2' },
   ],
   deductions: [
     { label: 'PF', amountPaise: 180000, note: '12% of basic' },
     { label: 'Professional tax', amountPaise: 20000 },
     { label: 'Late/early marks', amountPaise: 50000, note: 'Late/early marks: 3 → ½ day LOP' },
   ],
-  attendance: { daysInMonth: 31, paidDays: 30.5, lopDays: 0.5, marks: 3, lateCount: 2, earlyCount: 1, overtimeMinutes: 240 },
+  attendance: { daysInMonth: 31, paidDays: 30.5, lopDays: 0.5, marks: 3, lateCount: 2, earlyCount: 1 },
 };
 
 export function createMockApi(): HrApi {
@@ -123,7 +121,13 @@ export function createMockApi(): HrApi {
     {
       id: 'i1', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', leaveType: 'cl', leaveTypeCode: 'CL',
       leaveTypeName: 'Casual leave', from: '2026-12-08', to: '2026-12-09', firstHalfOnly: false, secondHalfOnly: false, halfDays: 4,
-      reason: 'Sister wedding', status: 'pending_hr', createdAt: '2026-11-25T09:00:00Z',
+      reason: 'Sister wedding', status: 'pending_hr', createdAt: '2026-11-25T09:00:00Z', paid: false,
+    },
+    {
+      id: 'i2', rev: 0, employee: 'e3', employeeName: 'Meera Sample', employeeCode: 'AB-0012', leaveType: 'sl', leaveTypeCode: 'SL',
+      leaveTypeName: 'Sick leave', from: '2026-12-14', to: '2026-12-17', firstHalfOnly: false, secondHalfOnly: false, halfDays: 8,
+      reason: 'Fever', status: 'pending_hr', createdAt: '2026-12-14T04:00:00Z', documentRequired: true,
+      certificate: { documentId: 'doc-i2', fileName: 'certificate.pdf', mimeType: 'application/pdf', at: '2026-12-15T04:00:00Z' },
     },
   ];
   const fixes: Correction[] = [
@@ -138,9 +142,6 @@ export function createMockApi(): HrApi {
       id: 'p1', employee: 'e5', type: 'in', at: '2026-11-30T09:12:00+05:30', date: '2026-11-30', offline: false,
       geo: { verdict: 'inside', distanceM: 40 }, face: { verdict: 'mismatch', score: 0.41 }, reasons: ['face'],
     },
-  ];
-  const ot: (OvertimeItem & { done?: boolean })[] = [
-    { dayId: 'o1', employeeId: 'e4', employeeName: 'Kiran Sample', employeeCode: 'AB-0014', date: '2026-11-22', workedMinutes: 660, overtimeMinutes: 120 },
   ];
 
   const state = () => {
@@ -225,7 +226,7 @@ export function createMockApi(): HrApi {
       const days = [
         day(`${month}-20`, 'present', '09:56', '19:04', 548),
         day(`${month}-19`, 'present', '10:22', '19:01', 519, 22),
-        { ...day(`${month}-18`, 'present', '09:50', '21:10', 670), overtimeMinutes: 130, overtimeApprovedMinutes: 120, overtimeStatus: 'approved' },
+        day(`${month}-18`, 'present', '09:50', '21:10', 670),
         { ...day(`${month}-14`, 'present', '09:55', '18:30', 515), isEarly: true, earlyMinutes: 30 },
         day(`${month}-17`, 'leave', null, null, 0),
         day(`${month}-16`, 'present', '09:58', null, 0),
@@ -235,8 +236,8 @@ export function createMockApi(): HrApi {
         month,
         days,
         summary: { daysInMonth: 30, presentDays: 18, halfDays: 0, absentDays: 0, leaveDays: 1, holidayDays: 0, weeklyOffDays: 3, lateMarks: 2, unresolvedDays: 1,
-          lateCount: 2, earlyCount: 1, marks: 3, marksLopDays: 0.5, otApprovedMinutes: 120, otPendingMinutes: 0,
-          rules: { graceMinutes: 10, earlyGraceMinutes: 10, marksPerHalfDayLop: 3, overtimeAfterMinutes: 540, overtimeMultiplier: 2, punctualityBonusPaise: 50000 },
+          lateCount: 2, earlyCount: 1, marks: 3, marksLopDays: 0.5,
+          rules: { graceMinutes: 10, earlyGraceMinutes: 10, marksPerHalfDayLop: 3, punctualityBonusPaise: 50000 },
         },
       };
     },
@@ -285,6 +286,35 @@ export function createMockApi(): HrApi {
     },
     async requestReview() {
       throw new ApiError('Not in the demo.', 400);
+    },
+    async attendanceDay(date): Promise<DayDetail> {
+      await wait();
+      const d = (await m.month(date.slice(0, 7))).days.find((x) => x.date === date) ?? day(date, 'absent', null, null, 0);
+      const p = (id: string, type: PunchType, at: string | null, kind = 'site') =>
+        at ? [{ id, type, at, status: 'accepted', offline: false, breakKind: null, place: { kind, name: kind === 'site' ? 'Kochi workshop' : '' } }] : [];
+      return {
+        date, day: d, note: d.status === 'absent' ? 'before_first_punch' : null,
+        shift: { name: 'Standard', start: '10:00', end: '19:00', graceMinutes: 10, breakAllowanceMinutes: 60 },
+        punches: [
+          ...p('dp1', 'in', d.firstIn),
+          ...p('dp2', 'break_start', d.firstIn && `${date}T13:05:00+05:30`),
+          ...p('dp3', 'break_end', d.firstIn && `${date}T13:40:00+05:30`),
+          ...p('dp4', 'out', d.lastOut),
+        ],
+        corrections: mine.filter((c) => c.date === date).map((c) => ({ id: c.id, punchType: c.punchType, at: c.at, status: c.status, createdAt: c.createdAt ?? c.at, decidedAt: null, reason: c.reason, decisionNote: '' })),
+        leave: leave.filter((l) => l.from <= date && l.to >= date).map((l) => ({ id: l.id, number: l.number ?? '', name: l.leaveTypeName ?? 'Leave', from: l.from, to: l.to, status: l.status, needsManagement: false, reason: l.reason, decisions: l.decisions ?? [] })),
+        away: [], alarms: [],
+      };
+    },
+    leaveRequest: async (id) => {
+      const r = [...leave, ...inbox].find((x) => x.id === id);
+      if (!r) throw new ApiError('Request not found', 404);
+      return r;
+    },
+    onDutyRequest: async (id) => {
+      const r = [...onDuty, ...odInbox].find((x) => x.id === id);
+      if (!r) throw new ApiError('Request not found', 404);
+      return r;
     },
     corrections: async () => ({ items: [...mine], nextCursor: null }),
     async cancelCorrection(id) {
@@ -385,7 +415,7 @@ export function createMockApi(): HrApi {
       return {
         items: [
           {
-            id: 's1', effectiveFrom: '2026-04', grossMonthlyPaise: 3_200_000, pfApplicable: true, esiApplicable: false, overtimeEligible: true,
+            id: 's1', effectiveFrom: '2026-04', grossMonthlyPaise: 3_200_000, pfApplicable: true, esiApplicable: false,
             components: [
               { code: 'basic', label: 'Basic', kind: 'earning', monthlyPaise: 1_600_000, prorate: true },
               { code: 'hra', label: 'House rent allowance', kind: 'earning', monthlyPaise: 800_000, prorate: true },
@@ -397,7 +427,7 @@ export function createMockApi(): HrApi {
       };
     },
 
-    capabilities: async () => ({ canApprove: { leave: true, fixDay: true, overtime: true }, canSeeToday: true, isHr: true, isHead: false, isAdmin: true }),
+    capabilities: async () => ({ canApprove: { leave: true, fixDay: true }, canSeeToday: true, isHr: true, isHead: false, isAdmin: true }),
     documents: async () => {
       await wait();
       return {
@@ -512,13 +542,6 @@ export function createMockApi(): HrApi {
       if (!h || h.done) throw new ApiError('This punch was already decided', 409);
       h.done = true;
     },
-    pendingOvertime: async () => ({ items: ot.filter((o) => !o.done), nextCursor: null }),
-    async decideOvertime(item) {
-      await wait();
-      const o = ot.find((x) => x.dayId === item.dayId);
-      if (o) o.done = true;
-    },
-
     async teamCalendar(from, to) {
       await wait();
       const pick = (n: number) => addDays(from, n);

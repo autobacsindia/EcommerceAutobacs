@@ -15,6 +15,7 @@
  * Kept on RV web on purpose: making/editing an enquiry and typing in quotes. (Shipping with photos is
  * in api/desk.ts; refunds, return refunds and supplier payments in api/money.ts.)
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { SalesTypeView, typeChangeBody } from '../lib/shipBeforePay';
 import type { Http } from './http';
 
@@ -45,6 +46,8 @@ export type WorkRow = {
   summary?: string | null;
   pinned?: boolean;
   eta?: { overdue: number; dueToday: number; missing: number; earliest: string | null; noReason: number } | null;
+  /** The customer needs an installer: where Operations' search is up to. */
+  installer?: 'needed' | 'found' | 'done' | null;
 };
 export type WorkPage = { orders: WorkRow[]; nextCursor: string | null };
 
@@ -233,23 +236,23 @@ export type SiteErrorPage = { errors: SiteError[]; nextCursor: string | null; ca
 // ── paths (pure, tested) ─────────────────────────────────────────────────────
 
 export const queuePaths = {
-  work: (queue: WorkQueue, o: { cursor?: string | null; q?: string } = {}) => withQuery('/staff/work', { queue, q: word(o.q), cursor: o.cursor }),
-  returns: (queue: ReturnQueue, cursor?: string | null) => withQuery('/staff/returns', { queue, cursor }),
+  work: (queue: WorkQueue, o: { cursor?: string | null; q?: string; filters?: ListQuery } = {}) => withQuery('/staff/work', { ...o.filters, queue, q: word(o.q ?? o.filters?.q), cursor: o.cursor }),
+  returns: (queue: ReturnQueue, cursor?: string | null, filters?: ListQuery) => withQuery('/staff/returns', { ...filters, queue, cursor }),
   extras: (tab: ExtraTab, cursor?: string | null) => withQuery('/staff/extra-charges', { tab, cursor }),
   payLater: (view: 'due' | 'paid', cursor?: string | null) => withQuery('/staff/pay-later', { view, cursor }),
   salesTypes: (view: SalesTypeView, cursor?: string | null) => withQuery('/staff/sales-type-checks', { view, cursor }),
   orderPay: (id: string, what: 'pay-later' | 'sales-type-check' | 'sales-type-change') => `/staff/orders/${enc(id)}/${what}`,
-  suppliers: (o: { q?: string; after?: string | null; status?: SupplierStatus }) => withQuery('/suppliers', { status: o.status ?? 'active', q: word(o.q), after: o.after }),
-  enquiries: (status: EnquiryStatus, after?: string | null) => withQuery('/supplier-enquiries', { status, after }),
+  suppliers: (o: { q?: string; after?: string | null; status?: SupplierStatus; filters?: ListQuery }) => withQuery('/suppliers', { ...o.filters, status: o.status ?? 'active', q: word(o.q ?? o.filters?.q), after: o.after }),
+  enquiries: (status: EnquiryStatus, after?: string | null, filters?: ListQuery) => withQuery('/supplier-enquiries', { ...filters, status, after }),
   siteErrors: (status: 'open' | 'resolved', cursor?: string | null) => withQuery('/client-errors', { status, cursor }),
 };
 
 // ── API ──────────────────────────────────────────────────────────────────────
 
 export interface QueuesApi {
-  work(queue: WorkQueue, o?: { cursor?: string | null; q?: string }): Promise<WorkPage>;
+  work(queue: WorkQueue, o?: { cursor?: string | null; q?: string; filters?: ListQuery }): Promise<WorkPage>;
   lineAction(orderId: string, itemId: string, a: LineAction): Promise<void>;
-  returns(queue: ReturnQueue, cursor?: string | null): Promise<ReturnPage>;
+  returns(queue: ReturnQueue, cursor?: string | null, filters?: ListQuery): Promise<ReturnPage>;
   extras(tab: ExtraTab, cursor?: string | null): Promise<ExtraPage>;
   decideExtra(id: string, decision: 'approve' | 'reject', note: string): Promise<void>;
   payLater(view: 'due' | 'paid', cursor?: string | null): Promise<PayLaterPage>;
@@ -259,8 +262,8 @@ export interface QueuesApi {
   approvePayLater(orderId: string, reason: string): Promise<void>;
   approveSalesType(orderId: string, note: string): Promise<void>;
   changeSalesType(orderId: string, body: ReturnType<typeof typeChangeBody>): Promise<void>;
-  suppliers(o: { q?: string; after?: string | null; status?: SupplierStatus }): Promise<SupplierPage>;
-  enquiries(status: EnquiryStatus, after?: string | null): Promise<EnquiryPage>;
+  suppliers(o: { q?: string; after?: string | null; status?: SupplierStatus; filters?: ListQuery }): Promise<SupplierPage>;
+  enquiries(status: EnquiryStatus, after?: string | null, filters?: ListQuery): Promise<EnquiryPage>;
   siteErrors(status: 'open' | 'resolved', cursor?: string | null): Promise<SiteErrorPage>;
   setSiteError(id: string, status: 'open' | 'resolved', note: string): Promise<void>;
 }
@@ -272,7 +275,7 @@ export function createQueuesApi(http: Http): QueuesApi {
       const { path, body } = lineActionRequest(orderId, itemId, a);
       await http.post(path, body);
     },
-    returns: (queue, cursor) => http.get<ReturnPage>(queuePaths.returns(queue, cursor)),
+    returns: (queue, cursor, filters) => http.get<ReturnPage>(queuePaths.returns(queue, cursor, filters)),
     extras: (tab, cursor) => http.get<ExtraPage>(queuePaths.extras(tab, cursor)),
     async decideExtra(id, decision, note) {
       await http.post(`/staff/extra-charges/${enc(id)}/${decision}`, note.trim() ? { note: note.trim() } : {});
@@ -287,7 +290,7 @@ export function createQueuesApi(http: Http): QueuesApi {
       const page = await http.get<SupplierPage>(queuePaths.suppliers(o));
       return { ...page, suppliers: (page.suppliers ?? []).map(listRow) };
     },
-    enquiries: (status, after) => http.get<EnquiryPage>(queuePaths.enquiries(status, after)),
+    enquiries: (status, after, filters) => http.get<EnquiryPage>(queuePaths.enquiries(status, after, filters)),
     siteErrors: (status, cursor) => http.get<SiteErrorPage>(queuePaths.siteErrors(status, cursor)),
     async setSiteError(id, status, note) {
       await http.patch(`/client-errors/${enc(id)}/status`, { status, note: note.trim() });

@@ -3,7 +3,7 @@
  * which opens the quotation form filled from the lead. The server checks who may
  * quote it (the person following up, or the GTM head) and says why when not.
  */
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, salesApi } from '../api';
@@ -15,9 +15,11 @@ import { QUOTATIONS_KEY } from '../work/keys';
 import { QUOTATION_TONE } from '../work/tones';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, Li, T } from '../ui';
+import { Pressable } from '../ui/selectable';
 
-export function LeadQuotes({ kind, id }: { kind: QuoteLeadKind; id: string }) {
-  const seller = useAccess().newQuotation;
+/** `closed`: the lead is resolved, so its quotations show but no new one is offered. */
+export function LeadQuotes({ kind, id, closed = false }: { kind: QuoteLeadKind; id: string; closed?: boolean }) {
+  const seller = useAccess().newQuotation && !closed;
   // Under QUOTATIONS_KEY, so a new or edited quotation refreshes this list too.
   const q = useQuery({ queryKey: [...QUOTATIONS_KEY, 'lead', kind, id], queryFn: () => salesApi.leadQuotations(kind, id), staleTime: 30_000 });
   const rows = q.data ?? [];

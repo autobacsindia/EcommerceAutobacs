@@ -21,14 +21,17 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deskApi, errorMessage, payDeskApi, type Frame, type PayAction, type PayDetail, type PayFile, type PayInput, type PaidMethod } from '../../src/api';
 import { amountText, billAmount, fileLabel, HISTORY_LABELS, kindLine, PAID_METHODS, payByLine, payPaths, payProblem } from '../../src/api/payDesk';
+import { AMOUNT_MISMATCH, MAX_PROOF_REASON, payProofProblem, payProofState } from '../../src/lib/payProof';
+import { useSlipReader } from '../../src/payments/useSlipReader';
+import { courierAmountText, paidAlreadyLine } from '../../src/lib/courierExpense';
 import { MAX_ATTACHMENTS } from '../../src/lib/attachments';
-import { formatDay, formatWhen } from '../../src/lib/dates';
+import { formatDay, formatWhen, istDate } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { isoOfWhen, whenOf, type When } from '../../src/lib/marketingForms';
 import { openPdf } from '../../src/lib/openPdf';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { MoveToCourier } from '../../src/payments/MoveToCourier';
-import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
+import { APPROVALS_KEY, COURIERS_KEY, HOME_KEY, MY_PAYMENTS_KEY, WORK_QUEUE_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { AttachmentStrip } from '../../src/ui/Attachments';
@@ -116,14 +119,27 @@ function PayForm({ r, busy, error, onBack, onSend }: { r: PayDetail; busy: boole
   const [account, setAccount] = useState('');
   const [note, setNote] = useState('');
   const [proof, setProof] = useState<Frame[]>([]);
+  const [proofReason, setProofReason] = useState('');
   const [confirming, setConfirming] = useState(false);
+  // The screenshot is read as it is attached; it fills the empty reference and the time, to be checked.
+  const slip = useSlipReader({
+    files: proof,
+    excludeId: r.id,
+    onRead: (f) => {
+      if (f.reference) setReference((v) => (v.trim() ? v : f.reference));
+      if (f.transactionAt && Date.parse(f.transactionAt) <= Date.now()) setWhen(whenOf(f.transactionAt));
+      setConfirming(false);
+    },
+  });
+  const proofCheck = payProofState({ state: slip.state, amount: slip.amount, hasFiles: proof.length > 0, expectedAmount: r.amount, foreign: Boolean(foreign) });
   const [problem, setProblem] = useState('');
 
   const input = (): PayInput => ({
     method, reference, transactionAt: isoOfWhen(when) || '', paidFrom, rupees: rupeesDebited, sentAmount: sent, accountLabel: account, note, proof,
+    check: proofCheck, slipToken: slip.token, proofReason,
   });
   const check = () => {
-    const p = payProblem(r, input());
+    const p = payProblem(r, input()) || payProofProblem(proofCheck, proofReason);
     setProblem(p);
     if (!p) setConfirming(true);
   };
@@ -164,7 +180,18 @@ function PayForm({ r, busy, error, onBack, onSend }: { r: PayDetail; busy: boole
       </View>
       <Field label="Payout ID / UTR (optional)" value={reference} onChangeText={(v) => { setReference(v); setConfirming(false); }} autoCapitalize="characters" maxLength={120} />
       <WhenField label="When the money was sent" value={when} onChange={(w) => { setWhen(w); setConfirming(false); }} />
-      <AttachmentStrip label="Payment screenshots" files={proof} onChange={setProof} max={MAX_ATTACHMENTS} />
+      <AttachmentStrip label="Payment screenshots" files={proof} onChange={(f) => { setProof(f); setConfirming(false); }} max={MAX_ATTACHMENTS} />
+      {proofCheck.kind === 'reading' ? <T kind="small">Reading the screenshot…</T> : null}
+      {proofCheck.kind === 'matched' ? <T kind="small" style={{ color: colors.green }}>Screenshot shows {rupees(proofCheck.amount)}. It matches the {rupees(r.amount)} to pay.</T> : null}
+      {proofCheck.kind === 'mismatch' ? <Notice tone="bad">{`${AMOUNT_MISMATCH} Screenshot: ${rupees(proofCheck.amount)}. To pay: ${rupees(r.amount)}.`}</Notice> : null}
+      {proof.length ? slip.warnings.filter((w) => w.code !== 'amount_mismatch').map((w) => <Notice key={w.code} tone="warn">{w.message}</Notice>) : null}
+      {proofCheck.kind === 'reason' ? (
+        <Field
+          label={`${proof.length && slip.message ? slip.message : proofCheck.why} Type why you are sure this payment of ${foreign || rupees(r.amount)} is right. Accounts will see it.`}
+          value={proofReason} onChangeText={(v) => { setProofReason(v); setConfirming(false); }} multiline maxLength={MAX_PROOF_REASON}
+          placeholder="e.g. Photo is blurry, checked the amount in the HDFC statement"
+        />
+      ) : null}
       <Field label="Note (optional)" value={note} onChangeText={setNote} multiline maxLength={500} />
       {problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
       {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
@@ -198,7 +225,8 @@ export default function PaymentDetail() {
   const [mode, setMode] = useState<Mode>(null);
   const pull = usePullRefresh(query.refetch);
 
-  const lists = () => Promise.all([MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
+  // The order screen shows its supplier payments and stages, so it catches up too.
+  const lists = () => Promise.all([MY_PAYMENTS_KEY, APPROVALS_KEY, HOME_KEY, ['order'], ['orders'], WORK_QUEUE_KEY].map((queryKey) => qc.invalidateQueries({ queryKey })));
   const done = (next: PayDetail) => {
     qc.setQueryData([...PAYMENT_KEY, id], next);
     setMode(null);
@@ -234,7 +262,7 @@ export default function PaymentDetail() {
   const can = r.can ?? {};
   const below = !!r.margin?.below;
   const busy = act.isPending || pay.isPending;
-  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel;
+  const any = can.approve || can.decline || can.pay || can.hold || can.release || can.cancel || can.editCourierExpense;
   const who = r.payee?.name || 'the payee';
   const open = (m: Mode) => { act.reset(); pay.reset(); setMode(m); };
 
@@ -243,7 +271,7 @@ export default function PaymentDetail() {
       <Stack.Screen options={{ title: r.number }} />
       <Card style={{ gap: 6 }}>
         <T kind="caption">{kindLine(r)}{r.teamLabel ? ` · ${r.teamLabel}` : ''}</T>
-        <T kind="h1">{amountText(r)}</T>
+        <T kind="h1">{r.status === 'incomplete' ? courierAmountText(r) : amountText(r)}</T>
         {r.paidFrom ? <T kind="small">Paid from {r.paidFrom.label || `a ${r.paidFrom.currency} account`} — no rupees debited.</T>
           : r.rupeesPending ? <T kind="small">Rupee amount: what the bank debits — recorded when paid.</T>
           : billAmount(r) ? <T kind="small">Bill: {billAmount(r)}{r.fxRate ? ` @ ₹${r.fxRate}` : ''}</T> : null}
@@ -264,6 +292,7 @@ export default function PaymentDetail() {
       {r.bankNotice && r.status !== 'paid' ? (
         <Notice tone="warn">{`This supplier's bank details were changed on ${formatWhen(r.bankNotice.at)} by ${r.bankNotice.byName || 'someone'}. Confirm them with the supplier by phone before paying.`}</Notice>
       ) : null}
+      {r.status === 'incomplete' ? <Notice tone="warn">{`Details missing: ${(r.missing ?? []).join(', ').toLowerCase()}. It is not with accounts, or in any total, until that is filled in.`}</Notice> : null}
       {r.status === 'on_hold' ? <Notice tone="warn">{`On hold${r.decisionNote ? `: ${r.decisionNote}` : ''}${r.hold?.byName ? ` — held by ${r.hold.byName}` : ''}. It cannot be paid until the hold is released.`}</Notice> : null}
 
       <Section title="Who is paid">
@@ -280,7 +309,8 @@ export default function PaymentDetail() {
             <Row k="Pay by" v="UPI" />
             <Row k="UPI ID" v={r.payee.upiId} copy />
           </>
-        ) : <Row k="Pay by" v={payByLine(r.payee)} copy />}
+        ) : r.paidAlready ? null : <Row k="Pay by" v={payByLine(r.payee)} copy />}
+        {r.paidAlready && r.status !== 'paid' ? <Row k="Already paid" v={paidAlreadyLine(r.paidAlready, (iso) => formatDay(istDate(Date.parse(iso))))} /> : null}
         {r.payee?.method === 'card' ? <Row k="Name on card" v={r.payee.cardName} /> : null}
         <Row k="Payee phone" v={r.payee?.phone} copy />
         <T kind="caption">Press and hold a line to copy it.</T>
@@ -352,7 +382,7 @@ export default function PaymentDetail() {
                   : mode === 'release' ? `Release the hold on ${r.number}? It goes back to approved, and the admin can pay it.`
                   : `Cancel ${r.number}? Accounts will no longer see it.`}
               </T>
-              {mode === 'approve' ? <T kind="small">{r.paidByCredit ? 'Supplier credit pays all of it, so approving closes it as paid.' : 'After approval it waits for the admin to pay.'}</T> : null}
+              {mode === 'approve' ? <T kind="small">{r.paidByCredit ? 'Supplier credit pays all of it, so approving closes it as paid.' : r.paidAlready ? 'It was paid already, so approving closes it as paid. Nobody pays it again.' : 'After approval it waits for the admin to pay.'}</T> : null}
               <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                 <Button label="Back" onPress={() => setMode(null)} style={{ flex: 1 }} disabled={busy} />
                 <Button
@@ -366,6 +396,10 @@ export default function PaymentDetail() {
             </View>
           ) : (
             <View style={{ gap: spacing.sm }}>
+              {can.editCourierExpense ? (
+                <Button label={r.status === 'incomplete' ? 'Fill in details' : r.status === 'declined' ? 'Edit and send again' : 'Edit'} variant={r.status === 'incomplete' ? 'primary' : 'outline'}
+                  icon="create-outline" onPress={() => router.push({ pathname: '/couriers/expense', params: { id: r.id } })} />
+              ) : null}
               {can.approve ? <Button label="Approve" variant="primary" icon="checkmark-circle-outline" onPress={() => open('approve')} /> : null}
               {can.pay ? <Button label="Record payment" variant={can.approve ? 'outline' : 'primary'} icon="cash-outline" onPress={() => open('pay')} /> : null}
               {can.release ? <Button label="Release hold" variant="primary" icon="play-circle-outline" onPress={() => open('release')} /> : null}

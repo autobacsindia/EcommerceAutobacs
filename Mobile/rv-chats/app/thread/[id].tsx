@@ -3,12 +3,13 @@
  * composer. Replies sent here are the same thread replies the web shows.
  */
 import { useCallback, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
 import { useMe } from '../../src/auth/session';
 import { Composer } from '../../src/chat/Composer';
 import { draftKey } from '../../src/lib/drafts';
+import { mentionableTeams } from '../../src/lib/mentions';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
 import { NO_PEOPLE, useChannel, usePeople, useReact, useSend, useThread } from '../../src/chat/hooks';
 import { MessageBubble } from '../../src/chat/MessageBubble';
@@ -17,6 +18,7 @@ import { typingLine, useTyping } from '../../src/live/typing';
 import { setOpenView } from '../../src/state/keys';
 import { colors, font, spacing, useWallpaper } from '../../src/theme';
 import { ErrorState, Loading, T } from '../../src/ui';
+import { Text } from '../../src/ui/selectable';
 
 export default function ThreadScreen() {
   const { id, channel } = useLocalSearchParams<{ id: string; channel: string }>();
@@ -26,7 +28,8 @@ export default function ThreadScreen() {
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const q = useThread(id);
   const channelId = q.data?.root.channelId ?? channel;
-  const readOnly = useChannel(channelId)?.canPost === false;
+  const chat = useChannel(channelId);
+  const readOnly = chat?.canPost === false;
   const { send, retry, discard } = useSend(channelId, meAsPerson, id);
   const react = useReact(me.userId);
   const typing = useTyping(channelId, id);
@@ -79,6 +82,8 @@ export default function ThreadScreen() {
         key={`${id}:${channelId ?? ''}`}
         draftKey={draftKey(me.userId, channelId, id)}
         people={people}
+        // Whole teams as in the chat, but no @all in a thread: the website has none there either.
+        teams={mentionableTeams(chat)}
         meId={me.userId}
         placeholder="Reply in thread"
         onSend={send}

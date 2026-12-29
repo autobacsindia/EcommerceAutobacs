@@ -5,7 +5,7 @@
  * and appear only when this person's menu has that screen.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAccess, useMe } from '../src/auth/session';
@@ -16,6 +16,7 @@ import { TEAM_HELP, type TeamHelpItem } from '../src/lib/teamFaq';
 import { Choice } from '../src/returns/ReturnForms';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 function Item({ item, last }: { item: TeamHelpItem; last: boolean }) {
   const me = useMe();

@@ -3,7 +3,7 @@
  * the web — "All", "@mentions only", "Off"), pinned messages and shared files.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import { useLastSeen, useOnline } from '../../src/chat/presence';
 import { openPhotos } from '../../src/chat/PhotoViewer';
 import { channelPhoto, channelSubtitle, dmPartnerId } from '../../src/lib/channels';
 import { lastSeenLabel } from '../../src/lib/format';
+import { messageParams } from '../../src/lib/openView';
 import { isMuted, mutedLine } from '../../src/lib/mute';
 import { keys } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
@@ -24,6 +25,7 @@ import { Card, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/u
 import { Avatar, ChatImage } from '../../src/ui/chat';
 import { showMenu } from '../../src/ui/menu';
 import { useMe } from '../../src/auth/session';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const RULES: { value: GroupRule; label: string }[] = [
   { value: 'everyone', label: 'Everyone' },
@@ -267,7 +269,7 @@ export default function ChatInfo() {
               style={{ flex: 1 }}
               accessibilityRole="button"
               accessibilityHint="Opens the message in the chat"
-              onPress={() => router.push({ pathname: '/chat/[id]', params: { id, ...(m.threadRoot ? { thread: m.threadRoot } : { msg: m.id, at: String(m.seq) }) } })}
+              onPress={() => router.push({ pathname: '/chat/[id]', params: messageParams(m, id) })}
             >
               <Text style={styles.name} numberOfLines={1}>{m.sender?.name ?? 'Autobacs update'}</Text>
               <Text style={styles.sub} numberOfLines={2}>{plainText(m.text) || '📎 File'}</Text>

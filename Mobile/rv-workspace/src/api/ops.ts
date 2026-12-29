@@ -11,16 +11,22 @@
  *                  GET  /courier-partners/:id/qr                    the saved QR (with the app's login)
  *                  GET  /courier-partners/payments?tab&partner&cursor   courier payments, newest first
  *                  POST /courier-partners/:id/payments  multipart amount, description, clientId, bill[]
+ *                  POST /courier-partners/expenses · PUT /courier-partners/expenses/:id  multipart (lib/courierExpense), bill[], proof[]
+ *                  GET  /payment-requests/order-lookup?q            orders an expense can be linked to
  *   Installers     GET  /installers/admin?limit&status&q&cursor     the installer map's list
  *                  GET  /installers/admin/:id                       one, for editing
  *                  POST /installers/admin/lookup { place }          pasted Google link / address → pin + address
  *                  POST /installers/admin · PUT /installers/admin/:id   add / save (no `seo`: kept as it is)
  *                  DELETE /installers/admin/:id                     admin only
+ *   Installer needed  GET /staff/order-installers?status&q&cursor     operations' list of orders to find one for
+ *                  GET · POST /staff/order-installers/:orderId        the card on an order · mark it
+ *                  PUT …/note · POST …/remove · PUT …/details         change the note · take it off · who was found
  *                  POST /uploads/signature { folder: 'installers' } where a photo goes (operations may)
  *
  * Who may do what is the server's: every list and write is checked there again.
  */
 import type { Http } from './http';
+import type { PayDetail } from './payDesk';
 import type { Frame } from './types';
 import type { ImageUploadCreds } from '../files/imageUpload';
 import { withPhoto } from './tasks';
@@ -48,14 +54,45 @@ export type CourierPayment = {
   amount: number;
   payment?: { reference?: string } | null;
   hold?: { reason?: string; byName?: string } | null;
+  /** Saved with details missing (status 'incomplete'): which ones. */
+  missing?: string[];
+  /** The team had paid it already when recording it. */
+  paidAlready?: { method: string; on: string | null; reference: string } | null;
 };
+
+/** "Customer needs an installer" on an order (/staff/order-installers). The server decides who may do what (`can`). */
+export type InstallerSearch = 'needed' | 'found' | 'done';
+export type InstallerRequest = {
+  status: InstallerSearch; statusLabel: string; note: string;
+  neededAt: string; neededBy: string; neededByTeam: string;
+  installer: { installerId: string | null; name: string; phone: string; place: string; date: string } | null;
+  operationsNote: string; updatedAt: string;
+};
+export type OrderInstaller = {
+  orderId: string;
+  /** Sent back with every change, so an edit made from an old copy is refused. */
+  rev: number;
+  request: InstallerRequest | null;
+  waitingForPayment: boolean;
+  can: { mark: boolean; editNote: boolean; remove: boolean; record: boolean };
+  history: { at: string; by: string; team: string; action: string; note: string }[];
+};
+export type InstallerRequestRow = {
+  id: string; orderNumber: string; createdAt: string; orderStatus: string;
+  customer: { name: string; phone: string }; city: string; soldBy: string; items: string[];
+  request: InstallerRequest;
+};
+export type InstallerRequestPage = { requests: InstallerRequestRow[]; nextCursor: string | null };
+export type InstallerDetails = { status: InstallerSearch; name: string; phone: string; place: string; date: string; note: string; installerId: string | null };
+
+export type OrderMatch = { id: string; number: string; customer: string; total: number | null; createdAt: string };
 export type CourierPage = { partners: CourierPartner[]; nextAfter: string | null };
 export type CourierPaymentPage = { requests: CourierPayment[]; nextCursor: string | null };
 export type RecordedCourierPayment = { id: string; number: string; amount: number; payee: { name: string } };
 
 export const opsPaths = {
   approvals: '/approvals/summary',
-  couriers: (status: CourierStatusFilter, after?: string | null) => withQuery('/courier-partners', { status, after }),
+  couriers: (status: CourierStatusFilter, after?: string | null, q?: string) => withQuery('/courier-partners', { status, q, after }),
   courier: (id: string) => `/courier-partners/${enc(id)}`,
   courierActive: (id: string) => `/courier-partners/${enc(id)}/active`,
   courierQr: (id: string) => `/courier-partners/${enc(id)}/qr`,
@@ -63,10 +100,15 @@ export const opsPaths = {
   courierQrFile: (id: string, version = '') => `/api/v1/courier-partners/${enc(id)}/qr${version ? `?v=${enc(version)}` : ''}`,
   courierPayments: (tab: CourierTab, partner?: string | null, cursor?: string | null) =>
     withQuery('/courier-partners/payments', { tab, partner, cursor }),
+  courierExpense: (id?: string) => `/courier-partners/expenses${id ? `/${enc(id)}` : ''}`,
+  orderLookup: (q: string) => withQuery('/payment-requests/order-lookup', { q }),
   recordCourierPayment: (id: string) => `/courier-partners/${enc(id)}/payments`,
   installers: (o: { status: InstallerStatus; q?: string; cursor?: string | null }) =>
     withQuery('/installers/admin', { limit: '50', status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
   installer: (id: string) => `/installers/admin/${enc(id)}`,
+  installerRequests: (o: { status: InstallerSearch; q?: string; cursor?: string | null }) =>
+    withQuery('/staff/order-installers', { status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
+  orderInstaller: (orderId: string, what: '' | 'note' | 'remove' | 'details' = '') => `/staff/order-installers/${enc(orderId)}${what ? `/${what}` : ''}`,
   installersRoot: '/installers/admin',
   installerLookup: '/installers/admin/lookup',
   uploadSignature: '/uploads/signature',
@@ -75,15 +117,26 @@ export const opsPaths = {
 export interface OpsApi {
   approvalSummary(): Promise<ApprovalSummary>;
 
-  couriers(status: CourierStatusFilter, after?: string | null): Promise<CourierPage>;
+  couriers(status: CourierStatusFilter, after?: string | null, q?: string): Promise<CourierPage>;
   courier(id: string): Promise<CourierPartner>;
   saveCourier(body: CourierInput, id?: string): Promise<CourierPartner>;
   setCourierActive(id: string, active: boolean): Promise<CourierPartner>;
   uploadCourierQr(id: string, photo: Frame, reason: string): Promise<CourierPartner>;
   courierPayments(tab: CourierTab, partner?: string | null, cursor?: string | null): Promise<CourierPaymentPage>;
   recordCourierPayment(id: string, input: { amount: string; details: string; clientId: string; bills: Frame[] }): Promise<RecordedCourierPayment>;
+  /** Record a courier expense, or (with `id`) fill in / correct one. `fields`: lib/courierExpense courierExpenseFields. */
+  saveCourierExpense(fields: [string, string][], files: { bills: Frame[]; proofs: Frame[] }, id?: string): Promise<PayDetail>;
+  orderLookup(q: string): Promise<OrderMatch[]>;
 
   installers(o: { status: InstallerStatus; q?: string; cursor?: string | null }): Promise<InstallerPage>;
+  /** Orders whose customer needs an installer (operations and the admin). */
+  installerRequests(o: { status: InstallerSearch; q?: string; cursor?: string | null }): Promise<InstallerRequestPage>;
+  orderInstaller(orderId: string): Promise<OrderInstaller>;
+  markInstallerNeeded(orderId: string, note: string): Promise<OrderInstaller>;
+  editInstallerNote(orderId: string, rev: number, note: string): Promise<OrderInstaller>;
+  removeInstallerNeed(orderId: string, rev: number, reason: string): Promise<OrderInstaller>;
+  recordInstaller(orderId: string, rev: number, details: InstallerDetails): Promise<OrderInstaller>;
+
   installer(id: string): Promise<Record<string, unknown>>;
   lookupPlace(place: string): Promise<FoundPlace>;
   saveInstaller(body: InstallerPayload, id?: string): Promise<void>;
@@ -98,8 +151,8 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       return { sections: r.sections ?? [], total: r.total ?? 0 };
     },
 
-    couriers: async (status, after) => {
-      const r = await http.get<Partial<CourierPage>>(opsPaths.couriers(status, after));
+    couriers: async (status, after, q) => {
+      const r = await http.get<Partial<CourierPage>>(opsPaths.couriers(status, after, q));
       return { partners: r.partners ?? [], nextAfter: r.nextAfter ?? null };
     },
     courier: async (id) => (await http.get<{ partner: CourierPartner }>(opsPaths.courier(id))).partner,
@@ -123,11 +176,29 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
       return (await http.upload<{ request: RecordedCourierPayment }>(opsPaths.recordCourierPayment(id), form)).request;
     },
+    async saveCourierExpense(fields, { bills, proofs }, id) {
+      const form = new FormData();
+      for (const [k, v] of fields) form.append(k, v);
+      for (const [i, b] of bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
+      for (const [i, p] of proofs.entries()) await withPhoto(form, p, isWeb, 'proof', i + 1);
+      return (await http.upload<{ request: PayDetail }>(opsPaths.courierExpense(id), form, id ? 'PUT' : 'POST')).request;
+    },
+    orderLookup: async (q) => (await http.get<{ orders?: OrderMatch[] }>(opsPaths.orderLookup(q))).orders ?? [],
 
     installers: async (o) => {
       const r = await http.get<Partial<InstallerPage>>(opsPaths.installers(o));
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null, summary: r.summary };
     },
+    installerRequests: async (o) => {
+      const r = await http.get<Partial<InstallerRequestPage>>(opsPaths.installerRequests(o));
+      return { requests: r.requests ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    orderInstaller: async (id) => (await http.get<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id))).installer,
+    markInstallerNeeded: async (id, note) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id), { note })).installer,
+    editInstallerNote: async (id, rev, note) => (await http.put<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'note'), { note, rev })).installer,
+    removeInstallerNeed: async (id, rev, reason) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'remove'), { rev, reason })).installer,
+    recordInstaller: async (id, rev, details) => (await http.put<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'details'), { ...details, rev })).installer,
+
     installer: async (id) => (await http.get<{ installer: Record<string, unknown> }>(opsPaths.installer(id))).installer,
     lookupPlace: async (place) => (await http.post<{ place: FoundPlace }>(opsPaths.installerLookup, { place: place.trim().slice(0, 2000) })).place,
     async saveInstaller(body, id) {

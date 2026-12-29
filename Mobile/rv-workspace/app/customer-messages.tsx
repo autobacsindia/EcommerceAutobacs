@@ -6,9 +6,11 @@
  * for the period and channel picked (they do not narrow when a status is picked).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useAccess } from '../src/auth/session';
+import { canOpenOrders } from '../src/lib/roles';
 import { customerMessagesApi, type CustomerMessage } from '../src/api';
 import { MESSAGE_STATE, NO_MESSAGE_FILTERS, type MessageFilters } from '../src/api/customerMessages';
 import { formatWhen } from '../src/lib/dates';
@@ -17,10 +19,13 @@ import { Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { SearchBar } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { FilterRow, FilterSelect } from '../src/ui/FilterSelect';
+import { useDebounced } from '../src/ui/useDebounced';
+import { Pressable } from '../src/ui/selectable';
 
 const KEY = ['customer-messages'] as const;
 
-function Row({ m }: { m: CustomerMessage }) {
+function Row({ m, canOpenOrder }: { m: CustomerMessage; canOpenOrder: boolean }) {
   const [more, setMore] = useState(false);
   const st = MESSAGE_STATE[m.status];
   return (
@@ -34,7 +39,8 @@ function Row({ m }: { m: CustomerMessage }) {
       <T kind="bodyBold">{m.typeLabel}</T>
       <T kind="small" selectable>{m.customer.name || 'Customer'}{m.to ? ` · ${m.to}` : ''}</T>
       {m.about ? <T kind="caption" numberOfLines={2}>{m.about}</T> : null}
-      {m.order ? (
+      {m.order && !canOpenOrder ? <T kind="small" selectable>Order {m.order.ref}</T> : null}
+      {m.order && canOpenOrder ? (
         <Pressable onPress={() => router.push({ pathname: '/orders/[id]', params: { id: m.order!.id } })} accessibilityRole="link" hitSlop={6}>
           <T kind="label" style={{ color: colors.green }}>Order {m.order.ref} ›</T>
         </Pressable>
@@ -52,8 +58,14 @@ function Row({ m }: { m: CustomerMessage }) {
 }
 
 export default function CustomerMessages() {
-  const [f, setF] = useState<MessageFilters>({ ...NO_MESSAGE_FILTERS, period: 'today' });
+  // Only a team with an order list can open an order (the route guard in _layout.tsx); others see its number.
+  const canOpenOrder = canOpenOrders(useAccess());
+  const [picked, setF] = useState<MessageFilters>({ ...NO_MESSAGE_FILTERS, period: 'today' });
   const [typed, setTyped] = useState('');
+  const [order, setOrder] = useState('');
+  const q = useDebounced(typed.trim());
+  const orderNo = useDebounced(order.trim());
+  const f: MessageFilters = { ...picked, q, order: orderNo };
   const set = (patch: Partial<MessageFilters>) => setF((x) => ({ ...x, ...patch }));
   const query = useInfiniteQuery({
     queryKey: [...KEY, f],
@@ -63,16 +75,19 @@ export default function CustomerMessages() {
   });
   const { refreshing, onRefresh } = usePullRefresh(() => query.refetch());
   const c = query.data?.pages[0]?.counts;
+  const types = query.data?.pages[0]?.types ?? [];
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
       <Stack.Screen options={{ title: 'Messages to customers' }} />
       <T kind="caption">Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day. Kept for 90 days. Nothing here sends a message.</T>
       <Segmented value={f.period} onChange={(period) => set({ period })} options={[{ value: 'today', label: 'Today' }, { value: 'month', label: 'This month' }, { value: '', label: '90 days' }]} />
       <Segmented value={f.channel} onChange={(channel) => set({ channel })} options={[{ value: '', label: 'Email + WhatsApp' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }]} />
-      <SearchBar value={typed} onChange={(v) => { setTyped(v); if (!v.trim()) set({ q: '' }); }} placeholder="Customer email, phone or name" />
-      {typed.trim() && typed.trim() !== f.q ? (
-        <Pressable onPress={() => set({ q: typed.trim() })} accessibilityRole="button"><T kind="label" style={{ color: colors.green }}>Search “{typed.trim()}”</T></Pressable>
-      ) : null}
+      <SearchBar value={typed} onChange={setTyped} placeholder="Customer email, phone or name" />
+      <SearchBar value={order} onChange={setOrder} placeholder="Order number" />
+      <FilterRow active={!!(f.type || f.sort)} onClear={() => set({ type: '', sort: '' })}>
+        <FilterSelect label="Message type" allLabel="Every message type" value={f.type ?? ''} onChange={(type) => set({ type })} options={types} />
+        <FilterSelect label="Sort" allLabel="Newest first" value={f.sort ?? ''} onChange={(x) => set({ sort: x as MessageFilters['sort'] })} options={[{ value: 'oldest', label: 'Oldest first' }]} />
+      </FilterRow>
       <Segmented
         value={f.status}
         onChange={(status) => set({ status })}
@@ -88,7 +103,7 @@ export default function CustomerMessages() {
         what="Messages sent to customers"
         rowsOf={(p) => p.messages}
         empty={<Empty icon="mail-open-outline" title="No messages here" hint="Try a longer period or clear the search." />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((m) => <Row key={m.id} m={m} />)}</View>}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((m) => <Row key={m.id} m={m} canOpenOrder={canOpenOrder} />)}</View>}
       />
     </Screen>
   );

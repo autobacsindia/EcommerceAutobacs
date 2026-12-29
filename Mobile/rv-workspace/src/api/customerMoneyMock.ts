@@ -16,12 +16,12 @@ export function createMockCustomerMoneyApi(): CustomerMoneyApi {
   const match = (q?: string) => (text: string) => !q?.trim() || text.toLowerCase().includes(q.trim().toLowerCase());
   const STATUS: Record<string, string> = { to_approve: 'submitted', to_pay: 'approved' };
   return {
-    async paidOut({ status, q }) {
+    async paidOut({ status, filters, q = filters?.q }) {
       await wait();
       const has = match(q);
       return { requests: mockPayRows().filter((p) => (status === 'all' || p.status === (STATUS[status] ?? status)) && has(`${p.number} ${p.payee?.name}`)), nextCursor: null };
     },
-    async customers(view, { status, q }) {
+    async customers(view, { status, filters, q = filters?.q }) {
       await wait();
       const has = match(q);
       return { rows: (view === 'refunds' ? refunds : received).filter((r) => (status === 'all' || r.status === status) && has(`${r.orderNumber} ${r.customer}`)), nextCursor: null };

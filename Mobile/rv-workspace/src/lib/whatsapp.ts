@@ -10,6 +10,7 @@
  * 24-hour window is open, whether the customer said STOP — and refuses a send
  * that breaks a rule. The phone only shows the server's answer.
  */
+import type { ResolutionEntry, Resolved } from '../api/resolve';
 
 export type ChatMode = 'off' | 'shadow' | 'allowlist' | 'live';
 export type ReplyStyle = 'first_reply' | 'every_message' | 'salesman';
@@ -82,6 +83,10 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt' | 
   canMove?: boolean;
   hidden?: { at: string; byName: string } | null;
   canHide?: boolean;
+  /** Resolved by the team (`hidden` is then set too). All absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
+  resolutionLog?: ResolutionEntry[];
   reply?: ChatReplyState;
   firstReply?: FirstReply | null;
   ai?: AiTiming | null;
@@ -109,7 +114,7 @@ export type TranslateResult = { alreadyEnglish: true } | { translation: MessageT
 /** 200: sent / shadow (practice mode) / duplicate (that key was already sent). */
 export interface SendResult { outcome: 'sent' | 'shadow' | 'duplicate' | 'failed'; chat: ChatDetail | null }
 
-export type ChatFilter = 'all' | 'mine' | 'needs_human' | 'hidden';
+export type ChatFilter = 'all' | 'mine' | 'needs_human' | 'hidden' | 'resolved';
 
 // ── paths (the same endpoints RV web calls) ─────────────────────────────────
 
@@ -137,6 +142,29 @@ export function mediaKind(m: Pick<ChatMessage, 'type' | 'media'>): 'image' | 'au
   if (mime.startsWith('audio/') || (!mime && (m.type === 'audio' || m.type === 'voice'))) return 'audio';
   if (mime.startsWith('video/') || (!mime && m.type === 'video')) return 'video';
   return 'file';
+}
+
+/**
+ * The files the phone may open: documents only. Anything else a customer sends
+ * (an app, a script, an unknown type) is never handed to the phone.
+ */
+const OPENABLE: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+};
+/** How to save and open the file on this message, or null when the phone should not. */
+export function openableFile(m: Pick<ChatMessage, 'id' | 'type' | 'media'>): { mime: string; name: string } | null {
+  if (mediaKind(m) !== 'file') return null;
+  const mime = (m.media?.mime ?? '').split(';')[0].trim().toLowerCase();
+  const ext = Object.hasOwn(OPENABLE, mime) ? OPENABLE[mime] : '';
+  return ext ? { mime, name: `whatsapp-${m.id.replace(/[^\w-]/g, '').slice(-24) || 'file'}.${ext}` } : null;
 }
 
 /** What the phone says about media it cannot play (the app adds no native audio/video player). */
@@ -265,6 +293,7 @@ export function waitingLabel(c: Pick<ChatRow, 'needsHuman' | 'handoff' | 'lastIn
 export function emptyText(filter: ChatFilter, search: string): string {
   if (search) return `No chat matches "${search}".`;
   if (filter === 'hidden') return 'No hidden chats.';
+  if (filter === 'resolved') return 'No resolved chats.';
   if (filter === 'needs_human') return 'No customer is waiting for a reply.';
   if (filter === 'mine') return 'No chats are yours yet.';
   return 'No customer chats yet.';

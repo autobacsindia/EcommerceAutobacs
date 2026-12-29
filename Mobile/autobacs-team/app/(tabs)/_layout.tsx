@@ -1,16 +1,19 @@
-import { Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { router, Tabs, type Href } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEmployee } from '../../src/auth/session';
 import { useCapabilityState } from '../../src/auth/capabilities';
-import { approvalsTab } from '../../src/lib/approvals';
+import { approvalsTab, waitingBadge } from '../../src/lib/approvals';
 import { colors, font } from '../../src/theme';
 import { haptic, Logo, type IconName } from '../../src/ui';
 import { badgeLabel } from '../../src/notifications/inbox';
 import { useUnreadCount } from '../../src/notifications/useInbox';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { api } from '../../src/api';
 import { useCalendarOpen } from '../../src/calendar/hooks';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 /** Tab → its feature switch (Back-end config/featureFlags.js, app 'rv-team'). */
 const TAB_FEATURE: Record<string, string> = { leave: 'leave', approvals: 'approvals', payslips: 'payslips' };
@@ -122,12 +125,28 @@ function Bell() {
   );
 }
 
+/**
+ * How much waits for this approver. Under ['approvals', 'leave'], so a decision counts it
+ * again at once; also every minute, like the bell. A failed count shows no number.
+ */
+function useWaitingBadge(enabled: boolean): string | undefined {
+  const q = useQuery({
+    queryKey: ['approvals', 'leave', 'badge'],
+    queryFn: () => Promise.all([api.leaveInbox(), api.onDutyInbox()]),
+    enabled,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  return enabled && q.data ? waitingBadge(q.data) : undefined;
+}
+
 export default function TabsLayout() {
   const { caps, ready } = useCapabilityState();
   const approvals = approvalsTab(caps, ready);
   // Feature switches (Developer head): a switched-off tab leaves the bar.
   const flags = useFeatureFlags();
   const switchedOff = (name: string) => flags?.[TAB_FEATURE[name] ?? ''] === false;
+  const waiting = useWaitingBadge(approvals === 'shown' && caps.canApprove.leave && !switchedOff('approvals'));
   return (
     <Tabs
       screenListeners={{ tabPress: () => haptic.light() }}
@@ -156,6 +175,7 @@ export default function TabsLayout() {
             // href null hides the tab and sends anyone opening it to Today.
             ...((t.approverOnly && approvals === 'closed') || switchedOff(t.name) ? { href: null } : null),
             ...(t.approverOnly && approvals === 'waiting' ? { tabBarItemStyle: { display: 'none' as const } } : null),
+            ...(t.approverOnly && waiting ? { tabBarBadge: waiting, tabBarBadgeStyle: { backgroundColor: colors.bad, color: colors.white, fontFamily: font.bold, fontSize: 10 }, tabBarAccessibilityLabel: `${t.title}, ${waiting} waiting` } : null),
             tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
           }}
         />

@@ -29,5 +29,5 @@ export const useClashes = (ask: object | null) => useQuery({
 /** After a saved change: every calendar view, and the screens fed by the same HR records. */
 export function useCalendarChanged() {
   const qc = useQueryClient();
-  return () => { for (const key of [ROOT, 'holidays', 'team-calendar']) void qc.invalidateQueries({ queryKey: [key] }); };
+  return () => { for (const key of [ROOT, 'holidays', 'team-calendar', 'team-today']) void qc.invalidateQueries({ queryKey: [key] }); };
 }

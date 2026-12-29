@@ -8,23 +8,27 @@
  * paid first, searchable by order number / customer like the panel.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { errorMessage, ordersApi, type OrderList, type OrderRow } from '../../src/api';
+import { errorMessage, filterChoices, ordersApi, type OrderList, type OrderRow } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { itemCount, paymentChip, stageTone } from '../../src/lib/orders';
 import { orderListLabel } from '../../src/lib/roles';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Li, Screen, Segmented, T } from '../../src/ui';
 import { ListSkeleton } from '../../src/ui/kit';
+import { listFilters, type ListQuery } from '../../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
+import { InstallerChip } from '../../src/orders/OrderInstaller';
 import { MarketingOrdersList } from '../marketing/orders';
 import { loaded } from '../../src/lib/queryState';
+import { Pressable } from '../../src/ui/selectable';
 
-const ordersKey = (list: OrderList, q: string) => ['orders', list, q] as const;
+const ordersKey = (list: OrderList, filters: ListQuery) => ['orders', list, filters] as const;
 
 function OrderLine({ o, list, last }: { o: OrderRow; list: OrderList; last: boolean }) {
   const pay = paymentChip(o);
@@ -46,6 +50,7 @@ function OrderLine({ o, list, last }: { o: OrderRow; list: OrderList; last: bool
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {o.paymentStatus !== 'paid' || o.bankTransferPending ? <Chip label={pay.label} tone={pay.tone} /> : null}
             {o.workflowSummary ? <Chip label={o.workflowSummary} tone={stageTone(o.workflowStage)} /> : null}
+            <InstallerChip status={o.installer} />
             {o.source === 'website' ? <Chip label="Website" tone="grey" /> : null}
             {o.pinned ? <Chip label="Pinned" icon="pin" tone="info" /> : null}
           </View>
@@ -56,10 +61,10 @@ function OrderLine({ o, list, last }: { o: OrderRow; list: OrderList; last: bool
   );
 }
 
-function OrderListView({ list, q }: { list: OrderList; q: string }) {
+function OrderListView({ list, filters, narrowed }: { list: OrderList; filters: ListQuery; narrowed: boolean }) {
   const query = useInfiniteQuery({
-    queryKey: ordersKey(list, q),
-    queryFn: ({ pageParam }) => ordersApi.list(list, { cursor: pageParam, q }),
+    queryKey: ordersKey(list, filters),
+    queryFn: ({ pageParam }) => ordersApi.list(list, { cursor: pageParam, filters }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     // Payments land from the customer's phone — keep it fresh while open (like the panel).
@@ -75,7 +80,7 @@ function OrderListView({ list, q }: { list: OrderList; q: string }) {
   }
   const rows = v.data.pages.flatMap((p) => p.orders);
   if (!rows.length) {
-    return <Card><T kind="small">{q ? `No orders match “${q}”.` : 'Nothing here right now.'}</T></Card>;
+    return <Card><T kind="small">{narrowed ? 'No orders match. Try fewer words or clear the filters.' : 'Nothing here right now.'}</T></Card>;
   }
   return (
     <>
@@ -98,8 +103,9 @@ function WorkingOrders() {
   const me = useMe();
   const { orderLists } = useAccess();
   const [list, setList] = useState<OrderList>(orderLists[0] ?? 'processing');
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const paidList = list === 'processing' || list === 'delivered';
+  const choices = useQuery({ queryKey: ['filter-choices', 'sales'], queryFn: () => filterChoices('sales'), staleTime: 5 * 60_000, enabled: !paidList });
+  const filters = useListFilters(paidList ? listFilters.paidOrders() : listFilters.salesOrders(choices.data));
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   return (
@@ -118,20 +124,8 @@ function WorkingOrders() {
       {orderLists.length > 1 ? (
         <Segmented value={list} onChange={setList} options={orderLists.map((l) => ({ value: l, label: orderListLabel(l, me) }))} />
       ) : null}
-      <Field
-        label="Search"
-        placeholder="Order number, name or phone"
-        value={text}
-        onChangeText={(v) => {
-          setText(v);
-          if (!v.trim()) setQ('');
-        }}
-        onSubmitEditing={() => setQ(text.trim())}
-        returnKeyType="search"
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <OrderListView list={list} q={q} />
+      <ListFilters list={filters} placeholder="Order number, name or phone" />
+      <OrderListView list={list} filters={filters.query} narrowed={filters.narrowed} />
     </Screen>
   );
 }

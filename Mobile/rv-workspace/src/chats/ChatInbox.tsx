@@ -1,14 +1,14 @@
 /**
  * The WhatsApp chat list (RV web WhatsAppChatsPage): the assistant's banner, a
- * search by name or number, All · My chats · Waiting for a reply · Hidden (GTM
- * head and admin), newest first with cursor paging. A chat opens on its own
+ * search by name or number, All · My chats · Waiting for a reply · Resolved ·
+ * Hidden (GTM head and admin), newest first with cursor paging. A chat opens on its own
  * screen (app/whatsapp-chat/[phone]) to read and reply.
  *
  * Shown by the WhatsApp chats screen and by Follow-ups → Waplify (RV web shows
  * the same page in both). `focused`: poll only while the screen is in front.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { gtmApi, type ChatRow } from '../api';
@@ -21,6 +21,7 @@ import { Card, T } from '../ui';
 import { Empty, PagedList } from '../ui/kit';
 import { Avatar, ChipRow, FilterChip, SearchBar } from '../ui/premium';
 import { useDebounced } from '../ui/useDebounced';
+import { Pressable } from '../ui/selectable';
 
 function ChatLine({ c }: { c: ChatRow }) {
   const waiting = waitingLabel(c);
@@ -70,6 +71,7 @@ export function ChatInbox({ focused }: { focused: boolean }) {
     { key: 'all', label: 'All chats' },
     { key: 'mine', label: 'My chats' },
     { key: 'needs_human', label: 'Waiting for a reply', count: waiting || undefined },
+    { key: 'resolved', label: 'Resolved' },
     ...(access.whatsappHide ? [{ key: 'hidden' as const, label: 'Hidden' }] : []),
   ];
 

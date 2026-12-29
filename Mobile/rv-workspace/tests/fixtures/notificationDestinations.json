@@ -1,0 +1,20 @@
+{
+  "about": "Every RV Workspace notification kind and follow-up subject the server sends, and the screen a tap opens. Back-end/server/tests/notificationDestinations.test.js checks the server really sends these; tests/notificationDestinations.test.ts checks the app opens them. null = no screen of its own: the notification opens in full.",
+  "kinds": {
+    "assigned": "/tasks/ID", "comment_assigned": "/tasks/ID", "mention": "/tasks/ID", "comment": "/tasks/ID", "comment_resolved": "/tasks/ID",
+    "status": "/tasks/ID", "subtask": "/tasks/ID", "due_soon": "/tasks/ID", "due_late": "/tasks/ID", "due_escalated": "/tasks/ID",
+    "approval_requested": "/tasks/ID", "approval_decided": "/tasks/ID", "late_requested": "/tasks/ID", "late_decided": "/tasks/ID",
+    "project_added": "/jobs/ID",
+    "followup_due": "/orders/ID", "followup_escalated": "/orders/ID",
+    "release_alert": null,
+    "lead_assigned": "/leads/ID", "lead_missed": "/leads", "chat_waiting": "/whatsapp-chats", "dm_waiting": "/instagram-chat/9000001",
+    "sales_none": "/leads", "sales_month": "/roav-points", "call_missed": "/calls",
+    "calendar_reminder": "/calendar/event/ID", "calendar_assigned": "/calendar/event/ID", "calendar_moved": "/calendar/event/ID",
+    "soup_summary": "/hot-soup"
+  },
+  "subjects": {
+    "order": "/orders/ID", "gst_invoice": "/orders/ID", "order_installer": "/orders/ID", "task": "/tasks/ID", "meta_lead": "/meta-leads/ID", "lead": "/leads/ID",
+    "quotation": "/quotations/ID", "payment_request": "/payments/ID", "return": "/return/ID", "supplier_return": "/return/ID",
+    "enquiry": "/enquiry/ID", "problem": "/problems/ID", "bank_transfer": "/bank-transfers", "extra_charge": "/extra-charges", "leave": "/delays"
+  }
+}

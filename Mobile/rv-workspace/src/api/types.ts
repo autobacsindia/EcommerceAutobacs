@@ -5,6 +5,9 @@
  * whatever the server sent, in rupees; the app only formats it, never adds,
  * multiplies or discounts anything itself.
  */
+import type { CallRow } from '../lib/calls';
+import type { LeadCoupon } from '../lib/couponFollowUp';
+import type { Resolved } from './resolve';
 
 // ── who is signed in ─────────────────────────────────────────────────────────
 
@@ -40,7 +43,7 @@ export type Frame = { uri: string; mimeType: string; name?: string; size?: numbe
 // ── orders ───────────────────────────────────────────────────────────────────
 
 export type LineStage =
-  | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
+  | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision' | 'customer_payment'
   | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled'
   // Sent back after delivery; the server's label says "refund pending" or "refunded".
   | 'returned';
@@ -70,6 +73,8 @@ export type OrderRow = {
   linkState?: 'active' | 'expired' | null;
   bankTransferPending?: boolean;
   hold?: { until: string | null; note: string } | null;
+  /** The customer needs an installer: where Operations' search is up to. */
+  installer?: 'needed' | 'found' | 'done' | null;
 };
 
 export type ListSummary = { count: number; total: number | null; capped: boolean };
@@ -126,6 +131,8 @@ export type WorkOrder = {
     /** Bought from several suppliers / the supplier was changed (supplierPartsService). */
     split?: boolean;
     supplierParts?: SupplierPart[];
+    /** Two or more suppliers: each part is dispatched on its own (action 'ship_part'). */
+    shipByPart?: boolean;
   }[];
   parcels: {
     id: string;
@@ -138,7 +145,7 @@ export type WorkOrder = {
     trackingNumber: string;
     shippedAt: string | null;
     deliveredAt: string | null;
-    items: { name: string; quantity: number }[];
+    items: { name: string; quantity: number; part?: string }[];
     steps?: ParcelStep[];
     eta?: { date: string; setBy: string; setAt: string | null } | null;
     etaState?: 'none' | 'upcoming' | 'due_today' | 'overdue' | null;
@@ -188,6 +195,13 @@ export type SupplierPart = {
   reason?: string;
   /** Accounts' review of this change (null: not a change, or made before reviews existed). */
   review?: { status: 'pending' | 'approved' | 'rejected'; byName: string; at: string | null; note: string } | null;
+  paymentRef?: string;
+  /** Active part of a line shipped part by part: "Part N". */
+  partNo?: number;
+  /** Units of this part still to dispatch (0 once its parcel has gone). */
+  unshipped?: number;
+  /** This part's parcel (null: not dispatched yet). */
+  parcel?: { id: string; sequence: number; status: 'packed' | 'shipped' | 'delivered' | 'lost'; courier: string; trackingNumber: string } | null;
 };
 
 export type OrderCancellation = {
@@ -247,6 +261,8 @@ export type WebsiteLead = {
     total: number | null; itemCount: number | null; productName: string | null;
     makeModel: string | null; city: string | null; orderNumber: string | null;
     items?: { name: string | null; variantLabel: string | null; quantity: number | null; removed: boolean }[] | null;
+    /** An Instagram lead: their handle and the words they commented. Absent from an older server. */
+    instagram?: { username: string | null; keywords: string[] } | null;
   };
   followUpStatus?: { status: FollowUpStatus; label: string; at: string | null } | null;
   hasPurchased: boolean;
@@ -258,6 +274,12 @@ export type WebsiteLead = {
   /** When the next follow-up is due. Absent from an older server. */
   nextFollowUp?: { at: string; overdue: boolean } | null;
   contact: { phone: string | null; email: string | null; name?: string } | null;
+  /** The coupon they hold, and whether they replied STOP on WhatsApp. Both absent from an older server. */
+  coupon?: LeadCoupon | null;
+  noMessages?: boolean;
+  /** Closed by the team; null while open. Both absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
 };
 
 export type LeadHistoryLine = {
@@ -272,7 +294,24 @@ export type LeadHistoryLine = {
   late?: boolean;
 };
 
-export type WebsiteLeadDetail = WebsiteLead & { history: LeadHistoryLine[] };
+/** The lead's Instagram chat, for people who can open chats. */
+export type LeadInstagramChat = {
+  id: string; needsHuman: boolean; lastMessageAt: string; replyUntil: string | null;
+  preview: { text: string; dir: string; type: string } | null;
+};
+/** The lead's WhatsApp chat with us, for people who can open chats. */
+export type LeadWhatsAppChat = {
+  phone: string; needsHuman: boolean; lastMessageAt: string;
+  preview: { dir: 'in' | 'out'; text: string; type: string } | null;
+};
+/** Calls from this phone to the business number, and its latest orders. Null for people who cannot see calls. */
+export type LeadPhoneHistory = {
+  calls: CallRow[];
+  orders: { id: string; ref: string; status: string; total: number | null; createdAt: string }[];
+};
+export type WebsiteLeadDetail = WebsiteLead & {
+  history: LeadHistoryLine[]; instagramChat?: LeadInstagramChat | null; whatsapp?: LeadWhatsAppChat | null; phone?: LeadPhoneHistory | null;
+};
 export type LeadYou = { canFollowUp: boolean; canReassign: boolean; repId: string | null };
 export type WebsiteLeadPage = { leads: WebsiteLead[]; nextCursor: string | null; you: LeadYou };
 
@@ -296,9 +335,48 @@ export type MetaLead = {
   followUpStatus: { status: FollowUpStatus; label: string; at: string | null } | null;
   quietDays: number;
   nextFollowUp: { at: string; overdue: boolean; overdueMinutes: number; dueSoon: boolean; lateReasonNeeded: boolean } | null;
+  /** Closed by the team; null while open. Both absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
+  // Below: absent from an older server.
+  rowNumber?: number | null;
+  removedFromSheet?: boolean;
+  /** How many times the next follow-up was moved. */
+  reschedules?: number;
+  lateReason?: { text: string; forDeadline: string | null } | null;
+  explanation?: MetaLeadExplanation | null;
+  /** Panel to Google Sheet: waiting to be written, or the row was not found there. */
+  sheet?: { waiting: boolean; problem: 'not_in_sheet' | 'ambiguous' | null };
+  /** The same person on other sheet tabs, and whether they are a website lead too. */
+  others?: { tab: string; product: string; followingUp: string | null }[];
+  inWebsiteLeads?: boolean;
+};
+/** A head's question about a lead, and the answer. `canAnswer`: this person is the one asked. */
+export type MetaLeadExplanation = {
+  question: string; askedBy: string; askedAt: string;
+  answer: string; answeredAt: string | null; open: boolean; canAnswer: boolean;
+};
+/** The sheet: when it was last read, and what is wrong with it. `writeBack` = our changes going back to it. */
+export type MetaLeadSync = {
+  lastSuccessAt: string | null; connected: boolean; stale: boolean; columnsMoved: string[]; skippedTabs: string[];
+  writeBack?: { pending: number; notInSheet: number; lastSuccessAt: string | null; error: string | null; robotEmail: string | null };
+};
+/** GET /staff/meta-leads/activity: who did what, what is late, and every reason given. */
+export type MetaLeadActivityPerson = {
+  userId: string | null; name: string; holding: number; overdue: number; dueToday: number; openExplanations: number;
+  taken: number; followUps: number; onTime: number; late: number; rescheduled: number;
+  avgMinutesToFirst: number | null; onTimeRate: number | null;
+};
+export type MetaLeadActivity = {
+  days: number; from: string;
+  people: MetaLeadActivityPerson[];
+  overdue: { id: string; name: string; product: string; tab: string; followingUp: string; dueAt: string; overdueMinutes: number; lateReason: string; explanationOpen: boolean }[];
+  reasons: { leadId: string; tab: string; product: string; type: string; label: string; who: string; at: string; text: string }[];
 };
 export type MetaLeadDetail = MetaLead & {
   history: LeadHistoryLine[];
+  /** Details edits, newest first. */
+  edits?: { at: string; who: string; changes: { field: string; from: string; to: string }[] }[];
   /** Sent back with an edit; the server refuses if someone else saved since. */
   revision?: number;
   salesPerson?: string; followUp1?: string; followUp2?: string;
@@ -309,7 +387,7 @@ export type LeadPerson = { userId: string; name: string };
 export type LeadContact = { name: string; phone: string; email: string };
 export type MetaLeadYou = { userId: string; canEdit: boolean; canFollowUp: boolean; canManage: boolean; canReview: boolean };
 /** `tabs`: the sheet's tab names (the server's tabChoices), for the Tab filter. */
-export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou; tabs?: { name: string; rows: number }[] };
+export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou; tabs?: { name: string; rows: number }[]; sync?: MetaLeadSync };
 
 /** What the server answers to a lead write (200, or 409 carrying the lead as it is now). */
 export type LeadWrite<L> = { outcome: string; lead: L; warning?: string };

@@ -1,22 +1,18 @@
 /**
- * My late/early marks and overtime for a month (GET /hr/me/attendance?month=).
+ * My late/early marks for a month (GET /hr/me/attendance?month=).
  * Every count is the server's; the app words it (src/lib/marks.ts).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
 import { formatDay, formatMonth, istMonth, shiftMonth } from '../src/lib/dates';
 import { markRows, marksVerdict, minutesText, ruleLines, totalMarks } from '../src/lib/marks';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
-
-const OT_CHIP: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'grey' }> = {
-  approved: { label: 'Approved', tone: 'ok' },
-  pending: { label: 'Waiting', tone: 'warn' },
-  rejected: { label: 'Not approved', tone: 'bad' },
-};
+import { Card, Chip, EmptyState, ErrorState, LinkRow, Row, Screen, SkeletonList, T } from '../src/ui';
+import { Pressable } from '../src/ui/selectable';
 
 export default function Marks() {
   const thisMonth = istMonth();
@@ -51,13 +47,9 @@ export default function Marks() {
             <Stat label="Marks" value={String(totalMarks(q.data.summary))} />
             <Stat label="Late" value={String(q.data.summary.lateCount ?? q.data.summary.lateMarks)} />
             <Stat label="Early" value={q.data.summary.earlyCount != null ? String(q.data.summary.earlyCount) : '–'} />
-            <Stat label="OT approved" value={minutesText(q.data.summary.otApprovedMinutes ?? 0)} />
           </View>
           <Card>
             <T kind="bodyBold">{marksVerdict(q.data.summary)}</T>
-            {q.data.summary.otPendingMinutes ? (
-              <T kind="small">{minutesText(q.data.summary.otPendingMinutes)} of overtime is waiting for approval.</T>
-            ) : null}
           </Card>
 
           <Days rows={markRows(q.data.days)} />
@@ -92,21 +84,20 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
   if (!rows.length) {
     return (
       <Card>
-        <EmptyState icon="checkmark-circle-outline" title="A clean month" message="No late, early or overtime days this month." />
+        <EmptyState icon="checkmark-circle-outline" title="A clean month" message="No late or early days this month." />
       </Card>
     );
   }
   return (
     <Card style={{ paddingVertical: 4 }}>
       {rows.map((r, i) => (
-        <Li key={r.date} last={i === rows.length - 1}>
+        <LinkRow key={r.date} last={i === rows.length - 1} label={`${formatDay(r.date)}. Open details`} onPress={() => router.push(`/day/${r.date}`)}>
           <View style={{ flex: 1, gap: 2 }}>
             <T kind="bodyBold">{formatDay(r.date)}</T>
             <T kind="small">
               {[
                 r.late ? `Late ${minutesText(r.late)}` : '',
                 r.early ? `Left ${minutesText(r.early)} early` : '',
-                r.otMinutes ? `Overtime ${minutesText(r.otMinutes)}${r.otApproved && r.otApproved !== r.otMinutes ? ` (${minutesText(r.otApproved)} approved)` : ''}` : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -114,9 +105,8 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
           </View>
           <View style={{ gap: 4, alignItems: 'flex-end' }}>
             {r.marks ? <Chip label={r.marks === 2 ? '2 marks' : '1 mark'} tone="warn" /> : null}
-            {r.otMinutes ? <Chip label={OT_CHIP[r.otStatus]?.label ?? 'Overtime'} tone={OT_CHIP[r.otStatus]?.tone ?? 'grey'} /> : null}
           </View>
-        </Li>
+        </LinkRow>
       ))}
     </Card>
   );

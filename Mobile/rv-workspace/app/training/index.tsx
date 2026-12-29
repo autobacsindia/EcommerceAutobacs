@@ -7,7 +7,7 @@
  * questions: app/training/paths).
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { learnApi, type AssignmentSummary, type TrainingView } from '../../src/api';
@@ -19,6 +19,7 @@ import { Button, Card, Chip, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable } from '../../src/ui/selectable';
 
 function Row({ a, showPerson }: { a: AssignmentSummary; showPerson: boolean }) {
   const st = trainingStatus(a.status);

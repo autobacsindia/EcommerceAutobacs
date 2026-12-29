@@ -5,22 +5,28 @@
  * anywhere refreshes both screens.
  */
 import { useEffect } from 'react';
-import { AppState, Pressable, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { router } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, leadsApi, type LeadSort, type LeadView, type MetaLead, type WebsiteLead } from '../api';
 import { formatWhen } from '../lib/dates';
 import { rupees } from '../lib/format';
 import { cameIn, deadlineLine, emptyLeads } from '../lib/leads';
+import { anyFilter, FIRST_SORT, leadDays, NO_FILTERS, type LeadFilters } from '../lib/leadFilters';
+import { sheetState } from '../lib/metaLead';
+import { resolvedLine } from '../lib/resolve';
+import { SheetNotes } from './MetaSheet';
 import { colors } from '../theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, T } from '../ui';
 import { ListSkeleton } from '../ui/kit';
 import { useScreenFocused } from '../ui/useScreenFocused';
+import { Pressable } from '../ui/selectable';
 
 export type MetaView = LeadView | 'overdue' | 'today';
 
-function Following({ f }: { f: { name: string; mine: boolean } | null }) {
+function Following({ f, closed }: { f: { name: string; mine: boolean } | null; closed: boolean }) {
+  if (!f && closed) return null;
   if (!f) return <Chip label="Free" tone="ok" />;
   return <Chip label={f.mine ? 'Yours' : f.name} tone={f.mine ? 'info' : 'grey'} icon="person-outline" />;
 }
@@ -35,8 +41,9 @@ function WebsiteLine({ l, last }: { l: WebsiteLead; last: boolean }) {
         <View style={{ flex: 1, gap: 4 }}>
           <T kind="bodyBold" numberOfLines={1}>{l.name || 'No name'}</T>
           {what ? <T kind="small" numberOfLines={2}>{what}</T> : null}
+          {l.resolved ? <T kind="caption">{resolvedLine(l.resolved, formatWhen)}</T> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <Following f={l.followingUp} />
+            <Following f={l.followingUp} closed={!!l.resolved} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
             {due ? <T kind="caption" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
             {l.quietDays > 0 ? <Chip label={`Quiet ${l.quietDays} d`} tone="warn" /> : null}
@@ -58,10 +65,13 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
           <T kind="bodyBold" numberOfLines={1}>{l.name || 'No name'}</T>
           <T kind="small" numberOfLines={1}>{[l.product, l.tab].filter(Boolean).join(' · ')}</T>
           <T kind="caption">{cameIn(l)}</T>
+          {l.resolved ? <T kind="caption">{resolvedLine(l.resolved, formatWhen)}</T> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <Following f={l.followingUp} />
+            <Following f={l.followingUp} closed={!!l.resolved} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
             {due ? <T kind="caption" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
+            {sheetState(l) ? <Chip label={sheetState(l)} tone={l.removedFromSheet ? 'grey' : 'warn'} /> : null}
+            {l.explanation?.open ? <Chip label="Question open" tone="warn" /> : null}
           </View>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -95,11 +105,13 @@ function NoLeads({ view, filtered, onSeeFree }: { view: MetaView; filtered: bool
   );
 }
 
-export function WebsiteList({ view, q, source, sort = 'newest', onSeeFree }: { view: LeadView; q: string; source: string; sort?: LeadSort; onSeeFree: () => void }) {
+export function WebsiteList({ view, q, source, sort = FIRST_SORT, filters = NO_FILTERS, onSeeFree }: { view: LeadView; q: string; source: string; sort?: LeadSort; filters?: LeadFilters; onSeeFree: () => void }) {
   const poll = useLeadsPoll('website');
   const query = useInfiniteQuery({
-    queryKey: ['leads', 'website', view, q, source, sort],
-    queryFn: ({ pageParam }) => leadsApi.websiteList({ view, cursor: pageParam, q, source, sort }),
+    queryKey: ['leads', 'website', view, q, source, sort, filters],
+    queryFn: ({ pageParam }) =>
+      leadsApi.websiteList({ view, cursor: pageParam, q, source, sort, person: filters.person, followUp: filters.followUp, status: filters.status || undefined, ...leadDays(filters) }),
+    placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     refetchInterval: poll,
@@ -111,7 +123,7 @@ export function WebsiteList({ view, q, source, sort = 'newest', onSeeFree }: { v
     );
   }
   const rows = query.data.pages.flatMap((p) => p.leads);
-  if (!rows.length) return <NoLeads view={view} filtered={!!q || !!source} onSeeFree={onSeeFree} />;
+  if (!rows.length) return <NoLeads view={view} filtered={!!q || !!source || anyFilter('website', filters, view === 'resolved')} onSeeFree={onSeeFree} />;
   return (
     <>
       <Card style={{ paddingVertical: 4 }}>{rows.map((l, i) => <WebsiteLine key={l.id} l={l} last={i === rows.length - 1} />)}</Card>
@@ -120,13 +132,16 @@ export function WebsiteList({ view, q, source, sort = 'newest', onSeeFree }: { v
   );
 }
 
-export function MetaList({ view, q, tab, onSeeFree }: { view: MetaView; q: string; tab?: string; onSeeFree: () => void }) {
+export function MetaList({ view, q, tab, filters = NO_FILTERS, onSeeFree }: { view: MetaView; q: string; tab?: string; filters?: LeadFilters; onSeeFree: () => void }) {
   const poll = useLeadsPoll('meta');
-  const due = view === 'overdue' || view === 'today' ? view : undefined;
-  const base: LeadView = due ? 'mine' : (view as LeadView);
+  const quick = view === 'overdue' || view === 'today' ? view : undefined;
+  const due = quick ?? (filters.due || undefined);
+  const sheetTab = tab || filters.tab || undefined;
+  const base: LeadView = quick ? 'mine' : (view as LeadView);
   const query = useInfiniteQuery({
-    queryKey: ['leads', 'meta', view, q, tab ?? ''],
-    queryFn: ({ pageParam }) => leadsApi.metaList({ view: base, due, cursor: pageParam, q, tab }),
+    queryKey: ['leads', 'meta', view, q, sheetTab ?? '', filters],
+    queryFn: ({ pageParam }) => leadsApi.metaList({ view: base, due, cursor: pageParam, q, tab: sheetTab, person: filters.person, followUp: filters.followUp }),
+    placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     refetchInterval: poll,
@@ -138,9 +153,11 @@ export function MetaList({ view, q, tab, onSeeFree }: { view: MetaView; q: strin
     );
   }
   const rows = query.data.pages.flatMap((p) => p.leads);
-  if (!rows.length) return <NoLeads view={view} filtered={!!q || !!tab} onSeeFree={onSeeFree} />;
+  const sync = query.data.pages[0]?.sync;
+  if (!rows.length) return <><SheetNotes sync={sync} /><NoLeads view={view} filtered={!!q || !!tab || anyFilter('meta', filters, view === 'resolved')} onSeeFree={onSeeFree} /></>;
   return (
     <>
+      <SheetNotes sync={sync} />
       <Card style={{ paddingVertical: 4 }}>{rows.map((l, i) => <MetaLine key={l.id} l={l} last={i === rows.length - 1} />)}</Card>
       {query.hasNextPage ? <Button label="Show more" onPress={() => void query.fetchNextPage()} loading={query.isFetchingNextPage} /> : null}
     </>

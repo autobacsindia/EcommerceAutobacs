@@ -5,7 +5,7 @@
  * needs no photo; pass `photo` to put a picture on the right when one is added.
  */
 import { useCallback, type ReactNode } from 'react';
-import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image, View, type ImageSourcePropType } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import { colors, font, gradients, spacing, statusBarStyle } from '../theme';
 import { Logo } from './index';
 import { initialsOf } from './premium';
 import { MenuButton } from './MenuDrawer';
+import { Pressable, Text } from './selectable';
 
 /** How far the first card slides up over the hero. */
 export const HERO_OVERLAP = 34;

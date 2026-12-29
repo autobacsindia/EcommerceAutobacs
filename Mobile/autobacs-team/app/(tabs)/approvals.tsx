@@ -1,5 +1,5 @@
 /**
- * Approvals for team heads and HR: leave (with on-duty requests), fix-day requests, overtime, and
+ * Approvals for team heads and HR: leave (with on-duty requests), fix-day requests, and
  * (HR only) clock-ins the face/location check held for a look.
  * The tab exists only when GET /hr/me/app says this login may approve
  * (app/(tabs)/_layout.tsx); each section only if allowed for that kind.
@@ -9,7 +9,7 @@
  * first" (409) refreshes the list and says so.
  */
 import { useRef, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
@@ -17,11 +17,13 @@ import { canApproveAnything, useCapabilityState } from '../../src/auth/capabilit
 import { canSeeStaff } from '../../src/lib/staff';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
-import { clampOtMinutes, conflictText, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
-import { minutesText } from '../../src/lib/marks';
+import { conflictText, decisionError, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { AWAY_LABEL, awayKind, onDutyWhen } from '../../src/lib/onDutyForm';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { CertificateLink } from '../../src/ui/CertificateLink';
+import { ShowMore } from '../../src/ui/ShowMore';
+import { usePages } from '../../src/lib/usePages';
 import { FeatureScreen } from '../../src/featureFlags';
 
 const KEY = (s: Section) => ['approvals', s] as const;
@@ -68,10 +70,8 @@ function ApprovalsContent() {
         </>
       ) : section === 'fixDay' ? (
         <FixDayList />
-      ) : section === 'facePunch' ? (
-        <FacePunchList />
       ) : (
-        <OvertimeList />
+        <FacePunchList />
       )}
     </Screen>
   );
@@ -111,13 +111,18 @@ function useDecide<T>(section: Section, idOf: (item: T) => string, fn: (item: T,
   return { decide, busy: (id: string) => busy.has(id), error: (id: string) => (errors[id] ? conflictText(errors[id]) : null) };
 }
 
-function ListState({ q, what, children }: { q: { isPending: boolean; error: unknown; data?: unknown; refetch: () => unknown }; what: string; children: () => React.ReactNode }) {
+function ListState({ q, what, children }: { q: { isPending: boolean; data?: unknown; refetch: () => unknown } & Parameters<typeof ShowMore>[0]['q']; what: string; children: () => React.ReactNode }) {
   if (q.isPending) return <SkeletonList rows={4} />;
   if (q.error && !q.data) {
     if (q.error instanceof ApiError && q.error.notAvailable) return <ComingSoon what={what} />;
     return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   }
-  return <>{children()}</>;
+  return (
+    <>
+      {children()}
+      <ShowMore q={q} />
+    </>
+  );
 }
 
 function Empty({ text }: { text: string }) {
@@ -179,13 +184,14 @@ function DecisionCard({
 // ── leave ─────────────────────────────────────────────────────────────────────
 
 function LeaveList() {
-  const q = useQuery({ queryKey: KEY('leave'), queryFn: () => api.leaveInbox() });
+  const { caps } = useCapabilityState();
+  const q = usePages(KEY('leave'), (c) => api.leaveInbox(c));
   const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideLeave(r.id, d, note, r.rev));
   return (
     <ListState q={q} what="Leave approvals">
       {() =>
-        q.data?.items.length ? (
-          q.data.items.map((r) => (
+        q.rows.length ? (
+          q.rows.map((r) => (
             <DecisionCard
               key={r.id}
               busy={m.busy(r.id)}
@@ -207,7 +213,9 @@ function LeaveList() {
                 {r.leaveTypeName ?? 'Leave'} · {formatDay(r.from)}
                 {r.to !== r.from ? ` – ${formatDay(r.to)}` : ''} · {halfDaysToDays(r.halfDays)} {r.halfDays === 2 ? 'day' : 'days'}
               </T>
+              {r.paid === false ? <Chip label="Unpaid" tone="warn" /> : null}
               {r.reason ? <T kind="small">“{r.reason}”</T> : null}
+              <CertificateLink request={r} canOpen={caps.isHr} />
               {r.teamClashNow?.length ? (
                 <T kind="small" style={{ color: colors.bad }}>
                   Team clash: {r.teamClashNow.map((c) => `${c.name} (${c.dates.map(formatDay).join(', ')})`).join('; ')} also off. Only an admin can approve.
@@ -234,16 +242,16 @@ function LeaveList() {
  * (the leave list below says "all clear").
  */
 function OnDutyInboxList() {
-  const q = useQuery({ queryKey: [...KEY('leave'), 'on-duty'], queryFn: () => api.onDutyInbox() });
+  const q = usePages([...KEY('leave'), 'on-duty'], (c) => api.onDutyInbox(c));
   const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideOnDuty(r.id, d, note, r.rev));
-  if (q.isPending || !q.data?.items.length) {
+  if (q.isPending || !q.rows.length) {
     return q.error && !(q.error instanceof ApiError && q.error.notAvailable) ? (
       <ErrorState message={`Could not load work from home and on-duty requests. ${errorMessage(q.error)}`} onRetry={() => void q.refetch()} />
     ) : null;
   }
   return (
     <>
-      {q.data.items.map((r) => (
+      {q.rows.map((r) => (
         <DecisionCard
           key={r.id}
           busy={m.busy(r.id)}
@@ -267,36 +275,35 @@ function OnDutyInboxList() {
               : 'If approved, these days count as present (no leave used).'}</T>
         </DecisionCard>
       ))}
+      <ShowMore q={q} />
     </>
   );
 }
 
 // ── fix day (HR) ─────────────────────────────────────────────────────────────
 
-function EmployeeLabel({ id }: { id?: string }) {
-  const q = useQuery({ queryKey: ['employee-name', id], queryFn: () => api.employeeName(id!), enabled: !!id, staleTime: 30 * 60_000 });
-  return (
-    <T kind="bodyBold">
-      {q.data ? `${q.data.name} · ${q.data.employeeCode}` : 'Employee'}
-    </T>
-  );
+/** The list carries the name; only an older server needs it asked for. */
+function EmployeeLabel({ id, name, code }: { id?: string; name?: string; code?: string }) {
+  const q = useQuery({ queryKey: ['employee-name', id], queryFn: () => api.employeeName(id!), enabled: !!id && !name, staleTime: 30 * 60_000 });
+  const who = name ? { name, employeeCode: code ?? '' } : q.data;
+  return <T kind="bodyBold">{who ? [who.name, who.employeeCode].filter(Boolean).join(' · ') : 'Employee'}</T>;
 }
 
 function FixDayList() {
-  const q = useQuery({ queryKey: KEY('fixDay'), queryFn: () => api.pendingCorrections() });
+  const q = usePages(KEY('fixDay'), (c) => api.pendingCorrections(c));
   const m = useDecide<{ id: string; rev?: number }>('fixDay', (x) => x.id, (c, d, note) => api.decideCorrection(c.id, d, note, c.rev));
   return (
     <ListState q={q} what="Fix-day requests">
       {() =>
-        q.data?.items.length ? (
-          q.data.items.map((c) => (
+        q.rows.length ? (
+          q.rows.map((c) => (
             <DecisionCard
               key={c.id}
               busy={m.busy(c.id)}
               error={m.error(c.id)}
               onDecide={(d, note) => void m.decide(c, d, note)}
             >
-              <EmployeeLabel id={c.employee} />
+              <EmployeeLabel id={c.employee} name={c.employeeName} code={c.employeeCode} />
               <T>
                 {formatDay(c.date)} · {c.punchType === 'in' ? 'Clock in' : c.punchType === 'out' ? 'Clock out' : c.punchType} at {formatTime(c.at)}
               </T>
@@ -305,54 +312,6 @@ function FixDayList() {
           ))
         ) : (
           <Empty text="No fix-day requests waiting." />
-        )
-      }
-    </ListState>
-  );
-}
-
-// ── overtime ─────────────────────────────────────────────────────────────────
-
-function OvertimeList() {
-  const q = useQuery({ queryKey: KEY('overtime'), queryFn: () => api.pendingOvertime() });
-  const [minutes, setMinutes] = useState<Record<string, number>>({});
-  const m = useDecide<import('../../src/api').OvertimeItem>('overtime', (o) => o.dayId, (o, d, note, mins) => api.decideOvertime(o, d, mins, note));
-  return (
-    <ListState q={q} what="Overtime approvals">
-      {() =>
-        q.data?.items.length ? (
-          q.data.items.map((o) => {
-            const chosen = minutes[o.dayId] ?? o.overtimeMinutes;
-            const set = (v: number) => setMinutes((x) => ({ ...x, [o.dayId]: clampOtMinutes(v, o.overtimeMinutes) }));
-            return (
-              <DecisionCard
-                key={o.dayId}
-                busy={m.busy(o.dayId)}
-                error={m.error(o.dayId)}
-                onDecide={(d, note) => void m.decide(o, d, note, chosen)}
-                extra={
-                  <Row style={{ gap: spacing.sm }}>
-                    <Button label={`−${OT_STEP} min`} variant="ghost" onPress={() => set(chosen - OT_STEP)} disabled={chosen <= 0} />
-                    <View style={{ alignItems: 'center' }}>
-                      <T kind="bodyBold">{minutesText(chosen)}</T>
-                      <T kind="caption">to approve</T>
-                    </View>
-                    <Button label={`+${OT_STEP} min`} variant="ghost" onPress={() => set(chosen + OT_STEP)} disabled={chosen >= o.overtimeMinutes} />
-                  </Row>
-                }
-              >
-                <T kind="bodyBold">
-                  {o.employeeName ?? 'Employee'}
-                  {o.employeeCode ? ` · ${o.employeeCode}` : ''}
-                </T>
-                <T>
-                  {formatDay(o.date)} · worked {minutesText(o.workedMinutes)} · overtime {minutesText(o.overtimeMinutes)}
-                </T>
-              </DecisionCard>
-            );
-          })
-        ) : (
-          <Empty text="No overtime waiting for you." />
         )
       }
     </ListState>
@@ -379,22 +338,22 @@ function PunchPhoto({ id }: { id: string }) {
 }
 
 function FacePunchList() {
-  const q = useQuery({ queryKey: KEY('facePunch'), queryFn: () => api.reviewPunches() });
+  const q = usePages(KEY('facePunch'), (c) => api.reviewPunches(c));
   const m = useDecide<{ id: string }>('facePunch', (x) => x.id, (p, d, note) => api.decidePunch(p.id, d, note));
   return (
     <ListState q={q} what="Face-check queue">
       {() =>
-        q.data?.items.length ? (
+        q.rows.length ? (
           <>
             <T kind="small">Approve if the photo is this person and the time is right. Reject and the clock-in does not count.</T>
-            {q.data.items.map((p) => (
+            {q.rows.map((p) => (
               <DecisionCard
                 key={p.id}
                 busy={m.busy(p.id)}
                 error={m.error(p.id)}
                 onDecide={(d, note) => void m.decide(p, d, note)}
               >
-                <EmployeeLabel id={p.employee} />
+                <EmployeeLabel id={p.employee} name={p.employeeName} code={p.employeeCode} />
                 <T>
                   {formatDay(p.date)} · {PUNCH_LABEL[p.type] ?? p.type} at {formatTime(p.at)}
                 </T>

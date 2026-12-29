@@ -7,7 +7,7 @@
  * link cannot open them.
  */
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -36,6 +36,7 @@ import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { installCrashReports } from '../src/lib/crashReports';
 import { colors, font, scheme, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
+import { Text } from '../src/ui/selectable';
 
 export { CrashScreen as ErrorBoundary } from '../src/ui/CrashScreen';
 
@@ -141,6 +142,7 @@ function Gate() {
           <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
           <Stack.Screen name="starred" options={{ title: 'Starred messages' }} />
           <Stack.Screen name="threads" options={{ title: 'Threads' }} />
+          <Stack.Screen name="deleted-groups" options={{ title: 'Deleted groups' }} />
           <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />

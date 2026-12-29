@@ -7,6 +7,7 @@
  *
  * The server decides who may reply and whether Instagram's 24-hour window is open.
  */
+import type { ResolutionEntry, Resolved } from '../api/resolve';
 import {
   isAiMessage, reactionText, senderLabel, typeLabel,
   type AiTiming, type ChatHandoff, type ChatMessage, type ChatMode, type ChatOwner,
@@ -26,6 +27,11 @@ export interface InstagramChat {
   ai: AiTiming | null;
   canMove: boolean;
   canHide: boolean;
+  /** Resolved by the team (`hidden` is then set too). All absent from an older server. */
+  resolved?: Resolved | null;
+  canResolve?: boolean;
+  resolutionLog?: ResolutionEntry[];
+  lastInboundAt?: string | null;
   hidden: { at: string; byName: string } | null;
   reply: { allowed: boolean; windowOpen: boolean; windowClosesAt: string | null };
   messages: ChatMessage[];
@@ -73,3 +79,15 @@ export function whyNoReply(chat: Pick<InstagramChat, 'reply' | 'owner'>, off: bo
   return null;
 }
 export const DM_MAX = 2000;
+
+const HOUR = 3_600_000;
+const msLeft = (until: string | null, now: number) => (until ? new Date(until).getTime() - now : 0);
+/** "5 h left to reply" / "20 min left to reply" / "Reply time over" (same as RV web's replyTime.ts). */
+export function replyTimeText(until: string | null, now = Date.now()): string {
+  const left = msLeft(until, now);
+  if (!(left > 0)) return 'Reply time over';
+  if (left >= HOUR) return `${Math.floor(left / HOUR)} h left to reply`;
+  return `${Math.max(1, Math.floor(left / 60_000))} min left to reply`;
+}
+/** Less than 4 hours left, so it should stand out. */
+export const isReplyUrgent = (until: string | null, now = Date.now()): boolean => msLeft(until, now) > 0 && msLeft(until, now) < 4 * HOUR;

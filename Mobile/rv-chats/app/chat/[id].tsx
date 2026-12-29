@@ -6,7 +6,7 @@
  * straight on to that thread.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
@@ -15,11 +15,16 @@ import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
+import { MeetSheet, openMeet } from '../../src/chat/MeetSheet';
+import { PinnedStrip } from '../../src/chat/PinnedStrip';
 import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useMute, useSend, useTimeline } from '../../src/chat/hooks';
 import { PollSheet } from '../../src/chat/Poll';
 import { MessageList } from '../../src/chat/MessageList';
 import { chatUnread, isOrderUpdate, lastSeenShort, updatesUnread } from '../../src/lib/format';
+import { callMessage, usesMeet } from '../../src/lib/meet';
+import { mayMentionAll, mentionableTeams } from '../../src/lib/mentions';
 import { isMuted } from '../../src/lib/mute';
+import { jumpParams } from '../../src/lib/openView';
 import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { channelPhoto, channelSubtitle, dmPartnerId } from '../../src/lib/channels';
@@ -33,6 +38,7 @@ import { MessagesSkeleton } from '../../src/ui/Skeleton';
 import { Avatar } from '../../src/ui/chat';
 import { useCalls } from '../../src/calls/CallProvider';
 import { useFeature } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function ChatScreen() {
   // msg: show this message (a notification, a search result); at: its seq, to load back to it.
@@ -53,6 +59,7 @@ export default function ChatScreen() {
   const mute = useMute();
   const createPoll = useCreatePoll(id);
   const [pollOpen, setPollOpen] = useState(false);
+  const [meetOpen, setMeetOpen] = useState(false);
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
   const online = useOnline();
@@ -113,7 +120,34 @@ export default function ChatScreen() {
   // Feature switch "Calls" (Developer head): no call buttons while it is off. Incoming calls still ring.
   const callsOn = useFeature('calls');
   const canCall = callsOn && (!!partner && !!calls && !updatesView);
-  const titleWidth = windowWidth - (canCall ? 226 : 132);
+  // Groups and spaces call in Google Meet: the chat carries the link (same as the website).
+  const canPost = channel?.canPost !== false;
+  const canMeet = !!channel && !updatesView && usesMeet(channel) && (canPost || !!channel.meetUrl);
+  const shareCall = (text: string) => send({ text, mentions: [], files: [] });
+  const meetCall = () => {
+    const saved = channel?.meetUrl;
+    if (!saved) return setMeetOpen(true);
+    // Who may not write here cannot announce a call; they can still join the saved one.
+    if (!canPost) return openMeet(saved);
+    showMenu([
+      {
+        label: 'Start a call and tell this chat',
+        run: () => {
+          shareCall(callMessage(saved));
+          openMeet(saved);
+        },
+      },
+      ...(channel?.canSetMeet ? [{ label: 'Change the call link', run: () => setMeetOpen(true) }] : []),
+    ]);
+  };
+  // A pinned message: here, in its thread, or in this space's other view.
+  const jumpToPin = (m: Message) => {
+    const to = jumpParams(m, id);
+    if (to.thread) openThread({ ...m, id: to.thread });
+    else if ((to.view === 'updates') === updatesView) router.setParams({ msg: to.msg, at: to.at, jump: to.jump, thread: undefined });
+    else router.push({ pathname: '/chat/[id]', params: to });
+  };
+  const titleWidth = windowWidth - (canCall ? 226 : canMeet ? 179 : 132);
   const wallpaper = useWallpaper();
   const menu = () => {
     if (!channel) return;
@@ -169,6 +203,17 @@ export default function ChatScreen() {
                       <Ionicons name={m === 'video' ? 'videocam-outline' : 'call-outline'} size={m === 'video' ? 24 : 21} color={colors.ink} />
                     </Pressable>
                   ))}
+                  {canMeet ? (
+                    <Pressable
+                      onPress={meetCall}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.callBtn, pressed && { backgroundColor: colors.greenSoft }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Start a call (Google Meet)"
+                    >
+                      <Ionicons name="call-outline" size={21} color={colors.ink} />
+                    </Pressable>
+                  ) : null}
                   <Pressable onPress={menu} hitSlop={6} style={({ pressed }) => [styles.callBtn, pressed && { backgroundColor: colors.greenSoft }]} accessibilityRole="button" accessibilityLabel="More">
                     <Ionicons name="ellipsis-vertical" size={20} color={colors.ink} />
                   </Pressable>
@@ -176,6 +221,7 @@ export default function ChatScreen() {
           ),
         }}
       />
+      <PinnedStrip key={id} channelId={id} onJump={jumpToPin} />
       <View style={{ flex: 1 }}>
         {timeline.isPending ? (
           <MessagesSkeleton />
@@ -226,6 +272,8 @@ export default function ChatScreen() {
         key={id}
         draftKey={draftKey(me.userId, id)}
         people={people}
+        teams={mentionableTeams(channel)}
+        canMentionAll={mayMentionAll(channel, meAsPerson)}
         meId={me.userId}
         onSend={send}
         onTyping={() => void api.typing(id).catch(() => {})}
@@ -237,6 +285,7 @@ export default function ChatScreen() {
       />
       )}
       {pollOpen ? <PollSheet onCreate={createPoll} onClose={() => setPollOpen(false)} /> : null}
+      {meetOpen && channel ? <MeetSheet channel={channel} onShare={shareCall} onClose={() => setMeetOpen(false)} /> : null}
       <KeyboardSpacer color={wallpaper} />
     </View>
   );

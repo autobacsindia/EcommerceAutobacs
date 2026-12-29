@@ -6,6 +6,7 @@
  *   GET /customer-money/:orderId                                  one order's money
  *   GET /customer-money/transfers/:id/files/:fileId               a bank-transfer screenshot
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import { withQuery } from './query';
 import type { MyPaymentPage } from './teams';
@@ -36,12 +37,12 @@ export type OrderMoney = {
   moved: { way: 'in' | 'out'; orderNumber: string; amount: number; reason: string; by: string; at: string; undoneAt: string | null }[];
   timeline: { at: string; kind: string; what: string; who: string; note: string }[];
 };
-type Ask = { status: string; q?: string; cursor?: string | null };
+type Ask = { status: string; q?: string; filters?: ListQuery; cursor?: string | null };
 
 const enc = encodeURIComponent;
 export const customerMoneyPaths = {
-  out: (o: Ask) => withQuery('/payment-requests', { scope: 'all', status: o.status === 'all' ? null : o.status, q: o.q?.trim(), cursor: o.cursor }),
-  customers: (view: MoneyView, o: Ask) => withQuery('/customer-money', { view, status: o.status, q: o.q?.trim(), cursor: o.cursor }),
+  out: (o: Ask) => withQuery('/payment-requests', { ...o.filters, scope: 'all', status: o.status === 'all' ? null : o.status, q: o.q?.trim() || o.filters?.q, cursor: o.cursor }),
+  customers: (view: MoneyView, o: Ask) => withQuery('/customer-money', { ...o.filters, view, status: o.status, q: o.q?.trim() || o.filters?.q, cursor: o.cursor }),
   order: (id: string) => `/customer-money/${enc(id)}`,
   /** Fetched with the app's login (AuthImage / downloadFile). */
   file: (transferId: string, fileId: string) => `/api/v1/customer-money/transfers/${enc(transferId)}/files/${enc(fileId)}`,

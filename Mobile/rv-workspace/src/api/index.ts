@@ -4,6 +4,8 @@
  */
 import { Platform } from 'react-native';
 import { createLeadsApi, type LeadsApi } from './leads';
+import { createResolveApi, type ResolveApi } from './resolve';
+import { createMockResolveApi } from './resolveMock';
 import { createMockLeadsApi, createMockOrdersApi, createMockStaffApi } from './mock';
 import { createOrdersApi, type OrdersApi } from './orders';
 import { createStaffApi, type StaffApi } from './staff';
@@ -53,10 +55,14 @@ import { createMockOpsApi } from './opsMock';
 import { createCalendarApi, type CalendarApi } from './calendar';
 import { createMockScorecardApi, createScorecardApi, type ScorecardApi } from './scorecard';
 import { createMockCalendarApi } from './calendarMock';
+import { createFilterChoices, createMockFilterChoices } from './filterChoices';
 import { createCustomerMoneyApi, type CustomerMoneyApi } from './customerMoney';
 import { createMockCustomerMoneyApi } from './customerMoneyMock';
 import { createPromoApi, type PromoApi } from './promo';
 import { createMockPromoApi } from './promoMock';
+
+import { createOrderClaimsApi, type OrderClaimsApi } from './orderClaims';
+import { createMockOrderClaimsApi } from './orderClaimsMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
@@ -68,6 +74,8 @@ const real = (): Real => require('./client') as typeof import('./client');
 export const staffApi: StaffApi = IS_MOCK ? createMockStaffApi() : createStaffApi(real().http);
 export const ordersApi: OrdersApi = IS_MOCK ? createMockOrdersApi() : createOrdersApi(real().http);
 export const leadsApi: LeadsApi = IS_MOCK ? createMockLeadsApi() : createLeadsApi(real().http);
+/** Resolve / Open again on leads and customer chats. */
+export const resolveApi: ResolveApi = IS_MOCK ? createMockResolveApi() : createResolveApi(real().http);
 /** Home numbers, notifications, problems, quotations, approvals, parcel updates. */
 export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
 
@@ -78,6 +86,9 @@ export const tasksApi: TasksApi = IS_MOCK
 
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Website orders GTM claims, and the marketing head's decision. */
+export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi() : createOrderClaimsApi({ http: real().http });
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
@@ -149,6 +160,9 @@ export const calendarApi: CalendarApi = IS_MOCK ? createMockCalendarApi() : crea
 /** QR coupons (GTM, marketing, admin) and customers' product questions (GTM, admin). */
 export const promoApi: PromoApi = IS_MOCK ? createMockPromoApi() : createPromoApi(real().http);
 
+/** The names a list can be filtered by. */
+export const filterChoices = IS_MOCK ? createMockFilterChoices() : createFilterChoices(real().http);
+
 /** Every payment, to look at only (the Procurement head). */
 export const customerMoneyApi: CustomerMoneyApi = IS_MOCK ? createMockCustomerMoneyApi() : createCustomerMoneyApi(real().http);
 
@@ -179,6 +193,7 @@ export type * from './gtm';
 export type * from './scorecard';
 export type * from './promo';
 export type * from './customerMoney';
+export type { ResolutionEntry, Resolved, ResolveInfo, ResolveKind } from './resolve';
 export type { OrderList } from './orders';
 export type { LeadSort, LeadView, FollowUpInput } from './leads';
 export type {

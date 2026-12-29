@@ -64,6 +64,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'past-sales', group: 'sales', icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
     { id: 'sales-ratings', group: 'sales', icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
     { id: 'google-reviews', group: 'sales', icon: 'star-half-outline', label: 'Google reviews', hint: team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
+    { id: 'order-claims', group: 'sales', icon: 'hand-left-outline', label: team === 'sales' ? 'Claim a website order' : 'Claimed website orders', hint: team === 'sales' ? 'A customer called you about a website order: send it for Roav Points' : 'Approve or reject the website orders GTM handled by phone', href: '/order-claims', show: access.orderClaims },
     { id: 'customer-messages', group: 'sales', icon: 'mail-open-outline', label: 'Messages to customers', hint: 'Every email and WhatsApp to a customer — sent, failed or not sent, and why', href: '/customer-messages', show: access.marketing },
     { id: 'marketing', group: 'sales', icon: 'megaphone-outline', label: 'Marketing', hint: 'Products, coupons, banners, festival look, leads, orders', href: '/marketing', show: access.marketing },
     // ── orders and delivery ──
@@ -96,6 +97,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'partners', group: 'suppliers', icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
     // ── ops parity: couriers, installers, set up training ──
     { id: 'couriers', group: 'suppliers', icon: 'bicycle-outline', label: 'Courier partners', hint: access.courierAdd ? 'Couriers we pay: add them, record what we owe' : 'What we owe each courier', href: '/couriers', show: access.couriers },
+    { id: 'installer-requests', group: 'orders', icon: 'construct-outline', label: 'Installer needed', hint: 'Orders whose customer needs someone to fit the parts', href: '/installer-requests', show: access.installers },
     { id: 'installers', group: 'orders', icon: 'location-outline', label: 'Installers', hint: 'Fitting partners on the website’s installer map', href: '/installers', show: access.installers },
     // ── team ──
     { id: 'team-summary', group: 'team', icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
@@ -127,7 +129,7 @@ const MAIN: Record<string, string[]> = {
   sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'calendar', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
-  operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],
+  operations: ['queue-deliveries', 'installer-requests', 'returns', 'orders', 'couriers', 'payments', 'installers'],
   marketing: ['marketing', 'approvals', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
   developer: ['site-errors', 'feature-switches', 'problems', 'payments', 'delays', 'sprocket'],
 };

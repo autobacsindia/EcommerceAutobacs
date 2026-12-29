@@ -6,6 +6,7 @@
  * tests/leads.test.ts.
  */
 import type { FollowUpStatus, MetaLead } from '../api/types';
+import type { NoBuyReason } from './couponFollowUp';
 import { formatWhen, istDate } from './dates';
 
 export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string; hint: string }[] = [
@@ -13,7 +14,7 @@ export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string;
   { value: 'whatsapp', label: 'WhatsApp', hint: 'Talked on WhatsApp' },
   { value: 'converted', label: 'Converted', hint: 'Agreed to buy — closes as Won once the order is paid' },
   { value: 'no_response', label: 'No response', hint: 'Did not pick up or reply. Counts toward today’s target only if you pressed Call here, or sent them a message from the app or panel, today' },
-  { value: 'not_interested', label: 'Not interested', hint: 'Closes the lead as Lost' },
+  { value: 'not_interested', label: 'Not interested', hint: 'Closes the lead. It moves to Resolved' },
   { value: 'other', label: 'Others', hint: 'Type what happened' },
 ];
 
@@ -25,8 +26,9 @@ export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string;
 export const FIRST_LEAD_VIEW = 'all' as const;
 
 /** What an empty list says. `seeFree`: offer the leads nobody has taken. */
-export function emptyLeads(view: 'all' | 'free' | 'mine' | 'overdue' | 'today', filtered = false): { text: string; seeFree: boolean } {
+export function emptyLeads(view: 'all' | 'free' | 'mine' | 'resolved' | 'overdue' | 'today', filtered = false): { text: string; seeFree: boolean } {
   if (view === 'overdue' || view === 'today') return { text: 'Nothing due. Well done.', seeFree: false };
+  if (view === 'resolved') return { text: filtered ? 'No resolved leads match.' : 'No resolved leads here yet.', seeFree: false };
   if (view === 'mine') {
     return {
       text: filtered
@@ -35,7 +37,7 @@ export function emptyLeads(view: 'all' | 'free' | 'mine' | 'overdue' | 'today', 
       seeFree: true,
     };
   }
-  if (filtered) return { text: 'No leads match. Try fewer words or another source.', seeFree: false };
+  if (filtered) return { text: 'No leads match. Try fewer words or clear the filters.', seeFree: false };
   return { text: view === 'free' ? 'Every open lead has someone following up.' : 'No leads yet.', seeFree: false };
 }
 
@@ -50,6 +52,8 @@ export type FollowUpForm = {
   /** ISO instant, '' when not picked. */
   nextAt: string;
   lateReason: string;
+  /** Coupon leads only: why they did not buy, '' when not picked. */
+  noBuyReason?: string;
 };
 
 export type FollowUpRules = {
@@ -57,7 +61,13 @@ export type FollowUpRules = {
   hasDeadline: boolean;
   /** The current deadline passed with no reason given. */
   lateReasonNeeded: boolean;
+  /** A coupon lead: the server's reasons for not buying. */
+  noBuyReasons?: readonly NoBuyReason[];
 };
+/** They spoke to the customer, so the reason is known: it must be picked. */
+const REASON_NEEDED: readonly FollowUpStatus[] = ['responded', 'not_interested'];
+export const asksNoBuy = (f: Pick<FollowUpForm, 'status'>, r: FollowUpRules) => !!r.noBuyReasons?.length && !!f.status && f.status !== 'converted';
+export const mustNoBuy = (f: Pick<FollowUpForm, 'status'>, r: FollowUpRules) => asksNoBuy(f, r) && REASON_NEEDED.includes(f.status as FollowUpStatus);
 
 export const asksNextDate = (f: Pick<FollowUpForm, 'status'>, r: FollowUpRules) =>
   r.hasDeadline && !!f.status && !CLOSING_STATUSES.includes(f.status);
@@ -66,6 +76,8 @@ export const asksNextDate = (f: Pick<FollowUpForm, 'status'>, r: FollowUpRules) 
 export function followUpProblem(f: FollowUpForm, r: FollowUpRules): string | null {
   if (!f.status) return 'Pick how the follow-up went.';
   if (f.status === 'other' && !f.note.trim()) return 'Type what happened.';
+  if (mustNoBuy(f, r) && !f.noBuyReason) return 'Pick why they did not buy.';
+  if (asksNoBuy(f, r) && !f.note.trim() && r.noBuyReasons?.find((x) => x.key === f.noBuyReason)?.needsNote) return 'Type the reason in the note.';
   if (f.note.trim().length > FOLLOW_UP_NOTE_MAX) return `Keep the note under ${FOLLOW_UP_NOTE_MAX} characters.`;
   if (asksNextDate(f, r) && !f.nextAt) return 'Pick when the next follow-up is due.';
   if (r.hasDeadline && r.lateReasonNeeded && f.lateReason.trim().length < LATE_REASON_MIN) return 'Say why this follow-up is late.';
@@ -132,3 +144,8 @@ export const LEAD_SOURCES: readonly { value: string; label: string }[] = [
   { value: 'cart_abandoned', label: 'Abandoned cart' },
   { value: 'order_cancelled', label: 'Cancelled orders' },
 ];
+
+/** Moving a Meta lead's follow-up needs a reason (server config/leadConstants.js META_LEAD_REASON_MIN / _MAX). */
+export const MOVE_REASON_MIN = 5;
+export const MOVE_REASON_MAX = 500;
+export const moveReasonOk = (text: string): boolean => text.replace(/\s+/g, ' ').trim().length >= MOVE_REASON_MIN;

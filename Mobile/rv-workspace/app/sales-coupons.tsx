@@ -10,7 +10,7 @@
  * The gift card PICTURE stays on RV web.
  */
 import { useState } from 'react';
-import { Linking, Pressable, Share, View } from 'react-native';
+import { Linking, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, gtmApi, type SalesCoupon } from '../src/api';
@@ -22,6 +22,7 @@ import {
   blankDraft, COUPON_STATUS, DEFAULT_RULES, cleanAmount, couponBody, couponProblem, emailLink, expiryChoices, expiryLabel, maxFlat, offText, sharedText,
   validTill, whatsappLink, whatsappMessage, type CouponDraft, type CouponRules, type ShareChannel,
 } from '../src/lib/salesCoupons';
+import { FollowUpCustomer } from '../src/coupons/FollowUpCustomer';
 import { onTrip } from '../src/settings/lockRules';
 import { SALES_COUPONS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
@@ -29,6 +30,7 @@ import { Button, Card, Chip, Field, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { ChipRow, FilterChip } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
+import { Pressable } from '../src/ui/selectable';
 
 function NewCouponForm({ rules, onMade }: { rules: CouponRules; onMade: (c: SalesCoupon) => void }) {
   const qc = useQueryClient();
@@ -123,6 +125,7 @@ function CouponCard({ c, seller, canOpenOrder }: { c: SalesCoupon; seller: strin
           </T>
         </Pressable>
       ) : null}
+      {c.followUp && c.status !== 'used' ? <FollowUpCustomer kind="gift" id={c.id} value={c.followUp} canPick /> : null}
       {c.status === 'unused' ? <ShareActions c={c} seller={seller} /> : null}
     </Card>
   );

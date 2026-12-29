@@ -6,7 +6,7 @@
  * so a retry after a lost answer is the same task, never two.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +24,7 @@ import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar, FilterChip, SearchBar } from '../../src/ui/premium';
 import { showToast } from '../../src/ui/toast';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const PRIORITIES: { value: Priority; label: string; color: string }[] = [
   { value: 'urgent', label: 'Urgent', color: colors.bad },

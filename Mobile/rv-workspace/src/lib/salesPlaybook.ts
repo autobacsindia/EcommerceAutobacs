@@ -160,10 +160,10 @@ export const PANEL_STEPS: PanelStep[] = [
   {
     title: 'A new lead reaches you',
     points: [
-      'New website and Meta leads are given to the team in turn, during office hours. You get an alert.',
-      `Contact the customer within ${R.leadTouchMinutes} office minutes. A lead from the night or Sunday is given at 10 AM, and you have ${R.leadOvernightTouchMinutes} minutes.`,
+      'New website and Meta leads are free for anyone to take. Open the lead and press "Take lead".',
+      `Contact the customer within ${R.leadTouchMinutes} office minutes.`,
       'It counts when you save a follow-up, press Call, or send a WhatsApp message from the panel.',
-      'Not contacted in time? It moves once to the next person. If they miss it too, the GTM head is told.',
+      'Not contacted in time? The GTM head is told.',
     ],
     links: [{ href: '/team/sales-inbox', label: 'Sales inbox' }, { href: '/team/leads', label: 'Website leads' }, { href: '/team/meta-leads', label: 'Meta leads' }],
   },
@@ -174,6 +174,7 @@ export const PANEL_STEPS: PanelStep[] = [
       'If the lead is still open, pick the next date: 1 hour, tomorrow, 3, 7 or 15 days.',
       `A late Meta follow-up needs a reason. The GTM head is told after ${R.overdueHeadHours} hours, the admin and the Marketing head after ${R.overdueAdminHours} hours.`,
       'A website lead counts as won only when the order is paid.',
+      'Nobody needs to contact this customer again? Press Resolve and pick why. It moves to the Resolved tab with its full history, and you can open it again.',
     ],
     links: [{ href: '/team/follow-ups', label: 'Follow-ups' }],
   },
@@ -183,6 +184,7 @@ export const PANEL_STEPS: PanelStep[] = [
       'Each WhatsApp chat has one owner, the same in the panel and in Waplify. Only the owner, the GTM head or an admin can reply from the panel.',
       'A chat with no owner is free to take. Your reply makes it yours.',
       `More than ${R.whatsappFreeReplyHours} hours since the customer last wrote? You can send only an approved template.`,
+      `An Instagram customer? Open the lead and press "Open Instagram chat". You can reply for ${R.whatsappFreeReplyHours} hours after their last message. After that, reply in the Instagram app.`,
       'A missed call stays on the list until someone calls back.',
     ],
     links: [{ href: '/team/whatsapp-chats', label: 'WhatsApp chats' }, { href: '/team/calls', label: 'Calls' }],
@@ -204,7 +206,7 @@ export const PANEL_STEPS: PanelStep[] = [
       'Or share our bank details or UPI QR and record the transfer. Accounts confirms it.',
       'Ready to pay without a quotation? Use Payment first.',
       `Tried to pay on the website and could not? Open Follow-ups, Website, "Rescue" and send a fresh link. One customer can get one every ${R.rescueGapDays} days.`,
-      `Buying on the website? Make a one-time coupon, up to ${R.approvalAbovePercent}% off. The sale is credited to you once it is paid.`,
+      `Buying on the website? Make a one-time coupon: up to 5% off, and never more than ₹2,500. The sale is credited to you once it is paid.`,
     ],
     links: [{ href: '/team/sales/pay-first', label: 'Payment first' }, { href: '/team/bank-transfers', label: 'Bank transfers' }, { href: '/team/sales/coupons', label: 'Coupons' }],
   },
@@ -217,6 +219,17 @@ export const PANEL_STEPS: PanelStep[] = [
       'Raise a return in the panel, so every team can see it.',
     ],
     links: [{ href: '/team/sales', label: 'Orders' }, { href: '/team/decisions', label: 'Customer decisions' }, { href: '/team/extra-charges', label: 'Extra charges' }, { href: '/team/returns', label: 'Returns' }],
+  },
+  {
+    title: 'Keep sales coming',
+    points: [
+      `No sale closed for ${R.noSaleDays} working days? You get a reminder, and another after every ${R.noSaleDays} more. A paid order starts the count again.`,
+      'Sundays, company holidays and your approved leave do not count.',
+      `In the last ${R.monthEndDays} days of the month, the dashboard shows the team's monthly target, what the team has sold and what is left.`,
+      'The target is for the whole GTM team together. Your own sales are shown beside it.',
+      'Your Roav Points level is in the top bar. My Roav Points shows everyone\'s points, level and sales.',
+    ],
+    links: [{ href: '/team', label: 'Dashboard' }, { href: '/team/roav-points', label: 'My Roav Points' }],
   },
   {
     title: 'Ask for the review',
@@ -447,7 +460,7 @@ export const FOLLOW_UP: FollowUpStep[] = [
   { when: 'Next day', what: 'Answer the doubt they raised.', example: 'I checked your question about highway use — yes, it suits it.' },
   { when: 'Day 3', what: 'Share one helpful thing: a photo, a detail, the return rule.', example: 'Sharing a photo of the kit fitted on the same model.' },
   { when: 'Day 7', what: 'Ask if anything has changed: the car, the budget or the date.', example: 'Is the trip still planned? I can check the timing for you again.' },
-  { when: 'Day 15', what: 'One last polite check, only if they are happy to hear from us. Then record Converted or Not interested.', example: 'I will not disturb you further. Message me any time and I will pick it up from here.' },
+  { when: 'Day 15', what: 'One last polite check, only if they are happy to hear from us. Then record Converted or Not interested. Not interested moves the lead to Resolved.', example: 'I will not disturb you further. Message me any time and I will pick it up from here.' },
 ];
 
 /** After they buy. */
@@ -494,7 +507,7 @@ export const ETIQUETTE: EtiquetteGroup[] = [
       'Write short messages. One question at a time.',
       'Type important details (price, timing) instead of sending a voice note.',
       'Send the quotation PDF from the panel — not a price typed in chat.',
-      'If they say "stop" or "not interested", thank them and stop.',
+      'If they say "stop" or "not interested", thank them, stop and resolve the lead.',
       'Check spelling of the name and the car before you send.',
     ],
   },

@@ -3,7 +3,8 @@
  *
  *  1. Get a liveness challenge from OUR server (online), or — for a punch with
  *     no connection — take one saved earlier for offline use.
- *  2. Read the location (punch only). The phone shows what it read; the server decides.
+ *  2. Read the location (punch only), beside the photo, not before it: a slow GPS
+ *     must not hold up the camera. The phone shows what it read; the server decides.
  *  3. The photos, as the SERVER's challenge says (`mode`):
  *       look   — clock-in: one photo as soon as the camera is steady. No steps.
  *       poses  — set-up: three photos (straight, right, left). The person
@@ -15,7 +16,7 @@
  *  Frames are deleted from the phone as soon as the server has answered.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +24,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, errorRef, IS_MOCK, type AttendanceStatus, type BreakKind, type Challenge, type ChallengeMode, type Frame, type PunchType } from '../../src/api';
 import { useEmployee } from '../../src/auth/session';
-import { readLocation, shrinkFrame, type Reading } from '../../src/punch/capture';
+import { readLocation, shrinkFrame, type LocationResult, type Reading } from '../../src/punch/capture';
+import { ANDROID_PICTURE_SIZE, CAMERA_FAILED, CAMERA_SETTLE_MS, createCameraGate } from '../../src/punch/faceCapture';
 import { challengePool, queue, usePunchQueue } from '../../src/punch/PunchProvider';
 import { applyPunch } from '../../src/punch/status';
 import { deleteFrames, keepFramesForQueue } from '../../src/punch/storage';
@@ -34,6 +36,7 @@ import { ACTION_PROMPT, POSE_STEPS, PUNCH_DONE, refusalHelp } from '../../src/li
 import { colors, font, spacing, themed } from '../../src/theme';
 import { Button, haptic, T } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 type Step =
   | { kind: 'preparing' }
@@ -46,8 +49,6 @@ type Step =
   | { kind: 'error'; message: string; retry: boolean; settings?: boolean; ref?: string };
 
 const LOOK_MS = 1600;
-/** One-look clock-in: just long enough for the camera to focus and set its brightness. */
-const ONE_LOOK_MS = 600;
 /** Demo preview only: a sample spot ~40 m from the demo showroom. */
 const DEMO_READING: Reading = { lat: 9.9819, lng: 76.2999, accuracyM: 12, mocked: false };
 const ACTION_MS = 2600;
@@ -64,7 +65,9 @@ function FaceCheckContent() {
   const { reload } = usePunchQueue();
   const [perm, requestPerm] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
-  const [ready, setReady] = useState(false);
+  const [gate] = useState(createCameraGate);
+  // One check at a time: a double tap on "Try again" must not start two.
+  const running = useRef(false);
   const [step, setStep] = useState<Step>({ kind: 'preparing' });
   const [action, setAction] = useState<Challenge['action'] | null>(null);
   const [gps, setGps] = useState<string | null>(null);
@@ -77,6 +80,12 @@ function FaceCheckContent() {
   const clientPunchId = useRef(newClientId());
   // Kept only while a "face did not match" answer is on screen (for "Ask HR to check").
   const reviewFrame = useRef<Frame | null>(null);
+
+  // The camera is taken down while an answer is on screen; "Try again" must wait for it to open anew.
+  const holdCamera = useCallback((view: CameraView | null) => {
+    camera.current = view;
+    if (!view) gate.reset();
+  }, [gate]);
 
   const status = qc.getQueryData<AttendanceStatus>(['status']);
   const simulated = IS_MOCK && Platform.OS === 'web'; // demo preview: no real camera
@@ -114,53 +123,58 @@ function FaceCheckContent() {
   );
 
   const run = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
     cancelled.current = false;
     setStep({ kind: 'preparing' });
+    setGps(null);
     let frames: Frame[] = [];
     // Which part was running when it failed; shown as a small reference on the error screen.
     let stage: 'start' | 'camera' | 'upload' = 'start';
     try {
-      // 1 + 2: challenge and location together.
-      const [challengeResult, loc] = await Promise.all([
-        api.challenge(purpose).then(
-          (c) => ({ c, offline: false }),
-          async (err) => {
-            if (purpose === 'punch' && err instanceof ApiError && err.offline) {
-              const saved = await challengePool.take(employee.id);
-              if (saved) return { c: saved, offline: true };
-              throw new ApiError(
-                'No internet, and this phone has no saved offline check yet. Connect to the internet once, then you can clock in offline.',
-                0,
-                'OFFLINE',
-              );
-            }
-            throw err;
-          },
-        ),
+      // 1 + 2: challenge and location start together. The photo waits only for
+      // the challenge; the location is collected before anything is sent.
+      let place: LocationResult | null = null;
+      const rules = qc.getQueryData<AttendanceStatus>(['status']);
+      const placing: Promise<LocationResult | null> = (
         purpose !== 'punch'
           ? Promise.resolve(null)
           : simulated
             ? Promise.resolve({ ok: true as const, reading: DEMO_READING })
-            : readLocation(),
-      ]);
-      if (cancelled.current) return;
-      if (loc && !loc.ok) {
+            : readLocation({ sites: rules?.sites ?? [], anywhereAllowed: rules?.anywhereAllowed, maxAccuracyM: rules?.gpsMaxAccuracyM })
+      ).then((l) => {
+        place = l;
+        if (l?.ok && !cancelled.current) setGps(describeGps(l.reading));
+        return l;
+      });
+      const showNoLocation = (reason: 'denied' | 'off' | 'failed') =>
         setStep({
           kind: 'error',
           retry: true,
-          settings: loc.reason === 'denied',
+          settings: reason === 'denied',
           message:
-            loc.reason === 'denied'
+            reason === 'denied'
               ? 'Location permission is needed to clock in. Allow it in Settings.'
-              : loc.reason === 'off'
+              : reason === 'off'
                 ? 'Turn on Location on your phone, then try again.'
                 : 'Could not read your location. Step outside or near a window and try again.',
         });
-        return;
-      }
-      const reading = loc?.ok ? loc.reading : null;
-      const gpsText = reading ? describeGps(reading) : null;
-      setGps(gpsText);
+      const challengeResult = await api.challenge(purpose).then(
+        (c) => ({ c, offline: false }),
+        async (err) => {
+          if (purpose === 'punch' && err instanceof ApiError && err.offline) {
+            const saved = await challengePool.take(employee.id);
+            if (saved) return { c: saved, offline: true };
+            throw new ApiError(
+              'No internet, and this phone has no saved offline check yet. Connect to the internet once, then you can clock in offline.',
+              0,
+              'OFFLINE',
+            );
+          }
+          throw err;
+        },
+      );
+      if (cancelled.current) return;
       const { c: challenge, offline } = challengeResult;
       setAction(challenge.action);
 
@@ -168,6 +182,12 @@ function FaceCheckContent() {
       const checkMode: ChallengeMode = challenge.mode ?? 'motion';
       setMode(checkMode);
       stage = 'camera';
+      if (checkMode === 'look') setStep({ kind: 'look' });
+      if (!simulated) await gate.settled(CAMERA_SETTLE_MS);
+      if (cancelled.current) return;
+      // Location is off or refused and we already know it: say so before taking a photo.
+      const early = place as LocationResult | null;
+      if (early && !early.ok) return showNoLocation(early.reason);
       if (checkMode === 'poses') {
         for (let i = 0; i < POSE_STEPS.length; i += 1) {
           setStep({ kind: 'pose', index: i });
@@ -185,10 +205,8 @@ function FaceCheckContent() {
           haptic.success();
         }
       } else if (checkMode === 'look') {
-        setStep({ kind: 'look' });
-        await sleep(ONE_LOOK_MS);
-        if (cancelled.current) return;
         frames.push(await snap());
+        haptic.light(); // the photo is taken: the phone can come down
       } else {
         setStep({ kind: 'look' });
         await sleep(LOOK_MS);
@@ -203,7 +221,15 @@ function FaceCheckContent() {
       setStep({ kind: 'sending' });
       stage = 'upload';
 
-      const deviceId = await getDeviceId();
+      const [deviceId, loc] = await Promise.all([getDeviceId(), placing]);
+      if (cancelled.current) return void deleteFrames(frames);
+      if (loc && !loc.ok) {
+        await deleteFrames(frames);
+        frames = [];
+        return showNoLocation(loc.reason);
+      }
+      const reading = loc?.ok ? loc.reading : null;
+      const gpsText = reading ? describeGps(reading) : null;
 
       // 4a: enrolment.
       if (purpose === 'enrol') {
@@ -286,8 +312,10 @@ function FaceCheckContent() {
       await deleteFrames(frames);
       if (cancelled.current) return;
       setStep({ kind: 'error', message: errorMessage(err), retry: true, ref: errorRef(stage, err) });
+    } finally {
+      running.current = false;
     }
-  }, [purpose, punchType, breakKind, employee.id, snap, describeGps, qc, reload, simulated]);
+  }, [purpose, punchType, breakKind, employee.id, snap, describeGps, qc, reload, simulated, gate]);
 
   // Feel the answer as well as see it: a tick when the server recorded it, a buzz when not.
   useEffect(() => {
@@ -295,11 +323,11 @@ function FaceCheckContent() {
     else if (step.kind === 'refused' || step.kind === 'error') haptic.error();
   }, [step.kind]);
 
-  // Start once the camera is ready (or immediately in the demo preview).
+  // Start as soon as the camera may be used: the check and the GPS run while it opens.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
-    if (!(simulated || (perm?.granted && ready))) return;
+    if (!(simulated || perm?.granted)) return;
     // Next tick, so the first frame of the camera screen paints before we start.
     const t = setTimeout(() => {
       if (started.current) return;
@@ -307,7 +335,7 @@ function FaceCheckContent() {
       void run();
     }, 0);
     return () => clearTimeout(t);
-  }, [perm?.granted, ready, run, simulated]);
+  }, [perm?.granted, run, simulated]);
 
   const askReview = async () => {
     const frame = reviewFrame.current;
@@ -435,7 +463,15 @@ function FaceCheckContent() {
         {simulated ? (
           <Ionicons name="person-outline" size={96} color={colors.camText} style={{ opacity: 0.5 }} />
         ) : (
-          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="front" mirror={false} onCameraReady={() => setReady(true)} />
+          <CameraView
+            ref={holdCamera}
+            style={StyleSheet.absoluteFill}
+            facing="front"
+            mirror={false}
+            pictureSize={Platform.OS === 'android' ? ANDROID_PICTURE_SIZE : undefined}
+            onCameraReady={gate.open}
+            onMountError={() => gate.fail(CAMERA_FAILED)}
+          />
         )}
         {step.kind === 'sending' ? (
           <View style={styles.busy}>

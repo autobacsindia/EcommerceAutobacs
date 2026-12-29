@@ -3,10 +3,12 @@ import type { ChallengeAction, DayStatus, LeaveStatus, PunchType } from '../api/
 import type { Tone } from '../ui';
 import { formatMinutes } from './dates';
 
-export function dayChip(d: { status: DayStatus; onDuty?: string | null; workFromHome?: string | null; isLate: boolean; lateMinutes: number; needsReview: boolean; firstIn: string | null; lastOut: string | null }): {
+export function dayChip(d: { status: DayStatus; onDuty?: string | null; workFromHome?: string | null; isLate: boolean; lateMinutes: number; needsReview: boolean; firstIn: string | null; lastOut: string | null; outsideEmployment?: boolean }): {
   label: string;
   tone: Tone;
 } {
+  // Before joining / after leaving: the server does not count the day, so it is not an absence.
+  if (d.outsideEmployment && d.status === 'absent') return { label: 'Not counted', tone: 'grey' };
   // A day worked from home says so, however the hours turned out.
   const home = d.workFromHome ? ' · home' : '';
   if (d.needsReview && d.firstIn && !d.lastOut) return { label: 'No clock-out', tone: 'bad' };
@@ -106,7 +108,7 @@ export function refusalHelp(code: string | undefined): string | null {
     case 'not_enrolled':
       return 'Set up your face first.';
     case 'device_blocked':
-      return 'This phone is not approved yet. Ask HR to approve it in the HR panel: Employees, your name, Phones.';
+      return 'This phone is not approved yet. Ask HR to approve it: All staff, your name, Profile, Phones.';
     case 'manual_attendance':
       return 'HR marks your attendance by hand. You do not need to clock in.';
     default:

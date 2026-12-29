@@ -1,25 +1,30 @@
 /**
  * My Roav Points (GET /incentives/me, /incentives/me/orders) — GTM, read only,
  * the same as RV web's "My Roav Points": this month's points, slab, payout and
- * how far the next slab is, the team's points (/incentives/team/points), then the orders that earned them. Every number is
- * the server's; months step back and forward.
+ * how far the next slab is, the team's points (/incentives/team/points), the returns and
+ * rating checks, ratings, Google review bonus (src/sales/MyPoints.tsx), then the orders
+ * that earned them, each opening to its lines. Every number is the server's; months step
+ * back and forward.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, teamsApi } from '../src/api';
-import { formatMonth, formatWhen, istMonth, shiftMonth } from '../src/lib/dates';
+import { formatMonth, istMonth, shiftMonth } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
+import { orderRows, pts } from '../src/lib/roavMine';
+import { salesText } from '../src/lib/salesActivity';
+import { MonthTotals, PointsChecks, PointsOrder, Ratings, ReviewBonus } from '../src/sales/MyPoints';
 import { ROAV_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, ErrorState, Li, Screen, T } from '../src/ui';
-import { Bone, Empty, PagedList } from '../src/ui/kit';
+import { Bone, Empty, ListSkeleton } from '../src/ui/kit';
 import { FeatureScreen } from '../src/featureFlags';
 
 const STATUS: Record<string, string> = { open: 'Month open — can still change', locked: 'Locked — being checked', approved: 'Approved' };
 
-/** The whole team's points for the month. The server sends names, roles and points only. */
+/** The whole team's points, levels and sales for the month. The server sends no customers and no payouts. */
 function TeamPoints({ month }: { month: string }) {
   const q = useQuery({ queryKey: [...ROAV_KEY, 'team', month], queryFn: () => teamsApi.teamPoints(month) });
   const d = q.data;
@@ -33,18 +38,22 @@ function TeamPoints({ month }: { month: string }) {
             <Li key={`${p.name}-${i}`} last={false}>
               <View style={{ flex: 1, gap: 2 }}>
                 <T kind="bodyBold">{p.name}{p.isMe ? ' (you)' : ''}</T>
-                <T kind="caption">{p.role}</T>
+                <T kind="caption">{p.level ? `${p.role} · ${p.level}` : p.role}</T>
+                {p.sales !== undefined ? <T kind="small">{salesText(p.sales, p.salesValue ?? 0)}</T> : null}
               </View>
               <T kind="bodyBold" style={p.isMe ? { color: colors.green } : undefined}>{p.points}</T>
             </Li>
           ))}
           <Li last>
-            <T kind="bodyBold" style={{ flex: 1 }}>Team total</T>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T kind="bodyBold">Team total</T>
+              {d.totalSales !== undefined ? <T kind="small">{salesText(d.totalSales, d.totalSalesValue ?? 0)}</T> : null}
+            </View>
             <T kind="bodyBold">{d.totalPoints}</T>
           </Li>
         </View>
       )}
-      <T kind="caption">Points after return and rating multipliers{d.status === 'open' ? '. They can still change until the month closes' : ''}. People who have left the team are not in this list.</T>
+      <T kind="caption">Points after return and rating multipliers{d.status === 'open' ? '. They can still change until the month closes' : ''}. A sale is a paid order, on the day it was paid. People who have left the team are not in this list.</T>
     </Card>
   );
 }
@@ -62,6 +71,7 @@ function RoavPointsContent() {
     getNextPageParam: (last) => last.nextCursor,
   });
   const s = sum.data;
+  const rows = orderRows(orders.data?.pages ?? []);
   const progress = s?.next ? Math.max(0, Math.min(1, s.points / s.next.minPoints)) : 1;
 
   return (
@@ -94,6 +104,7 @@ function RoavPointsContent() {
                 <View>
                   <T kind="caption">Points</T>
                   <T kind="h1" style={{ color: colors.green }}>{s.points}</T>
+                  {s.statement && s.statement.finalPoints !== s.statement.ledgerPoints ? <T kind="caption">{pts(s.statement.ledgerPoints)} before multipliers</T> : null}
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <T kind="caption">Payout</T>
@@ -112,34 +123,29 @@ function RoavPointsContent() {
                   <T kind="caption">{s.next.pointsToGo} more points to {s.next.name}</T>
                 </View>
               ) : null}
+              {s.bonusOrders != null && s.policy ? (
+                <T kind="caption">Paid order bonus: {s.bonusOrders} order{s.bonusOrders === 1 ? '' : 's'}, {s.policy.perOrderBonus} points each, for orders from {rupees(s.policy.perOrderBonusMinValue)} before GST.</T>
+              ) : null}
             </>
           )}
         </Card>
       )}
+      {s ? <PointsChecks data={s} /> : null}
 
-      <T kind="label">GTM team points</T>
+      <T kind="label">GTM team points and sales</T>
       <TeamPoints month={month} />
 
+      {s ? <Ratings data={s} month={month} /> : null}
+      <ReviewBonus month={month} />
+
       <T kind="label">Orders this month</T>
-      <PagedList
-        query={orders}
-        what="Roav Points"
-        rowsOf={(p) => p.orders}
-        empty={<Empty icon="trophy-outline" title="No points yet this month" hint="Points come in as your orders are delivered." />}
-        render={(rows) => (
-          <Card style={{ paddingVertical: 4 }}>
-            {rows.map((o, i) => (
-              <Li key={`${o.orderNumber}-${i}`} last={i === rows.length - 1}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T kind="bodyBold">{o.orderNumber} · {o.customerName}</T>
-                  <T kind="caption">{[formatWhen(o.date), `${rupees(o.valueExGst)} before GST`, o.isB2B ? 'B2B' : null].filter(Boolean).join(' · ')}</T>
-                </View>
-                <T kind="bodyBold" style={{ color: o.points < 0 ? colors.bad : colors.green }}>{o.points > 0 ? `+${o.points}` : o.points}</T>
-              </Li>
-            ))}
-          </Card>
-        )}
-      />
+      <MonthTotals month={month} />
+      {orders.isPending ? <ListSkeleton /> : null}
+      {orders.error ? <ErrorState message={errorMessage(orders.error)} onRetry={() => void orders.refetch()} /> : null}
+      {orders.data && !rows.length ? <Empty icon="trophy-outline" title="No points yet this month" hint="Points come in once a paid order's payment is verified." /> : null}
+      {rows.map((r) => <PointsOrder key={`${r.kind}-${r.o.order}`} row={r} month={month} />)}
+      {rows.length ? <T kind="caption">Points per order are before the month’s return and rating multipliers. Tap an order to see each line.</T> : null}
+      {orders.hasNextPage ? <Button label="Show more" onPress={() => void orders.fetchNextPage()} loading={orders.isFetchingNextPage} /> : null}
     </Screen>
   );
 }

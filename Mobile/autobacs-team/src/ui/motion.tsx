@@ -4,7 +4,10 @@
  * native driver and is skipped under the phone's Reduce Motion setting.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+// eslint-disable-next-line no-restricted-imports -- animated below, with its own TapArea
 import { AccessibilityInfo, Animated, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { TapArea } from './selectable';
+import { isTapArea } from './selectRule';
 
 let reduceMotion = false;
 AccessibilityInfo.isReduceMotionEnabled()
@@ -60,7 +63,7 @@ export function PressScale({
         rest.onPressOut?.(e);
       }}
     >
-      {children}
+      <TapArea active={isTapArea(rest)}>{children}</TapArea>
     </AnimatedPressable>
   );
 }

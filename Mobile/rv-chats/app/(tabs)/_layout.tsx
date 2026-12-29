@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
-import { router, Tabs } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, View } from 'react-native';
+import { router, Tabs, useSegments } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMe } from '../../src/auth/session';
@@ -13,7 +13,9 @@ import { setAppBadge } from '../../src/push/push';
 import { unreadLabel } from '../../src/lib/format';
 import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
+import { TabPage, TabPager } from '../../src/ui/TabPager';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chats', icon: 'chatbubbles-outline' },
@@ -22,6 +24,10 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'search', title: 'Search', icon: 'search-outline' },
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
 ];
+/** The other tabs are drawn this long after the chats are in, so a swipe finds its page ready without slowing the start. */
+const WARM_UP_MS = 600;
+
+const openTab = (name: string) => router.navigate((name === 'index' ? '/' : `/${name}`) as '/');
 
 function Header() {
   const insets = useSafeAreaInsets();
@@ -76,10 +82,38 @@ export default function TabsLayout() {
   useEffect(() => {
     if (channels) setAppBadge(unread);
   }, [channels, unread]);
+
+  const callsOff = switchedOff('calls');
+  const mentionsOff = switchedOff('mentions');
+  const names = useMemo(
+    () => TABS.map((t) => t.name).filter((n) => !(n === 'calls' && callsOff) && !(n === 'mentions' && mentionsOff)),
+    [callsOff, mentionsOff],
+  );
+  // The open tab. Under a pushed screen (a chat, settings) the tabs stay on the one they were on.
+  const segments = useSegments() as string[];
+  const here = segments[0] === '(tabs)' ? (segments[1] ?? 'index') : null;
+  const [open, setOpen] = useState(here ?? 'index');
+  if (here && here !== open) setOpen(here);
+
+  const loaded = !!channels;
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (!loaded) return undefined;
+    const t = setTimeout(() => setWarm(true), WARM_UP_MS);
+    return () => clearTimeout(t);
+  }, [loaded]);
+
   return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    {/* One header above the pages: it stays still while they slide. */}
+    <Header />
+    <TabPager names={names} index={Math.max(0, names.indexOf(open))} onSwipe={openTab}>
     <Tabs
+      detachInactiveScreens={false}
+      screenLayout={({ route, children }) => <TabPage name={route.name}>{children}</TabPage>}
       screenOptions={{
-        header: () => <Header />,
+        headerShown: false,
+        lazy: !warm,
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
@@ -90,7 +124,8 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
         // Scaled labels truncate on 320-pt phones; the icons carry the meaning.
         tabBarAllowFontScaling: false,
-        sceneStyle: { backgroundColor: colors.bg },
+        // See-through: each page brings its own background (TabPage), so its neighbour shows beside it.
+        sceneStyle: { backgroundColor: 'transparent' },
       }}
     >
       {TABS.map((t) => (
@@ -112,5 +147,7 @@ export default function TabsLayout() {
         />
       ))}
     </Tabs>
+    </TabPager>
+    </View>
   );
 }

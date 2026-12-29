@@ -19,6 +19,8 @@ import { REFUNDS_KEY } from '../src/work/keys';
 import { spacing } from '../src/theme';
 import { Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { listFilters } from '../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
 import { PressScale } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
@@ -69,16 +71,18 @@ function ReturnRowCard({ r }: { r: ReturnRow }) {
 export default function Refunds() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<Tab>(params.tab === 'returns' ? 'returns' : 'cancelled');
+  const orders = useListFilters(listFilters.workQueue(false));
+  const returns = useListFilters(listFilters.returns());
   const cancelled = useInfiniteQuery({
-    queryKey: [...REFUNDS_KEY, 'cancelled'],
-    queryFn: ({ pageParam }) => queuesApi.work('refunds', { cursor: pageParam }),
+    queryKey: [...REFUNDS_KEY, 'cancelled', orders.query],
+    queryFn: ({ pageParam }) => queuesApi.work('refunds', { cursor: pageParam, filters: orders.query }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     refetchInterval: 60_000,
   });
   const returned = useInfiniteQuery({
-    queryKey: [...REFUNDS_KEY, 'returns'],
-    queryFn: ({ pageParam }) => queuesApi.returns('refund', pageParam),
+    queryKey: [...REFUNDS_KEY, 'returns', returns.query],
+    queryFn: ({ pageParam }) => queuesApi.returns('refund', pageParam, returns.query),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     refetchInterval: 60_000,
@@ -100,11 +104,12 @@ export default function Refunds() {
             Items out of stock where the customer chose a refund. Approving cancels the item and sends the refund to the customer straight away.
             Anyone in accounts can approve, whatever the amount.
           </T>
+          <ListFilters list={orders} placeholder="Order number, customer or phone" />
           <PagedList
             query={cancelled}
             what="Refunds"
             rowsOf={(p) => p.orders}
-            empty={<Empty title="No refunds due" hint="Cancelled items waiting for a refund show here." />}
+            empty={<Empty title={orders.narrowed ? 'Nothing matches' : 'No refunds due'} hint="Cancelled items waiting for a refund show here." />}
             render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((o) => <OrderRow key={o.id} o={o} />)}</View>}
           />
         </>
@@ -114,11 +119,12 @@ export default function Refunds() {
             Returns that passed inspection. The amount is worked out by the system from what the customer paid — send it once.
             Bank-transfer and cash orders: enter the customer’s bank details and send it to the admin, who pays it and records the UTR.
           </T>
+          <ListFilters list={returns} placeholder="Return no., order no., customer or product" />
           <PagedList
             query={returned}
             what="Return refunds"
             rowsOf={(p) => p.returns}
-            empty={<Empty title="No return refunds due" hint="Returned items that passed inspection show here." />}
+            empty={<Empty title={returns.narrowed ? 'Nothing matches' : 'No return refunds due'} hint="Returned items that passed inspection show here." />}
             render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((r) => <ReturnRowCard key={r.id} r={r} />)}</View>}
           />
         </>

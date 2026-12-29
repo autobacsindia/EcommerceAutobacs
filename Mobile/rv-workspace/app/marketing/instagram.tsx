@@ -11,7 +11,7 @@
  * marketing/instagram-rule.
  */
 import { useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, marketingApi, type IgLogRow, type IgLogStatus, type IgRule } from '../../src/api';
@@ -23,6 +23,7 @@ import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, ListSkeleton, PagedList, Section } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable } from '../../src/ui/selectable';
 
 function SetupBanner() {
   const q = useQuery({ queryKey: IG_STATUS_KEY, queryFn: () => marketingApi.igStatus() });

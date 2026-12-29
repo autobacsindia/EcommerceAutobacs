@@ -5,7 +5,7 @@
  * admin picks one. Nothing is counted on the phone.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, workApi } from '../src/api';
@@ -16,6 +16,7 @@ import { colors, spacing } from '../src/theme';
 import { Card, ErrorState, Li, Screen, T } from '../src/ui';
 import { DetailSkeleton, Empty, Section, StatTile } from '../src/ui/kit';
 import { TEAMS, TeamPicker } from '../src/ui/TeamPicker';
+import { Pressable } from '../src/ui/selectable';
 
 export default function TeamSummary() {
   const me = useMe();
@@ -40,7 +41,7 @@ export default function TeamSummary() {
       <Stack.Screen options={{ title: 'Team summary' }} />
       {admin ? <TeamPicker value={team} onChange={setTeam} /> : <T kind="h1">{label}</T>}
 
-      {query.isPending ? <DetailSkeleton /> : query.error ? (
+      {query.isPending ? <DetailSkeleton /> : query.error && !query.data ? (
         <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
       ) : (() => {
         const o = query.data;

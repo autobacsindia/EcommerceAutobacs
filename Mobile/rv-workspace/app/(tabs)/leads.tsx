@@ -5,18 +5,22 @@
  *             stuck at payment, abandoned cart, cancelled orders (?source=)
  *   Meta      Facebook/Meta form leads with a "next follow-up by" (/staff/meta-leads)
  * Who sees which is lib/roles.ts; who may follow up is the server's answer.
- * Views: All · Free (nobody following up) · Mine. Opens on All, newest first. Meta adds Overdue / Due today.
+ * Views: All · Free (nobody following up) · Mine · Resolved (closed by the team). Opens
+ * on All, newest first. Filters are RV web's own (lib/leadFilters.ts), run by the server.
+ * Meta keeps two shortcuts, My overdue / My due today, which are parts of Mine.
  */
 import { useState } from 'react';
-import { View } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
-import { type LeadSort, type LeadView } from '../../src/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { leadsApi, type LeadSort, type LeadView } from '../../src/api';
 import { useAccess } from '../../src/auth/session';
 import { FIRST_LEAD_VIEW, LEAD_SOURCES } from '../../src/lib/leads';
+import { LeadFilterRow } from '../../src/leads/LeadFilterRow';
+import { MetaActivity } from '../../src/leads/MetaActivity';
 import { MetaList, WebsiteList, type MetaView } from '../../src/leads/LeadLists';
-import { spacing } from '../../src/theme';
-import { Field, Screen, Segmented, T } from '../../src/ui';
-import { ChipRow, FilterChip } from '../../src/ui/premium';
+import { FIRST_SORT, NO_FILTERS, type LeadFilters } from '../../src/lib/leadFilters';
+import { Screen, Segmented, T } from '../../src/ui';
+import { ChipRow, FilterChip, SearchBar } from '../../src/ui/premium';
+import { useDebounced } from '../../src/ui/useDebounced';
 import { FeatureOff, FeatureScreen } from '../../src/featureFlags';
 
 type Kind = 'website' | 'meta';
@@ -28,9 +32,10 @@ function LeadsTabContent() {
   // The Meta switch can go off while this tab is open.
   const kind = kinds.includes(picked) ? picked : kinds[0] ?? 'website';
   const [view, setView] = useState<MetaView>(FIRST_LEAD_VIEW);
-  const [sort, setSort] = useState<LeadSort>('newest');
+  const [sort, setSort] = useState<LeadSort>(FIRST_SORT);
   const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  const q = useDebounced(text.trim());
+  const [filters, setFilters] = useState<LeadFilters>(NO_FILTERS);
   const [source, setSource] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
@@ -38,9 +43,25 @@ function LeadsTabContent() {
     { value: 'all', label: 'All' },
     { value: 'free', label: 'Free' },
     { value: 'mine', label: 'Mine' },
-    ...(kind === 'meta' ? [{ value: 'overdue' as const, label: 'Overdue' }, { value: 'today' as const, label: 'Today' }] : []),
+    { value: 'resolved', label: 'Resolved' },
   ];
-  const safeView: MetaView = kind === 'website' && (view === 'overdue' || view === 'today') ? FIRST_LEAD_VIEW : view;
+  const pick = (f: Partial<LeadFilters>) => setFilters((now) => ({ ...now, ...f }));
+  const due = view === 'overdue' || view === 'today';
+  const safeView: MetaView = kind === 'website' && due ? FIRST_LEAD_VIEW : view;
+
+  // `you` comes with every Meta page; this is the read the sheet-tab filter already makes.
+  const sheet = useQuery({ queryKey: ['lead-sheet-tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), enabled: kind === 'meta', staleTime: 5 * 60_000 });
+  const canReview = kind === 'meta' && !!sheet.data?.you.canReview;
+  const [activity, setActivity] = useState(false);
+  const team = canReview && activity;
+
+  const seeFree = () => { setView('free'); setFilters(NO_FILTERS); };
+  const resolved = safeView === 'resolved';
+  // As on RV web: picking a person looks through every lead, so Free or Mine is dropped.
+  const choosePerson = (person: string) => {
+    if (person && !resolved) setView('all');
+    pick({ person });
+  };
 
   if (!kinds.length) return <FeatureOff name="Leads" />;
   return (
@@ -57,35 +78,34 @@ function LeadsTabContent() {
     >
       <T kind="h1">Leads</T>
       {kinds.length > 1 ? (
-        <Segmented value={kind} onChange={setKind} options={[{ value: 'website', label: 'Website' }, { value: 'meta', label: 'Meta' }]} />
+        <Segmented value={kind} onChange={(k) => { setKind(k); setFilters(NO_FILTERS); }} options={[{ value: 'website', label: 'Website' }, { value: 'meta', label: 'Meta' }]} />
       ) : null}
-      <Segmented value={safeView} onChange={setView} options={views} />
+      {canReview ? <Segmented value={team ? 'team' : 'leads'} onChange={(x) => setActivity(x === 'team')} options={[{ value: 'leads', label: 'Leads' }, { value: 'team', label: 'Team activity' }]} /> : null}
+      {team ? <MetaActivity /> : (<>
+      <Segmented value={safeView === 'overdue' || safeView === 'today' ? 'mine' : safeView} onChange={(x) => { setView(x); if (x !== 'resolved') pick({ person: '' }); }} options={views} />
+      <SearchBar value={text} onChange={setText} placeholder={kind === 'meta' ? 'Name, phone, product or status' : 'Name, phone or email'} />
       {kind === 'website' ? (
         <ChipRow>
           {LEAD_SOURCES.map((o) => <FilterChip key={o.value || 'all'} label={o.label} on={source === o.value} onPress={() => setSource(o.value)} />)}
         </ChipRow>
       ) : null}
-      {kind === 'website' ? (
-        <ChipRow>
-          <FilterChip label="Newest first" on={sort === 'newest'} onPress={() => setSort('newest')} />
-          <FilterChip label="Hottest first" on={sort === 'score'} onPress={() => setSort('score')} />
-        </ChipRow>
-      ) : null}
-      <View style={{ gap: spacing.xs }}>
-        <Field
-          label="Search"
-          placeholder="Name, phone or product"
-          value={text}
-          onChangeText={(v) => {
-            setText(v);
-            if (!v.trim()) setQ('');
-          }}
-          onSubmitEditing={() => setQ(text.trim())}
-          returnKeyType="search"
-          autoCorrect={false}
-        />
-      </View>
-      {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} sort={sort} onSeeFree={() => setView('free')} /> : <MetaList view={safeView} q={q} onSeeFree={() => setView('free')} />}
+      <LeadFilterRow
+        kind={kind}
+        resolved={resolved}
+        filters={filters}
+        onChange={(f) => { if (f.due && due) setView('mine'); pick(f); }}
+        onPerson={choosePerson}
+        onClear={() => { setFilters(NO_FILTERS); setSort(FIRST_SORT); if (due) setView('mine'); }}
+        sort={kind === 'website' && !resolved ? { value: sort, onChange: setSort } : undefined}
+        lead={kind === 'meta' && !resolved ? (
+          <>
+            <FilterChip label="My overdue" on={view === 'overdue'} onPress={() => { setView(view === 'overdue' ? 'mine' : 'overdue'); pick({ person: '', due: '' }); }} />
+            <FilterChip label="My due today" on={view === 'today'} onPress={() => { setView(view === 'today' ? 'mine' : 'today'); pick({ person: '', due: '' }); }} />
+          </>
+        ) : undefined}
+      />
+      {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} sort={sort} filters={filters} onSeeFree={seeFree} /> : <MetaList view={safeView} q={q} filters={filters} onSeeFree={seeFree} />}
+      </>)}
     </Screen>
   );
 }

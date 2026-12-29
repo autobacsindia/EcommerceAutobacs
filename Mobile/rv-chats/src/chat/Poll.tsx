@@ -7,7 +7,7 @@
  * the same rule (lib/poll.ts) and replaced by the server's answer.
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Switch, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -21,6 +21,7 @@ import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 import { NO_PEOPLE, usePeople, useVote } from './hooks';
 import { tapHaptic } from './haptics';
+import { Pressable, Text } from '../ui/selectable';
 
 export function PollCard({ m, poll, meId }: { m: Message; poll: Poll; meId: string }) {
   const vote = useVote(meId);

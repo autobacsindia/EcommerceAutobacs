@@ -15,6 +15,7 @@
  *                    POST /staff/past-sales, PUT /staff/past-sales/:id { …, version }   enter / correct one (amounts as typed;
  *                    `version` = the sale as read, so a stale edit is refused; `allowDuplicate` only after the server asks)
  *                    GET  /staff/past-sales/sellers   the "Sold by" list (accounts, admin)
+ *   Order rating     GET  /order-ratings/panel/order/:id · POST …/share-link
  *   Sales ratings    GET  /order-ratings/panel/monthly?month=YYYY-MM   (read only; admin all, a team head their team)
  *
  * The server checks every request and decides who may. Every amount on a
@@ -22,6 +23,7 @@
  * quotation endpoints take no version or idempotency key (RV web sends none):
  * a save answers with the quotation as it now is, and the screens show only that.
  */
+import type { ListQuery } from '../lib/listFilters';
 import { leadQuotePaths, type LeadPrefill, type LeadQuote, type QuoteChasePage, type QuoteLeadKind, type QuoteLeadRef } from '../lib/leadQuote';
 import type { Http } from './http';
 import type { Quotation } from './work';
@@ -52,6 +54,10 @@ export type SalesQuotation = Omit<Quotation, 'customer' | 'items'> & {
     billingAddress: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string } | null;
   };
   updatedAt?: string;
+  /** Earlier versions, as saved when it was edited. */
+  revisions?: {
+    version: number; totalAmount: number; discount: { percent?: number } | null; savedAt: string; savedByName: string | null; wasAccepted: boolean;
+  }[];
   /** Only on a single accepted quotation. */
   editAfterAccept?: { allowed: boolean; reason: string | null; payDetailsShared: boolean };
 };
@@ -105,7 +111,10 @@ export type PastSale = {
   history?: { at: string; by: string; action: 'created' | 'edited' | 'deleted' | 'restored'; changes: { field: string; from: string; to: string }[] }[];
 };
 export type PastSalePage = { sales: PastSale[]; nextCursor: string | null; summary?: { count: number; total: number | null; capped: boolean } };
-export type PastSaleFilters = { q?: string; from?: string; to?: string; deleted?: boolean; cursor?: string | null };
+export type PastSaleFilters = { q?: string; from?: string; to?: string; deleted?: boolean; cursor?: string | null; filters?: ListQuery };
+
+/** What each salesman sold over the dates (deleted ones never count). The server scopes it like the list. */
+export type PastSaleTotals = { sellers: { id: string | null; name: string; sales: number; value: number }[]; total: { sales: number; value: number } };
 
 export type PastSaleBody = ReturnType<typeof pastSaleBody>;
 export type PastSaleSeller = { id: string; name: string; current: boolean };
@@ -122,6 +131,16 @@ export const PAST_SALE_PAYMENT: Record<string, string> = {
 // ── ratings ──────────────────────────────────────────────────────────────────
 
 export type RatingRow = { salesperson: { id: string; name: string; team: string }; count: number; average: number; low: number; flagged: number };
+/** The customer's rating of our team on one order. `rating` only comes to managers; `rated` tells a salesman it is done. */
+export type OrderRating = {
+  rating: {
+    stars: number; comment: string; source: 'link' | 'account' | 'salesperson-link'; createdAt: string; editCount: number;
+    salesperson: { id: string; name: string } | null; sentBy: { id: string; name: string } | null; sameNetworkAsSender: boolean;
+  } | null;
+  rated: boolean;
+  canShareLink: boolean;
+};
+export type RatingLink = { url: string; message: string; whatsappUrl: string; expiresAt: string };
 export type RatingMonth = { month: string; rows: RatingRow[] };
 
 const Q = '/staff/sales/quotations';
@@ -142,10 +161,12 @@ export const salesPaths = {
     withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor, limit: o.limit ? String(o.limit) : undefined }),
   customer: (id: string) => `/staff/customers/${enc(id)}`,
   accountType: (id: string) => `/staff/customers/${enc(id)}/account-type`,
-  pastSales: (o: PastSaleFilters) => withQuery(PS, { q: o.q?.trim(), from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
+  pastSales: (o: PastSaleFilters) => withQuery(PS, { ...o.filters, q: o.q?.trim() || o.filters?.q, from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
   pastSale: (id: string) => `${PS}/${enc(id)}`,
   restorePastSale: (id: string) => `${PS}/${enc(id)}/restore`,
   pastSaleSellers: () => `${PS}/sellers`,
+  pastSaleTotals: (o: { from?: string; to?: string; seller?: string }) => withQuery(`${PS}/totals`, { from: o.from, to: o.to, seller: o.seller }),
+  orderRating: (orderId: string) => `/order-ratings/panel/order/${enc(orderId)}`,
   ratings: (month: string) => `/order-ratings/panel/monthly?month=${enc(month)}`,
 };
 
@@ -180,7 +201,11 @@ export interface SalesApi {
   /** `body.version` is the sale as it was read: the server refuses if it changed since. */
   updatePastSale(id: string, body: PastSaleBody): Promise<PastSaleSaved>;
   pastSaleSellers(): Promise<PastSaleSeller[]>;
+  pastSaleTotals(o: { from?: string; to?: string; seller?: string }): Promise<PastSaleTotals>;
   ratings(month: string): Promise<RatingMonth>;
+  orderRating(orderId: string): Promise<OrderRating>;
+  /** A link for the customer to rate our team. Nothing is sent: the salesman sends the message. */
+  ratingLink(orderId: string): Promise<RatingLink>;
 }
 
 export function createSalesApi(http: Http): SalesApi {
@@ -216,6 +241,9 @@ export function createSalesApi(http: Http): SalesApi {
       return { sale: r.sale, warnings: r.warnings ?? [] };
     },
     pastSaleSellers: async () => (await http.get<{ sellers: PastSaleSeller[] }>(salesPaths.pastSaleSellers())).sellers,
+    pastSaleTotals: (o) => http.get<PastSaleTotals>(salesPaths.pastSaleTotals(o)),
     ratings: (month) => http.get<RatingMonth>(salesPaths.ratings(month)),
+    orderRating: (id) => http.get<OrderRating>(salesPaths.orderRating(id)),
+    ratingLink: (id) => http.post<RatingLink>(`${salesPaths.orderRating(id)}/share-link`, {}),
   };
 }

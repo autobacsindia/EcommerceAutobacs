@@ -4,7 +4,7 @@
  * product gallery, and the "this part is on RV web" note.
  */
 import { useMemo, useState } from 'react';
-import { Image, Pressable, Switch, View } from 'react-native';
+import { Image, Switch, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { choosePhotos, PICK_FAILED } from '../files/pick';
 import type { PickedFile } from '../lib/attachments';
@@ -12,6 +12,7 @@ import { SEO_CAPS, type GalleryItem, type SeoDraft } from '../lib/catalogueForms
 import { colors, radius, spacing } from '../theme';
 import { Button, Card, Chip, Field, T } from '../ui';
 import { Section } from '../ui/kit';
+import { Pressable } from '../ui/selectable';
 
 export function Toggle({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (

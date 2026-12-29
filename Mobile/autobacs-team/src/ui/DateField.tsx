@@ -6,13 +6,14 @@
  * Values stay the app's strings: 'YYYY-MM-DD' and 'HH:MM'.
  */
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { formatDay } from '../lib/dates';
 import { dateToPicker, formatTime12, pickerToDate, pickerToTime, timeToPicker } from '../lib/pickers';
 import { colors, currentTheme, font, radius, spacing, themed } from '../theme';
 import { Button, Field } from './index';
+import { Pressable, Text } from './selectable';
 
 type Props = {
   label: string;
@@ -23,9 +24,11 @@ type Props = {
   min?: string;
   max?: string;
   error?: string;
+  /** How a chosen date reads; the usual form has no year. */
+  show?: (date: string) => string;
 };
 
-export function DateField({ label, value, onChange, mode = 'date', min, max, error }: Props) {
+export function DateField({ label, value, onChange, mode = 'date', min, max, error, show = formatDay }: Props) {
   const [iosOpen, setIosOpen] = useState(false);
   const [draft, setDraft] = useState<Date>(new Date());
 
@@ -64,7 +67,7 @@ export function DateField({ label, value, onChange, mode = 'date', min, max, err
     }
   };
 
-  const shown = value ? (mode === 'date' ? formatDay(value) : formatTime12(value)) : 'Choose';
+  const shown = value ? (mode === 'date' ? show(value) : formatTime12(value)) : 'Choose';
 
   return (
     <View style={{ gap: 4 }}>

@@ -17,10 +17,11 @@ import { formatWhen } from '../../src/lib/dates';
 import { LEAD_STATUS_LABELS, LEAD_STATUS_TONE, leadScore, leadSources, type LeadAssignment, type LeadBucket } from '../../src/lib/marketingTables';
 import { MARKETING_LEADS_KEY } from '../../src/work/keys';
 import { spacing } from '../../src/theme';
-import { Card, Chip, Field, Screen, Segmented, T } from '../../src/ui';
+import { Card, Chip, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
-import { useDebounced } from '../../src/ui/useDebounced';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { listFilters } from '../../src/lib/listFilters';
+import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
 
 function LeadCard({ l }: { l: SiteLeadRow }) {
   const score = leadScore(l.leadScore);
@@ -52,11 +53,11 @@ export default function MarketingLeads() {
   const qc = useQueryClient();
   const [assignment, setAssignment] = useState<LeadAssignment>('unassigned');
   const [bucket, setBucket] = useState<LeadBucket>('active');
-  const [text, setText] = useState('');
-  const search = useDebounced(text.trim());
+  const list = useListFilters(listFilters.siteLeads());
+  const search = list.query.q ?? '';
   const query = useInfiniteQuery({
-    queryKey: [...MARKETING_LEADS_KEY, assignment, bucket, search],
-    queryFn: ({ pageParam }) => marketingApi.leads({ page: pageParam, assignment, bucket, search }),
+    queryKey: [...MARKETING_LEADS_KEY, assignment, bucket, list.query],
+    queryFn: ({ pageParam }) => marketingApi.leads({ page: pageParam, assignment, bucket, search, filters: list.query }),
     initialPageParam: 1,
     getNextPageParam: (last) => nextPageOf(last),
   });
@@ -67,8 +68,8 @@ export default function MarketingLeads() {
       <Stack.Screen options={{ title: 'Leads' }} />
       <Segmented value={assignment} onChange={setAssignment} options={[{ value: 'unassigned', label: 'Not claimed' }, { value: 'all', label: 'All leads' }]} />
       <Segmented value={bucket} onChange={setBucket} options={[{ value: 'active', label: 'Active' }, { value: 'nurture', label: 'Nurture' }, { value: 'all', label: 'All' }]} />
-      <Field label="Search" placeholder="Name, phone or email" value={text} onChangeText={setText} autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
-      {typeof total === 'number' ? <T kind="caption">{total} lead{total === 1 ? '' : 's'} · newest first · to look at only — claim and update them on RV web.</T> : null}
+      <ListFilters list={list} placeholder="Name, phone or email" />
+      {typeof total === 'number' ? <T kind="caption">{total} lead{total === 1 ? '' : 's'} · to look at only — claim and update them on RV web.</T> : null}
       <PagedList
         query={query}
         what="Leads"

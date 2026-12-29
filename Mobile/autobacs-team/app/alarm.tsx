@@ -9,13 +9,13 @@
  * which shows it to HR and the team head.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import type { AlarmChoice, AlarmKind, AttendanceStatus, PunchType, RingKind } from '../src/api';
 import { useAlarms } from '../src/alarms/AlarmProvider';
-import { buildAnswer, CHOICES, HEADLINE, OVERTIME_OPTIONS, suggestArrival } from '../src/alarms/answers';
+import { buildAnswer, CHOICES, HEADLINE, STAY_OPTIONS, suggestArrival } from '../src/alarms/answers';
 import { markAlarmShowing } from '../src/alarms/showing';
 import { silenceShown } from '../src/alarms/native';
 import { istDate } from '../src/lib/dates';
@@ -24,6 +24,7 @@ import { newClientId } from '../src/lib/device';
 import { colors, font, radius, spacing } from '../src/theme';
 import { Button, Card, Field, FadeIn, haptic, PressScale, Screen, T } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
+import { Pressable, Text } from '../src/ui/selectable';
 
 const RING_KINDS: RingKind[] = ['clock_in', 'clock_out', 'left_area', 'break_over'];
 const CID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -51,7 +52,7 @@ export default function Alarm() {
   const [choice, setChoice] = useState<AlarmChoice | null>(null);
   const [reason, setReason] = useState('');
   const [arriveAt, setArriveAt] = useState(() => suggestArrival(Date.now()));
-  const [ot, setOt] = useState<number | null>(null);
+  const [stay, setStay] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -67,7 +68,7 @@ export default function Alarm() {
   const submit = async () => {
     if (kind === 'break_over') return;
     const built = buildAnswer(
-      { clientId: ids.clientId, kind: kind as AlarmKind, choice, reason, arriveAt, overtimeMinutes: ot ?? undefined, eventAt: ids.eventAt },
+      { clientId: ids.clientId, kind: kind as AlarmKind, choice, reason, arriveAt, overtimeMinutes: stay ?? undefined, eventAt: ids.eventAt },
       Date.now(),
       istDate(),
     );
@@ -100,7 +101,7 @@ export default function Alarm() {
               {choice === 'late'
                 ? 'We will remind you at the time you gave. Your team head can see your reason.'
                 : choice === 'overtime'
-                  ? 'We will remind you to clock out when your overtime ends.'
+                  ? 'We will remind you to clock out after that time.'
                   : 'Your team head can see your reason.'}
             </T>
             {choice === 'forgot' || choice === 'left_for_day' ? (
@@ -148,10 +149,10 @@ export default function Alarm() {
           ) : null}
           {choice === 'overtime' ? (
             <View style={{ gap: 6 }}>
-              <T kind="small">How long will you stay?</T>
+              <T kind="small">How much longer?</T>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {OVERTIME_OPTIONS.map((o) => (
-                  <Pill key={o.minutes} label={o.label} on={ot === o.minutes} onPress={() => setOt(o.minutes)} />
+                {STAY_OPTIONS.map((o) => (
+                  <Pill key={o.minutes} label={o.label} on={stay === o.minutes} onPress={() => setStay(o.minutes)} />
                 ))}
               </View>
             </View>

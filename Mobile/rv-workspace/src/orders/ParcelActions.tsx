@@ -10,13 +10,14 @@
  * After any answer — saved or refused — the order is read again.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, PARCEL_STEPS, workApi, type ParcelStepStatus, type WorkOrder } from '../api';
 import { addDays, istDate } from '../lib/dates';
 import { colors, radius, spacing } from '../theme';
 import { Button, Field, T } from '../ui';
 import { DateField } from '../ui/DateField';
+import { Pressable } from '../ui/selectable';
 
 type Parcel = WorkOrder['parcels'][number];
 type Mode = null | 'step' | 'eta' | 'delivered' | 'undo';

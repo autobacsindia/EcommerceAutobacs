@@ -8,14 +8,25 @@
  */
 import type { Http } from './http';
 import type {
-  FollowUpStatus, LeadContact, LeadPerson, LeadWrite, MetaLead, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
+  FollowUpStatus, LeadContact, LeadPerson, LeadWrite, MetaLead, MetaLeadActivity, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
   WebsiteLead, WebsiteLeadDetail, WebsiteLeadPage,
 } from './types';
 
-export type LeadView = 'all' | 'free' | 'mine';
+export type LeadView = 'all' | 'free' | 'mine' | 'resolved';
 /** Website leads: the server sorts by its priority score unless told otherwise. */
-export type LeadSort = 'newest' | 'score';
-export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string };
+export type LeadSort = 'newest' | 'score' | 'updated';
+/** RV web's filters. The server checks every value. */
+export type LeadListOpts = {
+  view: LeadView; cursor?: string | null; q?: string;
+  /** Whose leads: a sales rep id (website) or a user id (Meta). Wins over `view`, except on Resolved. */
+  person?: string;
+  followUp?: string;
+  /** Website only. 'open' unless said otherwise. */
+  status?: string; source?: string; sort?: LeadSort; from?: string; to?: string;
+  /** Meta only. */
+  due?: 'overdue' | 'today'; tab?: string;
+};
+export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string; noBuyReason?: string };
 
 export interface LeadsApi {
   /** Who a lead can be moved to. Empty unless the server lets this person move leads (GTM head, admin). */
@@ -25,36 +36,51 @@ export interface LeadsApi {
   websiteEdit(id: string, next: LeadContact, seen: LeadContact): Promise<LeadWrite<WebsiteLead>>;
   metaPeople(): Promise<LeadPerson[]>;
   metaMove(id: string, userId: string): Promise<LeadWrite<MetaLead>>;
-  metaEdit(id: string, edit: { revision: number; changes: Record<string, string>; extras: Record<string, string> }): Promise<LeadWrite<MetaLead>>;
+  metaEdit(id: string, edit: { revision: number; changes: Record<string, string | null>; extras: Record<string, string> }): Promise<LeadWrite<MetaLead>>;
 
-  websiteList(opts: { view: LeadView; status?: 'open' | 'all'; cursor?: string | null; q?: string; source?: string; sort?: LeadSort }): Promise<WebsiteLeadPage>;
+  /** Everyone leads can be filtered by (value = what `person` takes). */
+  websiteFilterPeople(): Promise<{ value: string; label: string }[]>;
+  metaFilterPeople(): Promise<{ value: string; label: string }[]>;
+
+  websiteList(opts: LeadListOpts): Promise<WebsiteLeadPage>;
   website(id: string): Promise<WebsiteLeadDetail>;
   websiteTake(id: string): Promise<LeadWrite<WebsiteLead>>;
   websiteRelease(id: string): Promise<LeadWrite<WebsiteLead>>;
   websiteFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<WebsiteLead>>;
   websiteReschedule(id: string, input: { nextAt: string; reason?: string }): Promise<LeadWrite<WebsiteLead>>;
 
-  metaList(opts: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; tab?: string }): Promise<MetaLeadPage>;
+  metaList(opts: LeadListOpts): Promise<MetaLeadPage>;
   meta(id: string): Promise<{ lead: MetaLeadDetail; you: MetaLeadYou }>;
   metaTake(id: string): Promise<LeadWrite<MetaLead>>;
   metaRelease(id: string): Promise<LeadWrite<MetaLead>>;
   metaFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<MetaLead>>;
   metaReschedule(id: string, input: { nextAt: string; reason?: string }): Promise<LeadWrite<MetaLead>>;
+  /** Heads and the admin ask; only the person following up answers. */
+  metaAsk(id: string, question: string): Promise<LeadWrite<MetaLead>>;
+  metaAnswer(id: string, answer: string): Promise<LeadWrite<MetaLead>>;
+  metaActivity(days: 1 | 7 | 30): Promise<MetaLeadActivity>;
 }
 
 const enc = encodeURIComponent;
 
 export function leadListPath(
   kind: 'website' | 'meta',
-  { view, status = 'open', due, cursor, q, source, tab, sort }: { view: LeadView; status?: 'open' | 'all'; due?: 'overdue' | 'today'; cursor?: string | null; q?: string; source?: string; tab?: string; sort?: LeadSort },
+  { view, status = 'open', due, cursor, q, source, tab, sort, person, followUp, from, to }: LeadListOpts,
 ): string {
-  const qs = new URLSearchParams({ view });
+  // One person's leads: website has its own view for it; Meta takes `owner` on All (as RV web sends them).
+  const one = person && view !== 'resolved';
+  const qs = new URLSearchParams({ view: one ? (kind === 'website' ? 'person' : 'all') : view });
+  if (person) qs.set(kind === 'website' ? 'rep' : 'owner', person);
+  if (followUp) qs.set('followUp', followUp);
+  if (kind === 'website' && from) qs.set('from', from);
+  if (kind === 'website' && to) qs.set('to', to);
   // Website leads: open ones (new / contacted / qualified), like the panel's default; the app-wide search asks for all.
-  if (kind === 'website') qs.set('status', status);
+  // Resolved is its own list, last closed first: no status or sort.
+  if (kind === 'website' && view !== 'resolved') qs.set('status', status);
   // One lead signal (Rexa, project enquiries, failed checkout…); the server checks it.
   if (kind === 'website' && source) qs.set('source', source);
-  if (kind === 'website' && sort) qs.set('sort', sort);
-  if (kind === 'meta' && due) qs.set('due', due);
+  if (kind === 'website' && sort && view !== 'resolved') qs.set('sort', sort);
+  if (kind === 'meta' && due && view !== 'resolved') qs.set('due', due);
   // One Meta sheet tab (Follow-ups → Project enquiries → From Meta ads).
   if (kind === 'meta' && tab) qs.set('tab', tab.slice(0, 120));
   const word = q?.trim();
@@ -68,6 +94,7 @@ export function followUpBody(input: FollowUpInput): Record<string, string> {
   const body: Record<string, string> = { status: input.status, note: input.note.trim() };
   if (input.nextAt) body.nextAt = input.nextAt;
   if (input.lateReason?.trim()) body.lateReason = input.lateReason.trim();
+  if (input.noBuyReason) body.noBuyReason = input.noBuyReason;
   return body;
 }
 
@@ -76,6 +103,8 @@ export function createLeadsApi(http: Http): LeadsApi {
   const M = '/staff/meta-leads';
   return {
     websitePeople: async () => (await http.get<{ sellers?: LeadPerson[] }>(`${W}/people`)).sellers ?? [],
+    websiteFilterPeople: async () => ((await http.get<{ people?: { repId: string; name: string }[] }>(`${W}/people`)).people ?? []).map((p) => ({ value: p.repId, label: p.name })),
+    metaFilterPeople: async () => ((await http.get<{ people?: { userId: string; name: string }[] }>(`${M}/people`)).people ?? []).map((p) => ({ value: p.userId, label: p.name })),
     websiteMove: (id, userId) => http.post(`${W}/${enc(id)}/reassign`, { userId }),
     websiteEdit: (id, next, seen) => http.patch(`${W}/${enc(id)}`, { ...next, seen }),
     metaPeople: async () => (await http.get<{ members?: LeadPerson[] }>(`${M}/people`)).members ?? [],
@@ -97,5 +126,8 @@ export function createLeadsApi(http: Http): LeadsApi {
     metaFollowUp: (id, input) => http.post(`${M}/${enc(id)}/follow-ups`, followUpBody(input)),
     metaReschedule: (id, { nextAt, reason }) =>
       http.post(`${M}/${enc(id)}/next-follow-up`, { nextAt, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
+    metaAsk: (id, question) => http.post(`${M}/${enc(id)}/explanation`, { question: question.trim() }),
+    metaAnswer: (id, answer) => http.post(`${M}/${enc(id)}/explanation/answer`, { answer: answer.trim() }),
+    metaActivity: (days) => http.get<MetaLeadActivity>(`${M}/activity?days=${days}`),
   };
 }

@@ -10,7 +10,7 @@
  * be paid. Affiliate payouts have no app screen and say so.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import { colors, radius, spacing } from '../theme';
 import { Card, Chip, T, type Tone } from './index';
 import { Empty, PagedList } from './kit';
 import { PressScale } from './premium';
+import { Pressable } from './selectable';
 
 export const TO_PAY_KEY = [...MY_PAYMENTS_KEY, 'admin-to-pay'] as const;
 

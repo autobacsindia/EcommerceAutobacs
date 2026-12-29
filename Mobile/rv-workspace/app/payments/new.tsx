@@ -8,16 +8,17 @@
  *                    + GST %), round-off, extra/deduction. The figures shown are a
  *                    preview (lib/customPayment, identical to RV web's); the server
  *                    works the total out itself and refuses a different one.
+ *   Courier partner  (operations, procurement) has its own form: app/couriers/expense.tsx.
  *   Fuel / travel claims (reimbursement) have their own form: app/payments/fuel.tsx.
  * One clientId per form: a retried send is stored once. The button is off while
  * sending, so a double tap cannot raise two.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { useMe } from '../../src/auth/session';
+import { useAccess, useMe } from '../../src/auth/session';
 import { TeamPicker } from '../../src/ui/TeamPicker';
 import { clientId as newClientId, errorMessage, teamsApi, type ExpenseCategory, type Frame } from '../../src/api';
 import {
@@ -30,6 +31,7 @@ import { EXPENSE_OPTIONS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/k
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { DetailSkeleton } from '../../src/ui/kit';
+import { Pressable } from '../../src/ui/selectable';
 
 const REIMBURSEMENT = 'reimbursement';
 const MAX_BILLS = 5;
@@ -94,6 +96,7 @@ export default function RaiseExpense() {
   // and the server will not answer (400) until they do.
   const admin = useMe().role === 'admin';
   const [team, setTeam] = useState('');
+  const courierAdd = useAccess().courierAdd && (!admin || team === 'operations' || team === 'procurement');
   const options = useQuery({
     queryKey: [...EXPENSE_OPTIONS_KEY, admin ? team : 'own'],
     queryFn: () => teamsApi.expenseOptions(admin ? team : undefined),
@@ -163,7 +166,7 @@ export default function RaiseExpense() {
   ) : null;
   if (admin && !team) return <Screen><Stack.Screen options={{ title: 'Raise an expense' }} />{teamCard}</Screen>;
   if (options.isPending) return <DetailSkeleton />;
-  if (options.error) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
+  if (options.error && !options.data) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
 
   const setRow = (i: number) => (r: CustomRowDraft) => setDraft((d) => ({ ...d, rows: d.rows.map((x, j) => (j === i ? r : x)) }));
 
@@ -178,6 +181,7 @@ export default function RaiseExpense() {
         ) : (
           <T kind="small">Your team has no expense types to raise here. Use RV web.</T>
         )}
+        {courierAdd ? <Button label="Paid or owed to a courier partner" icon="bicycle-outline" onPress={() => router.replace('/couriers/expense')} /> : null}
         {opts?.reimbursement ? <Button label="Fuel or travel claim instead" icon="car-outline" onPress={() => router.replace(admin ? { pathname: '/payments/fuel', params: { team } } : '/payments/fuel')} /> : null}
       </Card>
 

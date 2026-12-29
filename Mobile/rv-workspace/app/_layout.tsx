@@ -8,7 +8,7 @@
  * link cannot open them. Which TABS a person sees is lib/roles.ts.
  */
 import { useEffect } from 'react';
-import { LogBox, Text, View } from 'react-native';
+import { LogBox, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { isRunningInExpoGo } from 'expo';
 import { StatusBar } from 'expo-status-bar';
@@ -30,8 +30,11 @@ import { showToast, ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
 import { accessFor, canOpenOrders } from '../src/lib/roles';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
+import { wireAppFocus } from '../src/lib/freshness';
+import { Text } from '../src/ui/selectable';
 
 installCrashReports('rv-workspace');
+wireAppFocus();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /**
@@ -306,6 +309,9 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.orderClaims}>
+        <Stack.Screen name="order-claims" options={{ title: 'Website orders' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.quotations}>
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
         <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />
@@ -396,8 +402,10 @@ function Gate() {
         <Stack.Screen name="couriers/index" options={{ title: 'Courier partners' }} />
         <Stack.Screen name="couriers/[id]" options={{ title: 'Courier partner' }} />
         <Stack.Screen name="couriers/pay" options={{ title: 'Record a payment' }} />
+        <Stack.Screen name="couriers/expense" options={{ title: 'Courier expense' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.installers}>
+        <Stack.Screen name="installer-requests" options={{ title: 'Installer needed' }} />
         <Stack.Screen name="installers/index" options={{ title: 'Installers' }} />
         <Stack.Screen name="installers/[id]" options={{ title: 'Installer' }} />
       </Stack.Protected>

@@ -5,7 +5,7 @@
  * while it is open.
  */
 import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Message } from '../api/types';
 import { liveTab, reactionTotal, reactorsOf } from '../lib/reactions';
@@ -15,6 +15,7 @@ import { Sheet } from '../ui/Sheet';
 import { EmojiGrid } from './EmojiGrid';
 import { tapHaptic } from './haptics';
 import { NO_PEOPLE, usePeople } from './hooks';
+import { Pressable, Text } from '../ui/selectable';
 
 export function ReactionsSheet({
   m, meId, initial, onReact, onClose,

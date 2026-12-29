@@ -13,6 +13,7 @@
  * uses, which re-checks who may and refuses a stale one (409); the screen then
  * shows the server's message and re-reads. Nothing here is optimistic.
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import { withPhoto } from './tasks';
@@ -213,12 +214,12 @@ const word = (q?: string) => q?.trim().slice(0, 60) || undefined;
 export const paths = {
   inbox: (o: { unread?: boolean; cursor?: string | null }) =>
     withQuery('/staff/tasks/inbox', { state: o.unread ? 'unread' : 'all', cursor: o.cursor }),
-  problems: (o: { tab: ProblemTab; cursor?: string | null; q?: string }) =>
-    withQuery('/staff/problems', { tab: o.tab, q: word(o.q), cursor: o.cursor }),
-  quotations: (o: { tab?: QuotationTab; cursor?: string | null; q?: string }) =>
-    withQuery('/staff/sales/quotations', { status: o.tab === 'all' ? null : o.tab, q: word(o.q), cursor: o.cursor }),
+  problems: (o: { tab: ProblemTab; cursor?: string | null; q?: string; filters?: ListQuery }) =>
+    withQuery('/staff/problems', { ...o.filters, tab: o.tab, q: word(o.q ?? o.filters?.q), cursor: o.cursor }),
+  quotations: (o: { tab?: QuotationTab; cursor?: string | null; q?: string; filters?: ListQuery }) =>
+    withQuery('/staff/sales/quotations', { ...o.filters, status: o.tab === 'all' ? null : o.tab, q: word(o.q ?? o.filters?.q), cursor: o.cursor }),
   payments: (cursor?: string | null) => withQuery('/payment-requests', { status: 'submitted', cursor }),
-  bankTransfers: (cursor?: string | null, status: TransferStatus = 'pending') => withQuery('/staff/bank-transfers', { status, cursor }),
+  bankTransfers: (cursor?: string | null, status: TransferStatus = 'pending', filters?: ListQuery) => withQuery('/staff/bank-transfers', { ...filters, status, cursor }),
   overview: (team?: string) => withQuery('/staff/tasks/overview', { team }),
   parcel: (orderId: string, shipmentId: string) => `/staff/work/orders/${enc(orderId)}/parcels/${enc(shipmentId)}`,
 };
@@ -243,7 +244,7 @@ export interface WorkApi {
   inboxRead(id: string): Promise<void>;
   inboxReadAll(upTo: string): Promise<void>;
 
-  problems(o: { tab: ProblemTab; cursor?: string | null; q?: string }): Promise<ProblemPage>;
+  problems(o: { tab: ProblemTab; cursor?: string | null; q?: string; filters?: ListQuery }): Promise<ProblemPage>;
   problem(id: string): Promise<Problem>;
   createProblem(input: { title: string; description: string; clientId: string }): Promise<Problem>;
   addAttempt(id: string, input: { text: string; outcome: ProblemOutcome }): Promise<Problem>;
@@ -253,7 +254,7 @@ export interface WorkApi {
   addProblemPhoto(id: string, photo: Frame): Promise<Problem>;
 
   /** No `tab` = every status (the app-wide search). */
-  quotations(o: { tab?: QuotationTab; cursor?: string | null; q?: string }): Promise<QuotationPage>;
+  quotations(o: { tab?: QuotationTab; cursor?: string | null; q?: string; filters?: ListQuery }): Promise<QuotationPage>;
   quotation(id: string): Promise<Quotation>;
   decideDiscount(id: string, input: { decision: 'approve' | 'reject'; note: string; priceKey: string | null }): Promise<Quotation>;
   /** The quotation PDF the customer gets, downloaded to the phone; returns its local uri. */
@@ -262,7 +263,7 @@ export interface WorkApi {
   payments(cursor?: string | null): Promise<PaymentPage>;
   decidePayment(r: Pick<PaymentRequest, 'id' | 'rev'>, input: { action: 'approve' | 'decline'; note: string; acceptBelowMargin?: boolean }): Promise<void>;
   /** Waiting ones by default (Approvals); the Bank transfers screen asks for the other statuses. The server scopes the list. */
-  bankTransfers(cursor?: string | null, status?: TransferStatus): Promise<BankTransferPage>;
+  bankTransfers(cursor?: string | null, status?: TransferStatus, filters?: ListQuery): Promise<BankTransferPage>;
   confirmTransfer(id: string): Promise<void>;
   rejectTransfer(id: string, note: string): Promise<void>;
 
@@ -333,7 +334,7 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
         ...(action === 'approve' && acceptBelowMargin ? { acceptBelowMargin: true } : {}),
       });
     },
-    bankTransfers: (cursor, status) => http.get<BankTransferPage>(paths.bankTransfers(cursor, status)),
+    bankTransfers: (cursor, status, filters) => http.get<BankTransferPage>(paths.bankTransfers(cursor, status, filters)),
     confirmTransfer: async (id) => {
       await http.post(`/staff/bank-transfers/${enc(id)}/confirm`, {});
     },

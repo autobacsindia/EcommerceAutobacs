@@ -19,12 +19,12 @@ import type {
   TodayGroup,
   TodayPerson,
   TodaySummary,
-  OvertimeItem,
   PushRegistration,
   AttendanceStatus,
   Challenge,
   ChallengePurpose,
   Correction,
+  DayDetail,
   ReviewPunch,
   SalaryStructure,
   CorrectionInput,
@@ -61,6 +61,11 @@ export interface HrApi {
   me(): Promise<Employee>;
   status(): Promise<AttendanceStatus>;
   month(month: string): Promise<MonthView>;
+  /** One day in full. `employeeId` = someone else's (HR, or their team head). */
+  attendanceDay(date: string, employeeId?: string): Promise<DayDetail>;
+  /** One leave request: my own, or one I may decide. */
+  leaveRequest(id: string): Promise<LeaveRequest>;
+  onDutyRequest(id: string): Promise<OnDutyRequest>;
   challenge(purpose: ChallengePurpose): Promise<Challenge>;
   consent(version: string, deviceId: string): Promise<FaceStatus>;
   enrol(challengeId: string, frames: Frame[], deviceId: string): Promise<FaceStatus>;
@@ -101,7 +106,7 @@ export interface HrApi {
 
   // profile
   capabilities(): Promise<AppCapabilities>;
-  documents(employeeId: string): Promise<Page<EmployeeDocument>>;
+  documents(employeeId: string, cursor?: string | null): Promise<Page<EmployeeDocument>>;
   /** A short-lived (5 min) link to open one document. */
   documentUrl(docId: string): Promise<{ url: string; fileName: string; mimeType: string }>;
   holidays(year: number): Promise<Holiday[]>;
@@ -122,42 +127,46 @@ export interface HrApi {
   announcementFileUrl(id: string): Promise<{ url: string; fileName: string; mimeType: string }>;
 
   // approvals — every decision is the server's; the app never assumes it worked
-  leaveInbox(): Promise<Page<LeaveRequest>>;
+  leaveInbox(cursor?: string | null): Promise<Page<LeaveRequest>>;
   decideLeave(id: string, decision: Decision, note: string, rev: number | undefined): Promise<LeaveRequest>;
   /** On-duty waiting for me (same people as the leave inbox). */
-  onDutyInbox(): Promise<Page<OnDutyRequest>>;
+  onDutyInbox(cursor?: string | null): Promise<Page<OnDutyRequest>>;
   decideOnDuty(id: string, decision: Decision, note: string, rev: number | undefined): Promise<OnDutyRequest>;
-  pendingCorrections(): Promise<Page<Correction>>;
+  pendingCorrections(cursor?: string | null): Promise<Page<Correction>>;
   decideCorrection(id: string, decision: Decision, note: string, rev: number | undefined): Promise<void>;
   /** Name + code for one employee (HR sees all; used to label fix-day requests). */
   employeeName(employeeId: string): Promise<{ name: string; employeeCode: string }>;
-  pendingOvertime(): Promise<Page<OvertimeItem>>;
   /** HR: clock-ins held for a look (face not matched, late offline, location jump). */
-  reviewPunches(): Promise<Page<ReviewPunch>>;
+  reviewPunches(cursor?: string | null): Promise<Page<ReviewPunch>>;
   /** HR: a short-lived link to the photo taken at that clock-in (404 = none kept). */
   reviewPhoto(punchId: string): Promise<{ url: string }>;
   decidePunch(punchId: string, decision: Decision, note: string): Promise<void>;
-  decideOvertime(item: OvertimeItem, decision: Decision, approvedMinutes: number, note: string): Promise<void>;
 
   // team views — the server decides whose names come back
   teamCalendar(from: string, to: string): Promise<TeamCalendar>;
-  todaySummary(): Promise<TodaySummary>;
-  todayPeople(group: TodayGroup, cursor?: string | null): Promise<Page<TodayPerson>>;
+  todaySummary(team?: string): Promise<TodaySummary>;
+  todayPeople(group: TodayGroup, cursor?: string | null, team?: string): Promise<Page<TodayPerson>>;
 
   // HR: everyone's records, read-only (the server answers 403/404 to anyone else)
-  staffList(filter: { q?: string; team?: string }, cursor?: string | null): Promise<Page<StaffRow>>;
+  staffList(filter: StaffFilter, cursor?: string | null): Promise<Page<StaffRow>>;
   staffMember(employeeId: string): Promise<Employee>;
   staffMonth(employeeId: string, month: string): Promise<MonthView>;
   staffFace(employeeId: string): Promise<FaceStatus>;
   staffLeaveBalances(employeeId: string, year: number): Promise<LeaveBalance[]>;
   staffLeave(employeeId: string, cursor?: string | null): Promise<Page<LeaveRequest>>;
-  staffSalary(employeeId: string): Promise<Page<SalaryStructure>>;
+  staffSalary(employeeId: string, cursor?: string | null): Promise<Page<SalaryStructure>>;
   staffPayslips(employeeId: string, cursor?: string | null): Promise<Page<StaffPayslipRow>>;
   /** Downloads one person's payslip PDF to a local file; returns its uri. */
   staffPayslipPdf(employeeId: string, payslipId: string): Promise<string>;
 }
 
 const enc = encodeURIComponent;
+
+/** One page of a list. `path` already has its `?limit=`; the server's cursor is added for the next page. */
+export async function listPage<T>(http: Pick<Http, 'get'>, path: string, cursor?: string | null): Promise<Page<T>> {
+  const r = await http.get<Partial<Page<T>>>(`${path}${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+  return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+}
 
 /** A payslip as the payroll branch serves it (list rows have no lines). */
 export type RawPayslip = {
@@ -193,12 +202,16 @@ export function toStaffPayslipPage(raw: Page<RawPayslip & { released?: boolean }
   };
 }
 
-/** `?q=…&team=…&limit=25&cursor=…`, leaving out empty values. */
-export function staffListQuery(filter: { q?: string; team?: string }, cursor?: string | null): string {
+/** `status` as the HR panel filters it; left out = everyone who works here now. */
+export type StaffFilter = { q?: string; team?: string; status?: 'current' | 'onboarding' | 'exited' | 'all' };
+
+/** `?q=…&team=…&status=…&limit=25&cursor=…`, leaving out empty values. */
+export function staffListQuery(filter: StaffFilter, cursor?: string | null): string {
   const q = new URLSearchParams();
   const words = (filter.q ?? '').trim().slice(0, 60);
   if (words) q.set('q', words);
   if (filter.team) q.set('team', filter.team);
+  if (filter.status && filter.status !== 'current') q.set('status', filter.status);
   q.set('limit', '25');
   if (cursor) q.set('cursor', cursor);
   return q.toString();
@@ -222,31 +235,6 @@ export function toPayslip(r: RawPayslip): Payslip {
     deductions: lines.filter((l) => l.kind === 'deduction').map(line),
     attendance: r.attendance ?? {},
     releasedAt: r.releasedAt ?? null,
-  };
-}
-
-/** GET /hr/overtime/pending as the attendance-policy branch serves it. */
-export type RawOvertimePage = {
-  items: {
-    id: string;
-    employee: { id: string; name: string; employeeCode?: string };
-    day: { date: string; workedMinutes: number; overtimeMinutes: number };
-  }[];
-  nextCursor: string | null;
-};
-
-export function toOvertimePage(raw: RawOvertimePage): Page<OvertimeItem> {
-  return {
-    items: (raw.items ?? []).map((r) => ({
-      dayId: r.id,
-      employeeId: r.employee?.id,
-      employeeName: r.employee?.name,
-      employeeCode: r.employee?.employeeCode,
-      date: r.day.date,
-      workedMinutes: r.day.workedMinutes,
-      overtimeMinutes: r.day.overtimeMinutes,
-    })),
-    nextCursor: raw.nextCursor ?? null,
   };
 }
 
@@ -343,6 +331,10 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     me: async () => (await http.get<{ employee: Employee }>('/hr/me')).employee,
     status: async () => withClockSkew(await http.get<AttendanceStatus>('/hr/me/attendance/status'), Date.now()),
     month: (month) => http.get<MonthView>(`/hr/me/attendance?month=${encodeURIComponent(month)}`),
+    attendanceDay: (date, employeeId) =>
+      http.get<DayDetail>(employeeId ? `/hr/employees/${enc(employeeId)}/attendance/${enc(date)}` : `/hr/me/attendance/${enc(date)}`),
+    leaveRequest: async (id) => (await http.get<{ request: LeaveRequest }>(`/hr/leave/${enc(id)}`)).request,
+    onDutyRequest: async (id) => (await http.get<{ request: OnDutyRequest }>(`/hr/on-duty/${enc(id)}`)).request,
     challenge: async (purpose) =>
       // `poses`: this app knows the three-photo set-up (an older server ignores it).
       (await http.post<{ challenge: Challenge }>('/hr/me/face/challenge', { purpose, poses: purpose === 'enrol' })).challenge,
@@ -423,7 +415,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     },
 
     capabilities: () => http.get<AppCapabilities>('/hr/me/app'),
-    documents: (employeeId) => http.get<Page<EmployeeDocument>>(`/hr/employees/${enc(employeeId)}/documents`),
+    documents: (employeeId, cursor) => listPage<EmployeeDocument>(http, `/hr/employees/${enc(employeeId)}/documents?limit=25`, cursor),
     documentUrl: (docId) => http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/documents/${enc(docId)}/url`),
     holidays: async (year) => (await http.get<Page<Holiday>>(`/hr/holidays?year=${year}&limit=50`)).items,
     registerPush: async (input) => {
@@ -445,16 +437,13 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     announcementFileUrl: (id) =>
       http.get<{ url: string; fileName: string; mimeType: string }>(`/hr/me/announcements/${enc(id)}/attachment`),
 
-    leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
-    onDutyInbox: async () => {
-      const r = await http.get<Page<OnDutyRequest>>('/hr/on-duty/inbox?limit=50');
-      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
-    },
+    leaveInbox: (cursor) => listPage<LeaveRequest>(http, '/hr/leave/inbox?limit=50', cursor),
+    onDutyInbox: (cursor) => listPage<OnDutyRequest>(http, '/hr/on-duty/inbox?limit=50', cursor),
     decideOnDuty: async (id, decision, note, rev) =>
       (await http.post<{ request: OnDutyRequest }>(`/hr/on-duty/${enc(id)}/decide`, { decision, note, rev })).request,
     decideLeave: async (id, decision, note, rev) =>
       (await http.post<{ request: LeaveRequest }>(`/hr/leave/${enc(id)}/decide`, { decision, note, rev })).request,
-    pendingCorrections: () => http.get<Page<Correction>>('/hr/corrections?status=pending&limit=50'),
+    pendingCorrections: (cursor) => listPage<Correction>(http, '/hr/corrections?status=pending&limit=50', cursor),
     decideCorrection: async (id, decision, note, rev) => {
       // The corrections route speaks 'approve' | 'reject'.
       await http.post(`/hr/corrections/${enc(id)}/decide`, { decision: decision === 'approved' ? 'approve' : 'reject', note, rev });
@@ -463,22 +452,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       const { employee } = await http.get<{ employee: { name: string; employeeCode: string } }>(`/hr/employees/${enc(employeeId)}`);
       return { name: employee.name, employeeCode: employee.employeeCode };
     },
-    pendingOvertime: async () => toOvertimePage(await http.get<RawOvertimePage>('/hr/overtime/pending?limit=50')),
-    decideOvertime: async (item, decision, approvedMinutes, note) => {
-      // No rev on this route: `overtimeMinutes` is the figure the approver saw,
-      // and the server answers 409 if the day's hours changed since.
-      await http.post(`/hr/attendance/${enc(item.dayId)}/overtime/decide`, {
-        decision,
-        ...(decision === 'approved' ? { minutes: approvedMinutes } : {}),
-        note,
-        overtimeMinutes: item.overtimeMinutes,
-      });
-    },
-
-    reviewPunches: async () => {
-      const r = await http.get<Page<ReviewPunch>>('/hr/punches/review?limit=50');
-      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
-    },
+    reviewPunches: (cursor) => listPage<ReviewPunch>(http, '/hr/punches/review?limit=50', cursor),
     reviewPhoto: (punchId) => http.get<{ url: string }>(`/hr/punches/${enc(punchId)}/photo`),
     decidePunch: async (punchId, decision, note) => {
       // This route speaks 'accept' | 'reject'; the server answers 409 if already decided.
@@ -486,10 +460,10 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     },
 
     teamCalendar: (from, to) => http.get<TeamCalendar>(`/hr/team/calendar?from=${enc(from)}&to=${enc(to)}`),
-    todaySummary: () => http.get<TodaySummary>('/hr/team/today'),
-    todayPeople: async (group, cursor) => {
+    todaySummary: (team) => http.get<TodaySummary>(`/hr/team/today${team ? `?team=${enc(team)}` : ''}`),
+    todayPeople: async (group, cursor, team) => {
       const r = await http.get<Page<TodayPerson>>(
-        `/hr/team/today/people?group=${enc(group)}&limit=50${cursor ? `&cursor=${enc(cursor)}` : ''}`,
+        `/hr/team/today/people?group=${enc(group)}&limit=50${team ? `&team=${enc(team)}` : ''}${cursor ? `&cursor=${enc(cursor)}` : ''}`,
       );
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
     },
@@ -507,10 +481,7 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       const r = await http.get<Page<LeaveRequest>>(`/hr/employees/${enc(id)}/leave?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`);
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
     },
-    staffSalary: async (id) => {
-      const r = await http.get<Page<SalaryStructure>>(`/hr/employees/${enc(id)}/salary?limit=5`);
-      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
-    },
+    staffSalary: (id, cursor) => listPage<SalaryStructure>(http, `/hr/employees/${enc(id)}/salary?limit=20`, cursor),
     staffPayslips: async (id, cursor) =>
       toStaffPayslipPage(await http.get<Page<RawPayslip>>(`/hr/employees/${enc(id)}/payslips?limit=12${cursor ? `&cursor=${enc(cursor)}` : ''}`)),
     async staffPayslipPdf(id, payslipId) {

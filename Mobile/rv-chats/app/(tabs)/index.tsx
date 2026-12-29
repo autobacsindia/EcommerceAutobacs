@@ -6,7 +6,7 @@
  * server's notify setting) or mark it read.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -29,8 +29,10 @@ import { colors, font, radius, spacing } from '../../src/theme';
 import { CHROME_FONT_SCALE, ErrorState } from '../../src/ui';
 import { ChatListSkeleton } from '../../src/ui/Skeleton';
 import { EmptyState } from '../../src/ui/EmptyState';
+import { OwnDrag } from '../../src/ui/TabPager';
 import { useLayout } from '../../src/ui/layout';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { Pressable, Text } from '../../src/ui/selectable';
 
 export default function Chats() {
   const q = useChannels();
@@ -131,7 +133,7 @@ export default function Chats() {
               c={item}
               onPress={open}
               onLongPress={rowMenu}
-              draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : '') : undefined}
+              draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : d.orders?.length ? 'Order' : '') : undefined}
               pinned={pinned.includes(item.id)}
               online={!!partner && online.has(partner)}
               typing={who.length ? typingLine(who) : undefined}
@@ -147,7 +149,8 @@ export default function Chats() {
         refreshControl={<RefreshControl {...pull} tintColor={colors.green} colors={[colors.green]} />}
         ListHeaderComponent={
           <View style={styles.head}>
-            <View style={styles.search}>
+            <OwnDrag>
+            <View style={styles.search} collapsable={false}>
               <Ionicons name="search" size={17} color={colors.muted} />
               <TextInput
                 value={term}
@@ -165,7 +168,15 @@ export default function Chats() {
                 </Pressable>
               ) : null}
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            </OwnDrag>
+            <OwnDrag>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={styles.chipsRow}
+              contentContainerStyle={styles.chips}
+            >
               {chips.map((c) => {
                 const on = c.value === filter;
                 return (
@@ -187,6 +198,7 @@ export default function Chats() {
                 );
               })}
             </ScrollView>
+            </OwnDrag>
             {!updatesTab && !term.trim() && (archivedList.length || showArchived) ? (
               <Pressable
                 onPress={() => setShowArchived((v) => !v)}
@@ -239,7 +251,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, paddingHorizontal: 14,
   },
   searchInput: { flex: 1, paddingVertical: 10, fontFamily: font.regular, fontSize: 15, color: colors.ink },
-  chips: { gap: spacing.sm, paddingVertical: 2 },
+  // Edge to edge, so the chips slide off the side of the screen instead of being cut short of it.
+  chipsRow: { marginHorizontal: -spacing.lg },
+  chips: { gap: spacing.sm, paddingVertical: 2, paddingHorizontal: spacing.lg },
   chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.page },
   chipOn: { backgroundColor: colors.greenSoft },
   chipText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },

@@ -3,13 +3,14 @@
  *   My delays        GET  /staff/delays/me                         (every team)
  *   Payments         GET  /payment-requests, POST /:id/cancel      (every team; the server scopes the list)
  *   Raise expense    GET  /payment-requests/expense-options, POST /payment-requests/expenses (multipart)
- *   Roav Points      GET  /incentives/me, /incentives/me/orders    (GTM, read only)
+ *   Roav Points      GET  /incentives/me[/orders|/totals|/ratings|/reviews]    (GTM, read only)
  *   Google reviews   GET  /google-reviews/policy, /google-reviews[/mine], POST /:id/verify|reject
  *
  * Money: every amount is the server's. A Custom payment sends its rows plus
  * the total the screen showed; the server works the total out itself and
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
+import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import { reviewFields, type ReviewForm } from '../lib/reviewSubmit';
 import { withPhoto } from './tasks';
@@ -23,6 +24,7 @@ function withQuery(base: string, params: Record<string, string | null | undefine
   const s = qs.toString();
   return s ? `${base}?${s}` : base;
 }
+
 
 // ── My delays ────────────────────────────────────────────────────────────────
 
@@ -39,6 +41,7 @@ export type DelayItem = {
   reason?: { label: string; note?: string } | null;
   order?: { id: string; number: string } | null;
   task?: { id: string; number?: number | string } | null;
+  project?: { id: string; code?: string } | null;
 };
 export type DelaySummary = { late: number; today: number; pending: number; noReason?: number; noEta?: number };
 export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; asOf?: string };
@@ -128,9 +131,20 @@ export type RoavPoints = {
   slabs: { name: string; minPoints: number; ratePerPoint: number }[];
   /** The rules the points follow, as RV web shows them. */
   policy?: PointsPolicy;
+  /** The month behind the points: orders, returns, ratings and the multipliers used. Null = no orders yet. */
+  statement?: {
+    orders: number; returnedOrders: number; returnRate: number; returnFactor: number;
+    ratingCount: number; ratingAvg: number | null; ratingFactor: number; ledgerPoints: number; finalPoints: number;
+  } | null;
+  bonusOrders?: number;
+  /** Ratings not counted: sent from the same network as the rating link. */
+  ratingsExcluded?: number;
 };
 export type TeamPoints = {
-  month: string; status: RoavPoints['status']; people: { name: string; role: string; points: number; isMe: boolean }[]; totalPoints: number;
+  month: string; status: RoavPoints['status']; 
+  /** level … salesValue: absent from an older server. level null = below the first level. */
+  people: { name: string; role: string; points: number; isMe: boolean; level?: string | null; sales?: number; salesValue?: number }[];
+  totalPoints: number; totalSales?: number; totalSalesValue?: number;
 };
 export type PointsPolicy = {
   rating: { minCount: number; highAvg: number; highMultiplier: number; lowAvg: number; lowMultiplier: number };
@@ -143,9 +157,33 @@ export type PointsPolicy = {
   returnWindowDays?: number;
 };
 export type RoavOrder = {
-  orderNumber: string; date: string; customerName: string; valueExGst: number; points: number; status: string; isB2B?: boolean;
+  order: string; orderNumber: string; date: string | null; customerName: string; valueExGst: number | null; points: number;
+  /** counted / partly_reversed / reversed */
+  status: string;
+  isB2B?: boolean; discountPercent?: number | null; discountKeep?: number | null; specialSourcing?: boolean; sourcingKeep?: number | null;
+  basePoints?: number; bonusPoints?: number; portions?: { from: number; to: number; multiplier: number }[];
+  rating?: { stars: number; comment: string; counted: boolean } | null;
+  lines?: RoavLine[];
 };
-export type RoavOrderPage = { orders: RoavOrder[]; nextCursor: string | null };
+/** One ledger line behind an order: earned, reversed or worked out again. */
+export type RoavLine = {
+  _id: string; type: 'earn' | 'reverse'; component: string; points: number; reason: string | null; eventAt: string;
+  rev?: number; label?: string; earnMonth?: string; landedLate?: boolean;
+};
+export type RoavOrderPage = {
+  orders: RoavOrder[]; nextCursor: string | null;
+  /** Paid orders waiting for the payment check: no points yet. */
+  pending?: { order: string; orderNumber: string; date: string; customerName: string }[];
+  /** Whether the owner lets sales staff see each order's rating. */
+  ratingDetails?: boolean;
+};
+export type RoavTotals = {
+  points: number; bonusPoints: number; reviewPoints: number; reversedPoints: number; orders: number; reversedOrders: number;
+  orderValue: number; pendingOrders: number; pendingCapped: boolean;
+};
+export type RoavRatings = { visible: boolean; ratings: { orderNumber: string; customerName: string; stars: number; comment: string; at: string; counted: boolean }[] };
+export type RoavReviewRow = { id: string; type: 'earn' | 'reverse'; points: number; reason: string | null; at: string; stars: number | null; customerName: string; orderNumber: string; earnMonth: string | null };
+export type RoavReviews = { rows: RoavReviewRow[]; points: number };
 
 // ── Google reviews ───────────────────────────────────────────────────────────
 
@@ -171,12 +209,13 @@ export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; p
 // ── paths (pure, tested) ─────────────────────────────────────────────────────
 
 export const teamPaths = {
-  delays: (cursor?: string | null) => withQuery('/staff/delays/me', { cursor }),
+  delays: (cursor?: string | null, bucket?: DelayBucket) => withQuery('/staff/delays/me', { bucket, cursor }),
   expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
-  payments: (tab: MyPaymentTab, cursor?: string | null) => withQuery('/payment-requests', { status: tab === 'all' ? null : tab, cursor }),
+  payments: (tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery) => withQuery('/payment-requests', { ...filters, status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
   teamPoints: (month?: string) => withQuery('/incentives/team/points', { month }),
   roavOrders: (month?: string, cursor?: string | null) => withQuery('/incentives/me/orders', { month, cursor }),
+  roavMine: (what: 'totals' | 'ratings' | 'reviews', month?: string) => withQuery(`/incentives/me/${what}`, { month }),
   reviews: (o: { mine: boolean; status: ReviewStatus; cursor?: string | null }) =>
     withQuery(o.mine ? '/google-reviews/mine' : '/google-reviews', { status: o.status === 'all' ? null : o.status, cursor: o.cursor }),
 };
@@ -204,9 +243,9 @@ export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, stri
 // ── API ──────────────────────────────────────────────────────────────────────
 
 export interface TeamsApi {
-  delays(cursor?: string | null): Promise<DelayPage>;
+  delays(cursor?: string | null, bucket?: DelayBucket): Promise<DelayPage>;
 
-  myPayments(tab: MyPaymentTab, cursor?: string | null): Promise<MyPaymentPage>;
+  myPayments(tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery): Promise<MyPaymentPage>;
   cancelPayment(id: string): Promise<void>;
   expenseOptions(team?: string): Promise<ExpenseOptions>;
   raiseExpense(input: ExpenseInput): Promise<{ id: string; number: string }>;
@@ -215,6 +254,9 @@ export interface TeamsApi {
   /** Every active GTM member's points for the month, highest first. */
   teamPoints(month?: string): Promise<TeamPoints>;
   roavOrders(month?: string, cursor?: string | null): Promise<RoavOrderPage>;
+  roavTotals(month?: string): Promise<RoavTotals>;
+  roavRatings(month?: string): Promise<RoavRatings>;
+  roavReviews(month?: string): Promise<RoavReviews>;
 
   reviewPolicy(): Promise<ReviewPolicy>;
   reviews(o: { mine: boolean; status: ReviewStatus; cursor?: string | null }): Promise<ReviewPage>;
@@ -227,9 +269,9 @@ export interface TeamsApi {
 export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }): TeamsApi {
   const PR = '/payment-requests';
   return {
-    delays: (cursor) => http.get<DelayPage>(teamPaths.delays(cursor)),
+    delays: (cursor, bucket) => http.get<DelayPage>(teamPaths.delays(cursor, bucket)),
 
-    myPayments: (tab, cursor) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor)),
+    myPayments: (tab, cursor, filters) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor, filters)),
     cancelPayment: async (id) => {
       await http.post(`${PR}/${enc(id)}/cancel`, {});
     },
@@ -245,6 +287,9 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
     teamPoints: (month) => http.get<TeamPoints>(teamPaths.teamPoints(month)),
     roavPoints: (month) => http.get<RoavPoints>(teamPaths.roavPoints(month)),
     roavOrders: (month, cursor) => http.get<RoavOrderPage>(teamPaths.roavOrders(month, cursor)),
+    roavTotals: (month) => http.get<RoavTotals>(teamPaths.roavMine('totals', month)),
+    roavRatings: (month) => http.get<RoavRatings>(teamPaths.roavMine('ratings', month)),
+    roavReviews: (month) => http.get<RoavReviews>(teamPaths.roavMine('reviews', month)),
 
     reviewPolicy: () => http.get<ReviewPolicy>('/google-reviews/policy'),
     reviews: (o) => http.get<ReviewPage>(teamPaths.reviews(o)),

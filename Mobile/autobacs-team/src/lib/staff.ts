@@ -28,6 +28,15 @@ export const TEAM_OPTIONS: { value: string; label: string }[] = [
   { value: 'hr', label: 'HR' },
 ];
 
+/** Who is listed, as on the website. "Current" = joining, working or on notice. */
+export type StaffStatus = 'current' | 'onboarding' | 'exited' | 'all';
+export const STAFF_STATUSES: { value: StaffStatus; label: string }[] = [
+  { value: 'current', label: 'Current' },
+  { value: 'onboarding', label: 'Joining' },
+  { value: 'exited', label: 'Left' },
+  { value: 'all', label: 'All' },
+];
+
 export function teamLabel(team: string | undefined | null): string {
   if (!team) return '';
   return TEAM_OPTIONS.find((t) => t.value === team)?.label ?? team;
@@ -57,14 +66,13 @@ export function searchTerm(raw: string): string {
   return raw.trim().slice(0, 60);
 }
 
-/** One line under a day: "9:58 am → 6:40 pm · 8 h 12 min · Late 13m · Early 5m · OT 1 h (pending)". */
+/** One line under a day: "9:58 am → 6:40 pm · 8 h 12 min · Late 13m · Early 5m". */
 export function dayDetail(d: AttendanceDay, time: (iso: string | null) => string): string {
   const parts: string[] = [];
   if (d.firstIn || d.lastOut) parts.push(`${time(d.firstIn)} → ${time(d.lastOut)}`);
   if (d.workedMinutes) parts.push(formatMinutes(d.workedMinutes));
   if (d.isLate && d.lateMinutes) parts.push(`Late ${d.lateMinutes}m`);
   if (d.isEarly && d.earlyMinutes) parts.push(`Early ${d.earlyMinutes}m`);
-  if (d.overtimeMinutes > 0) parts.push(`OT ${formatMinutes(d.overtimeMinutes)} (${d.overtimeStatus && d.overtimeStatus !== 'none' ? d.overtimeStatus : 'pending'})`);
   if (d.autoClosed) parts.push('Auto clock-out');
   return parts.join(' · ');
 }

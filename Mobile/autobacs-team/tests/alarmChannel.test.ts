@@ -11,6 +11,7 @@ jest.mock('../src/punch/storage', () => ({
   },
 }));
 jest.mock('../modules/alarm-tone', () => ({ __esModule: true, default: { setChannel: jest.fn(async () => true) } }));
+jest.mock('../src/alarms/quietCopy', () => ({ clipAtVolume: jest.fn(async (uri: string, v: number) => (v === 100 ? uri : `${uri}@${v}`)) }));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 
 const mockChannels = new Map<string, Record<string, unknown>>();
@@ -31,6 +32,7 @@ const mockN = {
 };
 jest.mock('../src/push/push', () => ({ notifications: () => mockN }));
 
+import mockTone from '../modules/alarm-tone';
 import { ensureAlarmChannel, scheduleRings } from '../src/alarms/native';
 import { settingsStore } from '../src/settings';
 
@@ -62,4 +64,34 @@ test('sound off: a silent channel that vibrates', async () => {
   await settingsStore.update({ sound: false, vibration: false });
   expect(await ensureAlarmChannel()).toBe('attendance-alarm-silent');
   expect(mockChannels.get('attendance-alarm-silent')).toMatchObject({ sound: null, enableVibrate: true });
+});
+
+test('dragging the slider quickly ends with one channel: the last step, with every alarm on it', async () => {
+  await settingsStore.update({ sound: true, vibration: true, volume: 100 });
+  await ensureAlarmChannel();
+  // The first step is slow to make; the next ones must not be removed by it when it finishes.
+  mockN.setNotificationChannelAsync.mockImplementationOnce(async (id, c) => {
+    await new Promise((r) => setTimeout(r, 20));
+    mockChannels.set(id, { id, ...c });
+  });
+  const ring = [{ id: 'alarm-clock_in-1', kind: 'clock_in', at: new Date(Date.now() + 60_000), title: 't', body: 'b' } as never];
+  const runs: Promise<number>[] = [];
+  for (const volume of [75, 50, 25] as const) {
+    await settingsStore.update({ volume });
+    runs.push(scheduleRings(ring));
+    await Promise.resolve();
+  }
+  await Promise.all(runs);
+  expect([...mockChannels.keys()]).toEqual(['attendance-alarm-v25']);
+  const calls = mockN.scheduleNotificationAsync.mock.calls as unknown as [{ trigger: { channelId: string } }][];
+  expect(calls.at(-1)![0].trigger.channelId).toBe('attendance-alarm-v25');
+});
+
+test('a picked song: a lower volume rings the quieter copy of the song', async () => {
+  jest.resetModules();
+  mockFiles.set('alarm-tone.v1', { channelId: 'attendance-alarm-17', clipUri: 'file:///tone.wav', songName: 'S', startMs: 0 });
+  const native = jest.requireActual<typeof import('../src/alarms/native')>('../src/alarms/native');
+  const tone = jest.requireMock<{ default: NonNullable<typeof mockTone> }>('../modules/alarm-tone').default;
+  expect(await native.ensureAlarmChannel()).toBe('attendance-alarm-17-v25');
+  expect(tone.setChannel).toHaveBeenCalledWith('attendance-alarm-17-v25', 'Attendance alarms', 'file:///tone.wav@25', expect.any(Array), []);
 });

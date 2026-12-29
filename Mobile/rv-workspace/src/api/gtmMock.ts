@@ -2,11 +2,12 @@
  * Demo data for the GTM pages (EXPO_PUBLIC_WS_MOCK=1), in memory. Nothing is sent
  * anywhere. Totals and quotes are fixed demo figures, the way the server's are its own.
  */
+import type { ResolutionEntry, Resolved } from './resolve';
 import type { ReviewSent } from '../lib/reviewWhatsApp';
 import { ApiError } from './http';
 import type { GtmApi } from './gtm';
 import type { CallRow } from '../lib/calls';
-import type { OnCallSetting, PersonActivity } from '../lib/salesActivity';
+import type { OnCallSetting, PersonActivity, TargetSetting } from '../lib/salesActivity';
 import type { RescueRow } from '../lib/followUps';
 import { DEFAULT_RULES, type SalesCoupon } from '../lib/salesCoupons';
 import { addDays, istDate } from '../lib/dates';
@@ -100,7 +101,7 @@ const chats: ChatDetail[] = [
     lastMessageAt: ago(30), lastInboundAt: ago(30), canMove: true, canHide: true, hidden: null, lead: null,
     reply: { allowed: true, windowOpen: false, windowClosesAt: null, optedOut: false },
     firstReply: null, ai: null, customerLanguage: null,
-    messages: [msg('n1', 'in', 'Need seat covers for Creta', 30), msg('n2', 'in', '', 29.9, { type: 'audio', media: { mime: 'audio/ogg' } })],
+    messages: [msg('n1', 'in', 'Need seat covers for Creta', 30), msg('n2', 'in', '', 29.9, { type: 'audio', media: { mime: 'audio/ogg' } }), msg('n3', 'in', '', 29.8, { type: 'document', media: { mime: 'application/pdf' } })],
   },
 ];
 const rowOf = (c: ChatDetail): ChatRow => {
@@ -116,6 +117,12 @@ const findChat = (phone: string) => {
   if (!c) throw new ApiError('Chat not found', 404);
   return c;
 };
+export function mockSetChatResolved(kind: 'whatsapp' | 'instagram', id: string, resolved: Resolved | null) {
+  const entry: ResolutionEntry = { type: resolved ? 'resolve' : 'reopen', at: new Date().toISOString(), by: 'Demo Staff', label: resolved?.label ?? null, note: resolved?.note ?? '' };
+  const patch = { resolved, hidden: resolved ? { at: entry.at, byName: 'Demo Staff' } : null };
+  if (kind === 'instagram') dm = { ...dm, ...patch, resolutionLog: [entry, ...(dm.resolutionLog ?? [])] };
+  else { const c = findChat(id); Object.assign(c, patch, { resolutionLog: [entry, ...(c.resolutionLog ?? [])] }); }
+}
 const sentKeys = new Set<string>();
 const inboxRows: InboxRow[] = [
   { key: 'whatsapp:+919800000401', kind: 'whatsapp', id: '+919800000401', name: 'Nikhil R', phone: '+919800000401', preview: 'ഇത് എന്റെ കാറാണ്…', at: ago(0.2), status: 'needs_reply', owner: { name: 'You', mine: true }, waiting: true, followUp: null, also: ['website'] },
@@ -139,7 +146,7 @@ let dm: InstagramChat = {
   ],
 };
 
-let target = { dailyFollowUps: 15, dailyNewLeads: 5, updatedAt: ago(200), updatedByName: 'Admin' };
+let target: TargetSetting = { dailyFollowUps: 15, dailyNewLeads: 5, monthlyTeamSales: 4000000, updatedAt: ago(200), updatedByName: 'Admin' };
 
 let onCall: OnCallSetting = { userId: null, name: '', updatedAt: null, updatedByName: '', choices: [{ id: 'u2', name: 'Divya' }, { id: 'u3', name: 'Rahul' }] };
 const reviewSent = new Map<string, ReviewSent>();
@@ -158,6 +165,13 @@ export function createMockGtmApi(): GtmApi {
     async teamActivity(from, to) {
       await wait();
       return { from, to, target: target.dailyFollowUps, people: [person('u1', 'Anoop', true, 88), person('u2', 'Divya', false, 64), person('u3', 'Rahul', false, 41)] };
+    },
+    async salesMonth() {
+      await wait();
+      return {
+        month: istDate().slice(0, 7), daysLeft: 4, countdown: true, target: target.monthlyTeamSales ?? 4000000, done: 874524, left: 3125476, reached: false,
+        me: { sales: 3, value: 146349 }, noSale: { days: 3, lastSaleAt: new Date(Date.now() - 5 * 86_400_000).toISOString() },
+      };
     },
     async target() { await wait(); return target; },
     async setTarget(field, value) {
@@ -241,14 +255,14 @@ export function createMockGtmApi(): GtmApi {
     async chatSummary() { await wait(); return { mode: 'off', style: 'first_reply', assistantName: 'Sprocket', needsHuman: chats.filter((c) => c.needsHuman).length }; },
     async chats(o) {
       await wait();
-      let rows = chats.filter((c) => (o.filter === 'hidden' ? !!c.hidden : !c.hidden));
+      let rows = chats.filter((c) => (o.filter === 'resolved' ? !!c.resolved : o.filter === 'hidden' ? !!c.hidden && !c.resolved : !c.hidden));
       if (o.filter === 'mine') rows = rows.filter((c) => c.owner?.id === 'u-me');
       if (o.filter === 'needs_human') rows = rows.filter((c) => c.needsHuman);
       const q = o.q.trim().toLowerCase();
       if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || c.phone.includes(q));
       return { chats: rows.map(rowOf), nextCursor: null };
     },
-    async chat(phone) { await wait(); return { ...findChat(phone) }; },
+    async chat(phone) { await wait(); return { ...findChat(phone), canResolve: true }; },
     async chatPeople() { await wait(); return [{ userId: 'u-me', name: 'You', head: true }, { userId: 'u2', name: 'Divya', head: false }]; },
     async pauseChat(phone, action) { await wait(); const c = findChat(phone); c.paused = action === 'pause'; return { ...c }; },
     async hideChat(phone, action) {
@@ -303,7 +317,7 @@ export function createMockGtmApi(): GtmApi {
 
     async dmSummary() { await wait(); return { mode: 'live', assistantName: 'Sprocket', salesWaitMinutes: 5, pauseResumeHours: 12 }; },
     async dmPeople() { await wait(); return [{ userId: 'u-me', name: 'You', head: true }, { userId: 'u2', name: 'Divya', head: false }]; },
-    async dm() { await wait(); return dm; },
+    async dm() { await wait(); return { ...dm, canResolve: true }; },
     async dmAction(_id, action) {
       await wait();
       dm = action === 'hide' || action === 'unhide'
@@ -325,7 +339,9 @@ export function createMockGtmApi(): GtmApi {
     async inbox(o) {
       await wait();
       const kinds: Record<string, string[]> = { whatsapp: ['whatsapp'], instagram: ['instagram'], meta: ['meta'], calls: ['call'], website: ['website'], partners: ['partner'] };
-      let rows = o.tab === 'all' ? inboxRows : inboxRows.filter((r) => kinds[o.tab]?.includes(r.kind));
+      const closed = (r: InboxRow) => (r.kind === 'instagram' ? !!dm.resolved : !!chats.find((c) => c.phone === r.id)?.resolved);
+      let rows = o.tab === 'resolved' ? inboxRows.filter(closed).map((r) => ({ ...r, status: 'lost' as const, waiting: false }))
+        : o.tab === 'all' ? inboxRows.filter((r) => !closed(r)) : inboxRows.filter((r) => kinds[o.tab]?.includes(r.kind));
       if (o.view === 'mine') rows = rows.filter((r) => r.owner?.mine);
       const q = o.q.trim().toLowerCase();
       if (q) rows = rows.filter((r) => r.name.toLowerCase().includes(q) || (r.phone ?? '').includes(q));
