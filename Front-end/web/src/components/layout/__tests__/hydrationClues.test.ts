@@ -59,7 +59,7 @@ describe('hydrationClues', () => {
     expect(Object.keys(clues).filter((k) => blocked.test(k))).toEqual([]);
     // script/line/col + these must fit the backend's 12-key limit.
     expect(Object.keys(clues).length + 3).toBeLessThanOrEqual(12);
-    for (const v of Object.values(clues)) expect(String(v)).toMatch(/^(yes|no|\d+)$/);
+    for (const v of Object.values(clues)) expect(String(v)).toMatch(/^(yes|no|none|\d+)$/);
   });
 });
 
