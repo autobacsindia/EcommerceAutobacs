@@ -24,7 +24,7 @@ import {
 
 /** How often the tab badges and the list check for new leads (WhatsApp also arrives live). */
 export const INBOX_REFRESH_MS = 30_000;
-const GREEN = 'bg-[#0A5C33]';
+const GREEN = 'bg-gold';
 
 function Avatar({ row, size = 'h-12 w-12' }: { row: InboxRow; size?: string }) {
   const badge = KIND_BADGE[row.kind];
@@ -52,7 +52,7 @@ function Row({ row, open, onOpen }: { row: InboxRow; open: boolean; onOpen: () =
         <span className="min-w-0 flex-1 border-b border-gray-100 pb-2.5">
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate font-semibold text-gray-900">{row.name}</span>
-            <span className={`shrink-0 text-xs ${row.waiting ? 'font-semibold text-[#0A5C33]' : 'text-gray-500'}`}>{rowTime(row.at)}</span>
+            <span className={`shrink-0 text-xs ${row.waiting ? 'font-semibold text-gold' : 'text-gray-500'}`}>{rowTime(row.at)}</span>
           </span>
           <span className="mt-0.5 flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm text-gray-600">{row.preview || ' '}</span>
@@ -230,7 +230,7 @@ export default function SalesInboxPage() {
                 onClick={() => { setOpen(null); setOpenReview(null); setParam({ tab: t.key === 'all' ? null : t.key, chat: null }); }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${on ? `${GREEN} border-transparent text-white` : badge ? 'border-red-200 bg-red-50 text-gray-800' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
                 {t.label}
-                {badge && <span aria-label={`${badge} new`} className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-[#0A5C33]' : 'bg-red-600 text-white'}`}>{badge}</span>}
+                {badge && <span aria-label={`${badge} new`} className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-gold' : 'bg-red-600 text-white'}`}>{badge}</span>}
                 {(t.key === 'website' || t.key === 'meta') && !!overdue[t.key] && (
                   <span aria-label={`${overdue[t.key]} follow-ups late`} title="Follow-ups past their next follow-up time"
                     className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-amber-800' : 'bg-amber-100 text-amber-900'}`}>{overdue[t.key]} late</span>
