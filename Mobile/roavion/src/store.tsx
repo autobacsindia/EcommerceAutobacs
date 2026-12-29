@@ -52,7 +52,7 @@ interface AppState {
   /** null = signed out, undefined = still checking on launch. */
   customer: Customer | null | undefined;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string, phone?: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string, phone?: string, accountType?: Record<string, unknown>) => Promise<void>;
   /** Opens Google in the phone's browser. Rejects with GoogleSignInCancelled when the customer backs out. */
   signInWithGoogle: () => Promise<void>;
   /** iOS only. Rejects with the native error when the customer closes Apple's sheet (see isAppleCancel). */
@@ -225,8 +225,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await refreshCart();
   }, [refreshCart]);
 
-  const signUp = useCallback(async (name: string, email: string, password: string, phone?: string) => {
-    const me = await apiRegister(name, email, password, phone);
+  const signUp = useCallback(async (name: string, email: string, password: string, phone?: string, accountType?: Record<string, unknown>) => {
+    const me = await apiRegister(name, email, password, phone, accountType);
     setCustomer(me);
     setMeUnknown(false);
     await mergeGuestCart().catch(() => {});

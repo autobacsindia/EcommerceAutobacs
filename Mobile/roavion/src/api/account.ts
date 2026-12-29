@@ -102,12 +102,14 @@ export async function login(email: string, password: string): Promise<Customer> 
   return toCustomer(res.user);
 }
 
-export async function register(name: string, email: string, password: string, phone?: string): Promise<Customer> {
+export async function register(name: string, email: string, password: string, phone?: string, accountType?: Record<string, unknown>): Promise<Customer> {
   const res = await api.post<AuthResponse>('/auth/register', {
     name: name.trim(),
     email: email.trim().toLowerCase(),
     password,
     ...(phone ? { phone: phone.trim() } : {}),
+    // Personal or business (toAccountTypePayload); the server checks the GSTIN before it creates anything.
+    ...(accountType ?? {}),
   });
   await keepToken(res);
   return toCustomer(res.user);
