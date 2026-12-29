@@ -1,6 +1,6 @@
 /**
- * My team (RV web: /team/members) — every team; the admin's Staff screen (any
- * team, change team / head) stays on RV web. The server pins a person to their
+ * My team (RV web: /team/members) — every team. The admin changes a
+ * team or role on app/staff-teams.tsx. The server pins a person to their
  * own team and says whether they manage it (`canManage`: heads); everything a
  * head can do here is behind that flag and a second "Yes":
  *   GET  /staff/team                              members + open invites

@@ -64,7 +64,7 @@ export type Access = {
   featureSwitches: boolean;
   /** Website errors: the developer team (fix + mark resolved) and the marketing team (read only; the server scopes the list and decides canResolve). */
   siteErrors: boolean;
-  /** Support tickets, product reviews and stock requests: the server lets only the admin in. */
+  /** Support tickets, product reviews, stock requests, and the company pages (overview, team activity, revenue, staff, reels, press, trade price): the admin only, as on RV web. */
   adminDesk: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
   hotSoup: boolean;
@@ -86,7 +86,7 @@ export type Access = {
   paymentsDesk: boolean;
   /** My profile (photo, name, phone…) — everyone who uses the panel. Change password is hidden for a company login (Me tab). */
   profile: boolean;
-  /** My team + Past members (navFor: every team). The admin's Staff screen (any team, change team / head) stays on RV web. */
+  /** My team + Past members (navFor: every team). The admin changes a team or role on Staff and teams (`adminDesk`). */
   myTeam: boolean;
   /** Lessons and Training (navFor: every team). The admin's own library is /admin on RV web. */
   learning: boolean;
