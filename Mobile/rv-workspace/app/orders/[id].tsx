@@ -1,6 +1,6 @@
 /**
  * One order: customer (call / WhatsApp), address, items, money and records
- * (src/orders/OrderFacts.tsx, to look at only), where
+ * (src/orders/OrderFacts.tsx), where
  * each line is up to, parcels with courier + tracking, and the history.
  *   paid lists   → GET /staff/work/orders/:id
  *   seller lists → GET /staff/sales/orders/:id (+ the work order's parcels once paid)
@@ -11,8 +11,9 @@
  * photos staff attached (src/orders/ParcelDispatch.tsx), and accounts / the admin
  * get the GST invoice card (src/orders/GstInvoiceCard.tsx). Money on the order:
  * accounts approve / send back / send refunds (src/orders/RefundParts.tsx), and
- * procurement raises supplier payments and manages supplier parts
- * (src/orders/SupplierLine.tsx) — each only when the server allows it.
+ * procurement raises supplier payments, made-to-order deals and supplier parts
+ * (src/orders/SupplierLine.tsx) — each only when the server allows it. The admin can
+ * cancel the order or some items and refund it (src/orders/AdminOrder.tsx).
  */
 import { Linking, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -36,10 +37,13 @@ import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { OrderInstallerCard } from '../../src/orders/OrderInstaller';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
-import { useAccess } from '../../src/auth/session';
-import { gstInvoiceKey, orderCreditKey, orderInstallerKey, orderPaymentsKey, productChangesKey } from '../../src/work/keys';
+import { useAccess, useMe } from '../../src/auth/session';
+import { adminOrderKey, cancellationsKey, gstInvoiceKey, orderCreditKey, orderInstallerKey, customerBankKey, orderPaymentsKey, priceCorrectionsKey, productChangesKey } from '../../src/work/keys';
 import { OrderSalesType } from '../../src/orders/ShipBeforePay';
 import { ReviewWhatsApp } from '../../src/orders/ReviewWhatsApp';
+import { AdminOrderCard } from '../../src/orders/AdminOrder';
+import { CustomerBankCard } from '../../src/orders/CustomerBank';
+import { PriceCorrectionsCard } from '../../src/orders/PriceCorrections';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
 import { OrderRating } from '../../src/orders/OrderRating';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
@@ -131,6 +135,8 @@ function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }
       ) : null}
       <OrderRefunds order={o} />
       <OrderMoneyCard o={o} />
+      <PriceCorrectionsCard orderId={o.id} customer={o.customer.name} />
+      {o.canSeeCustomerBank ? <CustomerBankCard orderId={o.id} /> : null}
       <SaleHistoryCard o={o} />
       {supplierMoney ? <OrderSupplierRecords orderId={o.id} pay={pay.data} /> : null}
       <HistoryCard history={o.history} />
@@ -144,6 +150,7 @@ export default function OrderScreen() {
   const list: OrderList = LISTS.includes(params.list as OrderList) ? (params.list as OrderList) : 'processing';
   const kind = detailKind(list);
   const access = useAccess();
+  const isAdmin = useMe().role === 'admin';
 
   const work = useQuery({ queryKey: ['order', id, 'work'], queryFn: () => ordersApi.workOrder(id), enabled: kind === 'work' });
   const sales = useQuery({
@@ -169,6 +176,9 @@ export default function OrderScreen() {
     () => (access.gstInvoices ? qc.invalidateQueries({ queryKey: gstInvoiceKey(id) }) : undefined),
     () => (access.supplierCredit ? Promise.all([qc.invalidateQueries({ queryKey: orderPaymentsKey(id) }), qc.invalidateQueries({ queryKey: orderCreditKey(id) })]) : undefined),
     () => qc.invalidateQueries({ queryKey: productChangesKey(id) }),
+    () => qc.invalidateQueries({ queryKey: customerBankKey(id) }),
+    () => qc.invalidateQueries({ queryKey: priceCorrectionsKey(id) }),
+    () => (isAdmin ? Promise.all([qc.invalidateQueries({ queryKey: adminOrderKey(id) }), qc.invalidateQueries({ queryKey: cancellationsKey(id) })]) : undefined),
   );
   if (main.isPending) return <DetailSkeleton />;
   if (main.error && !main.data) {
@@ -253,8 +263,10 @@ export default function OrderScreen() {
 
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 
+      {isAdmin ? <AdminOrderCard orderId={o.id} /> : null}
+
       <T kind="small" style={{ textAlign: 'center' }}>
-        Made-to-order supplier deals and supplier refunds to us are done on RV web.
+        Supplier refunds to us are recorded on RV web.
       </T>
     </Screen>
   );
