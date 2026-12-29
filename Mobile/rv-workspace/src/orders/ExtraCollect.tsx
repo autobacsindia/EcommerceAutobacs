@@ -94,7 +94,7 @@ function BankForm({ x, act, onClose }: { x: Extra; act: ReturnType<typeof useCol
         title={`Send ${rupees(x.amount)} to Accounts to check?`}
         rows={[['Amount', rupees(x.amount)], ['Paid by', x.customer.name], ['Reference', d.reference.trim()], ['Paid on', formatDay(d.paidOn)], ['Note', d.note.trim()]]}
         note="It stays unpaid until Accounts finds the money in the bank. Any payment link for it is cancelled, so the customer cannot pay twice."
-        act={act} label="Send to Accounts" onConfirm={() => void act.run({ d, files })} onBack={() => setSure(false)}
+        act={act} label="Send" onConfirm={() => void act.run({ d, files })} onBack={() => setSure(false)}
       />
     );
   }

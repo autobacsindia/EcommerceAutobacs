@@ -32,7 +32,7 @@ function AskForm({ orderId, customer, onClose }: { orderId: string; customer: st
   if (sure) {
     return (
       <ConfirmMoney title={`Ask for ${rupees(Number(f.amount))} extra?`} rows={[['Amount', `${rupees(Number(f.amount))}, GST included`], ['Customer', customer], ['Reason', f.reason.trim()]]}
-        note="Accounts approves it first. After that you can send the payment link." act={act} label="Send to Accounts" onConfirm={() => void act.run(f)} onBack={() => setSure(false)} />
+        note="Accounts approves it first. After that you can send the payment link." act={act} label="Send" onConfirm={() => void act.run(f)} onBack={() => setSure(false)} />
     );
   }
   return (
