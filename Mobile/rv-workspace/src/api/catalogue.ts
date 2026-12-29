@@ -78,7 +78,19 @@ export type CatalogueProduct = {
   tags?: string[];
   features?: string[];
   whyChoose?: string[];
+  packageContents?: string[];
+  specifications?: { key?: string; value?: string }[];
   isFeatured?: boolean;
+  isFastMoving?: boolean;
+  isOfferFeatured?: boolean;
+  offerStartDate?: string | null;
+  offerEndDate?: string | null;
+  /** ₹ per unit; null = the packing rate for its size. */
+  packingFee?: number | null;
+  returnPolicy?: { returnable?: boolean; cancellable?: boolean; nonReturnReason?: string | null } | null;
+  vehicleFitYears?: FitYearRow[];
+  shippingSize?: ShippingSize | null;
+  listedSize?: ListedSize | null;
   shippingClass?: ShippingClass | null;
   /** 'manual' = a person chose it; 'auto' = the server worked it out from the sizes. */
   shippingClassSource?: 'manual' | 'auto' | null;
@@ -91,6 +103,12 @@ export type ShippingClass = 'small' | 'medium' | 'large' | 'xl';
 export type FestivalSetting = { mode: 'none' | 'custom'; percent?: number };
 export type SeoReviewStatus = 'todo' | 'in_progress' | 'done';
 export type SeoReview = { status?: SeoReviewStatus | null; updatedAt?: string | null };
+/** Model years a product fits, per vehicle. yearTo null = onwards. */
+export type FitYearRow = { vehicle: string | { _id: string }; yearFrom: number; yearTo?: number | null };
+/** The packed parcel; null = not measured. */
+export type ShippingSize = { weightKg?: number | null; lengthCm?: number | null; breadthCm?: number | null; heightCm?: number | null };
+/** The bare product's size as listed online. */
+export type ListedSize = ShippingSize & { sourceUrl?: string | null; estimated?: boolean };
 /** One model of a product, as saved. */
 export type ProductVariant = {
   _id?: string;
@@ -145,6 +163,18 @@ export type BlogCommentPage = { comments: BlogComment[]; page: number; pages: nu
 
 export type PageSeoRow = { path: string; label: string; group: string; defaultTitle?: string; defaultDescription?: string; seo: Seo; updatedAt: string | null };
 
+export type VariantBody = {
+  _id?: string;
+  wpVariationId?: number;
+  label: string;
+  attributes: { name: string; option: string }[];
+  price: number;
+  originalPrice: number | null;
+  salePrice?: number;
+  stock: StockStatus;
+  sku?: string;
+  imageKey?: string;
+};
 /** The JSON body of a product save (lib/catalogueForms productBody). Only changed keys are present. */
 export type ProductBody = {
   name?: string;
@@ -157,7 +187,31 @@ export type ProductBody = {
   brand?: string;
   categories?: string[];
   compatibleVehicles?: string[];
-  uploadedImages?: { url: string; public_id: string }[];
+  slug?: string;
+  sku?: string;
+  tags?: string[];
+  features?: string[];
+  whyChoose?: string[];
+  packageContents?: string[];
+  specifications?: { key: string; value: string }[];
+  isFeatured?: boolean;
+  isFastMoving?: boolean;
+  isOfferFeatured?: boolean;
+  offerStartDate?: string | null;
+  offerEndDate?: string | null;
+  /** '' ends the countdown. */
+  saleEndsAt?: string;
+  /** null = back to the packing rate for its size. */
+  packingFee?: number | null;
+  returnPolicy?: { returnable: boolean; cancellable: boolean; nonReturnReason: string | null };
+  vehicleFitYears?: { vehicle: string; yearFrom: number; yearTo: number | null }[];
+  shippingSize?: Required<ShippingSize>;
+  listedSize?: Required<ListedSize>;
+  /** '' = Automatic. */
+  shippingClass?: '' | ShippingClass;
+  /** Always every model: the server replaces the list. */
+  variants?: VariantBody[];
+  uploadedImages?: { url: string; public_id: string; variantOwned?: boolean }[];
   deletePublicIds?: string[];
   imageOrder?: string[];
   primaryImage?: string;
@@ -238,10 +292,11 @@ export interface CatalogueApi {
   products(input: { page: number; search: string; status: ProductStatusFilter; filters?: ProductFilters }): Promise<ProductPage>;
   product(id: string): Promise<CatalogueProduct>;
   saveProduct(id: string, body: ProductBody): Promise<void>;
-  /** A signed target for one new product picture (grouped under the product's own folder). */
-  productImageTarget(productId: string, contentType: string): Promise<ImageUploadCreds>;
+  /** A signed target for one new product picture, in the product's own folder (null = a product not made yet). */
+  productImageTarget(productId: string | null, contentType: string): Promise<ImageUploadCreds>;
   brandOptions(): Promise<BrandOption[]>;
   categories(counts: boolean): Promise<CategoryRow[]>;
+  /** At most 500; `truncated` = there are more, found with `vehicles({ search })`. */
   vehicleOptions(): Promise<{ vehicles: VehicleOption[]; truncated: boolean }>;
 
   brands(input: { page: number; search: string; inactiveToo: boolean }): Promise<BrandPage>;
@@ -278,8 +333,8 @@ export function createCatalogueApi({ http, isWeb }: { http: Http; isWeb: boolean
     await withPhoto(form, file, isWeb, fileField);
     await http.upload(path, form, method);
   }
-  const signFor = (folder: 'products' | 'articles', subId: string, contentType: string) =>
-    http.post<ImageUploadCreds>(cataloguePaths.uploadSignature, { folder, subId, files: [{ contentType }] });
+  const signFor = (folder: 'products' | 'articles', subId: string | null, contentType: string) =>
+    http.post<ImageUploadCreds>(cataloguePaths.uploadSignature, { folder, ...(subId ? { subId } : {}), files: [{ contentType }] });
 
   return {
     async products({ page, search, status, filters }) {

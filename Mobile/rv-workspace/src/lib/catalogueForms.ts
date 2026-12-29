@@ -17,9 +17,16 @@
  */
 import { ApiError } from '../api/http';
 import type { PickedFile } from './attachments';
+import { formatWhen } from './dates';
+import { isoOfWhen, whenOf, type When } from './marketingForms';
+import {
+  amountOf, attributeNameOf, firstSizeError, linesBody, listedBody, listedDraftOf, modelDraftOf, modelErrors, modelsBody, modelsEdited, modelsLocked,
+  modelsSummary, sizeBody, sizeClassChoice, sizeDraftOf, sourceUrlError, specsBody, tagsBody, yearsBody, yearsDraftOf, yearsError,
+  type ListedDraft, type ModelDraft, type SizeClassChoice, type SizeDraft, type SpecDraft, type YearsDraft,
+} from './productParts';
 import type {
   Brand, CatalogueProduct, CategoryRow, FestivalSetting, FormFields, Post, PostBody, ProductBody, ProductImage, ProductType, Seo, SeoReview, SeoReviewStatus,
-  ShippingClass, StockStatus, Vehicle,
+  ShippingClass, StockStatus, Vehicle, VehicleOption,
 } from '../api/catalogue';
 
 export type Errors<K extends string = string> = Partial<Record<K, string>>;
@@ -69,18 +76,24 @@ export const idOf = (r: string | { _id: string } | null | undefined): string => 
 const ids = (rs: (string | { _id: string })[] | null | undefined): string[] => (rs ?? []).map(idOf).filter(Boolean);
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 
+export const vehicleLabel = (v: Pick<VehicleOption, 'make' | 'model'>) => `${v.make} ${v.model}`.trim();
+/** One list of vehicles from several, first one wins. */
+export function mergeVehicles(...lists: VehicleOption[][]): VehicleOption[] {
+  const byId = new Map<string, VehicleOption>();
+  for (const v of lists.flat()) if (!byId.has(v._id)) byId.set(v._id, v);
+  return [...byId.values()];
+}
+/** The saved product's own vehicles, when the server sent their names. */
+export const knownVehicles = (p: Pick<CatalogueProduct, 'compatibleVehicles'> | null | undefined): VehicleOption[] =>
+  (p?.compatibleVehicles ?? []).flatMap((v) => (typeof v === 'object' && v?.make ? [{ _id: v._id, make: v.make, model: v.model ?? '' }] : []));
+
 /** RV web's slug rule (lowercase letters, numbers, hyphens). */
 export function slugify(s: string): string {
   return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 const SLUG = /^[a-z0-9-]+$/;
 
-/** "1,299.50" → 1299.5; null when it is not a plain amount. */
-export function amountOf(s: string): number | null {
-  const t = s.replace(/[,\s₹]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  return Number(t);
-}
+export { amountOf };
 
 // ── SEO (RV web components/admin/SeoPanel) ───────────────────────────────────
 
@@ -194,11 +207,39 @@ export type ProductDraft = {
   gallery: GalleryItem[];
   primaryKey: string | null;
   seo: SeoDraft;
+  type: ProductType;
+  attributeName: string;
+  models: ModelDraft[];
+  slug: string;
+  sku: string;
+  tags: string;
+  features: string[];
+  whyChoose: string[];
+  packageContents: string[];
+  specs: SpecDraft[];
+  isFeatured: boolean;
+  isFastMoving: boolean;
+  isOfferFeatured: boolean;
+  offerStarts: When;
+  offerEnds: When;
+  saleEnds: When;
+  packingFee: string;
+  returnable: boolean;
+  cancellable: boolean;
+  nonReturnReason: string;
+  years: YearsDraft;
+  shippingSize: SizeDraft;
+  listedSize: ListedDraft;
+  shippingClass: SizeClassChoice;
+  /** Filled at save time: the address of each uploaded model photo, by its key. */
+  uploadedPhotos?: Record<string, string>;
 };
-export type ProductField = 'name' | 'shortDescription' | 'price' | 'originalPrice' | 'stock' | 'isActive' | 'brand' | 'categories' | 'vehicles' | 'images' | 'seo';
+export type ProductField = 'name' | 'shortDescription' | 'price' | 'originalPrice' | 'stock' | 'isActive' | 'brand' | 'categories' | 'vehicles' | 'images' | 'seo'
+  | 'type' | 'models' | 'slug' | 'sku' | 'tags' | 'features' | 'whyChoose' | 'packageContents' | 'specs' | 'isFeatured' | 'isFastMoving'
+  | 'isOfferFeatured' | 'offerStarts' | 'offerEnds' | 'saleEnds' | 'packingFee' | 'returnPolicy' | 'years' | 'shippingSize' | 'listedSize' | 'shippingClass';
 
 const typeOf = (p: Pick<CatalogueProduct, 'productType'>): ProductType => p.productType ?? 'simple';
-/** A product with models keeps its prices and stock per model — set on RV web. */
+/** A product with models keeps its prices and stock per model. */
 export const hasModels = (p: Pick<CatalogueProduct, 'productType'>) => typeOf(p) === 'variable';
 
 function galleryOf(p: CatalogueProduct): { gallery: GalleryItem[]; primaryKey: string | null } {
@@ -221,6 +262,30 @@ export function productDraftOf(p: CatalogueProduct): ProductDraft {
     vehicles: ids(p.compatibleVehicles),
     ...galleryOf(p),
     seo: seoDraftOf(p.seo),
+    type: typeOf(p),
+    attributeName: attributeNameOf(p),
+    models: (p.variants ?? []).map(modelDraftOf),
+    slug: p.slug ?? '',
+    sku: p.sku ?? '',
+    tags: (p.tags ?? []).join(', '),
+    features: [...(p.features ?? [])],
+    whyChoose: [...(p.whyChoose ?? [])],
+    packageContents: [...(p.packageContents ?? [])],
+    specs: (p.specifications ?? []).map((x) => ({ key: x?.key ?? '', value: x?.value ?? '' })),
+    isFeatured: p.isFeatured === true,
+    isFastMoving: p.isFastMoving === true,
+    isOfferFeatured: p.isOfferFeatured === true,
+    offerStarts: whenOf(p.offerStartDate),
+    offerEnds: whenOf(p.offerEndDate),
+    saleEnds: whenOf(p.saleEndsAt),
+    packingFee: p.packingFee != null ? String(p.packingFee) : '',
+    returnable: p.returnPolicy?.returnable !== false,
+    cancellable: p.returnPolicy?.cancellable !== false,
+    nonReturnReason: p.returnPolicy?.nonReturnReason ?? '',
+    years: yearsDraftOf(p.vehicleFitYears),
+    shippingSize: sizeDraftOf(p.shippingSize),
+    listedSize: listedDraftOf(p.listedSize),
+    shippingClass: sizeClassChoice(p),
   };
 }
 
@@ -238,24 +303,75 @@ export function productValue(p: CatalogueProduct, f: ProductField): unknown {
     case 'vehicles': return [...ids(p.compatibleVehicles)].sort();
     case 'images': { const g = galleryOf(p); return [g.gallery.map((i) => i.key), g.primaryKey]; }
     case 'seo': return seoDraftOf(p.seo);
+    case 'type': return typeOf(p);
+    case 'models': return p.variants ?? [];
+    case 'slug': return p.slug ?? '';
+    case 'sku': return p.sku ?? '';
+    case 'tags': return p.tags ?? [];
+    case 'features': return p.features ?? [];
+    case 'whyChoose': return p.whyChoose ?? [];
+    case 'packageContents': return p.packageContents ?? [];
+    case 'specs': return specsBody(productDraftOf(p).specs);
+    case 'isFeatured': return p.isFeatured === true;
+    case 'isFastMoving': return p.isFastMoving === true;
+    case 'isOfferFeatured': return p.isOfferFeatured === true;
+    case 'offerStarts': return p.offerStartDate ?? null;
+    case 'offerEnds': return p.offerEndDate ?? null;
+    case 'saleEnds': return p.saleEndsAt ?? null;
+    case 'packingFee': return p.packingFee ?? null;
+    case 'returnPolicy': { const d = productDraftOf(p); return [d.returnable, d.cancellable, d.nonReturnReason]; }
+    case 'years': return yearsBody(ids(p.compatibleVehicles), yearsDraftOf(p.vehicleFitYears));
+    case 'shippingSize': return sizeDraftOf(p.shippingSize);
+    case 'listedSize': return listedDraftOf(p.listedSize);
+    case 'shippingClass': return [p.shippingClass ?? null, p.shippingClassSource ?? null];
   }
 }
+
+/** Where a model's just-chosen photo is kept among the uploads. */
+export const modelPhotoKey = (m: Pick<ModelDraft, 'key'>) => `model:${m.key}`;
 
 /** The gallery with each just-chosen picture swapped for its uploaded reference (key = public_id). */
 export function resolveGallery(d: ProductDraft, uploaded: Map<string, { url: string; publicId: string }>): ProductDraft {
   const swap = (key: string | null) => (key && uploaded.get(key)?.publicId) || key;
+  const uploadedPhotos: Record<string, string> = {};
+  for (const m of d.models) { const up = uploaded.get(modelPhotoKey(m)); if (up) uploadedPhotos[up.publicId] = up.url; }
   return {
     ...d,
+    uploadedPhotos,
     gallery: d.gallery.map((i) => {
       const up = uploaded.get(i.key);
       return up ? { key: up.publicId, url: up.url, isNew: true, variantOwned: false } : i;
     }),
     primaryKey: swap(d.primaryKey),
+    // A model's new photo is uploaded under the model's own key.
+    models: d.models.map((m) => {
+      const up = uploaded.get(modelPhotoKey(m));
+      return up ? { ...m, photo: undefined, imageKey: up.publicId } : m;
+    }),
   };
 }
 
-/** A sale countdown (set on RV web) is running: its end date is still ahead. */
+/** A sale countdown is running: its end date is still ahead. */
 export const saleRunning = (p: Pick<CatalogueProduct, 'saleEndsAt'>, now: number = Date.now()) => !!p.saleEndsAt && Date.parse(p.saleEndsAt) > now;
+
+const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const nameOfVehicle = (p: CatalogueProduct) => (id: string) => {
+  const v = (p.compatibleVehicles ?? []).find((x) => idOf(x) === id);
+  return typeof v === 'object' && v?.make ? `${v.make} ${v.model ?? ''}`.trim() : 'A vehicle';
+};
+
+export type ProductCheck = {
+  body: ProductBody | null;
+  errors: Errors<ProductField | 'gallery'>;
+  changed: ProductField[];
+  /**
+   * What must still be as it was loaded for this save to be safe: the changed
+   * fields, plus the ones the server ties to them. Sending the price sends the
+   * product type, and a type other than "with models" makes the server drop
+   * every model, so the type is checked too.
+   */
+  guard: ProductField[];
+};
 
 /**
  * The PUT /products/:id body with only what changed, or null with the reasons.
@@ -263,12 +379,21 @@ export const saleRunning = (p: Pick<CatalogueProduct, 'saleEndsAt'>, now: number
  * the price range (priceMin / priceMax, used by listings and search) when the
  * type is in the same request.
  */
-export function productBody(d: ProductDraft, saved: CatalogueProduct, now: number = Date.now()): { body: ProductBody | null; errors: Errors<ProductField | 'gallery'>; changed: ProductField[] } {
+export function productBody(d: ProductDraft, saved: CatalogueProduct, now: number = Date.now(), vehicleName: (id: string) => string = nameOfVehicle(saved)): ProductCheck {
   const e: Errors<ProductField | 'gallery'> = {};
   const was = productDraftOf(saved);
   const body: ProductBody = {};
   const changed: ProductField[] = [];
   const mark = (f: ProductField) => changed.push(f);
+  const guard: ProductField[] = [];
+  const models = d.type === 'variable';
+  const typeChanged = d.type !== typeOf(saved);
+  if (typeChanged) {
+    mark('type');
+    // Dropping every model (and its photo) is a delete: that stays on RV web.
+    if (hasModels(saved)) e.type = 'A product with models can only be changed back on RV web: that deletes its models.';
+    else body.productType = d.type;
+  }
 
   if (d.name.trim() !== was.name.trim()) {
     mark('name');
@@ -281,7 +406,18 @@ export function productBody(d: ProductDraft, saved: CatalogueProduct, now: numbe
     else body.shortDescription = d.shortDescription.trim();
   }
 
-  if (!hasModels(saved)) {
+  if (models) {
+    if (typeChanged || modelsEdited(d.models, d.attributeName, saved)) {
+      mark('models');
+      const list = modelsBody(d.models, d.attributeName);
+      const locked = modelsLocked(saved);
+      if (locked) e.models = locked;
+      else if (!list.length) e.models = 'Add at least one model.';
+      else if (Object.keys(modelErrors(d.models)).length) e.models = 'Fix the marked models.';
+      else if (typeChanged && saleRunning(saved, now)) e.models = 'A sale countdown is running. Clear its end date and save, then add the models.';
+      else { body.productType = 'variable'; body.variants = list; guard.push('type'); }
+    }
+  } else {
     const price = amountOf(d.price);
     const mrp = d.originalPrice.trim() ? amountOf(d.originalPrice) : null;
     // "38,999" for a saved 38999 is not a change.
@@ -290,19 +426,34 @@ export function productBody(d: ProductDraft, saved: CatalogueProduct, now: numbe
     if (priceChanged) {
       mark('price');
       if (price === null) e.price = 'Type the price in rupees, e.g. 12999.';
-      else { body.price = price; body.productType = typeOf(saved); }
+      else { body.price = price; body.productType = d.type; guard.push('type'); }
     }
     if (mrpChanged) {
       mark('originalPrice');
-      // RV web never sends an empty MRP, so it cannot be cleared from the form either.
-      if (!d.originalPrice.trim()) e.originalPrice = 'The MRP can’t be emptied here. Change it, or clear it on RV web.';
+      // RV web never sends an empty MRP, so it cannot be emptied there either.
+      if (!d.originalPrice.trim()) e.originalPrice = 'The MRP cannot be emptied. To show no discount, make it the same as the price.';
       else if (mrp === null) e.originalPrice = 'Type the MRP in rupees, e.g. 14999.';
       else body.originalPrice = mrp;
     }
-    // The server's sale-countdown rule: while a sale runs, the MRP must stay above the price.
-    if ((priceChanged || mrpChanged) && saleRunning(saved, now) && price !== null) {
-      const effMrp = mrpChanged ? mrp : saved.originalPrice ?? null;
-      if (effMrp === null || !(effMrp > price)) e.originalPrice = 'A sale countdown is running: the MRP must stay higher than the price.';
+    const ends = isoOfWhen(d.saleEnds, saved.saleEndsAt);
+    const endsChanged = ends === undefined || (ends ?? null) !== (saved.saleEndsAt ?? null);
+    const effMrp = mrpChanged ? mrp : saved.originalPrice ?? null;
+    const discount = price !== null && effMrp !== null && effMrp > price;
+    if (endsChanged) {
+      mark('saleEnds');
+      if (ends === undefined) e.saleEnds = 'Pick a real date and time.';
+      else if (ends === null) body.saleEndsAt = '';
+      else if (Date.parse(ends) <= now) e.saleEnds = 'The sale must end in the future.';
+      else if (!discount) e.originalPrice = e.originalPrice ?? 'A sale end date needs an MRP higher than the price.';
+      else {
+        // The server wants both prices in the same request, to check the sale is real.
+        Object.assign(body, { saleEndsAt: ends, price: price as number, originalPrice: effMrp as number, productType: d.type });
+        guard.push('type', 'price', 'originalPrice');
+      }
+    } else if ((priceChanged || mrpChanged) && saleRunning(saved, now) && price !== null) {
+      // The server's sale-countdown rule: while a sale runs, the MRP must stay above the price.
+      if (!discount) e.originalPrice = 'A sale countdown is running: the MRP must stay higher than the price.';
+      guard.push('price', 'originalPrice', 'saleEnds');
     }
     if (d.stock !== was.stock) { mark('stock'); body.stock = d.stock; }
   }
@@ -315,10 +466,88 @@ export function productBody(d: ProductDraft, saved: CatalogueProduct, now: numbe
     else body.categories = [...d.categories];
   }
   if (!sameSet(d.vehicles, was.vehicles)) { mark('vehicles'); body.compatibleVehicles = [...d.vehicles]; }
+  // Unpicking a vehicle drops its years on the server; the years go only when they were typed.
+  const typedYears = !equal(d.years, was.years);
+  const badYears = typedYears ? yearsError(d.vehicles, d.years, vehicleName, new Date(now)) : undefined;
+  const years = yearsBody(d.vehicles, d.years);
+  if (badYears || (typedYears && !equal(years, yearsBody(d.vehicles, was.years)))) {
+    mark('years');
+    if (badYears) e.years = badYears;
+    else { body.vehicleFitYears = years; guard.push('vehicles'); }
+  }
+
+  if (d.slug.trim() !== was.slug.trim()) {
+    mark('slug');
+    if (!SLUG.test(d.slug.trim())) e.slug = 'Only small letters, numbers and hyphens.';
+    else body.slug = d.slug.trim();
+  }
+  if (d.sku.trim() !== was.sku.trim()) {
+    mark('sku');
+    if (!d.sku.trim()) e.sku = 'The SKU cannot be emptied once it is set. Type another one.';
+    else body.sku = d.sku.trim();
+  }
+  const list = (f: 'tags' | 'features' | 'whyChoose' | 'packageContents', next: string[], old: string[]) => {
+    if (!equal(next, old)) { mark(f); body[f] = next; }
+  };
+  list('tags', tagsBody(d.tags), tagsBody(was.tags));
+  list('features', linesBody(d.features), linesBody(was.features));
+  list('whyChoose', linesBody(d.whyChoose), linesBody(was.whyChoose));
+  list('packageContents', linesBody(d.packageContents), linesBody(was.packageContents));
+  const half = d.specs.some((x) => !!x.key.trim() !== !!x.value.trim());
+  if (!equal(d.specs, was.specs) && (half || !equal(specsBody(d.specs), specsBody(was.specs)))) {
+    mark('specs');
+    if (half) e.specs = 'Each specification needs a name and a value.';
+    else body.specifications = specsBody(d.specs);
+  }
+
+  for (const f of ['isFeatured', 'isFastMoving', 'isOfferFeatured'] as const) if (d[f] !== was[f]) { mark(f); body[f] = d[f]; }
+  const offerStart = isoOfWhen(d.offerStarts, saved.offerStartDate);
+  const offerEnd = isoOfWhen(d.offerEnds, saved.offerEndDate);
+  if (offerStart === undefined || offerStart !== (saved.offerStartDate ?? null)) {
+    mark('offerStarts');
+    if (offerStart === undefined) e.offerStarts = 'Pick a real date and time.';
+    else body.offerStartDate = offerStart;
+  }
+  if (offerEnd === undefined || offerEnd !== (saved.offerEndDate ?? null)) {
+    mark('offerEnds');
+    if (offerEnd === undefined) e.offerEnds = 'Pick a real date and time.';
+    else body.offerEndDate = offerEnd;
+  }
+  if (('offerStartDate' in body || 'offerEndDate' in body) && offerStart && offerEnd) {
+    if (Date.parse(offerEnd) <= Date.parse(offerStart)) e.offerEnds = 'The offer must end after it starts.';
+    guard.push('offerStarts', 'offerEnds');
+  }
+
+  if (d.packingFee.trim() !== was.packingFee.trim()) {
+    const fee = d.packingFee.trim() ? amountOf(d.packingFee) : null;
+    if ((d.packingFee.trim() && fee === null) || (fee !== null && fee > 100000)) {
+      mark('packingFee');
+      e.packingFee = 'A number from 0 to 1,00,000, or empty for the rate for its size.';
+    } else if (fee !== (saved.packingFee ?? null)) { mark('packingFee'); body.packingFee = fee; }
+  }
+  const reason = d.returnable ? '' : d.nonReturnReason;
+  if (d.returnable !== was.returnable || d.cancellable !== was.cancellable || (!d.returnable && reason !== was.nonReturnReason)) {
+    mark('returnPolicy');
+    body.returnPolicy = { returnable: d.returnable, cancellable: d.cancellable, nonReturnReason: reason || null };
+  }
+  if (!equal(d.shippingSize, was.shippingSize)) {
+    mark('shippingSize');
+    const bad = firstSizeError(d.shippingSize);
+    if (bad) e.shippingSize = bad;
+    else body.shippingSize = sizeBody(d.shippingSize);
+  }
+  if (!equal(d.listedSize, was.listedSize)) {
+    mark('listedSize');
+    const bad = firstSizeError(d.listedSize) ?? sourceUrlError(d.listedSize.sourceUrl);
+    if (bad) e.listedSize = bad;
+    else body.listedSize = listedBody(d.listedSize);
+  }
+  if (d.shippingClass !== was.shippingClass) { mark('shippingClass'); body.shippingClass = d.shippingClass; }
 
   const order = d.gallery.map((i) => i.key);
   const primary = d.primaryKey && order.includes(d.primaryKey) ? d.primaryKey : order[0] ?? null;
   const galleryChanged = order.join('\n') !== was.gallery.map((i) => i.key).join('\n') || primary !== was.primaryKey;
+  const photos = d.models.filter((m) => !m.photo && m.imageKey && m.imageKey !== m.saved?.imageKey && !was.gallery.some((i) => i.key === m.imageKey));
   if (galleryChanged) {
     mark('images');
     const fresh = d.gallery.filter((i) => i.isNew);
@@ -332,6 +561,13 @@ export function productBody(d: ProductDraft, saved: CatalogueProduct, now: numbe
     if (primary) body.primaryImage = primary;
   }
 
+  // The models' own new photos go with the pictures, marked as belonging to a model.
+  if (body.variants && photos.length && d.uploadedPhotos) {
+    const refs = photos.flatMap((m) => { const url = d.uploadedPhotos?.[m.imageKey]; return url ? [{ url, public_id: m.imageKey, variantOwned: true }] : []; });
+    body.uploadedImages = [...(body.uploadedImages ?? []), ...refs];
+  }
+  if ((body.uploadedImages?.length ?? 0) + d.models.filter((m) => m.photo).length > MAX_NEW_IMAGES) e.gallery = `At most ${MAX_NEW_IMAGES} new pictures in one save.`;
+
   const seo = seoPayload(d.seo, saved.seo);
   if (seo) {
     mark('seo');
@@ -340,18 +576,38 @@ export function productBody(d: ProductDraft, saved: CatalogueProduct, now: numbe
     else body.seo = seo;
   }
 
-  if (Object.keys(e).length || !changed.length) return { body: null, errors: e, changed };
-  return { body, errors: e, changed };
+  const all = [...new Set([...changed, ...guard])];
+  if (Object.keys(e).length || !changed.length) return { body: null, errors: e, changed, guard: all };
+  return { body, errors: e, changed, guard: all };
 }
 
 /** Plain words for the confirm question: what this save changes on the live website. */
 export function productSummary(b: ProductBody, saved: CatalogueProduct): string {
   const parts: string[] = [];
-  if (b.price !== undefined) parts.push(`price ₹${saved.price} → ₹${b.price}`);
-  if (b.originalPrice !== undefined) parts.push(`MRP → ₹${b.originalPrice}`);
-  if (b.stock !== undefined) parts.push(`stock → ${STOCK_LABEL[b.stock].toLowerCase()}`);
+  const money = (n: number | null | undefined) => (n != null ? `₹${n}` : 'none');
+  const when = (iso: string | null | undefined) => (iso ? formatWhen(iso) : 'none');
+  if (b.variants) {
+    if (!hasModels(saved)) parts.push(`one price of ${money(saved.price)} becomes a price for each model`);
+    parts.push(...modelsSummary(b.variants, saved.variants));
+  }
+  // With a sale date both prices are sent even when they are the same.
+  if (b.price !== undefined && b.price !== saved.price) parts.push(`price from ${money(saved.price)} to ${money(b.price)}`);
+  if (b.originalPrice !== undefined && b.originalPrice !== saved.originalPrice) parts.push(`MRP from ${money(saved.originalPrice)} to ${money(b.originalPrice)}`);
+  if (b.saleEndsAt !== undefined) parts.push(`sale end date from ${when(saved.saleEndsAt)} to ${when(b.saleEndsAt)}`);
+  if (b.stock !== undefined) parts.push(`stock from ${STOCK_LABEL[stockOf(saved.stock)].toLowerCase()} to ${STOCK_LABEL[b.stock].toLowerCase()}`);
+  if (b.isOfferFeatured !== undefined) parts.push(b.isOfferFeatured ? 'shown on the offers page' : 'taken off the offers page');
+  if (b.offerStartDate !== undefined) parts.push(`offer start from ${when(saved.offerStartDate)} to ${when(b.offerStartDate)}`);
+  if (b.offerEndDate !== undefined) parts.push(`offer end from ${when(saved.offerEndDate)} to ${when(b.offerEndDate)}`);
+  if (b.packingFee !== undefined) {
+    const fee = (n: number | null | undefined) => (n != null ? `₹${n}` : 'the rate for its size');
+    parts.push(`packing fee from ${fee(saved.packingFee)} to ${fee(b.packingFee)}`);
+  }
   if (b.isActive !== undefined) parts.push(b.isActive ? 'switched ON (visible on the website)' : 'switched OFF (hidden from the website)');
-  const other = ['name', 'shortDescription', 'brand', 'categories', 'compatibleVehicles', 'seo'].filter((k) => k in b).length + (b.imageOrder || b.deletePublicIds || b.uploadedImages ? 1 : 0);
+  if (b.slug !== undefined) parts.push(`web address from ${saved.slug || 'none'} to ${b.slug}`);
+  const other = ([
+    'name', 'shortDescription', 'brand', 'categories', 'compatibleVehicles', 'vehicleFitYears', 'seo', 'sku', 'tags', 'features', 'whyChoose', 'packageContents',
+    'specifications', 'isFeatured', 'isFastMoving', 'returnPolicy', 'shippingSize', 'listedSize', 'shippingClass',
+  ] as const).filter((k) => k in b).length + (b.imageOrder || b.deletePublicIds || b.uploadedImages ? 1 : 0);
   if (other) parts.push(`${other} other change${other === 1 ? '' : 's'}`);
   return parts.join(', ');
 }

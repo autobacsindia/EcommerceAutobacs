@@ -81,8 +81,10 @@ export type Option = { id: string; label: string; hint?: string };
  * A searchable list to pick from. `single` picks one (or none, when `allowNone`).
  * Only the first matches are drawn, so long lists stay quick on a phone.
  */
-export function PickList({ options, selected, onChange, single, allowNone, placeholder, error, limit = 25 }: {
+export function PickList({ options, selected, onChange, single, allowNone, placeholder, error, limit = 25, onSearch }: {
   options: Option[];
+  /** Told what is typed, for a list that also asks the server (VehiclePicker). */
+  onSearch?: (text: string) => void;
   selected: string[];
   onChange: (ids: string[]) => void;
   single?: boolean;
@@ -113,7 +115,7 @@ export function PickList({ options, selected, onChange, single, allowNone, place
           ))}
         </View>
       ) : <T kind="caption">None picked.</T>}
-      <Field label="Find" placeholder={placeholder} value={q} onChangeText={setQ} autoCorrect={false} />
+      <Field label="Find" placeholder={placeholder} value={q} onChangeText={(t) => { setQ(t); onSearch?.(t); }} autoCorrect={false} />
       <View style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm }}>
         {matches.map((o, i) => {
           const on = selected.includes(o.id);
@@ -175,7 +177,7 @@ export function OnePicture({ savedUrl, picked, onPick, disabled, label }: {
  * The product gallery: add, remove, move, and pick the main picture. New
  * pictures go straight to storage when chosen (like RV web's direct upload);
  * only their references are saved with the product. A model's own photo
- * (set per model on RV web) can be moved but not removed here.
+ * (set on the model itself) can be moved here but not removed.
  */
 export function GalleryEditor({ items, primaryKey, onChange, disabled, error }: {
   items: GalleryItem[];

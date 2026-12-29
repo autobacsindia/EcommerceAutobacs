@@ -45,6 +45,11 @@ const products: CatalogueProduct[] = [
   },
   {
     _id: 'p3', name: 'Roof rack (draft)', slug: 'roof-rack', productType: 'variable', price: 18000, priceMin: 18000, priceMax: 26000, stock: 'in', isActive: false, variantCount: 3,
+    variants: [
+      { _id: 'm1', label: 'Thar', attributes: [{ name: 'models', option: 'Thar' }], price: 18000, originalPrice: 21000, stock: 'in', sku: 'RR-THAR' },
+      { _id: 'm2', label: 'Jimny', attributes: [{ name: 'models', option: 'Jimny' }], price: 19500, originalPrice: null, stock: 'low' },
+      { _id: 'm3', label: 'Hilux', attributes: [{ name: 'models', option: 'Hilux' }], price: 26000, originalPrice: null, stock: 'out' },
+    ],
     brand: '', categories: [{ _id: 'c3', name: 'Suspension' }], images: [],
   },
 ];
@@ -79,8 +84,18 @@ const find = <T extends { _id: string }>(rows: T[], id: string, what: string): T
 const bool = (v: string | undefined, was: boolean | undefined) => (v === undefined ? was : v === 'true');
 
 function applyProduct(p: CatalogueProduct, b: ProductBody) {
-  const { uploadedImages, deletePublicIds, imageOrder, primaryImage, categories: cats, compatibleVehicles, seo, productType: _t, ...rest } = b;
+  const { uploadedImages, deletePublicIds, imageOrder, primaryImage, categories: cats, compatibleVehicles, seo, productType, variants, vehicleFitYears, saleEndsAt, shippingClass, ...rest } = b;
   Object.assign(p, rest);
+  // As the server: a type other than "with models" drops the models; models set the price range and stock.
+  if (productType) p.productType = productType;
+  if (productType === 'variable' && variants) {
+    p.variants = variants.map((v) => ({ ...v, _id: v._id ?? nextId('m') }));
+    const prices = variants.map((v) => v.price);
+    Object.assign(p, { variantCount: variants.length, price: Math.min(...prices), priceMin: Math.min(...prices), priceMax: Math.max(...prices), stock: variants.some((v) => v.stock === 'in' || v.stock === 'low') ? 'in' : 'out' });
+  } else if (productType) p.variants = [];
+  if (saleEndsAt !== undefined) p.saleEndsAt = saleEndsAt || null;
+  if (vehicleFitYears) p.vehicleFitYears = vehicleFitYears;
+  if (shippingClass !== undefined) Object.assign(p, { shippingClass: shippingClass || null, shippingClassSource: shippingClass ? 'manual' : null });
   if (cats) p.categories = cats.map((id) => categories.find((c) => c._id === id) ?? id);
   if (compatibleVehicles) p.compatibleVehicles = compatibleVehicles.map((id) => vehicles.find((v) => v._id === id) ?? id);
   if (seo) p.seo = normSeo(seo);

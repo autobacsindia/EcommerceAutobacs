@@ -122,7 +122,7 @@ export default function Products() {
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <ProductRow key={p._id} p={p} />)}</View>}
       />
       <WebOnly>
-        New products, models (variants) and their prices, the long description, parcel size, offers, bulk changes, import and delete are on RV web — the full form saves those together.
+        New products, the long description, changes to many products at once, import and delete are on RV web.
       </WebOnly>
     </Screen>
   );

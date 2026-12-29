@@ -1,0 +1,39 @@
+/**
+ * The product save, step by step (no React, tested in tests/productParts.test.ts):
+ *   1. work out what changed; nothing changed or a mistake = nothing is sent
+ *   2. read the product again: PUT /products/:id has no version guard, so if
+ *      someone else changed a field this save depends on, refuse (StaleError)
+ *   3. upload the new pictures (not when chosen, so an abandoned edit leaves nothing in storage)
+ *   4. send only what changed
+ */
+import type { CatalogueApi, CatalogueProduct } from '../api/catalogue';
+import type { ImageUploadCreds } from '../files/imageUpload';
+import type { PickedFile } from '../lib/attachments';
+import {
+  changedSince, modelPhotoKey, NOTHING_CHANGED, productBody, productValue, resolveGallery, StaleError, type ProductDraft,
+} from '../lib/catalogueForms';
+
+export type UploadImage = (file: PickedFile, target: (contentType: string) => Promise<ImageUploadCreds>) => Promise<{ url: string; publicId: string }>;
+
+/** Uploads every new picture of the draft and returns it with the uploaded references in place. */
+export async function uploadDraftPictures(api: Pick<CatalogueApi, 'productImageTarget'>, id: string | null, d: ProductDraft, upload: UploadImage): Promise<ProductDraft> {
+  const done = new Map<string, { url: string; publicId: string }>();
+  const files = [
+    ...d.gallery.map((i) => ({ key: i.key, file: i.file })),
+    ...(d.type === 'variable' ? d.models.map((m) => ({ key: modelPhotoKey(m), file: m.photo })) : []),
+  ];
+  for (const { key, file } of files) {
+    if (file) done.set(key, await upload(file, (contentType) => api.productImageTarget(id, contentType)));
+  }
+  return resolveGallery(d, done);
+}
+
+export async function saveProductChanges(api: Pick<CatalogueApi, 'product' | 'productImageTarget' | 'saveProduct'>, id: string, d: ProductDraft, saved: CatalogueProduct, upload: UploadImage): Promise<void> {
+  const first = productBody(d, saved);
+  if (!first.body) throw new Error(Object.values(first.errors)[0] ?? NOTHING_CHANGED);
+  const fresh = await api.product(id);
+  if (changedSince(saved, fresh, first.guard, productValue).length) throw new StaleError();
+  const final = productBody(await uploadDraftPictures(api, id, d, upload), saved);
+  if (!final.body) throw new Error(Object.values(final.errors)[0] ?? NOTHING_CHANGED);
+  await api.saveProduct(id, final.body);
+}
