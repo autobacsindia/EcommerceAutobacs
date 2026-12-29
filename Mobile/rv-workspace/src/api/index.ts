@@ -45,6 +45,7 @@ import { createMockSiteOrdersApi, createSiteOrdersApi, type SiteOrdersApi } from
 import { createMockSiteLeadsApi, createSiteLeadsApi, type SiteLeadsApi } from './siteLeads';
 import { createCatalogueApi, type CatalogueApi } from './catalogue';
 import { createMockCatalogueApi, demoPosts } from './catalogueMock';
+import { createAdminCompanyApi, createMockAdminCompanyApi, type AdminCompanyApi } from './adminCompany';
 import { createAdminDeskApi, createMockAdminDeskApi, type AdminDeskApi } from './adminDesk';
 import { createBlogMediaApi, createMockBlogMediaApi, type BlogMediaApi } from './blogMedia';
 import { createPartnersApi, type PartnersApi } from './partners';
@@ -189,6 +190,9 @@ export const catalogueApi: CatalogueApi = IS_MOCK ? createMockCatalogueApi() : c
 
 /** Support tickets, product reviews, stock requests (admin only). */
 export const adminDeskApi: AdminDeskApi = IS_MOCK ? createMockAdminDeskApi() : createAdminDeskApi(real().http);
+
+/** Company overview, team activity, revenue, staff and teams (admin only). */
+export const adminCompanyApi: AdminCompanyApi = IS_MOCK ? createMockAdminCompanyApi() : createAdminCompanyApi(real().http);
 
 /** New blog posts, and the blog's photos, videos and counts (marketing + admin). */
 export const blogMediaApi: BlogMediaApi = IS_MOCK

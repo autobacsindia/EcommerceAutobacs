@@ -102,7 +102,11 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'couriers', group: 'suppliers', icon: 'bicycle-outline', label: 'Courier partners', hint: access.courierAdd ? 'Couriers we pay: add them, record what we owe' : 'What we owe each courier', href: '/couriers', show: access.couriers },
     { id: 'installer-requests', group: 'orders', icon: 'construct-outline', label: 'Installer needed', hint: 'Orders whose customer needs someone to fit the parts', href: '/installer-requests', show: access.installers },
     { id: 'installers', group: 'orders', icon: 'location-outline', label: 'Installers', hint: 'Fitting partners on the website’s installer map', href: '/installers', show: access.installers },
+    { id: 'revenue', group: 'money', icon: 'bar-chart-outline', label: 'Company revenue', hint: 'Every sale counted once, month by month', href: '/revenue', show: access.adminDesk },
     // ── team ──
+    { id: 'overview', group: 'team', icon: 'business-outline', label: 'Company overview', hint: 'Today’s numbers, money waiting and every team', href: '/overview', show: access.adminDesk },
+    { id: 'team-activity', group: 'team', icon: 'pulse-outline', label: 'Team activity', hint: 'What each team holds, and how long each step took', href: '/team-activity', show: access.adminDesk },
+    { id: 'staff-teams', group: 'team', icon: 'people-circle-outline', label: 'Staff and teams', hint: 'Change someone’s team or role, or remove their login', href: '/staff-teams', show: access.adminDesk },
     { id: 'team-summary', group: 'team', icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
     { id: 'delays', group: 'team', icon: 'alarm-outline', label: 'My delays', hint: 'What you own that is late, due today or coming up', href: '/delays', show: access.delays },
     { id: 'hot-soup', group: 'team', icon: 'flame-outline', label: 'Hot soup', hint: access.hotSoup ? 'Your team’s waiting work, and yours, hottest first' : 'Every team’s waiting work, hottest first', href: '/hot-soup', show: access.teamSummary },
@@ -129,7 +133,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
  * allowed to open are shown, so a list here can safely name a head-only section.
  */
 const MAIN: Record<string, string[]> = {
-  admin: ['approvals', 'orders', 'refunds', 'payments', 'team-summary', 'quotations', 'roav-points-all', 'returns'],
+  admin: ['approvals', 'overview', 'orders', 'refunds', 'payments', 'team-summary', 'quotations', 'roav-points-all', 'returns'],
   sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'calendar', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],

@@ -340,6 +340,10 @@ function Gate() {
         <Stack.Screen name="support-ticket" options={{ title: 'Ticket' }} />
         <Stack.Screen name="product-reviews" options={{ title: 'Product reviews' }} />
         <Stack.Screen name="stock-requests" options={{ title: 'Stock requests' }} />
+        <Stack.Screen name="overview" options={{ title: 'Company overview' }} />
+        <Stack.Screen name="team-activity" options={{ title: 'Team activity' }} />
+        <Stack.Screen name="revenue" options={{ title: 'Company revenue' }} />
+        <Stack.Screen name="staff-teams" options={{ title: 'Staff and teams' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />

@@ -114,3 +114,8 @@ export const SUPPORT_KEY = ['support'] as const;
 export const ticketKey = (id: string) => [...SUPPORT_KEY, 'one', id] as const;
 export const PRODUCT_REVIEWS_KEY = ['product-reviews'] as const;
 export const STOCK_REQUESTS_KEY = ['stock-requests'] as const;
+// ── the admin's company pages, and what they decide about the website ──
+export const OVERVIEW_KEY = ['company-overview'] as const;
+export const TEAM_ACTIVITY_KEY = ['team-activity'] as const;
+export const REVENUE_KEY = ['company-revenue'] as const;
+export const STAFF_TEAMS_KEY = ['staff-teams'] as const;
