@@ -78,12 +78,16 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.quotations, '/quotations');
     case 'price_corrections':
       return screen(access.approvals, '/price-corrections');
-    // Leave, attendance, reels,
-    // affiliates: decided on RV web for now (no phone screen decides them yet).
+    // Leave, attendance, reels, affiliates: no screen here decides them (decidedElsewhere says where).
     default:
       return WEB;
   }
 }
+
+/** Where a kind with no screen in this app is decided. Leave has its own app; the rest is RV web. */
+export const decidedElsewhere = (key: string): string => (key === 'leave'
+  ? 'Decide this in the RV Team app, or on RV web under Approvals.'
+  : 'Decide this on RV web, under Approvals.');
 
 /** The kinds shown as rows above the lists: everything that is not one of the screen's own tabs. */
 export function otherSections(sections: ApprovalSection[], access: Who): ApprovalSection[] {

@@ -81,7 +81,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'feature-switches', group: 'tools', icon: 'toggle-outline', label: 'Feature switches', hint: 'Turn parts of any app on or off', href: '/feature-switches', show: access.featureSwitches },
     { id: 'site-errors', group: 'orders', icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     // ── money ──
-    { id: 'approvals', group: 'money', icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: access.approvals ? 'Supplier payments, expenses, bank transfers, supplier credit and changes' : 'Everything waiting for your decision: customer calls, Google reviews, leave…', href: '/approvals', show: access.approvals || access.approvalsTab },
+    { id: 'approvals', group: 'money', icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: access.approvals ? 'Supplier payments, expenses, bank transfers, supplier credit and changes' : 'Everything waiting for your decision: task dates, leave and more', href: '/approvals', show: access.approvals || access.approvalsTab },
     { id: 'refunds', group: 'money', icon: 'arrow-undo-circle-outline', label: 'Refunds', hint: 'Cancelled orders and returned items — money going back to customers', href: '/refunds', show: access.refunds },
     ...access.workQueues.filter((q) => q === 'refunds').map((q) => ({
       id: `queue-${q}`, group: 'money' as const, icon: QUEUE_ICON[q], label: WORK_QUEUE_LABELS[q], hint: QUEUE_HINT[q],
@@ -116,6 +116,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'sprocket', group: 'tools', icon: 'sparkles-outline', label: 'Sprocket', hint: 'Your work assistant: today’s briefing and quick look-ups', href: '/sprocket', show: access.sprocket },
     { id: 'price-calculator', group: 'tools', icon: 'calculator-outline', label: 'Price calculator', hint: 'Landed cost, selling price, GST and profit (estimate)', href: '/price-calculator', show: access.priceTools },
     { id: 'shipping-calculator', group: 'tools', icon: 'navigate-outline', label: 'Shipping calculator', hint: 'Estimated delivery charge to a pincode', href: '/shipping-calculator', show: access.priceTools },
+    { id: 'workflows', group: 'tools', icon: 'git-branch-outline', label: 'Workflows', hint: 'How each of your jobs is done, step by step', href: '/workflows', show: access.sprocket },
     { id: 'lessons', group: 'tools', icon: 'school-outline', label: 'Lessons', hint: 'How the work is done here: notes, videos, PDFs', href: '/lessons', show: access.learning },
     { id: 'training', group: 'tools', icon: 'ribbon-outline', label: 'Training', hint: 'Lessons in order, a test, then sign-off', href: '/training', show: access.learning },
     { id: 'training-paths', group: 'tools', icon: 'construct-outline', label: 'Set up training', hint: 'Write a training for a job: lessons in order and the test', href: '/training/paths', show: access.learning && access.trainingPaths },

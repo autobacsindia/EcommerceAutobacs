@@ -325,6 +325,10 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.roavPointsAll}>
         <Stack.Screen name="roav-points-all" options={{ title: 'Roav Points' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.sprocket}>
+        <Stack.Screen name="workflows/index" options={{ title: 'Workflows' }} />
+        <Stack.Screen name="workflows/[id]" options={{ title: 'Workflow' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.partners}>
         <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />
         <Stack.Screen name="partners/new" options={{ title: 'Add supplier login' }} />
