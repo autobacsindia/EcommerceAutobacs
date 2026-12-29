@@ -4,6 +4,7 @@
  *   GET  /suppliers?status=active|inactive|all&q=&after=
  *   POST /suppliers/:id/active { active }            procurement (the row's server `can.edit`)
  *   POST /suppliers/:id/account-number               accounts (`can.revealAccount`): the full number, audit-logged
+ *   GET  /suppliers/:id/credit?after=               "Credit": what they owe us and every entry, view only
  * Adding and editing open app/supplier/[id].tsx.
  *
  * Bank details: rows show the masked number only — the list never keeps the
@@ -18,13 +19,14 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { errorMessage, queuesApi, supplyApi, type SupplierRow, type SupplierStatus } from '../src/api';
 import { useAccess } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
-import { SUPPLIERS_KEY } from '../src/work/keys';
+import { SUPPLIER_CREDIT_KEY, SUPPLIERS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { ContactButtons } from '../src/ui/Contact';
 import { Empty, PagedList } from '../src/ui/kit';
 import { listFilters } from '../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { SupplierCreditList } from '../src/work/SupplierCreditList';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 
 function payLine(p: SupplierRow['payment']): string {
@@ -55,8 +57,9 @@ function RevealAccount({ supplierId }: { supplierId: string }) {
 }
 
 function SupplierCard({ s }: { s: SupplierRow }) {
-  const qc = useQueryClient();
   const access = useAccess();
+  const [showCredit, setShowCredit] = useState(false);
+  const qc = useQueryClient();
   // Not optimistic: the list is read again after the server answered.
   const toggle = useMutation({
     meta: { haptic: true },
@@ -71,7 +74,7 @@ function SupplierCard({ s }: { s: SupplierRow }) {
           <T kind="bodyBold">{s.name}</T>
           {!s.active ? <Chip label="Inactive" tone="grey" /> : null}
         </View>
-        <T kind="caption">{[s.contactPerson, s.email, s.gstin ? `GST ${s.gstin}` : null].filter(Boolean).join(' · ')}</T>
+        <T kind="caption">{[s.contactPerson, s.email, s.gstin ? `GST ${s.gstin}` : null, s.shipsFromCity ? `Ships from ${s.shipsFromCity}` : null].filter(Boolean).join(' · ')}</T>
       </View>
       <Chip label={payLine(s.payment)} tone={hasPay ? 'grey' : 'warn'} />
       {s.can?.revealAccount ? <RevealAccount supplierId={s.id} /> : null}
@@ -83,7 +86,9 @@ function SupplierCard({ s }: { s: SupplierRow }) {
           <Button label={s.active ? 'Mark inactive' : 'Reactivate'} style={{ flex: 1 }} loading={toggle.isPending} onPress={() => toggle.mutate()} />
         </View>
       ) : null}
-      {access.supplierCredit ? <Button label="Supplier credit" icon="swap-vertical-outline" onPress={() => router.push({ pathname: '/supplier-ledger/[id]', params: { id: s.id } })} /> : null}
+      {access.supplierCredit ? <Button label={showCredit ? 'Hide credit' : 'Credit'} variant="ghost" onPress={() => setShowCredit(!showCredit)} /> : null}
+      {showCredit ? <SupplierCreditList supplierId={s.id} /> : null}
+      {showCredit ? <Button label="Open credit to add or change" icon="swap-vertical-outline" onPress={() => router.push({ pathname: '/supplier-ledger/[id]', params: { id: s.id } })} /> : null}
       {toggle.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(toggle.error)}</T> : null}
     </Card>
   );
@@ -102,7 +107,7 @@ export default function Suppliers() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
   });
-  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }));
+  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }), () => qc.invalidateQueries({ queryKey: [...SUPPLIER_CREDIT_KEY, 'supplier'] }));
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Suppliers' }} />

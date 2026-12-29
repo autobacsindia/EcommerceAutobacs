@@ -4,7 +4,7 @@
  * is a repeat (expectedSends compare-and-set: a double tap is ONE email). This
  * only words what it answered. Pure, tested.
  */
-import type { GstInvoiceState } from '../api/desk';
+import type { GstInvoiceState, GstPendingRow } from '../api/desk';
 import { isPdfFile, mb, type PickedFile } from './attachments';
 
 /** The one line under the invoice: sending, failed, sent, or not sent yet. */
@@ -94,3 +94,13 @@ export function replaceQuestion(inv: Pick<GstInvoiceState, 'number' | 'sentCount
 
 /** The server's refusal code for "already sent, confirm to send again". */
 export const CONFIRM_RESEND = 'confirm_resend';
+
+/** The email side of an uploaded invoice in the "not sent" list (RV web's emailLine). */
+export function gstEmailLine(r: Pick<GstPendingRow, 'sending' | 'lastSendFailed' | 'sendError' | 'hasEmail'>): { text: string; bad?: boolean } {
+  if (r.sending) return { text: 'Sending the email…' };
+  if (r.lastSendFailed) return { text: `Email not sent (${r.sendError || 'the email did not go through'})`, bad: true };
+  if (r.hasEmail === false) return { text: 'No customer email on this order, send it on WhatsApp' };
+  return { text: 'Not emailed to the customer yet' };
+}
+/** A send already on its way, or an order with no email, gets no button. */
+export const canSendGst = (r: Pick<GstPendingRow, 'sending' | 'hasEmail'>) => !!r.hasEmail && !r.sending;

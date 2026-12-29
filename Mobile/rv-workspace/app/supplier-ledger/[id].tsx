@@ -110,7 +110,7 @@ export default function SupplierLedger() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [form, setForm] = useState<null | 'add' | 'writeoff'>(null);
   const q = useInfiniteQuery({
-    queryKey: [...SUPPLIER_CREDIT_KEY, 'supplier', id], queryFn: ({ pageParam }) => supplierLedgerApi.supplier(id, pageParam),
+    queryKey: [...SUPPLIER_CREDIT_KEY, 'ledger', id], queryFn: ({ pageParam }) => supplierLedgerApi.supplier(id, pageParam),
     initialPageParam: null as string | null, getNextPageParam: (last) => last.nextAfter,
   });
   const pull = usePullRefresh(q.refetch);

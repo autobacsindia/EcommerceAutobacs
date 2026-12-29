@@ -38,6 +38,15 @@ export function createMockQueuesApi(): QueuesApi {
       };
     },
     async lineAction() { await wait(); },
+    async suppliersOwe(_cursor, filters) {
+      await wait();
+      const all = [
+        { returnId: 'r1', returnRef: 'RET-1042', claimId: 'c1', supplierName: 'Demo Supplier', kind: 'credit_note', amount: 3200, reference: 'CN-88', paymentRequestRef: 'PR-0107', promisedAt: new Date(Date.now() - 34 * 864e5).toISOString(), ageDays: 34 },
+        { returnId: 'r2', returnRef: 'RET-1039', claimId: 'c2', supplierName: 'Demo Lights', kind: 'refund', amount: 900, reference: null, paymentRequestRef: null, promisedAt: new Date(Date.now() - 4 * 864e5).toISOString(), ageDays: 4 },
+      ];
+      const items = all.filter((c) => (!filters?.supplier || c.supplierName === filters.supplier) && (!filters?.kind || c.kind === filters.kind));
+      return { items, nextCursor: null, totals: [{ supplierName: 'Demo Supplier', amount: 3200, claims: 1 }, { supplierName: 'Demo Lights', amount: 900, claims: 1 }], summary: { count: items.length } };
+    },
     async returns(queue) {
       await wait();
       // Accounts' "Returned items": the two demo returns the refund screen opens (api/moneyMock.ts).

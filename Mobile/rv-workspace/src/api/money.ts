@@ -208,7 +208,16 @@ export type SupplierDeal = {
   payments: { id: string; number: string; partLabel: string; amount: number; statusLabel: string }[];
 };
 
-export type OrderPayments = { requests: OrderPayment[]; deals: SupplierDeal[] };
+/** A supplier bill we pay later, linked to the order. Read only; every figure is the server's. */
+export type OrderBill = {
+  id: string; number: string; supplier: { name: string }; billNumber: string;
+  /** null until the bill's amount is known. */
+  amount: number | null;
+  paid: number; owed: number | null; waiting: number;
+  state: 'unpaid' | 'part_paid' | 'paid' | 'cancelled'; stateLabel: string;
+  payments: { id: string; number: string; statusLabel: string }[];
+};
+export type OrderPayments = { requests: OrderPayment[]; deals: SupplierDeal[]; bills: OrderBill[] };
 
 export type CreditBalance = { currency: string; owed: number; owedText: string; pending?: number; pendingText?: string };
 
@@ -329,6 +338,8 @@ export const moneyPaths = {
   pickSuppliers: (prefix: string) => `/suppliers?status=active&prefix=${enc(prefix.trim().slice(0, 60))}`,
   payment: (id: string) => `/payment-requests/${enc(id)}`,
   creditPending: (after?: string | null) => withAfter('/suppliers/credit/pending', after),
+  orderCredit: (orderId: string, after?: string | null) => withAfter(`/suppliers/credit/by-order/${enc(orderId)}`, after),
+  supplierCredit: (supplierId: string, after?: string | null) => withAfter(`/suppliers/${enc(supplierId)}/credit`, after),
   creditEntry: (entryId: string) => `/suppliers/credit/${enc(entryId)}`,
   parts: (orderId: string, itemId: string) => `${line(orderId, itemId)}/parts`,
   part: (orderId: string, itemId: string, partId: string) => `${line(orderId, itemId)}/parts/${enc(partId)}`,
@@ -368,6 +379,10 @@ export interface MoneyApi {
   setPaymentCredit(r: { id: string; rev?: number }, body: { useCredit: true } | { creditToUse: 0 }): Promise<void>;
 
   creditOwing(): Promise<{ suppliers: OwingRow[]; capped: boolean }>;
+  /** One supplier's entries, newest first; what they owe comes with the first page. */
+  supplierCredit(supplierId: string, after?: string | null): Promise<CreditPage & { balances?: CreditBalance[] }>;
+  /** Supplier credit about one order, newest first. */
+  orderCredit(orderId: string, after?: string | null): Promise<CreditPage>;
   creditPending(after?: string | null): Promise<CreditPage>;
   decideCredit(e: Pick<CreditEntry, 'id' | 'rev'>, action: 'approve' | 'decline', note: string): Promise<void>;
 
@@ -399,7 +414,7 @@ export function createMoneyApi({ http, isWeb = false }: { http: Http; isWeb?: bo
 
     orderPayments: async (orderId) => {
       const r = await http.get<Partial<OrderPayments>>(moneyPaths.orderPayments(orderId));
-      return { requests: r.requests ?? [], deals: r.deals ?? [] };
+      return { requests: r.requests ?? [], deals: r.deals ?? [], bills: r.bills ?? [] };
     },
     pickSuppliers: async (prefix) => (await http.get<{ suppliers?: PickedSupplier[] }>(moneyPaths.pickSuppliers(prefix))).suppliers ?? [],
     async raiseSupplierPayment(input) {
@@ -418,6 +433,8 @@ export function createMoneyApi({ http, isWeb = false }: { http: Http; isWeb?: bo
       const r = await http.get<{ suppliers?: OwingRow[]; capped?: boolean }>('/suppliers/credit/owing');
       return { suppliers: r.suppliers ?? [], capped: r.capped === true };
     },
+    supplierCredit: (id, after) => http.get<CreditPage & { balances?: CreditBalance[] }>(moneyPaths.supplierCredit(id, after)),
+    orderCredit: (orderId, after) => http.get<CreditPage>(moneyPaths.orderCredit(orderId, after)),
     creditPending: (after) => http.get<CreditPage>(moneyPaths.creditPending(after)),
     decideCredit: async (e, action, note) => { await http.post(`${moneyPaths.creditEntry(e.id)}/${action}`, { note: note.trim(), rev: e.rev }); },
 

@@ -7,27 +7,12 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, ordersApi, type WorkOrder, type WorkShipsFrom } from '../api';
-import { cityOf, findCities, placeKey, shipsFromChoice } from '../lib/shipsFrom';
-import { colors, spacing } from '../theme';
-import { Button, Chip, Field, T } from '../ui';
+import { cityOf, placeKey, shipsFromChoice } from '../lib/shipsFrom';
+import { colors } from '../theme';
+import { Chip, T } from '../ui';
+import { CityPicker } from '../ui/CityPicker';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Section } from '../ui/kit';
-import { ChipRow, FilterChip } from '../ui/premium';
-
-function CityPicker({ value, cities, onPick }: { value: string; cities: string[]; onPick: (c: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [word, setWord] = useState('');
-  if (!open) return <Button label={value || 'Choose city'} icon="location-outline" onPress={() => { setWord(''); setOpen(true); }} />;
-  const found = findCities(cities, word);
-  return (
-    <View style={{ gap: spacing.sm }}>
-      <Field label="Find the city" value={word} onChangeText={setWord} autoCorrect={false} />
-      <ChipRow>{found.map((c) => <FilterChip key={c} label={c} on={c === value} onPress={() => { onPick(c); setOpen(false); }} />)}</ChipRow>
-      {!found.length ? <T kind="caption">No such city in the list.</T> : null}
-      <Button label="Close" variant="ghost" onPress={() => setOpen(false)} />
-    </View>
-  );
-}
 
 export function ShipsFrom({ order }: { order: WorkOrder }) {
   const s = order.shipsFrom;
@@ -63,7 +48,7 @@ function Body({ order, s }: { order: WorkOrder; s: WorkShipsFrom }) {
               <View key={key} style={{ gap: 6 }}>
                 <T kind="small">{who}{p.confirmedCity && city === p.confirmedCity ? ' · confirmed' : ''}</T>
                 <CityPicker value={city} cities={cities.data ?? []} onPick={(c) => setPicked((x) => ({ ...x, [key]: c }))} />
-                {!p.own && !p.suggestedCity ? <T kind="caption">No city saved for this supplier. Add it in Suppliers on RV web to fill this in next time.</T> : null}
+                {!p.own && !p.suggestedCity ? <T kind="caption">No city saved for this supplier. Add it in Suppliers to fill this in next time.</T> : null}
               </View>
             );
           })}

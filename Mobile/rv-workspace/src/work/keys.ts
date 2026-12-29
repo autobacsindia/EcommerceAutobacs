@@ -1,6 +1,8 @@
 /** React Query keys for the work sections, shared by lists, details and Home. */
 export const SUMMARY_KEY = ['summary'] as const;
 export const HOME_KEY = ['home'] as const;
+/** Under Home's key, so whatever refreshes Home refreshes hot soup too. */
+export const SOUP_KEY = ['home', 'soup'] as const;
 export const INBOX_KEY = ['inbox'] as const;
 export const PROBLEMS_KEY = ['problems'] as const;
 export const problemKey = (id: string) => ['problem', id] as const;
@@ -30,6 +32,8 @@ export const DELIVERY_FEES_KEY = ['delivery-fees'] as const;
 export const REFUNDS_KEY = ['refunds'] as const;
 export const returnRefundKey = (id: string) => ['return-refund', id] as const;
 export const orderPaymentsKey = (orderId: string) => ['order', orderId, 'supplier-payments'] as const;
+export const productChangesKey = (orderId: string) => ['order', orderId, 'product-changes'] as const;
+export const orderCreditKey = (orderId: string) => ['supplier-credit', 'order', orderId] as const;
 export const SUPPLIER_CREDIT_KEY = ['supplier-credit'] as const;
 export const quotationFormKey = (id: string) => ['quotation', id, 'form'] as const;
 export const CUSTOMERS_KEY = ['customers'] as const;

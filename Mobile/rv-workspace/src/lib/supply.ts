@@ -185,6 +185,7 @@ export const EMPTY_SUPPLIER: SupplierInput = {
 export function supplierToInput(s: SupplierFull): SupplierInput {
   return {
     name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, address: s.address, notes: s.notes,
+    ...(s.shipsFromCity === undefined ? {} : { shipsFromCity: s.shipsFromCity }),
     payment: {
       method: s.payment.method, upiId: s.payment.upiId, accountName: s.payment.accountName, accountNumber: s.payment.accountNumber,
       ifsc: s.payment.ifsc, swift: s.payment.swift || '', bankName: s.payment.bankName,
