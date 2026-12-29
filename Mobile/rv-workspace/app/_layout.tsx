@@ -344,6 +344,9 @@ function Gate() {
         <Stack.Screen name="team-activity" options={{ title: 'Team activity' }} />
         <Stack.Screen name="revenue" options={{ title: 'Company revenue' }} />
         <Stack.Screen name="staff-teams" options={{ title: 'Staff and teams' }} />
+        <Stack.Screen name="reels" options={{ title: 'Customer reels' }} />
+        <Stack.Screen name="press" options={{ title: 'Press coverage' }} />
+        <Stack.Screen name="press-edit" options={{ title: 'Story' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />

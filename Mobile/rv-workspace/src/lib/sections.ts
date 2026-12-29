@@ -70,6 +70,8 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'support', group: 'sales', icon: 'headset-outline', label: 'Support', hint: 'Customer support tickets: read, reply, change status', href: '/support', show: access.adminDesk },
     { id: 'product-reviews', group: 'sales', icon: 'star-outline', label: 'Product reviews', hint: 'Approve or reject what customers wrote about a product', href: '/product-reviews', show: access.adminDesk },
     { id: 'stock-requests', group: 'sales', icon: 'notifications-outline', label: 'Stock requests', hint: 'Customers waiting for a product to come back', href: '/stock-requests', show: access.adminDesk },
+    { id: 'reels', group: 'sales', icon: 'videocam-outline', label: 'Customer reels', hint: 'Watch, approve or reject customers’ videos', href: '/reels', show: access.adminDesk },
+    { id: 'press', group: 'sales', icon: 'newspaper-outline', label: 'Press coverage', hint: 'News stories on the website’s Media page', href: '/press', show: access.adminDesk },
     // ── orders and delivery ──
     { id: 'orders', group: 'orders', icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 || access.marketing },
     ...access.workQueues.filter((q) => q !== 'refunds').map((q) => ({

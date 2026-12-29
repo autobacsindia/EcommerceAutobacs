@@ -119,3 +119,6 @@ export const OVERVIEW_KEY = ['company-overview'] as const;
 export const TEAM_ACTIVITY_KEY = ['team-activity'] as const;
 export const REVENUE_KEY = ['company-revenue'] as const;
 export const STAFF_TEAMS_KEY = ['staff-teams'] as const;
+export const REELS_KEY = ['reels'] as const;
+export const PRESS_KEY = ['press'] as const;
+export const tradePriceKey = (productId: string) => ['trade-price', productId] as const;

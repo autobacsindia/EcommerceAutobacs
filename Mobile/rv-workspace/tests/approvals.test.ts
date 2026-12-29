@@ -54,7 +54,8 @@ describe('approvalTarget', () => {
   });
 
   test('admin-only and unknown kinds go to RV web', () => {
-    for (const k of ['reels', 'affiliates', 'attendance_punches', 'something_new']) expect(approvalTarget(k, admin)).toEqual({ kind: 'web' });
+    expect(approvalTarget('reels', admin)).toEqual({ kind: 'screen', href: '/reels' });
+    for (const k of ['affiliates', 'attendance_punches', 'something_new']) expect(approvalTarget(k, admin)).toEqual({ kind: 'web' });
   });
 });
 

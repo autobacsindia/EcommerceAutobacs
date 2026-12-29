@@ -34,7 +34,7 @@ export type ApprovalTarget =
   | { kind: 'screen'; href: Href }
   | { kind: 'web' };
 
-type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations' | 'paymentsDesk' | 'tasks'>;
+type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations' | 'paymentsDesk' | 'tasks'> & Partial<Pick<Access, 'adminDesk'>>;
 
 /** The Approvals screen's own lists (accounts and the admin: lib/roles.ts `approvals`). */
 const TABS: Record<string, ApprovalTab> = {
@@ -78,8 +78,9 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.quotations, '/quotations');
     case 'price_corrections':
       return screen(access.approvals, '/price-corrections');
-    // Leave, attendance, reels,
-    // affiliates: decided on RV web for now (no phone screen decides them yet).
+    case 'reels':
+      return screen(!!access.adminDesk, '/reels');
+    // Leave, attendance, affiliates: decided on RV web for now (no phone screen decides them yet).
     default:
       return WEB;
   }

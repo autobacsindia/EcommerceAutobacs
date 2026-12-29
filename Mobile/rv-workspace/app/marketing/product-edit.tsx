@@ -21,9 +21,11 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { catalogueApi, errorMessage } from '../../src/api';
 import { CATALOGUE_KEYS } from '../../src/api/catalogue';
+import { useAccess } from '../../src/auth/session';
 import { SeoFields, Toggle, WebOnly } from '../../src/catalogue/parts';
 import { CatalogueSections, DescriptionSection, MoreSections, PriceSection } from '../../src/catalogue/ProductFields';
 import { FestivalCard, OldLinkPicker, SeoReviewCard, SeoScoreCard } from '../../src/catalogue/ProductExtras';
+import { TradePriceCard } from '../../src/catalogue/TradePrice';
 import { saveWithOldLink } from '../../src/catalogue/saveProduct';
 import { uploadPublicImage } from '../../src/files/imageUpload';
 import {
@@ -39,6 +41,7 @@ import { useBase } from '../../src/ui/useBase';
 export default function ProductEdit() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
+  const { adminDesk } = useAccess();
   const one = useQuery({ queryKey: CATALOGUE_KEYS.product(id), queryFn: () => catalogueApi.product(id) });
   const state = loaded(one);
   const live = state.kind === 'ready' ? state.data : null;
@@ -119,6 +122,7 @@ export default function ProductEdit() {
       <SeoScoreCard draft={draft} saved={saved} />
       <SeoReviewCard product={live ?? saved} />
       <FestivalCard product={live ?? saved} />
+      {adminDesk ? <TradePriceCard product={live ?? saved} /> : null}
     </Screen>
   );
 }
