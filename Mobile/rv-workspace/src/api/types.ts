@@ -5,6 +5,7 @@
  * whatever the server sent, in rupees; the app only formats it, never adds,
  * multiplies or discounts anything itself.
  */
+import type { LeadCoupon } from '../lib/couponFollowUp';
 import type { Resolved } from './resolve';
 
 // ── who is signed in ─────────────────────────────────────────────────────────
@@ -263,6 +264,9 @@ export type WebsiteLead = {
   /** When the next follow-up is due. Absent from an older server. */
   nextFollowUp?: { at: string; overdue: boolean } | null;
   contact: { phone: string | null; email: string | null; name?: string } | null;
+  /** The coupon they hold, and whether they replied STOP on WhatsApp. Both absent from an older server. */
+  coupon?: LeadCoupon | null;
+  noMessages?: boolean;
   /** Closed by the team; null while open. Both absent from an older server. */
   resolved?: Resolved | null;
   canResolve?: boolean;

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import BaseRepository from './baseRepository.js';
 import Lead from '../models/Lead.js';
-import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
+import { COUPON_SOURCES, OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
 
 /**
  * Lead data access. Adds CRM-specific atomic operations on top of the generic
@@ -177,7 +177,7 @@ class LeadRepository extends BaseRepository {
     name: 1, email: 1, phone: 1, primarySource: 1, 'sources.type': 1, 'sources.snapshot': 1, 'sources.capturedAt': 1,
     // The order / cart behind a signal, to read which products it held.
     'sources.ref': 1, 'sources.refModel': 1,
-    followUpStatus: 1, followUpStatusAt: 1,
+    followUpStatus: 1, followUpStatusAt: 1, noBuyReason: 1,
     status: 1, leadScore: 1, hasPurchased: 1, reopenCount: 1, assignedRep: 1, assignedAt: 1,
     lastContactedAt: 1, nextFollowUpAt: 1, nextFollowUpSetAt: 1, createdAt: 1, updatedAt: 1,
     lostReason: 1, resolution: 1,
@@ -465,6 +465,55 @@ class LeadRepository extends BaseRepository {
     ];
     if (!or.length) return [];
     return Lead.find({ $or: or, primarySource: { $ne: excludeSource } }, { phone: 1, email: 1 }).limit(200).lean();
+  }
+
+  // ── Coupon follow-ups (services/couponFollowUp) ──────────────────────────────
+
+  /**
+   * Every lead of these people, by the coupon itself, e-mail or phone (each on its own
+   * index), newest first. One read for a whole list page.
+   */
+  findForCouponPeople({ refs, emails, phones }, limit) {
+    const or = [
+      ...(refs.length ? [{ 'sources.ref': { $in: refs } }] : []),
+      ...(emails.length ? [{ email: { $in: emails } }] : []),
+      ...(phones.length ? [{ phone: { $in: phones } }] : []),
+    ];
+    if (!or.length) return Promise.resolve([]);
+    return Lead.find({ $or: or }, {
+      email: 1, phone: 1, status: 1, primarySource: 1, 'sources.type': 1, 'sources.ref': 1, assignedRep: 1, followUpStatus: 1, noBuyReason: 1,
+      nextFollowUpAt: 1, nextFollowUpSetAt: 1, resolution: 1, lostReason: 1, convertedAt: 1, updatedAt: 1,
+    }).sort({ updatedAt: -1 }).limit(limit).populate('assignedRep', 'name user').lean();
+  }
+
+  /** Put the coupon on a lead that does not carry it yet. Safe to repeat. */
+  async addCouponSource(leadId, source, priorityOf) {
+    const lead = await Lead.findOne({ _id: leadId, 'sources.ref': { $ne: source.ref } }, { 'sources.type': 1, primarySource: 1 }).lean();
+    if (!lead) return;
+    const best = [...(lead.sources || []).map((s) => s.type), source.type].reduce((a, b) => (priorityOf(b) > priorityOf(a) ? b : a));
+    await Lead.updateOne(
+      { _id: leadId, 'sources.ref': { $ne: source.ref } },
+      { $push: { sources: { ...source, capturedAt: new Date() } }, $set: { primarySource: best } },
+    );
+  }
+
+  /** The first deadline of a lead just taken: only while it is still theirs and has none. */
+  setFirstFollowUp(leadId, { repId, nextAt, now }) {
+    return Lead.updateOne(
+      { _id: leadId, assignedRep: repId, status: { $in: OPEN_LEAD_STATUSES }, nextFollowUpSetAt: null },
+      { $set: { nextFollowUpAt: nextAt, nextFollowUpSetAt: now } },
+    );
+  }
+
+  /** This person's open leads that hold a coupon. */
+  findOpenCouponLeads({ email, phone }) {
+    const or = [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])];
+    if (!or.length) return Promise.resolve([]);
+    return Lead.find({ $or: or, status: { $in: OPEN_LEAD_STATUSES }, 'sources.type': { $in: COUPON_SOURCES } }, { assignedRep: 1 }).limit(10).lean();
+  }
+
+  markPurchased(leadId) {
+    return Lead.updateOne({ _id: leadId }, { $set: { hasPurchased: true } });
   }
 
   /** How many leads match, counting no further than `cap` (a tab badge shows "99+"). */
