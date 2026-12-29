@@ -37,6 +37,7 @@ const products: CatalogueProduct[] = [
     brand: 'Lightforce', categories: [{ _id: 'c2', name: 'LED light bars' }], compatibleVehicles: [{ _id: 'v1', make: 'Toyota', model: 'Hilux' }],
     images: [{ ...img(1), isPrimary: true }, img(2)], shortDescription: '210 mm LED driving light, 1 lux at 820 m.',
     description: '<p>Hand-built in Australia.</p><p>Comes with a 5-year warranty.</p>', seo: { metaTitle: 'Lightforce Venom LED', noindex: false },
+    isFeatured: true, shippingClass: 'medium', shippingClassSource: 'manual', festivalOfferSetting: { mode: 'custom', percent: 7 }, seoReview: { status: 'in_progress', updatedAt: ago(30) }, tags: ['led', 'driving light'],
   },
   {
     _id: 'p2', name: 'OME 2" lift kit — Thar', slug: 'ome-lift-thar', productType: 'simple', price: 124500, originalPrice: null, stock: 'low', isActive: true,
@@ -94,10 +95,13 @@ function applyProduct(p: CatalogueProduct, b: ProductBody) {
 
 export function createMockCatalogueApi(): CatalogueApi {
   return {
-    async products({ page: p, search, status }) {
+    async products({ page: p, search, status, filters = {} }) {
       await wait();
       const t = search.trim().toLowerCase();
-      const rows = products.filter((x) => (!t || x.name.toLowerCase().includes(t)) && (status === 'all' || (status === 'active') === (x.isActive !== false)));
+      const { type = 'all', category } = filters;
+      const parentOf = (id: string) => { const c = categories.find((x) => x._id === id)?.parent; return typeof c === 'object' ? c?._id : c; };
+      const inCategory = (x: CatalogueProduct) => !category || (x.categories ?? []).map((c) => (typeof c === 'string' ? c : c._id)).some((id) => id === category || parentOf(id) === category);
+      const rows = products.filter((x) => (type === 'all' || (x.productType ?? 'simple') === type) && inCategory(x) && (!t || x.name.toLowerCase().includes(t)) && (status === 'all' || (status === 'active') === (x.isActive !== false)));
       const r = page(rows, p, 20);
       return { products: r.rows.map((x) => ({ ...x })), page: r.page, pages: r.pages, total: r.total };
     },

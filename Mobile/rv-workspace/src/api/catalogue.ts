@@ -4,7 +4,7 @@
  * which re-exports the admin screens). The same endpoints the web forms call;
  * the API gate is `adminOrMarketing` on every one used here:
  *
- *   Products     GET  /products/admin/list?page=&limit=20&search=&status=     the server pages by number, as on RV web
+ *   Products     GET  /products/admin/list?page=&limit=20&search=&status=&productType=&category=   the server pages by number, as on RV web
  *                GET  /products/:id/admin-fetch                                one product, drafts included
  *                PUT  /products/:id   JSON, only the fields that changed       (the server takes a partial update)
  *                POST /uploads/signature { folder: 'products', subId, files }  where a new picture goes
@@ -74,11 +74,43 @@ export type CatalogueProduct = {
   images?: ProductImage[];
   seo?: Seo | null;
   variantCount?: number;
-  variants?: unknown[];
+  variants?: ProductVariant[];
+  tags?: string[];
+  features?: string[];
+  whyChoose?: string[];
+  isFeatured?: boolean;
+  shippingClass?: ShippingClass | null;
+  /** 'manual' = a person chose it; 'auto' = the server worked it out from the sizes. */
+  shippingClassSource?: 'manual' | 'auto' | null;
+  /** null / missing = Automatic. */
+  festivalOfferSetting?: FestivalSetting | null;
+  seoReview?: SeoReview | null;
   updatedAt?: string;
+};
+export type ShippingClass = 'small' | 'medium' | 'large' | 'xl';
+export type FestivalSetting = { mode: 'none' | 'custom'; percent?: number };
+export type SeoReviewStatus = 'todo' | 'in_progress' | 'done';
+export type SeoReview = { status?: SeoReviewStatus | null; updatedAt?: string | null };
+/** One model of a product, as saved. */
+export type ProductVariant = {
+  _id?: string;
+  wpVariationId?: number | null;
+  label: string;
+  attributes?: { name?: string; option?: string }[];
+  price: number;
+  originalPrice?: number | null;
+  salePrice?: number | null;
+  saleEndsAt?: string | null;
+  stock?: StockStatus;
+  sku?: string;
+  /** The key of the product picture that shows this model. */
+  imageKey?: string;
 };
 export type ProductPage = { products: CatalogueProduct[]; page: number; pages: number; total: number };
 export type ProductStatusFilter = 'all' | 'active' | 'inactive';
+export type ProductTypeFilter = 'all' | ProductType;
+/** RV web's list filters. A category also finds the products of its subcategories (the server's rule). */
+export type ProductFilters = { type?: ProductTypeFilter; category?: string };
 
 export type BrandOption = { _id: string; name: string };
 export type CategoryRow = {
@@ -148,9 +180,10 @@ export type FormFields = Record<string, string>;
 
 /** Exported for tests: the exact paths. */
 export const cataloguePaths = {
-  products: (page: number, search: string, status: ProductStatusFilter) => {
+  products: (page: number, search: string, status: ProductStatusFilter, { type = 'all', category }: ProductFilters = {}) => {
     const term = search.trim().slice(0, 100);
-    return `/products/admin/list?page=${page}&limit=${CATALOGUE_PAGE_SIZE}${term ? `&search=${enc(term)}` : ''}${status !== 'all' ? `&status=${status}` : ''}`;
+    return `/products/admin/list?page=${page}&limit=${CATALOGUE_PAGE_SIZE}${term ? `&search=${enc(term)}` : ''}${status !== 'all' ? `&status=${status}` : ''}`
+      + `${type !== 'all' ? `&productType=${type}` : ''}${category ? `&category=${enc(category)}` : ''}`;
   },
   product: (id: string) => `/products/${enc(id)}/admin-fetch`,
   productSave: (id: string) => `/products/${enc(id)}`,
@@ -202,7 +235,7 @@ type Paged = { page?: number; currentPage?: number; pages?: number; total?: numb
 const pageOf = (p: Paged | undefined, asked: number) => ({ page: p?.currentPage ?? p?.page ?? asked, pages: p?.pages ?? 1, total: p?.total ?? 0 });
 
 export interface CatalogueApi {
-  products(input: { page: number; search: string; status: ProductStatusFilter }): Promise<ProductPage>;
+  products(input: { page: number; search: string; status: ProductStatusFilter; filters?: ProductFilters }): Promise<ProductPage>;
   product(id: string): Promise<CatalogueProduct>;
   saveProduct(id: string, body: ProductBody): Promise<void>;
   /** A signed target for one new product picture (grouped under the product's own folder). */
@@ -249,8 +282,8 @@ export function createCatalogueApi({ http, isWeb }: { http: Http; isWeb: boolean
     http.post<ImageUploadCreds>(cataloguePaths.uploadSignature, { folder, subId, files: [{ contentType }] });
 
   return {
-    async products({ page, search, status }) {
-      const r = await http.get<{ products?: CatalogueProduct[] } & Paged>(cataloguePaths.products(page, search, status));
+    async products({ page, search, status, filters }) {
+      const r = await http.get<{ products?: CatalogueProduct[] } & Paged>(cataloguePaths.products(page, search, status, filters));
       return { products: r.products ?? [], ...pageOf(r, page) };
     },
     async product(id) {

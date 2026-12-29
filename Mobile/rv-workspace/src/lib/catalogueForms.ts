@@ -18,7 +18,8 @@
 import { ApiError } from '../api/http';
 import type { PickedFile } from './attachments';
 import type {
-  Brand, CatalogueProduct, CategoryRow, FormFields, Post, PostBody, ProductBody, ProductImage, ProductType, Seo, StockStatus, Vehicle,
+  Brand, CatalogueProduct, CategoryRow, FestivalSetting, FormFields, Post, PostBody, ProductBody, ProductImage, ProductType, Seo, SeoReview, SeoReviewStatus,
+  ShippingClass, StockStatus, Vehicle,
 } from '../api/catalogue';
 
 export type Errors<K extends string = string> = Partial<Record<K, string>>;
@@ -133,6 +134,35 @@ export const STOCK_OPTIONS: { value: StockStatus; label: string }[] = [
   { value: 'backorder', label: 'On backorder' },
 ];
 export const STOCK_LABEL: Record<StockStatus, string> = { in: 'In stock', low: 'Low stock', out: 'Out of stock', backorder: 'On backorder' };
+
+// ── the products list (RV web admin/products) ───────────────────────────────
+
+export const PRODUCT_TYPES: { value: ProductType; label: string }[] = [
+  { value: 'simple', label: 'Simple' },
+  { value: 'variable', label: 'With models' },
+  { value: 'grouped', label: 'Grouped' },
+];
+export const SHIPPING_CLASS_LABELS: Record<ShippingClass, string> = { small: 'Small', medium: 'Medium', large: 'Large', xl: 'XL' };
+export const SEO_REVIEW: Record<SeoReviewStatus, { label: string; tone: 'info' | 'warn' | 'ok' }> = {
+  todo: { label: 'Needs check', tone: 'info' },
+  in_progress: { label: 'Working', tone: 'warn' },
+  done: { label: 'Completed', tone: 'ok' },
+};
+/** Never marked = "Needs check", as RV web reads it. */
+export const seoReviewStatus = (r?: SeoReview | null): SeoReviewStatus => (r?.status && r.status in SEO_REVIEW ? r.status : 'todo');
+/** "Automatic", "No offer", "Custom 7%": RV web's words. */
+export function festivalSettingLabel(s?: FestivalSetting | null): string {
+  if (!s) return 'Automatic';
+  return s.mode === 'none' ? 'No offer' : `Custom ${s.percent}%`;
+}
+/** The size class, and whether the server worked it out from the sizes. */
+export const sizeClassLabel = (p: Pick<CatalogueProduct, 'shippingClass' | 'shippingClassSource'>) =>
+  (p.shippingClass ? `${SHIPPING_CLASS_LABELS[p.shippingClass]}${p.shippingClassSource === 'auto' ? ' (automatic)' : ''}` : 'Not set');
+
+const SHOP = 'https://autobacsindia.com';
+/** The product's page on the website. null for a draft: it has none. */
+export const productUrl = (p: Pick<CatalogueProduct, 'slug' | 'isActive'>): string | null =>
+  (p.isActive !== false && p.slug ? `${SHOP}/products/${encodeURIComponent(p.slug)}` : null);
 
 /** RV web lib/stock getStockStatus: a legacy numeric stock reads as a status. */
 export function stockOf(s: CatalogueProduct['stock']): StockStatus {
