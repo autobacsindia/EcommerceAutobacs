@@ -1,7 +1,8 @@
 /**
  * One message, WhatsApp-style: mine on the right in soft green, others on the
  * left in white with the sender's name (in groups). System posts ("Autobacs
- * update") are a centred card. Long-press opens the actions (ChatActions).
+ * update") are a centred card: tap opens its thread. Long-press opens the
+ * actions (MessageActions).
  */
 import { memo, useMemo, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
@@ -10,8 +11,9 @@ import type { Attachment, Message, Person } from '../api/types';
 import { BIG_EMOJI_SIZE, bigEmoji } from '../lib/bigEmoji';
 import { photosOf } from '../lib/media';
 import { errorMessage } from '../api';
-import { clock, nameColor, senderName } from '../lib/format';
+import { clock, dayLabel, nameColor, senderName } from '../lib/format';
 import { fileIcon, isVoice, prettySize } from '../lib/files';
+import { highlightNames } from '../lib/mentions';
 import { voice } from './voiceGate';
 import { RichText } from './RichText';
 import { colors, font, radius, scheme, spacing } from '../theme';
@@ -19,6 +21,7 @@ import { CHAT_TEXT, useSettings } from '../settings/settings';
 import { Avatar, ChatImage, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
 import { openChatFile } from './openFile';
+import { OrderChips } from './OrderChips';
 import { openPhotos } from './PhotoViewer';
 import { PollCard } from './Poll';
 import { ReactionsSheet } from './ReactionsSheet';
@@ -68,14 +71,69 @@ function Bubble({
   const richStyle = useMemo(() => ({ ...styles.text, ...CHAT_TEXT[size] }), [size]);
   // The emoji whose reactors are being looked at (the sheet), or null.
   const [who, setWho] = useState<string | null>(null);
+  const marked = useMemo(() => highlightNames(m, names), [m, names]);
+  const chips = !m.deleted && m.refs?.length ? <OrderChips refs={m.refs} onLongPress={() => onLongPress(m)} disabled={!!m.pending} /> : null;
+  // Under every message, order updates included: reactions, then the thread it started.
+  const under = (align: 'flex-start' | 'center' | 'flex-end') => (
+    <>
+      {m.reactions.length ? (
+        <View style={[styles.reactions, { justifyContent: align }]}>
+          {m.reactions.map((r) => {
+            const on = r.userIds.includes(meId);
+            return (
+              <Pressable
+                key={r.emoji}
+                // Tap: who reacted (WhatsApp). Hold: put mine on / take it off without opening anything.
+                onPress={() => setWho(r.emoji)}
+                onLongPress={() => {
+                  tapHaptic();
+                  onReact(m, r.emoji, !on);
+                }}
+                style={({ pressed }) => [styles.reaction, on && styles.reactionOn, pressed && { opacity: 0.7 }]}
+                hitSlop={{ top: 6, bottom: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={`${r.emoji} ${r.count}${on ? ', you reacted' : ''}. Show who reacted`}
+              >
+                <Text style={{ fontSize: 13 }}>{r.emoji} <Text style={styles.small}>{r.count}</Text></Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {who !== null && m.reactions.length ? <ReactionsSheet m={m} meId={meId} initial={who} onReact={onReact} onClose={() => setWho(null)} /> : null}
+      {m.replyCount > 0 && onOpenThread ? (
+        <Pressable onPress={() => onOpenThread(m)} style={styles.threadLink} accessibilityRole="button">
+          <Ionicons name="chatbubbles-outline" size={14} color={colors.green} />
+          <Text style={styles.threadText}>
+            {m.replyCount} {m.replyCount === 1 ? 'reply' : 'replies'}
+            {m.lastReply ? ` · last ${clock(m.lastReply.at)}` : ''}
+          </Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
   if (m.kind === 'system') {
     return (
-      <View style={styles.systemWrap}>
-        <View style={styles.system}>
+      <View style={[styles.systemWrap, highlight && styles.highlight]}>
+        <Pressable
+          onPress={onOpenThread ? () => onOpenThread(m) : undefined}
+          onLongPress={onOpenThread ? () => onLongPress(m) : undefined}
+          delayLongPress={300}
+          disabled={!onOpenThread}
+          style={({ pressed }) => [styles.system, pressed && { opacity: 0.8 }]}
+          accessibilityRole={onOpenThread ? 'button' : undefined}
+          accessibilityHint={onOpenThread ? 'Opens its thread. Long-press to react, pin, star or forward' : undefined}
+        >
           <Text style={styles.systemTitle}>Autobacs update</Text>
-          <Text style={[styles.text, textSize]}>{m.text}</Text>
-          <Text style={styles.time}>{clock(m.createdAt)}</Text>
-        </View>
+          {m.text ? <RichText text={m.text} names={marked} style={richStyle} /> : null}
+          {chips}
+          <View style={[styles.footer, { justifyContent: 'flex-start' }]}>
+            {m.starred ? <Ionicons name="star" size={11} color={colors.muted} accessibilityLabel="Starred" /> : null}
+            {m.pinned ? <Ionicons name="pin" size={11} color={colors.muted} accessibilityLabel="Pinned" /> : null}
+            <Text style={styles.time}>{clock(m.createdAt)}</Text>
+          </View>
+        </Pressable>
+        {under('center')}
       </View>
     );
   }
@@ -173,9 +231,11 @@ function Bubble({
             ) : big ? (
               <Text style={{ fontSize: BIG_EMOJI_SIZE[big], lineHeight: BIG_EMOJI_SIZE[big] * 1.3 }}>{m.text.trim()}</Text>
             ) : m.text ? (
-              <RichText text={m.text} names={names} style={richStyle} />
+              <RichText text={m.text} names={marked} style={richStyle} />
             ) : null}
+            {chips}
             {m.preview ? <LinkCard preview={m.preview} /> : null}
+            {m.editHistory?.length ? <EarlierVersions history={m.editHistory} /> : null}
           </>
         )}
         <View style={styles.footer}>
@@ -201,40 +261,25 @@ function Bubble({
           </View>
         ) : null}
       </Pressable>
-      {m.reactions.length ? (
-        <View style={[styles.reactions, mine ? { justifyContent: 'flex-end' } : null]}>
-          {m.reactions.map((r) => {
-            const on = r.userIds.includes(meId);
-            return (
-              <Pressable
-                key={r.emoji}
-                // Tap: who reacted (WhatsApp). Hold: put mine on / take it off without opening anything.
-                onPress={() => setWho(r.emoji)}
-                onLongPress={() => {
-                  tapHaptic();
-                  onReact(m, r.emoji, !on);
-                }}
-                style={({ pressed }) => [styles.reaction, on && styles.reactionOn, pressed && { opacity: 0.7 }]}
-                hitSlop={{ top: 6, bottom: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel={`${r.emoji} ${r.count}${on ? ', you reacted' : ''}. Show who reacted`}
-              >
-                <Text style={{ fontSize: 13 }}>{r.emoji} <Text style={styles.small}>{r.count}</Text></Text>
-              </Pressable>
-            );
-          })}
+      {under(mine ? 'flex-end' : 'flex-start')}
+    </View>
+  );
+}
+
+/** The words before each edit. Only the company admin has them (the server sends them to nobody else). */
+function EarlierVersions({ history }: { history: NonNullable<Message['editHistory']> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 4, marginTop: 4 }}>
+      <Pressable onPress={() => setOpen((v) => !v)} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={styles.earlier}>{open ? 'Hide' : 'Show'} earlier version{history.length === 1 ? '' : 's'} ({history.length})</Text>
+      </Pressable>
+      {open ? history.map((h, i) => (
+        <View key={`${h.editedAt}-${i}`} style={styles.version}>
+          <Text style={styles.versionText}>{h.text || '(no text)'}</Text>
+          <Text style={styles.time}>replaced {dayLabel(h.editedAt)}, {clock(h.editedAt)}</Text>
         </View>
-      ) : null}
-      {who !== null && m.reactions.length ? <ReactionsSheet m={m} meId={meId} initial={who} onReact={onReact} onClose={() => setWho(null)} /> : null}
-      {m.replyCount > 0 && onOpenThread ? (
-        <Pressable onPress={() => onOpenThread(m)} style={styles.threadLink} accessibilityRole="button">
-          <Ionicons name="chatbubbles-outline" size={14} color={colors.green} />
-          <Text style={styles.threadText}>
-            {m.replyCount} {m.replyCount === 1 ? 'reply' : 'replies'}
-            {m.lastReply ? ` · last ${clock(m.lastReply.at)}` : ''}
-          </Text>
-        </Pressable>
-      ) : null}
+      )) : null}
     </View>
   );
 }
@@ -334,6 +379,9 @@ const styles = StyleSheet.create({
   reactionOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
   threadLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3, paddingVertical: 2 },
   threadText: { fontFamily: font.bold, fontSize: 12.5, color: colors.greenText },
+  earlier: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  version: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 8 },
+  versionText: { fontFamily: font.regular, fontSize: 13, color: colors.ink2 },
   systemWrap: { alignItems: 'center', paddingHorizontal: spacing.lg, marginVertical: 6 },
   system: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: 10, maxWidth: '92%', gap: 2, elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
   systemTitle: { fontFamily: font.bold, fontSize: 12, color: colors.info },
