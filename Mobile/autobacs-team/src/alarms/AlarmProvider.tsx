@@ -16,7 +16,7 @@ import { AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, IS_MOCK, type AlarmAnswerInput, type AttendanceStatus } from '../api';
-import { isOnline, subscribe } from '../net/connectivity';
+import { onBackOnline } from '../net/connectivity';
 import { notifications } from '../push/push';
 import { alarmTarget } from '../push/routes';
 import { alarmShowing } from './showing';
@@ -85,14 +85,7 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- status.refetch is stable
   }, [flush]);
-  useEffect(() => {
-    let was = isOnline();
-    return subscribe(() => {
-      const now = isOnline();
-      if (now && !was) void flush();
-      was = now;
-    });
-  }, [flush]);
+  useEffect(() => onBackOnline(() => void flush()), [flush]);
   const pending = waiting.some((w) => w.employeeId === employeeId && !w.refused);
   useEffect(() => {
     if (!pending) return;

@@ -24,15 +24,16 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { useBase } from '../../src/ui/useBase';
 
 export default function VehicleEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const qc = useQueryClient();
   const one = useQuery({ queryKey: CATALOGUE_KEYS.vehicle(id ?? 'new'), queryFn: () => catalogueApi.vehicle(id as string), enabled: !!id });
   const state = loaded(one);
-  const saved = id && state.kind === 'ready' ? state.data : null;
   const [typed, setTyped] = useState<VehicleDraft | null>(null);
   const [image, setImage] = useState<PickedFile | null>(null);
+  const saved = useBase(id && state.kind === 'ready' ? state.data : null, typed !== null);
   const draft = typed ?? (saved ? vehicleDraftOf(saved) : EMPTY_VEHICLE);
   const set = (patch: Partial<VehicleDraft>) => setTyped({ ...draft, ...patch });
   const setName = (patch: { make?: string; model?: string }) => setTyped(saved ? { ...draft, ...patch } : withMakeModel(draft, patch));
@@ -72,6 +73,7 @@ export default function VehicleEdit() {
         <OnePicture savedUrl={saved?.image?.url} picked={image} onPick={setImage} disabled={busy} label="Vehicle picture" />
         <Field label="Picture description (alt text)" placeholder={`${draft.make} ${draft.model}`.trim() || 'Make Model'} value={draft.imageAlt} onChangeText={(imageAlt) => set({ imageAlt })} editable={!busy} />
       </Section>
+      {saved && id ? <Button label="Its products" icon="cube-outline" disabled={busy} onPress={() => router.push({ pathname: '/marketing/linked-products', params: { kind: 'vehicle', id, name: `${saved.make} ${saved.model}` } })} /> : null}
       {save.error instanceof StaleError ? (
         <Card style={{ gap: spacing.sm }}>
           <T kind="small" style={{ color: colors.bad }}>{saveErrorText(save.error)}</T>

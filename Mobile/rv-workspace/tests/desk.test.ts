@@ -1,7 +1,9 @@
 import { createDeskApi, deskPaths, type Departure, type GstInvoiceState, type RateCard } from '../src/api/desk';
+import { createMockDeskApi } from '../src/api/deskMock';
+import type { Http } from '../src/api/http';
 import { addBand, changedSince, MAX_BANDS, RATE_FIELDS, removeBand, toBands, toForm, toPayload } from '../src/lib/deliveryFees';
 import { sendPlan, sendStatus } from '../src/lib/gstInvoice';
-import { dayLabel, itemsToMove, noteEditableOnPhone, timing } from '../src/lib/handover';
+import { dayLabel, departureProblem, itemsToMove, noteEditableOnPhone, timing } from '../src/lib/handover';
 import { isRichText, richTextToPlain } from '../src/lib/richText';
 
 const BASE = 'https://api.example/api/v1';
@@ -226,5 +228,37 @@ describe('extra payments received (read only)', () => {
     const api = createDeskApi({ http: { get } as never, baseUrl: BASE, downloadPdf: jest.fn() });
     await expect(api.extraReceived({ from: '2026-12-01' })).resolves.toBe(page);
     expect(get).toHaveBeenCalledWith('/staff/extra-received?from=2026-12-01');
+  });
+});
+
+describe('recording a resignation', () => {
+  const input = { resignedOn: '2026-12-01', lastDay: '2026-12-31', reason: 'Moving city', successorId: '' };
+
+  test('sends RV web’s bodies; a change carries the rev and leaves out an unknown resignation date', async () => {
+    const post = jest.fn().mockResolvedValue({ departure: dep() });
+    const patch = jest.fn().mockResolvedValue({ departure: dep({ rev: 4 }) });
+    const api = createDeskApi({ http: { post, patch } as unknown as Http, baseUrl: '', downloadPdf: jest.fn() });
+    await api.recordDeparture('u1', input);
+    expect(post).toHaveBeenCalledWith('/staff/departures', { userId: 'u1', ...input });
+    await api.updateDeparture({ id: 'd1', rev: 3 }, { ...input, resignedOn: '' });
+    expect(patch).toHaveBeenCalledWith('/staff/departures/d1', { rev: 3, lastDay: '2026-12-31', reason: 'Moving city', successorId: '' });
+  });
+
+  test('the dates are checked before sending', () => {
+    expect(departureProblem(input)).toBe('');
+    expect(departureProblem({ ...input, lastDay: '2026-11-30' })).toBe('The last day cannot be before the resignation date.');
+    expect(departureProblem({ ...input, resignedOn: '' })).toBe('Choose when they resigned.');
+    expect(departureProblem({ ...input, resignedOn: '' }, false)).toBe('');
+    expect(departureProblem({ resignedOn: '2026-12-01', lastDay: '' })).toBe('Choose their last day.');
+  });
+
+  test('demo: a retry is one record, other dates are refused, a stale change is refused', async () => {
+    const api = createMockDeskApi();
+    const made = await api.recordDeparture('u7', input);
+    expect((await api.recordDeparture('u7', input)).id).toBe(made.id);
+    await expect(api.recordDeparture('u7', { ...input, lastDay: '2027-01-05' })).rejects.toMatchObject({ status: 409 });
+    const next = await api.updateDeparture(made, { ...input, successorId: 'u-me' });
+    expect(next.successor?.name).toBe('Demo Staff');
+    await expect(api.updateDeparture(made, input)).rejects.toMatchObject({ status: 409 });
   });
 });

@@ -4,7 +4,7 @@
  */
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { isOnline, reportNetworkFailure, reportNetworkSuccess, subscribe, __resetConnectivity } from '../src/net/connectivity.ts';
+import { isOnline, reportNetworkFailure, reportNetworkSuccess, retryOnce, serverStillAnswers, subscribe, __resetConnectivity } from '../src/net/connectivity.ts';
 import { fetchWithTimeout, TimeoutError } from '../src/net/timeout.ts';
 
 beforeEach(() => __resetConnectivity());
@@ -64,4 +64,33 @@ test('an already-aborted signal aborts immediately', async () => {
 test('a fast response passes straight through', async () => {
   const res = await fetchWithTimeout('x', {}, 1_000, (async () => ({ ok: true, status: 200 })) as unknown as typeof fetch);
   assert.equal(res.status, 200);
+});
+
+// 29 Dec 2026: one failed request showed "You're offline" while the server was up.
+test('one failed request is checked with the server first, and requests failing together share the check', async () => {
+  let asked = 0;
+  const up = async () => { asked += 1; return true; };
+  assert.deepEqual(await Promise.all([serverStillAnswers(up, 1), serverStillAnswers(up, 1), serverStillAnswers(up, 1)]), [true, true, true]);
+  assert.equal(asked, 1);
+});
+
+test('no signal: asked twice, then really offline; while offline it is not asked again', async () => {
+  let asked = 0;
+  const down = async () => { asked += 1; throw new Error('Network request failed'); };
+  assert.equal(await serverStillAnswers(down, 1), false);
+  assert.equal(asked, 2);
+  reportNetworkFailure();
+  assert.equal(await serverStillAnswers(down, 1), false);
+  assert.equal(asked, 2);
+});
+
+test('a phone just woken up: the second look finds the server', async () => {
+  let asked = 0;
+  assert.equal(await serverStillAnswers(async () => ++asked > 1, 1), true);
+});
+
+test('a busy server (429) is not asked again at once', () => {
+  assert.equal(retryOnce(0, { status: 429 }), false);
+  assert.equal(retryOnce(0, { status: 0 }), true);
+  assert.equal(retryOnce(1, { status: 0 }), false);
 });

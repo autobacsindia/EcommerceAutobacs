@@ -203,3 +203,38 @@ describe('offline challenge pool', () => {
     expect(await pool.take('emp-1')).toBeNull();
   });
 });
+
+describe('a waiting clock-in whose photo moved or is gone', () => {
+  const setup = (findFrames: (f: Frame[]) => Promise<Frame[] | null>) => {
+    const store = memoryStore();
+    return { store, q: createPunchQueue({ store, deleteFrames: async () => {}, findFrames, now: () => NOW }) };
+  };
+
+  test('it is sent from where the photo is now', async () => {
+    const { q } = setup(async (f) => f.map((x) => ({ ...x, uri: x.uri.replace('/f/', '/kept/') })));
+    await q.enqueue('e1', punch('p1'), challenge());
+    const sent: PunchInput[] = [];
+    const server = fakeServer();
+    await q.flush(async (i) => { sent.push(i); return server.send(i); }, 'e1');
+    expect(sent[0].frames[0].uri).toBe('file:///kept/p1-1.jpg');
+    expect(await q.pendingCount('e1')).toBe(0);
+  });
+
+  test('photo gone: kept on the screen with what to do, not retried, and the next one still goes', async () => {
+    const { q } = setup(async (f) => (f[0].uri.includes('p1') ? null : f));
+    await q.enqueue('e1', punch('p1'), challenge());
+    await q.enqueue('e1', punch('p2', 'out'), challenge({ challengeId: 'ch-2' }));
+    const server = fakeServer();
+    const r = await q.flush(server.send, 'e1');
+    expect(r.sent).toHaveLength(1);
+    expect((await q.list()).map((x) => [x.input.clientPunchId, x.state, x.code])).toEqual([['p1', 'refused', 'PHOTO_GONE']]);
+    expect((await q.list())[0].message).toMatch(/Ask HR/);
+  });
+
+  test('if looking for the photo itself fails, the clock-in stays waiting', async () => {
+    const { q } = setup(async () => { throw new Error('disk busy'); });
+    await q.enqueue('e1', punch('p1'), challenge());
+    await q.flush(async () => { throw new ApiError('x', 0, 'NOT_SENT'); }, 'e1');
+    expect(await q.pendingCount('e1')).toBe(1);
+  });
+});

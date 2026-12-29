@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, IS_MOCK, type Employee } from '../api';
 import { unregisterPush } from '../push/push';
 import { stopAlarms } from '../alarms/stop';
-import { isOnline, subscribe } from '../net/connectivity';
+import { onBackOnline } from '../net/connectivity';
 import { offlineCopy } from '../punch/status';
 import type { KnownEmployee } from './offlineCopy';
 
@@ -76,9 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const { refetch: refetchMe } = me;
   useEffect(() => {
     if (!fromPhone) return;
-    return subscribe(() => {
-      if (isOnline()) void refetchMe();
-    });
+    return onBackOnline(() => void refetchMe());
   }, [fromPhone, refetchMe]);
 
   const signIn = useCallback(

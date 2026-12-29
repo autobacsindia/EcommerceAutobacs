@@ -34,7 +34,7 @@ export type ApprovalTarget =
   | { kind: 'screen'; href: Href }
   | { kind: 'web' };
 
-type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations' | 'paymentsDesk' | 'tasks'>;
+type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations' | 'paymentsDesk' | 'tasks'> & Partial<Pick<Access, 'adminDesk'>>;
 
 /** The Approvals screen's own lists (accounts and the admin: lib/roles.ts `approvals`). */
 const TABS: Record<string, ApprovalTab> = {
@@ -78,12 +78,18 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.quotations, '/quotations');
     case 'price_corrections':
       return screen(access.approvals, '/price-corrections');
-    // Leave, attendance, reels,
-    // affiliates: decided on RV web for now (no phone screen decides them yet).
+    case 'reels':
+      return screen(!!access.adminDesk, '/reels');
+    // Leave, attendance, affiliates: no screen here decides them (decidedElsewhere says where).
     default:
       return WEB;
   }
 }
+
+/** Where a kind with no screen in this app is decided. Leave has its own app; the rest is RV web. */
+export const decidedElsewhere = (key: string): string => (key === 'leave'
+  ? 'Decide this in the RV Team app, or on RV web under Approvals.'
+  : 'Decide this on RV web, under Approvals.');
 
 /** The kinds shown as rows above the lists: everything that is not one of the screen's own tabs. */
 export function otherSections(sections: ApprovalSection[], access: Who): ApprovalSection[] {

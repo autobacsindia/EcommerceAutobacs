@@ -1,24 +1,26 @@
 /**
  * The hot soup board (RV web's HeatBoard), to look at only: every team for the
  * admin, their own team for a head. Totals, holders and rows are the server's, in
- * pages, hottest first. Giving an item to someone stays on RV web.
+ * pages, hottest first. The admin can give an item nobody holds to someone.
  */
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { View } from 'react-native';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, soupApi, type Heat, type SoupItem } from '../api';
-import type { TrendDays } from '../api/soup';
+import type { SoupBoard as Board, TrendDays } from '../api/soup';
 import { formatDay } from '../lib/dates';
-import { isPerson, officeTime, STAFF_TEAMS } from '../lib/delays';
+import { assignQuestion, isPerson, nobodyHolds, officeTime, STAFF_TEAMS } from '../lib/delays';
 import { listFilters, SOUP_SOURCES } from '../lib/listFilters';
 import { trendByDay } from '../lib/soupTrend';
 import { colors, spacing } from '../theme';
+import { ConfirmButton } from '../ui/ConfirmButton';
+import { FilterSelect } from '../ui/FilterSelect';
 import { Card, Button, Chip, Segmented, T, type Tone } from '../ui';
 import { ListFilters, useListFilters } from '../ui/ListFilters';
 import { Empty, PagedList } from '../ui/kit';
 import { SectionTitle } from '../ui/premium';
 import { Pressable } from '../ui/selectable';
-import { SOUP_KEY } from './keys';
+import { DELAYS_KEY, SOUP_KEY } from './keys';
 
 const teamName = (t: string) => STAFF_TEAMS[t] ?? (t === 'admins' ? 'Admin to act' : t === 'unassigned' || !t ? 'Unassigned' : t);
 
@@ -47,6 +49,28 @@ function Trend({ team }: { team?: string }) {
   );
 }
 
+/** Not optimistic: the item keeps its place until the board is read again. */
+function Assign({ item, staff }: { item: SoupItem; staff: NonNullable<Board['assignable']> }) {
+  const qc = useQueryClient();
+  const [to, setTo] = useState('');
+  const give = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => soupApi.assign(item.key, to),
+    onSettled: () => Promise.all([SOUP_KEY, DELAYS_KEY].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  });
+  const person = staff.find((s) => s.id === to);
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row' }}>
+        <FilterSelect label="Give it to" allLabel="Choose a person" value={to} onChange={(v) => { if (!give.isPending) { give.reset(); setTo(v); } }}
+          options={staff.map((s) => ({ value: s.id, label: `${s.name} (${teamName(s.team)})` }))} />
+      </View>
+      <ConfirmButton key={to} label="Assign" question={person ? assignQuestion(item, person.name) : ''} confirmLabel="Yes, assign it" disabled={!person || give.isPending} loading={give.isPending} onConfirm={() => give.mutate()} />
+      {give.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(give.error)}</T> : null}
+    </Card>
+  );
+}
+
 export function SoupBoard({ admin, heat, renderItem }: {
   admin: boolean;
   heat: Record<Heat, { label: string; tone: Tone }>;
@@ -55,7 +79,8 @@ export function SoupBoard({ admin, heat, renderItem }: {
   const list = useListFilters(listFilters.soupBoard(admin ? Object.entries(STAFF_TEAMS).map(([value, label]) => ({ value, label })) : []));
   const [hot, setHot] = useState<Heat | ''>('');
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
-  const filters = { ...list.query, ...(hot ? { heat: hot } : {}), ...(person ? { person: person.id } : {}) };
+  const [loose, setLoose] = useState(false);
+  const filters = { ...list.query, ...(hot ? { heat: hot } : {}), ...(loose ? { holder: 'unassigned' } : person ? { person: person.id } : {}) };
   const query = useInfiniteQuery({
     queryKey: [...SOUP_KEY, 'board', filters],
     queryFn: ({ pageParam }) => soupApi.board(filters, pageParam),
@@ -78,6 +103,7 @@ export function SoupBoard({ admin, heat, renderItem }: {
           </Pressable>
         ))}
       </View>
+      {admin && (loose || b?.unassigned) ? <Button label={loose ? 'Only unassigned: show everything' : `Unassigned: ${b?.unassigned}. Show only these`} icon={loose ? 'close' : 'person-add-outline'} onPress={() => { setPerson(null); setLoose(!loose); }} /> : null}
       {person ? <Button label={`Only ${person.name}: show everyone`} icon="close" onPress={() => setPerson(null)} /> : null}
       {partial.length ? <T kind="small" style={{ color: colors.warn }}>Partial view: {partial.join(', ')}.</T> : null}
       {b && Object.keys(b.byTeam).length > 1 ? (
@@ -103,7 +129,7 @@ export function SoupBoard({ admin, heat, renderItem }: {
               );
               // A whole team, "Admin to act" and "Unassigned" are not people: the server has no filter for them here.
               return isPerson(h.id)
-                ? <Pressable key={h.id} accessibilityRole="button" accessibilityLabel={`Show only ${h.name}`} onPress={() => setPerson({ id: h.id, name: h.name })}>{row}</Pressable>
+                ? <Pressable key={h.id} accessibilityRole="button" accessibilityLabel={`Show only ${h.name}`} onPress={() => { setLoose(false); setPerson({ id: h.id, name: h.name }); }}>{row}</Pressable>
                 : <View key={h.id}>{row}</View>;
             })}
           </Card>
@@ -115,7 +141,7 @@ export function SoupBoard({ admin, heat, renderItem }: {
         what="Hot soup"
         rowsOf={(p) => p.items}
         empty={<Empty icon="snow-outline" title="Nothing waiting" hint="Nothing matches here." />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map(renderItem)}</View>}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((i) => <Fragment key={i.key}>{renderItem(i)}{admin && b?.assignable && nobodyHolds(i) ? <Assign item={i} staff={b.assignable} /> : null}</Fragment>)}</View>}
       />
       <Trend team={admin && STAFF_TEAMS[list.query.team ?? ''] ? list.query.team : undefined} />
     </>

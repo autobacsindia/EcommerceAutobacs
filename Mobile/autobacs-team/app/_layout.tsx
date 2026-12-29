@@ -16,6 +16,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { retryOnce } from '../src/net/connectivity';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { PunchProvider } from '../src/punch/PunchProvider';
@@ -51,7 +52,7 @@ const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
+    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: retryOnce },
     // Writes are never retried automatically; punches retry through the queue.
     mutations: { retry: 0 },
   },

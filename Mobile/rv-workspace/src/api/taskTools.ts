@@ -78,7 +78,20 @@ export type ProjectReminder = {
   team: LatePerson[];
 };
 
+/** A payment linked to a task or project. `canOpen`: whether you may open the payment itself. */
+export type LinkedPayment = {
+  id: string; number: string; status: string; categoryLabel: string; purpose: string; amount: number; currency: string; foreignAmount: number | null;
+  payee: string; createdAt: string; canOpen: boolean; requestedBy?: string; claim?: string;
+};
+/** `totals` come with the first page only. */
+export type LinkedMoneyPage = {
+  totals?: { paid: { count: number; amount: number }; waiting: { count: number; amount: number }; closed: { count: number } };
+  payments: { items: LinkedPayment[]; nextCursor: string | null };
+};
+
 export interface TaskToolsApi {
+  linkedMoney(kind: 'task' | 'project', id: string, cursor?: string | null): Promise<LinkedMoneyPage>;
+
   links(taskId: string): Promise<TaskLinks>;
   linkOptions(taskId: string, q: string): Promise<LinkOption[]>;
   addLink(taskId: string, kind: LinkKind, otherId: string): Promise<void>;
@@ -121,6 +134,7 @@ export function createTaskToolsApi(http: Http): TaskToolsApi {
   const task = (id: string) => `${BASE}/${enc(id)}`;
   const project = (id: string) => `${BASE}/projects/${enc(id)}`;
   return {
+    linkedMoney: (kind, id, cursor) => http.get<LinkedMoneyPage>(withQuery(`${kind === 'task' ? task(id) : project(id)}/payments`, { cursor })),
     links: (id) => http.get<TaskLinks>(`${task(id)}/links`),
     linkOptions: async (id, q) => (await http.get<{ tasks: LinkOption[] }>(withQuery(`${task(id)}/links/options`, { q }))).tasks,
     addLink: async (id, kind, taskId) => { await http.post(`${task(id)}/links`, { kind, taskId }); },

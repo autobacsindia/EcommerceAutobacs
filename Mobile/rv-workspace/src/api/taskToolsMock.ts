@@ -27,6 +27,17 @@ export function createMockTaskToolsApi(tasks: TasksApi): TaskToolsApi {
     timer = null;
   };
   return {
+    async linkedMoney() {
+      await wait();
+      const row = (id: string, number: string, status: string, claim: string, amount: number, purpose: string) => ({
+        id, number, status, claim, amount, purpose, categoryLabel: 'Reimbursement', currency: 'INR', foreignAmount: null, payee: ME.name, requestedBy: ME.name,
+        createdAt: new Date().toISOString(), canOpen: true,
+      });
+      return {
+        totals: { paid: { count: 1, amount: 850 }, waiting: { count: 1, amount: 320 }, closed: { count: 0 } },
+        payments: { items: [row('pr1', 'PR-101', 'paid', 'Fuel', 850, 'Pickup from Aluva'), row('pr2', 'PR-102', 'submitted', 'Food', 320, 'Team lunch at the site')], nextCursor: null },
+      };
+    },
     async links(id) { await wait(); const l = linksOf(id); return { waitingOn: l.waiting_on, blocking: l.blocking, related: l.related, hidden: 0, hiddenWaiting: 0, canAdd: true }; },
     async linkOptions(id, q) { return (await all()).filter((t) => t.id !== id && `${t.code} ${t.title}`.toLowerCase().includes(q.toLowerCase())); },
     async addLink(id, kind, other) { const t: LinkOption = await tasks.task(other); linksOf(id)[kind].push({ linkId: `k${n++}`, task: t, canRemove: true }); },

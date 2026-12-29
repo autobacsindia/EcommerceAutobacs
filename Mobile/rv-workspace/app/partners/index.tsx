@@ -28,12 +28,18 @@ import {
 import { MarginRules } from '../../src/partners/MarginRules';
 import { PARTNERS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, Chip, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
+import { Button, Card, Chip, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { ChipRow, FilterChip } from '../../src/ui/premium';
 import { Pressable } from '../../src/ui/selectable';
+
+/** Five choices do not fit across a phone as one bar: their names were cut off. These scroll sideways. */
+function Tabs<V extends string>({ value, onChange, options }: { value: V; onChange: (v: V) => void; options: { value: V; label: string }[] }) {
+  return <ChipRow>{options.map((o) => <FilterChip key={o.value} label={o.label} on={o.value === value} onPress={() => onChange(o.value)} />)}</ChipRow>;
+}
 
 type Tab = 'suppliers' | 'products' | 'stock' | 'prices' | 'margins';
 const first = null as string | null;
@@ -48,7 +54,8 @@ function Accounts() {
   });
   return (
     <>
-      <Segmented value={status} onChange={setStatus} options={ACCOUNT_TABS} />
+      <Button label="Add supplier login" icon="person-add-outline" onPress={() => router.push('/partners/new')} />
+      <Tabs value={status} onChange={setStatus} options={ACCOUNT_TABS} />
       <PagedList
         query={query}
         what="Supplier partners"
@@ -86,7 +93,7 @@ function Listings() {
   });
   return (
     <>
-      <Segmented value={status} onChange={setStatus} options={LISTING_TABS} />
+      <Tabs value={status} onChange={setStatus} options={LISTING_TABS} />
       <PagedList
         query={query}
         what="Supplier products"
@@ -321,7 +328,7 @@ export default function Partners() {
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Supplier partners' }} />
-      <Segmented value={tab} onChange={setTab} options={tabs} />
+      <Tabs value={tab} onChange={setTab} options={tabs} />
       {tab === 'suppliers' ? <Accounts /> : null}
       {tab === 'products' ? <Listings /> : null}
       {tab === 'stock' ? <Stock /> : null}

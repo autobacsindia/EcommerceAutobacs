@@ -28,7 +28,7 @@ test('every follow-up source is on the list', () => {
 });
 
 test.each(Object.entries(kinds))('%s → %s', (kind, to) => {
-  const row = { kind, task: ID, number: 1, project: ID, order: ID, event: ID, title: 'T', text: 'x', path: at(to) };
+  const row = { kind, task: ID, number: 1, project: ID, order: ID, event: ID, ref: ID, title: 'T', text: 'x', path: at(to) };
   if (kind === 'release_alert') delete row.task;
   expect(pathFor(row)).toBe(at(to));
   expect(describeKind(row).title).toBeTruthy();

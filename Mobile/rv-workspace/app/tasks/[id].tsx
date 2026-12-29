@@ -31,6 +31,7 @@ import { Subtasks } from '../../src/tasks/Subtasks';
 import { dueWords } from '../../src/tasks/TaskCard';
 import { FileList, PickTaskFiles, PickedList } from '../../src/tasks/TaskFiles';
 import { TaskMenu } from '../../src/tasks/TaskMenu';
+import { LinkedMoney } from '../../src/tasks/LinkedMoney';
 import { TimeCard } from '../../src/tasks/TimeCard';
 import { Updates } from '../../src/tasks/Updates';
 import { useRefreshTask } from '../../src/tasks/useRefreshTask';
@@ -442,6 +443,7 @@ function TaskScreenContent() {
       <Files t={t} onSaved={afterChange} onFail={onFail} />
       <Links t={t} />
       <TimeCard t={t} />
+      <LinkedMoney kind="task" id={t.id} code={t.code} people={[t.createdBy.id, ...t.assignees.map((a) => a.id)]} />
 
       <Updates task={t} />
 

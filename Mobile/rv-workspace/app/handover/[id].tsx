@@ -7,18 +7,21 @@
  *   POST  /staff/departures/:id/cancel      "They are staying" — when can.manage
  * Saves carry the `rev` on screen, so two people can't overwrite each other: a
  * 409 shows the server's message and the record is read again (your text stays
- * in the box). Changing dates / the successor stays on RV web.
+ * in the box).
+ *   PATCH /staff/departures/:id { rev, lastDay, resignedOn, reason, successorId }   when can.manage
+ * Removing their access is in My team on RV web.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { deskApi, errorMessage, type Departure, type HandoverMove, type WorkItem } from '../../src/api';
+import { deskApi, errorMessage, type Departure, type DepartureInput, type HandoverMove, type WorkItem } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
-import { dayLabel, itemsToMove, noteEditableOnPhone, timing } from '../../src/lib/handover';
+import { dayLabel, departureProblem, itemsToMove, noteEditableOnPhone, timing } from '../../src/lib/handover';
 import { richTextToPlain } from '../../src/lib/richText';
 import { statusLabel } from '../../src/lib/format';
-import { HANDOVER_KEY, handoverKey } from '../../src/work/keys';
+import { DepartureFields } from '../../src/handover/DepartureFields';
+import { HANDOVER_KEY, HOME_KEY, handoverKey } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../src/ui';
 import { Bone, DetailSkeleton, Section } from '../../src/ui/kit';
@@ -83,7 +86,7 @@ function Work({ d }: { d: Departure }) {
       {start.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(start.error)}</T> : null}
       {toMove > 0 && canMove && canStart ? (
         !goesTo ? (
-          <T kind="small" style={{ color: colors.bad }}>Name someone to take over first (RV web).</T>
+          <T kind="small" style={{ color: colors.bad }}>{d.can.manage ? 'Choose who takes over first, above.' : 'HR or an admin must choose who takes over first.'}</T>
         ) : asking ? (
           <View style={{ gap: spacing.sm }}>
             <T kind="bodyBold">
@@ -192,6 +195,39 @@ function Notes({ d }: { d: Departure }) {
   );
 }
 
+function Details({ d }: { d: Departure }) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState<DepartureInput>({ resignedOn: d.resignedOn ?? '', lastDay: d.lastDay, reason: d.reason ?? '', successorId: d.successor?.id ?? '' });
+  const save = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => deskApi.updateDeparture(d, f),
+    onSuccess: (next) => {
+      qc.setQueryData(handoverKey(next.id), next);
+      void qc.invalidateQueries({ queryKey: HANDOVER_KEY });
+      void qc.invalidateQueries({ queryKey: HOME_KEY });
+      showToast({ text: 'Saved', tone: 'ok', icon: 'checkmark-circle-outline' });
+    },
+    // Someone else saved first (409): say so and read the record again.
+    onError: (e) => {
+      showToast({ text: errorMessage(e), tone: 'bad', icon: 'alert-circle-outline' });
+      void qc.invalidateQueries({ queryKey: handoverKey(d.id) });
+    },
+  });
+  const problem = departureProblem(f, false);
+  if (!open) return <Button label="Change the dates or who takes over" icon="create-outline" onPress={() => setOpen(true)} />;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <DepartureFields value={f} onChange={(p) => { save.reset(); setF({ ...f, ...p }); }} leaverId={d.user.id} named={d.successor} />
+      {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button label="Back" onPress={() => setOpen(false)} disabled={save.isPending} style={{ flex: 1 }} />
+        <Button label="Save" variant="primary" disabled={!!problem} loading={save.isPending} onPress={() => save.mutate()} style={{ flex: 1 }} />
+      </View>
+    </Card>
+  );
+}
+
 function Staying({ d }: { d: Departure }) {
   const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
@@ -221,7 +257,7 @@ function Staying({ d }: { d: Departure }) {
       ) : (
         <>
           <Button label="They are staying" onPress={() => { cancel.reset(); setAsking(true); }} />
-          <T kind="caption">Changing the dates or who takes over, and removing access: RV web.</T>
+          <T kind="caption">Removing their access is on RV web.</T>
         </>
       )}
     </Card>
@@ -257,6 +293,8 @@ export default function HandoverRecord() {
         ) : null}
         {d.reason ? <T kind="small">Reason (private): {d.reason}</T> : null}
       </Card>
+      {/* Keyed on rev: after a refusal the record is read again and the form starts from it. */}
+      {d.can.manage && d.status === 'open' ? <Details key={d.rev} d={d} /> : null}
       <Staying d={d} />
       {d.status !== 'cancelled' ? <Work key={d.successor?.id ?? 'none'} d={d} /> : null}
       <Notes d={d} />

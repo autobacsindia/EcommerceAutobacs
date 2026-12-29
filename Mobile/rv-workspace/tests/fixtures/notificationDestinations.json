@@ -4,6 +4,7 @@
     "assigned": "/tasks/ID", "comment_assigned": "/tasks/ID", "mention": "/tasks/ID", "comment": "/tasks/ID", "comment_resolved": "/tasks/ID",
     "status": "/tasks/ID", "subtask": "/tasks/ID", "due_soon": "/tasks/ID", "due_late": "/tasks/ID", "due_escalated": "/tasks/ID",
     "approval_requested": "/tasks/ID", "approval_decided": "/tasks/ID", "late_requested": "/tasks/ID", "late_decided": "/tasks/ID",
+    "discount_requested": "/quotations/ID", "discount_decided": "/quotations/ID", "carkart_request": "/quotations/ID", "training_assigned": "/training/ID",
     "project_added": "/jobs/ID",
     "followup_due": "/orders/ID", "followup_escalated": "/orders/ID",
     "release_alert": null,

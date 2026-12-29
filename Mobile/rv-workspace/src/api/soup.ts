@@ -5,7 +5,7 @@
  * The server owns heat, deadlines and who holds what; the phone only shows it.
  */
 import type { ListQuery } from '../lib/listFilters';
-import type { Http } from './http';
+import { ApiError, type Http } from './http';
 
 export type Heat = 'cool' | 'warm' | 'hot' | 'burning';
 export type SoupReason = { code: string; label: string; control: string; noteRequired: boolean };
@@ -43,6 +43,10 @@ export type SoupBoard = {
   /** Sources that had too much to read at once, or could not be read. */
   truncated: string[];
   failed: string[];
+  /** Items nobody holds. */
+  unassigned?: number;
+  /** The admin only: who an item can be given to (active staff, never an admin). */
+  assignable?: { id: string; name: string; team: string }[];
 };
 export type SoupTrend = { days: number; rows: { day: string; subject: string; late: number; stillOpen: number }[] };
 export type TrendDays = '7' | '30';
@@ -51,6 +55,8 @@ export interface SoupApi {
   mine(): Promise<MySoup>;
   board(filters: ListQuery, cursor?: string | null): Promise<SoupBoard>;
   trend(days: TrendDays, team?: string): Promise<SoupTrend>;
+  /** The admin only. The server refuses an item someone already holds (409). */
+  assign(key: string, userId: string): Promise<void>;
   giveReason(delayId: string, input: { code: string; note?: string; nextAt?: string | null }): Promise<void>;
 }
 
@@ -59,6 +65,7 @@ export function createSoupApi(http: Http): SoupApi {
     mine: () => http.get<MySoup>('/staff/hot-soup/me'),
     board: (filters, cursor) => http.get<SoupBoard>(`/staff/hot-soup/board?${new URLSearchParams({ ...filters, limit: '60', ...(cursor ? { cursor } : {}) })}`),
     trend: (days, team) => http.get<SoupTrend>(`/staff/hot-soup/trend?${new URLSearchParams({ days, ...(team ? { team } : {}) })}`),
+    assign: async (key, user) => { await http.post('/staff/hot-soup/assign', { key, user }); },
     giveReason: async (delayId, input) => {
       await http.post(`/staff/hot-soup/${encodeURIComponent(delayId)}/reason`, input);
     },
@@ -78,7 +85,13 @@ export function createMockSoupApi(): SoupApi {
     { code: 'courier_delay', label: 'Courier delay', control: 'outside', noteRequired: false },
     { code: 'other', label: 'Something else', control: 'ours', noteRequired: true },
   ];
+  let given = false;
   return {
+    async assign(key) {
+      await new Promise((r) => setTimeout(r, 200));
+      if (key !== 'k1' || given) throw new ApiError('Demo Staff already holds this. Only unassigned or team-held items can be assigned.', 409);
+      given = true;
+    },
     async mine() {
       await new Promise((r) => setTimeout(r, 200));
       const counts = { cool: 0, warm: 0, hot: 0, burning: 0 };
@@ -87,12 +100,14 @@ export function createMockSoupApi(): SoupApi {
     },
     async board(filters) {
       await new Promise((r) => setTimeout(r, 200));
-      const held = items.map((i, n) => ({ ...i, owner: { id: n ? 'a'.repeat(24) : null, name: n ? 'Demo Staff' : '', team: n ? 'operations' : 'procurement', source: n ? 'moved' : 'team' } }));
+      const loose = (i: SoupItem) => i.key === 'k1' && !given;
+      const held = items.map((i) => ({ ...i, owner: loose(i) ? { id: null, name: '', team: '', source: 'unassigned' } : { id: 'a'.repeat(24), name: 'Demo Staff', team: 'operations', source: 'moved' } }));
       return {
         scope: { team: null, admin: true }, totals: { cool: 4, warm: 1, hot: 1, burning: 1 },
         byTeam: { operations: { cool: 3, warm: 1, hot: 1, burning: 0 }, procurement: { cool: 1, warm: 0, hot: 0, burning: 1 } },
         hottestHolders: [{ id: 'a'.repeat(24), name: 'Demo Staff', team: 'operations', counts: { cool: 0, warm: 1, hot: 1, burning: 0 }, total: 2, longestMin: 420 }],
-        items: held.filter((i) => !filters.heat || i.heat === filters.heat), nextCursor: null, truncated: [], failed: [],
+        items: held.filter((i) => (!filters.heat || i.heat === filters.heat) && (filters.holder !== 'unassigned' || !i.owner.id)), nextCursor: null, truncated: [], failed: [],
+        unassigned: given ? 0 : 1, assignable: [{ id: 'a'.repeat(24), name: 'Demo Staff', team: 'operations' }],
       };
     },
     async trend(days) {

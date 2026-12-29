@@ -37,3 +37,14 @@ export function dayLabel(iso: string | null | undefined): string {
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
+
+/** The server keeps a reason of up to 1,000 characters. */
+export const REASON_MAX = 1000;
+
+/** What stops a resignation from being saved ('' = fine), as on RV web. The server checks the dates again. */
+export function departureProblem(f: { resignedOn: string; lastDay: string }, resignedNeeded = true): string {
+  if (resignedNeeded && !f.resignedOn) return 'Choose when they resigned.';
+  if (!f.lastDay) return 'Choose their last day.';
+  if (f.resignedOn && f.lastDay < f.resignedOn) return 'The last day cannot be before the resignation date.';
+  return '';
+}

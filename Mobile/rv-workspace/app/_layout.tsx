@@ -19,6 +19,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { retryOnce } from '../src/net/connectivity';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
@@ -57,7 +58,7 @@ const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
+    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: retryOnce },
     // Writes are never retried automatically: a person presses again, the server de-duplicates.
     mutations: { retry: 0 },
   },
@@ -305,6 +306,9 @@ function Gate() {
         <Stack.Screen name="marketing/spin-prize" options={{ title: 'Prize' }} />
         {/* Catalogue and content (batch 5): products, brands, categories, vehicles, blog, page SEO. */}
         <Stack.Screen name="marketing/products" options={{ title: 'Products' }} />
+        <Stack.Screen name="marketing/linked-products" options={{ title: 'Products' }} />
+        <Stack.Screen name="marketing/product-sets" options={{ title: 'Offers and size classes' }} />
+        <Stack.Screen name="marketing/product-new" options={{ title: 'New product' }} />
         <Stack.Screen name="marketing/product-edit" options={{ title: 'Product' }} />
         <Stack.Screen name="marketing/brands" options={{ title: 'Brands' }} />
         <Stack.Screen name="marketing/brand-edit" options={{ title: 'Brand' }} />
@@ -322,8 +326,13 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.roavPointsAll}>
         <Stack.Screen name="roav-points-all" options={{ title: 'Roav Points' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.sprocket}>
+        <Stack.Screen name="workflows/index" options={{ title: 'Workflows' }} />
+        <Stack.Screen name="workflows/[id]" options={{ title: 'Workflow' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.partners}>
         <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />
+        <Stack.Screen name="partners/new" options={{ title: 'Add supplier login' }} />
         <Stack.Screen name="partners/account/[id]" options={{ title: 'Supplier partner' }} />
         <Stack.Screen name="partners/listing/[id]" options={{ title: 'Supplier product' }} />
       </Stack.Protected>
@@ -337,6 +346,13 @@ function Gate() {
         <Stack.Screen name="support-ticket" options={{ title: 'Ticket' }} />
         <Stack.Screen name="product-reviews" options={{ title: 'Product reviews' }} />
         <Stack.Screen name="stock-requests" options={{ title: 'Stock requests' }} />
+        <Stack.Screen name="overview" options={{ title: 'Company overview' }} />
+        <Stack.Screen name="team-activity" options={{ title: 'Team activity' }} />
+        <Stack.Screen name="revenue" options={{ title: 'Company revenue' }} />
+        <Stack.Screen name="staff-teams" options={{ title: 'Staff and teams' }} />
+        <Stack.Screen name="reels" options={{ title: 'Customer reels' }} />
+        <Stack.Screen name="press" options={{ title: 'Press coverage' }} />
+        <Stack.Screen name="press-edit" options={{ title: 'Story' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
@@ -387,6 +403,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.handover}>
         <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />
+        <Stack.Screen name="handover/new" options={{ title: 'Record a resignation' }} />
         <Stack.Screen name="handover/[id]" options={{ title: 'Handover' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.extraReceived}>

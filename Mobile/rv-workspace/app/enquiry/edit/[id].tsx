@@ -9,7 +9,8 @@
  *         the message is shown and the enquiry is read again before another try.
  *
  * Nothing is priced here: the target price goes as typed and the server converts it.
- * The screen moves on only after the server has answered. Item photos, the in-form
+ * The screen moves on only after the server has answered. Item photos are added on
+ * the enquiry's own screen once it is saved. The in-form
  * price calculator and the quick "new supplier" box stay on RV web (Suppliers → Add
  * supplier does the last one here).
  */
@@ -230,7 +231,7 @@ export default function EnquiryFormScreen() {
       )}
       <T kind="caption" style={{ textAlign: 'center' }}>
         {isNew ? 'Saving gives the reference number. Then open each supplier’s WhatsApp from the enquiry.' : 'Suppliers you keep hold on to their sent and reply history.'}
-        {' '}Item photos are added on RV web.
+        {' '}Item photos are added on the enquiry itself, once it is saved.
       </T>
     </Screen>
   );

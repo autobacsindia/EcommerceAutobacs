@@ -22,6 +22,7 @@ export const SPACE_ROOT = ['task-space'] as const;
 export const spaceKey = (team: string) => ['task-space', team] as const;
 export const linksKey = (id: string) => ['task', id, 'links'] as const;
 export const timeKey = (id: string) => ['task', id, 'time'] as const;
+export const linkedMoneyKey = (kind: 'task' | 'project', id: string) => [kind === 'task' ? 'task' : 'job', id, 'money'] as const;
 export const TIMER_KEY = ['task-timer'] as const;
 export const REMINDER_KEY = ['project-reminder'] as const;
 export const FORM_TEMPLATES_KEY = ['project-forms'] as const;

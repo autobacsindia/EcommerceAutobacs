@@ -18,6 +18,7 @@ const QUOTATION = new RegExp(`^/quotations/(${ID})$`);
 const PAYMENT = new RegExp(`^/payments/(${ID})$`);
 const RETURN = new RegExp(`^/return/(${ID})$`);
 const ENQUIRY = new RegExp(`^/enquiry/(${ID})$`);
+const TRAINING = new RegExp(`^/training/(${ID})$`);
 const PROBLEM = new RegExp(`^/problems/(${ID})$`);
 
 /** The notification centre: always there, and every line is listed in it. */
@@ -25,7 +26,7 @@ export const FALLBACK = '/inbox';
 
 type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'> & Partial<Pick<Access,
   'workQueues' | 'calendar' | 'websiteLeads' | 'metaLeads' | 'salesInbox' | 'roavPoints' | 'quotations' | 'payments' | 'returnQueues'
-  | 'enquiries' | 'bankTransfers' | 'extraCharges' | 'calls' | 'whatsappChats'>>;
+  | 'learning' | 'enquiries' | 'bankTransfers' | 'extraCharges' | 'calls' | 'whatsappChats'>>;
 
 export function routeFor(path: unknown, access: RouteAccess): string {
   if (typeof path !== 'string') return FALLBACK;
@@ -54,6 +55,7 @@ export function routeFor(path: unknown, access: RouteAccess): string {
   if (p === '/bank-transfers') return orDelays(access.bankTransfers);
   if (p === '/extra-charges') return orDelays(access.extraCharges);
   if (PROBLEM.test(p)) return p; // every signed-in person has the problems log
+  if (TRAINING.test(p)) return access.learning ? p : FALLBACK;
   if (EVENT.test(p)) return access.calendar ? p : FALLBACK;
   if (p === '/delays') return access.delays ? p : FALLBACK;
   if (p === '/hot-soup') return access.hotSoup ? p : FALLBACK;

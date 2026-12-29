@@ -9,7 +9,7 @@
  * the server sent it (never re-rounded to the minute).
  */
 import type { Coupon, FestivalTheme, FestivalThemeBody, PromoBanner } from '../api/marketing';
-import { isRealDate, istDate, istInstant } from './dates';
+import { formatWhen, isRealDate, istDate, istInstant } from './dates';
 import { rupees } from './format';
 
 // ── a date + time, in IST ────────────────────────────────────────────────────
@@ -60,13 +60,15 @@ export type CouponDraft = {
   usageLimit: string;
   usageLimitPerUser: string;
   isActive: boolean;
+  /** Vehicle ids: only parts tagged for one of these get the discount. Empty = no vehicle limit. */
+  vehicles: string[];
 };
 
 /** RV web EMPTY_COUPON. */
 export const EMPTY_COUPON: CouponDraft = {
   code: '', description: '', type: 'percentage', value: '10', maxDiscountAmount: '', visibility: 'hidden',
   minCartValue: '', maxCartValue: '', starts: NO_WHEN, expires: NO_WHEN, firstOrderOnly: false,
-  usageLimit: '', usageLimitPerUser: '', isActive: true,
+  usageLimit: '', usageLimitPerUser: '', isActive: true, vehicles: [],
 };
 
 const str = (n: number | null | undefined) => (n != null ? String(n) : '');
@@ -79,6 +81,7 @@ export function couponDraftOf(c: Coupon): CouponDraft {
     minCartValue: c.minCartValue ? String(c.minCartValue) : '', maxCartValue: str(c.maxCartValue),
     starts: whenOf(c.startsAt), expires: whenOf(c.expiresAt), firstOrderOnly: !!c.firstOrderOnly,
     usageLimit: str(c.usageLimit), usageLimitPerUser: str(c.usageLimitPerUser), isActive: c.isActive !== false,
+    vehicles: couponScope(c).vehicles,
   };
 }
 
@@ -87,9 +90,9 @@ type Ref = string | { _id?: string } | null | undefined;
 const ids = (a: Ref[] | undefined): string[] => (a ?? []).map((x) => String((typeof x === 'object' && x ? x._id : x) ?? '')).filter(Boolean);
 
 /**
- * The saved "only on…" limits, as ids. The phone does not edit them, but the API
+ * The saved "only on…" limits, as ids. The phone edits the vehicles only, and the API
  * replaces `appliesTo` as a whole — leaving it out would widen a limited coupon
- * to the whole shop — so it always goes back exactly as saved.
+ * to the whole shop — so the other limits always go back exactly as saved.
  */
 export function couponScope(c: Pick<Coupon, 'appliesTo'> | null | undefined): CouponScope {
   const a = c?.appliesTo;
@@ -180,7 +183,7 @@ export function couponBody(d: CouponDraft, saved?: Coupon | null): { errors: Err
       usageLimit,
       usageLimitPerUser,
       isActive: d.isActive,
-      appliesTo: couponScope(saved),
+      appliesTo: { ...couponScope(saved), vehicles: [...d.vehicles] },
     },
   };
 }
@@ -193,10 +196,60 @@ export function couponSummary(b: CouponBody): string {
   const parts = [
     `${b.code}: ${gives}`,
     b.minCartValue ? `on a cart of ${rupees(b.minCartValue)} or more` : 'on any cart',
+    b.appliesTo.vehicles.length ? `only on parts for ${b.appliesTo.vehicles.length} chosen vehicle${b.appliesTo.vehicles.length === 1 ? '' : 's'}` : null,
     b.firstOrderOnly ? 'first order only' : null,
     b.visibility === 'public' ? 'shown to customers at checkout' : 'hidden (only for people who have the code)',
   ].filter(Boolean);
   return `${parts.join(', ')}. ${b.isActive ? 'It is ON: customers can use it at checkout as soon as it is saved (inside its dates).' : 'It is OFF: nobody can use it until it is switched on.'}`;
+}
+
+/** The saved coupon as the form would send it back untouched: what a change is compared with. */
+const couponAsBody = (c: Coupon) => couponBody(couponDraftOf(c), c).body;
+
+/**
+ * Someone else changed the coupon since the form opened. RV web's save carries
+ * the whole form and no version, so the phone reads the coupon again first.
+ * How often it was used is not a change.
+ */
+export function couponMoved(loaded: Coupon, fresh: Coupon): boolean {
+  const pick = (c: Coupon) => {
+    const d = couponDraftOf(c);
+    return JSON.stringify([{ ...d, vehicles: [...d.vehicles].sort() }, c.startsAt ?? null, c.expiresAt ?? null, couponScope(c)]);
+  };
+  return pick(loaded) !== pick(fresh);
+}
+
+/** Each changed value, from and to, for the question before saving. Empty = nothing changed. */
+export function couponChanges(b: CouponBody, saved: Coupon, vehicleName: (id: string) => string = () => 'a vehicle'): string[] {
+  const was = couponAsBody(saved);
+  // An old coupon the checks would refuse cannot be compared value by value.
+  if (!was) return ['the whole coupon'];
+  const out: string[] = [];
+  const say = (name: string, from: unknown, to: unknown, words: (v: never) => string) => {
+    if (JSON.stringify(from) !== JSON.stringify(to)) out.push(`${name} from ${words(from as never)} to ${words(to as never)}`);
+  };
+  const TYPES = { percentage: 'percentage', fixed: 'fixed amount', free_shipping: 'free shipping' };
+  const money = (none: string) => (v: number | null) => (v ? rupees(v) : none);
+  const off = (x: CouponBody) => (x.type === 'percentage' ? `${x.value}%` : x.type === 'fixed' ? rupees(x.value) : 'free shipping');
+  const when = (none: string) => (v: string | null) => (v ? formatWhen(v) : none);
+  const yes = (v: boolean) => (v ? 'yes' : 'no');
+  const cars = (v: string[]) => (v.length ? v.map(vehicleName).join(', ') : 'no vehicle limit');
+  say('code', was.code, b.code, (v: string) => v);
+  say('type', was.type, b.type, (v: Coupon['type']) => TYPES[v]);
+  if (was.type !== b.type || was.value !== b.value) out.push(`discount from ${off(was)} to ${off(b)}`);
+  say('max discount', was.maxDiscountAmount, b.maxDiscountAmount, money('no cap'));
+  say('min cart value', was.minCartValue, b.minCartValue, money('none'));
+  say('max cart value', was.maxCartValue, b.maxCartValue, money('no upper bound'));
+  say('start', was.startsAt, b.startsAt, when('straight away'));
+  say('end', was.expiresAt, b.expiresAt, when('no end date'));
+  say('shown at checkout', was.visibility === 'public', b.visibility === 'public', yes);
+  say('first order only', was.firstOrderOnly, b.firstOrderOnly, yes);
+  say('total uses', was.usageLimit, b.usageLimit, (v: number | null) => (v === null ? 'unlimited' : String(v)));
+  say('uses per customer', was.usageLimitPerUser, b.usageLimitPerUser, (v: number | null) => (v === null ? 'unlimited' : String(v)));
+  say('active', was.isActive, b.isActive, yes);
+  say('vehicles', [...was.appliesTo.vehicles].sort(), [...b.appliesTo.vehicles].sort(), cars);
+  if ((was.description ?? '') !== (b.description ?? '')) out.push('description');
+  return out;
 }
 
 // ── promo banner ─────────────────────────────────────────────────────────────
@@ -209,6 +262,8 @@ export const BANNER_SLOT_SPECS: Record<BannerSlot, { label: string; width: numbe
   tablet: { label: 'Tablet', width: 2048, height: 256, ratio: 8, shows: 'tablets' },
   mobile: { label: 'Mobile', width: 1280, height: 320, ratio: 4, shows: 'phones' },
 };
+/** The width a chosen banner picture is sent at: the slot's, or the picture's own when it is smaller (never blown up). */
+export const artworkSize = (wanted: number, own?: number | null) => (own && own > 0 ? Math.min(wanted, own) : wanted);
 /** RV web SIZE_TOLERANCE: how far under the wanted width before saying so. */
 export const BANNER_SIZE_TOLERANCE = 0.9;
 

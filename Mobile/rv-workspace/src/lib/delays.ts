@@ -48,3 +48,7 @@ export function soupHolder(o: NonNullable<SoupItem['owner']>): string {
 }
 /** Only a real person can be sent as the board's person filter. */
 export const isPerson = (holderId: string) => /^[a-f0-9]{24}$/i.test(holderId);
+/** Nobody at all holds it: not a person, a whole team, or "Admin to act" (hotSoup/board.js isUnassigned). */
+export const nobodyHolds = (i: Pick<SoupItem, 'owner'>) => !!i.owner && !i.owner.id && !['team', 'admin_to_act'].includes(i.owner.source);
+export const assignQuestion = (i: Pick<SoupItem, 'ref' | 'title' | 'stageLabel'>, name: string) =>
+  `Give ${i.ref || i.title || 'this item'} (${i.stageLabel}) to ${name}? It moves to their hot soup and they are the one asked about it.`;

@@ -127,7 +127,15 @@ export type ExtraCharge = {
   voided?: { by: string; at: string | null; reason: string } | null;
   refund?: { status: string; dueReason?: string; reference?: string; completedAt?: string | null; failureReason?: string } | null;
   /** What the server lets this person do to it now. */
-  can?: { decide?: boolean; edit?: boolean; void?: boolean; editReceived?: boolean; makePriceChange?: boolean };
+  can?: {
+    decide?: boolean; edit?: boolean; void?: boolean; editReceived?: boolean; makePriceChange?: boolean;
+    cancel?: boolean; sendLink?: boolean; recordBank?: boolean; refund?: boolean;
+  };
+  sequence?: number;
+  /** The live Razorpay link (only for those who may send it, and Accounts), and until when it works. */
+  payUrl?: string | null; payBy?: string | null;
+  /** The customer's bank transfer is with Accounts to check. */
+  bankTransferPending?: boolean;
 };
 export type ReceivedPurpose = 'product' | 'delivery' | 'packing' | 'other';
 /** Money the customer paid outside the website, or a paid extra shown as a product's new price. */

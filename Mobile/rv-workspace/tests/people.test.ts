@@ -1,4 +1,4 @@
-import { canChangeOwnPassword, canRemoveMember, dayWithYear, filterMembers, isEmail, isIndianMobile, isUsername, passwordProblem, profileBody, timeOnTeam, toProfileForm } from '../src/lib/people';
+import { canChangeOwnPassword, canRemoveMember, dayWithYear, filterMembers, isEmail, isIndianMobile, isUsername, memberRoles, passwordProblem, profileBody, timeOnTeam, toProfileForm, type MemberSort } from '../src/lib/people';
 import { createPeopleApi, type Member, type MyProfile } from '../src/api/people';
 import type { Http } from '../src/api/http';
 
@@ -56,6 +56,19 @@ describe('my team', () => {
     expect(filterMembers(list, 'zara gtm').map((x) => x.id)).toEqual(['1']);
     expect(filterMembers(list, '98000 asha').map((x) => x.id)).toEqual(['2']);
     expect(filterMembers(list, 'nobody')).toEqual([]);
+  });
+  test('role filter and sort, as on RV web; no role label reads as Member', () => {
+    const list = [
+      m({ id: '1', name: 'Zara', roleLabel: 'Lead', addedAt: '2026-01-01T00:00:00Z' }), m({ id: '2', name: 'Asha', roleLabel: null, addedAt: '2026-03-01T00:00:00Z' }),
+      m({ id: '3', name: 'Binu', roleLabel: 'Lead', addedAt: '2026-02-01T00:00:00Z' }),
+    ];
+    const ids = (...a: [string, string?, MemberSort?]) => filterMembers(list, ...a).map((x) => x.id);
+    expect(memberRoles(list)).toEqual(['Lead', 'Member']);
+    expect(ids('', 'Lead')).toEqual(['3', '1']);
+    expect(ids('', 'Member')).toEqual(['2']);
+    expect(ids('zara', 'Member')).toEqual([]);
+    expect(ids('', '', 'recent')).toEqual(['2', '3', '1']);
+    expect(ids('', '', 'oldest')).toEqual(['1', '3', '2']);
   });
   test('the server\'s field rules', () => {
     expect(isUsername('asha.gtm')).toBe(true);
