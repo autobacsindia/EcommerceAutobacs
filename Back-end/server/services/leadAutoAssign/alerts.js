@@ -40,6 +40,7 @@ const SOURCE_LABEL = {
   backorder_waitlist: 'waiting list', partner_application: 'partner application', instagram_comment: 'Instagram comment',
   instagram_dm: 'Instagram message',
   qr_coupon: 'QR coupon',
+  gift_coupon: 'Gift coupon',
 };
 
 /** Office minutes after an alert before its one reminder (owner, 2026-12-19). */

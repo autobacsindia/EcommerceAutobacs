@@ -82,6 +82,7 @@ const LEAD_SOURCE_LABELS = Object.freeze({
   instagram_comment: 'Commented on Instagram',
   instagram_dm: 'Wrote on Instagram',
   qr_coupon: 'Got a QR coupon',
+  gift_coupon: 'Got a gift coupon',
 });
 
 const canSeeDms = (u) => readsInstagramDms() && canSeeChats(u);
