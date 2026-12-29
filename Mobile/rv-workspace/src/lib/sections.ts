@@ -97,6 +97,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'partners', group: 'suppliers', icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
     // ── ops parity: couriers, installers, set up training ──
     { id: 'couriers', group: 'suppliers', icon: 'bicycle-outline', label: 'Courier partners', hint: access.courierAdd ? 'Couriers we pay: add them, record what we owe' : 'What we owe each courier', href: '/couriers', show: access.couriers },
+    { id: 'installer-requests', group: 'orders', icon: 'construct-outline', label: 'Installer needed', hint: 'Orders whose customer needs someone to fit the parts', href: '/installer-requests', show: access.installers },
     { id: 'installers', group: 'orders', icon: 'location-outline', label: 'Installers', hint: 'Fitting partners on the website’s installer map', href: '/installers', show: access.installers },
     // ── team ──
     { id: 'team-summary', group: 'team', icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
@@ -128,7 +129,7 @@ const MAIN: Record<string, string[]> = {
   sales: ['quotations', 'quotation-new', 'leads', 'follow-ups', 'calendar', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
-  operations: ['queue-deliveries', 'returns', 'orders', 'couriers', 'payments', 'installers'],
+  operations: ['queue-deliveries', 'installer-requests', 'returns', 'orders', 'couriers', 'payments', 'installers'],
   marketing: ['marketing', 'approvals', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
   developer: ['site-errors', 'feature-switches', 'problems', 'payments', 'delays', 'sprocket'],
 };

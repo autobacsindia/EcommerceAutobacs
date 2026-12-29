@@ -21,6 +21,7 @@ import EmiPaymentNotice from '@/components/orders/EmiPaymentNotice';
 import { buildOrderLines, variantDisplayName } from '@/lib/orderLines';
 import OrderShipments from '@/components/admin/OrderShipments';
 import OrderSellerCredit from '@/components/admin/OrderSellerCredit';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import OrderWhatsAppStatus from '@/components/orders/OrderWhatsAppStatus';
 import OrderCancellations from '@/components/admin/OrderCancellations';
@@ -1081,6 +1082,9 @@ function AdminOrderDetailPageInner() {
           
           {/* Website sale closed by a salesman: admin and marketing credit it (server re-checks). */}
           {order.paymentStatus === 'paid' && <OrderSellerCredit orderId={orderId} />}
+
+          {/* "Customer needs an installer": anyone marks it, Operations records who they found. */}
+          <div className="rounded-lg bg-white p-4 shadow"><OrderInstallerCard orderId={orderId} /></div>
 
           {/* The real GST invoice (Zoho) Accounts uploads after dispatch. Admin only (marketing views read-only). */}
           {canManage && <GstInvoiceCard orderId={orderId} />}

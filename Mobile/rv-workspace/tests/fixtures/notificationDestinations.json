@@ -13,7 +13,7 @@
     "soup_summary": "/hot-soup"
   },
   "subjects": {
-    "order": "/orders/ID", "gst_invoice": "/orders/ID", "task": "/tasks/ID", "meta_lead": "/meta-leads/ID", "lead": "/leads/ID",
+    "order": "/orders/ID", "gst_invoice": "/orders/ID", "order_installer": "/orders/ID", "task": "/tasks/ID", "meta_lead": "/meta-leads/ID", "lead": "/leads/ID",
     "quotation": "/quotations/ID", "payment_request": "/payments/ID", "return": "/return/ID", "supplier_return": "/return/ID",
     "enquiry": "/enquiry/ID", "problem": "/problems/ID", "bank_transfer": "/bank-transfers", "extra_charge": "/extra-charges", "leave": "/delays"
   }

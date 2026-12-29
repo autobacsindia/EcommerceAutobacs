@@ -1,3 +1,4 @@
+import type { InstallerStatus } from '@/components/installerRequests/api';
 import type { OrderCollection, RowExtras } from '@/components/payments/extras/OrderCollection';
 import type { OrderNet } from '@/components/orders/OrderNetSummary';
 
@@ -101,6 +102,8 @@ export type WorkRow = {
   /** The stage behind `summary` — colours the order's pill like the stage itself. */
   summaryStage?: LineStage | null;
   needs: string[];
+  /** "Customer needs an installer" (null when nobody marked it). */
+  installer?: InstallerStatus | null;
   /** Parcels in transit vs their expected delivery date; null when none is in transit. */
   eta?: {
     overdue: number; dueToday: number; missing: number; earliest: string | null;

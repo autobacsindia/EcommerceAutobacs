@@ -30,6 +30,7 @@ import ParcelEta from './ParcelEta';
 import ParcelOverdueReason from './ParcelOverdueReason';
 import { LinePrice, OrderMoneySummary } from './OrderMoney';
 import SaleHistory from './SaleHistory';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import SupplierParts from './SupplierParts';
 import ProductChanges from './ProductChanges';
@@ -318,6 +319,8 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
           )}
         </div>
       </div>
+
+      <OrderInstallerCard orderId={orderId} />
 
       <SaleHistory orderId={o.id} history={o.saleHistory} />
 

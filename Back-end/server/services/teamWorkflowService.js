@@ -88,6 +88,7 @@ import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 import { refundableValuePaise } from '../utils/orderTransfer.js';
 import { staffShipsFrom } from './shipsFromView.js';
+import { installerMarks } from './orderInstallerMarks.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -648,7 +649,10 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
   const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders([...sources.values()].map((o) => o._id)));
   // …and what the order comes to after money sent back (null when none).
   const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []), net: netWithPriceChange(sources.get(r.id), byOrder.get(r.id)) });
-  return { orders: [...inPinOrder(pinned, pins), ...orders].map(withExtras), nextCursor };
+  // "Installer needed / found / done" (models/OrderInstallerRequest.js): null when nobody marked it.
+  const marks = await installerMarks([...sources.keys()]);
+  const marked = (r) => ({ ...withExtras(r), installer: marks.get(r.id) || null });
+  return { orders: [...inPinOrder(pinned, pins), ...orders].map(marked), nextCursor };
 }
 
 /** After money sent back, with the kept price changes in the final amount (null when none sent back). */

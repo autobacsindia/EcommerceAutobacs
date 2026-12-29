@@ -140,6 +140,7 @@ export const listFilters = {
         { value: 'instagram_comment', label: 'Instagram comment' },
         { value: 'instagram_dm', label: 'Instagram message' },
         { value: 'qr_coupon', label: 'QR coupon' },
+        { value: 'gift_coupon', label: 'Gift coupon' },
         { value: 'dormant_user', label: 'Never purchased' },
       ],
     },

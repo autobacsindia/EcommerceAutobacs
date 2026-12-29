@@ -79,7 +79,7 @@ const metaLeadRepository = {
   tabCounts: () => MetaLead.aggregate([{ $group: { _id: '$tab', rows: { $sum: 1 } } }, { $project: { _id: 0, name: '$_id', rows: 1 } }, { $sort: { name: 1 } }]),
 
   /** Other enquiries from these phones, for the "also enquired" note. */
-  findByPhoneKeys: (keys) => MetaLead.find({ phoneKey: { $in: keys } }, { phoneKey: 1, tab: 1, product: 1, followingUpName: 1, followUpStatus: 1, resolution: 1 }).limit(RELATED_LIMIT).lean(),
+  findByPhoneKeys: (keys) => MetaLead.find({ phoneKey: { $in: keys } }, { phoneKey: 1, tab: 1, product: 1, followingUpBy: 1, followingUpName: 1, followUpStatus: 1, nextFollowUpAt: 1, resolution: 1, removedFromSheetAt: 1 }).limit(RELATED_LIMIT).lean(),
 
   /** Everyone holding a lead right now, for the "by person" filter. */
   holders: () => MetaLead.aggregate([

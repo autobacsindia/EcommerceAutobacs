@@ -44,6 +44,19 @@ function orderItemsSnapshot(order) {
   }));
 }
 
+export const qrCouponSnapshot = (r, campaign) => ({
+  reason: 'qr_coupon',
+  summary: `Got coupon ${r.code} from "${campaign.name}"`,
+  code: r.code,
+  campaignName: campaign.name,
+  source: r.source,
+  expiresAt: r.expiresAt,
+  promoOptIn: r.promoOptIn,
+});
+export const giftCouponSnapshot = (c) => ({
+  reason: 'gift_coupon', summary: `Got gift coupon ${c.code}`, code: c.code, expiresAt: c.expiresAt ?? null,
+});
+
 class LeadSyncService {
   /** Run a sync operation without ever throwing into the caller's flow. */
   async safeSync(fn) {
@@ -107,6 +120,7 @@ class LeadSyncService {
     // The last cycle's follow-up badge belongs to that cycle (its history stays).
     lead.followUpStatus = undefined;
     lead.followUpStatusAt = undefined;
+    lead.noBuyReason = undefined;
     lead.lostReason = '';
     lead.resolution = null;
     lead.convertedOrder = null;
@@ -449,16 +463,19 @@ class LeadSyncService {
         type: 'qr_coupon',
         ref: r._id,
         refModel: 'QrRegistration',
-        snapshot: {
-          reason: 'qr_coupon',
-          summary: `Got coupon ${r.code} from "${campaign.name}"`,
-          code: r.code,
-          campaignName: campaign.name,
-          source: r.source,
-          expiresAt: r.expiresAt,
-          promoOptIn: r.promoOptIn,
-        },
+        snapshot: qrCouponSnapshot(r, campaign),
       },
+    );
+  }
+
+  /**
+   * A salesperson's one-customer coupon, when they pick that customer for a follow-up
+   * (services/couponFollowUp). Never called when a coupon is only made.
+   */
+  async upsertFromGiftCoupon({ coupon: c }) {
+    return this._upsertSource(
+      { name: c.salesCustomer.name, phone: c.salesCustomer.phone },
+      { type: 'gift_coupon', ref: c._id, refModel: 'Coupon', snapshot: giftCouponSnapshot(c) },
     );
   }
 
@@ -553,7 +570,9 @@ class LeadSyncService {
           })
         );
       }
-      return this._markConvertedByIdentity({ email, phone }, doc._id, doc.user);
+      const converted = await this._markConvertedByIdentity({ email, phone }, doc._id, doc.user);
+      await this.safeSync(() => this._closeCouponFollowUps({ email, phone }, doc._id));
+      return converted;
     }
 
     const type =
@@ -634,6 +653,22 @@ class LeadSyncService {
       });
     }
     return lead;
+  }
+
+  /**
+   * A paid order also closes this person's open COUPON follow-ups that the identity key
+   * misses: a coupon follow-up can live on a lead keyed by phone while the order carries an
+   * e-mail (services/couponFollowUp uses the lead the customer already has). Idempotent:
+   * only open leads are read, and a won one is not open.
+   */
+  async _closeCouponFollowUps({ email, phone }, orderId) {
+    const leads = await leadRepository.findOpenCouponLeads({ email: normalizeEmail(email), phone: normalizePhone(phone) });
+    for (const lead of leads) {
+      await leadRepository.markPurchased(lead._id);
+      await this.applyLeadStatus(lead._id, 'won', {
+        repId: lead.assignedRep || null, notes: 'Bought: the order is paid', meta: { orderId, couponFollowUp: true }, convertedOrder: orderId,
+      });
+    }
   }
 
   // ── Status (single write path) ──────────────────────────────────────────────

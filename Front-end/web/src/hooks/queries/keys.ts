@@ -229,9 +229,16 @@ export const staffKeys = {
   /** QR coupon campaigns (Marketing runs them, Sales sees the results). One prefix refreshes all three reads. */
   qrCampaigns: () => [...staffKeys.all, 'qr-campaigns'] as const,
   qrSummary: (id: string) => [...staffKeys.qrCampaigns(), id, 'summary'] as const,
-  qrRegistrations: (id: string, search: string) => [...staffKeys.qrCampaigns(), id, 'registrations', search] as const,
+  qrRegistrations: (id: string, search: string, show = '') => [...staffKeys.qrCampaigns(), id, 'registrations', search, show] as const,
   /** The signed-in GTM seller's one-time coupons (GTM panel → Coupons). Invalidate after making one. */
   salesCoupons: () => [...staffKeys.all, 'sales-coupons'] as const,
+  /**
+   * "Customer needs an installer". Beside orders(), not under it: a stock or parcel
+   * action must not refetch it (the card refreshes the order lists' markers itself).
+   */
+  orderInstaller: (orderId: string) => [...staffKeys.all, 'order-installer', orderId] as const,
+  installerRequests: (params?: Record<string, string>) => [...staffKeys.all, 'installer-requests', ...(params ? [params] : [])] as const,
+  listedInstallers: (q: string) => [...staffKeys.all, 'listed-installers', q.toLowerCase()] as const,
   salesProducts: (q: string) => [...staffKeys.all, 'sales-products', q.trim().toLowerCase()] as const,
   /**
    * Bank transfers waiting for / checked by accounts. Under orders(): confirming one
