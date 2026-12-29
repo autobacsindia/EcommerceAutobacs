@@ -144,8 +144,8 @@ export interface HrApi {
 
   // team views — the server decides whose names come back
   teamCalendar(from: string, to: string): Promise<TeamCalendar>;
-  todaySummary(): Promise<TodaySummary>;
-  todayPeople(group: TodayGroup, cursor?: string | null): Promise<Page<TodayPerson>>;
+  todaySummary(team?: string): Promise<TodaySummary>;
+  todayPeople(group: TodayGroup, cursor?: string | null, team?: string): Promise<Page<TodayPerson>>;
 
   // HR: everyone's records, read-only (the server answers 403/404 to anyone else)
   staffList(filter: StaffFilter, cursor?: string | null): Promise<Page<StaffRow>>;
@@ -460,10 +460,10 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     },
 
     teamCalendar: (from, to) => http.get<TeamCalendar>(`/hr/team/calendar?from=${enc(from)}&to=${enc(to)}`),
-    todaySummary: () => http.get<TodaySummary>('/hr/team/today'),
-    todayPeople: async (group, cursor) => {
+    todaySummary: (team) => http.get<TodaySummary>(`/hr/team/today${team ? `?team=${enc(team)}` : ''}`),
+    todayPeople: async (group, cursor, team) => {
       const r = await http.get<Page<TodayPerson>>(
-        `/hr/team/today/people?group=${enc(group)}&limit=50${cursor ? `&cursor=${enc(cursor)}` : ''}`,
+        `/hr/team/today/people?group=${enc(group)}&limit=50${team ? `&team=${enc(team)}` : ''}${cursor ? `&cursor=${enc(cursor)}` : ''}`,
       );
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
     },

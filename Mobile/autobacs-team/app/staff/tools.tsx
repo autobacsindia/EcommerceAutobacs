@@ -1,0 +1,28 @@
+/** HR's screens about everyone, in one list. */
+import { View } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { HrGate } from '../../src/staff/Gate';
+import { Card, LinkRow, Screen, T } from '../../src/ui';
+
+const LINKS: { to: Href; label: string; hint: string }[] = [
+  { to: '/staff/board', label: 'Attendance board', hint: 'In, out and hours today' },
+  { to: '/staff/alarm-answers', label: 'Alarm answers', hint: 'What people said when the alarm rang' },
+  { to: '/staff/late-early', label: 'Late and early', hint: 'Marks and absences for a month' },
+  { to: '/staff/comp-off', label: 'Comp-off balances', hint: 'Who has days to take' },
+];
+
+export default function HrTools() {
+  return (
+    <HrGate>
+      <Screen edges={['bottom']}>
+        <Card style={{ paddingVertical: 4 }}>
+          {LINKS.map((l, i) => (
+            <LinkRow key={l.label} last={i === LINKS.length - 1} label={l.label} onPress={() => router.push(l.to)}>
+              <View style={{ flex: 1 }}><T kind="bodyBold">{l.label}</T><T kind="small">{l.hint}</T></View>
+            </LinkRow>
+          ))}
+        </Card>
+      </Screen>
+    </HrGate>
+  );
+}

@@ -120,8 +120,8 @@ export function createStaffAdminApi({ http, isWeb, readFile }: Deps): StaffAdmin
     holidays: async (year) => (await http.get<{ items: HolidayRecord[] }>(`/hr/holidays?year=${year}&home=true`)).items ?? [],
     async todayBoard(team, cursor) {
       const path = `/hr/attendance/today?limit=25${team ? `&team=${enc(team)}` : ''}${cursor ? `&cursor=${enc(cursor)}` : ''}`;
-      const r = await http.get<Partial<Page<TodayRow>> & { date: string }>(path);
-      return { date: r.date, items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+      const r = await http.get<{ date: string; items?: Omit<TodayRow, 'id'>[]; nextCursor?: string | null }>(path);
+      return { date: r.date, items: (r.items ?? []).map((x) => ({ ...x, id: x.employee.id })), nextCursor: r.nextCursor ?? null };
     },
     alarmAnswers: (date, team, cursor) => listPage<AlarmAnswerRow>(http, `/hr/attendance-reasons?date=${enc(date)}&limit=25${team ? `&team=${enc(team)}` : ''}`, cursor),
     compOffBalances: async () => {

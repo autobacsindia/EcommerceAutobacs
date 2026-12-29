@@ -2,7 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { Employee } from '../api';
 
-const SHARED = ['approvals', 'leave', 'team-today', 'team-calendar', 'company-calendar', 'staff-report'];
+const SHARED = ['approvals', 'leave', 'team-today', 'team-calendar', 'company-calendar', 'comp-off'];
 
 export function useStaffChanged(id: string) {
   const qc = useQueryClient();

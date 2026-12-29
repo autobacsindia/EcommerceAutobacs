@@ -720,6 +720,8 @@ export type HolidayRecord = Holiday & { kind?: HolidayKind; sites: string[]; upd
 
 /** One person on the attendance board (GET /hr/attendance/today). */
 export type TodayRow = {
+  /** The employee's id (added by the app, so pages join without repeats). */
+  id: string;
   employee: { id: string; name: string; employeeCode: string; team: string; designation: string };
   day: AttendanceDay | null;
   state: 'not_in' | 'in' | 'out';

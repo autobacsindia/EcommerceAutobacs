@@ -99,8 +99,8 @@ export function createMockStaffAdmin(api: HrApi): StaffAdminApi {
       return {
         date: istDate(), nextCursor: null,
         items: [
-          { employee: { id: 'e1', name: 'Arjun Demo', employeeCode: 'AB-0010', team: 'sales', designation: 'Sales executive' }, day: { ...base, firstIn: now(), lateMinutes: 22, isLate: true }, state: 'in' },
-          { employee: { id: 'e2', name: 'Ravi Sample', employeeCode: 'AB-0011', team: 'procurement', designation: 'Buyer' }, day: null, state: 'not_in' },
+          { id: 'e1', employee: { id: 'e1', name: 'Arjun Demo', employeeCode: 'AB-0010', team: 'sales', designation: 'Sales executive' }, day: { ...base, firstIn: now(), lateMinutes: 22, isLate: true }, state: 'in' },
+          { id: 'e2', employee: { id: 'e2', name: 'Ravi Sample', employeeCode: 'AB-0011', team: 'procurement', designation: 'Buyer' }, day: null, state: 'not_in' },
         ],
       };
     },
