@@ -211,6 +211,17 @@ const web: WebsiteLeadDetail[] = [
     quietDays: 0, contact: { phone: '9800000012', email: '' },
     history: [{ id: 'h1', type: 'follow_up', label: 'Follow-up · Responded', at: ago(20), who: 'Demo Staff', notes: 'Wants a quote for the 9-inch one.', followUpStatus: 'responded' }],
   },
+  {
+    id: 'l3', name: 'Asha Menon', status: 'contacted', source: 'qr_coupon',
+    detail: { total: null, itemCount: null, productName: null, makeModel: null, city: null, orderNumber: null },
+    followUpStatus: null, hasPurchased: false, returning: false, createdAt: ago(3), lastUpdateAt: ago(1),
+    followingUp: { repId: 'u-me', name: 'Demo Staff', at: ago(1), mine: true }, quietDays: 0, nextFollowUp: { at: ago(-20), overdue: false },
+    contact: { phone: '9800000501', email: 'asha@example.test' }, history: [],
+    coupon: {
+      kind: 'qr', code: 'DEMO-AAAA', status: 'unused', expiresAt: ago(-120), minOrder: 1000, stage: { key: 'cart', at: ago(1) }, order: null, noBuyReason: null,
+      reasons: [{ key: 'price', label: 'Price too high', needsNote: false }, { key: 'delivery', label: 'Delivery charge or time', needsNote: false }, { key: 'later', label: 'Will buy later', needsNote: false }, { key: 'other', label: 'Other reason', needsNote: true }],
+    },
+  },
 ];
 const meta: MetaLeadDetail[] = [
   {

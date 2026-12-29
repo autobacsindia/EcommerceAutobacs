@@ -6,6 +6,7 @@
  * works out a price: it pre-checks the form and words the message, as RV web does.
  * Tested in tests/salesCoupons.test.ts.
  */
+import type { CouponFollowUp } from './couponFollowUp';
 import { rupees, whatsappNumber } from './format';
 import { formatTime, formatWhen, istDate } from './dates';
 import { mobileProblem, normalizeMobile } from './sales';
@@ -29,6 +30,8 @@ export type SalesCoupon = {
   order: { id: string; number: string; total: number; paymentStatus: string } | null;
   shares: { channel: ShareChannel; at: string }[];
   products: { id: string; name: string; slug: string }[];
+  /** Who is following up the customer. Absent from an older server. */
+  followUp?: CouponFollowUp | null;
 };
 export type CouponRules = {
   maxPercent: number; maxDiscountRupees: number; approvalPercent: number; defaultMinOrder: number; lowestMinOrder: number;

@@ -22,6 +22,7 @@ import {
   blankDraft, COUPON_STATUS, DEFAULT_RULES, cleanAmount, couponBody, couponProblem, emailLink, expiryChoices, expiryLabel, maxFlat, offText, sharedText,
   validTill, whatsappLink, whatsappMessage, type CouponDraft, type CouponRules, type ShareChannel,
 } from '../src/lib/salesCoupons';
+import { FollowUpCustomer } from '../src/coupons/FollowUpCustomer';
 import { onTrip } from '../src/settings/lockRules';
 import { SALES_COUPONS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
@@ -124,6 +125,7 @@ function CouponCard({ c, seller, canOpenOrder }: { c: SalesCoupon; seller: strin
           </T>
         </Pressable>
       ) : null}
+      {c.followUp && c.status !== 'used' ? <FollowUpCustomer kind="gift" id={c.id} value={c.followUp} canPick /> : null}
       {c.status === 'unused' ? <ShareActions c={c} seller={seller} /> : null}
     </Card>
   );

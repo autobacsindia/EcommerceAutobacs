@@ -7,8 +7,9 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { FollowUpInput } from '../api';
+import type { NoBuyReason } from '../lib/couponFollowUp';
 import { formatWhen } from '../lib/dates';
-import { asksNextDate, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_OPTIONS, followUpProblem, nextChoices, type FollowUpForm as Form } from '../lib/leads';
+import { asksNextDate, asksNoBuy, mustNoBuy, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_OPTIONS, followUpProblem, nextChoices, type FollowUpForm as Form } from '../lib/leads';
 import { colors, font, radius, spacing } from '../theme';
 import { Button, Card, Field, T } from '../ui';
 import { Pressable, Text } from '../ui/selectable';
@@ -33,6 +34,7 @@ export function FollowUpForm({
   hasDeadline,
   lateReasonNeeded,
   dueAt,
+  noBuyReasons,
   saving,
   error,
   onSave,
@@ -41,22 +43,24 @@ export function FollowUpForm({
   hasDeadline: boolean;
   lateReasonNeeded: boolean;
   dueAt?: string | null;
+  /** A coupon lead: asks why they did not buy. */
+  noBuyReasons?: readonly NoBuyReason[];
   saving: boolean;
   error: string | null;
   onSave: (input: FollowUpInput) => void;
   onCancel: () => void;
 }) {
-  const [f, setF] = useState<Form>({ status: '', note: '', nextAt: '', lateReason: '' });
+  const [f, setF] = useState<Form>({ status: '', note: '', nextAt: '', lateReason: '', noBuyReason: '' });
   const [tried, setTried] = useState(false);
   const choices = useMemo(() => nextChoices(), []);
-  const rules = { hasDeadline, lateReasonNeeded };
+  const rules = { hasDeadline, lateReasonNeeded, noBuyReasons };
   const problem = followUpProblem(f, rules);
   const hint = FOLLOW_UP_OPTIONS.find((o) => o.value === f.status)?.hint;
 
   const save = () => {
     setTried(true);
     if (problem || !f.status) return;
-    onSave({ status: f.status, note: f.note, ...(asksNextDate(f, rules) ? { nextAt: f.nextAt } : {}), ...(hasDeadline && lateReasonNeeded ? { lateReason: f.lateReason } : {}) });
+    onSave({ status: f.status, note: f.note, ...(asksNextDate(f, rules) ? { nextAt: f.nextAt } : {}), ...(hasDeadline && lateReasonNeeded ? { lateReason: f.lateReason } : {}), ...(asksNoBuy(f, rules) && f.noBuyReason ? { noBuyReason: f.noBuyReason } : {}) });
   };
 
   return (
@@ -68,6 +72,14 @@ export function FollowUpForm({
         ))}
       </View>
       {hint ? <T kind="small">{hint}</T> : null}
+      {asksNoBuy(f, rules) ? (
+        <View style={{ gap: spacing.sm }}>
+          <T kind="label">Why did they not buy? {mustNoBuy(f, rules) ? '(needed)' : '(if you know)'}</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }} accessibilityRole="radiogroup">
+            {noBuyReasons?.map((r) => <Pill key={r.key} label={r.label} on={f.noBuyReason === r.key} onPress={() => setF({ ...f, noBuyReason: f.noBuyReason === r.key ? '' : r.key })} />)}
+          </View>
+        </View>
+      ) : null}
       <Field
         label={f.status === 'other' ? 'What happened (needed)' : 'Note (optional)'}
         value={f.note}

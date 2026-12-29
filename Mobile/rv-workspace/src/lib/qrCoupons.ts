@@ -4,6 +4,7 @@
  */
 import { toQR } from 'toqr';
 import type { Tone } from '../ui';
+import type { CouponFollowUp, CouponStage } from './couponFollowUp';
 import { isRealDate, istDate } from './dates';
 
 export type QrStatus = 'draft' | 'live' | 'paused' | 'off';
@@ -21,8 +22,10 @@ export type QrRegistration = {
   promoOptIn: boolean; source: string; sourceLabel: string; campaign: string;
   status: 'unused' | 'waiting' | 'used' | 'returned' | 'expired';
   order: { id: string; number: string; total: number; discount: number; createdAt: string } | null;
+  /** All three absent from an older server. `noMessages`: replied STOP on WhatsApp. */
+  stage?: CouponStage; followUp?: CouponFollowUp; noMessages?: boolean;
 };
-export type QrRegistrationPage = { registrations: QrRegistration[]; nextCursor: string | null };
+export type QrRegistrationPage = { registrations: QrRegistration[]; nextCursor: string | null; canPick?: boolean };
 
 export const QR_STATUS: Record<QrStatus, { label: string; tone: Tone }> = {
   draft: { label: 'Draft', tone: 'grey' }, live: { label: 'Live', tone: 'ok' }, paused: { label: 'Paused', tone: 'warn' }, off: { label: 'Stopped', tone: 'bad' },
