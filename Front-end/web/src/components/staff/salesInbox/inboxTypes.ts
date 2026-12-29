@@ -90,7 +90,7 @@ export const KIND_BADGE: Record<InboxKind, { letter: string; className: string; 
   instagram: { letter: 'I', className: 'bg-pink-600', label: 'Instagram' },
   meta: { letter: 'f', className: 'bg-blue-600', label: 'Meta ads' },
   call: { letter: '☎', className: 'bg-violet-600', label: 'Call' },
-  website: { letter: '⌂', className: 'bg-[#0A5C33]', label: 'Website' },
+  website: { letter: '⌂', className: 'bg-gold', label: 'Website' },
   partner: { letter: 'P', className: 'bg-amber-700', label: 'Partner' },
 };
 
