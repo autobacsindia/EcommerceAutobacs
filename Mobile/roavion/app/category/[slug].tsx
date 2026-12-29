@@ -10,27 +10,29 @@
  * (same premium cards, skeletons while loading).
  */
 import { useMemo } from 'react';
-import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCategories, fetchOffers } from '../../src/api/catalogue';
 import ProductCard from '../../src/components/ProductCard';
 import ProductListing, { GridSkeleton, useGrid } from '../../src/components/ProductListing';
-import { colors, spacing, type } from '../../src/theme';
-import { EmptyState, ErrorState, Overline } from '../../src/ui';
+import { colors, spacing } from '../../src/theme';
+import { EmptyState, ErrorState } from '../../src/ui';
 import { blockingError } from '../../src/net/pages';
-import { Text } from '../../src/ui/selectable';
+import { PageHeader } from '../../src/components/PageHeader';
+import { useZeroDelivery } from '../../src/product/useProductExtras';
 
 /** Heading for the deals page, in the same shape as a department's. */
 function DealsHead({ count }: { count?: number }) {
   return (
     <View style={s.head}>
-      <Overline>Limited time</Overline>
-      <Text style={type.h1}>Today&apos;s deals</Text>
-      {count != null && <Text style={s.count}>{count} offers</Text>}
+      <PageHeader overline="Offers" title="Today's deals" subtitle={count != null ? `${count} parts with money off right now` : undefined} />
     </View>
   );
 }
+
+/** The department's name while its details load: "roof-top" → "Roof Top". */
+const titleFromSlug = (slug: string) => slug.split('-').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Shop';
 
 export default function CategoryScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -54,27 +56,28 @@ export default function CategoryScreen() {
     enabled: deals,
   });
 
+  const dealIds = useMemo(() => (offers.data ?? []).map((p) => p.id), [offers.data]);
+  const zeroDelivery = useZeroDelivery(dealIds);
+
   if (deals) {
     const products = offers.data ?? [];
     return (
       <>
-        {/* The page shows its own large title; the bar keeps only the back button. */}
-        <Stack.Screen options={{ title: '' }} />
+        <Stack.Screen options={{ headerShown: false }} />
         {offers.isPending ? (
           <ScrollView style={s.screen} scrollEnabled={false}>
             <DealsHead />
             <GridSkeleton />
           </ScrollView>
         ) : blockingError(offers) ? (
-          <ErrorState error={offers.error} onRetry={() => offers.refetch()} style={s.screen} />
+          <View style={s.screen}><DealsHead /><ErrorState error={offers.error} onRetry={() => offers.refetch()} /></View>
         ) : products.length === 0 ? (
-          <EmptyState
+          <View style={s.screen}><DealsHead /><EmptyState
             icon="pricetag-outline"
             title="No deals right now"
             body="Check back soon — offers change often."
             action={{ label: 'Browse the shop', onPress: () => router.push('/(tabs)/shop') }}
-            style={s.screen}
-          />
+          /></View>
         ) : (
           <FlatList
             style={s.screen}
@@ -89,7 +92,9 @@ export default function CategoryScreen() {
             initialNumToRender={6}
             windowSize={7}
             removeClippedSubviews
-            renderItem={({ item }) => <ProductCard product={item} width={col} />}
+            refreshControl={<RefreshControl refreshing={offers.isRefetching} onRefresh={() => void offers.refetch()} tintColor={colors.green} colors={[colors.green]} />}
+            extraData={zeroDelivery}
+            renderItem={({ item }) => <ProductCard product={item} width={col} zeroDelivery={zeroDelivery.has(item.id)} />}
           />
         )}
       </>
@@ -98,10 +103,11 @@ export default function CategoryScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: '' }} />
+      <Stack.Screen options={{ headerShown: false }} />
       <ProductListing
+        hero
         overline="Department"
-        title={category?.name ?? 'Shop'}
+        title={category?.name ?? titleFromSlug(String(slug))}
         blurb={category?.description || undefined}
         categorySlug={String(slug)}
       />
@@ -110,9 +116,8 @@ export default function CategoryScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screen },
-  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.lg, gap: 4 },
-  count: { ...type.small },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  head: { paddingBottom: spacing.lg },
   column: { gap: spacing.md, paddingHorizontal: spacing.lg },
   content: { paddingBottom: spacing.xxl, gap: spacing.md },
 });

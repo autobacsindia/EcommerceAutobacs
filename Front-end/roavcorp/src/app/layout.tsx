@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, Sora } from 'next/font/google';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
-import { SITE } from '@/content/site';
+import { PRODUCTS, SITE } from '@/content/site';
 import { pageMeta } from '@/lib/meta';
 import './globals.css';
 
@@ -28,6 +28,10 @@ const orgJsonLd = {
   address: { '@type': 'PostalAddress', addressLocality: 'Kochi', addressRegion: 'Kerala', addressCountry: 'IN' },
   parentOrganization: { '@type': 'Organization', name: SITE.parent, url: SITE.parentUrl, legalName: SITE.legalName },
   sameAs: [SITE.linkedin],
+  makesOffer: PRODUCTS.map((p) => ({
+    '@type': 'Offer',
+    itemOffered: { '@type': 'SoftwareApplication', name: p.name, applicationCategory: 'BusinessApplication', description: p.line },
+  })),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

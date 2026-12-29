@@ -107,7 +107,7 @@ export type Access = {
   couriers: boolean;
   /** "Add courier partner": procurement, operations, the admin (server mayManageCouriers). Per-row Edit / Record payment follow the server's `can`. */
   courierAdd: boolean;
-  /** Installers on the website's installer map (RV web /team/installers): operations and the admin (server adminOrTeams('operations')). */
+  /** "Installer needed" orders, and the installers on the website's installer map (RV web /team/installer-requests, /team/installers): operations and the admin (server adminOrTeams('operations')). */
   installers: boolean;
   /** Deleting an installer: the admin only (DELETE /installers/admin/:id is admin-only). */
   installerDelete: boolean;

@@ -46,6 +46,8 @@ export type WorkRow = {
   summary?: string | null;
   pinned?: boolean;
   eta?: { overdue: number; dueToday: number; missing: number; earliest: string | null; noReason: number } | null;
+  /** The customer needs an installer: where Operations' search is up to. */
+  installer?: 'needed' | 'found' | 'done' | null;
 };
 export type WorkPage = { orders: WorkRow[]; nextCursor: string | null };
 

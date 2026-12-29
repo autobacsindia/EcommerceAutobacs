@@ -20,6 +20,8 @@ import WorkOrderPanel from '@/components/staff/work/WorkOrderPanel';
 import { STAGE_TONE } from '@/components/staff/work/types';
 import OrderListFilters, { useOrderListParams } from '@/components/staff/OrderListFilters';
 import { errorMessage, quotationHref, rupees, type SalesFilterOptions, type SalesOrder, type SalesOrderPage } from './types';
+import InstallerMark from '@/components/installerRequests/InstallerMark';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import PinButton from '@/components/staff/PinButton';
 import OrderExportButton from '@/components/staff/OrderExportButton';
@@ -143,6 +145,7 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
           {mode === 'paid' && order.payLater?.due && order.workflowSummary && order.workflowStage
             ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STAGE_TONE[order.workflowStage]}`}>{order.workflowSummary}</span>
             : <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.cls}`}>{status.text}</span>}
+          <InstallerMark status={order.installer} />
         </span>
         <RowAmount totalAmount={order.totalAmount} extras={order.extras} className="ml-auto sm:ml-0 sm:w-28" />
         <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -240,6 +243,8 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
               </div>
             )}
           </div>
+
+          <OrderInstallerCard orderId={order.id} />
 
           {mode === 'sales' && order.paymentFlow === 'parts' && (
             <Link href={`/team/sales/orders/${order.id}`}

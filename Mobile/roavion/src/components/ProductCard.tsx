@@ -5,7 +5,11 @@
  * Website tile look (store.css `.st-tile`, 2026-11-22): white card, square
  * photo contained on the grey well, green "#1 Best seller" badge on the
  * photo, a deal line (red "N% off" chip + "Deal"), two-line name, stars with
- * the review count, price with struck M.R.P., and a round green quick-add.
+ * the review count, price with struck M.R.P.
+ *
+ * Owner's Accessories mockup (2026-12-29): the photo fills the card's top edge to
+ * edge, a white outline heart top right (saves to the account like the product
+ * page's), a big dark-green price and a rounded-square green cart button.
  * The whole card springs on press.
  *
  * Everything shown is a value the server sent. The card never computes a
@@ -15,12 +19,15 @@ import { memo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { alpha, colors, elevation, font, radius, spacing, fs } from '../theme';
+import { alpha, colors, elevation, font, palette, radius, spacing, fs } from '../theme';
 import type { Product } from '../api/catalogue';
 import { useApp } from '../store';
+import { ApiError } from '../api/client';
+import { useFeature } from '../featureFlags';
+import { useSaved } from '../product/useSaved';
 import { Photo } from './ui';
 import FitBadge from './FitBadge';
-import { Badge, PressScale, Price, Rating, StripeLoader, haptic, usePressScale } from '../ui';
+import { Badge, PressScale, Price, Rating, StripeLoader, haptic, usePressScale, useToast } from '../ui';
 import Animated from 'react-native-reanimated';
 import { Pressable, Text } from '../ui/selectable';
 
@@ -47,6 +54,9 @@ function ProductCard({
 }) {
   const router = useRouter();
   const { addItem } = useApp();
+  const { saved, toggle } = useSaved(product.id);
+  const hearts = useFeature('saved');
+  const toast = useToast();
   const [adding, setAdding] = useState(false);
   const press = usePressScale();
   const open = () => router.push(`/product/${product.slug}`);
@@ -66,14 +76,22 @@ function ProductCard({
     lands exactly where it can be resolved. The success buzz fires only after
     the server confirmed the add.
   */
+  const heart = async () => {
+    haptic.selection();
+    // The server call follows the tap; a refusal flips it back and says so (useSaved).
+    await toggle();
+  };
+
   const quickAdd = async () => {
     haptic.light();
     setAdding(true);
     try {
       await addItem(product.id, 1);
       haptic.success();
-    } catch {
-      open();
+    } catch (err) {
+      // No answer from the server is not a refusal: opening the page would only show another error.
+      if (err instanceof ApiError && err.status === 0) toast.show({ message: err.message, tone: 'error' });
+      else open();
     } finally {
       setAdding(false);
     }
@@ -114,9 +132,11 @@ function ProductCard({
         accessibilityLabel={product.name}
       >
         <View style={s.well}>
-          <Photo uri={product.image} style={[s.tileImage, { height: width - 12 }]} />
-          {rank ? <Badge text={`#${rank} Best seller`} tone="solidGreen" style={s.badge} /> : null}
-          {zeroDelivery && !soldOut ? <Badge text="₹0 Delivery" tone="solidRed" icon="car-outline" style={s.zeroBadge} /> : null}
+          <Photo uri={product.image} style={[s.tileImage, { height: width }]} />
+          <View style={s.tags}>
+            {rank ? <Badge text={`#${rank} Best seller`} tone="solidGreen" style={s.tag} /> : null}
+            {zeroDelivery && !soldOut ? <Badge text="₹0 Delivery" tone="solidRed" icon="car-outline" style={s.tag} /> : null}
+          </View>
           {soldOut && (
             <View style={s.soldOverlay}>
               <Text style={s.soldOverlayText}>Out of stock</Text>
@@ -144,8 +164,22 @@ function ProductCard({
         </View>
       </Pressable>
 
+      {hearts ? (
+        <PressScale
+          onPress={() => void heart()}
+          hitSlop={8}
+          scaleTo={0.85}
+          style={s.heart}
+          accessibilityRole="button"
+          accessibilityState={{ selected: saved }}
+          accessibilityLabel={saved ? `Remove ${product.name} from saved items` : `Save ${product.name}`}
+        >
+          <Ionicons name={saved ? 'heart' : 'heart-outline'} size={19} color={saved ? colors.red : colors.white} />
+        </PressScale>
+      ) : null}
+
       <View style={s.tileFoot}>
-        <Price price={product.price} mrp={onSale ? product.mrp : null} hideOff size="sm" style={s.tilePrices} />
+        <Price price={product.price} mrp={onSale ? product.mrp : null} hideOff brand size="md" style={s.tilePrices} />
         {!soldOut && !backorder && (
           <PressScale
             onPress={quickAdd}
@@ -155,7 +189,7 @@ function ProductCard({
             style={s.add}
             accessibilityLabel={`Add ${product.name} to cart`}
           >
-            {adding ? <StripeLoader size="sm" onDark /> : <Ionicons name="add" size={18} color={colors.white} />}
+            {adding ? <StripeLoader size="sm" onDark /> : <Ionicons name="cart-outline" size={20} color={colors.white} />}
           </PressScale>
         )}
       </View>
@@ -171,14 +205,16 @@ const NAME_LINE = fs(18);
 const s = StyleSheet.create({
   tile: {
     backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-    overflow: 'hidden',
-    ...elevation.e1,
+    borderRadius: radius.xl - 2,
+    // No `overflow: hidden` here: it would cut the soft shadow off on iPhone.
+    ...elevation.card,
   },
-  // The website's `.st-tile-media`: grey well, photo contained.
-  well: { backgroundColor: colors.well, margin: 6, marginBottom: 0, borderRadius: radius.md, overflow: 'hidden' },
+  well: { backgroundColor: colors.well, borderTopLeftRadius: radius.xl - 2, borderTopRightRadius: radius.xl - 2, overflow: 'hidden' },
+  // A dark glass disc keeps the white outline readable on a white product photo.
+  heart: {
+    position: 'absolute', top: 8, right: 8, width: 34, height: 34, borderRadius: 17,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(palette.void, 0.38),
+  },
   tileImage: { width: '100%' },
   tileBody: { paddingHorizontal: spacing.sm + 2, paddingTop: spacing.sm + 2, gap: 4, minHeight: spacing.sm + 2 + DEAL_LINE_H + 4 + NAME_LINE * 2 },
   tileFoot: {
@@ -192,9 +228,9 @@ const s = StyleSheet.create({
   },
   tilePrices: { flex: 1, minWidth: 0 },
 
-  badge: { position: 'absolute', top: 6, left: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  // Bottom-left: the top corner is the rank badge's, and on a narrow card the two collided.
-  zeroBadge: { position: 'absolute', bottom: 6, left: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  // Bottom-left, one above the other: the heart owns the top corner, and on a narrow card they collided.
+  tags: { position: 'absolute', bottom: 8, left: 8, gap: 4, alignItems: 'flex-start' },
+  tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
 
   dealLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: DEAL_LINE_H },
   offChip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: colors.red },
@@ -210,9 +246,9 @@ const s = StyleSheet.create({
   soldOverlayText: { fontFamily: font.bold, fontSize: fs(12), color: colors.red },
 
   add: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.pill,
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
     backgroundColor: colors.green,
     alignItems: 'center',
     justifyContent: 'center',

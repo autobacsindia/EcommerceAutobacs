@@ -209,7 +209,7 @@ export function Shimmer({
 export function ProductCardSkeleton({ width = 172 }: { width?: number }) {
   return (
     <View style={[sk.card, { width }]}>
-      <Shimmer width={width} height={Math.round(width * 0.86)} radius={0} />
+      <Shimmer width={width} height={width} radius={0} />
       <View style={{ padding: spacing.md, gap: 6 }}>
         <Shimmer width={60} height={9} />
         <Shimmer width={width - 32} height={12} />

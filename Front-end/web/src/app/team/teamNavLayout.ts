@@ -82,7 +82,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   // Returns need action; Delivered is a finished list.
   operations: [
     HEAD_ACTION,
-    { title: 'Orders', hrefs: ['/team/deliveries', '/team/orders', '/team/returns', '/team/orders/delivered'] },
+    { title: 'Orders', hrefs: ['/team/deliveries', '/team/orders', '/team/installer-requests', '/team/returns', '/team/orders/delivered'] },
     { title: 'Couriers', hrefs: ['/team/couriers'] },
     { title: 'Website', hrefs: ['/team/installers'] },
   ],
