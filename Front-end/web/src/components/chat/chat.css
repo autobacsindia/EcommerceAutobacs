@@ -78,10 +78,10 @@
   --color-gray-50:  oklch(19% 0.008 255);
   --color-gray-100: oklch(23% 0.009 255);
   --color-gray-200: oklch(32% 0.010 255);
-  --color-gray-300: oklch(50% 0.011 255);
-  --color-gray-400: oklch(66% 0.012 255);
-  --color-gray-500: oklch(71% 0.012 255);
-  --color-gray-600: oklch(78% 0.011 255);
+  --color-gray-300: oklch(53% 0.011 255);
+  --color-gray-400: oklch(71% 0.012 255);
+  --color-gray-500: oklch(74% 0.012 255);
+  --color-gray-600: oklch(79% 0.011 255);
   --color-gray-700: oklch(84% 0.009 255);
   --color-gray-800: oklch(91% 0.006 255);
   --color-gray-900: oklch(96% 0.004 255);
