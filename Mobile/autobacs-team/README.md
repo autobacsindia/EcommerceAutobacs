@@ -53,6 +53,7 @@ real employees' faces or data.
 | Punch | `app/face/check.tsx` | Phone reports location, accuracy, mock flag and 2 frames; the **server** decides fence, liveness and match. Frames go only to our backend |
 | Offline | `src/punch/queue.ts`, `PunchProvider.tsx` | `clientPunchId` fixed at capture, reused on every retry; oldest first; stops on a transient error; only the signed-in employee's punches; expires with the offline challenge |
 | Face images | `src/punch/storage.ts` | Deleted right after the server answers, on refusal, expiry, cancel and sign-out; orphan sweep on start |
+| HR for other people | `app/staff/*`, `src/staff/*`, `src/api/staffAdmin.ts`, `careers.ts` | Same `/hr` and `/careers/admin` routes as the website; HR and admin only (a team head may open the attendance board and alarm answers). Nothing shows as saved before the server says so. New salaries, ID, PF and bank numbers, and exits stay on the website |
 | Leave | `src/lib/leaveForm.ts` | Phone checks obvious mistakes only; server counts days, balance and notice |
 | Attendance alarms | `src/alarms/*`, `app/alarm.tsx`, server `services/hr/attendance/reasonService.js` | See "Attendance alarms" below |
 
@@ -72,7 +73,7 @@ The phone rings (12 s `assets/sounds/alarm.wav` + vibration, Android alarm strea
 - **Scheduled on the phone**, up to 8 days ahead, from `GET /hr/me/attendance` (`alarms` block: switches, repeat, breaks, holiday/leave quiet days, today's answers). Rings with the app closed and offline. Rescheduled on every status change; ids are stable so nothing doubles.
 - **Answers** are saved on the phone first (`src/alarms/outbox.ts`, idempotent `clientId`) and sent with `POST /hr/me/attendance-reasons`. A left-site exit is saved as an *unanswered* row so the team head hears even if nobody answers.
 - **Team head** gets a bell note for every answer; the server's `hrAlarmEscalations` job (every 5 min) tells the head when nobody clocked in/out or answered after the last ring. Late does not change pay.
-- **HR** reads answers at web `/hr/reasons` and switches alarms / break length on "Work sites & settings". 2 breaks a day (Lunch / Tea), 30 min each, enforced by the server.
+- **HR** reads answers in the app (All staff, HR tools, Alarm answers) or at web `/hr/reasons`, and switches alarms / break length on "Work sites & settings". 2 breaks a day (Lunch / Tea), 30 min each, enforced by the server.
 - **Permissions:** location "Allow all the time" (geofence; nothing is tracked — only the exit time is recorded) and exact alarms. The Me tab shows the state and plays a test alarm.
 - Manual-attendance staff and "anywhere allowed" staff get no left-site alarm; manual staff get no alarms at all.
 

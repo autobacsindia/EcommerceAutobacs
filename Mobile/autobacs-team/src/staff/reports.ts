@@ -51,12 +51,11 @@ export function alarmDetail(r: Pick<AlarmAnswerRow, 'choice' | 'expectedAt' | 'o
   return '';
 }
 
-const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 /** The server's own monthly counts (payroll uses the same ones), never recounted here. */
 export const monthCounts = (s: MonthSummary): [string, string][] => [
   ['Late', String(s.lateCount ?? 0)],
   ['Early', String(s.earlyCount ?? 0)],
   ['Marks', String(s.marks ?? 0)],
-  ['Marks cut', (s.marksLopDays ?? 0) > 0 ? days(s.marksLopDays!) : '0'],
-  ['Absent', s.absentDays > 0 ? days(s.absentDays) : '0'],
+  ['Days cut', String(s.marksLopDays ?? 0)],
+  ['Absent', String(s.absentDays ?? 0)],
 ];

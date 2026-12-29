@@ -33,7 +33,7 @@ function LateEarly() {
         <T kind="h2">{formatMonth(month)}</T>
         <Pressable onPress={() => setMonth(shiftMonth(month, 1))} disabled={last} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={12}><Ionicons name="chevron-forward" size={22} color={last ? colors.line : colors.ink} /></Pressable>
       </Row>
-      <T kind="small">Late or leaving early = 1 mark. Marks cut salary in steps; payroll shows the rupees. Absent counts days without approved leave.</T>
+      <T kind="small">Late or leaving early = 1 mark. Marks cut salary in steps (days cut); payroll shows the rupees. Absent counts days without approved leave.</T>
       {q.isPending ? <SkeletonList rows={6} /> : q.error && !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : q.rows.length ? (
         q.rows.map((p) => <Person key={p.id} person={p} month={month} />)
       ) : <Card><EmptyState icon="people-outline" title="No employees yet" /></Card>}

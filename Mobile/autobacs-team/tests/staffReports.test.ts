@@ -32,5 +32,5 @@ test('alarm answers: no answer stands out, and the promise is shown', () => {
   expect(alarmDetail({ choice: 'forgot', expectedAt: null, overtimeMinutes: null })).toBe('');
 });
 test('monthly counts are the server’s; a missing one is 0', () => {
-  expect(monthCounts({ absentDays: 1, lateCount: 4, marks: 6, marksLopDays: 0.5 } as MonthSummary)).toEqual([['Late', '4'], ['Early', '0'], ['Marks', '6'], ['Marks cut', '0.5 days'], ['Absent', '1 day']]);
+  expect(monthCounts({ absentDays: 1, lateCount: 4, marks: 6, marksLopDays: 0.5 } as MonthSummary)).toEqual([['Late', '4'], ['Early', '0'], ['Marks', '6'], ['Days cut', '0.5'], ['Absent', '1']]);
 });
