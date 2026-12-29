@@ -5,7 +5,7 @@
  */
 import {
   afterSendError, aiTimingLine, bubbleTone, canSend, chatListPath, chatPath, composerFor, defaultReplyLanguage, emptyText, fillTemplate,
-  firstReplyLine, groupByDay, mediaKind, mediaNote, mediaPath, messageBody, modeBanner, pauseButton, previewText, senderLabel, stateTag,
+  firstReplyLine, groupByDay, mediaKind, mediaNote, mediaPath, messageBody, modeBanner, openableFile, pauseButton, previewText, senderLabel, stateTag,
   templateReady, waitingLabel, type ChatMessage, type ChatReplyState,
 } from '../src/lib/whatsapp';
 
@@ -146,4 +146,13 @@ test('paths are RV web’s, with the phone encoded', () => {
   expect(chatListPath({ filter: 'needs_human', q: ' anu ', cursor: 'c 1' })).toBe('/staff/whatsapp-chats?filter=needs_human&q=anu&cursor=c+1');
   expect(chatPath('+919800000401')).toBe('/staff/whatsapp-chats/%2B919800000401');
   expect(mediaPath('+91 98', 'm/1')).toBe('/api/v1/staff/whatsapp-chats/%2B91%2098/messages/m%2F1/media');
+});
+
+test('only documents open on the phone; an app or an unknown type never does', () => {
+  const f = (mime: string | null, type = 'document') => openableFile(m({ id: 'wamid.A/1==', type, media: { mime } }));
+  expect(f('application/pdf')).toEqual({ mime: 'application/pdf', name: 'whatsapp-wamidA1.pdf' });
+  expect(f('Text/CSV; charset=utf-8')).toEqual({ mime: 'text/csv', name: 'whatsapp-wamidA1.csv' });
+  for (const bad of ['application/vnd.android.package-archive', 'text/html', 'application/octet-stream', 'constructor', '', null]) expect(f(bad)).toBeNull();
+  expect(f('audio/ogg', 'audio')).toBeNull();
+  expect(f('image/png', 'image')).toBeNull();
 });
