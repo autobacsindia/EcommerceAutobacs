@@ -4,7 +4,9 @@
  * build the same paths and bodies the web sends.
  */
 import type { Http } from './http';
-import type { WorkOrder } from './types';
+import type { Frame, WorkOrder } from './types';
+import type { ExtraCharge, ReceivedPurpose } from './queues';
+import { withPhoto } from './tasks';
 import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '../lib/money';
 import { isRealDate, istDate } from '../lib/dates';
 import { rupees } from '../lib/format';
@@ -19,6 +21,8 @@ export const orderMoneyPaths = {
   markNotRefunded: (orderId: string, cancellationId: string) => `/staff/work/orders/${e(orderId)}/refunds/${e(cancellationId)}/mark-not-refunded`,
   corrections: (orderId: string) => `/staff/orders/${e(orderId)}/price-corrections`,
   correction: (orderId: string, id: string, action: 'approve' | 'reject' | 'cancel' | 'pay') => `/staff/orders/${e(orderId)}/price-corrections/${e(id)}/${action}`,
+  orderExtras: (orderId: string) => `/staff/orders/${e(orderId)}/extra-charges`,
+  extra: (id: string, action?: 'void' | 'received' | 'price-change') => `/staff/extra-charges/${e(id)}${action ? `/${action}` : ''}`,
   correctionQueue: (cursor?: string | null) => `/staff/price-corrections?tab=approval${cursor ? `&cursor=${e(cursor)}` : ''}`,
 };
 
@@ -164,7 +168,52 @@ export const correctionPayoutBody = (f: CorrectionPayout) => ({
   method: f.method, reference: f.reference.trim(), paidAt: f.paidAt, ...(f.creditNoteNo.trim() ? { creditNoteNo: f.creditNoteNo.trim() } : {}),
 });
 
+// ── extra charges ────────────────────────────────────────────────────────────
+
+/** A product on the order, for naming which one's price changed. */
+export type ExtraLine = { lineId: string; name: string; quantity: number; price: number };
+export const RECEIVED_PURPOSES: { value: ReceivedPurpose; label: string; hint: string }[] = [
+  { value: 'product', label: 'Price change', hint: 'The product’s price went up and the customer paid the difference. The product shows at the new price. GST 18% is inside the amount. Counts in margin and Roav Points.' },
+  { value: 'delivery', label: 'Delivery charge', hint: 'No GST. Not in margin or Roav Points.' },
+  { value: 'packing', label: 'Packing charge', hint: 'No GST. Not in margin or Roav Points.' },
+  { value: 'other', label: 'Other charge', hint: 'No GST. Not in margin or Roav Points.' },
+];
+
+export type ExtraEdit = { amount: string; reason: string; editReason: string };
+export function extraEditProblem(f: ExtraEdit): string {
+  if (f.reason.trim().length < 5) return 'Write the reason (at least 5 characters).';
+  return amountProblem(f.amount) || (f.editReason.trim().length < 3 ? 'Say why you are changing it.' : '');
+}
+export const extraEditBody = (f: ExtraEdit) => ({ amount: Number(f.amount.trim()), reason: f.reason.trim(), editReason: f.editReason.trim() });
+
+/** `rev` is the entry as it was when the form opened: a save on top of someone else's change is refused. */
+export type ReceivedEdit = { rev: number; amount: string; purpose: ReceivedPurpose; lineId: string; reason: string; receivedOn: string; reference: string; proof: Frame[] };
+export const MAX_RECEIVED_PROOF = 3;
+export function receivedEditProblem(f: ReceivedEdit, lines: ExtraLine[], today = istDate()): string {
+  if (f.purpose === 'product' && lines.length > 1 && !f.lineId) return 'Choose which product’s price changed.';
+  const amount = amountProblem(f.amount);
+  if (amount) return amount;
+  if (!isRealDate(f.receivedOn) || f.receivedOn > today) return 'Choose the day the customer paid.';
+  return f.reason.trim().length < 5 ? 'Write the reason for this payment.' : '';
+}
+/** The multipart fields, in the web's order. An emptied reference is sent, so the server clears it. */
+export function receivedEditFields(f: ReceivedEdit): [string, string][] {
+  return [
+    ['amount', f.amount.trim()], ['purpose', f.purpose],
+    ...(f.purpose === 'product' && f.lineId ? [['item', f.lineId] as [string, string]] : []),
+    ['reason', f.reason.trim()], ['receivedOn', f.receivedOn], ['reference', f.reference.trim()], ['rev', String(f.rev)],
+  ];
+}
+
 export interface OrderMoneyApi {
+  extraLines(orderId: string): Promise<ExtraLine[]>;
+  /** Until Accounts has decided. The same values again change nothing. */
+  editExtra(id: string, f: ExtraEdit): Promise<ExtraCharge>;
+  /** A wrong "money received" entry stops counting. Voiding it again answers with the voided entry. */
+  voidExtra(id: string, reason: string): Promise<ExtraCharge>;
+  editReceived(id: string, f: ReceivedEdit): Promise<ExtraCharge>;
+  /** A paid extra shows as the product's new price. The same product again changes nothing. */
+  extraPriceChange(id: string, lineId?: string): Promise<ExtraCharge>;
   priceCorrections(orderId: string): Promise<PriceCorrections>;
   correctionQueue(cursor?: string | null): Promise<CorrectionQueuePage>;
   /** Asks for approval. The same clientKey twice makes one record. */
@@ -185,10 +234,20 @@ export interface OrderMoneyApi {
   removeCustomerBank(orderId: string): Promise<CustomerBank>;
 }
 
-export function createOrderMoneyApi({ http }: { http: Http; isWeb: boolean }): OrderMoneyApi {
+export function createOrderMoneyApi({ http, isWeb }: { http: Http; isWeb: boolean }): OrderMoneyApi {
   const p = orderMoneyPaths;
   const correct = async (path: string, body: unknown) => (await http.post<{ correction: PriceCorrection }>(path, body)).correction;
   return {
+    extraLines: async (id) => (await http.get<{ items?: ExtraLine[] }>(p.orderExtras(id))).items ?? [],
+    editExtra: async (id, f) => (await http.put<{ extra: ExtraCharge }>(p.extra(id), extraEditBody(f))).extra,
+    voidExtra: async (id, reason) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'void'), { reason: reason.trim() })).extra,
+    async editReceived(id, f) {
+      const form = new FormData();
+      for (const [k, v] of receivedEditFields(f)) form.append(k, v);
+      for (const [i, file] of f.proof.entries()) await withPhoto(form, file, isWeb, 'proof', i);
+      return (await http.upload<{ extra: ExtraCharge }>(p.extra(id, 'received'), form)).extra;
+    },
+    extraPriceChange: async (id, lineId) => (await http.post<{ extra: ExtraCharge }>(p.extra(id, 'price-change'), lineId ? { item: lineId } : {})).extra,
     priceCorrections: (id) => http.get<PriceCorrections>(p.corrections(id)),
     correctionQueue: (cursor) => http.get<CorrectionQueuePage>(p.correctionQueue(cursor)),
     raiseCorrection: (id, f, key) => correct(p.corrections(id), correctionBody(f, key)),

@@ -5,7 +5,8 @@
 import { ApiError } from './http';
 import { mockWorkOrder, setMockWorkOrder } from './mock';
 import type { OrderCancellation, WorkOrder } from './types';
-import { bankFormBody, DELIVERY_FEE, type CustomerBank, type OrderMoneyApi, type PriceCorrection, type PriceCorrections } from './orderMoney';
+import type { ExtraCharge, ExtraTab } from './queues';
+import { bankFormBody, DELIVERY_FEE, RECEIVED_PURPOSES, type CustomerBank, type OrderMoneyApi, type PriceCorrection, type PriceCorrections } from './orderMoney';
 
 const wait = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -52,8 +53,52 @@ function patchRefund(orderId: string, cid: string, change: (c: OrderCancellation
   return next;
 }
 
+// ── extra charges ──
+let extras: ExtraCharge[] = [
+  { id: 'xe1', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, salesPerson: 'Demo Seller', amount: 900, reason: 'Hardwire kit', status: 'awaiting_accounts', statusLabel: 'Waiting for Accounts', requestedAt: now(), requestedBy: 'Demo Seller', can: { edit: true } },
+  { id: 'xe2', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, salesPerson: 'Demo Seller', amount: 1500, reason: 'Stereo price went up', status: 'paid', statusLabel: 'Paid', requestedAt: now(), requestedBy: 'Demo Seller', paidVia: 'razorpay', paidAt: now(), rev: 0, can: { makePriceChange: true } },
+  {
+    id: 'xe3', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, amount: 700, reason: 'Packing crate paid by UPI', status: 'paid', statusLabel: 'Received outside the website', requestedAt: now(), requestedBy: 'Demo Accounts',
+    paidVia: 'received_outside', paidAt: now(), rev: 0, received: { on: now(), reference: 'UPI 5512', purpose: 'packing', purposeLabel: 'Packing charge', gst: 0, proof: [] }, can: { void: true, editReceived: true },
+  },
+  { id: 'xe4', orderId: 'o1', orderNumber: 'AB-24117', customer: { name: 'Arjun Menon', city: 'Kochi' }, amount: 400, reason: 'Fitting', status: 'paid', statusLabel: 'Refund due', requestedAt: now(), requestedBy: 'Demo Seller', paidVia: 'razorpay', paidAt: now(), refund: { status: 'due', dueReason: 'The order was cancelled' }, can: {} },
+];
+export const mockExtras = (): ExtraCharge[] => extras;
+/** Which tab holds it (the server's LIST_TABS). */
+export function mockExtraTab(x: ExtraCharge): ExtraTab {
+  if (x.refund && ['due', 'failed', 'processing'].includes(x.refund.status)) return 'refund_due';
+  return ['rejected', 'cancelled', 'voided'].includes(x.status) ? 'closed' : (x.status as ExtraTab);
+}
+async function patchExtra(id: string, change: (x: ExtraCharge) => ExtraCharge): Promise<ExtraCharge> {
+  await wait();
+  const x = extras.find((v) => v.id === id);
+  if (!x) throw new ApiError('Extra charge not found.', 404);
+  const next = change(x);
+  extras = extras.map((v) => (v.id === id ? next : v));
+  return next;
+}
+
 export function createMockOrderMoneyApi(): OrderMoneyApi {
   return {
+    async extraLines(orderId) { await wait(); return mockWorkOrder(orderId).lines.map((l) => ({ lineId: l.itemId, name: l.name, quantity: l.quantity, price: l.price })); },
+    editExtra: (id, f) => patchExtra(id, (x) => {
+      if (x.status !== 'awaiting_accounts') throw new ApiError('Accounts has already decided this. Cancel it and raise a new one.', 409);
+      return { ...x, amount: Number(f.amount), reason: f.reason.trim() };
+    }),
+    voidExtra: (id, reason) => patchExtra(id, (x) => (x.status === 'voided' ? x : {
+      ...x, status: 'voided', statusLabel: 'Voided — entry was wrong', voided: { by: 'Demo Accounts', at: now(), reason: reason.trim() }, can: {},
+    })),
+    editReceived: (id, f) => patchExtra(id, (x) => {
+      if (f.rev !== (x.rev ?? 0)) throw new ApiError('Someone changed this entry just now — reload it to see the latest.', 409);
+      return {
+        ...x, amount: Number(f.amount), reason: f.reason.trim(), rev: f.rev + 1, edited: { by: 'Demo Accounts', at: now() },
+        received: { ...x.received!, on: f.receivedOn, reference: f.reference.trim(), purpose: f.purpose, purposeLabel: RECEIVED_PURPOSES.find((p) => p.value === f.purpose)?.label ?? '' },
+      };
+    }),
+    extraPriceChange: (id, lineId) => patchExtra(id, (x) => {
+      if (x.status !== 'paid') throw new ApiError('Only a paid extra charge can become a price change.', 409);
+      return { ...x, received: { on: x.paidAt ?? now(), reference: '', purpose: 'product', purposeLabel: 'Price change', gst: 0, proof: [], item: { lineId: lineId ?? 'l1', name: 'Product' } } };
+    }),
     async priceCorrections(orderId) { await wait(); return correctionsView(orderId); },
     async correctionQueue() {
       await wait();

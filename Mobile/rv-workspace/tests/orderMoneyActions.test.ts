@@ -1,6 +1,6 @@
 import {
   bankFormBody, bankFormProblem, correctionPayoutProblem, correctionProblem, correctionTargets, createOrderMoneyApi, orderMoneyPaths, paidOutsideProblem,
-  razorpayCheckText, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections,
+  extraEditProblem, razorpayCheckText, receivedEditFields, receivedEditProblem, type BankForm, type CorrectionForm, type PaidOutside, type PriceCorrections, type ReceivedEdit,
 } from '../src/api/orderMoney';
 import { createMockOrderMoneyApi } from '../src/api/orderMoneyMock';
 import '../src/api/moneyMock';
@@ -150,5 +150,46 @@ describe('price corrections', () => {
     const p = { method: 'upi', reference: 'U1', paidAt: '2026-12-28', creditNoteNo: '' };
     await api.payCorrection('o1', a.id, p);
     expect((await api.payCorrection('o1', a.id, p)).status).toBe('paid');
+  });
+});
+
+describe('extra charges', () => {
+  const f: ReceivedEdit = { rev: 2, amount: '700', purpose: 'packing', lineId: 'l1', reason: 'Packing crate', receivedOn: '2026-12-28', reference: ' ', proof: [] };
+  const lines = [{ lineId: 'l1', name: 'A', quantity: 1, price: 1 }, { lineId: 'l2', name: 'B', quantity: 1, price: 2 }];
+
+  test('editing money received sends the rev it was opened on, and an emptied reference', () => {
+    expect(receivedEditFields(f)).toEqual([['amount', '700'], ['purpose', 'packing'], ['reason', 'Packing crate'], ['receivedOn', '2026-12-28'], ['reference', ''], ['rev', '2']]);
+    expect(receivedEditFields({ ...f, purpose: 'product' })[2]).toEqual(['item', 'l1']);
+  });
+  test('what must be filled in', () => {
+    expect(receivedEditProblem(f, lines, '2026-12-29')).toBe('');
+    expect(receivedEditProblem({ ...f, purpose: 'product', lineId: '' }, lines, '2026-12-29')).toMatch('product');
+    expect(receivedEditProblem({ ...f, amount: '0' }, lines, '2026-12-29')).toMatch('rupees');
+    expect(receivedEditProblem({ ...f, receivedOn: '2026-12-30' }, lines, '2026-12-29')).toMatch('day');
+    expect(extraEditProblem({ amount: '10', reason: 'Fitting', editReason: '' })).toMatch('why');
+    expect(extraEditProblem({ amount: '10', reason: 'Fitting', editReason: 'typo' })).toBe('');
+  });
+  test('paths and bodies', async () => {
+    const { calls, api } = fakeHttp({ extra: { id: 'x' } });
+    await api.editExtra('x1', { amount: '10.5', reason: ' Fitting ', editReason: ' typo ' });
+    await api.voidExtra('x1', ' entered twice ');
+    await api.extraPriceChange('x1');
+    await api.extraPriceChange('x1', 'l2');
+    await api.editReceived('x1', f);
+    expect(calls.slice(0, 4)).toEqual([
+      { method: 'PUT', path: '/staff/extra-charges/x1', body: { amount: 10.5, reason: 'Fitting', editReason: 'typo' } },
+      { method: 'POST', path: '/staff/extra-charges/x1/void', body: { reason: 'entered twice' } },
+      { method: 'POST', path: '/staff/extra-charges/x1/price-change', body: {} },
+      { method: 'POST', path: '/staff/extra-charges/x1/price-change', body: { item: 'l2' } },
+    ]);
+    expect(calls[4]).toMatchObject({ method: 'UPLOAD', path: '/staff/extra-charges/x1/received' });
+  });
+  test('demo: a second save on the old rev is refused; voiding twice is one void; a decided request cannot be edited', async () => {
+    const api = createMockOrderMoneyApi();
+    await api.editReceived('xe3', { ...f, rev: 0 });
+    await expect(api.editReceived('xe3', { ...f, rev: 0 })).rejects.toMatchObject({ status: 409 });
+    const v = await api.voidExtra('xe3', 'wrong order');
+    expect(await api.voidExtra('xe3', 'again')).toEqual(v);
+    await expect(api.editExtra('xe2', { amount: '1', reason: 'xxxxx', editReason: 'xxx' })).rejects.toMatchObject({ status: 409 });
   });
 });

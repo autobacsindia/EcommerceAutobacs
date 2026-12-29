@@ -46,6 +46,7 @@ export function CorrectionActions({ orderId, customer, c, methods = [], queue = 
   const reject = useMoneyAction({ ...common, send: (note: string) => orderMoneyApi.rejectCorrection(orderId, c.id, note), done: 'Rejected' });
   const cancel = useMoneyAction({ ...common, send: (reason: string) => orderMoneyApi.cancelCorrection(orderId, c.id, reason), done: 'Cancelled' });
   const record = useMoneyAction({ ...common, send: (f: CorrectionPayout) => orderMoneyApi.payCorrection(orderId, c.id, f), done: 'Payout recorded' });
+  const open = (to: typeof step) => { for (const a of [approve, reject, cancel, record]) a.clear(); setStep(to); };
   const mayPay = c.can.pay && !overseer && methods.length > 0;
   const mayCancel = c.can.cancel && !overseer;
   const methodName = methods.find((m) => m.value === pay.method)?.label ?? '';
@@ -98,10 +99,10 @@ export function CorrectionActions({ orderId, customer, c, methods = [], queue = 
     <View style={{ gap: spacing.sm }}>
       {[approve, reject, cancel, record].map((a, i) => <ActionText key={i} act={a} />)}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        {c.can.reject ? <Button label="Reject" variant="danger" onPress={() => setStep('reject')} style={{ flexGrow: 1 }} /> : null}
-        {mayCancel ? <Button label="Cancel" onPress={() => setStep('cancel')} style={{ flexGrow: 1 }} /> : null}
-        {c.can.approve ? <Button label="Approve" variant="primary" onPress={() => setStep('approve')} style={{ flexGrow: 1 }} /> : null}
-        {mayPay ? <Button label="Record payout" variant="primary" onPress={() => setStep('pay')} style={{ flexGrow: 1 }} /> : null}
+        {c.can.reject ? <Button label="Reject" variant="danger" onPress={() => open('reject')} style={{ flexGrow: 1 }} /> : null}
+        {mayCancel ? <Button label="Cancel" onPress={() => open('cancel')} style={{ flexGrow: 1 }} /> : null}
+        {c.can.approve ? <Button label="Approve" variant="primary" onPress={() => open('approve')} style={{ flexGrow: 1 }} /> : null}
+        {mayPay ? <Button label="Record payout" variant="primary" onPress={() => open('pay')} style={{ flexGrow: 1 }} /> : null}
       </View>
     </View>
   );
