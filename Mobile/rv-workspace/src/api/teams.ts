@@ -10,6 +10,7 @@
  * the total the screen showed; the server works the total out itself and
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
+import { payeePayload, type PayeeDraft } from '../lib/payee';
 import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import { reviewFields, type ReviewForm } from '../lib/reviewSubmit';
@@ -108,7 +109,19 @@ export type PayeeInput = { name: string; method: '' | 'upi'; upiId?: string; pho
 export type ExpenseInput = {
   category: string;
   description: string;
-  payee: PayeeInput;
+  /** A name with UPI, or the full pay details (lib/payee: UPI, bank, card). Not sent when a saved supplier is picked. */
+  payee: PayeeInput | PayeeDraft;
+  supplierId?: string;
+  /** Not INR: `amount` is what was billed; the rupees are recorded when it is paid. */
+  currency?: string;
+  /** "PRJ-0007"; the server checks it exists. */
+  project?: string;
+  taskId?: string;
+  /** Any other number it belongs to. */
+  reference?: string;
+  orderId?: string;
+  /** Their payment QR (one photo). */
+  qr?: Frame[];
   /** Rupees as typed (plain expense). */
   amount?: string;
   /** customPayload() of lib/customPayment (custom category). */
@@ -190,21 +203,28 @@ export const teamPaths = {
 };
 
 /** The form fields POST /payment-requests/expenses takes (same as RV web's form). Pure, tested. */
-export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, string][] {
-  const f: [string, string][] = [['currency', 'INR']];
+export function expenseFields(input: Omit<ExpenseInput, 'bills' | 'qr'>): [string, string][] {
+  const f: [string, string][] = [['currency', input.currency || 'INR']];
   if (input.reimbursement) {
     // Fuel sends km only: the server works out the amount. The others send what was typed.
     f.push(['reimbursement', JSON.stringify(input.reimbursement)]);
     if (input.reimbursement.type !== 'fuel') f.push(['amount', (input.amount ?? '').trim()]);
   } else if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
-  else f.push(['amount', (input.amount ?? '').trim()]);
+  else f.push([input.currency && input.currency !== 'INR' ? 'foreignAmount' : 'amount', (input.amount ?? '').trim()]);
   f.push(['description', input.description.trim()]);
+  if (input.project?.trim()) f.push(['project', input.project.trim()]);
+  if (input.taskId) f.push(['task', input.taskId]);
+  if (input.reference?.trim()) f.push(['reference', input.reference.trim()]);
   f.push(['clientId', input.clientId]);
   const p = input.payee;
-  f.push(['payee', JSON.stringify(p.method === 'upi'
+  // A saved supplier is sent by id: the server copies its bank details itself.
+  if (input.supplierId) f.push(['supplierId', input.supplierId]);
+  else if ('card' in p) f.push(['payee', JSON.stringify(payeePayload(p))]);
+  else f.push(['payee', JSON.stringify(p.method === 'upi'
     ? { name: p.name.trim(), method: 'upi', upiId: (p.upiId ?? '').trim(), phone: (p.phone ?? '').trim() }
     : { name: p.name.trim(), method: '' })]);
   f.push(['category', input.category]);
+  if (input.orderId) f.push(['orderId', input.orderId]);
   if (input.team) f.push(['team', input.team]);
   return f;
 }
@@ -246,6 +266,7 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
       const form = new FormData();
       for (const [k, v] of expenseFields(input)) form.append(k, v);
       for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
+      for (const q of input.qr ?? []) await withPhoto(form, q, isWeb, 'qr');
       const r = await http.upload<{ request: { id: string; number: string } }>(`${PR}/expenses`, form);
       return { id: r.request.id, number: r.request.number };
     },
