@@ -7,6 +7,7 @@
  */
 import { api } from './client';
 import { sortParams } from '../components/listingRules';
+import { yearsFor } from '../product/details';
 import { effectivePrice } from '../product/productRules';
 import type { FestivalOfferSetting, FestivalVariantSetting } from '../product/festivalOffer';
 
@@ -65,6 +66,8 @@ export interface RawProduct {
   complementaryProducts?: RawProduct[];
   /** Populated on the detail endpoint ({ _id, make, model }), bare ids on listings. */
   compatibleVehicles?: ({ _id?: string; make?: string; model?: string } | string)[];
+  /** Model years per listed car (detail endpoint). */
+  vehicleFitYears?: { vehicle?: { _id?: string } | string | null; yearFrom?: number | null; yearTo?: number | null }[] | null;
 }
 
 /** What every product card and detail screen in the app uses. */
@@ -127,7 +130,7 @@ export interface Product {
   specs: { key: string; value: string }[];
   returnable: boolean;
   /** Cars this part is listed as compatible with (detail endpoint only; empty on listings). */
-  fits: { make: string; model: string }[];
+  fits: { id: string; make: string; model: string; /** "2016–2023"; '' when not known. */ years: string }[];
   /**
    * Ids of the cars this part is listed for — on listings AND the detail page,
    * so a card can say "Fits your Hilux" without a second request. Empty means
@@ -232,8 +235,11 @@ export function toProduct(p: RawProduct): Product {
     returnable: p.returnPolicy?.returnable !== false,
     // Only populated entries count; a bare id tells us nothing about the car.
     fits: (p.compatibleVehicles ?? [])
-      .filter((v): v is { make?: string; model?: string } => typeof v === 'object' && !!v?.make)
-      .map((v) => ({ make: v.make as string, model: v.model ?? '' })),
+      .filter((v): v is { _id?: string; make?: string; model?: string } => typeof v === 'object' && !!v?.make)
+      .map((v) => {
+        const id = v._id ? String(v._id) : '';
+        return { id, make: v.make as string, model: v.model ?? '', years: yearsFor(id, p.vehicleFitYears) };
+      }),
     vehicleIds: (p.compatibleVehicles ?? [])
       .map((v) => (typeof v === 'string' ? v : v?._id ? String(v._id) : ''))
       .filter(Boolean),
