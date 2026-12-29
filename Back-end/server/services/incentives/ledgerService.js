@@ -475,3 +475,20 @@ export async function processOrderById(orderId, now = new Date()) {
     extras: b.extras.get(k) || [],
   });
 }
+
+/**
+ * The points an order would earn if it were credited to `userId`, worked out by the same
+ * code that writes the ledger, saving nothing. Later returns or refunds are not in it.
+ * @returns {Promise<{ points: number, paymentChecked: boolean }>}
+ */
+export async function previewOrderPoints(orderId, userId, now = new Date()) {
+  const order = await repo.orderById(orderId);
+  if (!order) return { points: 0, paymentChecked: false };
+  const b = await loadBatchContext([order]);
+  const k = String(order._id);
+  const { proof, rows } = await desiredEarnRows({ ...order, salesUser: userId, salesRep: null }, {
+    getRules: rulesCache(), months: monthStatusCache(), now, cache: {},
+    payments: b.payments.get(k) || [], transfers: b.transfers.get(k) || [], flag: b.flags.get(k) || null,
+  });
+  return { points: rows.reduce((sum, r) => sum + r.centi, 0) / 100, paymentChecked: proof.verified };
+}

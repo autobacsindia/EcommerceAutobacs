@@ -61,6 +61,9 @@ import { createMockCustomerMoneyApi } from './customerMoneyMock';
 import { createPromoApi, type PromoApi } from './promo';
 import { createMockPromoApi } from './promoMock';
 
+import { createOrderClaimsApi, type OrderClaimsApi } from './orderClaims';
+import { createMockOrderClaimsApi } from './orderClaimsMock';
+
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
 type Real = { http: import('./http').Http; API_URL: string };
@@ -83,6 +86,9 @@ export const tasksApi: TasksApi = IS_MOCK
 
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Website orders GTM claims, and the marketing head's decision. */
+export const orderClaimsApi: OrderClaimsApi = IS_MOCK ? createMockOrderClaimsApi() : createOrderClaimsApi({ http: real().http });
 
 /** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
 export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });

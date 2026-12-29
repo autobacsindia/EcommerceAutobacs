@@ -538,6 +538,16 @@ export const SALES_WORKFLOWS: Workflow[] = [
     ],
   },
   {
+    id: 'claim-website-order', title: 'Claim a website order you handled', group: REWARDS, icon: 'phone', for: SELLERS, page: '/team/order-claims',
+    summary: 'The customer called you, then paid on the website.',
+    keywords: 'claim website order points called phone credit sold by',
+    steps: [
+      { title: 'Write what you know', icon: 'edit', link: { href: '/team/order-claims', label: 'Claim a website order' }, do: ['Open **Claim a website order**. Add the customer, the order ID or a note. Nothing is a must.', 'Press **Find the order** to pick the right one. An order ID gets it approved faster.'] },
+      { title: 'It is checked', icon: 'approve', by: 'Marketing head or admin', do: ['They approve it for one order, or reject it with a reason.'], notes: [{ kind: 'rule', text: 'One order is credited to one person only. An unpaid, cancelled or refunded order cannot be approved.' }] },
+      { title: 'Points arrive', icon: 'trophy', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['The order gives the same points as any other sale. A later refund takes them back.'] },
+    ],
+  },
+  {
     id: 'google-review', title: 'Get a Google review and claim points', group: REWARDS, icon: 'star', for: GTM, page: '/team/google-reviews',
     summary: 'Ask a happy customer, then send the proof.',
     keywords: 'review stars screenshot rating points',
