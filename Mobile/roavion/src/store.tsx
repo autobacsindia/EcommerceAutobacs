@@ -13,6 +13,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   addToCart as apiAdd,
   applyCoupon as apiApplyCoupon,
+  clearCart as apiClear,
   removeCoupon as apiRemoveCoupon,
   fetchCart,
   mergeGuestCart,
@@ -78,6 +79,8 @@ interface AppState {
   addItem: (productId: string, quantity?: number, variantId?: string | null) => Promise<void>;
   setQuantity: (productId: string, quantity: number, variantId?: string | null) => Promise<void>;
   removeItem: (productId: string, variantId?: string | null) => Promise<void>;
+  /** Take every item out of the cart. */
+  clearCart: () => Promise<void>;
   /**
    * Coupon on the cart. The server decides; a refused code rejects with its reason.
    * `discountApplied: false` = saved, but no money off this cart (see `message`).
@@ -347,6 +350,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
+  const clearCart = useCallback(() => run(() => apiClear()), [run]);
+
   const applyCoupon = useCallback(async (code: string) => {
     setCartBusy(true);
     const write = guard.startWrite();
@@ -379,10 +384,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AppState>(
     () => ({
       customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer,
-      cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon,
+      cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, addItem, setQuantity, removeItem, clearCart, applyCoupon, removeCoupon,
       garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer, cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
+    [customer, signIn, signUp, signInWithGoogle, signInWithApple, signOut, deleteAccount, patchCustomer, refreshCustomer, cart, cartBusy, cartError, cartNotes, dismissCartNotes, refreshCart, addItem, setQuantity, removeItem, clearCart, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

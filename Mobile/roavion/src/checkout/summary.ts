@@ -28,6 +28,8 @@ export interface CheckoutQuote {
   totalAmount: number;
   appliedCoupon: string | null;
   couponError: string | null;
+  /** Which refusal it is; 'affiliate_no_discount' is not one (see couponRefusal). */
+  couponErrorCode: string | null;
   /** false = business (B2B) buyer: no coupons or points. */
   offersAllowed: boolean;
   /** Where it ships from and why delivery costs what it does (server's words); null before a PIN or while switched off. */
@@ -54,9 +56,29 @@ export function toCheckoutQuote(raw: Record<string, unknown> | null | undefined)
     totalAmount: n(q.totalAmount),
     appliedCoupon: typeof q.appliedCoupon?.code === 'string' ? q.appliedCoupon.code : null,
     couponError: typeof q.couponError === 'string' && q.couponError ? q.couponError : null,
+    couponErrorCode: typeof q.couponErrorCode === 'string' && q.couponErrorCode ? q.couponErrorCode : null,
     offersAllowed: q.offersAllowed !== false,
     shipsFrom: parseShipsFrom(q.shipsFrom),
   };
+}
+
+type CouponAnswer = Pick<CheckoutQuote, 'couponError' | 'couponErrorCode'> | null | undefined;
+
+/**
+ * Why the server refuses the coupon on the cart, or null (the website's couponRefusal).
+ *
+ * 'affiliate_no_discount' is not a refusal: the order goes through at full price and
+ * the code still credits whoever referred the customer, so it must never stop checkout.
+ */
+export function couponRefusal(quote: CouponAnswer): string | null {
+  if (!quote?.couponError || quote.couponErrorCode === 'affiliate_no_discount') return null;
+  return quote.couponError;
+}
+
+/** The calm line for a referral code that gives no discount this time, or null. */
+export function referralNote(quote: CouponAnswer, code: string | null): string | null {
+  if (!code || !quote?.couponError || quote.couponErrorCode !== 'affiliate_no_discount') return null;
+  return `${quote.couponError} — no discount on this order, but ${code} still credits whoever referred you.`;
 }
 
 export interface SummaryRow {
