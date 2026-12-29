@@ -184,6 +184,12 @@
    fills every panel field, which shows as a darker block inside the pill. */
 [data-theme='dark'] .panel-theme input.bg-transparent { background-color: transparent; }
 
+/* A chart's legend is written in its line's own (light-mode) colour. The dot
+   keeps that colour; the words are plain text. */
+[data-theme='dark'] .panel-theme .recharts-legend-item-text { color: var(--color-gray-700) !important; }
+/* An icon needs 3:1 on every layer, hover included. */
+[data-theme='dark'] .panel-theme svg.text-gray-300 { color: var(--color-gray-400); }
+
 /* `gray-300` is an outline first; the few chips that fill with it need the
    brightest ink on a dark page. */
 [data-theme='dark'] .panel-theme .bg-gray-300.text-gray-700 { color: var(--color-gray-950); }
