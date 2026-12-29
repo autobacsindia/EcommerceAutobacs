@@ -2,7 +2,7 @@
  * Account → Edit profile: profile photo, name and mobile number.
  *
  * The photo goes to POST /profile/avatar (the website's PhotoEditor): the phone
- * crops it square and checks type / size first; the account shows the new photo
+ * crops it square and shrinks it to a small JPEG first; the account shows the new photo
  * only after the server stored it.
  *
  * Email is the login and cannot be changed here (the server ignores it). The
@@ -19,7 +19,7 @@ import { Field, FormMessage } from '../src/account/AuthShell';
 import { normaliseMobile, updateProfile } from '../src/api/profile';
 import { useApp } from '../src/store';
 import { removeAvatar, uploadAvatar } from '../src/api/me';
-import { avatarProblem } from '../src/account/avatarRules';
+import { prepareAvatar } from '../src/account/avatarImage';
 import { alpha, colors, font, fs, palette, spacing, type } from '../src/theme';
 import { EmptyState, PremiumButton, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
@@ -67,22 +67,18 @@ export default function EditProfileScreen() {
   const pickPhoto = async (from: 'library' | 'camera') => {
     if (photoBusy) return;
     try {
-      const perm = from === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('Profile photo', from === 'camera' ? 'Allow camera access in Settings to take a photo.' : 'Allow photo access in Settings to choose a photo.');
+      // The phone's own photo picker needs no permission: it hands over only the
+      // photo that was chosen. Only the camera has to be allowed.
+      if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+        Alert.alert('Profile photo', 'Allow camera access in Settings to take a photo.');
         return;
       }
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 };
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 };
       const res = from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       const asset = res.canceled ? null : res.assets?.[0];
       if (!asset) return;
-      const problem = avatarProblem(asset);
-      if (problem) {
-        toast.show({ message: problem, tone: 'error' });
-        return;
-      }
       setPhotoBusy(true);
-      const url = await uploadAvatar(asset);
+      const url = await uploadAvatar(await prepareAvatar(asset));
       patchCustomer({ avatar: url });
       toast.show({ message: 'Profile photo updated', tone: 'success' });
     } catch (e) {
