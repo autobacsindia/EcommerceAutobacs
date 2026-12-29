@@ -113,9 +113,9 @@ describe('price corrections', () => {
 
   test('a retry of the same form carries the same clientKey; a delivery fee has no line', async () => {
     const { calls, api } = fakeHttp({ correction: { id: 'c1' } });
-    await api.raiseCorrection('o1', f, 'ws-key-12345678');
-    await api.raiseCorrection('o1', f, 'ws-key-12345678');
-    expect(calls[0]).toEqual({ method: 'POST', path: '/staff/orders/o1/price-corrections', body: { clientKey: 'ws-key-12345678', amount: 200, note: 'offer missed', reason: 'missed_offer', lineId: 'l1' } });
+    await api.raiseCorrection('o1', f, 'form-1');
+    await api.raiseCorrection('o1', f, 'form-1');
+    expect(calls[0]).toEqual({ method: 'POST', path: '/staff/orders/o1/price-corrections', body: { clientKey: 'form-1', amount: 200, note: 'offer missed', reason: 'missed_offer', lineId: 'l1' } });
     expect(calls[1]).toEqual(calls[0]);
     await api.raiseCorrection('o1', { ...f, target: 'delivery_fee' }, 'k');
     expect(calls[2].body).toEqual({ clientKey: 'k', amount: 200, note: 'offer missed', reason: 'delivery_fee' });
