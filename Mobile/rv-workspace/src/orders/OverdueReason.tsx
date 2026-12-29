@@ -52,6 +52,8 @@ export function OverdueReasonForm({ orderId, shipmentId, expectedDate, start, wi
       showToast({ text: 'Reason saved', icon: 'checkmark-circle-outline', tone: 'ok' });
       onClose();
     },
+    // Refused, e.g. the date was changed meanwhile: read the order again, so the next try names the right date.
+    onError: () => qc.invalidateQueries({ queryKey: ['order', orderId, 'work'] }),
     onSettled: () => Promise.all([['orders'], WORK_QUEUE_KEY, DELAYS_KEY].map((queryKey) => qc.invalidateQueries({ queryKey }))),
   });
   const problem = overdueProblem(draft);
