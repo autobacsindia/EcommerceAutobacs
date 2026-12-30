@@ -47,7 +47,7 @@ function message(p: CustomerPreOrder): string {
     case 'unpaid': return p.payUrl ? 'It is confirmed once we receive the token.' : 'The payment link has ended. To book, please open your booking link or the product page again.';
     case 'can_cancel': return p.cancelUntil ? `You can cancel for a full refund until ${formatDateTimeIST(p.cancelUntil)}.` : '';
     case 'waiting_stock': return 'We will write to you when your product is ready to dispatch.';
-    case 'balance_due': return `Please pay the balance by ${by}. We dispatch as soon as it is received in full.`;
+    case 'balance_due': return `Please pay the balance by ${by}. If it is not paid by then, the 50% advance is not refunded. We dispatch as soon as it is received in full.`;
     case 'overdue': return `The balance was due by ${by}. Please ${p.payUrl ? 'pay now or ' : ''}contact us today to keep your booking.`;
     case 'paid': return 'Thank you. We are preparing your product for dispatch.';
     case 'closed': return 'Please contact us if you have a question about it.';
@@ -71,13 +71,13 @@ export default function PreOrderCard({ preOrder: p, orderId = '', cancelUrl = AP
     ['Changes to the vehicle', v.modifications],
     ...(p.expectedBy ? [['Expected by', formatLongDateIST(p.expectedBy)] as [string, string]] : []),
     ...(p.outerDate ? [['Full refund if not dispatched by', formatLongDateIST(p.outerDate)] as [string, string]] : []),
-    ['Terms accepted', `version ${p.termsVersion}`],
+    ['Pre-Order Terms', `version ${p.termsVersion}`],
   ];
   return (
     <section className={className} aria-label="Pre-order">
       <h2 className="mb-1 font-display text-lg text-ink">{TITLE[p.stage]}</h2>
       <p className="mb-4 font-display text-sm text-ink/70">{message(p)}</p>
-      {!['paid', 'closed'].includes(p.stage) && <p className="mb-4 font-display text-sm font-bold text-ink">{PREORDER_PLAIN_RULE}</p>}
+      {!['paid', 'closed', 'balance_due'].includes(p.stage) && <p className="mb-4 font-display text-sm font-bold text-ink">{PREORDER_PLAIN_RULE}</p>}
       <dl className="grid gap-x-6 gap-y-2 font-display text-sm sm:grid-cols-2">
         {rows.map(([k, value]) => (
           <div key={k} className="flex justify-between gap-4"><dt className="text-ink-muted">{k}</dt><dd className="text-right text-ink">{value}</dd></div>

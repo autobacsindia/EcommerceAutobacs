@@ -58,7 +58,7 @@ async function booking({ agoMs = 0 } = {}) {
     subtotal: 185000, totalAmount: 185000, shippingCost: 0, status: 'awaiting_payment', paymentStatus: 'pending',
     paymentParts: [{ amount: 92500, linkId, linkUrl: 'https://rzp.io/i/t', expiresAt: new Date(Date.now() + HOUR) }],
     preOrder: {
-      bookingId: `PB-${String(id).slice(-8).toUpperCase()}`, termsVersion: '1.0', acceptedAt: new Date(),
+      bookingId: `PB-${String(id).slice(-8).toUpperCase()}`, termsVersion: '1.0', termsShownAt: new Date(),
       vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' }, lockedPrice: 185000, token: 92500,
     },
   });

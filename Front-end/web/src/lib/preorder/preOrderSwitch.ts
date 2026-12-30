@@ -13,8 +13,8 @@ export const PREORDER_FLAG = 'advance-booking';
 /**
  * Are pre-orders switched on? For server components and the sitemap.
  *
- * Fails CLOSED, unlike the other storefront switches: until a lawyer has approved the
- * terms nothing about pre-orders may show, so "could not ask" means off.
+ * Fails CLOSED, unlike the other storefront switches: until the owner switches
+ * them on nothing about pre-orders may show, so "could not ask" means off.
  */
 export async function isPreOrderOn(): Promise<boolean> {
   try {

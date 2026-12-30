@@ -14,7 +14,7 @@ import { formatCurrency } from '@/lib/utils';
 import { formatDateTimeIST, formatLongDateIST } from '@/lib/datetime';
 import { CURRENT_PREORDER_TERMS_VERSION } from '@/lib/legal/legalVersions';
 import PreOrderCard, { type CustomerPreOrder } from '@/components/preorder/PreOrderCard';
-import { card, ConsentSection, EMPTY_VEHICLE, PriceSection, title, VehicleSection, vehicleProblem } from '@/components/preorder/bookingUi';
+import { BeforeYouPay, card, EMPTY_VEHICLE, PriceSection, title, VehicleSection, vehicleProblem } from '@/components/preorder/bookingUi';
 
 export interface OnOrderOffer {
   item: string;
@@ -38,7 +38,6 @@ const POLL_TIMES = 24; // two minutes: the confirmation normally takes seconds
 export default function OnOrderBooking({ bookingKey }: { bookingKey: string }) {
   const url = API_ENDPOINTS.ON_ORDER(bookingKey);
   const [vehicle, setVehicle] = useState(EMPTY_VEHICLE);
-  const [accepted, setAccepted] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const q = useQuery({
@@ -52,14 +51,13 @@ export default function OnOrderBooking({ bookingKey }: { bookingKey: string }) {
   const pay = async () => {
     if (sending) return;
     const booked = !!q.data?.preOrder;
-    const wrong = booked ? null : vehicleProblem(vehicle) || (accepted ? null : 'Please read and accept the Pre-Order Terms to book.');
+    const wrong = booked ? null : vehicleProblem(vehicle);
     setError(wrong);
     if (wrong || !q.data) return;
     setSending(true);
     try {
       const { payUrl } = await apiClient.post<{ payUrl: string | null }>(url, booked ? {} : {
         vehicle: { ...vehicle, year: Number(vehicle.year) },
-        acceptPreOrderTerms: accepted,
         termsVersion: CURRENT_PREORDER_TERMS_VERSION,
         shownPrice: q.data.price,
       });
@@ -109,7 +107,7 @@ export default function OnOrderBooking({ bookingKey }: { bookingKey: string }) {
             {o.customer.name}{o.customer.business && ` (${o.customer.business})`}<br />
             {[a.houseNumber, a.addressLine1, a.landmark, a.city, a.state, a.postalCode].filter(Boolean).join(', ')}
           </p>
-          <p className="mt-2 font-display text-xs text-ink-muted">Something wrong here? Tell our sales team{unpaid ? ' before you pay' : ''}.</p>
+          <p className="mt-2 font-display text-xs text-ink-muted">Something wrong here? Tell our sales team{!o.preOrder || unpaid ? ' before you pay' : ''}.</p>
         </section>
 
         {unpaid && !o.expired && (
@@ -124,7 +122,7 @@ export default function OnOrderBooking({ bookingKey }: { bookingKey: string }) {
         ) : (
           <>
             <VehicleSection vehicle={vehicle} onChange={setVehicle} />
-            <ConsentSection accepted={accepted} onChange={setAccepted} />
+            <BeforeYouPay />
             <p className="font-display text-xs text-ink-muted">This offer is open until {formatDateTimeIST(o.acceptBy)}.</p>
             {payButton(`Pay the ${formatCurrency(o.token)} token`)}
           </>

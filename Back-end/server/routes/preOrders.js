@@ -71,7 +71,7 @@ router.get('/on-order/:key', asyncHandler(async (req, res) => {
   res.json({ success: true, booking: await getForCustomer(req.params.key) });
 }));
 
-// @route   POST /pre-orders/on-order/:key { vehicle, acceptPreOrderTerms, termsVersion, shownPrice }
+// @route   POST /pre-orders/on-order/:key { vehicle, termsVersion, shownPrice }
 // Safe to repeat: one order, and one payable link at a time.
 router.post('/on-order/:key', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await acceptByCustomer(req.params.key, req.body || {}, { ipHash: ipHash(req), req })) });

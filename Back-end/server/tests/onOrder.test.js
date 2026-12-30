@@ -1,6 +1,6 @@
 /**
  * On-order bookings end to end over HTTP, with a real database: GTM quotation →
- * Procurement → Accounts → the customer's link → 50% → balance. Only Razorpay's own HTTP
+ * Accounts approves → the customer's link → 50% → balance. Only Razorpay's own HTTP
  * calls and the email queue are stubbed.
  */
 import bcrypt from 'bcryptjs';
@@ -45,7 +45,6 @@ async function login(role, staff) {
   return { user, get: (url) => agent.get(`${BASE}${url}`), post: call('post'), put: call('put') };
 }
 const seller = () => login('staff', { team: 'sales', canSell: true });
-const procurement = () => login('staff', { team: 'procurement', isHead: true });
 const accounts = () => login('staff', { team: 'accounts' });
 /** A visitor with no account. */
 async function guest() {
@@ -68,19 +67,18 @@ const quote = async (s, over) => {
   return res.body.quotation;
 };
 const send = (s, q, over = {}) => s.post(`/staff/sales/quotations/${q.id}/on-order`, { expectedBy: inDays(60), note: 'Coming from AFN', ...over });
-const decide = (who, q, step, over = {}) => who.post(`/staff/pre-orders/approvals/${q.id}`, { step, version: q.version, decision: 'approve', ...over });
+const decide = (who, q, over = {}) => who.post(`/staff/pre-orders/approvals/${q.id}`, { version: q.version, decision: 'approve', ...over });
 const keyOf = async (q) => { const d = await Quotation.findById(q.id).lean(); return `${d._id}-${d.onOrder?.token}`; };
 async function approved(over) {
   const s = await seller();
   const q = await quote(s, over);
   expect((await send(s, q)).status).toBe(200);
-  const [p, a] = [await procurement(), await accounts()];
-  expect((await decide(p, q, 'procurement')).status).toBe(200);
-  expect((await decide(a, q, 'accounts')).status).toBe(200);
-  return { s, p, a, q, key: await keyOf(q) };
+  const a = await accounts();
+  expect((await decide(a, q)).status).toBe(200);
+  return { s, a, q, key: await keyOf(q) };
 }
 const accept = (over = {}) => ({
-  acceptPreOrderTerms: true, termsVersion: CURRENT_PREORDER_TERMS_VERSION, shownPrice: 185000,
+  termsVersion: CURRENT_PREORDER_TERMS_VERSION, shownPrice: 185000,
   vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' }, ...over,
 });
 const capture = (amount) => ({ id: `pay_oo${++n}`, amount: amount * 100, currency: 'INR', method: 'upi', status: 'captured' });
@@ -96,11 +94,11 @@ afterEach(async () => { jest.restoreAllMocks(); await cacheService.delete(featur
 afterAll(async () => { cronService?.stopAll?.(); adaptiveThrottlingService?.stop?.(); await mongoose.disconnect(); });
 
 describe('sending an on-order booking for approval', () => {
-  it('goes to Procurement; sending it twice is one request; the ordinary accept is refused', async () => {
+  it('goes to Accounts; sending it twice is one request; the ordinary accept is refused', async () => {
     const s = await seller();
     const q = await quote(s);
     const first = await send(s, q);
-    expect(first.body.quotation.onOrder).toMatchObject({ status: 'procurement', note: 'Coming from AFN', link: null });
+    expect(first.body.quotation.onOrder).toMatchObject({ status: 'accounts', note: 'Coming from AFN', link: null });
     expect((await send(s, q)).body.quotation.onOrder.sentAt).toBe(first.body.quotation.onOrder.sentAt);
     const res = await s.post(`/staff/sales/quotations/${q.id}/accept`);
     expect(res.status).toBe(409);
@@ -132,78 +130,82 @@ describe('sending an on-order booking for approval', () => {
   });
 });
 
-describe('the two approvals', () => {
-  it('Procurement first, then Accounts; the link appears only after both, with who and when', async () => {
-    const s = await seller(); const p = await procurement(); const a = await accounts();
+describe('Accounts approves, and nobody else', () => {
+  it('the link appears only after Accounts approves, with who and when', async () => {
+    const s = await seller(); const a = await accounts();
     const q = await quote(s);
     await send(s, q);
-    expect((await decide(a, q, 'accounts')).status).toBe(409); // not Accounts' turn
-    expect((await a.get('/staff/pre-orders/approvals')).body.bookings).toHaveLength(0);
-    const [row] = (await p.get('/staff/pre-orders/approvals')).body.bookings;
+    const [row] = (await a.get('/staff/pre-orders/approvals')).body.bookings;
     expect(row).toMatchObject({ item: 'AFN front bumper', price: 185000, token: 92500, balance: 92500, canDecide: true });
-    expect((await approvalsFor(p.user)).sections.find((x) => x.key === 'on_order')).toMatchObject({ count: 1 });
-
-    expect((await decide(p, q, 'procurement', { note: 'AFN confirmed' })).body.booking.onOrder.status).toBe('accounts');
+    expect((await approvalsFor(a.user)).sections.find((x) => x.key === 'on_order')).toMatchObject({ count: 1 });
     expect((await s.get(`/staff/sales/quotations/${q.id}`)).body.quotation.onOrder.link).toBeNull();
-    expect((await decide(a, q, 'accounts')).body.booking.onOrder.status).toBe('approved');
+    // No link, no page and no payment before the approval.
+    expect((await Quotation.findById(q.id)).onOrder.token).toBeUndefined();
+    expect((await (await guest()).post(`/pre-orders/on-order/${q.id}-${'a'.repeat(48)}`, accept())).status).toBe(404);
+    expect(link).not.toHaveBeenCalled();
+
+    expect((await decide(a, q, { note: 'Cash flow is fine' })).body.booking.onOrder.status).toBe('approved');
     const { onOrder } = (await s.get(`/staff/sales/quotations/${q.id}`)).body.quotation;
-    expect(onOrder.procurement).toMatchObject({ decision: 'approved', byName: p.user.name, note: 'AFN confirmed' });
-    expect(onOrder.accounts).toMatchObject({ decision: 'approved', byName: a.user.name });
+    expect(onOrder.accounts).toMatchObject({ decision: 'approved', byName: a.user.name, note: 'Cash flow is fine' });
     expect(onOrder.link).toMatch(/\/on-order\/[a-f\d]{24}-[a-f\d]{48}$/);
   });
 
-  it('only the right people: not another team, an ordinary buyer, a customer, or your own booking', async () => {
+  it('refuses every other role: the seller, Procurement and its head, Operations, HR, the admin, a customer', async () => {
     const s = await seller();
     const q = await quote(s);
     await send(s, q);
-    for (const who of [s, await accounts(), await login('staff', { team: 'procurement' }), await login('staff', { team: 'operations', isHead: true })]) {
-      expect((await decide(who, q, 'procurement')).status).toBe(403);
+    const others = [s, await login('admin'), await login('customer')];
+    for (const staff of [{ team: 'procurement' }, { team: 'procurement', isHead: true }, { team: 'operations', isHead: true }, { team: 'sales', isHead: true, canSell: true }, { team: 'accounts', active: false }]) {
+      others.push(await login('staff', staff).catch(() => null));
     }
-    expect((await decide(await login('customer'), q, 'procurement')).status).toBe(403);
-    expect((await Quotation.findById(q.id)).onOrder.status).toBe('procurement');
-  });
-
-  it('an admin may cover for one team, but never approves both steps', async () => {
-    const s = await seller(); const boss = await login('admin');
-    const q = await quote(s);
-    await send(s, q);
-    expect((await decide(boss, q, 'procurement')).status).toBe(200);
-    const second = await decide(boss, q, 'accounts');
-    expect(second.status).toBe(403);
-    expect(second.body.message).toMatch(/someone else/);
-    expect((await decide(await login('admin'), q, 'accounts')).status).toBe(200);
-  });
-
-  it('two clicks at once are one decision', async () => {
-    const s = await seller(); const p = await procurement();
-    const q = await quote(s);
-    await send(s, q);
-    const both = await Promise.all([decide(p, q, 'procurement'), decide(p, q, 'procurement')]);
-    expect(both.map((r) => r.status)).toContain(200);
-    expect((await decide(p, q, 'procurement')).status).toBe(200);
+    for (const who of others.filter(Boolean)) {
+      expect([401, 403]).toContain((await decide(who, q)).status);
+      expect([401, 403]).toContain((await who.get('/staff/pre-orders/approvals')).status);
+      if (who.user.role !== 'customer') expect((await approvalsFor(who.user)).sections.find((x) => x.key === 'on_order')).toBeUndefined();
+    }
     expect((await Quotation.findById(q.id)).onOrder.status).toBe('accounts');
   });
 
-  it('a rejection needs a reason, gives no link, and can be sent again', async () => {
-    const s = await seller(); const p = await procurement();
+  it('nobody approves a booking they sent themselves', async () => {
+    const s = await seller(); const a = await accounts();
     const q = await quote(s);
     await send(s, q);
-    expect((await decide(p, q, 'procurement', { decision: 'reject' })).status).toBe(400);
-    expect((await decide(p, q, 'procurement', { decision: 'reject', note: 'AFN stopped it' })).status).toBe(200);
-    expect((await s.get(`/staff/sales/quotations/${q.id}`)).body.quotation.onOrder).toMatchObject({ status: 'rejected', link: null, procurement: { note: 'AFN stopped it' } });
-    const again = await send(s, q);
-    expect(again.body.quotation.onOrder).toMatchObject({ status: 'procurement', procurement: null });
+    await Quotation.updateOne({ _id: q.id }, { 'onOrder.sentBy': a.user._id });
+    const own = await decide(a, q);
+    expect([own.status, own.body.message]).toEqual([403, expect.stringMatching(/someone else/)]);
+    expect((await decide(await accounts(), q)).status).toBe(200);
   });
 
-  it('an edit removes both approvals and kills the link; an old page cannot approve the new price', async () => {
-    const { s, p, q, key } = await approved();
+  it('two clicks at once are one decision', async () => {
+    const s = await seller(); const a = await accounts();
+    const q = await quote(s);
+    await send(s, q);
+    const both = await Promise.all([decide(a, q), decide(a, q)]);
+    expect(both.map((r) => r.status)).toContain(200);
+    const { token } = (await Quotation.findById(q.id)).onOrder;
+    expect((await decide(a, q)).status).toBe(200);
+    expect((await Quotation.findById(q.id)).onOrder).toMatchObject({ status: 'approved', token });
+  });
+
+  it('a rejection needs a reason, gives no link, and can be sent again', async () => {
+    const s = await seller(); const a = await accounts();
+    const q = await quote(s);
+    await send(s, q);
+    expect((await decide(a, q, { decision: 'reject' })).status).toBe(400);
+    expect((await decide(a, q, { decision: 'reject', note: 'AFN stopped it' })).status).toBe(200);
+    expect((await s.get(`/staff/sales/quotations/${q.id}`)).body.quotation.onOrder).toMatchObject({ status: 'rejected', link: null, accounts: { note: 'AFN stopped it' } });
+    expect((await send(s, q)).body.quotation.onOrder).toMatchObject({ status: 'accounts', accounts: null });
+  });
+
+  it('an edit removes the approval and kills the link; an old page cannot approve the new price', async () => {
+    const { s, a, q, key } = await approved();
     const g = await guest();
     expect((await g.get(`/pre-orders/on-order/${key}`)).status).toBe(200);
     const edited = await s.put(`/staff/sales/quotations/${q.id}`, quoteBody({ items: [{ custom: true, name: 'AFN front bumper', quantity: 1, price: 99000 }] }));
     expect(edited.body.quotation.onOrder).toBeNull();
     expect((await g.get(`/pre-orders/on-order/${key}`)).status).toBe(404);
     await send(s, q);
-    expect((await decide(p, q, 'procurement')).status).toBe(409); // still says version 1
+    expect((await decide(a, q)).status).toBe(409); // still says version 1
   });
 });
 
@@ -222,9 +224,10 @@ describe('the customer', () => {
     let o = await Order.findOne();
     expect(o).toMatchObject({ status: 'awaiting_payment', paymentStatus: 'pending', totalAmount: 185000, source: 'offline' });
     expect(o.preOrder).toMatchObject({ lockedPrice: 185000, token: 92500, tokenPercent: 50, termsVersion: CURRENT_PREORDER_TERMS_VERSION });
-    expect(o.preOrder.approvals.map((x) => x.step)).toEqual(['procurement', 'accounts']);
+    expect(o.preOrder.approvals.map((x) => [x.step, x.byName])).toEqual([['accounts', a.user.name]]);
+    expect(o.preOrder.termsShownAt).toBeInstanceOf(Date);
     expect(String(o.salesUser)).toBe(String(s.user._id));
-    expect(o.legalAcceptance.channel).toBe('checkout');
+    expect(o.legalAcceptance.channel).toBe('shown'); // never recorded as a ticked box
 
     // Nobody can take the money, or ship, another way.
     const { reissuePaymentLink } = await import('../services/salesOrderService.js');
@@ -296,7 +299,6 @@ describe('the customer', () => {
   });
 
   it.each([
-    ['without the tick', { acceptPreOrderTerms: 'true' }, 400],
     ['old terms', { termsVersion: '2026-01-01' }, 409],
     ['a changed price', { shownPrice: 1000 }, 409],
     ['no vehicle', { vehicle: {} }, 400],
@@ -363,9 +365,8 @@ describe('the refund date (clause 9.3)', () => {
     const s = await seller();
     const q = await quote(s);
     expect((await send(s, q, { expectedBy: inDays(300) })).status).toBe(200);
-    const [p, a] = [await procurement(), await accounts()];
-    await decide(p, q, 'procurement');
-    await decide(a, q, 'accounts');
+    const a = await accounts();
+    await decide(a, q);
     const key = await keyOf(q);
     const g = await guest();
     expect((await g.get(`/pre-orders/on-order/${key}`)).body.booking).toMatchObject({ refundByExpected: true });

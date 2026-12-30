@@ -17,12 +17,12 @@ router.get('/', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await preOrders.listPreOrders(req.user, { view, cursor })) });
 }));
 
-// @route  GET /staff/pre-orders/approvals?cursor= — on-order bookings waiting for the viewer's team
+// @route  GET /staff/pre-orders/approvals?cursor= — on-order bookings waiting for Accounts
 router.get('/approvals', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listOnOrderApprovals(req.user, { cursor: req.query.cursor })) });
 }));
 
-// @route  POST /staff/pre-orders/approvals/:id { step, version, decision: approve|reject, note? }
+// @route  POST /staff/pre-orders/approvals/:id { version, decision: approve|reject, note? }
 router.post('/approvals/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, booking: await decideOnOrder(req.user, req.params.id, req.body || {}, req) });
 }));

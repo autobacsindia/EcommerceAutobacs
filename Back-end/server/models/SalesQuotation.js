@@ -122,9 +122,9 @@ const BuyerSchema = new mongoose.Schema(
 
 /**
  * "On-order": an item that is coming later, sold as a pre-order (services/onOrderService.js).
- * Procurement and then Accounts approve THIS version; any edit removes the whole block, so
+ * Accounts approves THIS version; any edit removes the whole block, so
  * an approval can never cover other prices. `token` is the secret in the customer's link and
- * exists only once both have approved.
+ * exists only once Accounts has approved.
  */
 const OnOrderStepSchema = new mongoose.Schema(
   {
@@ -138,14 +138,13 @@ const OnOrderStepSchema = new mongoose.Schema(
 );
 const OnOrderSchema = new mongoose.Schema(
   {
-    status: { type: String, enum: ['procurement', 'accounts', 'approved', 'rejected'], required: true },
+    status: { type: String, enum: ['accounts', 'approved', 'rejected'], required: true },
     version: { type: Number, required: true },
     expectedBy: { type: Date, required: true },
     note: { type: String, default: '' },
     sentAt: { type: Date, required: true },
     sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     sentByName: { type: String, default: '' },
-    procurement: { type: OnOrderStepSchema, default: undefined },
     accounts: { type: OnOrderStepSchema, default: undefined },
     token: { type: String, default: undefined },
   },

@@ -52,7 +52,7 @@ export const PRE_ORDER = Object.freeze({
 export const PRE_ORDER_FLAG = Object.freeze({ app: 'storefront', key: 'advance-booking' });
 
 /**
- * Every pre-order needs Procurement's and then Accounts' approval before the customer can
+ * Every pre-order needs Accounts' approval before the customer can
  * pay (owner, 2026-12-30). Staff on-order bookings have that step (onOrderService). Booking
  * straight from a product page does not yet, so it stays shut even with the switch on.
  * An object only so that its tests can open it.

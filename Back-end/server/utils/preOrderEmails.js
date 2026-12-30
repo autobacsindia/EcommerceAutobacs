@@ -75,11 +75,11 @@ function preOrderConfirmationEmail({ order, user = null, company }) {
       ...(p.expectedBy ? [['Expected by', formatLongDateIST(p.expectedBy)]] : []),
       ['Vehicle', vehicleLabel(p.vehicle)],
       ['Modifications', p.vehicle.modifications],
-      ['Pre-Order Terms accepted', `version ${p.termsVersion}`],
+      ['Pre-Order Terms', `version ${p.termsVersion}`],
     ],
     paragraphs: [
       `You can cancel for a full refund until ${formatDateTimeIST(p.cancelUntil)}. After that the booking cannot be cancelled and the token is not refundable, except as the Pre-Order Terms say.`,
-      'We will write to you when your product is ready to dispatch. The balance and freight are then due within 7 days. If you do not pay the balance on time, you lose the token you already paid.',
+      'We will write to you when your product is ready to dispatch. The balance and freight are then due within 7 days. If the remaining 50% is not paid, the 50% advance is not refunded.',
       `If it has not been dispatched by ${formatLongDateIST(p.outerDate)}, you may cancel for a full refund.${isLongDated(p) ? '' : ' The Pre-Order Terms explain when this date can move.'}`,
       ...(origin ? [`Pre-Order Terms: ${origin}/pre-order-terms`] : []),
     ],
@@ -101,7 +101,7 @@ const payButton = (order) => {
   return part ? { label: `Pay ${inr(part.amount)}`, url: part.linkUrl } : orderButton(order);
 };
 const DISPATCH = 'We dispatch your product as soon as the balance is received in full.';
-const CONSEQUENCE = 'If you do not pay the balance by then, you lose the token you already paid, as the Pre-Order Terms say. Please write to us before that date if you need help.';
+const CONSEQUENCE = 'If it is not paid by then, the 50% advance is not refunded, as the Pre-Order Terms say. Please write to us before that date if you need help.';
 
 function preOrderReadyEmail({ order, user = null, company }) {
   return preOrderFrame({
@@ -140,8 +140,8 @@ function preOrderTokenKeptEmail({ order, user = null, company }) {
     order, user, company,
     subject: `Your pre-order ${order.preOrder.bookingId} has been closed`,
     heading: 'Your pre-order has been closed',
-    intro: `The balance was not received by ${formatDateTimeIST(order.preOrder.balanceDueAt)}, so we have closed this booking. Under clause 5.3 of the Pre-Order Terms you accepted, the token is not refunded.`,
-    rows: [['Product', itemName(order)], ['Token', inr(order.preOrder.token)], ['Pre-Order Terms accepted', `version ${order.preOrder.termsVersion}`]],
+    intro: `The balance was not received by ${formatDateTimeIST(order.preOrder.balanceDueAt)}, so we have closed this booking. Under clause 5.3 of the Pre-Order Terms, the 50% advance is not refunded.`,
+    rows: [['Product', itemName(order)], ['Token', inr(order.preOrder.token)], ['Pre-Order Terms', `version ${order.preOrder.termsVersion}`]],
     paragraphs: ['If you think this is a mistake, please write to us.'],
   });
 }

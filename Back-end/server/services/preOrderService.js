@@ -25,7 +25,7 @@ import { buyerInputForAccount, isBusinessAccount } from './customerTypeService.j
 import { resolveBuyerAndAcceptance } from './buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
 import { PRE_ORDER, PRE_ORDER_FLAG, WEBSITE_BOOKING } from '../config/preOrder.js';
-import { CURRENT_PREORDER_TERMS_VERSION } from '../config/legalDocuments.js';
+import { ACCEPTANCE_CHANNELS, CURRENT_PREORDER_TERMS_VERSION } from '../config/legalDocuments.js';
 import { bookingIdFor, cleanVehicle, customerPreOrder, splitPrice } from '../utils/preOrder.js';
 import { isPreOrderable } from '../utils/preOrderProduct.js';
 import { orderUpdatesEmailFields } from '../utils/orderUpdatesEmail.js';
@@ -110,7 +110,7 @@ async function closeUnpaidBookings(userId, productId) {
  *
  * @param {object} user  the signed-in customer
  * @param {object} body  productId, variantId, vehicle, shippingAddress (validated by the
- *   route), buyer, acceptPreOrderTerms, termsVersion, shownPrice, order-update choices.
+ *   route), buyer, termsVersion, shownPrice, order-update choices.
  *   A price, token or total in it is never used, only compared with ours.
  * @param {{ ipHash?: string, tracking?: object, sessionId?: string }} ctx
  */
@@ -118,16 +118,14 @@ export async function createBooking(user, body = {}, ctx = {}) {
   await assertOpen();
 
   // ── Everything is checked before anything is written ──────────────────────
-  if (body.acceptPreOrderTerms !== true) throw fail('Please read and accept the Pre-Order Terms to book.');
   if (body.termsVersion !== CURRENT_PREORDER_TERMS_VERSION) {
     throw fail('The Pre-Order Terms have been updated. Please reload the page and read them again before booking.', 409);
   }
   const now = new Date();
   const vehicle = cleanVehicle(body.vehicle, now);
   const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(
-    // The one consent box covers both documents: its text says so.
-    { buyer: buyerInputForAccount(body.buyer, user, body.shippingAddress), acceptTerms: true },
-    { ipHash: ctx.ipHash, acceptedAt: now },
+    { buyer: buyerInputForAccount(body.buyer, user, body.shippingAddress) },
+    { requireAcceptance: false, channel: ACCEPTANCE_CHANNELS.SHOWN, ipHash: ctx.ipHash, acceptedAt: now },
   );
   const orderUpdates = orderUpdatesEmailFields(body, user.email);
   const business = isBusinessAccount(user) || buyer.type === BUYER_TYPES.ENTERPRISE;
@@ -174,7 +172,7 @@ export async function createBooking(user, body = {}, ctx = {}) {
   draft.preOrder = {
     bookingId: bookingIdFor(draft._id),
     termsVersion: CURRENT_PREORDER_TERMS_VERSION,
-    acceptedAt: now,
+    termsShownAt: now,
     ...(ctx.ipHash && { ipHash: ctx.ipHash }),
     vehicle,
     lockedPrice: money.price,

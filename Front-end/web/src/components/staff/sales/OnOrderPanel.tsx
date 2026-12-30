@@ -38,7 +38,7 @@ function Step({ name, step, waiting }: { name: string; step: OnOrderStep | null;
 }
 
 /**
- * "On-order": sell an item that is coming later. Procurement approves, then Accounts, then
+ * "On-order": sell an item that is coming later. Accounts approves, then
  * the customer gets a private link to read the terms and pay 50%. The server decides all of it.
  */
 export default function OnOrderPanel({ quote, onChanged }: { quote: Quotation; onChanged?: () => void }) {
@@ -67,15 +67,14 @@ export default function OnOrderPanel({ quote, onChanged }: { quote: Quotation; o
   return (
     <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950" data-testid="on-order">
       <p className="flex items-center gap-2 font-semibold"><PackageCheck className="h-4 w-4" /> {o ? `On-order booking, expected by ${formatDateIST(o.expectedBy)}` : 'Is this item coming later?'}</p>
-      {!o && <p className="mt-1">Send it as on-order. Procurement approves it, then Accounts. The customer then gets a link to pay 50% ({rupees(quote.totalAmount / 2)}); the rest is paid before dispatch.</p>}
+      {!o && <p className="mt-1">Send it as on-order. Accounts approves it. The customer then gets a link to pay 50% ({rupees(quote.totalAmount / 2)}); the rest is paid before dispatch.</p>}
 
       {o && (
         <ul className="mt-2 space-y-1">
-          <Step name="Procurement" step={o.procurement} waiting={o.status === 'procurement'} />
           <Step name="Accounts" step={o.accounts} waiting={o.status === 'accounts'} />
         </ul>
       )}
-      {o && ['procurement', 'accounts'].includes(o.status) && <p className="mt-2">Do not promise this to the customer yet. Editing the quotation starts the approvals again.</p>}
+      {o && o.status === 'accounts' && <p className="mt-2">Do not promise this to the customer yet. Editing the quotation starts the approval again.</p>}
       {o?.status === 'approved' && quote.status === 'open' && o.link && (
         <div className="mt-3 space-y-2">
           <p>Approved. Send the customer their link. They must book by {formatDateTimeIST(quote.validUntil)}.</p>
@@ -105,7 +104,7 @@ export default function OnOrderPanel({ quote, onChanged }: { quote: Quotation; o
             <p className="mt-1 text-xs">The customer sees this date before paying. If we have not dispatched within 120 days, or by this date if it is later, they may cancel for a full refund. Moving the date later does not change that.</p>
           </div>
           <div>
-            <label htmlFor="on-order-note" className="block font-medium">Note for Procurement and Accounts (optional)</label>
+            <label htmlFor="on-order-note" className="block font-medium">Note for Accounts (optional)</label>
             <input id="on-order-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2" />
           </div>
           <div className="flex gap-2">

@@ -34,7 +34,7 @@ import { workflowCan } from './teamWorkflowService.js';
 import { QUEUES as RETURN_QUEUES } from './returnService.js';
 import { mayReview as mayReviewGoogleReview } from './googleReviewService.js';
 import { mayDecide as mayDecideOrderClaim } from './orderClaimService.js';
-import { stepsFor } from '../utils/onOrder.js';
+import { mayApproveOnOrder } from '../utils/onOrder.js';
 import { approvalsOr as taskDateApprovalsOr } from './staffTaskService.js';
 
 import approvalsHubRepository from '../repositories/approvalsHubRepository.js';
@@ -96,9 +96,9 @@ export const SECTIONS = Object.freeze([
   },
   {
     key: 'on_order', group: 'orders', label: 'On-order bookings',
-    hint: 'Items coming later that GTM wants to sell as a pre-order. Procurement approves first, then Accounts. The customer cannot pay before both.',
-    model: 'salesQuotation', may: (u) => stepsFor(u).length > 0,
-    filter: (u) => ({ status: 'open', 'onOrder.status': { $in: stepsFor(u) } }),
+    hint: 'Items coming later that GTM wants to sell as a pre-order. The customer cannot pay before Accounts approves.',
+    model: 'salesQuotation', may: mayApproveOnOrder,
+    filter: () => ({ status: 'open', 'onOrder.status': 'accounts' }),
     href: (u) => panel(u, 'pre-orders?view=approve'),
   },
   {

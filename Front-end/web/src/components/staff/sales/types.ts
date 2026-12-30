@@ -300,14 +300,13 @@ export type Quotation = {
 
 export type OnOrderStep = { decision: 'approved' | 'rejected'; byName: string; at: string; note: string };
 export type OnOrder = {
-  status: 'procurement' | 'accounts' | 'approved' | 'rejected';
+  status: 'accounts' | 'approved' | 'rejected';
   expectedBy: string;
   note: string;
   sentAt: string;
   sentByName: string;
-  procurement: OnOrderStep | null;
   accounts: OnOrderStep | null;
-  /** The customer's private link: only once both have approved. */
+  /** The customer's private link: only once Accounts has approved. */
   link: string | null;
 };
 

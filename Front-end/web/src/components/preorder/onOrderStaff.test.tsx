@@ -14,7 +14,7 @@ jest.mock('@/lib/features/useFeature', () => ({ useFeature: () => on }));
 
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 const onOrder = (over: Partial<OnOrder> = {}): OnOrder => ({
-  status: 'procurement', expectedBy: '2027-02-28T18:29:59.000Z', note: '', sentAt: '2026-12-30T08:00:00Z', sentByName: 'Seller', procurement: null, accounts: null, link: null, ...over,
+  status: 'accounts', expectedBy: '2027-02-28T18:29:59.000Z', note: '', sentAt: '2026-12-30T08:00:00Z', sentByName: 'Seller', accounts: null, link: null, ...over,
 });
 const quote = (over: Partial<Quotation> = {}) => ({
   id: 'q1', number: 'Q-1', status: 'open', version: 1, customer: { name: 'Asha Menon', phone: '9876501234', email: '' }, totalAmount: 185000,
@@ -44,28 +44,28 @@ it('is hidden while the switch is off, and refuses two items', () => {
   expect(screen.queryByRole('button', { name: 'On-order booking' })).not.toBeInTheDocument();
 });
 
-it('gives the customer link only when both have approved', () => {
+it('gives the customer link only when Accounts has approved', () => {
   const done = { decision: 'approved' as const, byName: 'R', at: '2026-12-30T09:00:00Z', note: '' };
-  const { unmount } = wrap(<OnOrderPanel quote={quote({ onOrder: onOrder({ status: 'accounts', procurement: done }) })} />);
+  const { unmount } = wrap(<OnOrderPanel quote={quote({ onOrder: onOrder() })} />);
   expect(screen.queryByRole('button', { name: /Copy customer link/ })).not.toBeInTheDocument();
   unmount();
-  const q = quote({ onOrder: onOrder({ status: 'approved', procurement: done, accounts: done, link: 'https://shop.test/on-order/k' }) });
+  const q = quote({ onOrder: onOrder({ status: 'approved', accounts: done, link: 'https://shop.test/on-order/k' }) });
   wrap(<OnOrderPanel quote={q} />);
   expect(screen.getByRole('button', { name: /Copy customer link/ })).toBeInTheDocument();
-  expect(onOrderMessage(q)).toContain('you lose the 50% you already paid');
+  expect(onOrderMessage(q)).toContain('the 50% advance is not refunded');
 });
 
 const REQUEST: OnOrderRequest = {
   id: 'q1', number: 'Q-1', version: 3, item: 'AFN bumper', model: null, custom: true, customer: 'Asha', seller: 'S', price: 185000, token: 92500, balance: 92500,
   listPrice: null, quoteNotes: '', onOrder: onOrder(), canDecide: true, cannotDecideWhy: null,
 };
-it('an approver decides exactly the version and step on screen; a rejection needs a reason', async () => {
+it('an approver decides exactly the version on screen; a rejection needs a reason', async () => {
   get.mockResolvedValue({ bookings: [REQUEST], nextCursor: null });
   wrap(<OnOrderApprovals />);
   expect(await screen.findByRole('button', { name: 'Reject' })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/Note/), { target: { value: 'Too late' } });
   fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/pre-orders/approvals/q1', { decision: 'reject', note: 'Too late', step: 'procurement', version: 3 }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/pre-orders/approvals/q1', { decision: 'reject', note: 'Too late', version: 3 }));
 });
 
 it('says why when this person may not decide', async () => {

@@ -67,7 +67,6 @@ const switchOn = async () => {
 const bookingFor = (product, over = {}) => ({
   productId: String(product._id),
   shownPrice: 185000,
-  acceptPreOrderTerms: true,
   termsVersion: CURRENT_PREORDER_TERMS_VERSION,
   vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High 4x4 AT', year: 2025, modifications: 'None' },
   shippingAddress: {
@@ -157,7 +156,7 @@ describe('booking', () => {
     });
     expect(order.preOrder.confirmedAt).toBeUndefined();
     expect(order.preOrder.ipHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(order.legalAcceptance).toMatchObject({ channel: 'checkout', track: 'consumer' });
+    expect(order.legalAcceptance).toMatchObject({ channel: 'shown', track: 'consumer' });
     expect(order.paymentParts.map((p) => p.amount)).toEqual([92500]);
     expect(link.mock.calls[0][2]).toMatchObject({ part: { amount: 92500 }, notify: false });
     expect(res.body.booking.payUrl).toBe('https://rzp.io/i/1');
@@ -177,8 +176,6 @@ describe('booking', () => {
   });
 
   it.each([
-    ['no tick', { acceptPreOrderTerms: false }, 400, /accept the Pre-Order Terms/],
-    ['a tick sent as text', { acceptPreOrderTerms: 'true' }, 400, /accept the Pre-Order Terms/],
     ['older terms', { termsVersion: '2020-01-01' }, 409, /updated/],
     ['no vehicle', { vehicle: undefined }, 400, /make/],
     ['no modifications answer', { vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025 } }, 400, /None/],

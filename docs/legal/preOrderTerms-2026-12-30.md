@@ -120,7 +120,7 @@ These Pre-Order Terms apply to every product listed as available for pre-order o
 
 ## 14. Acceptance and Changes
 
-14.1 Payment of the Token Amount constitutes acceptance of these Pre-Order Terms in full.
+14.1 Paying the Token Amount (the 50% advance) means you accept these Pre-Order Terms in full. No tick box is needed.
 
 14.2 The version of these Pre-Order Terms in force on the date of your Pre-Order Confirmation governs your booking. Autobacs India may amend these Pre-Order Terms for future bookings without prior notice, consistent with Section 18 of the Main Terms.
 
@@ -132,10 +132,13 @@ These Pre-Order Terms apply to every product listed as available for pre-order o
 
 ---
 
-## Checkout consent
+## Shown beside the pay button
 
-Shown above a mandatory, unticked checkbox.
+Plain information with a link to these terms. There is no tick box (clause 14.1). The order records the version that was shown.
 
-By placing this pre-order I confirm that I have read and accept the Pre-Order Terms, which apply in addition to the Autobacs India Terms and Conditions. I understand this is an advance booking against future stock and that my unit is procured to order and allocated against my booking with the manufacturer. The price in my Pre-Order Confirmation is locked and inclusive of GST, and will not be revised for foreign exchange, freight or manufacturer price movement; only statutory changes in customs duty, GST or other government levies notified after my booking date will be passed on at actuals. The Token Amount is 50% of the order value and is adjusted in full against my final invoice. I may cancel within 2 hours of paying the Token Amount for a full refund, processed in 5 to 9 business days; **after that window my pre-order cannot be cancelled and the Token Amount is non-refundable, non-transferable and non-negotiable**. The balance is payable within 7 days of the dispatch-ready intimation and dispatch begins only on receipt of the balance in full; if it is not paid within that period, my booking lapses and the Token Amount stands forfeited. Freight, insurance, handling and door-delivery charges are billed separately at actuals and payable before dispatch. I confirm the vehicle make, model, variant and year declared by me are correct, and accept that incorrect fitment arising from incorrect details supplied by me is not refundable. Delivery timelines are estimates and stand extended by events outside Autobacs India's reasonable control, including manufacturer delay, shipping or port disruption, customs clearance or change in import policy, and such delay does not entitle me to cancellation, refund or compensation. If my product is not dispatched within 120 days of confirmation — that period extending for any such event, and excluding any delay caused by me — or by a later expected date shown to me before I paid, I may cancel in writing within the following 15 days for a full refund. Any damage, shortage or wrong item must be reported within 7 days of delivery with an unedited unboxing video.
+Pay 50% now and the remaining 50%, plus freight, before dispatch. If the remaining 50% is not paid, the 50% advance is not refunded.
 
-☐ I have read and accept the Pre-Order Terms and Conditions.
+- Paying the 50% advance means you accept the Pre-Order Terms.
+- You can cancel within 2 hours of paying the 50% advance, for a full refund. After that you can cancel only as the terms say.
+- Your vehicle details must be right. We cannot take back a product that does not fit because the details were wrong.
+- Report damage, a missing part or a wrong item within 7 days of delivery, with an unedited unboxing video.

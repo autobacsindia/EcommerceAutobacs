@@ -33,22 +33,21 @@ const fill = () => {
 };
 beforeEach(() => { get.mockReset(); post.mockReset().mockResolvedValue({ payUrl: null }); });
 
-it('shows the 50% rule before paying, and sends nothing without the vehicle and the tick', async () => {
+it('shows the 50% rule before paying, and sends nothing without the vehicle; there is no box to tick', async () => {
   show();
   const pay = await screen.findByRole('button', { name: /Pay the ₹92,500\.00 token/ });
   expect(screen.getByText(PREORDER_PLAIN_RULE)).toBeInTheDocument();
-  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.getByText('Paying the 50% advance means you accept the Pre-Order Terms.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Read the Pre-Order Terms' })).toHaveAttribute('href', '/pre-order-terms');
   fireEvent.click(pay);
   expect(await screen.findByRole('alert')).toHaveTextContent(/make/);
-  fill();
-  fireEvent.click(pay);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/accept the Pre-Order Terms/);
   expect(post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('checkbox'));
+  fill();
   fireEvent.click(pay);
   await waitFor(() => expect(post).toHaveBeenCalledWith('/pre-orders/on-order/k1', {
     vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' },
-    acceptPreOrderTerms: true, termsVersion: CURRENT_PREORDER_TERMS_VERSION, shownPrice: 185000,
+    termsVersion: CURRENT_PREORDER_TERMS_VERSION, shownPrice: 185000,
   }));
 });
 
@@ -56,7 +55,6 @@ it('shows the server\'s refusal', async () => {
   show();
   await screen.findByRole('button', { name: /Pay the/ });
   fill();
-  fireEvent.click(screen.getByRole('checkbox'));
   post.mockRejectedValue(new Error('The price on this page is out of date. Please reload it.'));
   fireEvent.click(screen.getByRole('button', { name: /Pay the/ }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/out of date/);

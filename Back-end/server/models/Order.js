@@ -315,7 +315,7 @@ const OrderSchema = new mongoose.Schema({
     type: new mongoose.Schema({
       bookingId: { type: String, required: true },
       termsVersion: { type: String, required: true },
-      acceptedAt: { type: Date, required: true },
+      termsShownAt: { type: Date, required: true }, // shown before paying; there is no tick box
       ipHash: String,
       vehicle: {
         type: new mongoose.Schema({
@@ -339,7 +339,7 @@ const OrderSchema = new mongoose.Schema({
       newExpectedBy: Date, // a later date staff gave; it does not move the refund date
       approvals: {
         type: [new mongoose.Schema({
-          step: { type: String, enum: ['procurement', 'accounts'], required: true },
+          step: { type: String, enum: ['accounts'], required: true },
           by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
           byName: { type: String, default: '' },
           at: { type: Date, required: true },
@@ -791,10 +791,13 @@ const OrderSchema = new mongoose.Schema({
      * consent, which matters most on exactly the orders most likely to be
      * enterprise — where the clause in question is the arbitration one.
      *
+     * `shown` = a pre-order: the terms were on the page before the customer paid, and
+     * paying accepts them (Pre-Order Terms 14.1). Nobody ticked a box.
+     *
      * Absent on legacy orders and on the first orders written before this field
      * existed; treat a missing value as `checkout`.
      */
-    channel: { type: String, enum: ["checkout", "offline_admin"] },
+    channel: { type: String, enum: ["checkout", "offline_admin", "shown"] },
     acceptedAt: Date,
     /** The BUYER's hashed IP. Only ever set on a `checkout` acceptance. */
     ipHash: String,

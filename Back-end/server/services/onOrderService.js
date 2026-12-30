@@ -3,14 +3,15 @@
  *
  *   1. The seller makes a normal quotation (a custom item is fine) and sends it as on-order,
  *      with the date we expect the item.
- *   2. Procurement approves, then Accounts (cash flow). Each decision is recorded with who,
- *      when and why, and covers this version of the quotation only.
+ *   2. Accounts approves or rejects. Nobody else can (owner, 2026-12-30). The decision is
+ *      recorded with who, when and why, and covers this version of the quotation only.
  *   3. The customer gets a private link: the price, the 50/50 rule and the Pre-Order Terms.
- *      They give the vehicle, tick the box and pay 50%.
+ *      They give the vehicle and pay 50%. Paying accepts the terms (clause 14.1); there is no
+ *      tick box, so we record which version was SHOWN, never that it was ticked.
  *   4. The VERIFIED webhook confirms the booking (razorpayService.processPaymentPart). From
  *      there it is an ordinary pre-order: balance, dispatch block, refunds.
  *
- * Nothing is charged before both approvals, so a rejection never needs a refund. There is no
+ * Nothing is charged before that approval, so a rejection never needs a refund. There is no
  * order, and so nothing for Procurement to buy, until the customer accepts.
  */
 import crypto from 'crypto';
@@ -32,7 +33,7 @@ import { CURRENT_PREORDER_TERMS_VERSION } from '../config/legalDocuments.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 import { QUOTATION_VALID_DAYS } from '../config/quotation.js';
 import { STAFF_TEAMS } from '../config/staff.js';
-import { customerLink, customerPage, shapeOnOrder, stepsFor } from '../utils/onOrder.js';
+import { customerLink, customerPage, mayApproveOnOrder, shapeOnOrder } from '../utils/onOrder.js';
 import { bookingIdFor, cleanVehicle, customerPreOrder, isLongDated, refundByExpected, splitPrice } from '../utils/preOrder.js';
 import { isBlocked } from '../utils/discountApproval.js';
 import { firstAddressProblem } from '../utils/deliveryAddress.js';
@@ -74,19 +75,13 @@ async function tell(filter, url, title, body, tag) {
     console.error('[OnOrder] push failed (ignored):', err.message);
   }
 }
-const askStep = (q) => {
-  const at = q.onOrder.status;
-  const team = at === 'procurement'
-    ? { 'staff.team': STAFF_TEAMS.PROCUREMENT, 'staff.isHead': true }
-    : { 'staff.team': STAFF_TEAMS.ACCOUNTS };
-  return tell(
-    { $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true, ...team }] },
-    (u) => (u.role === 'admin' ? '/admin/pre-orders?view=approve' : '/team/pre-orders?view=approve'),
-    `On-order booking to approve: ${printedNumber(q)}`,
-    `${q.onOrder.sentByName || 'GTM'}: ${q.items[0].name}`,
-    `on-order-${idOf(q)}`,
-  );
-};
+const askAccounts = (q) => tell(
+  { role: 'staff', 'staff.active': true, 'staff.team': STAFF_TEAMS.ACCOUNTS },
+  () => '/team/pre-orders?view=approve',
+  `On-order booking to approve: ${printedNumber(q)}`,
+  `${q.onOrder.sentByName || 'GTM'}: ${q.items[0].name}`,
+  `on-order-${idOf(q)}`,
+);
 const tellSeller = (q, text) => tell(
   { _id: { $in: [q.salesUser, q.onOrder.sentBy].map(idOf) } },
   () => `/team/sales/quotations/${idOf(q)}`, `On-order ${printedNumber(q)}`, text, `on-order-${idOf(q)}`,
@@ -107,7 +102,7 @@ export async function sendOnOrder(actor, id, input = {}, req) {
   const problem = firstAddressProblem(q.shippingAddress, { landmarkOptional: true });
   if (problem) throw fail(`Delivery address: ${problem}`);
   const onOrder = {
-    status: 'procurement', version: q.version,
+    status: 'accounts', version: q.version,
     expectedBy: cleanExpectedBy(input.expectedBy, now),
     note: cleanNote(input.note, { required: false }),
     sentAt: now, sentBy: actor._id, sentByName: actor.name || '',
@@ -124,7 +119,7 @@ export async function sendOnOrder(actor, id, input = {}, req) {
   auditLogger.logAction(req, 'UPDATE', 'SalesQuotation', q._id, {
     change: 'on_order_sent', version: q.version, totalAmount: q.totalAmount, expectedBy: onOrder.expectedBy,
   });
-  await askStep(saved);
+  await askAccounts(saved);
   return shapeQuotation(saved);
 }
 
@@ -143,23 +138,18 @@ function shapeForApprover(q, actor) {
   };
 }
 
+const ONLY_ACCOUNTS = 'Only the Accounts team approves on-order bookings.';
+
 function whyCannotDecide(actor, q) {
-  const at = q.onOrder.status;
-  if (!stepsFor(actor).includes(at)) {
-    return at === 'procurement' ? 'Waiting for the Procurement head.' : 'Waiting for Accounts.';
-  }
-  const me = idOf(actor);
-  if ([q.salesUser, q.onOrder.sentBy].map(idOf).includes(me)) return 'You sent this booking, so someone else must approve it.';
-  if (at === 'accounts' && idOf(q.onOrder.procurement?.by) === me) return 'You approved it for Procurement, so someone else must approve it for Accounts.';
-  return null;
+  if (!mayApproveOnOrder(actor)) return ONLY_ACCOUNTS;
+  return [q.salesUser, q.onOrder.sentBy].map(idOf).includes(idOf(actor)) ? 'You sent this booking, so someone else must approve it.' : null;
 }
 
-/** Bookings waiting for the viewer's step, oldest first. */
+/** Bookings waiting for Accounts, oldest first. */
 export async function listOnOrderApprovals(actor, { cursor } = {}) {
-  const steps = stepsFor(actor);
-  if (!steps.length) throw fail('Only the Procurement head, Accounts or the admin approve on-order bookings.', 403);
+  if (!mayApproveOnOrder(actor)) throw fail(ONLY_ACCOUNTS, 403);
   const rows = await Quotation().find({
-    status: 'open', 'onOrder.status': { $in: steps },
+    status: 'open', 'onOrder.status': 'accounts',
     ...(mongoose.isValidObjectId(cursor) && { _id: { $gt: cursor } }),
   }).sort({ _id: 1 }).limit(PAGE_SIZE + 1).populate('salesUser', 'name').lean();
   const page = rows.slice(0, PAGE_SIZE);
@@ -170,50 +160,47 @@ export async function listOnOrderApprovals(actor, { cursor } = {}) {
 }
 
 /**
- * Approve or reject the step it is on. `step` and `version` say what the approver was looking
- * at, so a click on a page that is out of date decides nothing. The same click twice is one decision.
+ * Accounts approves or rejects. `version` says which prices they were looking at, so a click
+ * on a page that is out of date decides nothing. The same click twice is one decision.
  */
 export async function decideOnOrder(actor, id, input = {}, req) {
   const decision = { approve: 'approved', reject: 'rejected' }[input.decision];
   if (!decision) throw fail('Choose approve or reject.');
   const note = cleanNote(input.note, { required: decision === 'rejected' });
-  if (!stepsFor(actor).length) throw fail('Only the Procurement head, Accounts or the admin approve on-order bookings.', 403);
+  if (!mayApproveOnOrder(actor)) throw fail(ONLY_ACCOUNTS, 403);
   const q = mongoose.isValidObjectId(id) ? await Quotation().findById(id).populate('salesUser', 'name').lean() : null;
   if (!q?.onOrder) throw fail('This booking is not waiting for approval any more.', 404);
-  const { step } = input;
-  if (!stepsFor(actor).includes(step)) throw fail('This approval belongs to another team.', 403);
-  const before = q.onOrder[step];
+  const before = q.onOrder.accounts;
   if (Number(input.version) === q.version && before?.decision === decision && idOf(before.by) === idOf(actor)) return shapeForApprover(q, actor);
-  if (q.status !== 'open' || q.onOrder.status !== step || Number(input.version) !== q.version) {
+  if (q.status !== 'open' || q.onOrder.status !== 'accounts' || Number(input.version) !== q.version) {
     throw fail('This booking changed since you opened it. Reload the page and look again.', 409);
   }
   const why = whyCannotDecide(actor, q);
   if (why) throw fail(why, 403);
 
   const now = new Date();
-  const next = decision === 'rejected' ? 'rejected' : step === 'procurement' ? 'accounts' : 'approved';
+  const approved = decision === 'approved';
   const saved = await Quotation().findOneAndUpdate(
-    { _id: q._id, status: 'open', version: q.version, 'onOrder.status': step },
+    { _id: q._id, status: 'open', version: q.version, 'onOrder.status': 'accounts' },
     {
       $set: {
-        'onOrder.status': next,
-        [`onOrder.${step}`]: { decision, by: actor._id, byName: actor.name || '', at: now, note },
-        // The customer's days to accept start now, not while we were deciding.
-        ...(next === 'approved' && {
+        'onOrder.status': decision,
+        'onOrder.accounts': { decision, by: actor._id, byName: actor.name || '', at: now, note },
+        // The customer's days to book start now, not while we were deciding.
+        ...(approved && {
           'onOrder.token': crypto.randomBytes(24).toString('hex'),
           validUntil: new Date(now.getTime() + QUOTATION_VALID_DAYS * PRE_ORDER.DAY_MS),
         }),
       },
-      ...(next === 'approved' && { $unset: { expiredAt: '' } }),
+      ...(approved && { $unset: { expiredAt: '' } }),
     },
     { new: true },
   ).populate('salesUser', 'name').lean();
   if (!saved) throw fail('Someone else decided this booking just now. Reload the page.', 409);
   auditLogger.logAction(req, 'UPDATE', 'SalesQuotation', q._id, {
-    change: `on_order_${step}_${decision}`, version: q.version, totalAmount: q.totalAmount, note,
+    change: `on_order_accounts_${decision}`, version: q.version, totalAmount: q.totalAmount, note,
   });
-  if (next === 'accounts') await askStep(saved);
-  else await tellSeller(saved, next === 'approved' ? 'Approved. Send the customer their link.' : `Rejected by ${actor.name || step}: ${note}`);
+  await tellSeller(saved, approved ? 'Approved. Send the customer their link.' : `Rejected by ${actor.name || 'Accounts'}: ${note}`);
   return shapeForApprover(saved, actor);
 }
 
@@ -312,10 +299,7 @@ async function openTokenLink(order, q) {
 
 async function createOrder(q, { vehicle, ipHash, now }) {
   const money = splitPrice(q.totalAmount);
-  const approvals = ['procurement', 'accounts'].map((step) => {
-    const { by, byName, at, note } = q.onOrder[step];
-    return { step, by, byName, at, note };
-  });
+  const { by, byName, at, note } = q.onOrder.accounts;
   const { order } = await createOfflineOrderRecord({
     body: q.buyer?.type ? { buyer: q.buyer } : {},
     buyerTypeCheck: pendingCheckFor(q),
@@ -337,12 +321,13 @@ async function createOrder(q, { vehicle, ipHash, now }) {
     defaultNote: `On-order booking from quotation ${printedNumber(q)}, accepted by the customer on their link`,
     whatsappOptIn: q.customer.whatsappOptIn,
     preOrder: {
-      orderId: q.order, acceptedAt: now, ipHash,
+      orderId: q.order, shownAt: now, ipHash,
       details: {
-        bookingId: bookingIdFor(q.order), termsVersion: CURRENT_PREORDER_TERMS_VERSION, acceptedAt: now,
+        bookingId: bookingIdFor(q.order), termsVersion: CURRENT_PREORDER_TERMS_VERSION, termsShownAt: now,
         ...(ipHash && { ipHash }), vehicle,
         lockedPrice: money.price, token: money.token, tokenPercent: PRE_ORDER.TOKEN_PERCENT,
-        quotation: q._id, page: customerPage(q), expectedBy: q.onOrder.expectedBy, refundByExpected: refundByExpected(q.onOrder.expectedBy, now), approvals,
+        quotation: q._id, page: customerPage(q), expectedBy: q.onOrder.expectedBy, refundByExpected: refundByExpected(q.onOrder.expectedBy, now),
+        approvals: [{ step: 'accounts', by, byName, at, note }],
       },
     },
   });
@@ -350,9 +335,9 @@ async function createOrder(q, { vehicle, ipHash, now }) {
 }
 
 /**
- * The customer accepts and goes to pay. The order's id is fixed when the quotation is
+ * The customer books and goes to pay. The order's id is fixed when the quotation is
  * claimed, so two clicks, a retry or a crash half way can only ever make that one order.
- * @param {object} body  vehicle, acceptPreOrderTerms, termsVersion, shownPrice (compared, never used)
+ * @param {object} body  vehicle, termsVersion, shownPrice (both only compared with ours)
  */
 export async function acceptByCustomer(key, body = {}, { ipHash, req } = {}) {
   let q = await loadByKey(key);
@@ -360,7 +345,6 @@ export async function acceptByCustomer(key, body = {}, { ipHash, req } = {}) {
   if (!order) {
     let mine = false; // did THIS request claim the quotation?
     await assertOpen();
-    if (body.acceptPreOrderTerms !== true) throw fail('Please read and accept the Pre-Order Terms to book.');
     if (body.termsVersion !== CURRENT_PREORDER_TERMS_VERSION) {
       throw fail('The Pre-Order Terms have been updated. Please reload the page and read them again before booking.', 409);
     }

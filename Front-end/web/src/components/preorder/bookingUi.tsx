@@ -1,10 +1,9 @@
 'use client';
 
-/** The parts the two booking pages share: vehicle, price table, and the rule and consent. */
+/** The parts the two booking pages share: vehicle, price table, and the rule and key points. */
 import Link from 'next/link';
-import BoldText from './BoldText';
 import { formatCurrency } from '@/lib/utils';
-import { PREORDER_CHECKBOX_LABEL, PREORDER_CONSENT, PREORDER_PLAIN_RULE } from '@/lib/legal/preOrderTerms';
+import { PREORDER_KEY_POINTS, PREORDER_PLAIN_RULE } from '@/lib/legal/preOrderTerms';
 import { PREORDER_TERMS_PATH } from '@/lib/preorder/preOrderSwitch';
 
 export const input = 'w-full bg-obsidian-raised border border-hairline text-ink placeholder:text-ink-muted rounded-lg px-4 py-2.5 focus:outline-none focus:border-gold font-display text-sm';
@@ -73,18 +72,17 @@ export function PriceSection({ price, token, balance, tokenPercent, note }: {
   );
 }
 
-export function ConsentSection({ accepted, onChange }: { accepted: boolean; onChange: (v: boolean) => void }) {
+/** Plain information, no tick box: paying the 50% is the acceptance (Pre-Order Terms 14.1). */
+export function BeforeYouPay() {
   return (
     <section className={card}>
-      <h2 className={title}>Please read before you book</h2>
-      <p className="font-display text-sm leading-relaxed text-ink/70"><BoldText text={PREORDER_CONSENT} /></p>
+      <h2 className={title}>Before you pay</h2>
+      <ul className="list-disc space-y-2 pl-5 font-display text-sm leading-relaxed text-ink/80">
+        {PREORDER_KEY_POINTS.map((point) => <li key={point}>{point}</li>)}
+      </ul>
       <p className="mt-3 font-display text-sm">
-        <Link href={PREORDER_TERMS_PATH} target="_blank" className="text-ink underline">Read the full Pre-Order Terms</Link>
+        <Link href={PREORDER_TERMS_PATH} target="_blank" className="text-ink underline">Read the Pre-Order Terms</Link>
       </p>
-      <label className="mt-4 flex items-start gap-3 font-display text-sm font-bold text-ink">
-        <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => onChange(e.target.checked)} />
-        {PREORDER_CHECKBOX_LABEL}
-      </label>
     </section>
   );
 }

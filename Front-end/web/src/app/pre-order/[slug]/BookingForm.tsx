@@ -16,7 +16,7 @@ import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatCurrency } from '@/lib/utils';
 import StreetFields from '@/components/address/StreetFields';
-import { card, ConsentSection, EMPTY_VEHICLE, input, label, PriceSection, title, VehicleSection, vehicleProblem } from '@/components/preorder/bookingUi';
+import { BeforeYouPay, card, EMPTY_VEHICLE, input, label, PriceSection, title, VehicleSection, vehicleProblem } from '@/components/preorder/bookingUi';
 import { firstAddressError, validateCheckoutAddress, type CheckoutAddressInput } from '@/lib/checkout/addressValidation';
 import { randomKey } from '@/lib/checkout/orderAttemptKey';
 import { enterpriseBlockError } from '@/lib/legal/checkoutBuyer';
@@ -50,7 +50,6 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [accepted, setAccepted] = useState(false);
   const [vehicle, setVehicle] = useState(EMPTY_VEHICLE);
   const [address, setAddress] = useState<CheckoutAddressInput>({
     fullName: '', houseNumber: '', street: '', landmark: '', city: '', state: '', postalCode: '', phone: '',
@@ -93,7 +92,7 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
       shipping: { line1: address.street, city: address.city, postalCode: address.postalCode, state: address.state },
     });
     if (wrongBusiness) return wrongBusiness;
-    return accepted ? null : 'Please read and accept the Pre-Order Terms to book.';
+    return null;
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -109,7 +108,6 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
       ...(variantId && { variantId }),
       shownPrice: quote.price,
       termsVersion: CURRENT_PREORDER_TERMS_VERSION,
-      acceptPreOrderTerms: accepted,
       vehicle: { ...vehicle, year: Number(vehicle.year) },
       shippingAddress: {
         fullName: address.fullName, phone: address.phone, houseNumber: address.houseNumber, addressLine1: address.street,
@@ -144,7 +142,6 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
       toast.error(message);
       setSending(false);
       // The price may have changed: show the new one, and make them look at it again.
-      setAccepted(false);
       loadQuote();
     }
   };
@@ -226,7 +223,7 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
           )}
         </section>
 
-        <ConsentSection accepted={accepted} onChange={setAccepted} />
+        <BeforeYouPay />
 
         {error && <p role="alert" className="font-display text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={sending} className="w-full rounded-full bg-gold px-6 py-4 font-display font-bold text-white disabled:opacity-50">

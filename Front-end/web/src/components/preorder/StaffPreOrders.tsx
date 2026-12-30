@@ -13,8 +13,8 @@ import OnOrderApprovals from './OnOrderApprovals';
 import StaffBookingActions from './StaffBookingActions';
 import { preOrderKeys, type PreOrderStage, type StaffBooking } from './staffApi';
 
-/** Whose approvals and bookings this person sees. The server checks every call. */
-export type PreOrderAccess = 'bookings' | 'approvals' | 'both';
+/** 'both' adds the approvals tab, for Accounts only. The server checks every call. */
+export type PreOrderAccess = 'bookings' | 'both';
 const APPROVE = { value: 'approve', label: 'To approve' };
 const TABS = [
   { value: 'waiting', label: 'Waiting for stock' },
@@ -38,7 +38,6 @@ type Page = { bookings: StaffBooking[]; nextCursor: string | null };
 
 /** Every confirmed pre-order, for accounts, operations, GTM and the admin. Keyset-paged by the server. */
 export default function StaffPreOrders({ access = 'bookings' }: { access?: PreOrderAccess }) {
-  if (access === 'approvals') return <OnOrderApprovals />;
   return <Suspense fallback={null}><Bookings tabs={access === 'both' ? [APPROVE, ...TABS] : TABS} /></Suspense>;
 }
 

@@ -9,7 +9,7 @@ import { preOrderKeys, type OnOrderRequest } from './staffApi';
 
 type Page = { bookings: OnOrderRequest[]; nextCursor: string | null };
 
-/** On-order bookings waiting for the viewer's team: Procurement first, then Accounts. */
+/** On-order bookings waiting for Accounts, the only team that approves them. */
 export default function OnOrderApprovals() {
   const list = useInfiniteQuery({
     queryKey: preOrderKeys.approvals,
@@ -33,10 +33,9 @@ function Request({ b }: { b: OnOrderRequest }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState('');
   const decide = useMutation({
-    mutationFn: (decision: 'approve' | 'reject') => apiClient.post(`/staff/pre-orders/approvals/${b.id}`, { decision, note: note.trim(), step: b.onOrder.status, version: b.version }),
+    mutationFn: (decision: 'approve' | 'reject') => apiClient.post(`/staff/pre-orders/approvals/${b.id}`, { decision, note: note.trim(), version: b.version }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: preOrderKeys.approvals }),
   });
-  const p = b.onOrder.procurement;
   return (
     <li className="rounded-lg bg-white p-4 text-sm shadow-sm">
       <p className="font-semibold text-gray-900">{b.item}{b.model && ` (${b.model})`}</p>
@@ -47,7 +46,6 @@ function Request({ b }: { b: OnOrderRequest }) {
       <p className="text-gray-800">Expected by <strong>{formatDateIST(b.onOrder.expectedBy)}</strong></p>
       {b.onOrder.note && <p className="mt-1 text-gray-700">Note: {b.onOrder.note}</p>}
       {b.quoteNotes && <p className="mt-1 text-gray-700">On the quotation: {b.quoteNotes}</p>}
-      {p && <p className="mt-1 text-gray-700">Procurement {p.decision} by {p.byName} on {formatDateTimeIST(p.at)}{p.note && ` (${p.note})`}</p>}
       {b.canDecide ? (
         <div className="mt-3 space-y-2">
           <label htmlFor={`note-${b.id}`} className="block text-xs font-medium text-gray-700">Note (needed to reject)</label>

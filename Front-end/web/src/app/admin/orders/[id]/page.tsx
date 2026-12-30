@@ -145,8 +145,8 @@ interface Order {
     termsVersion?: string;
     privacyVersion?: string;
     track?: 'consumer' | 'enterprise';
-    /** 'checkout' = the buyer ticked the box. 'offline_admin' = an admin keyed it in. */
-    channel?: 'checkout' | 'offline_admin';
+    /** 'checkout' = the buyer ticked the box. 'offline_admin' = an admin keyed it in. 'shown' = a pre-order: shown before paying, no box. */
+    channel?: 'checkout' | 'offline_admin' | 'shown';
     acceptedAt?: string;
   };
   /**
@@ -912,7 +912,7 @@ function AdminOrderDetailPageInner() {
               <div className="p-6 border-b">
                 <h2 className="text-xl font-semibold flex items-center gap-2">
                   <FileText className="h-5 w-5" />
-                  {order.legalAcceptance.channel === 'offline_admin' ? 'Terms On Record' : 'Terms Accepted'}
+                  {order.legalAcceptance.channel === 'shown' ? 'Terms Shown' : order.legalAcceptance.channel === 'offline_admin' ? 'Terms On Record' : 'Terms Accepted'}
                 </h2>
               </div>
               <div className="p-6 text-sm space-y-1">
@@ -932,7 +932,7 @@ function AdminOrderDetailPageInner() {
                   Version <span className="font-mono">{order.legalAcceptance.termsVersion}</span>
                   {order.legalAcceptance.acceptedAt && (
                     <>
-                      {order.legalAcceptance.channel === 'offline_admin' ? ' recorded on ' : ' accepted on '}
+                      {order.legalAcceptance.channel === 'shown' ? ' shown before payment on ' : order.legalAcceptance.channel === 'offline_admin' ? ' recorded on ' : ' accepted on '}
                       {formatLongDateTimeIST(order.legalAcceptance.acceptedAt)}
                     </>
                   )}

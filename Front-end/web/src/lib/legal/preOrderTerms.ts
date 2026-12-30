@@ -19,6 +19,7 @@
  *   5.1, 5.3             token 50%, balance 50% (were 40% and 60%); we close an unpaid booking, it does not lapse by itself
  *   6.1                  the 2 hours run from paying the token (was from placing the pre-order)
  *   9.3, 9.4             an expected date beyond 120 days is itself the refund date, and fixed
+ *   14.1                 no tick box: paying the token is the acceptance
  *   12.1                 enterprise = a valid GSTIN only, as in /terms section 21
  */
 
@@ -30,8 +31,7 @@ export const PREORDER_TOKEN_PERCENT = 50;
 
 /** The rule in plain words, shown wherever a customer is about to pay or owes the balance. */
 export const PREORDER_PLAIN_RULE =
-  'You pay 50% now and the other 50%, plus freight, when your product is ready to dispatch. '
-  + 'If you do not pay the balance on time, you lose the 50% you already paid.';
+  'Pay 50% now and the remaining 50%, plus freight, before dispatch. If the remaining 50% is not paid, the 50% advance is not refunded.';
 
 export interface PreOrderClause { n: string; text: string }
 export interface PreOrderSection { heading: string; clauses: PreOrderClause[] }
@@ -148,7 +148,7 @@ export const PREORDER_TERMS: readonly PreOrderSection[] = [
   {
     heading: '14. Acceptance and Changes',
     clauses: [
-      { n: '14.1', text: 'Payment of the Token Amount constitutes acceptance of these Pre-Order Terms in full.' },
+      { n: '14.1', text: 'Paying the Token Amount (the 50% advance) means you accept these Pre-Order Terms in full. No tick box is needed.' },
       { n: '14.2', text: 'The version of these Pre-Order Terms in force on the date of your Pre-Order Confirmation governs your booking. Autobacs India may amend these Pre-Order Terms for future bookings without prior notice, consistent with Section 18 of the Main Terms.' },
       { n: '14.3', text: 'These Pre-Order Terms, together with your Pre-Order Confirmation and the Main Terms, constitute the entire agreement in respect of your booking. No verbal assurance by any employee, dealer, workshop or agent varies these terms unless confirmed in writing by Autobacs India.' },
     ],
@@ -161,18 +161,10 @@ export const PREORDER_TERMS: readonly PreOrderSection[] = [
   },
 ];
 
-/** Shown in full above the mandatory, unticked checkbox on the booking page. */
-export const PREORDER_CONSENT =
-  'By placing this pre-order I confirm that I have read and accept the Pre-Order Terms, which apply in addition to the Autobacs India Terms and Conditions. '
-  + 'I understand this is an advance booking against future stock and that my unit is procured to order and allocated against my booking with the manufacturer. '
-  + 'The price in my Pre-Order Confirmation is locked and inclusive of GST, and will not be revised for foreign exchange, freight or manufacturer price movement; only statutory changes in customs duty, GST or other government levies notified after my booking date will be passed on at actuals. '
-  + 'The Token Amount is 50% of the order value and is adjusted in full against my final invoice. '
-  + 'I may cancel within 2 hours of paying the Token Amount for a full refund, processed in 5 to 9 business days; **after that window my pre-order cannot be cancelled and the Token Amount is non-refundable, non-transferable and non-negotiable**. '
-  + 'The balance is payable within 7 days of the dispatch-ready intimation and dispatch begins only on receipt of the balance in full; if it is not paid within that period, my booking lapses and the Token Amount stands forfeited. '
-  + 'Freight, insurance, handling and door-delivery charges are billed separately at actuals and payable before dispatch. '
-  + 'I confirm the vehicle make, model, variant and year declared by me are correct, and accept that incorrect fitment arising from incorrect details supplied by me is not refundable. '
-  + 'Delivery timelines are estimates and stand extended by events outside Autobacs India\'s reasonable control, including manufacturer delay, shipping or port disruption, customs clearance or change in import policy, and such delay does not entitle me to cancellation, refund or compensation. '
-  + 'If my product is not dispatched within 120 days of confirmation — that period extending for any such event, and excluding any delay caused by me — or by a later expected date shown to me before I paid, I may cancel in writing within the following 15 days for a full refund. '
-  + 'Any damage, shortage or wrong item must be reported within 7 days of delivery with an unedited unboxing video.';
-
-export const PREORDER_CHECKBOX_LABEL = 'I have read and accept the Pre-Order Terms and Conditions.';
+/** Plain information beside the pay button, with a link to the terms. Clause 14.1: paying is the acceptance. */
+export const PREORDER_KEY_POINTS: readonly string[] = [
+  'Paying the 50% advance means you accept the Pre-Order Terms.',
+  'You can cancel within 2 hours of paying the 50% advance, for a full refund. After that you can cancel only as the terms say.',
+  'Your vehicle details must be right. We cannot take back a product that does not fit because the details were wrong.',
+  'Report damage, a missing part or a wrong item within 7 days of delivery, with an unedited unboxing video.',
+];

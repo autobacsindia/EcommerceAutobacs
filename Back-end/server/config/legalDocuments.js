@@ -86,6 +86,8 @@ export const ACCEPTANCE_CHANNELS = Object.freeze({
   CHECKOUT: 'checkout',
   /** An admin recorded an off-platform sale. NOT evidence the buyer clicked anything. */
   OFFLINE_ADMIN: 'offline_admin',
+  /** A pre-order: shown before paying, no box ticked. Paying accepts them (Pre-Order Terms 14.1). */
+  SHOWN: 'shown',
 });
 
 /**
@@ -114,7 +116,7 @@ export const buildAcceptanceSnapshot = ({
   ipHash = null,
   recordedBy = null,
 }) => {
-  const isCheckout = channel === ACCEPTANCE_CHANNELS.CHECKOUT;
+  const byBuyer = channel === ACCEPTANCE_CHANNELS.CHECKOUT || channel === ACCEPTANCE_CHANNELS.SHOWN;
   return {
     termsVersion: CURRENT_TERMS_VERSION,
     privacyVersion: CURRENT_PRIVACY_VERSION,
@@ -122,9 +124,9 @@ export const buildAcceptanceSnapshot = ({
     channel,
     acceptedAt,
     // Only the buyer's own IP is evidence. An admin's is not, so it never lands here.
-    ...(isCheckout && ipHash && { ipHash }),
+    ...(byBuyer && ipHash && { ipHash }),
     // Who keyed it in, for the offline case. Absent on a real checkout acceptance.
-    ...(!isCheckout && recordedBy && { recordedBy }),
+    ...(!byBuyer && recordedBy && { recordedBy }),
   };
 };
 

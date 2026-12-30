@@ -120,8 +120,9 @@ export async function createOfflineOrderRecord({
     `requireAcceptance: false` because the customer is not at a browser to tick a
     box; the GSTIN is still validated identically.
   */
-  const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(preOrder ? { ...body, acceptTerms: true } : body, preOrder ? {
-    ipHash: preOrder.ipHash, acceptedAt: preOrder.acceptedAt,
+  const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(body, preOrder ? {
+    requireAcceptance: false, channel: ACCEPTANCE_CHANNELS.SHOWN,
+    ipHash: preOrder.ipHash, acceptedAt: preOrder.shownAt,
   } : {
     requireAcceptance: false,
     // The channel keeps this distinguishable from a real acceptance. No ipHash:
