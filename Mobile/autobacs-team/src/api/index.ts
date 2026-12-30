@@ -10,6 +10,7 @@ import { createMockCalendar } from './calendarMock';
 import { createCareersApi, createMockCareers, type CareersApi } from './careers';
 import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
 import { createMockStaffAdmin } from './staffAdminMock';
+import { createHrSetupApi, createMockHrSetup, type HrSetupApi } from './hrSetup';
 import { createLeaveSetupApi, createMockLeaveSetup, type LeaveSetupApi } from './leaveSetup';
 import { downloadToCache, readFileBytes } from '../punch/storage';
 
@@ -49,6 +50,12 @@ function realLeaveSetup(): LeaveSetupApi {
   return createLeaveSetupApi((require('./client') as typeof import('./client')).http);
 }
 export const leaveSetupApi: LeaveSetupApi = IS_MOCK ? createMockLeaveSetup() : realLeaveSetup();
+
+function realHrSetup(): HrSetupApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createHrSetupApi((require('./client') as typeof import('./client')).http);
+}
+export const hrSetupApi: HrSetupApi = IS_MOCK ? createMockHrSetup() : realHrSetup();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */
 export function pingApi(): Promise<boolean> {
