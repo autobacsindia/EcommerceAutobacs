@@ -30,9 +30,9 @@ export async function render(Screen: ComponentType<object>) {
   await settle();
   const all = (match: (n: TestInstance) => boolean) => root.container.queryAll(match);
   const words = () => all((n) => n.type === 'Text').map(wordsOf).join('\n');
-  /** What can be pressed under this exact label (a button's words, or its accessibility label). */
+  /** What can be pressed (greyed-out does not count) under this exact label (a button's words, or its accessibility label). */
   const target = (label: string) => {
-    const hit = all((n) => typeof n.props.onClick === 'function' && (n.props.accessibilityLabel === label || wordsOf(n) === label));
+    const hit = all((n) => typeof n.props.onClick === 'function' && !(n.props.accessibilityState as { disabled?: boolean } | undefined)?.disabled && (n.props.accessibilityLabel === label || wordsOf(n) === label));
     if (!hit.length) throw new Error(`No "${label}" on screen:\n${words()}`);
     return hit[hit.length - 1];
   };

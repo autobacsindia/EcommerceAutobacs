@@ -13,6 +13,7 @@ import { createMockStaffAdmin } from './staffAdminMock';
 import { createExitsApi, createMockExits, type ExitsApi } from './exits';
 import { createHrSetupApi, createMockHrSetup, type HrSetupApi } from './hrSetup';
 import { createLeaveSetupApi, createMockLeaveSetup, type LeaveSetupApi } from './leaveSetup';
+import { createMockPayroll, createPayrollApi, type PayrollApi } from './payroll';
 import type { EmployeeInput } from './types';
 import { downloadToCache, readFileBytes } from '../punch/storage';
 
@@ -58,6 +59,12 @@ function realExits(): ExitsApi {
   return createExitsApi((require('./client') as typeof import('./client')).http);
 }
 export const exitsApi: ExitsApi = IS_MOCK ? createMockExits((id, change) => staffAdminApi.updateEmployee(id, 1, change as EmployeeInput)) : realExits();
+
+function realPayroll(): PayrollApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createPayrollApi((require('./client') as typeof import('./client')).http);
+}
+export const payrollApi: PayrollApi = IS_MOCK ? createMockPayroll() : realPayroll();
 
 function realHrSetup(): HrSetupApi {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
