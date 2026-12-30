@@ -332,7 +332,7 @@ const WORKFLOW_EVENTS = {
       space,
       key: keyOf(`refund-sent-${idOf(order._id)}-${itemId || 'order'}`, jobId),
       mention: owners,
-      text: `💸 Refund sent on ${orderNumber(order)}${itemId ? ` — ${itemName(order, itemId)}` : ''}${by ? ` by ${by}` : ''}${detail ? ` (${detail})` : ''}. ${address(owners, fallback)}: let ${customerOf(order)} know — banks usually take 5–7 working days.`,
+      text: `💸 Refund sent on ${orderNumber(order)}${itemId ? ` — ${itemName(order, itemId)}` : ''}${by ? ` by ${by}` : ''}${detail ? ` (${detail})` : ''}. ${address(owners, fallback)}: let ${customerOf(order)} know — it usually takes 5–9 business days.`,
     });
   },
 
