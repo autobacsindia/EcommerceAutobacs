@@ -58,6 +58,9 @@ function Controls({ callId, durationSec }: { callId: string; durationSec?: numbe
     if (p) {
       try { p.pause(); } catch { /* already released */ }
       try { p.remove(); } catch { /* already released */ }
+      // remove() only drops it from expo-audio's list; release() frees the native
+      // player and its buffered audio now, not whenever garbage collection runs.
+      try { p.release(); } catch { /* already released */ }
     }
     if (alive.current) {
       setClock(STOPPED);

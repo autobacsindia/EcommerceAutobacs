@@ -271,4 +271,6 @@ test('the player checks the run after every wait (no start on a screen that was 
   expect(code).toMatch(/prepareRecording\(/);
   expect(code).toMatch(/if \(prep\.kind === 'cancelled' \|\| !live\(\)\) return;/);
   expect(code).toMatch(/catch \{\n\s+if \(!live\(\)\) return;/);
+  // stop() frees the native player at once (remove() alone waits for garbage collection).
+  expect(code).toMatch(/p\.remove\(\);[\s\S]{0,300}p\.release\(\);/);
 });
