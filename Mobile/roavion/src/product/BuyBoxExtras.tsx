@@ -115,7 +115,7 @@ export function EmiInfo({ price }: { price: number | null | undefined }) {
           <Text style={s.emiPara}>Available banks, tenures and interest rates are set by the lenders and shown at checkout before you confirm.</Text>
           <Text style={s.emiPara}>
             If an order is refunded, your bank returns the principal only. Interest already billed, and any cancellation charge
-            your bank applies for closing the plan early, are not refundable. Refunds take 5–7 business days and cannot be instant on EMI.
+            your bank applies for closing the plan early, are not refundable. Refunds take 5–9 business days and cannot be instant on EMI.
           </Text>
         </View>
       )}
