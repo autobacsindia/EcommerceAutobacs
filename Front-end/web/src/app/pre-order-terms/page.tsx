@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { buildPageMetadata } from '@/lib/pageSeo';
 import { CURRENT_PREORDER_TERMS_VERSION } from '@/lib/legal/legalVersions';
 import { PREORDER_TERMS, PREORDER_TERMS_INTRO, PREORDER_TERMS_LABEL } from '@/lib/legal/preOrderTerms';
-import { PREORDER_TERMS_PATH, isPreOrderOn } from '@/lib/preorder/preOrderSwitch';
+import { isPreOrderOn } from '@/lib/preorder/preOrderSwitch';
 import { formatLongDateIST } from '@/lib/datetime';
 import { COMPANY_LEGAL_NAME } from '@/lib/constants';
 import StorePageHeader from '@/components/store/StorePageHeader';
@@ -14,7 +14,7 @@ export const revalidate = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   if (!(await isPreOrderOn())) notFound();
-  return buildPageMetadata(PREORDER_TERMS_PATH, {
+  return buildPageMetadata('/pre-order-terms', {
     title: 'Pre-Order Terms',
     description:
       'The terms for pre-ordering a product from Autobacs India: the 40% token, price lock, balance payment, cancellation and delivery dates.',
