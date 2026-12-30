@@ -138,3 +138,102 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+
+  # ── Security updates, one job per app ────────────────────────────────────
+  # The repo's "Grouped security updates" setting puts every npm folder into ONE job. With
+  # seven folders it hits GitHub's 55-minute limit and is cancelled before it opens a PR
+  # (23 of the last 60 Dependabot runs, December 2026). A folder listed here with its own
+  # `applies-to: security-updates` group leaves that shared job.
+  #   - No `target-branch`: GitHub ignores entries that set one for security updates. These
+  #     PRs therefore target `main`, never auto-merge, and a person reviews each one.
+  #   - `open-pull-requests-limit: 0` switches off VERSION updates only; the entries above
+  #     (and for the phone apps, Expo upgrades by hand) own those.
+  # A new app with a package-lock.json needs an entry here.
+  - package-ecosystem: "npm"
+    directory: "/Back-end/server"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      backend-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Front-end/web"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      frontend-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Front-end/roavcorp"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      roavcorp-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Mobile/autobacs-partner"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      partner-app-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Mobile/autobacs-team"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      team-app-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Mobile/roavion"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      customer-app-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Mobile/rv-chats"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      chat-app-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
+  - package-ecosystem: "npm"
+    directory: "/Mobile/rv-workspace"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      workspace-app-security:
+        applies-to: "security-updates"
+        patterns: ["*"]
