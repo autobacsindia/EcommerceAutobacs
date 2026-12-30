@@ -1,0 +1,11 @@
+<resources>
+  <style name="RvCallRing" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/rvcall_bg</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+  </style>
+  <color name="rvcall_bg">#073D22</color>
+  <color name="rvcall_accent">#0A5C33</color>
+  <color name="rvcall_answer">#1FA35C</color>
+  <color name="rvcall_decline">#D13438</color>
+</resources>

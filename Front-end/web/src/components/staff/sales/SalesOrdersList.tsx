@@ -3,6 +3,7 @@
 import { Suspense, useContext, useState } from 'react';
 import AuthContext from '@/context/AuthContext';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import Link from 'next/link';
 import { ChevronDown, FileText, Loader2, RefreshCw, UserPlus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -101,12 +102,25 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
   const done = () => queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
   const relink = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/orders/${order.id}/payment-link`, {}),
-    onSuccess: () => { setError(''); done(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `sales-order:${order.id}`, title: `New payment link ready for ${order.orderNumber}`,
+        detail: `${order.customer.name}, ${rupees(order.totalAmount)}. Razorpay sends it to the customer’s phone or email, if the order has one.`,
+        next: 'you can also share the link yourself. The order is unpaid until the customer pays.',
+      });
+      setError(''); done();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not create a new link.')),
   });
   const cancel = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/orders/${order.id}/cancel`, {}),
-    onSuccess: () => { setError(''); done(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `sales-order:${order.id}`, title: `Order ${order.orderNumber} cancelled`,
+        detail: `${order.customer.name}, ${rupees(order.totalAmount)}. Its waiting payment links no longer work.`,
+      });
+      setError(''); done();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not cancel the order.')),
   });
   const busy = relink.isPending || cancel.isPending;
@@ -295,7 +309,7 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
             </div>
           )}
           {mode === 'sales' && unpaid && !order.bankTransferPending && (
-            <HoldControl base={`/staff/sales/orders/${encodeURIComponent(order.id)}`} hold={order.hold} what="order" onDone={done} />
+            <HoldControl base={`/staff/sales/orders/${encodeURIComponent(order.id)}`} hold={order.hold} what="order" name={order.orderNumber} onDone={done} />
           )}
           {mode === 'sales' && (
             <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">

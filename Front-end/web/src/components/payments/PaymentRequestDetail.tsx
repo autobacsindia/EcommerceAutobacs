@@ -14,6 +14,8 @@ import { cardLabelOf } from './CardFields';
 import {
   accountName, actOn, kmText, amountText, bankCode, linkOrder, setLinks, type OrderMatch, billAmount, categoryName, errorMessage, fileHref, foreignBill, getRequest, money, paidHow, paymentKeys, postForm, rupees, slipHref, STATUS_TONE, type PaymentRequest, toLocalInput, fromLocalInput } from './api';
 import FilePicker from './FilePicker';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { paymentActionMessage, paymentCreditMessage, paymentEditedMessage, paymentLinksMessage, paymentOrderLinkMessage } from './actionMessages';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag, SlipSources } from './SlipReadStatus';
 import PayProofCheck, { payProofAllows, payProofState, proofCheckText } from './PayProofCheck';
@@ -67,13 +69,13 @@ function Row({ k, v, copy }: { k: string; v?: string | null; /** Names a copy ic
  * Change / Remove. Any status — it changes no money; the server keeps it in the
  * history. A supplier payment's order is fixed and shown as a plain row.
  */
-function OrderLinkRow({ r, onSaved }: { r: PaymentRequest; onSaved: (next: PaymentRequest, was: string | null) => void }) {
+function OrderLinkRow({ r, onSaved }: { r: PaymentRequest; onSaved: (next: PaymentRequest, was: PaymentRequest['order']) => void }) {
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<OrderMatch | null>(null);
   const [error, setError] = useState('');
   const save = useMutation({
     mutationFn: async (orderId: string | null) => (await linkOrder(r.id, orderId)).request,
-    onSuccess: (next) => { onSaved(next, r.order?.id ?? null); setPicking(false); setPicked(null); setError(''); },
+    onSuccess: (next) => { onSaved(next, r.order); setPicking(false); setPicked(null); setError(''); },
     onError: (e) => setError(errorMessage(e, 'Could not change the order. Refresh and try again.')),
   });
   const may = Boolean(r.can.linkOrder);
@@ -261,7 +263,11 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
       for (const f of proof) form.append('proof', f);
       return (await postForm<{ request: PaymentRequest }>(`/payment-requests/${id}/pay`, form)).request;
     },
-    onSuccess: done,
+    onSuccess: (next, a) => {
+      // `note` is read before done() clears it.
+      showActionMessage(paymentActionMessage(a, next, note));
+      done(next);
+    },
     onError: (e, a) => {
       setError(errorMessage(e, 'That did not work. Refresh and try again.'));
       // Changed under us: show the new figures at once, so the admin checks what they will pay.
@@ -300,7 +306,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               {r.credit && r.bill != null && <CreditSum r={r} />}
             </div>
             {r.custom && <CustomPaymentView c={r.custom} />}
-            {r.can.credit && r.supplier && <CreditControl r={r} onSaved={done} />}
+            {r.can.credit && r.supplier && <CreditControl r={r} onSaved={(next) => { done(next); showActionMessage(paymentCreditMessage(next)); }} />}
             {r.supplierRefund && (
               <SupplierRefundLine requestId={r.id} refund={r.supplierRefund} currency={r.currency || 'INR'} bill={r.bill ?? (r.currency !== 'INR' ? r.foreignAmount ?? 0 : r.amount)} />
             )}
@@ -328,8 +334,9 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               {r.kind === 'expense' ? (
                 <OrderLinkRow r={r} onSaved={(next, was) => {
                   // The order it left no longer lists it.
-                  if (was) qc.invalidateQueries({ queryKey: paymentKeys.forOrder(was) });
+                  if (was) qc.invalidateQueries({ queryKey: paymentKeys.forOrder(was.id) });
                   done(next);
+                  showActionMessage(paymentOrderLinkMessage(next, was?.number ?? null));
                 }} />
               ) : r.order && (
                 <div className="grid grid-cols-[120px_1fr] gap-2 py-1 text-sm">
@@ -337,7 +344,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                   <dd className="text-gray-900"><EntityLink type="order" id={r.order.id} value={r.order.number} label="Order number" /></dd>
                 </div>
               )}
-              <ProjectLinkRows key={`${r.id}-${r.project?.code ?? ''}-${r.task?.code ?? ''}-${r.reference ?? ''}`} r={r} onSaved={done} />
+              <ProjectLinkRows key={`${r.id}-${r.project?.code ?? ''}-${r.task?.code ?? ''}-${r.reference ?? ''}`} r={r} onSaved={(next) => { done(next); showActionMessage(paymentLinksMessage(next)); }} />
               <Row k="Items" v={r.itemNames.join(', ')} />
               {/* A supplier payment not raised from an order (Payments → Pay a supplier). */}
               <Row k="For" v={r.kind === 'supplier' && !r.order ? (r.supplierBillId ? `Supplier bill ${r.reference || ''} (We owe suppliers)`.replace('  ', ' ') : 'Stock / not for one order') : null} />
@@ -467,14 +474,14 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                 {mode === null && saved && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{saved}</p>}
                 {mode === 'courier' && (
                   <CourierExpenseForm existing={r} onCancel={() => setMode(null)} onDone={(next) => {
-                    setMode(null); done(next);
+                    setMode(null); done(next); showActionMessage(paymentEditedMessage(next));
                     // It may have left "Details missing", or moved to another courier or order.
                     qc.invalidateQueries({ queryKey: paymentKeys.all });
                     qc.invalidateQueries({ queryKey: courierKeys.all });
                   }} />
                 )}
                 {mode === 'edit' && (
-                  <EditPaymentRequest r={r} onCancel={() => setMode(null)} onDone={(next) => { setMode(null); done(next); }} />
+                  <EditPaymentRequest r={r} onCancel={() => setMode(null)} onDone={(next) => { setMode(null); done(next); showActionMessage(paymentEditedMessage(next)); }} />
                 )}
                 {mode === 'pay' && (
                   <div className="space-y-2">

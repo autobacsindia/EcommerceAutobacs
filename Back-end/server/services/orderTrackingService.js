@@ -4,6 +4,7 @@
  */
 
 import { shipsFromForCustomer } from './shipsFromView.js';
+import { installationForCustomer } from './installerJourney/customerStages.js';
 import Order from '../models/Order.js';
 import { customerOrderRef } from '../utils/invoiceFormat.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -557,7 +558,7 @@ class OrderTrackingService {
       }
 
       const moment = await this.publicMomentFor(order);
-      const shipsFrom = await shipsFromForCustomer(order);
+      const [shipsFrom, installation] = await Promise.all([shipsFromForCustomer(order), installationForCustomer(order)]);
 
       // Sort events by timestamp (newest first)
       const events = (order.trackingEvents || []).sort((a, b) => 
@@ -584,6 +585,8 @@ class OrderTrackingService {
         moment,
         // City only, and only while the feature is on. Not which item: that is on the order page.
         ...(shipsFrom ? { shipsFrom: { confirmed: shipsFrom.confirmed, from: shipsFrom.from, to: shipsFrom.to, note: shipsFrom.note } } : {}),
+        // Plain installation steps (no who, where or when); absent when there is no installation.
+        ...(installation ? { installation } : {}),
         // The customer-facing order ID (same AB- ID as every email); not sensitive.
         orderNumber: customerOrderRef(order)
       };

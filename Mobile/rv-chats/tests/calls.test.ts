@@ -8,7 +8,7 @@ import type { CallHistoryItem } from '../src/api/types';
 import { phoneDeviceId } from '../src/calls/callState';
 import { callLine, mergeCallPages } from '../src/lib/callHistory';
 import {
-  callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onCallEvent, onKeepAliveChange, onStreamConnect, setCallKeepAlive,
+  callKeepAlive, emitCallEvent, emitStreamConnect, emitStreamDrop, isCallEvent, onCallEvent, onKeepAliveChange, onStreamConnect, setCallKeepAlive, streamReady,
 } from '../src/live/callEvents';
 import { isCallPush, pushTarget } from '../src/push/routes';
 
@@ -111,6 +111,19 @@ describe('call event bus', () => {
     off();
     emitStreamConnect();
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+  it('an answer can wait for the stream, but not for ever', async () => {
+    jest.useFakeTimers();
+    emitStreamDrop();
+    const waited = streamReady(12_000);
+    emitStreamConnect();
+    expect(await waited).toBe(true);
+    expect(await streamReady(12_000)).toBe(true); // already live: no wait
+    emitStreamDrop();
+    const gaveUp = streamReady(12_000);
+    jest.advanceTimersByTime(12_000);
+    expect(await gaveUp).toBe(false);
+    jest.useRealTimers();
   });
   it('keep-alive notifies only on a real change', () => {
     const seen: boolean[] = [];

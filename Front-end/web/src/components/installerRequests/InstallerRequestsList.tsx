@@ -5,14 +5,23 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { ChevronDown, Loader2, RefreshCw } from 'lucide-react';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
+import { useFeature } from '@/lib/features/useFeature';
 import { errorMessage } from '@/components/staff/sales/types';
 import EntityLink from '@/components/ui/EntityLink';
 import { orderInstallerApi, readablePhone, type InstallerRequestRow, type InstallerStatus } from './api';
 import InstallerMark from './InstallerMark';
 import OrderInstallerCard from './OrderInstallerCard';
+import { teamName } from './messages';
 import { input } from './styles';
 
-type Tab = InstallerStatus | 'all';
+type Tab = InstallerStatus | 'all' | 'mine' | 'open' | 'finished';
+/** With the installer journey on: three teams work from this page, each on its own steps. */
+const JOURNEY_TABS: { value: Tab; label: string; empty: string }[] = [
+  { value: 'mine', label: 'Waiting for my team', empty: 'Nothing is waiting for your team.' },
+  { value: 'open', label: 'All in progress', empty: 'No order is being fitted right now.' },
+  { value: 'finished', label: 'Finished', empty: 'No vehicle has gone back to its customer yet.' },
+];
+const DOT = { done: 'bg-green-600', now: 'bg-yellow-500', problem: 'bg-red-600', later: 'bg-gray-300' };
 const TABS: { value: Tab; label: string; empty: string }[] = [
   { value: 'needed', label: 'To find', empty: 'No order is waiting for an installer.' },
   { value: 'found', label: 'Found', empty: 'No fitting is waiting to be done.' },
@@ -36,6 +45,10 @@ function Row({ row }: { row: InstallerRequestRow }) {
           {r.installer
             ? <span className="block break-words text-xs text-gray-800">{[r.installer.name, r.installer.phone && readablePhone(r.installer.phone), r.installer.date && formatDateIST(`${r.installer.date}T12:00:00+05:30`)].filter(Boolean).join(' · ')}</span>
             : r.note && <span className="block break-words text-xs text-gray-800">“{r.note}”</span>}
+          {row.journey && (
+            <span className="flex items-center gap-1.5 text-xs font-medium text-gray-900"><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${DOT[row.journey.stage.state]}`} />{row.journey.stage.label}{row.journey.stage.state === 'problem' && ': problem'}</span>
+          )}
+          {row.journey?.waiting.map((w) => <span key={w.key} className="block text-xs text-gray-700">{teamName(w.team)}: {w.text}</span>)}
           <span className="block text-xs text-gray-500">Marked by {r.neededBy} · {formatDateTimeIST(r.neededAt)}</span>
         </span>
         <ChevronDown aria-hidden className={`mt-1 h-4 w-4 shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -54,9 +67,12 @@ function Row({ row }: { row: InstallerRequestRow }) {
   );
 }
 
-/** Operations: every order somebody marked "customer needs an installer". The admin sees the same list. */
+/** Every order somebody marked "customer needs an installer": Operations' list, and GTM's and Procurement's too once the journey is on. */
 export default function InstallerRequestsList() {
-  const [tab, setTab] = useState<Tab>('needed');
+  const journey = useFeature('team-panel', 'installer-journey', false);
+  const tabs = journey ? JOURNEY_TABS : TABS;
+  const [picked, setTab] = useState<Tab | null>(null);
+  const tab = tabs.find((t) => t.value === picked)?.value ?? tabs[0].value;
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -64,7 +80,7 @@ export default function InstallerRequestsList() {
     return () => clearTimeout(t);
   }, [text]);
 
-  const params = { ...(tab === 'all' ? {} : { status: tab }), ...(q ? { q } : {}) };
+  const params = { ...(journey ? { tab } : tab !== 'all' && { status: tab }), ...(q ? { q } : {}) };
   const list = useInfiniteQuery({
     queryKey: staffKeys.installerRequests(params),
     queryFn: ({ pageParam }) => orderInstallerApi.list({ ...params, ...(pageParam ? { cursor: pageParam } : {}) }),
@@ -74,12 +90,12 @@ export default function InstallerRequestsList() {
     refetchInterval: 60_000,
   });
   const rows = list.data?.pages.flatMap((p) => p.requests) ?? [];
-  const now = TABS.find((t) => t.value === tab)!;
+  const now = tabs.find((t) => t.value === tab)!;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Show">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.value} type="button" aria-pressed={tab === t.value} onClick={() => setTab(t.value)}
             className={`rounded-full px-3 py-1.5 text-sm font-medium ${tab === t.value ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>{t.label}</button>
         ))}

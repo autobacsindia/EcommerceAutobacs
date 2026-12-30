@@ -28,6 +28,8 @@ import {
 import { shapePayLater } from '../utils/payLater.js';
 import { resolveBuyer } from './buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
+import { enqueueNotification } from '../queue/queues.js';
+import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -139,6 +141,9 @@ export async function listSalesTypeChecks(actor, { cursor, view = 'check' } = {}
   };
 }
 
+/** Tell the seller in team chat. Best-effort: enqueueNotification never throws. */
+const tellSeller = (orderId, data) => enqueueNotification(WORKFLOW_CHAT_JOB, { orderId: String(orderId), ...data });
+
 /** Approve the order's B2B / B2C type, with a note. Once only. */
 export async function approveSalesType(actor, orderId, input = {}, req) {
   if (!mayCheck(actor)) throw fail('Only accounts or the admin can approve B2B / B2C.', 403);
@@ -173,6 +178,7 @@ export async function approveSalesType(actor, orderId, input = {}, req) {
   if (!updated) throw fail('This order changed just now. Reload it.', 409);
 
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, { change: 'sales_type_approved', type, note });
+  tellSeller(order._id, { event: 'sales_type_approved', type: type.toUpperCase(), by: actor.name });
   return { order: shapeRow(updated) };
 }
 
@@ -263,6 +269,9 @@ export async function changeSalesType(actor, orderId, input = {}, req) {
 
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, {
     change: 'sales_type_changed', from, to, reason,
+  });
+  tellSeller(order._id, {
+    event: 'sales_type_changed', from: String(from).toUpperCase(), type: to.toUpperCase(), note: reason, change: count + 1, by: actor.name,
   });
   return { order: shapeRow(updated), unchanged: false };
 }

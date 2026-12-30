@@ -52,6 +52,15 @@ export const DEFAULT_SOUP_SLA_MIN = Object.freeze({
   'gst_invoice.upload': DAY,
   // Operations finds an installer by hand for a marked order (owner, 2026-12-29).
   'order_installer.find': 2 * DAY,
+  // The rest of the installer journey (services/installerJourney), only while it is switched on.
+  'order_installer.customer': DAY,
+  'order_installer.agree': DAY,
+  'order_installer.before': DAY,
+  'order_installer.arrived': 3 * DAY,
+  'order_installer.after': DAY,
+  'order_installer.resolve': DAY,
+  'order_installer.fitted': null, // the day agreed with the customer
+  'order_installer.handover': DAY,
 });
 
 /** What each stage is called on the summary, the board and in alerts. */
@@ -82,6 +91,14 @@ export const SOUP_STAGE_LABELS = Object.freeze({
   'problem.open': 'Problem — still open',
   'gst_invoice.upload': 'GST invoice — upload after dispatch',
   'order_installer.find': 'Installer — find one for the customer',
+  'order_installer.customer': 'Installer — ask the customer for a date',
+  'order_installer.agree': 'Installer — confirm the date with them',
+  'order_installer.before': 'Installer — check the product before dispatch',
+  'order_installer.arrived': 'Installer — get the product to them',
+  'order_installer.after': 'Installer — check the product with them',
+  'order_installer.resolve': 'Installer — settle the product problem',
+  'order_installer.fitted': 'Installer — get the installation done',
+  'order_installer.handover': 'Installer — return the vehicle to the customer',
 });
 
 /**
@@ -110,7 +127,7 @@ export const SOUP_SOURCES = Object.freeze({
   enquiry: 'Procurement enquiries',
   problem: 'Problems log',
   gst_invoice: 'GST invoices',
-  order_installer: 'Installers to find',
+  order_installer: 'Installers',
 });
 
 /**

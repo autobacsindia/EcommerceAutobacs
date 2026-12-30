@@ -21,7 +21,7 @@ export const LEGAL_DOCUMENTS = {
     key: 'terms',
     path: '/terms',
     label: 'Terms and Conditions',
-    version: '2026-09-03',
+    version: '2026-12-30',
   },
   privacy: {
     key: 'privacy',

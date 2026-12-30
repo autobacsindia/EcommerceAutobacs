@@ -7,7 +7,8 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
-import { payLaterKeys, type PayLaterOption } from './api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { payLaterKeys, type PayLaterOption, type PayLaterRow } from './api';
 import PayLaterBadge from './PayLaterBadge';
 import SalesTypeApprove from './SalesTypeApprove';
 import SalesTypeChange from './SalesTypeChange';
@@ -51,8 +52,15 @@ function PayLaterPart({ orderId, onChanged }: { orderId: string; onChanged?: () 
     queryFn: async () => (await apiClient.get(`/staff/orders/${encodeURIComponent(orderId)}/pay-later`)) as unknown as PayLaterOption,
   });
   const approve = useMutation({
-    mutationFn: () => apiClient.post(`/staff/orders/${encodeURIComponent(orderId)}/pay-later`, { reason: reason.trim() }),
-    onSuccess: () => {
+    mutationFn: () => apiClient.post<{ order?: PayLaterRow }>(`/staff/orders/${encodeURIComponent(orderId)}/pay-later`, { reason: reason.trim() }),
+    onSuccess: (res) => {
+      const o = res?.order;
+      showActionMessage({
+        id: `pay-later:${orderId}`,
+        title: `Ship before payment is on${o ? ` for ${o.orderNumber}` : ''}`,
+        detail: `${o ? `${rupees(o.amount)} from ${o.customer.name}. ` : ''}The order goes to the team now, unpaid.`,
+        next: 'when it is sent, the customer gets a payment link.',
+      });
       queryClient.invalidateQueries({ queryKey: payLaterKeys.all });
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
       setOpen(false);

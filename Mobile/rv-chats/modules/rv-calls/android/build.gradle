@@ -1,0 +1,29 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.autobacs'
+version = '1.0.0'
+
+android {
+  namespace "com.autobacs.rvcalls"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+// expo-notifications comes ready-built (a small maven folder inside its package), or as
+// source when a build asks for that. The app itself ships it; here it is only compiled against.
+def notifications = rootProject.findProject(':expo-notifications')
+def notificationsVersion = new groovy.json.JsonSlurper()
+  .parse(new File(rootDir, "../node_modules/expo-notifications/package.json")).version
+
+dependencies {
+  // Our messaging service extends expo-notifications' one, so every other push is still theirs.
+  compileOnly(notifications ?: "host.exp.exponent:expo.modules.notifications:${notificationsVersion}")
+  compileOnly 'com.google.firebase:firebase-messaging:25.0.1'
+  implementation 'com.facebook.react:react-android' // version set by React Native's own gradle plugin
+  implementation 'androidx.core:core:1.17.0'
+}

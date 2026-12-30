@@ -38,7 +38,7 @@ const PASSWORD_PATH = '/team/password';
 export { TEAM_MORE_HREFS };
 
 /** Exported for lib/workflows/workflows.test.ts: a guide may only link to a page its reader has here. */
-export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
+export function navFor(team: string, isHead: boolean, canSell: boolean, installerJourney = false): NavItem[] {
   const nav: NavItem[] = [
     { href: '/team', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/team/chat', label: 'Team chat', icon: MessagesSquare },
@@ -111,7 +111,8 @@ export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem
   if (team === 'accounts') nav.push({ href: '/team/gst-invoices', label: 'GST invoices', icon: ReceiptText });
   if (team === 'operations') nav.push({ href: '/team/deliveries', label: 'Deliveries', icon: Truck }, paid, delivered);
   // Orders the team marked "customer needs an installer": Operations finds one (owner, 2026-12-29).
-  if (team === 'operations') nav.push({ href: '/team/installer-requests', label: 'Installer needed', icon: Wrench });
+  // GTM and Procurement have their own steps once the installer journey is switched on.
+  if (team === 'operations' || (installerJourney && (team === 'sales' || team === 'procurement'))) nav.push({ href: '/team/installer-requests', label: 'Installer needed', icon: Wrench });
   // Operations runs the installer map on the website and in the app (owner, 2026-12-14).
   if (team === 'operations') nav.push({ href: '/team/installers', label: 'Installers', icon: MapPin });
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
@@ -239,7 +240,7 @@ export default function TeamLayoutClient({
     return () => { delete root.dataset.ffTeamOff; };
   }, [teamOffKeys]);
 
-  const items = navFor(team, isHead, canSell).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
+  const items = navFor(team, isHead, canSell, flags?.['installer-journey'] === true).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
     href,
     label,
     icon,

@@ -827,6 +827,9 @@ describe('Payment requests', () => {
       expect(msgs[0].text).toMatch(/New Others expense PR-\d+ .*Accounts: please approve/);
       expect(msgs[1].text).toMatch(/Admin: please pay/);
       expect(msgs[1].mentions.map(String)).toContain(String(admin.user._id));
+      // Whoever raised it hears the answer too, where they can read it.
+      const opsApproved = await ChatMessage.findOne({ channel: (await ChatChannel.findOne({ key: 'team:operations' }).lean())._id, text: /Admin: please pay/ }).lean();
+      expect(opsApproved.mentions.map(String)).toContain(String(ops.user._id));
       expect(msgs.slice(1).every((m) => String(m.threadRoot) === String(msgs[0]._id))).toBe(true);
       expect(msgs[2].text).toMatch(/Paid Others expense .*UPI ref UPI12345678/);
 

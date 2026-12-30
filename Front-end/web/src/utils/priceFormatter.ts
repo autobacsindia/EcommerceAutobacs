@@ -3,18 +3,20 @@
  * Provides functions for formatting prices with currency support
  */
 
+import { closeSymbolGap } from '@/lib/closeSymbolGap';
+
 /**
  * Format price in INR (Indian Rupees)
  * @param price - Price amount in INR
  * @returns Formatted price string with ₹ symbol
  */
 export function formatPriceINR(price: number): string {
-  return new Intl.NumberFormat('en-IN', {
+  return closeSymbolGap(new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: 0,
     minimumFractionDigits: 0,
-  }).format(price);
+  }).format(price));
 }
 
 /**
@@ -23,12 +25,12 @@ export function formatPriceINR(price: number): string {
  * @returns Formatted price string with $ symbol
  */
 export function formatPriceUSD(price: number): string {
-  return new Intl.NumberFormat('en-US', {
+  return closeSymbolGap(new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 2,
     minimumFractionDigits: 2,
-  }).format(price);
+  }).format(price));
 }
 
 /**

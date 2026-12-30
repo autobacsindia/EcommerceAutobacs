@@ -547,7 +547,7 @@ export const FACTS: Fact[] = [
   { topic: 'Return — our fault', say: `Wrong, damaged, defective, a missing part, or the website said it fits and it does not: return within ${RETURN_WINDOW_DAYS_OURS} days of delivery for a full refund.` },
   { topic: 'Return — their own reason', say: `Within ${RETURN_WINDOW_DAYS} days, unused, not installed and in its box. The pickup cost is deducted.` },
   { topic: 'Unboxing video', say: 'Every return or replacement needs one continuous unboxing video, starting with the sealed parcel and label in view.' },
-  { topic: 'Cancelling', say: 'An order can be cancelled within 2 hours of placing it. After dispatch it cannot be cancelled; the return policy applies.' },
+  { topic: 'Cancelling', say: 'An order can be cancelled any time before it ships. A few custom-made, made-to-order or installation products cannot be cancelled once paid. After dispatch it cannot be cancelled; the return policy applies.' },
   { topic: 'Working hours', say: 'Monday to Saturday, 10 AM to 6 PM.' },
 ];
 

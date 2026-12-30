@@ -102,7 +102,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'partners', group: 'suppliers', icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
     // ── ops parity: couriers, installers, set up training ──
     { id: 'couriers', group: 'suppliers', icon: 'bicycle-outline', label: 'Courier partners', hint: access.courierAdd ? 'Couriers we pay: add them, record what we owe' : 'What we owe each courier', href: '/couriers', show: access.couriers },
-    { id: 'installer-requests', group: 'orders', icon: 'construct-outline', label: 'Installer needed', hint: 'Orders whose customer needs someone to fit the parts', href: '/installer-requests', show: access.installers },
+    { id: 'installer-requests', group: 'orders', icon: 'construct-outline', label: 'Installer needed', hint: 'Orders whose customer needs someone to fit the parts', href: '/installer-requests', show: access.installerSteps },
     { id: 'installers', group: 'orders', icon: 'location-outline', label: 'Installers', hint: 'Fitting partners on the website’s installer map', href: '/installers', show: access.installers },
     { id: 'revenue', group: 'money', icon: 'bar-chart-outline', label: 'Company revenue', hint: 'Every sale counted once, month by month', href: '/revenue', show: access.adminDesk },
     // ── team ──
@@ -233,6 +233,10 @@ export const SECTION_FEATURES: readonly (readonly [prefix: string, key: string])
   ['/roav-points-all', 'roav-points'],
   ['/shipping-calculator', 'shipping-calculator'],
 ];
+
+/** GTM and Procurement get "Installer needed" only while the installer journey is on; Operations and the admin always. */
+export const withInstallerJourney = (sections: Section[], access: Access, on: boolean): Section[] =>
+  (on || access.installers ? sections : sections.filter((s) => s.id !== 'installer-requests'));
 
 /** Drop sections whose switch is explicitly off. Unknown (not loaded, server down) keeps them. */
 export function withoutSwitchedOff(sections: Section[], flags: Record<string, boolean> | undefined): Section[] {

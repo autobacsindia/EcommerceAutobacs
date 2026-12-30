@@ -8,6 +8,7 @@ import {
 import { orderNet, withoutRawCorrections } from '../utils/orderNet.js';
 import { customerProductChanges } from '../utils/productChange.js';
 import { shipsFromForCustomer } from '../services/shipsFromView.js';
+import { installationForCustomer } from '../services/installerJourney/customerStages.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -429,6 +430,8 @@ export const getOrderById = async (req, res) => {
   // Extra charges live apart from the order's own snapshot. The customer sees only
   // approved or paid ones; staff read theirs from /staff/orders/:id/extra-charges.
   if (isOwner) {
+    // Plain installation steps, or null. Staff read the real journey from /staff/order-installers.
+    normalizedOrder.installation = await installationForCustomer(order);
     // Display only: a failed read must not take the customer's whole order page down.
     const { extras, totals, priceUpdate } = await forCustomerExtras(order).catch((err) => {
       console.error('[Order] Could not load extra charges:', err.message);

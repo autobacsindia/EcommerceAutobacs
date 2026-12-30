@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
+import { formatDateIST } from '@/lib/datetime';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '../sales/types';
 import { box, btn, input, primary, type QrCampaign, type QrRules } from './types';
@@ -38,7 +40,14 @@ export default function QrCampaignForm({ campaign, rules, onDone, onCancel }: {
         ? apiClient.patch<{ campaign: QrCampaign }>(`/staff/qr-campaigns/${campaign.id}`, body)
         : apiClient.post<{ campaign: QrCampaign }>('/staff/qr-campaigns', { ...body, slug: d.slug });
     },
-    onSuccess: ({ campaign: c }) => { qc.invalidateQueries({ queryKey: staffKeys.qrCampaigns() }); onDone(c); },
+    onSuccess: ({ campaign: c }) => {
+      qc.invalidateQueries({ queryKey: staffKeys.qrCampaigns() });
+      showActionMessage({
+        id: `qr:${c.id}`, title: `${c.name} ${campaign ? 'saved' : 'created'}`,
+        detail: `Up to ${c.maxCoupons.toLocaleString('en-IN')} coupons, ${c.endsAt ? `until ${formatDateIST(c.endsAt)}` : 'no last day set'}.${c.status === 'draft' ? ' It is a draft: nobody can get a coupon yet.' : ''}`,
+      });
+      onDone(c);
+    },
   });
 
   return (

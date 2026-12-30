@@ -546,3 +546,13 @@ it.each([['/team/company-calendar', 'Company calendar'], ['/team/profile', 'My p
   expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'GTM Team' })).toBeNull();
 });
+
+it('the installer page is on the GTM menu only once the installer journey is switched on', () => {
+  mockFlags = { 'installer-journey': false };
+  const { unmount } = shell(false);
+  expect(screen.queryByRole('link', { name: /Installer needed/ })).toBeNull();
+  unmount();
+  mockFlags = { 'installer-journey': true };
+  shell(false);
+  expect(screen.getByRole('link', { name: /Installer needed/ })).toHaveAttribute('href', '/team/installer-requests');
+});

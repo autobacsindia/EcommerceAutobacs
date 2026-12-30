@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { API_ENDPOINTS } from '@/lib/constants';
 
 interface LoyaltyConfig {
@@ -19,7 +20,6 @@ const input = 'w-full border border-gray-300 rounded-lg px-3 py-2';
 export default function AdminLoyaltyPage() {
   const [cfg, setCfg] = useState<LoyaltyConfig | null>(null);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,7 +34,6 @@ export default function AdminLoyaltyPage() {
     e.preventDefault();
     if (!cfg) return;
     setSaving(true);
-    setMsg(null);
     setError(null);
     try {
       await apiClient.put(API_ENDPOINTS.LOYALTY_CONFIG, {
@@ -45,7 +44,7 @@ export default function AdminLoyaltyPage() {
         redeemMaxPercent: Number(cfg.redeemMaxPercent),
         minRedeemPoints: Number(cfg.minRedeemPoints),
       });
-      setMsg('Saved. Changes apply to future earning and redemption.');
+      showActionMessage({ id: 'karma-settings', title: 'Karma Points settings saved', detail: 'They apply to points earned and used from now on. Points customers already have do not change.' });
     } catch (err: any) {
       setError(err.message || 'Failed to save');
     } finally {
@@ -64,7 +63,6 @@ export default function AdminLoyaltyPage() {
       </p>
 
       <form onSubmit={save} className="max-w-2xl space-y-5 bg-white p-6 rounded-lg shadow">
-        {msg && <div className="bg-green-50 border border-green-200 text-green-700 rounded-lg px-3 py-2 text-sm">{msg}</div>}
         {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-2 text-sm">{error}</div>}
 
         <label className="flex items-center gap-2 text-sm text-gray-700">

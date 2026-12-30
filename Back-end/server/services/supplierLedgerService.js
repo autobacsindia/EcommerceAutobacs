@@ -222,6 +222,19 @@ async function tellOwner(actor, e, changes, reason) {
   }
 }
 
+/** Accounts / the admin decided someone else's entry: tell whoever raised it. Decided once, so the verdict is the key. */
+async function tellDecision(actor, e, verdict, note) {
+  if (!e?.createdBy || idOf(e.createdBy) === idOf(actor._id)) return;
+  try {
+    const reason = text(note, 200);
+    await postSystemMessage('team:procurement', `${verdict === 'approved' ? '✅' : '⛔'} ${actor.name || 'Accounts'} ${verdict} a supplier entry for ${e.supplierName || 'a supplier'}: ${KIND_LABELS[e.kind] || 'credit'}, ${moneyOf(e.amountPaise, e.currency)}${e.paymentRequestNumber ? ` (${e.paymentRequestNumber})` : ''}.${reason ? ` Note: “${reason}”.` : ''} ${verdict === 'approved' ? 'The supplier’s balance is updated.' : 'The supplier’s balance did not change.'}`, {
+      key: `ledger-${idOf(e._id)}-${verdict}`, mentions: [idOf(e.createdBy)],
+    });
+  } catch (err) {
+    console.error('[SupplierLedger] chat update failed (ignored):', err.message);
+  }
+}
+
 /** A changed UTR / reference: never one already used on another payment, transfer or refund. */
 async function addRef(c, e0, input) {
   const ref = text(input.reference, 120);
@@ -933,6 +946,7 @@ export async function approve(actor, id, { note, rev } = {}, req) {
     : await supplierLedgerRepository.updateWhere(casFilter, update);
   if (!e) throw fail(MOVED, 409);
   auditLogger.logAction(req, 'APPROVE', 'SupplierLedgerEntry', e._id, { kind: e.kind, amountPaise: e.amountPaise, currency: e.currency });
+  await tellDecision(actor, e, 'approved', note);
   return shape(e, actor);
 }
 
@@ -976,7 +990,9 @@ export async function decline(actor, id, { note } = {}, req) {
   const e0 = await loadEntry(id);
   if (e0.status !== 'pending') throw fail(MOVED, 409);
   if (!text(note, 1000)) throw fail('Say why it is declined.', 400);
-  return close(actor, e0, 'declined', note, req);
+  const declined = await close(actor, e0, 'declined', note, req);
+  await tellDecision(actor, e0, 'declined', note);
+  return declined;
 }
 
 export async function cancel(actor, id, { note } = {}, req) {

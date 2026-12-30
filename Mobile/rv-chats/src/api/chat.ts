@@ -240,7 +240,9 @@ export function createChatApi(http: Http, toPart: ToPart) {
     taskPeople: async () => (await http.get<{ people: TaskPerson[] }>('/staff/tasks/assignees')).people,
     taskRules: async () => (await http.get<{ rules: TaskRules }>('/staff/tasks/rules')).rules,
 
-    registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),
+    /** callRing: this install draws its own incoming call, so the server also tells it when a ring is over. */
+    registerPush: (token: string, platform: 'ios' | 'android', callRing = false) =>
+      http.put('/chat/push-token', { token, platform, ...(callRing ? { callRing } : {}) }),
     unregisterPush: (token: string) => http.del('/chat/push-token', { token }),
     /** "Pause notifications" on this phone (calls still ring). until = null resumes. */
     setPushPause: (token: string, until: string | null) => http.put<{ pausedUntil: string | null }>('/chat/push-token/pause', { token, until }),

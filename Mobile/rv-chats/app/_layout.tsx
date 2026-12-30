@@ -24,6 +24,7 @@ import { ApiError, errorMessage } from '../src/api';
 import { ActionMenuHost } from '../src/ui/menu';
 import { PhotoViewerHost } from '../src/chat/PhotoViewer';
 import { CallProvider, useCalls } from '../src/calls/CallProvider';
+import { hasNativeCalls, useOverLock } from '../src/calls/nativeCalls';
 import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
@@ -106,10 +107,12 @@ function Gate() {
   useEffect(() => {
     if (signedIn) void registerForPush();
   }, [signedIn, me?.userId]);
-  usePushTaps(signedIn);
+  // Above the lock screen (a call answered there) no screen exists to open.
+  const overLock = useOverLock();
+  usePushTaps(signedIn && !overLock);
   usePushTokenRefresh(signedIn);
   const live = useChatLive(signedIn ? me!.userId : null);
-  useShareIn(signedIn);
+  useShareIn(signedIn && !overLock);
   useUnsentSender(signedIn ? me!.userId : null, live);
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
@@ -165,13 +168,15 @@ function Gate() {
 /** The app lock, told whether a call is on (a call never gets locked behind it). */
 function AppLockHost({ enabled }: { enabled: boolean }) {
   const calls = useCalls();
-  return <AppLock enabled={enabled} inCall={!!calls?.busy} />;
+  const callOnTop = hasNativeCalls && !!calls?.busy && !calls.state.minimised;
+  return <AppLock enabled={enabled} inCall={!!calls?.busy} callOnTop={callOnTop} />;
 }
 
 /** A new version was downloaded over the air: one tap to use it now. */
 function UpdateBanner() {
   const { ready, restart } = useOtaUpdate();
-  if (!ready) return null;
+  const overLock = useOverLock();
+  if (!ready || overLock) return null;
   return (
     <View
       style={{

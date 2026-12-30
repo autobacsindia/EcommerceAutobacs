@@ -5,6 +5,7 @@ import { safeLocal } from '@/lib/safeStorage';
 import { useSearchParams, useRouter } from 'next/navigation';
 import apiClient from '@/lib/api';
 import { useCurrency } from '@/context/CurrencyContext';
+import { formatRupees } from '@/lib/formatRupees';
 
 // Define the Category interface inline to avoid import issues
 interface Category {
@@ -38,13 +39,7 @@ const parsePriceValue = (value: string | null, defaultValue: number): number => 
 
 // Helper function to format price values consistently
 const formatPriceValue = (value: number): string => {
-  // Use fixed locale to ensure consistent formatting between server and client
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-    minimumFractionDigits: 0
-  }).format(value).replace('₹', '₹');
+  return formatRupees(value);
 };
 
 // Helper function to save filter preferences to localStorage

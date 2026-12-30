@@ -8,6 +8,9 @@ const listShifts = jest.fn();
 const updateShift = jest.fn();
 const getSettings = jest.fn();
 const updatePolicy = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/hr/api', () => ({
   hrApi: {
     listShifts: (...a: unknown[]) => listShifts(...a),
@@ -54,7 +57,8 @@ it('saves only the month rules that changed, bonus in paise, with the rev', asyn
   fireEvent.change(await screen.findByLabelText('Punctuality bonus'), { target: { value: '600' } });
   fireEvent.click(screen.getByRole('button', { name: /save month rules/i }));
   await waitFor(() => expect(updatePolicy).toHaveBeenCalledWith(7, { punctualityBonusPaise: 60000 }));
-  expect(await screen.findByText('Saved.')).toBeTruthy();
+  // Says what changed, never the bonus amount.
+  await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: 'Month rules saved', detail: 'Punctuality bonus amount changed.' })));
 });
 
 it('refuses a half-bonus limit below the full-bonus limit without calling the server', async () => {

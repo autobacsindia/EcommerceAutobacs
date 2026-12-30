@@ -69,6 +69,8 @@ const KINDS = Object.freeze({
   carkart_request: { group: 'leads', title: () => 'New Carkart order request', body: (r) => clip(r.text, 200) },
   // Training given to a person, or its buddy (services/staffTrainingService.js).
   training_assigned: { group: 'assigned', title: (r) => clip(r.title, 100) || 'You have new training', body: (r) => clip(r.text, 200) },
+  // The installer journey (services/installerJourney/alerts.js). No customer name, number or place.
+  installer_step: { group: 'followups', title: (r) => clip(r.title, 100) || 'Installer', body: (r) => clip(r.text, 200) },
   followup_due: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is due', body: (r) => clip(r.text, 200) },
   followup_escalated: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is late', body: (r) => clip(r.text, 200) },
   release_alert: { group: 'releases', title: (r) => clip(r.title, 100) || 'Website release needs you', body: (r) => clip(r.text, 300) },
@@ -106,6 +108,7 @@ export function pathFor(r) {
     const e = idOf(r.event);
     return OBJECT_ID_RE.test(e) ? `/calendar/event/${e}` : '/calendar';
   }
+  if (r.kind === 'installer_step') return subjectPath('order_installer', r.order);
   if (r.kind === 'followup_due' || r.kind === 'followup_escalated') {
     // An order step carries `order`; every other source its `subject` and `ref`.
     return r.order ? subjectPath('order', r.order) : subjectPath(r.subject, r.ref);

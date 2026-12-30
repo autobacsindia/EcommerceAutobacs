@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
-import { errorMessage } from '@/components/staff/sales/types';
-import { payLaterKeys, salesTypeKeys } from './api';
+import { errorMessage, rupees } from '@/components/staff/sales/types';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { payLaterKeys, salesTypeKeys, type SalesTypeRow } from './api';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 
@@ -18,8 +19,15 @@ export default function SalesTypeApprove({ orderId, label, onDone }: { orderId: 
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const approve = useMutation({
-    mutationFn: () => apiClient.post(`/staff/orders/${encodeURIComponent(orderId)}/sales-type-check`, { note: note.trim() }),
-    onSuccess: () => {
+    mutationFn: () => apiClient.post<{ order?: SalesTypeRow }>(`/staff/orders/${encodeURIComponent(orderId)}/sales-type-check`, { note: note.trim() }),
+    onSuccess: (res) => {
+      const o = res?.order;
+      showActionMessage({
+        id: `sales-type:${orderId}`,
+        title: `${o ? `Order ${o.orderNumber}` : 'Order'} approved as ${o?.salesType?.label ?? label}`,
+        detail: `${o ? `${o.customer.name}, ${rupees(o.amount)}. ` : ''}Your note is saved on the order.`,
+        next: o && o.paymentStatus !== 'paid' ? 'it can now ship before payment, if accounts or the admin allows that separately.' : undefined,
+      });
       queryClient.invalidateQueries({ queryKey: salesTypeKeys.all });
       queryClient.invalidateQueries({ queryKey: payLaterKeys.all });
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });

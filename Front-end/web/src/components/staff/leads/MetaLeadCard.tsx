@@ -17,6 +17,8 @@ import { DeadlineChip, ExplanationBox, MoveDeadline, MoveIcon } from './MetaLead
 import ResolveControl, { ResolvedNote } from './ResolveControl';
 import { followUpOption } from './followUpStatus';
 import { CLOSING_STATUSES, metaLeadDate, type MetaLead, type MetaLeadDetail, type MetaLeadPage, type MetaLeadPeople, type MetaLeadYou } from './metaLeadTypes';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { leadMessage } from './leadMessages';
 
 type Write = FollowUpWrite<MetaLead>;
 
@@ -85,20 +87,23 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
     refresh();
   };
 
+  /** Only what the server says it did: a lost race or a repeat has no message. */
+  const tell = (res: Write) => { const m = leadMessage(res); if (m) showActionMessage(m); };
+
   const follow = useMutation({
     mutationFn: () => apiClient.post<Write>(`${path}/follow-up`, {}),
     // Taking a lead opens "How did it go?" straight away: every follow-up gets a status.
-    onSuccess: (res) => { done(res); setRecording(true); },
+    onSuccess: (res) => { done(res); tell(res); setRecording(true); },
     onError: settle('Could not take this lead. Please try again.'),
   });
   const release = useMutation({
     mutationFn: () => apiClient.post<Write>(`${path}/release`, {}),
-    onSuccess: done,
+    onSuccess: (res) => { done(res); tell(res); },
     onError: settle('Could not give this lead back.'),
   });
   const reassign = useMutation({
     mutationFn: (userId: string) => apiClient.post<Write>(`${path}/reassign`, { userId }),
-    onSuccess: (res) => { setMoveTo(''); done(res); },
+    onSuccess: (res) => { setMoveTo(''); done(res); tell(res); },
     onError: settle('Could not move this lead.'),
   });
   const busy = follow.isPending || release.isPending || reassign.isPending;
@@ -112,6 +117,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
     setNotice(res.warning || '');
     setError('');
     if (res.success !== false) setRecording(false);
+    tell(res);
     refresh();
   };
 
@@ -245,7 +251,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
           </span>
         )}
         {lead.canResolve && (
-          <ResolveControl<Write> path={path} what="lead" resolved={lead.resolved} onSaved={done} onError={settle('Could not save that. Please try again.')} />
+          <ResolveControl<Write> path={path} what="lead" resolved={lead.resolved} onSaved={(res) => { done(res); tell(res); }} onError={settle('Could not save that. Please try again.')} />
         )}
       </div>
 
@@ -253,7 +259,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
         <FollowUpRecorder<MetaLead> path={path} hints={HINTS} onSaved={onRecorded} onClose={() => setRecording(false)}
           deadline={{ closing: CLOSING_STATUSES, lateReasonNeeded: !!lead.nextFollowUp?.lateReasonNeeded, dueAt: lead.nextFollowUp?.at ?? null }} />
       )}
-      {moving && mayRecord && <MoveDeadline lead={lead} path={path} onSaved={done} onError={settle('Could not move the follow-up.')} onClose={() => setMoving(false)} />}
+      {moving && mayRecord && <MoveDeadline lead={lead} path={path} onSaved={(res) => { done(res); tell(res); }} onError={settle('Could not move the follow-up.')} onClose={() => setMoving(false)} />}
       <ExplanationBox lead={lead} path={path} canAsk={you.canReview} onSaved={done} onError={settle('Could not save that.')} />
 
       {open && (

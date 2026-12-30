@@ -90,7 +90,7 @@ export default function TermsPage() {
     },
     {
       heading: '7. Orders and Cancellations',
-      content: <p>Order acceptance is at our sole discretion. We may refuse to accept any order for any reason. Once an order is placed, you may cancel it within 2 hours by contacting our customer service team. After that period, cancellation depends on the order processing status.</p>,
+      content: <p>Order acceptance is at our sole discretion. We may refuse to accept any order for any reason. Once an order is placed, you may cancel it at any time before it is dispatched, from My Orders on our Website or by contacting our customer service team. If part of your order has already been dispatched, you may cancel the items that have not been. Items that have been dispatched cannot be cancelled, but our return policy applies to them. Some products that are custom-made, made to order or booked with installation cannot be cancelled once your payment is confirmed. Pre-orders have a two-hour cancellation window, as set out in our Pre-Order Terms.</p>,
     },
     {
       heading: '8. Shipping and Delivery',
