@@ -1,5 +1,5 @@
 import { applyToThread, applyToTimeline } from '../src/lib/timeline';
-import { barShare, checkPollDraft, editOption, myVotes, nextVotes, withVote, POLL_MAX_OPTIONS, pollCardWidth } from '../src/lib/poll';
+import { barShare, addOption, checkPollDraft, editOption, removeOption, typeOption, myVotes, nextVotes, withVote, POLL_MAX_OPTIONS, pollCardWidth } from '../src/lib/poll';
 import type { Poll } from '../src/api/types';
 import { msg } from './fixtures';
 
@@ -59,6 +59,18 @@ describe('create poll form', () => {
   });
 });
 
+describe('where the cursor goes in "Create poll"', () => {
+  test('typing opens the next box but keeps the cursor, so a word is not split over boxes', () => {
+    expect(typeOption({ options: ['Canteen', ''], focusAt: -1 }, 1, 'O')).toEqual({ options: ['Canteen', 'O', ''], focusAt: -1 });
+  });
+  test('"Add option" moves the cursor to its new box, once', () => {
+    const added = addOption({ options: ['A', 'B'], focusAt: -1 });
+    expect(added).toEqual({ options: ['A', 'B', ''], focusAt: 2 });
+    expect(typeOption(added, 0, 'AA').focusAt).toBe(-1);
+    expect(removeOption(added, 2)).toEqual({ options: ['A', 'B'], focusAt: -1 });
+  });
+});
+
 describe('live poll updates', () => {
   test('a message_poll event updates the poll in the timeline; the same event twice changes nothing more', () => {
     const m = msg({ seq: 1, poll: poll() });
@@ -89,6 +101,14 @@ describe('pollCardWidth', () => {
     expect(pollCardWidth(412)).toBe(300);
     // 360-wide phone: (360-20)*0.82-20 = 258
     expect(pollCardWidth(360)).toBe(258);
+  });
+  it('stays inside the narrower bubble of someone else in a group', () => {
+    // MessageList gives that bubble 82% of the screen minus the 34 for the sender's face.
+    for (const screen of [320, 360, 412]) {
+      const bubble = Math.round(screen * 0.82) - 34;
+      expect(pollCardWidth(screen, bubble)).toBeLessThanOrEqual(bubble - 20);
+    }
+    expect(pollCardWidth(412, 304)).toBe(284);
   });
   it('never exceeds the cap on tablets or drops below a usable width', () => {
     expect(pollCardWidth(1200)).toBe(300);
