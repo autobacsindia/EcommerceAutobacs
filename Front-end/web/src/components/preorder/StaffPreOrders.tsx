@@ -17,6 +17,7 @@ const TABS = [
   { value: 'balance', label: 'Balance to pay' },
   { value: 'overdue', label: 'Overdue: decide' },
   { value: 'paid', label: 'Paid in full' },
+  { value: 'refund', label: 'Refund to send' },
   { value: 'closed', label: 'Closed' },
 ];
 const STAGE: Record<PreOrderStage, [label: string, tone: string]> = {
@@ -27,7 +28,8 @@ const STAGE: Record<PreOrderStage, [label: string, tone: string]> = {
   paid: ['Paid in full', 'bg-green-100 text-green-800'],
   closed: ['Closed', 'bg-gray-200 text-gray-700'],
 };
-const DID = { ready: 'Marked ready to dispatch', more_time: 'Gave more time', token_kept: 'Closed, token kept' };
+const DID = { ready: 'Marked ready to dispatch', more_time: 'Gave more time', token_kept: 'Closed, token kept', extended: 'Moved the dispatch date', cancelled: 'Cancelled with a full refund' };
+const REFUND = { due: 'Refund to send', processing: 'Refund on its way', failed: 'Refund failed', completed: 'Refunded' };
 type Page = { bookings: StaffBooking[]; nextCursor: string | null };
 
 /** Every confirmed pre-order, for accounts, operations, GTM and the admin. Keyset-paged by the server. */
@@ -90,9 +92,15 @@ function Booking({ b }: { b: StaffBooking }) {
       </p>
       <p className="text-xs text-gray-600">
         {b.stage === 'can_cancel' && `The customer can cancel until ${formatDateTimeIST(b.cancelUntil)}.`}
-        {b.stage === 'waiting_stock' && `Dispatch by ${formatDateIST(b.outerDate)}.`}
+        {['waiting_stock', 'paid'].includes(b.stage) && !b.lateCancel && `Dispatch by ${formatDateIST(b.outerDate)}.`}
+        {b.lateCancel && `Past the dispatch date of ${formatDateIST(b.outerDate)}: the customer may cancel for a full refund.`}
         {['balance_due', 'overdue'].includes(b.stage) && b.balanceDueAt && `Balance due by ${formatDateTimeIST(b.balanceDueAt)}.`}
       </p>
+      {b.refund && (
+        <p className={`mt-1 text-sm font-semibold ${b.refund.state === 'failed' ? 'text-red-700' : 'text-gray-900'}`}>
+          {REFUND[b.refund.state]}: {rupees(b.refund.amount)}{b.refund.problem && ` (${b.refund.problem})`}
+        </p>
+      )}
       {b.payUrl && (
         <button type="button" onClick={() => copyLink(b.payUrl!)} className="mt-2 text-xs font-semibold text-blue-700 underline underline-offset-2">Copy payment link</button>
       )}

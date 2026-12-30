@@ -8,7 +8,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
 import { orderUpdatesEmailTo } from '../utils/orderUpdatesEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
-import { preOrderStage } from '../utils/preOrder.js';
+import { lateCancelOpen, preOrderStage } from '../utils/preOrder.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 
 /** Which booking stages an email still makes sense in. Checked when it is SENT, not when it is queued. */
@@ -18,6 +18,10 @@ const STILL_TRUE = {
   reminder: (stage) => stage === 'balance_due',
   more_time: (stage) => stage === 'balance_due',
   token_kept: (stage) => stage === 'closed',
+  extended: (stage) => stage !== 'closed',
+  outer_date: (stage, order) => lateCancelOpen(order),
+  cancelled: (stage) => stage === 'closed',
+  refunded: (stage) => stage === 'closed',
 };
 
 /** Mongo field names cannot carry a dot; keys are built from our own words and dates. */
@@ -46,13 +50,13 @@ export async function claimOnce(orderId, key, now = new Date()) {
 
 /**
  * @param {string} orderId
- * @param {'confirmation'|'ready'|'reminder'|'more_time'|'token_kept'} kind
+ * @param {'confirmation'|'ready'|'reminder'|'more_time'|'token_kept'|'extended'|'outer_date'|'cancelled'|'refunded'} kind
  * @param {string} [key]  what makes this send unique; a second reminder has its own
  * @returns {Promise<{ status: string }>} throws only on a failure worth retrying
  */
 export async function emailPreOrder(orderId, kind, key = kind) {
   const order = await orderRepository.model.findById(orderId).populate('user', 'name email').lean();
-  if (!order?.preOrder || !STILL_TRUE[kind]?.(preOrderStage(order))) return { status: 'not-current' };
+  if (!order?.preOrder || !STILL_TRUE[kind]?.(preOrderStage(order), order)) return { status: 'not-current' };
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   // These carry the contract, amounts and deadlines, so an "order updates: WhatsApp only"
   // choice does not stop them: they go to the account email instead.

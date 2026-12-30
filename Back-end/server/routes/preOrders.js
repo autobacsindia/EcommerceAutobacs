@@ -10,6 +10,7 @@ import { validateOrderAddress } from '../middleware/validators/order.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { claimOrderKey, completeOrderKey, parseIdempotencyKey, releaseOrderKey } from '../services/orderIdempotency.js';
 import orderRepository from '../repositories/orderRepository.js';
+import { cancelByCustomer } from '../services/preOrderRefundService.js';
 import { createBooking, getPreOrderQuote, shapeBooking } from '../services/preOrderService.js';
 import { extractMetaTracking } from '../utils/metaTracking.js';
 
@@ -58,6 +59,12 @@ router.post('/', protect, ids(body), validateOrderAddress, validateRequest, asyn
     if (key) await releaseOrderKey(userId, key);
     throw err;
   }
+}));
+
+// @route   POST /pre-orders/:orderId/cancel { note? }
+// @access  Private: the customer's own booking, only while the terms allow it. Safe to repeat.
+router.post('/:orderId/cancel', protect, asyncHandler(async (req, res) => {
+  res.json({ success: true, preOrder: await cancelByCustomer(req.user, req.params.orderId, req.body || {}, req) });
 }));
 
 export default router;

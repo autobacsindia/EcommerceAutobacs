@@ -28,7 +28,7 @@ import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { describeGatewayRefundError, gatewayDescription } from '../utils/gatewayRefundErrors.js';
 import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js';
 import { fromPaise, toPaise } from '../utils/money.js';
-import { confirmationDates } from '../utils/preOrder.js';
+import { balanceReceived, confirmationDates } from '../utils/preOrder.js';
 import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import { creditSalesCoupon } from '../utils/salesCouponCredit.js';
 import { hasActiveTransfersIn, transfersInPaise } from '../utils/orderTransfer.js';
@@ -717,6 +717,17 @@ class RazorpayService {
         part.paidAt = new Date();
         partNowPaid = true;
 
+        // Paid at the very moment the booking was cancelled: this money goes straight on
+        // the refund list and never reopens the booking.
+        if (isPreOrder && order.status === 'cancelled') {
+          if (!order.preOrder.confirmedAt) Object.assign(order.preOrder, confirmationDates(part.paidAt));
+          order.preOrder.refunds = [...(order.preOrder.refunds || []), {
+            part: part._id, payment: payment._id, gatewayPaymentId: paymentEntity.id, amount: part.amount,
+          }];
+          await orderRepository.save(order, session);
+          return;
+        }
+
         // Money moved here from another order ("Transfer to another order") is paid too.
         const paidPaise = (order.paymentParts || [])
           .filter((p) => p.status === 'paid')
@@ -729,7 +740,7 @@ class RazorpayService {
 
         if (order.paymentStatus !== 'paid' && paidPaise >= totalPaise) {
           order.paymentStatus = 'paid';
-          if (order.preOrder?.bookingId) order.preOrder.balancePaidAt = part.paidAt;
+          if (isPreOrder) balanceReceived(order.preOrder, part.paidAt);
           stampRazorpayVerified(order, paymentEntity.id);
           // The first part paid stands as "the" payment for code that reads one.
           const firstPaid = [...order.paymentParts]
@@ -748,6 +759,9 @@ class RazorpayService {
               session,
             });
             if (!result.success) throw new Error(`Failed to update order status: ${result.message}`);
+          } else if (isPreOrder && order.status === 'processing') {
+            // A booking counts as the customer's purchase from here, not from its token.
+            await orderStatusService._syncCrmOnStatus(order, 'processing', session);
           }
           orderNowPaid = true;
         } else if (order.preOrder?.bookingId && !order.preOrder.confirmedAt
@@ -1045,7 +1059,7 @@ class RazorpayService {
    *                 and a plain-words message (utils/gatewayRefundErrors.js).
    */
   async refundPayment(paymentId, amountPaise, {
-    orderId, returnId, cancellationId, extraChargeId, reason, speed = 'normal', knownRefundIds,
+    orderId, returnId, cancellationId, extraChargeId, preOrderPartId, reason, speed = 'normal', knownRefundIds,
   } = {}) {
     if (!paymentId || !amountPaise) {
       throw new Error('paymentId and amount are required');
@@ -1077,7 +1091,8 @@ class RazorpayService {
     const recordNote = cancellationId ? ['cancellationId', String(cancellationId)]
       : returnId ? ['returnId', String(returnId)]
         : extraChargeId ? ['extraChargeId', String(extraChargeId)]
-          : null;
+          : preOrderPartId ? ['preOrderPartId', String(preOrderPartId)]
+            : null;
     if (recordNote || knownRefundIds) {
       let refunds;
       try {
@@ -1127,6 +1142,8 @@ class RazorpayService {
           ...(cancellationId ? { cancellationId } : {}),
           // An extra charge has its own refund record and its own payment.
           ...(extraChargeId ? { extraChargeId } : {}),
+          // A pre-order's token and balance are refunded each on its own payment.
+          ...(preOrderPartId ? { preOrderPartId } : {}),
           reason: reason || 'order_cancelled'
         }
       });
@@ -1820,6 +1837,13 @@ class RazorpayService {
     const extraChargeId = refundEntity.notes?.extraChargeId;
     if (extraChargeId) {
       return this.applyExtraRefundWebhook(refundId, extraChargeId, refundEntity, finalStatus);
+    }
+
+    const preOrderPartId = refundEntity.notes?.preOrderPartId;
+    if (preOrderPartId) {
+      const { settlePreOrderRefund } = await import('./preOrderRefundService.js');
+      await settlePreOrderRefund(orderId, preOrderPartId, refundEntity, finalStatus);
+      return;
     }
 
     let order = null;

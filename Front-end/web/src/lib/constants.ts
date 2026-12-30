@@ -23,6 +23,7 @@ export const API_ENDPOINTS = {
   JOIN_WAITLIST: (id: string) => `/products/${id}/join-waitlist`,
   PRE_ORDERS: '/pre-orders',
   PRE_ORDER_QUOTE: '/pre-orders/quote',
+  PRE_ORDER_CANCEL: (orderId: string) => `/pre-orders/${encodeURIComponent(orderId)}/cancel`,
   STOCK_NOTIFICATIONS_MINE: '/stock-notifications/mine',
   STOCK_NOTIFICATION_CANCEL: (id: string) => `/stock-notifications/${id}`,
   ADMIN_STOCK_REQUESTS: '/stock-notifications/admin',

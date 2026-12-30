@@ -637,7 +637,7 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-        {order.preOrder && <PreOrderCard preOrder={order.preOrder} className={cardClass} />}
+        {order.preOrder && <PreOrderCard preOrder={order.preOrder} orderId={order._id} onChanged={fetchOrderDetail} className={cardClass} />}
 
         {/* Actions */}
         <div className={cardClass}>

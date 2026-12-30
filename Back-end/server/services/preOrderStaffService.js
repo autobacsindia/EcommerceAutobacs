@@ -23,7 +23,9 @@ import { claimOnce } from './preOrderEmailService.js';
 import { enqueueNotification } from '../queue/queues.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { PRE_ORDER } from '../config/preOrder.js';
-import { balanceOf, isConfirmedPreOrder, preOrderStage, vehicleLabel } from '../utils/preOrder.js';
+import {
+  balanceOf, isConfirmedPreOrder, lateCancelOpen, preOrderStage, refundState, refundTotal, vehicleLabel,
+} from '../utils/preOrder.js';
 import { inChaseHours, istDayKey } from '../utils/payLater.js';
 import { publicEmail } from '../utils/customerContact.js';
 import { storefrontOrigin } from '../utils/storefrontUrl.js';
@@ -45,7 +47,7 @@ export const mayMarkReady = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS,
 /** Due dates and a customer's token are money decisions. */
 export const mayDecide = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 
-function cleanNote(value, { required = true } = {}) {
+export function cleanNote(value, { required = true } = {}) {
   const note = String(typeof value === 'string' ? value : '').replace(/\s+/g, ' ').trim();
   if (!note && !required) return '';
   if (note.length < PRE_ORDER.NOTE_MIN) throw fail('Write a short reason.');
@@ -53,9 +55,9 @@ function cleanNote(value, { required = true } = {}) {
   return note;
 }
 
-const decision = (actor, action, note, at) => ({ action, at, by: actor._id, byName: actor.name || '', note });
+export const decision = (actor, action, note, at) => ({ action, at, by: actor._id, byName: actor.name || '', note });
 
-async function load(orderId) {
+export async function loadBooking(orderId) {
   if (!mongoose.isValidObjectId(orderId)) throw fail('Booking not found.', 404);
   const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email phone' }]);
   if (!isConfirmedPreOrder(order)) throw fail('Booking not found.', 404);
@@ -105,7 +107,7 @@ async function makeBalanceLink(order, amount, dueAt, actor, now) {
 }
 
 /** Stop the waiting link. If Razorpay will not, it was probably just paid: the payment wins. */
-async function stopLink(part) {
+export async function stopLink(part) {
   try {
     await razorpayService.cancelPaymentLink(part.linkId);
   } catch {
@@ -127,7 +129,7 @@ export async function markReady(actor, orderId, input = {}, req) {
   const note = cleanNote(input.note, { required: false });
 
   const now = new Date();
-  const order = await load(orderId);
+  const order = await loadBooking(orderId);
   const stage = preOrderStage(order, now);
   if (stage !== 'waiting_stock') throw fail(STAGE_PROBLEM[stage], 409);
 
@@ -175,7 +177,7 @@ export async function markReady(actor, orderId, input = {}, req) {
   }
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, { change: 'preorder_ready', freight: fromPaise(freightPaise), balance: amount });
   enqueueNotification('send-preorder-email', { orderId: String(order._id), kind: 'ready', key: 'ready' });
-  return shapeRow(await load(orderId), actor);
+  return shapeRow(await loadBooking(orderId), actor);
 }
 
 // ── 2. More time ───────────────────────────────────────────────────────────────
@@ -186,7 +188,7 @@ export async function giveMoreTime(actor, orderId, input = {}, req) {
   if (!Number.isInteger(days) || days < 1 || days > PRE_ORDER.MAX_MORE_DAYS) throw fail(`Choose between 1 and ${PRE_ORDER.MAX_MORE_DAYS} days.`);
   const note = cleanNote(input.note);
   const now = new Date();
-  const order = await load(orderId);
+  const order = await loadBooking(orderId);
   const stage = preOrderStage(order, now);
   if (!['balance_due', 'overdue'].includes(stage)) throw fail(STAGE_PROBLEM[stage], 409);
 
@@ -217,7 +219,7 @@ export async function giveMoreTime(actor, orderId, input = {}, req) {
   }
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, { change: 'preorder_more_time', days, dueAt, note });
   enqueueNotification('send-preorder-email', { orderId: String(order._id), kind: 'more_time', key: `more_time_${dueAt.getTime()}` });
-  return shapeRow(await load(orderId), actor);
+  return shapeRow(await loadBooking(orderId), actor);
 }
 
 // ── 3. Close and keep the token ────────────────────────────────────────────────
@@ -227,11 +229,12 @@ export async function keepToken(actor, orderId, input = {}, req) {
   const note = cleanNote(input.note);
   if (input.confirm !== true) throw fail('Please confirm that the token will not be refunded.');
   const now = new Date();
-  const order = await load(orderId);
+  const order = await loadBooking(orderId);
   const stage = preOrderStage(order, now);
   if (stage !== 'overdue') {
     throw fail(stage === 'balance_due' ? 'The customer still has time to pay the balance.' : STAGE_PROBLEM[stage], 409);
   }
+  if (lateCancelOpen(order, now)) throw fail('The outer delivery date has passed, so the customer may still ask for a full refund. The token cannot be kept now.', 409);
   // The link must be dead first, or the customer could pay for a closed booking.
   for (const part of order.paymentParts.filter((p) => p.status === 'pending')) await stopLink(part);
 
@@ -246,24 +249,25 @@ export async function keepToken(actor, orderId, input = {}, req) {
   if (!result.success) throw fail(result.message, 409);
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, { change: 'preorder_token_kept', token: order.preOrder.token, note });
   enqueueNotification('send-preorder-email', { orderId: String(order._id), kind: 'token_kept', key: 'token_kept' });
-  return shapeRow(await load(orderId), actor);
+  return shapeRow(await loadBooking(orderId), actor);
 }
 
 // ── List ───────────────────────────────────────────────────────────────────────
 
 const CONFIRMED = { 'preOrder.confirmedAt': { $type: 'date' } };
 const OPEN = { ...CONFIRMED, status: 'processing', paymentStatus: 'pending' };
-export const PRE_ORDER_VIEWS = Object.freeze(['waiting', 'balance', 'overdue', 'paid', 'closed']);
+export const PRE_ORDER_VIEWS = Object.freeze(['waiting', 'balance', 'overdue', 'paid', 'refund', 'closed']);
 const viewFilter = (view, now) => ({
   waiting: { ...OPEN, 'preOrder.readyAt': null },
   balance: { ...OPEN, 'preOrder.balanceDueAt': { $gt: now } },
   overdue: { ...OPEN, 'preOrder.balanceDueAt': { $lte: now } },
   paid: { ...CONFIRMED, status: { $ne: 'cancelled' }, paymentStatus: { $ne: 'pending' } },
+  refund: { ...CONFIRMED, status: 'cancelled', 'preOrder.refunds.status': { $in: ['due', 'processing', 'failed'] } },
   closed: { ...CONFIRMED, status: 'cancelled' },
 }[view]);
 
 const LIST_SELECT = 'status paymentStatus totalAmount shippingAddress.fullName shippingAddress.phone shippingAddress.city '
-  + 'user items.name items.variantLabel preOrder paymentParts transfersIn createdAt';
+  + 'user items.name items.variantLabel preOrder paymentParts transfersIn shipments._id createdAt';
 
 /** One booking for the staff list, with what THIS person may do to it now. */
 export function shapeRow(o, actor, now = new Date()) {
@@ -271,6 +275,8 @@ export function shapeRow(o, actor, now = new Date()) {
   const stage = preOrderStage(o, now);
   const waiting = (o.paymentParts || []).find((x) => x.status === 'pending' && new Date(x.expiresAt) > now);
   const item = o.items?.[0];
+  const held = o.status === 'processing' && !o.shipments?.length; // ours to dispatch or to cancel
+  const refund = refundState(p);
   return {
     id: String(o._id),
     bookingId: p.bookingId,
@@ -289,11 +295,20 @@ export function shapeRow(o, actor, now = new Date()) {
     readyAt: p.readyAt || null,
     balanceDueAt: p.balanceDueAt || null,
     payUrl: waiting?.linkUrl || null,
+    lateCancel: lateCancelOpen(o, now),
+    refund: refund && {
+      state: refund, amount: refundTotal(p),
+      problem: p.refunds.find((r) => r.status === 'failed')?.failureReason || '',
+    },
     decisions: (p.decisions || []).map((d) => ({ action: d.action, at: d.at, by: d.byName, note: d.note })),
     can: {
       ready: stage === 'waiting_stock' && mayMarkReady(actor),
       moreTime: ['balance_due', 'overdue'].includes(stage) && mayDecide(actor),
-      keepToken: stage === 'overdue' && mayDecide(actor),
+      keepToken: stage === 'overdue' && !lateCancelOpen(o, now) && mayDecide(actor),
+      extend: held && new Date(p.outerDate) > now && mayDecide(actor),
+      cancel: held && mayDecide(actor),
+      refund: ['due', 'failed'].includes(refund) && mayDecide(actor),
+      recordRefund: ['due', 'failed'].includes(refund) && isAdmin(actor),
     },
   };
 }
@@ -339,8 +354,12 @@ function dueEmail(order, stage, now) {
   const old = (d) => d && now.getTime() - new Date(d).getTime() > PRE_ORDER.CLAIM_STALE_MS;
   // The queue lost it, or the mail provider was down for longer than the job retries.
   if (old(order.preOrder.confirmedAt) && !order.preOrder.readyAt && !isSent(order, 'confirmation')) return { kind: 'confirmation', key: 'confirmation' };
-  if (old(order.preOrder.readyAt) && !isSent(order, 'ready')) return { kind: 'ready', key: 'ready' };
-  if (stage !== 'balance_due' || !inChaseHours(now)) return null;
+  if (['balance_due', 'overdue'].includes(stage) && old(order.preOrder.readyAt) && !isSent(order, 'ready')) return { kind: 'ready', key: 'ready' };
+  if (!inChaseHours(now)) return null;
+  // Clause 9.3: tell the customer that they may now cancel, once for each outer date.
+  const late = `outer_date_${istDayKey(order.preOrder.outerDate)}`;
+  if (lateCancelOpen(order, now) && !isSent(order, late)) return { kind: 'outer_date', key: late };
+  if (stage !== 'balance_due') return null;
   const left = daysLeft(order.preOrder.balanceDueAt, now);
   const step = [...PRE_ORDER.REMIND_DAYS_LEFT].sort((a, b) => a - b).find((d) => left <= d);
   // A new due date is a new pair of reminders.
@@ -349,12 +368,15 @@ function dueEmail(order, stage, now) {
 }
 
 export async function sweepPreOrders({ now = new Date() } = {}) {
-  const stats = { checked: 0, emails: 0, overdue: 0, failed: 0 };
+  const stats = { checked: 0, emails: 0, overdue: 0, late: 0, failed: 0 };
   const overdueIds = [];
+  const lateIds = [];
+  // Paid bookings too: they still have an outer date to meet.
+  const held = { ...CONFIRMED, status: 'processing', paymentStatus: { $in: ['pending', 'paid'] } };
   let last = null;
   for (;;) {
-    const batch = await orderRepository.model.find(last ? { ...OPEN, _id: { $gt: last } } : OPEN)
-      .select('_id status paymentStatus preOrder').sort({ _id: 1 }).limit(SWEEP_BATCH).lean();
+    const batch = await orderRepository.model.find(last ? { ...held, _id: { $gt: last } } : held)
+      .select('_id status paymentStatus preOrder shipments._id').sort({ _id: 1 }).limit(SWEEP_BATCH).lean();
     for (const order of batch) {
       stats.checked += 1;
       try {
@@ -370,6 +392,13 @@ export async function sweepPreOrders({ now = new Date() } = {}) {
           const claim = await claimOnce(order._id, `overdue_${istDayKey(order.preOrder.balanceDueAt)}_${week}`, now);
           if (claim) { await claim.done(); overdueIds.push(String(order._id)); stats.overdue += 1; }
         }
+        // Two weeks before the outer date, and again when it passes, while there is time to act.
+        const toOuter = daysLeft(order.preOrder.outerDate, now);
+        if (toOuter <= PRE_ORDER.WARN_DAYS_BEFORE_OUTER && !order.shipments?.length && inChaseHours(now)) {
+          const key = `${toOuter > 0 ? 'outer_near' : 'outer_passed'}_${istDayKey(order.preOrder.outerDate)}`;
+          const claim = isSent(order, key) ? null : await claimOnce(order._id, key, now);
+          if (claim) { await claim.done(); lateIds.push(String(order._id)); stats.late += 1; }
+        }
       } catch (err) {
         stats.failed += 1;
         console.error(`[PreOrder] sweep, order ${order._id}:`, err.message);
@@ -380,5 +409,6 @@ export async function sweepPreOrders({ now = new Date() } = {}) {
     last = batch[batch.length - 1]._id;
   }
   if (overdueIds.length) enqueueNotification('send-staff-preorder-overdue-alert', { orderIds: overdueIds });
+  if (lateIds.length) enqueueNotification('send-staff-preorder-late-alert', { orderIds: lateIds });
   return stats;
 }

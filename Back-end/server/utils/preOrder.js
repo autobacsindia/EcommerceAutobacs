@@ -31,6 +31,45 @@ export const PRE_ORDER_CANCEL_MESSAGE =
 export const inCancelWindow = (order, now = new Date()) => isConfirmedPreOrder(order)
   && new Date(now).getTime() < new Date(order.preOrder.cancelUntil).getTime();
 
+const lateCancelUntil = (p) => new Date(new Date(p.outerDate).getTime() + PRE_ORDER.LATE_CANCEL_DAYS * PRE_ORDER.DAY_MS);
+
+/**
+ * Clauses 9.3 to 9.6: not dispatched by the outer date, so for 15 days the customer may
+ * cancel for a refund of everything paid. The clock stands still while WE wait for the
+ * balance (9.5), but asking for it after the date has passed does not take the right away.
+ */
+export function lateCancelOpen(order, now = new Date()) {
+  if (!isConfirmedPreOrder(order) || order.status !== 'processing' || order.shipments?.length) return false;
+  if (!['pending', 'paid'].includes(order.paymentStatus)) return false;
+  const p = order.preOrder;
+  const at = new Date(now);
+  if (at < new Date(p.outerDate) || at >= lateCancelUntil(p)) return false;
+  return !p.readyAt || order.paymentStatus === 'paid' || new Date(p.readyAt) >= new Date(p.outerDate);
+}
+
+/** Why this customer may cancel for a full refund now, or null. */
+export const customerCancelReason = (order, now = new Date()) => {
+  if (order.status !== 'processing') return null;
+  if (inCancelWindow(order, now)) return 'two_hours';
+  return lateCancelOpen(order, now) ? 'outer_date' : null;
+};
+
+/** Clause 9.5: the days we waited for the balance do not count towards the outer date. */
+export function balanceReceived(preOrder, at) {
+  preOrder.balancePaidAt = at;
+  if (preOrder.readyAt && preOrder.outerDate > preOrder.readyAt) {
+    preOrder.outerDate = new Date(preOrder.outerDate.getTime() + Math.max(0, at - preOrder.readyAt));
+  }
+}
+
+/** due → processing → completed, told as one word for the whole booking. Null when nothing goes back. */
+export function refundState(preOrder) {
+  const states = (preOrder?.refunds || []).map((r) => r.status);
+  if (!states.length) return null;
+  return ['failed', 'due', 'processing'].find((s) => states.includes(s)) || 'completed';
+}
+export const refundTotal = (preOrder) => fromPaise((preOrder?.refunds || []).reduce((n, r) => n + toPaise(r.amount), 0));
+
 /**
  * Where a booking stands, for every screen and every rule about what may be done next.
  * `overdue` only says the 7 days have passed: what happens then is a staff decision.
@@ -124,7 +163,10 @@ export function customerPreOrder(order, now = new Date()) {
     balanceDueAt: p.balanceDueAt || null,
     confirmedAt: p.confirmedAt || null,
     cancelUntil: p.cancelUntil || null,
-    canCancel: inCancelWindow(order, now),
+    canCancel: !!customerCancelReason(order, now),
+    lateCancelUntil: lateCancelOpen(order, now) ? lateCancelUntil(p) : null,
+    // A failed attempt is ours to fix: to the customer the refund is still being made.
+    refund: refundState(p) && { amount: refundTotal(p), done: refundState(p) === 'completed' },
     outerDate: p.outerDate || null,
     payUrl: waiting?.linkUrl || null,
     payAmount: waiting?.amount || null,

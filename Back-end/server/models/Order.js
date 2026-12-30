@@ -340,12 +340,34 @@ const OrderSchema = new mongoose.Schema({
       balancePaidAt: Date,
       // Every staff decision on the booking, oldest first. Never edited.
       decisions: [new mongoose.Schema({
-        action: { type: String, enum: ['ready', 'more_time', 'token_kept'], required: true },
+        action: { type: String, enum: ['ready', 'more_time', 'token_kept', 'extended', 'cancelled'], required: true },
         at: { type: Date, required: true },
         by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
         byName: { type: String, default: '' },
         note: { type: String, default: '' },
       }, { _id: false })],
+      // Why a booking was cancelled WITH a refund: the customer's 2 hours (6.1), the outer
+      // date (9.3), or we could not fulfil it (5.4). Absent when the token was kept.
+      cancelledFor: { type: String, enum: ['two_hours', 'outer_date', 'cannot_fulfil'] },
+      // One per payment received, written in the same save that cancels the booking, each
+      // sent back against its OWN payment (services/preOrderRefundService.js).
+      refunds: {
+        type: [new mongoose.Schema({
+          part: { type: mongoose.Schema.Types.ObjectId, required: true },
+          payment: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
+          gatewayPaymentId: { type: String, required: true },
+          amount: { type: Number, required: true }, // rupees
+          status: { type: String, enum: ['due', 'processing', 'completed', 'failed'], default: 'due' },
+          refundId: String,
+          reference: String, // paid back outside Razorpay: UTR or receipt number
+          failureReason: String,
+          startedAt: Date,
+          completedAt: Date,
+          by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          byName: String,
+        }, { _id: false })],
+        default: undefined,
+      },
       // Emails and alerts, each at most once: { <key>: { claimedAt, sentAt } }.
       sent: { type: Map, of: new mongoose.Schema({ claimedAt: Date, sentAt: Date }, { _id: false }) },
     }, { _id: false }),

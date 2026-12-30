@@ -30,6 +30,12 @@ export const PRE_ORDER = Object.freeze({
   REMIND_DAYS_LEFT: Object.freeze([3, 1]),
   /** More time a member of staff may give at once. */
   MAX_MORE_DAYS: 30,
+  /** Clause 9.6: the customer has this long after the outer date to ask for the refund. */
+  LATE_CANCEL_DAYS: 15,
+  /** Staff are warned this long before the outer date. */
+  WARN_DAYS_BEFORE_OUTER: 14,
+  /** Clause 9.4: the longest single extension of the outer date. */
+  MAX_EXTEND_DAYS: 120,
   /** An email or "ready" claim left by a crashed worker is retried after this long. */
   CLAIM_STALE_MS: 10 * 60 * 1000,
   NOTE_MIN: 3,

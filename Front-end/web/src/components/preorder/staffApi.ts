@@ -21,9 +21,12 @@ export interface StaffBooking {
   readyAt: string | null;
   balanceDueAt: string | null;
   payUrl: string | null;
-  decisions: { action: 'ready' | 'more_time' | 'token_kept'; at: string; by: string; note: string }[];
+  /** The outer date has passed: the customer may cancel for a full refund. */
+  lateCancel: boolean;
+  refund: { state: 'due' | 'processing' | 'failed' | 'completed'; amount: number; problem: string } | null;
+  decisions: { action: 'ready' | 'more_time' | 'token_kept' | 'extended' | 'cancelled'; at: string; by: string; note: string }[];
   /** What the server allows THIS person to do now. The screen never works it out itself. */
-  can: { ready: boolean; moreTime: boolean; keepToken: boolean };
+  can: { ready: boolean; moreTime: boolean; keepToken: boolean; extend: boolean; cancel: boolean; refund: boolean; recordRefund: boolean };
 }
 
 export const preOrderKeys = {

@@ -1,3 +1,4 @@
+import CancelPreOrder from './CancelPreOrder';
 import { formatCurrency } from '@/lib/utils';
 import { formatDateTimeIST, formatLongDateIST } from '@/lib/datetime';
 
@@ -16,6 +17,9 @@ export interface CustomerPreOrder {
   confirmedAt: string | null;
   cancelUntil: string | null;
   canCancel: boolean;
+  /** Set while the customer may cancel because we did not dispatch in time. */
+  lateCancelUntil: string | null;
+  refund: { amount: number; done: boolean } | null;
   outerDate: string | null;
   payUrl: string | null;
   payAmount: number | null;
@@ -32,6 +36,8 @@ const TITLE: Record<CustomerPreOrder['stage'], string> = {
 };
 
 function message(p: CustomerPreOrder): string {
+  if (p.refund) return p.refund.done ? `We have refunded ${formatCurrency(p.refund.amount)}.` : `We are refunding ${formatCurrency(p.refund.amount)} to the way you paid, within 5 to 9 business days.`;
+  if (p.lateCancelUntil) return `We have not dispatched your product in time, and we are sorry. You can cancel for a full refund until ${formatDateTimeIST(p.lateCancelUntil)}, or keep your booking.`;
   const by = p.balanceDueAt ? formatDateTimeIST(p.balanceDueAt) : '';
   switch (p.stage) {
     case 'unpaid': return p.payUrl ? 'It is confirmed once we receive the token.' : 'The payment link has ended. To book, please start again from the product page.';
@@ -44,7 +50,9 @@ function message(p: CustomerPreOrder): string {
   }
 }
 
-export default function PreOrderCard({ preOrder: p, className = '' }: { preOrder: CustomerPreOrder; className?: string }) {
+export default function PreOrderCard({ preOrder: p, orderId, onChanged, className = '' }: {
+  preOrder: CustomerPreOrder; orderId: string; onChanged?: () => void; className?: string;
+}) {
   const { vehicle: v } = p;
   const rows: [string, string][] = [
     ['Booking ID', p.bookingId],
@@ -73,6 +81,7 @@ export default function PreOrderCard({ preOrder: p, className = '' }: { preOrder
           Pay {formatCurrency(p.payAmount)}
         </a>
       )}
+      {p.canCancel && <CancelPreOrder orderId={orderId} onDone={onChanged} />}
     </section>
   );
 }

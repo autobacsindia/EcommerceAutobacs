@@ -2,7 +2,8 @@
 import { storefrontOrigin } from './storefrontUrl.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
 import { formatDateTimeIST, formatLongDateIST } from './datetime.js';
-import { balanceOf, vehicleLabel } from './preOrder.js';
+import { balanceOf, refundTotal, vehicleLabel } from './preOrder.js';
+import { PRE_ORDER } from '../config/preOrder.js';
 import { fromPaise, toPaise } from './money.js';
 
 const esc = (s) => String(s ?? '')
@@ -144,10 +145,67 @@ function preOrderTokenKeptEmail({ order, user = null, company }) {
   });
 }
 
+const lastNote = (order, action) => [...(order.preOrder.decisions || [])].reverse().find((d) => d.action === action)?.note || '';
+
+function preOrderExtendedEmail({ order, user = null, company }) {
+  const until = formatDateTimeIST(order.preOrder.outerDate);
+  return preOrderFrame({
+    order, user, company,
+    subject: `New outer delivery date for ${order.preOrder.bookingId}`,
+    heading: 'Your delivery date has moved',
+    intro: 'Something outside our control is delaying your pre-order. We are sorry for the wait.',
+    rows: [['What happened', lastNote(order, 'extended')], ['Product', itemName(order)], ['New outer delivery date', until]],
+    paragraphs: ['Your booking and your locked price stay the same. If we have not dispatched your product by the new date, you may cancel for a full refund (clauses 9.3 and 9.4 of the Pre-Order Terms).'],
+    button: orderButton(order),
+  });
+}
+
+function preOrderOuterDateEmail({ order, user = null, company }) {
+  return preOrderFrame({
+    order, user, company,
+    subject: `Your choice on pre-order ${order.preOrder.bookingId}`,
+    heading: 'We have not dispatched your product in time',
+    intro: `The outer delivery date for your pre-order was ${formatDateTimeIST(order.preOrder.outerDate)}. We are sorry. You can now cancel for a full refund of everything you paid, or keep your booking.`,
+    rows: [['Product', itemName(order)]],
+    paragraphs: [
+      `To cancel, open your order and press Cancel within ${PRE_ORDER.LATE_CANCEL_DAYS} days of that date, or write to us.`,
+      'If you do nothing, your booking continues and we will dispatch your product as soon as we can.',
+    ],
+    button: orderButton(order),
+  });
+}
+
+function preOrderCancelledEmail({ order, user = null, company }) {
+  return preOrderFrame({
+    order, user, company,
+    subject: `Pre-order ${order.preOrder.bookingId} cancelled: full refund`,
+    heading: 'Your pre-order has been cancelled',
+    intro: order.preOrder.cancelledFor === 'cannot_fulfil'
+      ? 'We are sorry: we are not able to supply your pre-order, so we have cancelled it. You get back everything you paid.'
+      : 'We have cancelled your pre-order as you asked. You get back everything you paid.',
+    rows: [['Product', itemName(order)], ['Refund', inr(refundTotal(order.preOrder))]],
+    paragraphs: ['The refund goes to the way you paid, within 5 to 9 business days.'],
+  });
+}
+
+function preOrderRefundedEmail({ order, user = null, company }) {
+  return preOrderFrame({
+    order, user, company,
+    subject: `Refund sent for pre-order ${order.preOrder.bookingId}`,
+    heading: 'Your refund has been sent',
+    intro: `We have refunded ${inr(refundTotal(order.preOrder))}. Your bank may take a few days to show it.`,
+    rows: order.preOrder.refunds.map((r) => ['Refund', `${inr(r.amount)} (reference ${r.reference || r.refundId})`]),
+  });
+}
+
 export const PRE_ORDER_EMAILS = Object.freeze({
   confirmation: preOrderConfirmationEmail,
   ready: preOrderReadyEmail,
   reminder: preOrderReminderEmail,
   more_time: preOrderMoreTimeEmail,
   token_kept: preOrderTokenKeptEmail,
+  extended: preOrderExtendedEmail,
+  outer_date: preOrderOuterDateEmail,
+  cancelled: preOrderCancelledEmail,
+  refunded: preOrderRefundedEmail,
 });

@@ -33,7 +33,7 @@ import { MAIL_PURPOSE, careersAlertRecipients, isCareersMailbox } from '../utils
 import { orderNumber as orderRef } from './invoiceService.js';
 import { formatDateIST, formatDateTimeIST } from '../utils/datetime.js';
 import { variantDisplayName } from '../utils/orderLines.js';
-import { balanceOf, preOrderStage, vehicleLabel } from '../utils/preOrder.js';
+import { balanceOf, preOrderStage, refundState, refundTotal, vehicleLabel } from '../utils/preOrder.js';
 
 /**
  * Internal alert recipients. Reads ADMIN_NOTIFICATION_EMAILS (comma-separated)
@@ -1119,6 +1119,61 @@ export const emailStaffPreOrderOverdueAlert = async (orderIds = []) => {
     sendToStaff(await teamStaff('accounts', { headsOnly: true }), message, 'Pre-order overdue alert'),
   ]);
   return { status: 'sent', admins, accounts, count: orders.length };
+};
+
+const CANCELLED_WHY = {
+  two_hours: 'the customer cancelled within the 2 hours',
+  outer_date: 'the outer delivery date passed and the customer cancelled',
+  cannot_fulfil: 'we could not fulfil it',
+};
+
+/** Cancelled with a refund, or a refund that failed: accounts sends the money, procurement must not buy. */
+export const emailStaffPreOrderCancelledAlert = async (orderId) => {
+  const order = await teamOrder(orderId);
+  const p = order?.preOrder;
+  if (!['due', 'failed'].includes(refundState(p))) return { status: 'nothing-due' };
+  const failed = refundState(p) === 'failed';
+  const subject = failed ? `Refund failed: pre-order ${p.bookingId}` : `Refund due: pre-order ${p.bookingId} cancelled`;
+  const intro = failed
+    ? 'Razorpay could not send this refund. The customer is still owed the money. Please open the booking and try again.'
+    : `This pre-order was cancelled: ${CANCELLED_WHY[p.cancelledFor] || 'it was paid as it was being cancelled'}. Accounts: please send the refund. Procurement: do not buy for it.`;
+  const link = teamPanelLink('/team/pre-orders?view=refund');
+  const rows = orderRows(order, [
+    ['Booking ID', `<strong>${escapeHtml(p.bookingId)}</strong>`],
+    ['Items', itemLines(order).map((l) => escapeHtml(l)).join('<br>')],
+    ['To refund', `<strong>${escapeHtml(inr(refundTotal(p)))}</strong>, promised within 5 to 9 business days`],
+  ]);
+  const message = { subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open pre-orders', link) };
+  const people = (await Promise.all([
+    teamStaff('accounts', { headsOnly: true }),
+    ...(failed ? [] : [teamStaff('procurement', { headsOnly: true })]),
+  ])).flat();
+  const [admins, staff] = await Promise.all([
+    sendToAdmins(message, 'Pre-order cancelled alert'), sendToStaff(people, message, 'Pre-order cancelled alert'),
+  ]);
+  return { status: 'sent', admins, staff };
+};
+
+/** Close to, or past, the date by which we promised to dispatch. */
+export const emailStaffPreOrderLateAlert = async (orderIds = []) => {
+  const orders = (await Promise.all(orderIds.map((id) => teamOrder(id))))
+    .filter((o) => o?.preOrder?.outerDate && o.status === 'processing' && !o.shipments?.length);
+  if (!orders.length) return { status: 'nothing-due' };
+  const subject = orders.length === 1
+    ? `Pre-order ${orders[0].preOrder.bookingId}: dispatch date is close or has passed`
+    : `${orders.length} pre-orders: dispatch date is close or has passed`;
+  const intro = 'Once the date passes, the customer may cancel for a full refund for 15 days. If something outside our control is causing the delay, accounts or the admin can move the date before it passes, and the customer is told why.';
+  const link = teamPanelLink('/team/pre-orders');
+  const rows = orders.map((o) => [
+    escapeHtml(o.preOrder.bookingId),
+    `${escapeHtml(o.shippingAddress?.fullName || '')}: ${escapeHtml(itemLines(o).join(', '))}, dispatch by ${escapeHtml(formatDateTimeIST(o.preOrder.outerDate))}`,
+  ]);
+  const message = { subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open pre-orders', link) };
+  const people = (await Promise.all(['procurement', 'operations', 'accounts'].map((t) => teamStaff(t, { headsOnly: true })))).flat();
+  const [admins, staff] = await Promise.all([
+    sendToAdmins(message, 'Pre-order late alert'), sendToStaff(people, message, 'Pre-order late alert'),
+  ]);
+  return { status: 'sent', admins, staff };
 };
 
 /** A "Ship before payment" order has been paid (verified webhook or confirmed transfer). */

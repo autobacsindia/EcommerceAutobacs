@@ -6,6 +6,7 @@
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import * as preOrders from '../services/preOrderStaffService.js';
+import * as refunds from '../services/preOrderRefundService.js';
 
 const router = express.Router();
 
@@ -28,6 +29,21 @@ router.post('/:id/more-time', asyncHandler(async (req, res) => {
 // @route  POST /staff/pre-orders/:id/keep-token { note, confirm: true } — accounts, admin
 router.post('/:id/keep-token', asyncHandler(async (req, res) => {
   res.json({ success: true, booking: await preOrders.keepToken(req.user, req.params.id, req.body || {}, req) });
+}));
+
+// @route  POST /staff/pre-orders/:id/extend { days, note } — accounts, admin; the customer reads the note
+router.post('/:id/extend', asyncHandler(async (req, res) => {
+  res.json({ success: true, booking: await refunds.extendOuterDate(req.user, req.params.id, req.body || {}, req) });
+}));
+
+// @route  POST /staff/pre-orders/:id/cancel { note } — accounts, admin: cancel with a full refund
+router.post('/:id/cancel', asyncHandler(async (req, res) => {
+  res.json({ success: true, booking: await refunds.cancelByStaff(req.user, req.params.id, req.body || {}, req) });
+}));
+
+// @route  POST /staff/pre-orders/:id/refund { reference? } — accounts, admin: send the money back
+router.post('/:id/refund', asyncHandler(async (req, res) => {
+  res.json({ success: true, booking: await refunds.sendRefunds(req.user, req.params.id, req.body || {}, req) });
 }));
 
 export default router;

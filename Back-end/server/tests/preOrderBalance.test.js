@@ -237,8 +237,8 @@ describe('who may do what', () => {
       await expect(svc.giveMoreTime(who, late._id, { days: 1, note: 'please' })).rejects.toMatchObject({ statusCode: 403 });
       await expect(svc.keepToken(who, late._id, { note: 'please', confirm: true })).rejects.toMatchObject({ statusCode: 403 });
     }
-    expect((await svc.listPreOrders(OPS, { view: 'overdue' })).bookings[0].can).toEqual({ ready: false, moreTime: false, keepToken: false });
-    expect((await svc.listPreOrders(ADMIN, { view: 'overdue' })).bookings[0].can).toEqual({ ready: false, moreTime: true, keepToken: true });
+    expect((await svc.listPreOrders(OPS, { view: 'overdue' })).bookings[0].can).toMatchObject({ ready: false, moreTime: false, keepToken: false });
+    expect((await svc.listPreOrders(ADMIN, { view: 'overdue' })).bookings[0].can).toMatchObject({ ready: false, moreTime: true, keepToken: true });
     await expect(svc.listPreOrders(person('marketing'), {})).rejects.toMatchObject({ statusCode: 403 });
   });
 
