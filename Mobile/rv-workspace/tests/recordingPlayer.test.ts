@@ -8,7 +8,8 @@ import { join } from 'path';
 import { OFFLINE_MESSAGE, SIGNED_OUT_MESSAGE, TIMEOUT_MESSAGE } from '../src/api/http';
 import { createGtmApi } from '../src/api/gtm';
 import {
-  formatClock, LOAD_FAILED, nextStep, probeRecording, recordingPath, seekTarget, skipTarget,
+  createRuns, formatClock, LOAD_FAILED, nextStep, prepareRecording, probeRecording, recordingPath, seekTarget, skipTarget,
+  type Probe,
 } from '../src/lib/recording';
 
 const ROOT = join(__dirname, '..');
@@ -191,4 +192,83 @@ test('playback only: no microphone, no background playback, no new permission', 
   expect(plugin?.[1]).toEqual({
     microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false, enableBackgroundRecording: false,
   });
+});
+
+describe('leaving while it is still loading (a run that stop() cancelled)', () => {
+  const src = { uri: 'https://api.test/api/v1/staff/calls/c1/recording', headers: { Authorization: 'Bearer t' } };
+  const ok: Probe = { ok: true };
+  const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const p = new Promise<T>((r, j) => { resolve = r; reject = j; }); return { p, resolve, reject }; };
+
+  test('left while the server is being asked: never ready, so no player starts', async () => {
+    const runs = createRuns();
+    const run = runs.begin();
+    const answer = deferred<Probe>();
+    const out = prepareRecording({ source: async () => src, probe: () => answer.p, refresh: async () => undefined }, () => runs.live(run));
+    await Promise.resolve();
+    runs.cancel(); // useFocusEffect cleanup → stop()
+    answer.resolve(ok);
+    await expect(out).resolves.toEqual({ kind: 'cancelled' });
+  });
+
+  test('left while the address is being fetched: the server is not even asked', async () => {
+    const runs = createRuns();
+    const run = runs.begin();
+    const source = deferred<typeof src>();
+    const probe = jest.fn(async () => ok);
+    const out = prepareRecording({ source: () => source.p, probe, refresh: async () => undefined }, () => runs.live(run));
+    runs.cancel();
+    source.resolve(src);
+    await expect(out).resolves.toEqual({ kind: 'cancelled' });
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  test('left during the sign-in refresh: cancelled, not asked again', async () => {
+    const runs = createRuns();
+    const run = runs.begin();
+    const refresh = deferred<void>();
+    const probe = jest.fn(async (): Promise<Probe> => ({ ok: false, status: 401, message: 'x' }));
+    const out = prepareRecording({ source: async () => src, probe, refresh: () => refresh.p }, () => runs.live(run));
+    await new Promise((r) => setTimeout(r, 0));
+    runs.cancel();
+    refresh.resolve();
+    await expect(out).resolves.toEqual({ kind: 'cancelled' });
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failure after leaving shows no error either', async () => {
+    const runs = createRuns();
+    const run = runs.begin();
+    const source = deferred<typeof src>();
+    const out = prepareRecording({ source: () => source.p, probe: async () => ok, refresh: async () => undefined }, () => runs.live(run));
+    runs.cancel();
+    source.reject(new Error('offline'));
+    await expect(out).resolves.toEqual({ kind: 'cancelled' });
+  });
+
+  test('a second press replaces the first run', () => {
+    const runs = createRuns();
+    const first = runs.begin();
+    const second = runs.begin();
+    expect(runs.live(first)).toBe(false);
+    expect(runs.live(second)).toBe(true);
+  });
+
+  test('not cancelled: ready, refused with the server\'s words, or failed', async () => {
+    const live = () => true;
+    await expect(prepareRecording({ source: async () => src, probe: async () => ok, refresh: async () => undefined }, live)).resolves.toEqual({ kind: 'ready', src });
+    await expect(prepareRecording({ source: async () => src, probe: async () => ({ ok: false, status: 403, message: 'No' }), refresh: async () => undefined }, live)).resolves.toEqual({ kind: 'refused', message: 'No' });
+    await expect(prepareRecording({ source: async () => { throw new Error('x'); }, probe: async () => ok, refresh: async () => undefined }, live)).resolves.toEqual({ kind: 'failed' });
+    const probe = jest.fn().mockResolvedValueOnce({ ok: false, status: 401, message: 'x' }).mockResolvedValueOnce(ok);
+    const refresh = jest.fn(async () => undefined);
+    await expect(prepareRecording({ source: async () => src, probe, refresh }, live)).resolves.toEqual({ kind: 'ready', src });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+test('the player checks the run after every wait (no start on a screen that was left)', () => {
+  const code = readFileSync(join(ROOT, 'src', 'calls', 'RecordingPlayer.tsx'), 'utf8');
+  expect(code).toMatch(/runs\.current\.cancel\(\)/);
+  expect(code).toMatch(/prepareRecording\(/);
+  expect(code).toMatch(/if \(prep\.kind === 'cancelled' \|\| !live\(\)\) return;/);
+  expect(code).toMatch(/catch \{\n\s+if \(!live\(\)\) return;/);
 });

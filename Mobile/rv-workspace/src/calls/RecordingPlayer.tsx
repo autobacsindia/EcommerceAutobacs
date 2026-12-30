@@ -14,11 +14,12 @@
  *   the air) it keeps the old "play it on RV web" line.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, type LayoutChangeEvent } from 'react-native';
+import { AppState, View, type LayoutChangeEvent } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { gtmApi } from '../api';
 import {
-  formatClock, LOAD_FAILED, nextStep, PAUSED_FOR_CALL, PLAY_FAILED, probeRecording, seekTarget, skipTarget, START_GRACE_MS,
+  createRuns, formatClock, LOAD_FAILED, nextStep, PAUSED_FOR_CALL, PLAY_FAILED, prepareRecording, probeRecording, seekTarget,
+  skipTarget, START_GRACE_MS,
 } from '../lib/recording';
 import { colors, radius, spacing } from '../theme';
 import { Button, T } from '../ui';
@@ -46,7 +47,10 @@ function Controls({ callId, durationSec }: { callId: string; durationSec?: numbe
   const alive = useRef(true);
   const owner = useRef({ stop: () => undefined as void });
 
+  const runs = useRef(createRuns());
+
   const stop = useCallback(() => {
+    runs.current.cancel(); // a start still asking the server gives up
     want.current = false;
     const p = player.current;
     player.current = null;
@@ -69,30 +73,40 @@ function Controls({ callId, durationSec }: { callId: string; durationSec?: numbe
     alive.current = true;
     return () => { alive.current = false; stop(); };
   }, [stop]);
+  // The app going to the background while it is still loading: give up. (Once it
+  // plays, Android pauses it, and it does not start again by itself.)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active' && !player.current) stop();
+    });
+    return () => sub.remove();
+  }, [stop]);
 
   const start = useCallback(async () => {
     const lib = audio();
     if (!lib) return;
+    stop(); // a second press, or a run still loading, is replaced by this one
+    claimPlayback(owner.current); // the newest press wins: any other recording stops now
+    const run = runs.current.begin();
+    const live = () => alive.current && runs.current.live(run);
     setPhase('checking');
     setMessage('');
     setNote('');
+    const prep = await prepareRecording({
+      source: () => gtmApi.recordingSource(callId),
+      probe: (src) => probeRecording(fetch, src.uri, src.headers),
+      // An expired sign-in: one ordinary request refreshes it, then ask again.
+      refresh: () => gtmApi.callSummary(),
+    }, live);
+    if (prep.kind === 'cancelled' || !live()) return;
+    if (prep.kind !== 'ready') {
+      releasePlayback(owner.current);
+      setMessage(prep.kind === 'refused' ? prep.message : LOAD_FAILED);
+      setPhase('error');
+      return;
+    }
     try {
-      let src = await gtmApi.recordingSource(callId);
-      let probe = await probeRecording(fetch, src.uri, src.headers);
-      if (!probe.ok && probe.status === 401) {
-        // An expired sign-in: one ordinary request refreshes it, then ask again.
-        await gtmApi.callSummary().catch(() => undefined);
-        src = await gtmApi.recordingSource(callId);
-        probe = await probeRecording(fetch, src.uri, src.headers);
-      }
-      if (!alive.current) return;
-      if (!probe.ok) {
-        setMessage(probe.message);
-        setPhase('error');
-        return;
-      }
-      claimPlayback(owner.current);
-      const p = lib.createAudioPlayer({ uri: src.uri, headers: src.headers }, { updateInterval: 500 });
+      const p = lib.createAudioPlayer({ uri: prep.src.uri, headers: prep.src.headers }, { updateInterval: 500 });
       player.current = p;
       p.addListener('playbackStatusUpdate', (s) => {
         if (player.current !== p || !alive.current) return;
@@ -123,7 +137,7 @@ function Controls({ callId, durationSec }: { callId: string; durationSec?: numbe
       p.play();
       setPhase('ready');
     } catch {
-      if (!alive.current) return;
+      if (!live()) return;
       stop();
       setMessage(LOAD_FAILED);
       setPhase('error');

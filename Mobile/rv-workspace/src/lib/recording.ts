@@ -95,3 +95,52 @@ export function nextStep(s: StatusLike, wantPlaying: boolean, graceOver: boolean
 
 /** How long after Play a "not playing" report is still the start-up, not a pause. */
 export const START_GRACE_MS = 1500;
+
+/**
+ * Each press of Play is one run; stop() cancels it. Leaving the screen (or the app
+ * going to the background) while the server is still being asked must not end
+ * with a recording playing on a screen nobody is looking at.
+ */
+export function createRuns() {
+  let n = 0;
+  return {
+    begin: () => ++n,
+    cancel: () => { n += 1; },
+    live: (run: number) => run === n,
+  };
+}
+
+export type Source = { uri: string; headers: Record<string, string> };
+export type Prepared =
+  | { kind: 'cancelled' }
+  | { kind: 'ready'; src: Source }
+  | { kind: 'refused'; message: string }
+  | { kind: 'failed' };
+
+/**
+ * Gets the address and asks the server first; an expired sign-in is refreshed
+ * once. `live()` is checked after every wait, including after a failure, so a
+ * cancelled run never reaches the player.
+ */
+export async function prepareRecording(
+  deps: { source: () => Promise<Source>; probe: (src: Source) => Promise<Probe>; refresh: () => Promise<unknown> },
+  live: () => boolean,
+): Promise<Prepared> {
+  try {
+    let src = await deps.source();
+    if (!live()) return { kind: 'cancelled' };
+    let probe = await deps.probe(src);
+    if (!live()) return { kind: 'cancelled' };
+    if (!probe.ok && probe.status === 401) {
+      await deps.refresh().catch(() => undefined);
+      if (!live()) return { kind: 'cancelled' };
+      src = await deps.source();
+      if (!live()) return { kind: 'cancelled' };
+      probe = await deps.probe(src);
+      if (!live()) return { kind: 'cancelled' };
+    }
+    return probe.ok ? { kind: 'ready', src } : { kind: 'refused', message: probe.message };
+  } catch {
+    return live() ? { kind: 'failed' } : { kind: 'cancelled' };
+  }
+}
