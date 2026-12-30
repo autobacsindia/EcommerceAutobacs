@@ -406,10 +406,11 @@ export async function listChannels(user) {
     unreadBy.set(key, u);
   }
 
-  // "@mentions only" channels count what addresses this person, so the badge
-  // there means "someone asked you something", not "people are talking".
+  // Unread that addresses this person, whatever the channel's setting: the badge of an
+  // "@mentions only" channel ("someone asked you something", not "people are talking"),
+  // and RV Chat's Mentions tab, which counts every channel.
   const mentionRows = await chatRepository.countUnreadMentions(channels
-    .filter((c) => readOf(c).notify === 'mentions' && unreadBy.has(idOf(c)))
+    .filter((c) => unreadBy.has(idOf(c)))
     .map((c) => ({ channel: c._id, chatFrom: readOf(c).chat, updatesFrom: readOf(c).updates })), user._id, teamOf(user));
   const mentionsBy = new Map(mentionRows.map((r) => [idOf(r._id), r.n]));
 
@@ -504,10 +505,10 @@ export async function listChannels(user) {
         unreadChat: unread.chat,
         unreadUpdates: unread.updates,
         unread: unread.chat + unread.updates,
-        // Notification setting, and — when it is "@mentions only" — the unread that addresses me.
+        // Notification setting, and the unread that addresses me.
         notify: read.notify,
         mutedUntil: read.mutedUntil,
-        unreadMentions: read.notify === 'mentions' ? mentionsBy.get(idOf(c)) ?? 0 : 0,
+        unreadMentions: mentionsBy.get(idOf(c)) ?? 0,
       };
     })
     .sort((a, b) => {
