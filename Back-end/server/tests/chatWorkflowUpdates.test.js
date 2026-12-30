@@ -386,6 +386,55 @@ describe('idempotency', () => {
   });
 });
 
+describe('the person who asked hears the answer', () => {
+  const run = (order, data, jobId) => postBusinessUpdate(WORKFLOW_CHAT_JOB, { orderId: String(order._id), ...data }, { jobId });
+
+  it('supplier change reviewed → #procurement, mentioning whoever changed it; a retry posts once', async () => {
+    const order = await paidOrder({ salesUser: seller._id });
+    const data = {
+      event: 'supplier_change_reviewed', itemId: ids(order)[0], partId: String(new mongoose.Types.ObjectId()),
+      approved: false, from: 'Old Parts', to: 'New Parts', note: 'Too costly', by: 'Anu', userId: String(procurement._id),
+    };
+    await run(order, data, '1');
+    await run(order, data, '2');
+    const all = await posts();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ space: 'team:procurement', mentions: [String(procurement._id)] });
+    expect(all[0].text).toMatch(/Anu rejected the supplier change on #.*Seat cover: Old Parts → New Parts\. Reason: “Too costly”/);
+  });
+
+  it('B2B / B2C approved and changed → the seller; each change once, two changes twice', async () => {
+    const order = await paidOrder({ salesUser: seller._id });
+    await run(order, { event: 'sales_type_approved', type: 'B2B', by: 'Anu' });
+    await run(order, { event: 'sales_type_approved', type: 'B2B', by: 'Anu' });
+    const change = { event: 'sales_type_changed', from: 'B2B', type: 'B2C', note: 'Not a business', by: 'Anu', change: 1 };
+    await run(order, change);
+    await run(order, change);
+    await run(order, { ...change, from: 'B2C', type: 'B2B', change: 2 });
+    const all = await inSpace('team:sales');
+    expect(all.map((p) => p.text)).toEqual([
+      expect.stringMatching(/Anu approved #.* as B2B\. @Sam/),
+      expect.stringMatching(/from B2B to B2C\. Reason: “Not a business”\. The amount did not change/),
+      expect.stringMatching(/from B2C to B2B/),
+    ]);
+    expect(all.every((p) => p.mentions.includes(String(seller._id)))).toBe(true);
+  });
+
+  it('ship before payment → procurement to check stock, the seller told, each once and clearly not paid', async () => {
+    const order = await paidOrder({ salesUser: seller._id });
+    for (const jobId of ['1', '2']) {
+      await postBusinessUpdate('send-staff-pay-later-approved-alert', { orderId: String(order._id) }, { jobId });
+      await run(order, { event: 'pay_later_approved', by: 'Owner' }, jobId);
+    }
+    const [proc] = await inSpace('team:procurement');
+    expect(proc.text).toMatch(/NOT paid yet.*Procurement: please check stock/);
+    const [sales] = await inSpace('team:sales');
+    expect(sales.text).toMatch(/Owner let #.* ship before payment\. @Sam/);
+    expect(sales.mentions).toEqual([String(seller._id)]);
+    expect(await posts()).toHaveLength(2);
+  });
+});
+
 describe('mentions are safe', () => {
   it('system posts never email the people they mention', async () => {
     const send = jest.spyOn(emailHandler, 'sendEmail');
