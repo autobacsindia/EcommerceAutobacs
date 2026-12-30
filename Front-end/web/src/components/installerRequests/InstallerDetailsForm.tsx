@@ -57,15 +57,15 @@ function ListedPicker({ onPick }: { onPick: (i: ListedInstaller) => void }) {
 }
 
 /** Operations: where the search is up to, and who the installer is. Only the name is needed. */
-export default function InstallerDetailsForm({ request, busy, onSave, onCancel }: {
-  request: InstallerRequest; busy: boolean; onSave: (d: DetailsInput) => void; onCancel: () => void;
+export default function InstallerDetailsForm({ request, journey = false, busy, onSave, onCancel }: {
+  request: InstallerRequest; /** The date and "done" have their own steps then. */ journey?: boolean; busy: boolean; onSave: (d: DetailsInput) => void; onCancel: () => void;
 }) {
   const was = request.installer;
   const [form, setForm] = useState<DetailsInput>({
     // They opened this to write an installer down, so start there.
     status: request.status === 'needed' ? 'found' : request.status,
     name: was?.name ?? '', phone: readablePhone(was?.phone ?? ''), place: was?.place ?? '', date: was?.date ?? '',
-    note: request.operationsNote, installerId: was?.installerId ?? null,
+    note: request.operationsNote, ...(journey ? { workshop: was?.workshop ?? '', address: was?.address ?? '' } : {}), installerId: was?.installerId ?? null,
   });
   const set = (patch: Partial<DetailsInput>) => setForm((f) => ({ ...f, ...patch }));
   const naming = form.status !== 'needed';
@@ -76,7 +76,7 @@ export default function InstallerDetailsForm({ request, busy, onSave, onCancel }
       <fieldset>
         <legend className={label}>Where is it up to?</legend>
         <div className="flex flex-wrap gap-2">
-          {STEPS.map((s) => (
+          {STEPS.filter((s) => !journey || s.value !== 'done' || request.status === 'done').map((s) => (
             <label key={s.value} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold focus-within:ring-2 focus-within:ring-blue-300 ${form.status === s.value ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-300 bg-white text-gray-700'}`}>
               <input type="radio" name="installer-status" className="sr-only" checked={form.status === s.value} onChange={() => set({ status: s.value })} />
               {s.label}
@@ -89,7 +89,9 @@ export default function InstallerDetailsForm({ request, busy, onSave, onCancel }
         <div className="grid gap-3 sm:grid-cols-2">
           <ListedPicker onPick={(i) => set({
             installerId: i._id, name: i.name, phone: readablePhone(i.phone ?? ''),
-            place: [i.address, i.city, i.state].filter(Boolean).join(', ').slice(0, 200),
+            ...(journey
+              ? { workshop: i.name.slice(0, 120), address: [i.address, i.city, i.state].filter(Boolean).join(', ').slice(0, 300) }
+              : { place: [i.address, i.city, i.state].filter(Boolean).join(', ').slice(0, 200) }),
           })} />
           <div>
             <label className={label} htmlFor="installer-name">Installer&rsquo;s name</label>
@@ -101,13 +103,22 @@ export default function InstallerDetailsForm({ request, busy, onSave, onCancel }
             <input id="installer-phone" className={input} type="tel" inputMode="tel" maxLength={20} value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
           </div>
           <div>
-            <label className={label} htmlFor="installer-place">Place (optional)</label>
+            <label className={label} htmlFor="installer-place">{journey ? 'Where the customer brings the vehicle (optional)' : 'Place (optional)'}</label>
             <input id="installer-place" className={input} maxLength={200} value={form.place} onChange={(e) => set({ place: e.target.value })} />
           </div>
-          <div>
+          {journey ? (<>
+            <div>
+              <label className={label} htmlFor="installer-workshop">Workshop name (optional)</label>
+              <input id="installer-workshop" className={input} maxLength={120} value={form.workshop} onChange={(e) => set({ workshop: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={label} htmlFor="installer-address">Workshop address (optional)</label>
+              <input id="installer-address" className={input} maxLength={300} value={form.address} onChange={(e) => set({ address: e.target.value })} />
+            </div>
+          </>) : <div>
             <label className={label} htmlFor="installer-date">Fitting date (optional)</label>
             <DateField id="installer-date" className={input} value={form.date} onChange={(date) => set({ date })} />
-          </div>
+          </div>}
         </div>
       ) : was && (
         <p className="text-xs text-amber-900">{was.name} will be cleared from this order. The name stays in the history.</p>
