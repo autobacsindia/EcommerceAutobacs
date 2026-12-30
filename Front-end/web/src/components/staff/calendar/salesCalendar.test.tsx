@@ -14,6 +14,9 @@ let path = '/team/calendar';
 let params = new URLSearchParams();
 const replace = jest.fn();
 const mockRouter = { replace }; // one object, as the real router is
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('next/navigation', () => ({
   usePathname: () => path, useSearchParams: () => params, useRouter: () => mockRouter,
 }));
@@ -119,7 +122,8 @@ describe('creating', () => {
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
     expect(await form.findByText(/Could not save/)).toBeInTheDocument();
     fireEvent.click(form.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    await waitFor(() => expect(mockTold).toHaveBeenCalledTimes(1)); // not for the try that failed
+    expect(mockTold.mock.calls[0][0].title).toBe('“Visit Kochi” is on the calendar');
     const [a, b] = api.post.mock.calls.map((c) => c[1]);
     expect(a).toMatchObject({ title: 'Visit Kochi', category: 'meeting', day: TODAY, startTime: '13:00', reminderMin: 10 }); // it is 12 noon: not a time already gone
     expect(a).not.toHaveProperty('assigneeIds'); // a seller has no choice to send
@@ -134,7 +138,7 @@ describe('creating', () => {
     api.post.mockResolvedValue({ success: true, outcome: 'saved', event: detail() });
     const button = form.getByRole('button', { name: 'Save' });
     fireEvent.click(button); fireEvent.click(button);
-    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    await waitFor(() => expect(mockTold).toHaveBeenCalledTimes(1));
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
@@ -202,7 +206,7 @@ describe('opening', () => {
     api.delete.mockResolvedValue({ success: true, outcome: 'deleted' });
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/staff/calendar/events/a1?rev=3'));
-    expect(await screen.findByText('Deleted.')).toBeInTheDocument();
+    await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: '“Weekly review” deleted from the calendar' })));
   });
 
   it('a due is view only and links to the order', async () => {
@@ -225,7 +229,7 @@ describe('opening', () => {
     api.post.mockResolvedValue({ success: true, outcome: 'saved', lead: {} });
     fireEvent.click(screen.getByRole('button', { name: 'Save follow-up' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/staff/meta-leads/m1/follow-ups', expect.objectContaining({ status: 'converted' })));
-    expect(await screen.findByText('Follow-up saved.')).toBeInTheDocument();
+    await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: 'Follow-up saved for Arun Das' })));
   });
 
   it('a notification link opens its event and clears the address', async () => {
