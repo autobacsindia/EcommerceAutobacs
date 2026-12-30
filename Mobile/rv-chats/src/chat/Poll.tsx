@@ -15,7 +15,8 @@ import type { Message, Poll } from '../api/types';
 import { errorMessage } from '../api/http';
 import { newClientId } from '../lib/ids';
 import {
-  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, pollCardWidth, POLL_OPTION_MAX, POLL_QUESTION_MAX, barShare, checkPollDraft, editOption, myVotes, nextVotes,
+  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, pollCardWidth, POLL_OPTION_MAX, POLL_QUESTION_MAX, addOption, barShare, checkPollDraft, myVotes, nextVotes, removeOption, typeOption,
+  type OptionBoxes,
 } from '../lib/poll';
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
@@ -23,9 +24,9 @@ import { NO_PEOPLE, usePeople, useVote } from './hooks';
 import { tapHaptic } from './haptics';
 import { Pressable, Text } from '../ui/selectable';
 
-export function PollCard({ m, poll, meId }: { m: Message; poll: Poll; meId: string }) {
+export function PollCard({ m, poll, meId, bubbleMax }: { m: Message; poll: Poll; meId: string; bubbleMax?: number }) {
   const vote = useVote(meId);
-  const width = pollCardWidth(useWindowDimensions().width);
+  const width = pollCardWidth(useWindowDimensions().width, bubbleMax);
   const [showVotes, setShowVotes] = useState(false);
   const mine = new Set(myVotes(poll, meId));
   const canVote = !m.pending && !m.deleted;
@@ -134,7 +135,7 @@ export function PollSheet({
   onClose: () => void;
 }) {
   const [question, setQuestion] = useState('');
-  const [options, setOptions] = useState<string[]>(['', '']);
+  const [{ options, focusAt }, setBoxes] = useState<OptionBoxes>({ options: ['', ''], focusAt: -1 });
   const [multiple, setMultiple] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -176,17 +177,17 @@ export function PollSheet({
           <View key={i} style={styles.optionInputRow}>
             <TextInput
               value={o}
-              onChangeText={(v) => setOptions((list) => editOption(list, i, v))}
+              onChangeText={(v) => setBoxes((b) => typeOption(b, i, v))}
               placeholder={`Option ${i + 1}`}
               placeholderTextColor={colors.muted}
               maxLength={POLL_OPTION_MAX}
               style={[styles.input, { flex: 1 }]}
               accessibilityLabel={`Option ${i + 1}`}
-              autoFocus={i > 1 && !o}
+              autoFocus={i === focusAt}
             />
             {options.length > POLL_MIN_OPTIONS ? (
               <Pressable
-                onPress={() => setOptions((list) => list.filter((_, j) => j !== i))}
+                onPress={() => setBoxes((b) => removeOption(b, i))}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove option ${i + 1}`}
@@ -199,7 +200,7 @@ export function PollSheet({
         {/* Always visible: a poll often has more than two answers (A / B / C…). */}
         <View style={styles.addRow}>
           {options.length < POLL_MAX_OPTIONS ? (
-            <Pressable onPress={() => setOptions((list) => [...list, ''])} hitSlop={6} accessibilityRole="button" style={styles.addBtn}>
+            <Pressable onPress={() => setBoxes(addOption)} hitSlop={6} accessibilityRole="button" style={styles.addBtn}>
               <Ionicons name="add" size={18} color={colors.green} />
               <Text style={styles.addText}>Add option</Text>
             </Pressable>
