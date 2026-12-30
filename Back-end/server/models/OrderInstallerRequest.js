@@ -103,6 +103,8 @@ const OrderInstallerRequestSchema = new mongoose.Schema({
   operationsNote: { type: String, default: '', maxlength: 500 },
   updatedByName: { type: String, default: '' },
   journey: { type: JourneySchema, default: null },
+  /** The customer's date email (services/installerJourney/customerMessage.js): what they were last told, and the sender's claim. */
+  customerMessage: only({ hash: { type: String, default: '' }, at: Date, claimHash: { type: String, default: '' }, claimedAt: Date }),
 
   /** Bumped by every change: an edit made from an old copy is refused, never merged. */
   rev: { type: Number, default: 1 },

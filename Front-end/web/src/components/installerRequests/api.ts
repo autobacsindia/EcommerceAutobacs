@@ -20,7 +20,7 @@ export type Waiting = { key: StepName | 'find'; team: string; text: string; mine
 export type Signed = { at: string; by: string; note: string; date?: string };
 export type CheckPhoto = { id: string; contentType: string; name: string };
 export type ProductCheck = Signed & {
-  skipped: boolean; late: boolean; answers: { key: string; label: string; ok: boolean }[]; photos: CheckPhoto[];
+  skipped: boolean; late: boolean; answers: { key: string; label: string; wrong: string; ok: boolean }[]; photos: CheckPhoto[];
 };
 export type ProductProblem = Signed & {
   source: 'before' | 'after' | 'later'; points: string; photos: CheckPhoto[]; closed: (Signed & { how: 'replaced' | 'fine' }) | null;
@@ -39,6 +39,8 @@ export type Journey = Product & {
   handover: Signed | null;
   rounds: (Product & { why: string; at: string; installerName: string })[];
   can: Record<StepName, boolean>;
+  /** The customer's date email: sent by us (`auto`) or GTM tells them, and what they were last told. */
+  message?: { auto: boolean; at: string | null; upToDate: boolean };
   undo: 'arrived' | 'fitted' | 'handover' | null;
 };
 
@@ -88,6 +90,15 @@ export type DetailsInput = {
 /** One installer from our own list (Operations → Installers). */
 export type ListedInstaller = { _id: string; name: string; phone?: string; address?: string; city?: string; state?: string };
 
+export type Wording = { subject: string; body: string };
+export type Wordings = { first: Wording; changed: Wording };
+/** The installation-date email: its wording and the {words} we fill in. Admin only. */
+export type CustomerMessage = {
+  on: boolean; rev: number; updatedByName: string; updatedAt: string | null;
+  words: { key: string; label: string; sample: string; must: boolean }[];
+  wording: Wordings; standard: Wordings;
+};
+
 type Answer = { installer: OrderInstaller };
 const base = '/staff/order-installers';
 const at = (orderId: string) => `${base}/${encodeURIComponent(orderId)}`;
@@ -119,6 +130,8 @@ export const orderInstallerApi = {
   remove: (orderId: string, rev: number, reason: string) => apiClient.post<Answer>(`${at(orderId)}/remove`, { rev, reason }),
   record: (orderId: string, rev: number, details: DetailsInput) => apiClient.put<Answer>(`${at(orderId)}/details`, { ...details, rev }),
   list: (params: Record<string, string>) => apiClient.get<InstallerRequestPage>(`${base}?${new URLSearchParams(params)}`),
+  message: () => apiClient.get<{ message: CustomerMessage }>(`${base}/message`),
+  saveMessage: (rev: number, wording: Wordings) => apiClient.put<{ message: CustomerMessage }>(`${base}/message`, { rev, wording }),
   searchListed: (q: string) => apiClient.get<{ items: ListedInstaller[] }>(`/installers/admin?${new URLSearchParams({ status: 'all', limit: '8', q })}`),
 };
 

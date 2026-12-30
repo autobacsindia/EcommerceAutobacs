@@ -14,11 +14,15 @@
  *                             multipart with photo[] for before | after | problem
  *   GET  /:id/journey/photos/:photoId   one condition photo (private)
  *
+ *   GET|PUT /message         the installation-date email's wording (admin only)
+ *
  * `:id` is the order's id.
  */
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
+import { admin } from '../middleware/authMiddleware.js';
 import * as installers from '../services/orderInstallerService.js';
+import { getWording, saveWording } from '../services/installerJourney/customerMessage.js';
 import { getPhoto, takeStep } from '../services/installerJourney/service.js';
 import { attachmentSizeGuard, concurrentUploadGuard, handleAttachmentError, uploadProofPhotos } from '../middleware/uploadMiddleware.js';
 
@@ -34,6 +38,8 @@ const answer = (fn) => asyncHandler(async (req, res) => {
 router.get('/', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await installers.listRequests(req.user, req.query)) });
 }));
+router.get('/message', admin, asyncHandler(async (_req, res) => { res.json({ success: true, message: await getWording() }); }));
+router.put('/message', admin, asyncHandler(async (req, res) => { res.json({ success: true, message: await saveWording(req.user, req.body || {}, req) }); }));
 router.get('/:id', answer((user, id) => installers.getForOrder(user, id)));
 router.post('/:id', answer(installers.markNeeded));
 router.put('/:id/note', answer(installers.editNote));

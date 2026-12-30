@@ -20,6 +20,7 @@ import {
   CHANGED, MAX_NOTE, audit, cleanText, entry, fail, isActive, isFittingDay, isLiveForOperations, loadActive, loadOrder, revOf, textOf, view,
 } from '../orderInstallerService.js';
 import { tellTeams } from './alerts.js';
+import { queueCustomerMessage } from './customerMessage.js';
 import { CHECKLIST, MAX_ROUNDS, STEPS, blocked, journeyOf, newRound, pointsTo, undoable } from './rules.js';
 import { journeyOn } from './switch.js';
 import { mayStep } from './view.js';
@@ -73,7 +74,7 @@ function checkFrom(input, ctx) {
   return { ...ctx.sign(note), answers, photos: ctx.photos };
 }
 const isBad = (c) => Object.values(c.answers || {}).includes('problem');
-const words = (c) => [CHECKLIST.filter(({ key }) => c.answers?.[key] === 'problem').map(({ label }) => `Not so: ${label}`).join('. '), c.note].filter(Boolean).join(' · ');
+const words = (c) => [CHECKLIST.filter(({ key }) => c.answers?.[key] === 'problem').map(({ wrong }) => wrong).join(', '), c.note].filter(Boolean).join(' · ');
 
 // ── The steps ──────────────────────────────────────────────────────────────
 // Each answers { journey?, set?, action, note } — what changes — or throws in plain words.
@@ -231,5 +232,6 @@ export async function takeStep(actor, orderId, step, input = {}, files = [], req
   }
   audit(req, order, action, { status: after.status });
   void tellTeams({ actor, order, before: current, after, live: true });
+  void queueCustomerMessage(order._id, current, after);
   return view(actor, order, after);
 }

@@ -91,7 +91,7 @@ const hotSoupRepository = {
   orderInstallers: (cursor, limit) => page(OrderInstallerRequest, { $or: [
     { status: { $in: [INSTALLER_STATUS.NEEDED, INSTALLER_STATUS.FOUND] } },
     { status: INSTALLER_STATUS.DONE, 'journey.fitted': { $type: 'object' }, 'journey.handover': null },
-  ] }, '_id', cursor, limit, `status neededAt installer.name history.at history.action journey.rounds.at ${
+  ] }, '_id', cursor, limit, `status neededAt installer.name installer.place installer.workshop installer.address history.at history.action journey.rounds.at ${
     ['customer', 'ask', 'agreed', 'before', 'arrived', 'after', 'problem', 'fitted', 'handover'].map((k) => `journey.${k}`).join(' ')}`),
 
   /** The orders behind them: only what decides whether Operations has the order. */

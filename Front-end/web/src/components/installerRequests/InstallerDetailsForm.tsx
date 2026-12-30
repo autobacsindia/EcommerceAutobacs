@@ -103,7 +103,7 @@ export default function InstallerDetailsForm({ request, journey = false, busy, o
             <input id="installer-phone" className={input} type="tel" inputMode="tel" maxLength={20} value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
           </div>
           <div>
-            <label className={label} htmlFor="installer-place">{journey ? 'Where the customer brings the vehicle (optional)' : 'Place (optional)'}</label>
+            <label className={label} htmlFor="installer-place">{journey ? 'Where the customer brings the vehicle' : 'Place (optional)'}</label>
             <input id="installer-place" className={input} maxLength={200} value={form.place} onChange={(e) => set({ place: e.target.value })} />
           </div>
           {journey ? (<>
@@ -112,7 +112,7 @@ export default function InstallerDetailsForm({ request, journey = false, busy, o
               <input id="installer-workshop" className={input} maxLength={120} value={form.workshop} onChange={(e) => set({ workshop: e.target.value })} />
             </div>
             <div className="sm:col-span-2">
-              <label className={label} htmlFor="installer-address">Workshop address (optional)</label>
+              <label className={label} htmlFor="installer-address">Workshop address (this or the place above is needed before the date is confirmed)</label>
               <input id="installer-address" className={input} maxLength={300} value={form.address} onChange={(e) => set({ address: e.target.value })} />
             </div>
           </>) : <div>

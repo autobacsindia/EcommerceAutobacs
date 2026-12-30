@@ -11,12 +11,13 @@
  */
 import { INSTALLER_STATUS as S } from '../../models/OrderInstallerRequest.js';
 import { STAFF_TEAMS as T } from '../../config/staff.js';
+import { placeOf } from '../../utils/installerMessage.js';
 
 export const CHECKLIST = Object.freeze([
-  { key: 'rightProduct', label: 'It is the right product and quantity' },
-  { key: 'noDamage', label: 'No scratches, dents, cracks or other damage' },
-  { key: 'nothingMissing', label: 'No parts, screws, wires or papers missing' },
-  { key: 'packing', label: 'The packing is closed and in good condition' },
+  { key: 'rightProduct', label: 'It is the right product and quantity', wrong: 'Wrong product or quantity' },
+  { key: 'noDamage', label: 'No scratches, dents, cracks or other damage', wrong: 'Damaged' },
+  { key: 'nothingMissing', label: 'No parts, screws, wires or papers missing', wrong: 'Something is missing' },
+  { key: 'packing', label: 'The packing is closed and in good condition', wrong: 'Packing open or damaged' },
 ]);
 
 /** Who does each step. An admin may do any of them and is never handed one. */
@@ -63,6 +64,7 @@ export function blocked(step, r) {
     case 'ask': return j.customer ? '' : 'GTM is already asking the customer for a date.';
     case 'agree':
       if (!r.installer) return 'Find the installer first.';
+      if (!placeOf(r.installer)) return 'Write the workshop’s address first, so the customer knows where to go.';
       if (!j.customer) return 'GTM has not confirmed a date with the customer yet.';
       return j.agreed ? 'The installer has already agreed to this date.' : '';
     case 'before':
@@ -117,6 +119,7 @@ export function waiting(r) {
     return list;
   }
   if (!r.installer) add('find', T.OPERATIONS, 'Find an installer');
+  else if (!j.agreed && !placeOf(r.installer)) add('find', T.OPERATIONS, 'Add the workshop’s address');
   if (!j.customer) add('customer', T.SALES, j.ask ? 'Ask the customer for another date' : 'Ask the customer when they can come');
   if (!blocked('agree', r)) add('agree', T.OPERATIONS, 'Confirm the date with the installer');
   if (!j.before && !openProblem(j)) add('before', T.PROCUREMENT, j.arrived ? 'Write why there is no check before dispatch' : 'Check the product before dispatch');
@@ -133,7 +136,7 @@ export function waitingSince(key, r) {
   const found = last('found');
   const restarted = (j.rounds || []).at(-1)?.at;
   const from = {
-    find: [last('reopened')],
+    find: [last('reopened'), r.installer && found],
     customer: [j.ask?.at, restarted],
     agree: [j.customer?.at, found],
     before: [restarted],

@@ -77,6 +77,7 @@ import { DM_FOLLOW_UP_JOB, DM_REPLY_JOB } from '../../config/instagramAssistant.
 import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
 import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
+import { INSTALLER_EMAIL_JOB, emailInstallerDate } from '../../services/installerJourney/customerMessage.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
 import { emailProductChange, PRODUCT_CHANGE_EMAIL_JOB } from '../../services/productChangeEmailService.js';
 import { sendParcelDelayNotice, DELAY_JOB } from '../../services/parcelDelayNoticeService.js';
@@ -264,6 +265,9 @@ const handlers = {
     const { orderId, shipmentId } = job.data;
     await emailDeliveryUpdate(orderId, shipmentId || null);
   },
+
+  // The installation date is agreed, or changed. Once per set of details — see installerJourney/customerMessage.
+  [INSTALLER_EMAIL_JOB]: async (job) => emailInstallerDate(job.data.orderId),
 
   // A product was changed after the customer agreed. At most once
   // per change — see productChangeEmailService.
