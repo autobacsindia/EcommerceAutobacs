@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit, salesCouponCreateRateLimit } from '../middleware/rateLimitMiddleware.js';
 import { createSalesCoupon, listMySalesCoupons, recordSalesCouponShare } from '../services/salesCouponService.js';
+import { pickCouponCustomer, pickResponse } from '../services/couponFollowUp/pick.js';
 
 /*
   GTM salesman coupons (services/salesCouponService.js): a salesperson makes a
@@ -30,6 +31,12 @@ router.post('/', salesCouponCreateRateLimit, asyncHandler(async (req, res) => {
 router.post('/:id/share', asyncHandler(async (req, res) => {
   const channel = typeof req.body?.channel === 'string' ? req.body.channel : '';
   res.json({ success: true, ...(await recordSalesCouponShare(req.user, req.params.id, channel)) });
+}));
+
+// @route  POST /staff/sales-coupons/:id/follow-up — my coupon's customer did not buy: follow them up as a lead
+router.post('/:id/follow-up', asyncHandler(async (req, res) => {
+  const { status, body } = pickResponse(await pickCouponCustomer(req.user, 'gift', req.params.id));
+  res.status(status).json(body);
 }));
 
 export default router;

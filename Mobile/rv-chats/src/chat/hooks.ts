@@ -133,9 +133,15 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
       sendNew(qc, {
         userId,
         channelId,
-        input: { text: out.text, clientId: newClientId(), mentions: out.mentions, threadRoot, quoteId: out.quote?.id ?? null, files: out.files },
+        input: {
+          text: out.text, clientId: newClientId(), mentions: out.mentions, threadRoot, quoteId: out.quote?.id ?? null, files: out.files,
+          ...(out.mentionTeams?.length ? { mentionTeams: out.mentionTeams } : {}),
+          ...(out.mentionAll ? { mentionAll: true } : {}),
+          ...(out.orders?.length ? { orderIds: out.orders.map((o) => o.id) } : {}),
+        },
         sender: me,
         quote: out.quote ? quoteOf(out.quote) : null,
+        ...(out.orders?.length ? { refs: out.orders.map((o) => ({ type: 'order', code: o.code, id: o.id })) } : {}),
         createdAt: new Date().toISOString(),
       }),
     [qc, userId, channelId, me, threadRoot],

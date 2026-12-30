@@ -718,7 +718,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'my_attendance',
-    description: 'The signed-in person\'s OWN attendance and leave: today (shift, clocked in or not, first in, late minutes), a month (present, absent, late days with dates, days they forgot to clock out, late marks and loss of pay from marks, overtime) and leave balances by type (in days) with their recent leave requests. month is YYYY-MM, default this month. Use for "was I late", "did I clock out yesterday", "my attendance this month", "how many leaves do I have".',
+    description: 'The signed-in person\'s OWN attendance and leave: today (shift, clocked in or not, first in, late minutes), a month (present, absent, late days with dates, days they forgot to clock out, late marks and loss of pay from marks) and leave balances by type (in days) with their recent leave requests. month is YYYY-MM, default this month. Use for "was I late", "did I clock out yesterday", "my attendance this month", "how many leaves do I have".',
     input_schema: {
       type: 'object',
       properties: { month: str(7) },
@@ -727,7 +727,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'team_attendance',
-    description: 'Attendance and leave of OTHER people, from the HR records. The server decides who is visible: HR and the admin see everyone (optional team filter), a team head their team, a manager their reports; others only their own team\'s leave calendar. view: "day" = who was present, late, not in or on leave on a date (default today); "missed_clock_out" = who did not clock out on a date (default yesterday; today also lists people still clocked in after their shift); "month_late" = who was late most in a month (YYYY-MM); "on_leave" = who is on leave from/to (default the next 7 days); "leave_requests" = leave waiting for this person\'s approval; "overtime" = overtime waiting for approval; "person" = one named person\'s month and leave balance. Dates are YYYY-MM-DD in India time. Leave reasons, salary and personal details are never returned.',
+    description: 'Attendance and leave of OTHER people, from the HR records. The server decides who is visible: HR and the admin see everyone (optional team filter), a team head their team, a manager their reports; others only their own team\'s leave calendar. view: "day" = who was present, late, not in or on leave on a date (default today); "missed_clock_out" = who did not clock out on a date (default yesterday; today also lists people still clocked in after their shift); "month_late" = who was late most in a month (YYYY-MM); "on_leave" = who is on leave from/to (default the next 7 days); "leave_requests" = leave waiting for this person\'s approval; "person" = one named person\'s month and leave balance. Dates are YYYY-MM-DD in India time. Leave reasons, salary and personal details are never returned.',
     input_schema: {
       type: 'object',
       properties: {

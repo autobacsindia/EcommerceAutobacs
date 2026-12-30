@@ -14,12 +14,12 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, leadsApi, type LeadView } from '../src/api';
+import { errorMessage, leadsApi, type LeadSort, type LeadView } from '../src/api';
 import { useAccess } from '../src/auth/session';
 import { FIRST_LEAD_VIEW } from '../src/lib/leads';
 import { projectTabOf, subOf, tabOf } from '../src/lib/followUps';
 import { followUpTabsFor } from '../src/lib/metaSwitch';
-import { NO_FILTERS, type LeadFilters } from '../src/lib/leadFilters';
+import { FIRST_SORT, NO_FILTERS, type LeadFilters } from '../src/lib/leadFilters';
 import { LeadFilterRow } from '../src/leads/LeadFilterRow';
 import { MetaList, WebsiteList } from '../src/leads/LeadLists';
 import { CheckoutRescueList } from '../src/sales/CheckoutRescueList';
@@ -76,6 +76,7 @@ export default function FollowUps() {
   const [text, setText] = useState('');
   const q = useDebounced(text.trim());
   const [filters, setFilters] = useState<LeadFilters>(NO_FILTERS);
+  const [sort, setSort] = useState<LeadSort>(FIRST_SORT);
   const metaLeads = tab.key === 'meta' || (tab.key === 'projects' && !!sub && !sub.source);
   // The two kinds of lead know people by different ids, so filters start fresh on a new tab.
   const pick = (key: string) => { setTabKey(key); setSubKey(null); setFilters(NO_FILTERS); };
@@ -109,7 +110,8 @@ export default function FollowUps() {
             fixedTab={tab.key === 'projects'}
             onChange={(f) => setFilters((now) => ({ ...now, ...f }))}
             onPerson={(person) => { if (person && view !== 'resolved') setView('all'); setFilters((now) => ({ ...now, person })); }}
-            onClear={() => setFilters(NO_FILTERS)}
+            onClear={() => { setFilters(NO_FILTERS); setSort(FIRST_SORT); }}
+            sort={!metaLeads && view !== 'resolved' ? { value: sort, onChange: setSort } : undefined}
           />
         </>
       ) : null}
@@ -118,11 +120,11 @@ export default function FollowUps() {
       <View key={`${tab.key}:${sub?.key ?? ''}`} style={{ gap: spacing.sm }}>
         {tab.key === 'waplify' ? <ChatInbox focused={focused} /> : null}
         {tab.key === 'meta' ? <MetaList view={view} q={q} filters={filters} onSeeFree={seeFree} /> : null}
-        {tab.key === 'rexa' ? <WebsiteList view={view} q={q} filters={filters} source="whatsapp_chat" onSeeFree={seeFree} /> : null}
-        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q={q} filters={filters} source={sub.source} onSeeFree={seeFree} /> : null}
+        {tab.key === 'rexa' ? <WebsiteList view={view} q={q} sort={sort} filters={filters} source="whatsapp_chat" onSeeFree={seeFree} /> : null}
+        {tab.key === 'projects' && sub?.source ? <WebsiteList view={view} q={q} sort={sort} filters={filters} source={sub.source} onSeeFree={seeFree} /> : null}
         {tab.key === 'projects' && sub && !sub.source ? <ProjectMetaLeads view={view} q={q} filters={filters} onSeeFree={seeFree} /> : null}
         {rescue ? <CheckoutRescueList /> : null}
-        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q={q} filters={filters} source={sub.source} onSeeFree={seeFree} /> : null}
+        {tab.key === 'website' && sub?.source ? <WebsiteList view={view} q={q} sort={sort} filters={filters} source={sub.source} onSeeFree={seeFree} /> : null}
       </View>
     </Screen>
   );

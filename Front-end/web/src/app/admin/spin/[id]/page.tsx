@@ -5,6 +5,7 @@ import PasteZone from '@/components/ui/PasteZone';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import apiClient, { ApiError } from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { uploadImageToCloudinary } from '@/lib/cloudinaryUpload';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { PREVIEW_TOOLS_ENABLED } from '@/lib/previewTools';
@@ -89,7 +90,7 @@ export default function SpinCampaignDetailPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const tell = (title: string, detail: string) => showActionMessage({ id: `spin:${id}`, title, detail });
   const [publishErrors, setPublishErrors] = useState<PublishFieldError[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -258,7 +259,7 @@ export default function SpinCampaignDetailPage() {
         ...(prizeForm.kind === 'karma' ? { karmaPoints: Number(prizeForm.karmaPoints) } : {}),
         imageUrl: prizeForm.imageUrl,
       });
-      setMsg('Prize updated. Coupons already issued to past winners keep the old value.');
+      tell(`Prize “${prizeForm.name.trim()}” saved`, 'Coupons already given to past winners keep the old value.');
       closePrizeForm();
       await load();
     } catch (err: unknown) {
@@ -296,7 +297,7 @@ export default function SpinCampaignDetailPage() {
         karmaPoints: prizeForm.kind === 'karma' ? Number(prizeForm.karmaPoints) : 0,
         imageUrl: prizeForm.imageUrl,
       });
-      setMsg('Prize added.');
+      tell(`Prize “${prizeForm.name.trim()}” added`, `It is in ${campaign?.name ?? 'this campaign'}.`);
       closePrizeForm();
       await load();
     } catch (err: unknown) {
@@ -312,7 +313,7 @@ export default function SpinCampaignDetailPage() {
     setError(null);
     try {
       await apiClient.delete(API_ENDPOINTS.SPIN_PRIZE_BY_ID(prize._id));
-      setMsg(`${prize.name} removed.`);
+      tell(`Prize “${prize.name}” removed`, `It is no longer in ${campaign?.name ?? 'this campaign'}.`);
       await load();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to remove prize');
@@ -356,6 +357,7 @@ export default function SpinCampaignDetailPage() {
         minOrderValuePaise: Math.round(Number(settings.minOrderValueRupees || 0) * 100),
         terms: settings.terms.trim() || null,
       });
+      tell(`Settings saved for ${settings.name.trim()}`, 'Dates, win rate and limits are as you see them on this page.');
       await load();
       await loadOdds();
     } catch (err: unknown) {
@@ -371,7 +373,7 @@ export default function SpinCampaignDetailPage() {
     setPublishErrors([]);
     try {
       await apiClient.post(API_ENDPOINTS.SPIN_CAMPAIGN_PUBLISH(id), {});
-      setMsg('Campaign is LIVE. Customers will see the wheel after paying.');
+      tell(`${campaign?.name ?? 'Campaign'} is live`, 'Customers see the wheel after paying, on the campaign dates.');
       await load();
     } catch (err: unknown) {
       // 422 carries the named field errors from the safety gate; surface them verbatim
@@ -389,7 +391,8 @@ export default function SpinCampaignDetailPage() {
     setError(null);
     try {
       await apiClient.patch(API_ENDPOINTS.SPIN_CAMPAIGN_STATUS(id), { status });
-      setMsg(status === 'off' ? 'Campaign switched OFF. The wheel is gone immediately.' : 'Back to draft.');
+      if (status === 'off') tell(`${campaign?.name ?? 'Campaign'} switched off`, 'Customers no longer see the wheel.');
+      else tell(`${campaign?.name ?? 'Campaign'} is a draft again`, 'Customers do not see it until you publish it.');
       await load();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to change status');
@@ -407,6 +410,7 @@ export default function SpinCampaignDetailPage() {
       const res = await apiClient.post<{ success: boolean; campaign: SpinCampaign }>(
         API_ENDPOINTS.SPIN_CAMPAIGN_CLONE(id), { slug: slug.trim() },
       );
+      showActionMessage({ id: `spin:${res.campaign._id}`, title: `Copy made: ${res.campaign.name}`, detail: 'It is a draft with the same prizes. Customers do not see it yet.', next: 'check the dates and prizes, then publish it.' });
       router.push(`${base}/spin/${res.campaign._id}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to clone');
@@ -640,7 +644,6 @@ export default function SpinCampaignDetailPage() {
       </div>
 
       {error && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-      {msg && <div className="mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700">{msg}</div>}
 
       {publishErrors.length > 0 && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3">

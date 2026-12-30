@@ -14,6 +14,10 @@ import { customerOrderRef } from '../orders/orderRef';
 import { toParcelsView, type ParcelsView } from '../orders/parcels';
 import { readAccountType, type AccountType, type BusinessDetails } from '../account/accountTypeRules';
 import { toOrderMoney, toShippingAddress, type OrderMoney, type ShippingAddress } from '../orders/orderMoney';
+import { isBusinessBuyer, toBuyer, type Buyer } from '../orders/buyer';
+import { toHistory, type HistoryRow } from '../orders/history';
+import { toProgress, type OrderProgress } from '../orders/tracker';
+import { parcelBadge } from '../orders/orderSearch';
 import { ratingBody, toRatingState, type ServiceRatingState } from '../orders/serviceRating';
 
 export interface Customer {
@@ -98,12 +102,14 @@ export async function login(email: string, password: string): Promise<Customer> 
   return toCustomer(res.user);
 }
 
-export async function register(name: string, email: string, password: string, phone?: string): Promise<Customer> {
+export async function register(name: string, email: string, password: string, phone?: string, accountType?: Record<string, unknown>): Promise<Customer> {
   const res = await api.post<AuthResponse>('/auth/register', {
     name: name.trim(),
     email: email.trim().toLowerCase(),
     password,
     ...(phone ? { phone: phone.trim() } : {}),
+    // Personal or business (toAccountTypePayload); the server checks the GSTIN before it creates anything.
+    ...(accountType ?? {}),
   });
   await keepToken(res);
   return toCustomer(res.user);
@@ -193,9 +199,16 @@ export interface Order {
   code: string;
   status: string;
   paymentStatus: string;
+  /** The server's total, with any price change paid after ordering. */
   total: number;
   placedAt: string;
   items: OrderLine[];
+  /** Placed as a business purchase. */
+  business: boolean;
+  /** Some lines were cancelled but the order goes on. */
+  partCancelled: boolean;
+  /** e.g. "1 of 2 parcels delivered"; '' for one parcel or none. */
+  parcelLabel: string;
 }
 
 interface RawOrder {
@@ -204,7 +217,11 @@ interface RawOrder {
   status?: string;
   paymentStatus?: string;
   totalAmount?: number;
+  totalNow?: number | null;
   createdAt?: string;
+  buyer?: unknown;
+  cancellations?: { lines?: { itemId?: string; quantity?: number }[] }[];
+  shipments?: { status?: string; deliveredAt?: string | null; lines?: { itemId?: string; quantity?: number }[] }[];
   items?: { _id?: string; custom?: boolean; name?: string; quantity?: number; price?: number; image?: string; variantId?: string | null;
     product?: { _id?: string | null; images?: { url?: string; isPrimary?: boolean }[] } | string | null }[];
 }
@@ -220,8 +237,11 @@ const toOrder = (o: RawOrder): Order => ({
   code: orderCode(o),
   status: o.status ?? 'processing',
   paymentStatus: o.paymentStatus ?? 'pending',
-  total: o.totalAmount ?? 0,
+  total: o.totalNow ?? o.totalAmount ?? 0,
   placedAt: o.createdAt ?? '',
+  business: isBusinessBuyer(o.buyer),
+  partCancelled: (o.cancellations ?? []).length > 0 && (o.status ?? '').toLowerCase() !== 'cancelled',
+  parcelLabel: parcelBadge(o.shipments ?? []),
   items: (o.items ?? []).map((i) => {
     const product = typeof i.product === 'object' && i.product ? i.product : null;
     return {
@@ -256,6 +276,12 @@ export interface OrderDetail extends Order {
   moment: OrderMomentData | null;
   /** Ships from / to, city only (server's words); null while switched off. */
   shipsFrom: ShipsFromInfo | null;
+  /** Placed, preparing, packed, shipped, delivered (server); null when cancelled, returned or unpaid. */
+  progress: OrderProgress | null;
+  /** Every status change, oldest first. */
+  history: HistoryRow[];
+  /** Company, GSTIN and billing address on a business order. */
+  buyer: Buyer | null;
   /** At least one parcel is with the courier (server `progress.parcels.shipped`). */
   shipped: boolean;
   /** The GST invoice Accounts uploaded after dispatch (number + YYYY-MM-DD), else null. */
@@ -286,14 +312,13 @@ type RawOrderDetail = RawOrder & {
   moment?: unknown;
   shipsFrom?: unknown;
   progress?: { parcels?: { shipped?: number } };
+  statusHistory?: unknown;
   gstInvoice?: { number?: string; date?: string } | null;
   deliveredAt?: string | null;
   fulfillmentMetrics?: { deliveredAt?: string | null };
-  shipments?: { status?: string; deliveredAt?: string | null; lines?: { itemId?: string; quantity?: number }[] }[];
   payment?: { fullRefundOnly?: boolean; emiPlanLabel?: string; paymentMethod?: string; status?: string } | string | null;
   holdsReleasedAt?: string | null;
   shippingAddress?: unknown;
-  cancellations?: { lines?: { itemId?: string; quantity?: number }[] }[];
   trackingNumber?: string | null;
   carrier?: { name?: string; trackingUrl?: string } | null;
   estimatedDelivery?: string | null;
@@ -306,6 +331,9 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
     ...toOrder(raw),
     moment: parseMoment(raw.moment),
     shipsFrom: parseShipsFrom(raw.shipsFrom),
+    progress: toProgress(raw.progress),
+    history: toHistory(raw.statusHistory),
+    buyer: toBuyer(raw.buyer),
     shipped: (raw.progress?.parcels?.shipped ?? 0) > 0,
     gstInvoice: raw.gstInvoice?.number ? { number: raw.gstInvoice.number, date: raw.gstInvoice.date ?? '' } : null,
     deliveredAt: raw.deliveredAt ?? raw.fulfillmentMetrics?.deliveredAt ?? null,

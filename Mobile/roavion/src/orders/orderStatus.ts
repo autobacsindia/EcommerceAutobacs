@@ -4,14 +4,10 @@
  * same parcel three different ways. (Moved here unchanged from app/orders.tsx.)
  */
 import { colors } from '../theme';
+import { orderStatusLabel } from './statusLabels';
 
-const STATUS: Record<string, { label: string; tone: 'green' | 'amber' | 'grey' | 'red' }> = {
-  awaiting_payment: { label: 'Awaiting payment', tone: 'amber' },
-  processing: { label: 'Processing', tone: 'amber' },
-  shipped: { label: 'Shipped', tone: 'green' },
-  delivered: { label: 'Delivered', tone: 'green' },
-  returned: { label: 'Returned', tone: 'grey' },
-  cancelled: { label: 'Cancelled', tone: 'red' },
+const TONE: Record<string, 'green' | 'amber' | 'grey' | 'red'> = {
+  awaiting_payment: 'amber', processing: 'amber', shipped: 'green', delivered: 'green', returned: 'grey', cancelled: 'red',
 };
 
 const TONES = {
@@ -22,8 +18,8 @@ const TONES = {
 };
 
 export function orderStatus(code: string) {
-  const status = STATUS[code] ?? { label: code, tone: 'grey' as const };
-  return { status, tone: TONES[status.tone] };
+  const tone = TONE[code] ?? 'grey';
+  return { status: { label: orderStatusLabel(code), tone }, tone: TONES[tone] };
 }
 
 /** "Paid" only when the server says so. */

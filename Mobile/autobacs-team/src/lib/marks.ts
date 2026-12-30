@@ -1,6 +1,6 @@
 /**
- * Plain-English lines for "my late/early marks and overtime" (pure — tested in
- * tests/marks.test.ts). The SERVER counts marks, LOP and approved overtime;
+ * Plain-English lines for "my late/early marks" (pure — tested in
+ * tests/marks.test.ts). The SERVER counts marks and LOP;
  * this only words what it sent. Rule numbers come from the server's `rules`;
  * without them the copy stays general rather than guess a figure HR changed.
  */
@@ -8,23 +8,20 @@ import type { AttendanceDay, MonthSummary } from '../api/types';
 import { formatPaise } from './format';
 
 /** `marks` is what the server counted (lateMark/earlyMark); late/early minutes are shown as information. */
-export type MarkRow = { date: string; late: number; early: number; marks: number; otMinutes: number; otApproved: number; otStatus: string };
+export type MarkRow = { date: string; late: number; early: number; marks: number; };
 
 /** The server's mark flag; an older server without it → the late/early flag. */
 const marked = (flag: boolean | undefined, fallback: boolean | undefined) => (flag ?? fallback ?? false);
 
-/** Days worth showing: a mark, or overtime (pending or decided). Newest first. */
+/** Days worth showing: late or left early. Newest first. */
 export function markRows(days: AttendanceDay[]): MarkRow[] {
   return days
-    .filter((d) => d.isLate || d.isEarly || d.overtimeMinutes > 0)
+    .filter((d) => d.isLate || d.isEarly)
     .map((d) => ({
       date: d.date,
       late: d.isLate ? d.lateMinutes : 0,
       early: d.isEarly ? d.earlyMinutes ?? 0 : 0,
       marks: Number(marked(d.lateMark, d.isLate)) + Number(marked(d.earlyMark, d.isEarly)),
-      otMinutes: d.overtimeMinutes,
-      otApproved: d.overtimeApprovedMinutes ?? 0,
-      otStatus: d.overtimeStatus ?? (d.overtimeMinutes > 0 ? 'pending' : 'none'),
     }))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 }
@@ -62,11 +59,6 @@ export function ruleLines(s: MonthSummary): string[] {
   const perHalf = s.marksPerHalfDayLop ?? r?.marksPerHalfDayLop;
   if (perHalf) lines.push(`Every ${perHalf} marks in a month = ½ day of pay cut.`);
   else lines.push('Marks can cut pay at the end of the month.');
-  if (r?.overtimeAfterMinutes != null) {
-    lines.push(`Work after ${hm(r.overtimeAfterMinutes)} in a day is overtime${r.overtimeMultiplier ? `, paid at ${r.overtimeMultiplier}x` : ''} — only when your head or HR approves it.`);
-  } else {
-    lines.push('Overtime is paid only when your head or HR approves it.');
-  }
   if (r?.punctualityBonusPaise) lines.push(`On-time bonus: ${formatPaise(r.punctualityBonusPaise)} a month when you have few or no marks.`);
   return lines;
 }

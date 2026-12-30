@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, Loader2, ShieldAlert, XCircle } from 'lucide-react
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
+import { quoted, showActionMessage } from '@/components/ui/ActionMessage';
 import { errorMessage, percentText, type Quotation } from './types';
 
 /**
@@ -28,12 +29,26 @@ export default function DiscountApprovalPanel({ quote, onChanged }: { quote: Quo
   };
   const ask = useMutation({
     mutationFn: () => apiClient.post(`${base}/request`, { reason: reason.trim() }),
-    onSuccess: () => { setReason(''); done(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `discount:${quote.id}`, title: `Discount approval asked for ${quote.number}`,
+        detail: `${a ? `${percentText(a.percent)} off for ` : ''}${quote.customer.name}. Your reason: ${quoted(reason)}.`,
+        next: 'the GTM head or an admin decides. The answer shows on this quotation.',
+      });
+      setReason(''); done();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not send the request.')),
   });
   const decide = useMutation({
     mutationFn: (decision: 'approve' | 'reject') => apiClient.post(`${base}/decide`, { decision, note: note.trim(), priceKey: a?.priceKey }),
-    onSuccess: () => { setNote(''); done(); },
+    onSuccess: (_res, decision) => {
+      showActionMessage({
+        id: `discount:${quote.id}`, title: `Discount ${decision === 'approve' ? 'approved' : 'rejected'} on ${quote.number}`,
+        detail: `${a ? `${percentText(a.percent)} off for ` : ''}${quote.customer.name}.${note.trim() ? ` Your note: ${quoted(note)}.` : ''}`,
+        next: decision === 'approve' ? 'the seller can share the quotation. Changing the price needs a new approval.' : 'the seller lowers the discount, or asks again with more detail.',
+      });
+      setNote(''); done();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not save the decision.')),
   });
 

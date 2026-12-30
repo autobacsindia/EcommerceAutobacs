@@ -12,7 +12,7 @@ const punch = (type: DayPunch['type'], hhmm: string, x: Partial<DayPunch> = {}):
   id: `${type}${hhmm}`, type, at: `${D}T${hhmm}:00+05:30`, status: 'accepted', offline: false, breakKind: null, place: { kind: 'site', name: 'Kochi' }, ...x,
 });
 const day = (x: Partial<AttendanceDay> = {}): AttendanceDay => ({
-  date: D, status: 'present', firstIn: null, lastOut: null, workedMinutes: 0, breakMinutes: 0, lateMinutes: 0, isLate: false, overtimeMinutes: 0, autoClosed: false, needsReview: false, ...x,
+  date: D, status: 'present', firstIn: null, lastOut: null, workedMinutes: 0, breakMinutes: 0, lateMinutes: 0, isLate: false, autoClosed: false, needsReview: false, ...x,
 });
 const detail = (x: Partial<DayDetail> = {}): DayDetail => ({
   date: D, day: day(), note: null, shift: { name: 'S', start: '10:00', end: '19:00', graceMinutes: 10, breakAllowanceMinutes: 60 }, punches: [], corrections: [], leave: [], away: [], alarms: [], ...x,
@@ -40,11 +40,10 @@ describe('breaks', () => {
 });
 
 describe('figures and notes', () => {
-  test('only what applies; overtime says its state', () => {
+  test('only what applies', () => {
     expect(figureRows(detail())).toEqual([]);
-    const rows = figureRows(detail({ day: day({ isLate: true, lateMinutes: 25, overtimeMinutes: 60, overtimeApprovedMinutes: 30, overtimeStatus: 'approved' }) }));
-    expect(rows.map((r) => r.label)).toEqual(['Late by', 'Overtime']);
-    expect(rows[1].value).toMatch(/approved/);
+    const rows = figureRows(detail({ day: day({ isLate: true, lateMinutes: 25 }) }));
+    expect(rows.map((r) => r.label)).toEqual(['Late by']);
   });
   test('an absent day before the first clock-in explains itself; an ordinary one does not', () => {
     expect(noteText({ note: 'before_first_punch' }, true)).toMatch(/ask HR/);

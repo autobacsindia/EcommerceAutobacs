@@ -4,15 +4,12 @@
  *   - early leave: 18:00 end, 10 min early grace → 17:50 fine, 17:49 a mark
  *   - a short (half) day is never also a mark; worked < 120 min = absent
  *   - every 3 marks = ½ day LOP: 3/6/7/9 marks → 0.5/1/1/1.5 days
- *   - overtime: unapproved = 0 paid; auto-closed never; approval follows the hours
- *   - who may decide overtime (HR, own team head, never yourself)
- *   - the month summary payroll reads (payable/LOP/marks/OT/absences)
+ *   - the month summary payroll reads (payable/LOP/marks/absences)
  */
-import { computeDay, overtimeStateAfter, FALLBACK_SHIFT } from '../services/hr/attendance/dayRules.js';
+import { computeDay, FALLBACK_SHIFT } from '../services/hr/attendance/dayRules.js';
 import {
   summariseAttendanceMonth, marksLop, shiftLengthMinutes,
 } from '../services/hr/attendance/monthRules.js';
-import { canDecideOvertime } from '../services/hr/attendance/overtimeService.js';
 import { istInstant } from '../services/hr/attendance/time.js';
 
 const D = '2026-12-02'; // a Wednesday
@@ -85,50 +82,6 @@ describe('short days and absences', () => {
   });
 });
 
-describe('overtime', () => {
-  test('after 8 h worked; auto-closed days never earn it', () => {
-    expect(day([p('in', '09:00'), p('out', '20:00')]).overtimeMinutes).toBe(180);
-    expect(day([p('in', '07:00'), p('out', '20:00', { source: 'auto_close' })]).overtimeMinutes).toBe(0);
-  });
-  test('overtimeStateAfter: new overtime waits for a decision with 0 approved (unapproved = 0 paid)', () => {
-    expect(overtimeStateAfter(null, 120)).toEqual({ overtimeStatus: 'pending', overtimeApprovedMinutes: 0 });
-    expect(overtimeStateAfter(null, 0)).toEqual({ overtimeStatus: 'none', overtimeApprovedMinutes: 0 });
-  });
-  test('a decision stands while the hours do not grow; shrinking hours shrink the approval', () => {
-    const approved = { overtimeStatus: 'approved', overtimeApprovedMinutes: 120, overtimeDecidedOn: 120 };
-    expect(overtimeStateAfter(approved, 120)).toEqual({ overtimeStatus: 'approved', overtimeApprovedMinutes: 120 });
-    expect(overtimeStateAfter(approved, 90)).toEqual({ overtimeStatus: 'approved', overtimeApprovedMinutes: 90 });
-    expect(overtimeStateAfter({ overtimeStatus: 'rejected', overtimeApprovedMinutes: 0, overtimeDecidedOn: 120 }, 60))
-      .toEqual({ overtimeStatus: 'rejected', overtimeApprovedMinutes: 0 });
-  });
-  test('more hours after a decision → pending again, earlier approval kept', () => {
-    const approved = { overtimeStatus: 'approved', overtimeApprovedMinutes: 60, overtimeDecidedOn: 120 };
-    expect(overtimeStateAfter(approved, 180)).toEqual({ overtimeStatus: 'pending', overtimeApprovedMinutes: 60 });
-  });
-  test('hours gone (e.g. corrected to auto-close) → none, nothing approved', () => {
-    expect(overtimeStateAfter({ overtimeStatus: 'approved', overtimeApprovedMinutes: 60, overtimeDecidedOn: 60 }, 0))
-      .toEqual({ overtimeStatus: 'none', overtimeApprovedMinutes: 0 });
-  });
-});
-
-describe('who may decide overtime', () => {
-  const emp = { _id: 'e1', user: 'u-alice', team: 'sales' };
-  const staff = (id, team, x = {}) => ({ _id: id, role: 'staff', staff: { active: true, team, ...x } });
-  test('HR, admin and the own team head may; others may not', () => {
-    expect(canDecideOvertime(staff('u-hr', 'hr'), emp)).toBe(true);
-    expect(canDecideOvertime({ _id: 'u-admin', role: 'admin' }, emp)).toBe(true);
-    expect(canDecideOvertime(staff('u-head', 'sales', { isHead: true }), emp)).toBe(true);
-    expect(canDecideOvertime(staff('u-ph', 'procurement', { isHead: true }), emp)).toBe(false);
-    expect(canDecideOvertime(staff('u-bob', 'sales'), emp)).toBe(false);
-    expect(canDecideOvertime(staff('u-head', 'sales', { isHead: true, active: false }), emp)).toBe(false);
-  });
-  test('nobody but an admin decides their own overtime', () => {
-    expect(canDecideOvertime(staff('u-alice', 'hr'), { ...emp, team: 'hr' })).toBe(false);
-    expect(canDecideOvertime(staff('u-alice', 'sales', { isHead: true }), emp)).toBe(false);
-    expect(canDecideOvertime({ _id: 'u-alice', role: 'admin' }, emp)).toBe(true);
-  });
-});
-
 describe('marks → LOP', () => {
   test.each([[0, 0], [2, 0], [3, 0.5], [5, 0.5], [6, 1], [7, 1], [9, 1.5]])('%i marks → %d days', (marks, days) => {
     expect(marksLop(marks, 3)).toBe(days);
@@ -156,8 +109,8 @@ describe('summariseAttendanceMonth (what payroll reads)', () => {
       d('09', 'half_leave', { firstIn: '2026-12-09T08:00:00Z' }),
       d('10', 'half_leave'),
       d('11', 'holiday'),
-      d('12', 'present', { overtimeApprovedMinutes: 90, overtimeStatus: 'approved' }),
-      d('14', 'present', { overtimeStatus: 'pending', overtimeMinutes: 45, needsReview: true }),
+      d('12', 'present'),
+      d('14', 'present', { needsReview: true }),
     ];
     const leaveByDate = new Map([[`${M}-08`, { halves: 2, paid: false }], [`${M}-07`, { halves: 2, paid: true }]]);
     const s = summariseAttendanceMonth({ ...base, days, leaveByDate });
@@ -175,9 +128,6 @@ describe('summariseAttendanceMonth (what payroll reads)', () => {
       earlyCount: 2,
       marks: 4,
       marksLopDays: 0.5,
-      otApprovedMinutes: 90,
-      otPendingDays: 1,
-      otPendingMinutes: 45,
       absentUnapproved: 1.5,
       unresolvedDays: 1,
     });
@@ -190,11 +140,6 @@ describe('summariseAttendanceMonth (what payroll reads)', () => {
   test.each([[3, 0.5], [6, 1], [7, 1]])('%i late marks in the month → %d LOP days', (n, lop) => {
     const days = Array.from({ length: n }, (_, i) => d(String(i + 1).padStart(2, '0'), 'present', { lateMark: true }));
     expect(summariseAttendanceMonth({ ...base, days }).marksLopDays).toBe(lop);
-  });
-
-  test('unapproved overtime pays 0 minutes', () => {
-    const s = summariseAttendanceMonth({ ...base, days: [d('01', 'present', { overtimeMinutes: 120, overtimeStatus: 'pending' })] });
-    expect(s.otApprovedMinutes).toBe(0);
   });
 
   test('days outside joinDate..exitDate are in no bucket', () => {

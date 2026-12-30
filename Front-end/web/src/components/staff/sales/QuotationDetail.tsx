@@ -10,10 +10,12 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import CarkartRequestPanel from './CarkartRequestPanel';
 import CustomerBankCard from './CustomerBankCard';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import SalesTypeBadge from './SalesTypeBadge';
 import DiscountApprovalPanel from './DiscountApprovalPanel';
+import OnOrderPanel from './OnOrderPanel';
 import ProductLink from '@/components/staff/ProductLink';
 import { whatsappNumber } from './PaymentLinkCard';
 import { approvalBlocks, errorMessage, leadHref, percentText, quotationPdfHref, rupees, type Quotation } from './types';
@@ -62,6 +64,12 @@ export default function QuotationDetail({ id }: { id: string }) {
   const accept = useMutation({
     mutationFn: () => apiClient.post<{ orderId: string }>(`/staff/sales/quotations/${encodeURIComponent(id)}/accept`, {}),
     onSuccess: (res) => {
+      const made = q.data?.quotation;
+      showActionMessage({
+        id: `quotation:${id}`, title: `Order created from ${made?.number ?? 'the quotation'}`,
+        detail: made ? `${rupees(made.totalAmount)} for ${made.customer.name}. It is not paid yet.` : 'It is not paid yet.',
+        next: 'choose how the customer will pay, and share it with them.',
+      });
       refresh();
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
       router.push(`/team/sales/orders/${res.orderId}`);
@@ -70,7 +78,14 @@ export default function QuotationDetail({ id }: { id: string }) {
   });
   const cancel = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/quotations/${encodeURIComponent(id)}/cancel`, {}),
-    onSuccess: () => { setError(''); refresh(); },
+    onSuccess: () => {
+      const gone = q.data?.quotation;
+      showActionMessage({
+        id: `quotation:${id}`, title: `Quotation ${gone?.number ?? ''} cancelled`.replace('  ', ' '),
+        detail: gone ? `${rupees(gone.totalAmount)} for ${gone.customer.name}. It can no longer be accepted.` : 'It can no longer be accepted.',
+      });
+      setError(''); refresh();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not cancel the quotation.')),
   });
 
@@ -127,7 +142,7 @@ export default function QuotationDetail({ id }: { id: string }) {
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
               <FileText className="h-4 w-4" /> Quotation PDF
             </a>}
-            {quote.customer.phone && !needsApproval && (
+            {quote.customer.phone && !needsApproval && !quote.onOrder && (
               <a href={`https://wa.me/${whatsappNumber(quote.customer.phone)}?text=${encodeURIComponent(quotationMessage(quote))}`}
                 target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">
@@ -151,11 +166,12 @@ export default function QuotationDetail({ id }: { id: string }) {
 
           {editable && (
             <div className="mt-4">
-              <HoldControl base={`/staff/sales/quotations/${encodeURIComponent(quote.id)}`} hold={quote.hold} what="quotation" onDone={refresh} />
+              <HoldControl base={`/staff/sales/quotations/${encodeURIComponent(quote.id)}`} hold={quote.hold} what="quotation" name={quote.number} onDone={refresh} />
             </div>
           )}
 
-          {open && !needsApproval && (
+          <OnOrderPanel quote={quote} onChanged={refreshOne} />
+          {open && !needsApproval && !quote.onOrder && (
             <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-4">
               <p className="text-sm font-semibold text-green-900">Has the client agreed?</p>
               <p className="mb-3 text-sm text-green-800">

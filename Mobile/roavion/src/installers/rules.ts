@@ -164,3 +164,60 @@ export function weekHours(hours: InstallerHours[]): { day: string; text: string 
     return { day, text: slots.length ? slots.map((h) => `${formatTime(h.opens)} – ${formatTime(h.closes)}`).join(', ') : 'Closed' };
   });
 }
+
+// ── State and City lists, and "nearest to an area" (as on the website) ──────
+
+const az = (list: string[]) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+/** States that have an installer, A to Z. */
+export const statesOf = (items: Pick<Installer, 'state'>[]): string[] => az(items.map((i) => i.state));
+
+/** Cities of one state (or of all), A to Z. */
+export const citiesOf = (items: Pick<Installer, 'state' | 'city'>[], state: string): string[] =>
+  az(items.filter((i) => !state || i.state.toLowerCase() === state.toLowerCase()).map((i) => i.city));
+
+export function inPlace<T extends Pick<Installer, 'state' | 'city'>>(items: T[], state: string, city: string): T[] {
+  return items.filter(
+    (i) => (!state || i.state.toLowerCase() === state.toLowerCase()) && (!city || i.city.toLowerCase() === city.toLowerCase()),
+  );
+}
+
+interface LatLng { lat: number; lng: number }
+
+/** A place the customer typed: where it is, and what to call it. */
+export interface Area extends LatLng { label: string }
+
+/** Great-circle distance in km. */
+export function distanceKm(a: LatLng, b: LatLng): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2
+    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export const formatKm = (km: number): string => (km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString('en-IN')} km`);
+
+/** Nearest first. */
+export const nearestFirst = <T extends LatLng>(items: T[], from: LatLng): T[] =>
+  [...items].sort((a, b) => distanceKm(from, a) - distanceKm(from, b));
+
+const plain = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** A city or PIN one of our installers is in: answered without asking the server. */
+export function areaFromInstallers(items: Pick<Installer, 'city' | 'pincode' | 'lat' | 'lng'>[], text: string): Area | null {
+  const t = plain(text);
+  if (t.length < 2) return null;
+  const hits = items.filter((i) => plain(i.city) === t || i.pincode === t);
+  if (!hits.length) return null;
+  const mean = (pick: (i: LatLng) => number) => hits.reduce((sum, i) => sum + pick(i), 0) / hits.length;
+  return { lat: mean((i) => i.lat), lng: mean((i) => i.lng), label: plain(hits[0].city) === t ? hits[0].city : text.trim() };
+}
+
+/** The server's answer for an area, or null when it has no usable position. */
+export function toArea(raw: unknown, typed: string): Area | null {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const lat = num(r.lat);
+  const lng = num(r.lng);
+  if (lat === null || lng === null) return null;
+  return { lat, lng, label: str(r.label) || typed.trim() };
+}

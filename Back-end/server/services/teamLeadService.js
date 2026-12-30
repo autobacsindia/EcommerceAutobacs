@@ -36,10 +36,10 @@ import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import {
   LEAD_STATUSES, OPEN_LEAD_STATUSES, NURTURE_SOURCE, LEAD_QUIET_DAYS, WEBSITE_LEAD, WHATSAPP_ONLY_LEAD,
-  FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_CLOSING, SOURCE_TYPES,
+  FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_CLOSING, NO_BUY_REASONS, SOURCE_TYPES,
 } from '../config/leadConstants.js';
 import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, istDayStart, istRange } from '../utils/listQuery.js';
-import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
+import { phoneSearchPattern, normalizePhone, normalizeEmail, toE164India } from '../utils/identity.js';
 import { compactPhone, emailClause, isPhoneText, noMatch, phoneClause } from '../utils/contactSearch.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
@@ -50,6 +50,8 @@ import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 import { readNextAt, readReason } from './metaLeadDeadlineService.js';
 import { istMidnight } from './followUp/officeClock.js';
 import { resolvedView } from './leadResolution.js';
+import { couponsForLeads, holdsCoupon } from './couponFollowUp/leadCoupons.js';
+import { optedOutAmong } from './whatsapp/optOutService.js';
 import { alertLeadGiven, markLeadOpened } from './leadAutoAssign/leadAlerts.js';
 
 const DAY_MS = 24 * 3_600_000;
@@ -209,7 +211,7 @@ export async function countOverdueLeads(user, { now = new Date(), everyone = fal
   return rep ? leadRepository.countOverdue(now, rep._id) : 0;
 }
 
-export function rowOf(lead, actor, now = new Date(), items = undefined) {
+export function rowOf(lead, actor, now = new Date(), items = undefined, { coupon = null, noMessages = false } = {}) {
   const rep = lead.assignedRep && typeof lead.assignedRep === 'object' ? lead.assignedRep : null;
   const ownerUserId = rep?.user ? idOf(rep.user) : null;
   const last = lead.activities?.[lead.activities.length - 1];
@@ -243,7 +245,20 @@ export function rowOf(lead, actor, now = new Date(), items = undefined) {
     resolved: lead.status === 'lost' ? resolvedView(lead.resolution, { fallbackText: lead.lostReason || '', fallbackAt: lastUpdateAt }) : null,
     canResolve: canReassign(actor) || (canFollowUp(actor) && !!ownerUserId && ownerUserId === idOf(actor._id)),
     contact,
+    // The coupon they hold and did not (yet) buy with, or null (services/couponFollowUp).
+    coupon,
+    // Replied STOP on WhatsApp: call them, never message.
+    noMessages,
   };
+}
+
+/** Lead id → the parts of a row that live elsewhere: the coupon and a STOP on WhatsApp. */
+async function extrasFor(leads, now) {
+  const [coupons, stopped] = await Promise.all([
+    couponsForLeads(leads, now),
+    optedOutAmong(leads.map((l) => toE164India(l.phone))),
+  ]);
+  return new Map(leads.map((l) => [idOf(l._id), { coupon: coupons.get(idOf(l._id)) ?? null, noMessages: stopped.has(toE164India(l.phone)) }]));
 }
 
 // ── List ──────────────────────────────────────────────────────────────────────
@@ -381,8 +396,8 @@ export async function listTeamLeads(actor, params = {}) {
     find: (q, o) => leadRepository.teamPage(q, o),
   });
   const now = new Date();
-  const lines = await lineItemsFor(items);
-  return { ...page, leads: items.map((l) => rowOf(l, actor, now, lines.get(idOf(l._id)))), you: youOf(actor, myRep) };
+  const [lines, extras] = await Promise.all([lineItemsFor(items), extrasFor(items, now)]);
+  return { ...page, leads: items.map((l) => rowOf(l, actor, now, lines.get(idOf(l._id)), extras.get(idOf(l._id)))), you: youOf(actor, myRep) };
 }
 
 /**
@@ -426,13 +441,17 @@ const HISTORY_LABELS = {
 };
 
 /** A history line's label: a follow-up shows its status ("No response"). */
-const historyLabel = (a) =>
-  (a.type === 'follow_up' && FOLLOW_UP_STATUSES[a.meta?.status]) || HISTORY_LABELS[a.type] || a.type;
+const historyLabel = (a) => {
+  const label = (a.type === 'follow_up' && FOLLOW_UP_STATUSES[a.meta?.status]) || HISTORY_LABELS[a.type] || a.type;
+  const reason = NO_BUY_REASONS[a.meta?.noBuyReason];
+  return reason ? `${label} · ${reason}` : label;
+};
 
 /** The row with its products read — for a single lead after a write or on open. */
 async function rowWithItems(lead, actor) {
-  const lines = await lineItemsFor([lead]);
-  return rowOf(lead, actor, new Date(), lines.get(idOf(lead._id)));
+  const now = new Date();
+  const [lines, extras] = await Promise.all([lineItemsFor([lead]), extrasFor([lead], now)]);
+  return rowOf(lead, actor, now, lines.get(idOf(lead._id)), extras.get(idOf(lead._id)));
 }
 
 export async function teamLeadRow(leadId, actor) {
@@ -507,7 +526,7 @@ export async function releaseLead(actor, leadId) {
   const current = await leadRepository.teamDetail(leadId, 1);
   if (!current) throw fail('Lead not found.', 404);
   const rep = current.assignedRep;
-  if (!rep) return { outcome: 'already_free', lead: rowOf(current, actor) };
+  if (!rep) return { outcome: 'already_free', lead: await rowWithItems(current, actor) };
   const mine = !!rep.user && idOf(rep.user) === idOf(actor._id);
   if (!mine && !canReassign(actor)) throw fail('Only the person following up, the GTM head or admin can do this.', 403);
   const moved = await leadRepository.moveOwner(leadId, {
@@ -531,7 +550,7 @@ export async function reassignLead(actor, leadId, userId) {
   if (!OPEN_LEAD_STATUSES.includes(current.status)) throw fail('This lead is closed.', 409);
   const toRep = await salesRepRepository.findOrCreateForUser(target);
   const from = current.assignedRep;
-  if (from && idOf(from._id) === idOf(toRep._id)) return { outcome: 'unchanged', lead: rowOf(current, actor) };
+  if (from && idOf(from._id) === idOf(toRep._id)) return { outcome: 'unchanged', lead: await rowWithItems(current, actor) };
 
   const moved = await leadRepository.moveOwner(leadId, {
     fromRepId: from ? from._id : null, toRepId: toRep._id, actorId: actor._id, action: 'reassign',
@@ -627,6 +646,7 @@ const REACHED = new Set(['responded', 'whatsapp', 'other', 'converted']);
  *
  *   status  one of FOLLOW_UP_STATUSES; `other` needs a note
  *   note    optional free text (≤ FOLLOW_UP_NOTE_MAX)
+ *   noBuyReason  coupon leads only, optional: why they did not buy (NO_BUY_REASONS)
  *
  * Who: the person following up, the GTM head, admin. The lead must be open and
  * someone must be following it up (click Follow up first).
@@ -646,6 +666,9 @@ export async function recordFollowUp(actor, leadId, body = {}) {
   const { value: note, tooLong } = cleanRichTextWithin(body.note, FOLLOW_UP_NOTE_MAX);
   if (tooLong) throw fail(`Keep the note under ${FOLLOW_UP_NOTE_MAX} characters.`, 400);
   if (status === 'other' && !note) throw fail('Type what happened when you pick "Others".', 400);
+  const noBuyReason = body.noBuyReason == null || body.noBuyReason === '' ? null : String(body.noBuyReason);
+  if (noBuyReason && !Object.hasOwn(NO_BUY_REASONS, noBuyReason)) throw fail('Pick why they did not buy.', 400);
+  if (noBuyReason === 'other' && !note) throw fail('Type the reason when you pick "Other reason".', 400);
   // When to try again (as on Meta leads), moved into office hours: every outcome that
   // leaves the lead open asks; Converted / Not interested close it and clear it. The
   // website always sends one; a caller that sends none (the phone app) gets the next
@@ -673,11 +696,13 @@ export async function recordFollowUp(actor, leadId, body = {}) {
   const now = new Date();
   const last = current.activities?.[current.activities.length - 1];
   if (last?.type === 'follow_up' && idOf(last.by) === idOf(actor._id) && last.meta?.status === status
-    && (last.notes || '') === note && now - new Date(last.at) < DUPLICATE_WINDOW_MS) {
+    && (last.notes || '') === note && (last.meta?.noBuyReason ?? null) === noBuyReason && now - new Date(last.at) < DUPLICATE_WINDOW_MS) {
     return { outcome: 'duplicate', lead: await rowWithItems(current, actor) };
   }
 
-  const set = { followUpStatus: status, followUpStatusAt: now };
+  // The reason belongs to a coupon; on any other lead it is dropped.
+  const reason = noBuyReason && holdsCoupon(current) ? { noBuyReason } : {};
+  const set = { followUpStatus: status, followUpStatusAt: now, ...reason };
   if (REACHED.has(status) || status === 'not_interested') Object.assign(set, { lastContactedAt: now, contactedBy: actor._id });
   // A call nobody answered is still a contact attempt: it restarts the hot-soup clock,
   // and the next try is due when they said (the lead stays "new" until someone answers).
@@ -688,7 +713,7 @@ export async function recordFollowUp(actor, leadId, body = {}) {
     ownerRepId: rep._id,
     openStatuses: OPEN_LEAD_STATUSES,
     // Credited to the owner when it is theirs; otherwise the head / admin by login.
-    entry: { type: 'follow_up', by: actor._id, rep: mine ? rep._id : null, at: now, notes: note, meta: { status, via: 'team', ...(nextAt && { nextAt }) } },
+    entry: { type: 'follow_up', by: actor._id, rep: mine ? rep._id : null, at: now, notes: note, meta: { status, via: 'team', ...reason, ...(nextAt && { nextAt }) } },
     set,
   });
   if (!saved) return { outcome: 'changed', lead: await teamLeadRow(leadId, actor) };

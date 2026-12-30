@@ -46,9 +46,12 @@ export type FlushReport = { sent: PunchResult[]; refused: QueuedPunch[]; expired
 export type QueueDeps = {
   store: JsonStore;
   deleteFrames: (frames: Frame[]) => Promise<void>;
+  /** Where the frames are now, or null when one is gone from the phone. */
+  findFrames?: (frames: Frame[]) => Promise<Frame[] | null>;
   now?: () => number;
 };
 
+export const PHOTO_GONE = 'PHOTO_GONE';
 const QUEUE_KEY = 'punch-queue.v1';
 const POOL_KEY = 'offline-challenges.v1';
 
@@ -58,7 +61,7 @@ export function isRetryable(err: unknown): boolean {
   return err.transient || err.status === 401 || err.notAvailable;
 }
 
-export function createPunchQueue({ store, deleteFrames, now = Date.now }: QueueDeps) {
+export function createPunchQueue({ store, deleteFrames, findFrames, now = Date.now }: QueueDeps) {
   let items: QueuedPunch[] | null = null;
   let flushing: Promise<FlushReport> | null = null;
   // Serialise every read-modify-write so enqueue during a flush is never lost.
@@ -113,6 +116,25 @@ export function createPunchQueue({ store, deleteFrames, now = Date.now }: QueueD
         });
         report.expired.push(q);
         continue;
+      }
+      // Without its photo it can never be sent: say so now, while HR can still fix the day.
+      const frames = findFrames && q.input.frames.length ? await findFrames(q.input.frames).catch(() => q.input.frames) : q.input.frames;
+      if (!frames) {
+        await serial(async () => {
+          q.state = 'refused';
+          q.code = PHOTO_GONE;
+          q.message = 'Not sent: its photo is no longer on this phone. Ask HR to fix this day.';
+          await dropFrames(q);
+          await save();
+        });
+        report.refused.push(q);
+        continue;
+      }
+      if (frames.some((f, i) => f.uri !== q.input.frames[i].uri)) {
+        await serial(async () => {
+          q.input = { ...q.input, frames };
+          await save();
+        });
       }
       try {
         const result = await send(q.input);

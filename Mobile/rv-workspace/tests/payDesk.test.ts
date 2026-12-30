@@ -2,7 +2,7 @@ import { actBody, amountText, billAmount, createPayDeskApi, fileLabel, kindLine,
 
 const NOW = Date.parse('2026-12-08T10:00:00.000Z');
 const input = (over: Partial<PayInput> = {}): PayInput => ({
-  method: 'bank', reference: ' UTR123 ', transactionAt: '2026-12-08T09:00:00.000Z', paidFrom: 'inr', rupees: '', sentAmount: '', accountLabel: '', note: '', proof: [], ...over,
+  method: 'bank', reference: ' UTR123 ', transactionAt: '2026-12-08T09:00:00.000Z', paidFrom: 'inr', rupees: '', sentAmount: '', accountLabel: '', note: '', proof: [], check: { kind: 'matched', amount: 1 }, slipToken: '', proofReason: '', ...over,
 });
 const RUPEE = { currency: 'INR', foreignAmount: null, rupeesPending: false, payVersion: 'v1' };
 const THB = { currency: 'THB', foreignAmount: 22950, rupeesPending: true, payVersion: 'v2' };

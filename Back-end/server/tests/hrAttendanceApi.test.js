@@ -9,9 +9,9 @@
  *   - refused punches (fence, accuracy, mocked, sequence, face) are 422 + code and NOT stored
  *   - offline punches: future → refused; older than offlineMaxHours → pending_review
  *   - phone binding: first binds, one change allowed, second change in the cooldown → HR
- *   - corrections + review + overtime are CAS-decided once, recompute the day, audit
+ *   - corrections + review are CAS-decided once, recompute the day, audit
  *   - payroll exports: monthSummary, markMonthLocked → changedAfterLock
- *   - auto-close closes at the shift end, never overtime, idempotent
+ *   - auto-close closes at the shift end, idempotent
  */
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
@@ -41,6 +41,7 @@ const { default: FaceProfile } = await import('../models/hr/FaceProfile.js');
 const { default: FaceReviewPhoto } = await import('../models/hr/FaceReviewPhoto.js');
 const { default: EmployeeDevice } = await import('../models/hr/EmployeeDevice.js');
 const { default: HrAuditLog } = await import('../models/hr/HrAuditLog.js');
+const { default: HrNotification } = await import('../models/hr/HrNotification.js');
 const { default: HrShift } = await import('../models/hr/HrShift.js');
 const { default: HrSettings } = await import('../models/hr/HrSettings.js');
 const { loadHrModels } = await import('../scripts/create-hr-indexes.js');
@@ -231,7 +232,7 @@ describe('auth and who may see what', () => {
       expect((await a.agent.get(`${API}/sites`)).status).toBe(403);
       expect((await a.agent.get(`${API}/punches/review`)).status).toBe(403);
       expect((await a.agent.get(`${API}/corrections`)).status).toBe(403);
-      expect((await a.agent.post(`${API}/employees/${bobP._id}/attendance/2026-12-01/overtime`).send({ approvedMinutes: 10 })).status).toBe(403);
+      expect((await a.agent.post(`${API}/employees/${bobP._id}/attendance/2026-12-01/overtime`).send({ approvedMinutes: 10 })).status).toBe(410);
     }
   });
 });
@@ -728,6 +729,8 @@ describe('punch', () => {
     expect(ok.body.punch.status).toBe('accepted');
     expect(['present', 'holiday_worked']).toContain(ok.body.day.status);
     expect((await hr.agent.post(`${API}/punches/${inbox.body.items[0].id}/decide`).send({ decision: 'reject' })).status).toBe(409);
+    // Accepted needs nothing from her, and the refused second answer never happened.
+    expect(await HrNotification.countDocuments({ type: 'punch_rejected' })).toBe(0);
   });
 
   test('a review with no failed attempt behind it is refused', async () => {
@@ -862,6 +865,12 @@ describe('corrections', () => {
     expect(await AttendancePunch.countDocuments({ employee: aliceP._id, source: 'correction' })).toBe(1);
     expect((await hr.agent.post(`${API}/corrections/${a.body.correction.id}/decide`).send({ decision: 'approve', rev: 1 })).status).toBe(409);
     expect(await HrAuditLog.countDocuments({ action: 'correction.approved' })).toBe(1);
+    // Alice hears the answer once: the refused stale and repeat decisions told her nothing.
+    const told = await HrNotification.find({ type: 'correction_decided' }).lean();
+    expect(told).toHaveLength(1);
+    expect(String(told[0].employee)).toBe(String(aliceP._id));
+    expect(told[0]).toMatchObject({ title: 'Attendance fix approved', path: '/history' });
+    expect(told[0].body).toMatch(/^Your missed clock-in on .* is added\.$/);
 
     // Bob can't see Alice's corrections.
     const bobs = await bob.agent.get(`${API}/me/corrections`);
@@ -926,30 +935,52 @@ describe('HR never decides their own attendance (owner, 2026-12-05)', () => {
   });
 });
 
-describe('overtime, month view, payroll exports, auto-close', () => {
+describe('month view, payroll exports, auto-close', () => {
   const manual = (agent, employeeId, type, at, date) => agent.post(`${API}/employees/${employeeId}/punches`)
     .send({ clientPunchId: uid(), type, at: at.toISOString(), ...(date ? { date } : {}) });
 
-  test('HR manual punches → overtime computed; HR approves at most what was worked', async () => {
+  test('HR manual punches: a long day is one present day, with no overtime', async () => {
     const date = pastWorkday(2);
     expect((await manual(hr.agent, aliceP._id, 'in', istInstant(date, '09:00'))).status).toBe(201);
-    // 09:00–20:00 = 11 h; the fallback shift (10:00–18:00) is a full day at 8 h → 180 overtime.
     const out = await manual(hr.agent, aliceP._id, 'out', istInstant(date, '20:00'));
-    expect(out.body.day).toMatchObject({ overtimeMinutes: 180, status: 'present' });
-    const tooMuch = await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 999 });
-    expect(tooMuch.status).toBe(400);
-    const ok = await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 120, overtimeMinutes: 180 });
-    expect(ok.status).toBe(200);
-    expect(ok.body.day.overtimeApprovedMinutes).toBe(120);
+    expect(out.body.day).toMatchObject({ status: 'present', workedMinutes: 660, overtimeMinutes: 0, overtimeStatus: 'none' });
 
     const month = await alice.agent.get(`${API}/me/attendance?month=${monthOf(date)}`);
     expect(month.status).toBe(200);
-    expect(month.body.days.find((d) => d.date === date)).toMatchObject({ status: 'present', overtimeApprovedMinutes: 120 });
+    expect(month.body.days.find((d) => d.date === date)).toMatchObject({ status: 'present', workedMinutes: 660 });
 
     const s = await monthSummary(aliceP._id, monthOf(date));
     expect(s.presentDays).toBeGreaterThanOrEqual(1);
-    expect(s.overtimeApprovedMinutes).toBe(120);
+    expect(s).not.toHaveProperty('overtimeApprovedMinutes');
     expect(s.daysInMonth).toBeGreaterThanOrEqual(28);
+  });
+
+  test('overtime stored before it was removed: kept in the database, hidden everywhere, harmless to older apps', async () => {
+    const date = pastWorkday(2);
+    await manual(hr.agent, aliceP._id, 'in', istInstant(date, '09:00'));
+    await manual(hr.agent, aliceP._id, 'out', istInstant(date, '20:00'));
+    const stored = { overtimeMinutes: 180, overtimeApprovedMinutes: 120, overtimeStatus: 'approved', overtimeDecidedOn: 180, overtimeNote: 'ok' };
+    const row = await AttendanceDay.findOneAndUpdate({ employee: aliceP._id, date }, { $set: stored }, { new: true }).lean();
+
+    // A recompute (here: leave changes call it) leaves the old figures alone.
+    await recomputeDays(aliceP._id, date, date);
+    expect(await AttendanceDay.findById(row._id).lean()).toMatchObject(stored);
+
+    // Older app versions still read these fields: zeros, never missing.
+    const month = (await alice.agent.get(`${API}/me/attendance?month=${monthOf(date)}`)).body;
+    expect(month.days.find((d) => d.date === date)).toMatchObject({ overtimeMinutes: 0, overtimeApprovedMinutes: 0, overtimeStatus: 'none' });
+    expect(month.summary).toMatchObject({ overtimeApprovedMinutes: 0, otApprovedMinutes: 0, otPendingMinutes: 0 });
+
+    // ...and still call these routes.
+    const list = await hr.agent.get(`${API}/overtime/pending?limit=50`);
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual({ success: true, items: [], nextCursor: null });
+    for (const path of [`/attendance/${row._id}/overtime/decide`, `/employees/${aliceP._id}/attendance/${date}/overtime`]) {
+      const r = await hr.agent.post(API + path).send({ decision: 'approve', approvedMinutes: 10 });
+      expect(r.status).toBe(410);
+      expect(r.body.message).toMatch(/no longer used/);
+    }
+    expect(await AttendanceDay.findById(row._id).lean()).toMatchObject(stored);
   });
 
   test('after markMonthLocked, a later correction shows up in changedAfterLock', async () => {
@@ -962,7 +993,7 @@ describe('overtime, month view, payroll exports, auto-close', () => {
     expect(changed).toEqual([expect.objectContaining({ employee: String(aliceP._id), date })]);
   });
 
-  test('auto-close: closes at the shift end, never overtime, idempotent', async () => {
+  test('auto-close: closes at the shift end, idempotent', async () => {
     const date = pastWorkday(2);
     await manual(hr.agent, aliceP._id, 'in', istInstant(date, '08:00'));
     const r1 = await autoCloseOpenDays(istInstant(addDays(date, 1), '01:00'));
@@ -970,11 +1001,71 @@ describe('overtime, month view, payroll exports, auto-close', () => {
     const out = await AttendancePunch.findOne({ employee: aliceP._id, source: 'auto_close' }).lean();
     expect(out.at.toISOString()).toBe(istInstant(date, '18:00').toISOString()); // fallback shift end
     const day = await AttendanceDay.findOne({ employee: aliceP._id, date }).lean();
-    expect(day).toMatchObject({ autoClosed: true, overtimeMinutes: 0, needsReview: false });
+    expect(day).toMatchObject({ autoClosed: true, needsReview: false });
     const r2 = await autoCloseOpenDays(istInstant(addDays(date, 1), '01:15'));
     expect(r2.closed).toBe(0);
     expect(await AttendancePunch.countDocuments({ employee: aliceP._id, source: 'auto_close' })).toBe(1);
-    expect((await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 0 })).status).toBe(409);
+  });
+
+  describe('the real leaving time replaces the automatic one', () => {
+    const date = pastWorkday(2);
+    const nextDay = istInstant(addDays(date, 1), '01:00');
+    const ask = async (hhmm, type = 'out') => (await alice.agent.post(`${API}/me/corrections`).send({
+      clientRequestId: uid(), date, punchType: type, at: istInstant(date, hhmm).toISOString(), reason: 'Forgot to clock out',
+    })).body.correction.id;
+    const approve = (id) => hr.agent.post(`${API}/corrections/${id}/decide`).send({ decision: 'approve', rev: 0 });
+    const live = () => AttendancePunch.find({ employee: aliceP._id, status: 'accepted' }).sort({ at: 1 }).lean();
+    const day = () => AttendanceDay.findOne({ employee: aliceP._id, date }).lean();
+    beforeEach(async () => {
+      await manual(hr.agent, aliceP._id, 'in', istInstant(date, '10:00'));
+      expect((await autoCloseOpenDays(nextDay)).closed).toBe(1);
+    });
+
+    test.each([['14:00', 240, 'half_day'], ['18:00', 480, 'present'], ['19:10', 550, 'present']])('approved correction, left at %s', async (hhmm, workedMinutes, status) => {
+      const r = await approve(await ask(hhmm));
+      expect(r.status).toBe(200);
+      expect((await live()).map((p) => [p.type, p.source])).toEqual([['in', 'hr_manual'], ['out', 'correction']]);
+      expect(await day()).toMatchObject({ status, workedMinutes, autoClosed: false, needsReview: false });
+      expect((await day()).lastOut.toISOString()).toBe(istInstant(date, hhmm).toISOString());
+      // Kept, not deleted; audited; and the job never puts it back.
+      expect(await AttendancePunch.findOne({ employee: aliceP._id, source: 'auto_close' }).lean()).toMatchObject({ status: 'rejected', reviewedBy: hr.user._id });
+      expect(await HrAuditLog.countDocuments({ action: 'punch.auto_close_replaced' })).toBe(1);
+      expect((await autoCloseOpenDays(nextDay)).closed).toBe(0);
+      expect(await live()).toHaveLength(2);
+    });
+
+    test('HR adds the time by hand; a retry changes nothing more', async () => {
+      const body = { clientPunchId: uid(), type: 'out', at: istInstant(date, '16:00').toISOString(), date };
+      const send = () => hr.agent.post(`${API}/employees/${aliceP._id}/punches`).send(body);
+      expect((await send()).status).toBe(201);
+      expect((await send()).status).toBeLessThan(300);
+      expect((await live()).map((p) => p.source)).toEqual(['hr_manual', 'hr_manual']);
+      expect(await day()).toMatchObject({ workedMinutes: 360, autoClosed: false });
+      expect(await HrAuditLog.countDocuments({ action: 'punch.auto_close_replaced' })).toBe(1);
+    });
+
+    test('a time that still does not fit is refused and leaves the automatic one alone', async () => {
+      const before = await day();
+      expect((await approve(await ask('09:00'))).status).toBe(409);
+      expect((await manual(hr.agent, aliceP._id, 'out', istInstant(date, '09:00'), date)).status).toBe(409);
+      expect((await live()).map((p) => p.source)).toEqual(['hr_manual', 'auto_close']);
+      expect(await day()).toMatchObject({ workedMinutes: before.workedMinutes, autoClosed: true });
+      expect(await HrAuditLog.countDocuments({ action: 'punch.auto_close_replaced' })).toBe(0);
+    });
+
+    test('rejecting the correction keeps the automatic time', async () => {
+      const id = await ask('14:00');
+      expect((await hr.agent.post(`${API}/corrections/${id}/decide`).send({ decision: 'reject', rev: 0 })).status).toBe(200);
+      expect(await day()).toMatchObject({ autoClosed: true });
+      expect((await HrNotification.findOne({ type: 'correction_decided', key: new RegExp(id) }).lean()).title).toBe('Attendance fix not approved');
+    });
+
+    test('a clock-out a person made is never replaced; two approvals at once leave one', async () => {
+      const [a, b] = [await ask('14:00'), await ask('15:00')];
+      const codes = (await Promise.all([approve(a), approve(b)])).map((r) => r.status).sort();
+      expect(codes).toEqual([200, 409]);
+      expect((await live()).map((p) => p.type)).toEqual(['in', 'out']);
+    });
   });
 
   test('eraseFaceData removes the template and every review photo (object, then row)', async () => {

@@ -26,6 +26,8 @@ export function mockCan(status: PayStatus, paidByCredit = false): PayCan {
     hold: decides && status === 'approved',
     release: decides && status === 'on_hold',
     cancel: status === 'submitted' && (admin || !decides),
+    edit: decides ? status === 'submitted' || status === 'approved' || status === 'on_hold' : status === 'submitted',
+    editPayment: decides && status === 'paid' && !paidByCredit, linkOrder: true, linkProject: true,
     moveToCourier: (decides || VIEWER === 'operations' || VIEWER === 'procurement') && (status === 'submitted' || status === 'approved'),
   };
 }
@@ -136,6 +138,46 @@ export function createMockPayDeskApi(): PayDeskApi {
       await wait(250);
       const cur = rows.find((x) => x.id === r.id)!;
       return move(r.id, cur.status, 'edited', '', { categoryLabel: 'Courier', payee: { name: `Courier partner ${courierPartnerId}`, method: 'upi', upiId: 'demo@upi' }, can: { ...cur.can, moveToCourier: false } });
+    },
+    async edit(id, fields) {
+      await wait(400);
+      const cur = rows.find((x) => x.id === id)!;
+      const f = Object.fromEntries(fields);
+      return move(id, cur.status, 'edited', f.reason, { rev: (cur.rev ?? 0) + 1, editedAt: new Date().toISOString(), ...(f.amount ? { amount: Number(f.amount) } : {}), description: f.description, ...(f.payee ? { payee: JSON.parse(f.payee) } : {}) });
+    },
+    async editPaid(id, fields) {
+      await wait(400);
+      const cur = rows.find((x) => x.id === id)!;
+      const f = Object.fromEntries(fields);
+      return move(id, 'paid', 'payment_edited', f.reason, { payment: { ...cur.payment!, method: f.method, reference: f.reference, transactionAt: f.transactionAt } });
+    },
+    async addManual(fields) {
+      await wait(400);
+      const f = Object.fromEntries(fields);
+      const cur = rows.find((x) => x.status === 'paid') ?? rows[0];
+      const row: PayDetail = {
+        ...cur, id: `pr-manual-${rows.length}`, number: `PR-2026-09${rows.length}`, kind: 'expense', status: 'paid', statusLabel: 'Paid', amount: Number(f.amount), description: f.description, credit: null, files: [],
+        payee: { name: f.payee ? JSON.parse(f.payee).name : 'Demo payee', method: '' }, payment: { method: f.method, reference: f.reference, transactionAt: f.transactionAt, paidAt: new Date().toISOString() },
+        manual: { addedByName: 'Demo Accounts', addedAt: new Date().toISOString(), paidFrom: f.paidFrom, paidBy: f.paidBy, relatedPayment: null },
+      };
+      rows = [row, ...rows];
+      return row;
+    },
+    async linkOrder(id, orderId) {
+      await wait(300);
+      return move(id, rows.find((x) => x.id === id)!.status, 'edited', '', { order: orderId ? { id: orderId, number: `#${orderId.toUpperCase()}` } : null });
+    },
+    async setLinks(id, body) {
+      await wait(300);
+      const cur = rows.find((x) => x.id === id)!;
+      return move(id, cur.status, 'edited', '', {
+        ...('project' in body ? { project: body.project ? { id: 'p', code: body.project, name: '' } : null } : {}),
+        ...('task' in body ? { task: body.task ? { id: 't', code: body.task, title: '' } : null } : {}), ...('reference' in body ? { reference: body.reference } : {}),
+      });
+    },
+    async readSlip() {
+      await wait(600);
+      return { status: 'unreadable', message: 'Demo: screenshots are not read.', token: 'demo' };
     },
     async pay(r, input) {
       await wait(400);

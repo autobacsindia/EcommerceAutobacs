@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Truck, Clock, MapPin, CreditCard } from 'lucide-react';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import FaqSection from '@/components/faq/FaqSection';
 import { SUPPORT_PHONE_DISPLAY } from '@/lib/contactInfo';
 import { useDeliveryFeesPublic } from '@/hooks/queries/useDeliveryFeesPublic';
 
@@ -218,6 +219,8 @@ export default function ShippingPage() {
               </div>
             </div>
           </div>
+
+          <FaqSection place="shipping" className="mb-6" />
 
           {/* Related links */}
           <div className="bg-gold/10 border border-gold/30 rounded-lg p-6">

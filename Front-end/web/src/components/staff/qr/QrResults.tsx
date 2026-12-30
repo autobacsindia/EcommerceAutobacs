@@ -7,6 +7,8 @@ import { Loader2, Search } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
+import CouponFollowUp from '../coupons/CouponFollowUp';
+import { stageText } from '../coupons/couponLead';
 import { errorMessage, rupees } from '../sales/types';
 import { box, btn, input, type QrRegistration, type QrRegistrationPage, type QrSummary } from './types';
 
@@ -17,6 +19,12 @@ const STATUS: Record<QrRegistration['status'], { label: string; cls: string }> =
   returned: { label: 'Order cancelled or refunded', cls: 'border-red-200 bg-red-50 text-red-800' },
   expired: { label: 'Expired', cls: 'border-gray-200 bg-gray-100 text-gray-600' },
 };
+const SHOWS = [
+  { value: 'to_follow_up', label: 'Not bought, nobody following up', empty: 'Nobody is waiting for a follow-up.' },
+  { value: 'following', label: 'Being followed up', empty: 'Nobody is being followed up yet.' },
+  { value: 'bought', label: 'Bought', empty: 'Nobody has bought yet.' },
+  { value: '', label: 'Everyone', empty: 'Nobody has registered yet.' },
+];
 const n = (v: number) => v.toLocaleString('en-IN');
 
 export function QrNumbers({ id }: { id: string }) {
@@ -64,21 +72,24 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-export function QrPeople({ id, orderHref }: { id: string; orderHref: (id: string) => string }) {
+export function QrPeople({ id, orderHref, followUps = false }: { id: string; orderHref: (id: string) => string; followUps?: boolean }) {
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
+  const [show, setShow] = useState(followUps ? 'to_follow_up' : '');
   const q = useInfiniteQuery({
-    queryKey: staffKeys.qrRegistrations(id, search),
+    queryKey: staffKeys.qrRegistrations(id, search, show),
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams();
       if (pageParam) p.set('cursor', pageParam);
       if (search) p.set('search', search);
+      if (show) p.set('show', show);
       return apiClient.get<QrRegistrationPage>(`/staff/qr-campaigns/${id}/registrations${p.size ? `?${p}` : ''}`);
     },
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor || undefined,
   });
   const people = q.data?.pages.flatMap((p) => p.registrations) ?? [];
+  const canPick = followUps && !!q.data?.pages[0]?.canPick;
   return (
     <section aria-label="People" className={box}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,18 +100,33 @@ export function QrPeople({ id, orderHref }: { id: string; orderHref: (id: string
           <button type="submit" className={btn} aria-label="Search"><Search className="h-4 w-4" /></button>
         </form>
       </div>
+      <div role="group" aria-label="Which people" className="mt-3 flex flex-wrap gap-2">
+        {SHOWS.map((x) => (
+          <button key={x.value} type="button" aria-pressed={show === x.value} onClick={() => setShow(x.value)}
+            className={`min-h-10 rounded-full px-3 py-1.5 text-sm font-medium ${show === x.value ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
+            {x.label}
+          </button>
+        ))}
+      </div>
       {q.isLoading && <p className="mt-4 flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
       {q.isError && <p role="alert" className="mt-4 text-sm text-red-700">{errorMessage(q.error, 'Could not load the list.')}</p>}
-      {q.isSuccess && !people.length && <p className="mt-4 text-sm text-gray-500">{search ? 'Nobody matches that search.' : 'Nobody has registered yet.'}</p>}
+      {q.isSuccess && !people.length && (
+        <p className="mt-4 text-sm text-gray-500">
+          {q.hasNextPage ? 'Nobody on this page. Press Show more to look further back.' : search ? 'Nobody matches that search.' : SHOWS.find((x) => x.value === show)?.empty}
+        </p>
+      )}
       <ul className="mt-4 divide-y divide-gray-100">
         {people.map((r) => {
           const s = STATUS[r.status];
+          // Someone else is on it: their name and number to read, not a button to ring over them.
+          const others = r.followUp?.state === 'held' && !r.followUp.mine;
           return (
             <li key={r.id} className="grid gap-x-6 gap-y-1 py-3 text-sm sm:grid-cols-[1.2fr_1fr_1.1fr]">
               <div className="min-w-0">
                 <p className="font-semibold text-gray-900">{r.name}</p>
-                <p className="text-gray-700"><a className="hover:underline" href={`tel:+91${r.phone}`}>{r.phone}</a></p>
+                <p className="text-gray-700">{others ? r.phone : <a className="hover:underline" href={`tel:+91${r.phone}`}>{r.phone}</a>}</p>
                 <p className="break-all text-gray-700">{r.email}</p>
+                {r.noMessages && <p className="text-xs font-medium text-red-700">Do not message: replied STOP on WhatsApp. Call only.</p>}
               </div>
               <div>
                 <p className="font-mono font-semibold tracking-wide text-gray-900">{r.code}</p>
@@ -116,6 +142,8 @@ export function QrPeople({ id, orderHref }: { id: string; orderHref: (id: string
                     {' '}· {rupees(r.order.total)}<br />{rupees(r.order.discount)} off · {formatDateTimeIST(r.order.createdAt)}
                   </p>
                 )}
+                {r.stage && !r.order && <p className="mt-1 text-xs text-gray-600">{stageText(r.stage)}</p>}
+                {r.followUp && <CouponFollowUp key={show} path={`/staff/qr-campaigns/registrations/${r.id}/follow-up`} name={r.name} value={r.followUp} canPick={canPick} />}
               </div>
             </li>
           );

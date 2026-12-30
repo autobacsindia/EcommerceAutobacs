@@ -1,5 +1,7 @@
 'use client';
 
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { creditActionMessage } from './actionMessages';
 import EntityLink from '@/components/ui/EntityLink';
 import { useContext, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -280,7 +282,8 @@ function EntryActions({ e }: { e: CreditEntry }) {
     setError('');
     try {
       // The version on screen: if it was edited since, the server says "check it again".
-      await decideCredit(e.id, action, note, e.rev);
+      const res = await decideCredit(e.id, action, note, e.rev);
+      showActionMessage(creditActionMessage(action, res?.entry ?? e, note));
       // ['suppliers'] covers the credit lists and the directory's "Owes us" chip.
       await Promise.all([qc.invalidateQueries({ queryKey: ['suppliers'] }), qc.invalidateQueries({ queryKey: paymentKeys.all })]);
     } catch (err) {

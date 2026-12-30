@@ -129,6 +129,8 @@ describe('ProductController Unit Tests', () => {
         // to /products/suggestions — one probe per search instead of two, and one
         // fewer round trip on every zero-result search.
         corrections: [],
+        correctedQuery: null,
+        suggestedProducts: [],
         count: 1,
         ...mockResults.pagination,
         products: mockResults.products,

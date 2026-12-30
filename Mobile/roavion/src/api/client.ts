@@ -19,7 +19,7 @@
  */
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
-import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
+import { reportNetworkFailure, reportNetworkSuccess, serverStillAnswers } from '../net/connectivity';
 import { fetchWithTimeout, TimeoutError } from '../net/timeout';
 import { APP_CLIENT } from '../auth/googleLink';
 import { readTokenPair, refreshOutcome, shouldRefresh, singleFlight, type TokenPair } from '../auth/session';
@@ -268,8 +268,11 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
     // An upload can also fail on the phone itself (the file is gone, a part that
     // cannot be sent). Blaming the signal then sends the customer in circles, so
     // ask the server first: if it answers, the connection was fine.
-    if (form && (await pingApi())) {
-      throw new ApiError('The photo could not be sent. Please try again or choose another one.', 0, 'UPLOAD_FAILED');
+    // Any other request can fail alone too (a connection cut while the app slept).
+    if (await serverStillAnswers(answers)) {
+      throw form
+        ? new ApiError('The photo could not be sent. Please try again or choose another one.', 0, 'UPLOAD_FAILED')
+        : new ApiError('This did not go through. Please try again.', 0, 'NOT_SENT');
     }
     reportNetworkFailure();
     // No connection, flight mode, captive wifi… one clear sentence, not a stack.
@@ -315,19 +318,22 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
   return (data ?? {}) as T;
 }
 
-/**
- * Cheapest possible "is the server reachable?" check, used by the offline
- * banner. Any HTTP answer counts as reachable; only a failed connection does not.
- */
-export async function pingApi(): Promise<boolean> {
+/** One plain "are you there?" to the server. Any HTTP answer counts. */
+async function answers(): Promise<boolean> {
   try {
     await fetchWithTimeout(`${API_URL}/csrf-token`, { headers: { Accept: 'application/json' }, credentials: 'include' }, 8_000);
     reportNetworkSuccess();
     return true;
   } catch {
-    reportNetworkFailure();
     return false;
   }
+}
+
+/** The offline banner's re-check. */
+export async function pingApi(): Promise<boolean> {
+  const ok = await answers();
+  if (!ok) reportNetworkFailure();
+  return ok;
 }
 
 export const api = {

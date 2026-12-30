@@ -4,6 +4,8 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import apiClient from '@/lib/api';
+import { showActionMessage, type ActionMessageInput } from '@/components/ui/ActionMessage';
+import { payoutMessage } from '@/components/admin/adminMessages';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { useListParams } from '@/lib/hooks/useListParams';
@@ -133,12 +135,13 @@ function AdminAffiliatePayouts() {
     admin resolved this batch first — the screen is stale, and refetching is the only
     honest response. Never optimistically flip a payout row: this is money.
   */
-  const run = async (id: string, fn: () => Promise<unknown>) => {
+  const run = async (id: string, fn: () => Promise<unknown>, done: ActionMessageInput) => {
     if (busyId) return;
     setBusyId(id);
     setError(null);
     try {
       await fn();
+      showActionMessage(done);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed');
     } finally {
@@ -154,13 +157,13 @@ function AdminAffiliatePayouts() {
     if (!reference?.trim()) return;
     run(p._id, () => apiClient.post(API_ENDPOINTS.AFFILIATE_PAYOUT_MARK_PAID(p._id), {
       reference: reference.trim(),
-    }));
+    }), payoutMessage('paid', p.affiliate?.name || 'this affiliate', p));
   };
 
   const markFailed = (p: Payout) => {
     if (!confirm('Mark this transfer as failed? The commissions go back into the payable pool and can be re-batched.')) return;
     const failureReason = prompt('Why did it fail? (optional)') ?? undefined;
-    run(p._id, () => apiClient.post(API_ENDPOINTS.AFFILIATE_PAYOUT_MARK_FAILED(p._id), { failureReason }));
+    run(p._id, () => apiClient.post(API_ENDPOINTS.AFFILIATE_PAYOUT_MARK_FAILED(p._id), { failureReason }), payoutMessage('failed', p.affiliate?.name || 'this affiliate', p, failureReason?.trim()));
   };
 
   return (

@@ -164,6 +164,12 @@ export function parcelDate(iso: string): string {
   return d ? `${DAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` : '';
 }
 
+/** "7 Dec" in India, or ''. */
+export function shortDay(iso: string): string {
+  const d = inIndia(iso);
+  return d ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : '';
+}
+
 /** "7 Dec, 4:30 pm" for a courier step. */
 export function stepTime(iso: string): string {
   const d = inIndia(iso);

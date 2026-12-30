@@ -13,8 +13,10 @@ import { errorMessage, leadsApi, type LeadSort, type LeadView, type MetaLead, ty
 import { formatWhen } from '../lib/dates';
 import { rupees } from '../lib/format';
 import { cameIn, deadlineLine, emptyLeads } from '../lib/leads';
-import { anyFilter, cameInRange, NO_FILTERS, type LeadFilters } from '../lib/leadFilters';
+import { anyFilter, FIRST_SORT, leadDays, NO_FILTERS, type LeadFilters } from '../lib/leadFilters';
+import { sheetState } from '../lib/metaLead';
 import { resolvedLine } from '../lib/resolve';
+import { SheetNotes } from './MetaSheet';
 import { colors } from '../theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, T } from '../ui';
 import { ListSkeleton } from '../ui/kit';
@@ -68,6 +70,8 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
             <Following f={l.followingUp} closed={!!l.resolved} />
             {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
             {due ? <T kind="caption" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
+            {sheetState(l) ? <Chip label={sheetState(l)} tone={l.removedFromSheet ? 'grey' : 'warn'} /> : null}
+            {l.explanation?.open ? <Chip label="Question open" tone="warn" /> : null}
           </View>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -101,12 +105,12 @@ function NoLeads({ view, filtered, onSeeFree }: { view: MetaView; filtered: bool
   );
 }
 
-export function WebsiteList({ view, q, source, sort = 'newest', filters = NO_FILTERS, onSeeFree }: { view: LeadView; q: string; source: string; sort?: LeadSort; filters?: LeadFilters; onSeeFree: () => void }) {
+export function WebsiteList({ view, q, source, sort = FIRST_SORT, filters = NO_FILTERS, onSeeFree }: { view: LeadView; q: string; source: string; sort?: LeadSort; filters?: LeadFilters; onSeeFree: () => void }) {
   const poll = useLeadsPoll('website');
   const query = useInfiniteQuery({
     queryKey: ['leads', 'website', view, q, source, sort, filters],
     queryFn: ({ pageParam }) =>
-      leadsApi.websiteList({ view, cursor: pageParam, q, source, sort, person: filters.person, followUp: filters.followUp, status: filters.status || undefined, ...cameInRange(filters.cameIn) }),
+      leadsApi.websiteList({ view, cursor: pageParam, q, source, sort, person: filters.person, followUp: filters.followUp, status: filters.status || undefined, ...leadDays(filters) }),
     placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
@@ -149,9 +153,11 @@ export function MetaList({ view, q, tab, filters = NO_FILTERS, onSeeFree }: { vi
     );
   }
   const rows = query.data.pages.flatMap((p) => p.leads);
-  if (!rows.length) return <NoLeads view={view} filtered={!!q || !!tab || anyFilter('meta', filters, view === 'resolved')} onSeeFree={onSeeFree} />;
+  const sync = query.data.pages[0]?.sync;
+  if (!rows.length) return <><SheetNotes sync={sync} /><NoLeads view={view} filtered={!!q || !!tab || anyFilter('meta', filters, view === 'resolved')} onSeeFree={onSeeFree} /></>;
   return (
     <>
+      <SheetNotes sync={sync} />
       <Card style={{ paddingVertical: 4 }}>{rows.map((l, i) => <MetaLine key={l.id} l={l} last={i === rows.length - 1} />)}</Card>
       {query.hasNextPage ? <Button label="Show more" onPress={() => void query.fetchNextPage()} loading={query.isFetchingNextPage} /> : null}
     </>

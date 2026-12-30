@@ -15,7 +15,7 @@ export type VolumeLevel = (typeof VOLUME_LEVELS)[number];
 /** Groups of server messages that can each stop popping up while the app is open. */
 export const POPUP_GROUPS = [
   { key: 'leave', label: 'Leave and approvals', paths: ['/leave', '/approvals'] },
-  { key: 'pay', label: 'Pay, marks and overtime', paths: ['/payslips', '/marks'] },
+  { key: 'pay', label: 'Pay and marks', paths: ['/payslips', '/marks'] },
   { key: 'team', label: 'Team, holidays and documents', paths: ['/team-calendar', '/holidays', '/today', '/documents', '/history'] },
   { key: 'calendar', label: 'Company calendar', paths: ['/calendar'] },
   { key: 'tasks', label: 'Tasks (RV Workspace)', paths: ['/tasks'] },

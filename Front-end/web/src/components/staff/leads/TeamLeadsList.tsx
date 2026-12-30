@@ -21,10 +21,15 @@ import {
 } from '@/lib/leads';
 import { FOLLOW_UP_OPTIONS, followUpOption, type FollowUpStatus } from './followUpStatus';
 import FollowUpRecorder, { type FollowUpDeadline, type FollowUpWrite } from './FollowUpRecorder';
+import LeadCouponInfo from '@/components/staff/coupons/LeadCouponInfo';
+import type { LeadCoupon } from '@/components/staff/coupons/couponLead';
+import { normalizeMobile } from '@/components/staff/sales/phone';
 import RichText from '@/components/ui/RichText';
 import ProductLink from '@/components/staff/ProductLink';
 import LeadPhoneHistory from '@/components/staff/calls/LeadPhoneHistory';
 import type { LeadPhoneHistory as PhoneHistory } from '@/components/staff/calls/callTypes';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { leadMessage } from './leadMessages';
 
 /**
  * One product behind the lead. `removed` = the name is gone (product deleted, nothing saved).
@@ -69,6 +74,10 @@ export type TeamLead = {
   canResolve?: boolean;
   /** Only for people who may see (and edit) it. `name` is the stored name, '' when unknown. */
   contact: { phone: string | null; email: string | null; name?: string } | null;
+  /** The coupon they hold; null when none. Both absent from an older server. */
+  coupon?: LeadCoupon | null;
+  /** They replied STOP on WhatsApp: call, never message. */
+  noMessages?: boolean;
 };
 /** The lead's WhatsApp chat with us (GET /staff/leads/:id), for people who can open the chats page. */
 type LeadWhatsApp = {
@@ -237,20 +246,23 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
   };
 
   const path = `/staff/leads/${encodeURIComponent(lead.id)}`;
+  /** Only what the server says it did: a lost race or a repeat has no message. */
+  const tell = (res: WriteResult) => { const m = leadMessage(res); if (m) showActionMessage(m); };
+
   const follow = useMutation({
     mutationFn: () => apiClient.post<WriteResult>(`${path}/follow-up`, {}),
     // Taking a lead opens "How did it go?" straight away: every follow-up gets a status.
-    onSuccess: (res) => { done(res); setRecording(true); },
+    onSuccess: (res) => { done(res); tell(res); setRecording(true); },
     onError: settle('Could not take this lead. Please try again.'),
   });
   const release = useMutation({
     mutationFn: () => apiClient.post<WriteResult>(`${path}/release`, {}),
-    onSuccess: done,
+    onSuccess: (res) => { done(res); tell(res); },
     onError: settle('Could not give this lead back.'),
   });
   const reassign = useMutation({
     mutationFn: (userId: string) => apiClient.post<WriteResult>(`${path}/reassign`, { userId }),
-    onSuccess: (res) => { setMoveTo(''); done(res); },
+    onSuccess: (res) => { setMoveTo(''); done(res); tell(res); },
     onError: settle('Could not move this lead.'),
   });
   const busy = follow.isPending || release.isPending || reassign.isPending;
@@ -266,6 +278,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
     setNotice(res.warning || '');
     setError('');
     if (res.success !== false) setRecording(false);
+    tell(res);
     queryClient.invalidateQueries({ queryKey: staffKeys.leads() });
   };
 
@@ -341,6 +354,13 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
               <Phone className="h-4 w-4 text-emerald-700" /> {contact.phone}
             </a>
           )}
+          {/* Opens the salesperson's own WhatsApp with nothing sent. Hidden once they replied STOP. */}
+          {contact.phone && lead.coupon && !lead.noMessages && (
+            <a href={`https://wa.me/91${normalizeMobile(contact.phone)}`} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+              <MessageCircle className="h-4 w-4 text-emerald-700" /> WhatsApp
+            </a>
+          )}
           {contact.email && (
             <a href={`mailto:${contact.email}`} className="inline-flex min-w-0 items-center gap-1.5 break-all rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
               <Mail className="h-4 w-4 shrink-0 text-blue-700" /> {contact.email}
@@ -348,6 +368,9 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
           )}
         </div>
       )}
+
+      {contact?.phone && lead.noMessages && <p className="mt-2 text-sm font-medium text-red-700">Do not message: this customer replied STOP on WhatsApp. Call them instead.</p>}
+      {lead.coupon && <LeadCouponInfo coupon={lead.coupon} />}
 
       {editing && contact && (
         <EditLeadDetails<TeamLead>
@@ -403,12 +426,12 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
           </span>
         )}
         {lead.canResolve && lead.status !== 'won' && (
-          <ResolveControl<WriteResult> path={path} what="lead" resolved={lead.resolved} onSaved={done} onError={settle('Could not save that. Please try again.')} />
+          <ResolveControl<WriteResult> path={path} what="lead" resolved={lead.resolved} onSaved={(res) => { done(res); tell(res); }} onError={settle('Could not save that. Please try again.')} />
         )}
       </div>
 
       {recording && mayRecord && (
-        <FollowUpRecorder<TeamLead> path={path} deadline={ASKS_NEXT} onSaved={onRecorded} onClose={() => setRecording(false)} />
+        <FollowUpRecorder<TeamLead> path={path} deadline={ASKS_NEXT} noBuy={lead.coupon ? { options: lead.coupon.reasons } : undefined} onSaved={onRecorded} onClose={() => setRecording(false)} />
       )}
 
       {open && (

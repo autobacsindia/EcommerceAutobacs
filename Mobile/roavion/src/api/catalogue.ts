@@ -6,6 +6,8 @@
  * one place to fix when a field moves.
  */
 import { api } from './client';
+import { sortParams } from '../components/listingRules';
+import { yearsFor } from '../product/details';
 import { effectivePrice } from '../product/productRules';
 import type { FestivalOfferSetting, FestivalVariantSetting } from '../product/festivalOffer';
 
@@ -64,6 +66,8 @@ export interface RawProduct {
   complementaryProducts?: RawProduct[];
   /** Populated on the detail endpoint ({ _id, make, model }), bare ids on listings. */
   compatibleVehicles?: ({ _id?: string; make?: string; model?: string } | string)[];
+  /** Model years per listed car (detail endpoint). */
+  vehicleFitYears?: { vehicle?: { _id?: string } | string | null; yearFrom?: number | null; yearTo?: number | null }[] | null;
 }
 
 /** What every product card and detail screen in the app uses. */
@@ -126,7 +130,7 @@ export interface Product {
   specs: { key: string; value: string }[];
   returnable: boolean;
   /** Cars this part is listed as compatible with (detail endpoint only; empty on listings). */
-  fits: { make: string; model: string }[];
+  fits: { id: string; make: string; model: string; /** "2016–2023"; '' when not known. */ years: string }[];
   /**
    * Ids of the cars this part is listed for — on listings AND the detail page,
    * so a card can say "Fits your Hilux" without a second request. Empty means
@@ -231,8 +235,11 @@ export function toProduct(p: RawProduct): Product {
     returnable: p.returnPolicy?.returnable !== false,
     // Only populated entries count; a bare id tells us nothing about the car.
     fits: (p.compatibleVehicles ?? [])
-      .filter((v): v is { make?: string; model?: string } => typeof v === 'object' && !!v?.make)
-      .map((v) => ({ make: v.make as string, model: v.model ?? '' })),
+      .filter((v): v is { _id?: string; make?: string; model?: string } => typeof v === 'object' && !!v?.make)
+      .map((v) => {
+        const id = v._id ? String(v._id) : '';
+        return { id, make: v.make as string, model: v.model ?? '', years: yearsFor(id, p.vehicleFitYears) };
+      }),
     vehicleIds: (p.compatibleVehicles ?? [])
       .map((v) => (typeof v === 'string' ? v : v?._id ? String(v._id) : ''))
       .filter(Boolean),
@@ -261,11 +268,13 @@ const listable = (p: Product) => !!p.name && p.price > 0 && !!p.image;
 
 export interface ProductQuery {
   search?: string;
+  /** Slug or id; several are comma-joined (the server adds them together). */
   category?: string;
   /** One or more brand NAMES. The API repeats the param for a multi-select. */
   brand?: string | string[];
   vehicleMake?: string;
   vehicleModel?: string;
+  /** A key from SORTS, e.g. "-price". */
   sort?: string;
   minPrice?: number;
   maxPrice?: number;
@@ -288,7 +297,11 @@ export async function fetchProducts(q: ProductQuery = {}, signal?: AbortSignal) 
   for (const b of Array.isArray(q.brand) ? q.brand : q.brand ? [q.brand] : []) params.append('brand', b);
   if (q.vehicleMake) params.set('vehicleMake', q.vehicleMake);
   if (q.vehicleModel) params.set('vehicleModel', q.vehicleModel);
-  if (q.sort) params.set('sort', q.sort);
+  const sort = sortParams(q.sort);
+  if (sort) {
+    params.set('sortBy', sort.sortBy);
+    params.set('order', sort.order);
+  }
   if (q.minPrice != null) params.set('minPrice', String(q.minPrice));
   if (q.maxPrice != null) params.set('maxPrice', String(q.maxPrice));
   for (const r of q.rating ?? []) params.append('rating', String(r));
@@ -455,6 +468,8 @@ export async function fetchTestimonials(limit = 8, signal?: AbortSignal): Promis
 export interface Facets {
   total: number;
   brands: { value: string; count: number }[];
+  /** Departments and their sub-departments with something in this list. */
+  categories: { id: string; label: string; parentId: string | null; count: number }[];
   vehicleMakes: { value: string; count: number }[];
   vehicleModels: { value: string; make: string; count: number }[];
   ratings: { value: number; count: number }[];
@@ -485,6 +500,7 @@ export async function fetchFacets(q: ProductQuery = {}, signal?: AbortSignal): P
   type FacetBody = {
     total?: number;
     brands?: { value?: string; name?: string; count?: number }[];
+    categories?: { categoryId?: string; label?: string; parentId?: string | null; count?: number }[];
     vehicleMakes?: { value?: string; count?: number }[];
     vehicleModels?: { value?: string; make?: string; count?: number }[];
     ratings?: { value?: number; count?: number }[];
@@ -503,6 +519,9 @@ export async function fetchFacets(q: ProductQuery = {}, signal?: AbortSignal): P
     brands: list(res.brands)
       .map((b) => ({ value: String(b.value ?? b.name ?? ''), count: Number(b.count ?? 0) }))
       .filter((b) => b.value),
+    categories: list(res.categories)
+      .map((c) => ({ id: String(c.categoryId ?? ''), label: String(c.label ?? ''), parentId: c.parentId ?? null, count: Number(c.count ?? 0) }))
+      .filter((c) => c.id && c.label),
     vehicleMakes: list(res.vehicleMakes)
       .map((m) => ({ value: String(m.value ?? ''), count: Number(m.count ?? 0) }))
       .filter((m) => m.value),

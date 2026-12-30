@@ -53,7 +53,7 @@ test('no internet: never promises that the phone will send it later', () => {
 });
 
 test('Approvals can be opened from a notification before the server has said who may approve', () => {
-  const head = { ...NO_CAPS, canApprove: { leave: true, fixDay: false, overtime: false } };
+  const head = { ...NO_CAPS, canApprove: { leave: true, fixDay: false } };
   expect(approvalsTab(NO_CAPS, false)).toBe('waiting');
   expect(approvalsTab(head, true)).toBe('shown');
   expect(approvalsTab(NO_CAPS, true)).toBe('closed');

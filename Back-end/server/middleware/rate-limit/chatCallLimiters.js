@@ -25,6 +25,16 @@ export const callSignalRateLimit = rateLimit({
   keyGenerator: (req) => `rate_limit:chat-call-signal:${req.user?.id || getClientIp(req)}`,
 });
 
+// A phone ringing on its lock screen (no login yet): it asks every few seconds
+// whether the call is still ringing, for 30 s at most. Keyed on the call as well
+// as the real client IP, because one office shares one IP.
+export const callRingRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many call checks. Please slow down.',
+  keyGenerator: (req) => `rate_limit:chat-call-ring:${getClientIp(req)}:${String(req.params?.id || '').slice(0, 24)}`,
+});
+
 // Sending, forwarding and editing chat messages. Per person (this runs after
 // `protect`): a busy chatter sends a message every few seconds and pastes a
 // burst now and then; a script or a stuck client sends far more. The general

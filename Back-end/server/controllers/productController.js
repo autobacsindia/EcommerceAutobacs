@@ -43,6 +43,10 @@ export const getProducts = async (req, res) => {
       // /products/suggestions, but a client hitting only this endpoint should not
       // have to make a second request to learn the query was misspelled.
       corrections: searchResults.corrections || [],
+      // How a misspelled or joined-up search was read: { original, corrected }.
+      correctedQuery: searchResults.correctedQuery || null,
+      // Popular products for a search that matched nothing. Never matches.
+      suggestedProducts: searchResults.suggestedProducts || [],
     };
   };
 

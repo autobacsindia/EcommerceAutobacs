@@ -27,6 +27,15 @@ interface Props {
 
 type Status = 'idle' | 'submitting' | 'sent' | 'error';
 
+/** What the visitor must fix before we send, or ''. The server checks the same things again. */
+function contactProblem({ email, message }: { email: string; message: string }): string {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return 'Please enter a valid email address, so we can reply to you.';
+  }
+  if (!message.trim()) return 'Please write your message.';
+  return '';
+}
+
 export default function ContactForm({ defaultSubject = '', orderId = null }: Props) {
   const { user } = useAuth();
   const [status, setStatus] = useState<Status>('idle');
@@ -46,6 +55,12 @@ export default function ContactForm({ defaultSubject = '', orderId = null }: Pro
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (status === 'submitting') return;
+    const problem = contactProblem({ email: user?.email || form.email, message: form.message });
+    if (problem) {
+      setError(problem);
+      setStatus('error');
+      return;
+    }
 
     setStatus('submitting');
     setError('');

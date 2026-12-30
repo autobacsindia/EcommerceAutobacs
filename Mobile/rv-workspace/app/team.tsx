@@ -41,7 +41,7 @@ export default function TeamSummary() {
       <Stack.Screen options={{ title: 'Team summary' }} />
       {admin ? <TeamPicker value={team} onChange={setTeam} /> : <T kind="h1">{label}</T>}
 
-      {query.isPending ? <DetailSkeleton /> : query.error ? (
+      {query.isPending ? <DetailSkeleton /> : query.error && !query.data ? (
         <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
       ) : (() => {
         const o = query.data;

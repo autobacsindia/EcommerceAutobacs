@@ -40,6 +40,10 @@ class QrCouponRepository {
 
   findRegistration(query) { return QrRegistration.findOne(query).lean(); }
 
+  findRegistrationsByIds(ids) {
+    return ids.length ? QrRegistration.find({ _id: { $in: ids } }).limit(ids.length).lean() : Promise.resolve([]);
+  }
+
   countRegistrations(query) { return QrRegistration.countDocuments(query); }
 
   /** One page, newest first. Returns one extra row when there is another page. */

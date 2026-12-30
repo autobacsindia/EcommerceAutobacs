@@ -58,6 +58,37 @@ export interface NetView {
   rows: NetCorrection[];
 }
 
+// ── refund information (`refundDetails`) ─────────────────────────────────────
+
+export interface RefundInfo { amount: number; status: string; method: string }
+
+/** Older orders carry an empty refund record nobody asked for: only a dated or non-zero one is real. */
+export function toRefundInfo(v: unknown): RefundInfo | null {
+  const r = obj(v);
+  if (!r || !(str(r.requestedAt) || num(r.amount) > 0)) return null;
+  return { amount: num(r.amount), status: str(r.status), method: str(r.refundMethod) };
+}
+
+const REFUND_STATUS: Record<string, string> = {
+  pending: 'Being arranged',
+  processing: 'On its way',
+  completed: 'Refunded',
+  failed: 'Delayed. Our team will contact you',
+};
+const REFUND_METHOD: Record<string, string> = {
+  original_payment: 'Original payment method',
+  store_credit: 'Store credit',
+  bank_transfer: 'Bank transfer',
+  offline: 'Paid to you directly',
+};
+const spaced = (code: string) => {
+  const words = code.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+/** "Refunded" only when the server says the refund is completed. */
+export const refundStatusLabel = (status: string): string => REFUND_STATUS[status] ?? spaced(status);
+export const refundMethodLabel = (method: string): string => REFUND_METHOD[method] ?? spaced(method);
+
 // ── extra charges ───────────────────────────────────────────────────────────
 
 export interface ExtraCharge {
@@ -83,6 +114,8 @@ export interface OrderMoney {
   priceUpdate: { added: number; gst: number } | null;
   gatewayOffer: { name: string; discount: number; amountPaid: number } | null;
   net: NetView | null;
+  /** The order's own refund record (whole-order refund), once one was really requested. */
+  refund: RefundInfo | null;
   extras: ExtraCharge[];
   extraTotals: { extrasPaid: number; finalAmount: number } | null;
   /** EMI: the plan's label, shown with the bank-interest caveat. */
@@ -160,6 +193,7 @@ export function toOrderMoney(raw: Record<string, unknown>): OrderMoney {
     priceUpdate: pu ? { added: num(pu.added), gst: num(pu.gst) } : null,
     gatewayOffer: go && num(go.discount) > 0 ? { name: str(go.name), discount: num(go.discount), amountPaid: num(go.amountPaid) } : null,
     net: toNet(raw.net),
+    refund: toRefundInfo(raw.refundDetails),
     extras: arr(raw.extraCharges)
       .map((e) => obj(e))
       .filter((e): e is Record<string, unknown> => !!e && !!str(e.id))

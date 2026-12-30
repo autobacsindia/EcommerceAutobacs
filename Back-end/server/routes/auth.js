@@ -218,6 +218,7 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
       role: newUser.role,
       isVerified: newUser.isVerified,
       avatar: newUser.avatar?.url || '',
+      phone: newUser.phone || '',
       ...shapeAccountType(newUser)
     },
     ...(appClient ? tokenBody(tokens) : {})
@@ -324,6 +325,7 @@ router.post("/login", loginRateLimit, validateLogin, asyncHandler(async (req, re
       role: user.role,
       isVerified: user.isVerified,
       avatar: user.avatar?.url || '',
+      phone: user.phone || '',
       // Team profile for staff (null otherwise) — lets the client land staff on /team.
       staff: describeStaff(user),
       username: user.username || null,
@@ -348,6 +350,8 @@ router.get("/me", protect, asyncHandler(async (req, res) => {
       isVerified: req.user.isVerified,
       // Profile picture (Cloudinary URL); empty string when none uploaded.
       avatar: req.user.avatar?.url || '',
+      // The person's own number: fills "Edit profile", checkout and enquiry forms in the app.
+      phone: req.user.phone || '',
       // Used by the frontend cache invalidation logic — if this value changes
       // (ban, role change, force-logout), the client detects it on next background
       // revalidation and immediately updates state without waiting for TTL expiry.
@@ -1194,6 +1198,7 @@ async function sendAppSession(req, res, user) {
       role: user.role,
       isVerified: user.isVerified,
       avatar: user.avatar?.url || '',
+      phone: user.phone || '',
       staff: describeStaff(user),
       username: user.username || null,
       appleLinked: !!user.appleSub,

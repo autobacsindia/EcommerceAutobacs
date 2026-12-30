@@ -28,6 +28,7 @@ const DOT: Record<StepKey, string> = {
   delivered: 'bg-[#166534]',
   customer_decision: 'bg-rose-600',
   customer_payment: 'bg-rose-600',
+  preorder_wait: 'bg-sky-600',
   accounts_approval: 'bg-purple-600',
   cancelled: 'bg-gray-600',
   returned: 'bg-indigo-600',
@@ -58,7 +59,7 @@ function Step({ s, last }: { s: JourneyStep; last: boolean }) {
       )}
       <span
         aria-hidden="true"
-        className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#fff] ${
+        className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${s.key === 'delivered' ? 'text-[#fff]' : 'text-white'} ${
           reached ? DOT[s.key] : 'border-2 border-dashed border-gray-300 bg-white'
         } ${s.state === 'current' ? 'ring-4 ring-gray-200' : ''}`}
       >

@@ -5,11 +5,8 @@ import contactRepository from '../repositories/contactRepository.js';
 import { QUERY_TIMEOUTS } from '../config/db.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
 import { STOCK_STATUS } from '../utils/stockStatus.js';
+import { saleFilter } from '../utils/orderStatusGroups.js';
 
-// Statuses that count as a realised sale (money made). Excludes pending, failed,
-// cancelled and refunded. Shared by revenue and top-products so they stay consistent
-// — important now that historical WooCommerce orders (ADR-005) include many cancelled/failed.
-const SALE_STATUSES = ['confirmed', 'processing', 'shipped', 'delivered'];
 
 /**
  * Dashboard Analytics Service
@@ -80,7 +77,7 @@ class DashboardAnalyticsService {
         {
           $match: {
             createdAt: { $gte: startOfToday },
-            status: { $in: SALE_STATUSES }
+            ...saleFilter()
           }
         },
         {
@@ -97,7 +94,7 @@ class DashboardAnalyticsService {
         {
           $match: {
             createdAt: { $gte: startOfWeek },
-            status: { $in: SALE_STATUSES }
+            ...saleFilter()
           }
         },
         {
@@ -114,7 +111,7 @@ class DashboardAnalyticsService {
         {
           $match: {
             createdAt: { $gte: startOfMonth },
-            status: { $in: SALE_STATUSES }
+            ...saleFilter()
           }
         },
         {
@@ -364,7 +361,7 @@ class DashboardAnalyticsService {
   async getTopProducts(limit = 5) {
     try {
       const topProducts = await Order.aggregate([
-        { $match: { status: { $in: SALE_STATUSES } } },
+        { $match: { ...saleFilter() } },
         { $unwind: '$items' },
         {
           $group: {

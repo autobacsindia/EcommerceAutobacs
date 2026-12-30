@@ -102,7 +102,7 @@ export default function PushToggle() {
         <div className="mt-1.5">
           <p>Get a pop-up for new messages and new work, even when this website is closed.</p>
           <button type="button" disabled={busy} onClick={turnOn}
-            className="mt-1.5 rounded-md bg-emerald-700 px-2.5 py-1 font-semibold text-[#fff] hover:bg-emerald-800 disabled:opacity-50">
+            className="mt-1.5 rounded-md bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
             Turn on
           </button>
         </div>

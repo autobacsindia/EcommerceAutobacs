@@ -3,8 +3,8 @@
  * and the admin (server: adminOrMarketing).
  *   GET /brands?page=&limit=20&make=false[&active=true][&search=]    the server pages by number, as on RV web
  * Tapping a brand opens its form (marketing/brand-edit), where it is also
- * switched on or off. Delete is the admin's, and adding many products to a
- * brand at once is on RV web.
+ * switched on or off, and from there its products (marketing/linked-products).
+ * Delete is the admin's.
  */
 import { useState } from 'react';
 import { Image, View } from 'react-native';
@@ -67,7 +67,7 @@ export default function Brands() {
         empty={<Empty icon="pricetag-outline" title={search ? 'No brand matches' : 'No brands yet'} hint="Tap New brand to add one." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((b) => <BrandRow key={b._id} b={b} />)}</View>}
       />
-      <WebOnly>Adding many products to a brand at once is on RV web. One product’s brand can be changed in its product form here. Deleting a brand is the admin’s.</WebOnly>
+      <WebOnly>Deleting a brand is the admin’s, on RV web. To see or add a brand’s products, open the brand.</WebOnly>
     </Screen>
   );
 }

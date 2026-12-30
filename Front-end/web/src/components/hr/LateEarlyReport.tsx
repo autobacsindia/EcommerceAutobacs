@@ -16,14 +16,13 @@ import {
   HrEmpty, HrErrorState, HrLoadMore, HrLoading, HrPageHeader, hrBtnGhost, hrCard, hrTable, hrTd, hrTh,
 } from './HrStates';
 
-const COLUMNS = ['Late', 'Early', 'Marks', 'Marks cut', 'OT approved', 'Absent'] as const;
+const COLUMNS = ['Late', 'Early', 'Marks', 'Marks cut', 'Absent'] as const;
 
 const cells = (s: MonthSummary) => [
   String(s.lateCount ?? 0),
   String(s.earlyCount ?? 0),
   String(s.marks ?? 0),
   (s.marksLopDays ?? 0) > 0 ? daysLabel(s.marksLopDays) : '—',
-  (s.otApprovedMinutes ?? 0) > 0 ? minutesLabel(s.otApprovedMinutes) : '—',
   (s.absentDays ?? 0) > 0 ? daysLabel(s.absentDays) : '—',
 ];
 
@@ -48,11 +47,11 @@ export default function LateEarlyReport() {
 
   const ready = rows.length > 0 && months.every((q) => q.isSuccess || q.isError);
   const exportCsv = () => {
-    const header = ['Employee', 'Code', 'Team', 'Late', 'Early', 'Marks', 'Marks cut (days)', 'OT approved (min)', 'Absent (days)'];
+    const header = ['Employee', 'Code', 'Team', 'Late', 'Early', 'Marks', 'Marks cut (days)', 'Absent (days)'];
     const data = rows.map((p, i) => {
       const s = months[i]?.data?.summary;
-      if (!s) return [p.name, p.employeeCode, teamLabel(p.team), 'not loaded', '', '', '', '', ''];
-      return [p.name, p.employeeCode, teamLabel(p.team), s.lateCount ?? 0, s.earlyCount ?? 0, s.marks ?? 0, s.marksLopDays ?? 0, s.otApprovedMinutes ?? 0, s.absentDays ?? 0];
+      if (!s) return [p.name, p.employeeCode, teamLabel(p.team), 'not loaded', '', '', '', ''];
+      return [p.name, p.employeeCode, teamLabel(p.team), s.lateCount ?? 0, s.earlyCount ?? 0, s.marks ?? 0, s.marksLopDays ?? 0, s.absentDays ?? 0];
     });
     downloadCsv(`late-early-${month}.csv`, toCsv(header, data));
   };
@@ -102,7 +101,7 @@ export default function LateEarlyReport() {
           <HrLoadMore hasMore={!!people.hasNextPage} loading={people.isFetchingNextPage} onClick={() => people.fetchNextPage()} />
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">Absent counts days without approved leave. OT shows approved overtime only; waiting overtime is in Overtime approvals.</p>
+      <p className="mt-3 text-xs text-gray-500">Absent counts days without approved leave.</p>
     </div>
   );
 }

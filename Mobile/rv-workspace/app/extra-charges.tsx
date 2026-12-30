@@ -2,7 +2,9 @@
  * Extra charges on paid orders (GET /staff/extra-charges?tab=…) — same as RV
  * web: GTM sellers follow what they asked for; accounts approve or send back
  * (POST /:id/approve|reject) only when the server says so (can.decide — never
- * your own request). Payment links, bank transfers and refunds stay on RV web.
+ * your own request). Everything after that (edit, payment link, bank transfer,
+ * cancel, refund, receipt, void) is src/orders/ExtraActions.tsx. A new one is asked for
+ * on the order.
  * Every amount is the server's; nothing changes on screen until it answered.
  */
 import { useState } from 'react';
@@ -13,8 +15,10 @@ import { errorMessage, queuesApi, type ExtraCharge, type ExtraTab } from '../src
 import { formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { EXTRAS_KEY, HOME_KEY } from '../src/work/keys';
+import { ExtraActions, ExtraFacts } from '../src/orders/ExtraActions';
+import { Choices } from '../src/orders/moneyParts';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, Screen, Segmented, T } from '../src/ui';
+import { Button, Card, Chip, Screen, T } from '../src/ui';
 import { Empty, PagedList, ReasonBox } from '../src/ui/kit';
 
 function ExtraCard({ x }: { x: ExtraCharge }) {
@@ -61,9 +65,16 @@ function ExtraCard({ x }: { x: ExtraCharge }) {
           </View>
         )
       ) : null}
+      <ExtraFacts x={x} />
+      {step ? null : <ExtraActions x={x} records={EXTRAS_KEY} />}
     </Card>
   );
 }
+
+const TABS: { value: ExtraTab; label: string }[] = [
+  { value: 'awaiting_accounts', label: 'Waiting' }, { value: 'approved', label: 'Approved' }, { value: 'paid', label: 'Paid' },
+  { value: 'refund_due', label: 'Refund due' }, { value: 'closed', label: 'Closed' },
+];
 
 export default function ExtraCharges() {
   const qc = useQueryClient();
@@ -84,11 +95,7 @@ export default function ExtraCharges() {
       }}
     >
       <Stack.Screen options={{ title: 'Extra charges' }} />
-      <Segmented
-        value={tab}
-        onChange={setTab}
-        options={[{ value: 'awaiting_accounts', label: 'Waiting' }, { value: 'approved', label: 'Approved' }, { value: 'paid', label: 'Paid' }, { value: 'closed', label: 'Closed' }]}
-      />
+      <Choices options={TABS} value={tab} onChange={(v) => setTab(v as ExtraTab)} />
       <PagedList
         query={query}
         what="Extra charges"
@@ -96,7 +103,7 @@ export default function ExtraCharges() {
         empty={<Empty icon="cash-outline" title="Nothing here" />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((x) => <ExtraCard key={x.id} x={x} />)}</View>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Asking for an extra charge, payment links and refunds: RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>To ask for a new extra charge, open the order.</T>
     </Screen>
   );
 }

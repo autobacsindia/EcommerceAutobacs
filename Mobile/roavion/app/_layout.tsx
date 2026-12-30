@@ -5,7 +5,7 @@
  * system font and then jump when the brand font arrives.
  */
 import { useCallback } from 'react';
-import { StatusBar } from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -24,8 +24,11 @@ import {
   DMSans_500Medium,
   DMSans_700Bold,
 } from '@expo-google-fonts/dm-sans';
+import { retryOnce } from '../src/net/connectivity';
 import { AppProvider } from '../src/store';
-import { colors, font, fs, isDark } from '../src/theme';
+import { FeatureFlagsSync } from '../src/featureFlags';
+import { StackHeader } from '../src/components/PageHeader';
+import { colors, isDark } from '../src/theme';
 import { ErrorState, LaunchIntro, OfflineBanner, ToastProvider } from '../src/ui';
 import { AppState, Platform, View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
@@ -39,11 +42,18 @@ installCrashReports('roavion');
 if (Platform.OS !== 'web') wireAppFocus(focusManager, AppState);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// White clock and battery: every page starts with the dark green header except the
+// product page, which has black. Android takes it from `statusBarStyle` on each screen;
+// the iPhone from the hooks in ui/BrandBackdrop. A mounted <StatusBar> would outrank
+// both, so pages must never use the component.
+if (Platform.OS !== 'android') setStatusBarStyle('light');
+const clock = (style: 'light' | 'dark') => (Platform.OS === 'android' ? { statusBarStyle: style } : {});
+
 // Catalogue data changes slowly; one minute of freshness keeps screens instant
 // when moving back and forth without serving anything stale enough to mislead.
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: 1 },
+    queries: { staleTime: 60_000, gcTime: 5 * 60_000, retry: retryOnce },
   },
 });
 
@@ -79,26 +89,23 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AppProvider>
           <ToastProvider>
-          <StatusBar style={isDark ? 'light' : 'dark'} />
+          <View style={{ flex: 1 }}>
           <Stack
             screenOptions={{
-              // Design "A clean light": white bars, ink text, hairline-free.
-              headerStyle: { backgroundColor: colors.card },
-              headerTintColor: colors.ink,
-              headerTitleStyle: { fontFamily: font.heading, fontSize: fs(17), color: colors.ink },
-              headerBackButtonDisplayMode: 'minimal',
-              headerShadowVisible: false,
+              // The green photo band of every page (words per screen: headerCopy.ts).
+              header: (props) => <StackHeader {...props} />,
               contentStyle: { backgroundColor: colors.bg },
               animation: 'slide_from_right',
+              ...clock('light'),
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="product/[slug]" options={{ title: '' }} />
-            <Stack.Screen name="category/[slug]" options={{ title: 'Shop' }} />
-            <Stack.Screen name="brand/[name]" options={{ title: '' }} />
+            <Stack.Screen name="product/[slug]" options={{ headerShown: false, ...clock(isDark ? 'light' : 'dark') }} />
+            <Stack.Screen name="category/[slug]" options={{ headerShown: false }} />
+            <Stack.Screen name="brand/[name]" options={{ headerShown: false }} />
             <Stack.Screen name="search" options={{ headerShown: false }} />
-            <Stack.Screen name="login" options={{ title: 'Sign in' }} />
-            <Stack.Screen name="register" options={{ title: 'Create account' }} />
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="register" options={{ headerShown: false }} />
             <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
             <Stack.Screen name="orders" options={{ title: 'My orders' }} />
             <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
@@ -124,8 +131,10 @@ export default function RootLayout() {
             <Stack.Screen name="reels/mine" options={{ title: 'My reels' }} />
             <Stack.Screen name="reels/saved" options={{ title: 'Saved reels' }} />
           </Stack>
-          <NotificationTaps />
+          </View>
           <OfflineBanner />
+          <FeatureFlagsSync />
+          <NotificationTaps />
           <LaunchIntro onReady={hideSplash} />
           </ToastProvider>
         </AppProvider>

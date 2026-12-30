@@ -1,5 +1,5 @@
 /** The chats list filters. Pure — tests/channels.test.ts. */
-import type { Channel } from '../api/types';
+import type { Channel, DeletedGroup } from '../api/types';
 import { badgeCount, updatesUnread } from './format';
 import { isBetweenTeams } from './chatLook';
 
@@ -80,6 +80,12 @@ export function channelSubtitle(c: Channel): string {
   if (c.group) return `${c.memberIds?.length ?? 0} people`;
   if (c.memberCount) return `${c.memberCount} members`;
   return c.description || '';
+}
+
+/** "5 people · deleted 3 Dec 2026 by Anu", under a deleted group's name. */
+export function deletedGroupLine(g: Pick<DeletedGroup, 'memberCount' | 'deletedAt' | 'deletedBy'>): string {
+  const day = g.deletedAt && new Date(g.deletedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  return [`${g.memberCount} ${g.memberCount === 1 ? 'person' : 'people'}`, day && `deleted ${day}${g.deletedBy ? ` by ${g.deletedBy}` : ''}`].filter(Boolean).join(' · ');
 }
 
 /** Why a new space name will be refused before we ask the server (null = fine). Same limits as the server: 2–60 characters. */

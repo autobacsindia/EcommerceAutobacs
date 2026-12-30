@@ -16,9 +16,11 @@ import { OrderCollectionBox } from '@/components/payments/extras/OrderCollection
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import OrderNetSummary from '@/components/orders/OrderNetSummary';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import DownloadSummaryButton from '@/components/staff/DownloadSummaryButton';
 import PaymentLinkCard from './PaymentLinkCard';
 import { PayDetailsCard, PayDetailsForm } from './PayDetails';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { errorMessage, paymentRequestHref, rupees, type PaymentPart, type SalesOrder } from './types';
 
 const PART_STATUS: Record<PaymentPart['status'], { text: string; cls: string }> = {
@@ -51,7 +53,15 @@ function RequestPayment({ order, onDone }: { order: SalesOrder; onDone: () => vo
 
   const request = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/orders/${order.id}/payment-parts`, { amounts: values }),
-    onSuccess: () => { setError(''); onDone(); },
+    onSuccess: () => {
+      const n = values.length;
+      showActionMessage({
+        id: `sales-order:${order.id}`, title: `${n === 1 ? 'Payment link' : `${n} payment links`} ready for ${order.orderNumber}`,
+        detail: `${rupees(toRequest)} in total. Razorpay sends ${n === 1 ? 'it' : 'them'} to the customer’s phone or email, if the order has one.`,
+        next: `you can also share ${n === 1 ? 'the link' : 'each link'} yourself. The order goes to Procurement when everything is paid.`,
+      });
+      setError(''); onDone();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not create the payment links.')),
   });
 
@@ -140,12 +150,27 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
   const refresh = () => queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
   const cancelPart = useMutation({
     mutationFn: (partId: string) => apiClient.post(`/staff/sales/orders/${encodeURIComponent(id)}/payment-parts/${partId}/cancel`, {}),
-    onSuccess: () => { setError(''); refresh(); },
+    onSuccess: (_res, partId) => {
+      const part = q.data?.order.payment?.parts.find((p) => p.id === partId);
+      showActionMessage({
+        id: `sales-order:${id}`, title: `Payment link cancelled for ${q.data?.order.orderNumber ?? 'this order'}`,
+        detail: `${part ? `The ${rupees(part.amount)} link` : 'The link'} no longer works.`,
+        next: 'make a new link when you are ready to ask for that amount again.',
+      });
+      setError(''); refresh();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not cancel that link.')),
   });
   const cancelOrder = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/orders/${encodeURIComponent(id)}/cancel`, {}),
-    onSuccess: () => { setError(''); refresh(); },
+    onSuccess: () => {
+      const order = q.data?.order;
+      showActionMessage({
+        id: `sales-order:${id}`, title: `Order ${order?.orderNumber ?? ''} cancelled`.replace('  ', ' '),
+        detail: `${order ? `${order.customer.name}, ${rupees(order.totalAmount)}. ` : ''}Its waiting payment links no longer work.`,
+      });
+      setError(''); refresh();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not cancel the order.')),
   });
 
@@ -226,6 +251,8 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
         )}
       </section>
 
+      <OrderInstallerCard orderId={o.id} />
+
       {transferWaiting && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <span className="font-semibold">Bank transfer recorded — waiting for accounts.</span> They will check the bank and confirm it, and the order then goes to Procurement. If they reject it, you will see why in team chat and can record it again or send a new link.{' '}
@@ -234,7 +261,7 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
       )}
 
       {canPay && (
-        <HoldControl base={`/staff/sales/orders/${encodeURIComponent(o.id)}`} hold={o.hold} what="order" onDone={refresh} />
+        <HoldControl base={`/staff/sales/orders/${encodeURIComponent(o.id)}`} hold={o.hold} what="order" name={o.orderNumber} onDone={refresh} />
       )}
 
       {/* How to pay: nothing chosen yet → ask; details saved → the card to share; Razorpay link → as before. */}

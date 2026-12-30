@@ -18,7 +18,31 @@ export const SOURCE_TYPES = [
   'instagram_comment',  // Commented a keyword on our Instagram reel/post and got the auto-DM (services/instagram)
   'instagram_dm',       // Wrote to us in an Instagram direct message (services/instagram/dmFollowUp.js)
   'qr_coupon',          // Scanned a campaign QR and got a personal coupon (services/qrCouponService.js)
+  'gift_coupon',        // A salesperson's one-customer coupon, picked for a follow-up (services/couponFollowUp)
 ];
+
+// Signals that mean "holds a coupon": such a lead shows its coupon, asks why they did not
+// buy, and closes as won when the same person pays (services/couponFollowUp).
+export const COUPON_SOURCES = Object.freeze(['qr_coupon', 'gift_coupon']);
+
+/*
+  Why someone with a coupon did not buy (owner 2026-12-29), recorded with a follow-up on a
+  coupon lead. The labels are served to the website and the app. `other` needs a note.
+*/
+export const NO_BUY_REASONS = Object.freeze({
+  price: 'Price too high',
+  below_minimum: 'Order was below the coupon minimum',
+  coupon_problem: 'Coupon did not work for them',
+  payment_problem: 'Payment problem',
+  website_problem: 'Problem on the website',
+  delivery: 'Delivery charge or time',
+  product_missing: 'Product not available or does not fit',
+  bought_elsewhere: 'Bought elsewhere',
+  later: 'Will buy later',
+  just_looking: 'Was only looking',
+  other: 'Other reason',
+});
+export const NO_BUY_REASON_KEYS = Object.keys(NO_BUY_REASONS);
 
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'];
 
@@ -103,6 +127,7 @@ export const SOURCE_PRIORITY = {
   whatsapp_chat: 4,      // wrote to us and is waiting for a person — as warm as a consultation
   backorder_waitlist: 3, // named a specific product they want — warm, on par with a consultation
   qr_coupon: 3,          // gave name, phone and email for a coupon — wants to buy, not yet in touch
+  gift_coupon: 3,        // a salesperson made them a coupon, as warm as a QR one
   instagram_dm: 4,       // wrote to us on Instagram and is waiting for an answer, like whatsapp_chat
   instagram_comment: 3,  // asked for details under a reel — interested, not yet talking to us
   cart_abandoned: 2,
@@ -123,6 +148,7 @@ export const SOURCE_INTENT_SCORE = {
   whatsapp_chat: 26,       // asked on WhatsApp and is waiting for a person
   backorder_waitlist: 24,  // wants a specific out-of-stock product — warm buy intent
   qr_coupon: 25,           // holds a 7-day coupon and left a phone number — call while it is valid
+  gift_coupon: 25,         // asked a salesperson, was given a coupon, did not buy
   instagram_dm: 26,        // asked us something on Instagram, as warm as a WhatsApp chat
   instagram_comment: 20,   // commented a keyword for the link — interest, no contact number yet
   cart_abandoned: 16,      // items in cart, never checked out

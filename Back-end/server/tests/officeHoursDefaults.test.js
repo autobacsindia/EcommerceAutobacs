@@ -58,7 +58,7 @@ describe('default office hours are 10:00–18:00 IST, Mon–Sat', () => {
   });
 
   it('the HR fallback shift is 10:00–18:00 with an 8-hour full day', () => {
-    expect(FALLBACK_SHIFT).toMatchObject({ start: '10:00', end: '18:00', fullDayMinutes: 480, overtimeAfterMinutes: 480 });
+    expect(FALLBACK_SHIFT).toMatchObject({ start: '10:00', end: '18:00', fullDayMinutes: 480 });
     expect(PAYROLL_DEFAULTS.defaultShiftMinutes).toBe(480);
   });
 });

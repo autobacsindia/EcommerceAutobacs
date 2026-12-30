@@ -1,5 +1,7 @@
-import { insertMention, mentionIds, mentionMatches, mentionQuery, splitMentions } from '../src/lib/mentions';
-import { person } from './fixtures';
+import {
+  allMatches, highlightNames, insertMention, mayMentionAll, mentionableTeams, mentionedTeams, mentionIds, mentionMatches, mentionQuery, saysAll, splitMentions, teamMatches, TEAMS,
+} from '../src/lib/mentions';
+import { chan, msg, person } from './fixtures';
 
 const people = [person('u1', 'Me Myself'), person('u2', 'Priya Nair'), person('u3', 'Pavan Kumar'), person('u4', 'Sana Shaikh')];
 
@@ -53,4 +55,48 @@ test('mid-sentence: picking keeps the words after the caret and puts the caret a
 
 test('picking when the caret is not in a mention changes nothing', () => {
   expect(insertMention('no mention', people[1], 3)).toEqual({ text: 'no mention', caret: 3 });
+});
+
+describe('@all and @team follow the website’s rule', () => {
+  const staff = person('u1', 'Me');
+  const space = (audience: string, teams?: string[]) => chan({ kind: 'space', audience, teams });
+
+  test('@all: anywhere, but in the whole-company space only for the admin and team heads', () => {
+    expect(mayMentionAll(space('all'), staff)).toBe(false);
+    expect(mayMentionAll(space('all'), null)).toBe(false);
+    expect(mayMentionAll(space('all'), person('h', 'Head', { isHead: true }))).toBe(true);
+    expect(mayMentionAll(space('all'), person('a', 'Admin', { role: 'admin' }))).toBe(true);
+    for (const a of ['team', 'members', 'teams']) expect(mayMentionAll(space(a), staff)).toBe(true);
+    expect(mayMentionAll(chan({ kind: 'dm' }), staff)).toBe(true);
+    expect(mayMentionAll(undefined, person('a', 'Admin', { role: 'admin' }))).toBe(false);
+  });
+
+  test('teams: company and team spaces; the two teams of a pair chat; never a group or a direct message', () => {
+    expect(mentionableTeams(space('all'))).toEqual(TEAMS);
+    expect(mentionableTeams(space('team'))).toEqual(TEAMS);
+    expect(mentionableTeams(space('teams', ['sales', 'hr']))).toEqual(['sales', 'hr']);
+    expect(mentionableTeams(space('teams'))).toEqual([]);
+    expect(mentionableTeams(space('members'))).toEqual([]);
+    expect(mentionableTeams(chan({ kind: 'dm', group: true }))).toEqual([]);
+    expect(mentionableTeams(undefined)).toEqual([]);
+  });
+
+  test('the picker finds them; the sales team is written @gtm', () => {
+    expect(teamMatches(TEAMS, 'gt')).toEqual(['sales']);
+    expect(teamMatches(TEAMS, '')).toHaveLength(3);
+    expect(teamMatches([], 'hr')).toEqual([]);
+    expect([allMatches(''), allMatches('al'), allMatches('ally')]).toEqual([true, true, false]);
+  });
+
+  test('sent only while the words are still in the message', () => {
+    expect(mentionedTeams('hi @gtm', ['sales', 'hr'])).toEqual(['sales']);
+    expect(mentionedTeams('hi', ['sales'])).toEqual([]);
+    expect(['@all come', 'hey @All!'].every(saysAll)).toBe(true);
+    expect(['mail me@all.in', '@allan', 'all'].some(saysAll)).toBe(false);
+  });
+
+  test('highlighted only when the message carries it', () => {
+    expect(highlightNames(msg(), ['Priya'])).toEqual(['Priya']);
+    expect(highlightNames(msg({ mentionAll: true, mentionTeams: ['sales'] }), ['Priya'])).toEqual(['Priya', 'gtm', 'all']);
+  });
 });

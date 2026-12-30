@@ -307,13 +307,14 @@ export const SALES_WORKFLOWS: Workflow[] = [
     ],
   },
   {
-    id: 'qr-coupon-people', title: 'Follow up people from the QR', group: LEADS, icon: 'qr', for: GTM, page: '/team/sales/qr-coupons',
-    summary: 'People who scanned our QR and got a gift coupon are new leads.',
+    id: 'qr-coupon-people', title: 'Follow up people who took a coupon', group: LEADS, icon: 'qr', for: GTM, page: '/team/sales/qr-coupons',
+    summary: 'Call people who took a coupon and did not buy, and find out why.',
     keywords: 'qr coupon scan gift code',
     steps: [
-      { title: 'See who registered', icon: 'users', link: { href: '/team/sales/qr-coupons', label: 'QR coupons' }, do: ['Open **QR coupons**. You see each person, their code and whether they used it.'], notes: [{ kind: 'stop', text: 'You can only look. Marketing and the admin create, pause and stop QR coupons.' }] },
-      { title: 'Take the lead', icon: 'hand', link: WEB_LEADS, do: ['Each person is also a free lead in **Website leads**. Press **Take lead**.'] },
-      { title: 'Help them buy', icon: 'phone', link: WEB_LEADS, do: ['Ask about their car and help them choose.', 'Tell them to sign in on the website with the same email they gave, and use the code at checkout.'], notes: [{ kind: 'stop', text: 'Never tell a customer the coupon percentages. Say that the gift shows at checkout.' }, { kind: 'rule', text: 'The coupon works on orders of ₹25,000 or more, once per person.' }] },
+      { title: 'See who did not buy', icon: 'users', link: { href: '/team/sales/qr-coupons', label: 'QR coupons' }, do: ['Open **QR coupons**. It starts on the people who did not buy and have nobody following up.', 'You made the coupon yourself? The same button is in **Gift coupons**.'], notes: [{ kind: 'stop', text: 'Marketing and the admin create, pause and stop QR coupons.' }] },
+      { title: 'Pick a customer', icon: 'hand', link: { href: '/team/sales/qr-coupons', label: 'QR coupons' }, do: ['Press **Follow up**. The customer is now yours, in **Website leads** under **Mine**.', 'If someone else has them already, you see the name.'] },
+      { title: 'Help them buy', icon: 'phone', link: WEB_LEADS, do: ['Call them. Ask what stopped them and help them choose.', 'Tell them to sign in on the website with the same email they gave, and use the code at checkout.'], notes: [{ kind: 'stop', text: 'Never tell a customer the coupon percentages. Say that the gift shows at checkout.' }, { kind: 'rule', text: 'The coupon works on orders of ₹25,000 or more, once per person.' }] },
+      { title: 'Write what happened', icon: 'edit', link: WEB_LEADS, do: ['Press **Update follow-up**. Pick how it went, why they did not buy, and when to try again.', 'When they pay, the follow-up closes by itself.'] },
     ],
   },
 
@@ -534,6 +535,16 @@ export const SALES_WORKFLOWS: Workflow[] = [
       { title: 'Close one today', icon: 'rocket', link: WEB_LEADS, do: ['Start with the customer closest to buying: one who has a quotation or asked about payment.', 'Call them, answer their last doubt, and offer the payment link.'] },
       { title: 'Month end is near', icon: 'calendar', link: { href: '/team', label: 'Dashboard' }, do: [`In the last ${R.monthEndDays} days, the **Dashboard** shows the days left, the team target, what the team has sold and what is left.`, 'You also get an alert at 10, 5 and 2 days left. If that is a day off, it comes the working day before.'], notes: [{ kind: 'rule', text: 'The target is for the whole GTM team together. The admin sets it.' }] },
       { title: 'The team reaches it', icon: 'trophy', link: { href: '/team', label: 'Dashboard' }, do: ['Everyone gets one message, and the month-end alerts stop.'] },
+    ],
+  },
+  {
+    id: 'claim-website-order', title: 'Claim a website order you handled', group: REWARDS, icon: 'phone', for: SELLERS, page: '/team/order-claims',
+    summary: 'The customer called you, then paid on the website.',
+    keywords: 'claim website order points called phone credit sold by',
+    steps: [
+      { title: 'Write what you know', icon: 'edit', link: { href: '/team/order-claims', label: 'Claim a website order' }, do: ['Open **Claim a website order**. Add the customer, the order ID or a note. Nothing is a must.', 'Press **Find the order** to pick the right one. An order ID gets it approved faster.'] },
+      { title: 'It is checked', icon: 'approve', by: 'Marketing head or admin', do: ['They approve it for one order, or reject it with a reason.'], notes: [{ kind: 'rule', text: 'One order is credited to one person only. An unpaid, cancelled or refunded order cannot be approved.' }] },
+      { title: 'Points arrive', icon: 'trophy', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['The order gives the same points as any other sale. A later refund takes them back.'] },
     ],
   },
   {

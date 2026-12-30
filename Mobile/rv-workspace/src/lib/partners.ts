@@ -4,7 +4,7 @@
  * is ever worked out here; every figure is the server's. Pure, tested.
  */
 import type {
-  ApproveLinkInput, ApproveNewInput, PartnerAccountStatus, PartnerAvailability, PartnerInventory, PartnerListing, PartnerListingStatus,
+  ApproveLinkInput, ApproveNewInput, CreateLoginInput, LoginCredentials, PartnerAccountStatus, PartnerAvailability, PartnerInventory, PartnerListing, PartnerListingStatus,
   PartnerAccount, PartnerProductForm, PartnerRoles, PartnerStockMove, PartnerStockState, PriceOverride,
 } from '../api/partners';
 import { rupees } from './format';
@@ -136,3 +136,38 @@ export function marginRuleProblem(targetPct: string, floorPct: string): string {
 export const partnerRolesOf = (a: Pick<PartnerAccount, 'roles'>): PartnerRoles => ({
   warehouse: a.roles?.warehouse !== false, buyer: a.roles?.buyer === true,
 });
+
+// ── Making a login (RV web Accounts.tsx, AddLogin and CredentialsCard) ──
+
+export type LoginDraft = Omit<CreateLoginInput, 'mode' | 'supplierId'>;
+
+/** What still stops "Make login" ('' = fine), as on RV web. The server checks all of it again. */
+export function loginProblem(mode: CreateLoginInput['mode'], supplierId: string | null, f: LoginDraft): string {
+  if (mode === 'link' && !supplierId) return 'Choose the supplier.';
+  if (f.companyName.trim().length < 2) return 'Enter the company name.';
+  if (f.contactName.trim().length < 2) return 'Enter the contact person’s name.';
+  if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return 'Enter a valid email. The supplier signs in with it.';
+  if (f.phone.replace(/\D/g, '').length < 10) return 'Enter their 10-digit mobile number.';
+  return '';
+}
+
+export function loginBody(mode: CreateLoginInput['mode'], supplierId: string | null, f: LoginDraft): CreateLoginInput {
+  return {
+    mode, companyName: f.companyName.trim(), contactName: f.contactName.trim(), email: f.email.trim(), phone: f.phone.trim(), city: f.city.trim(),
+    ...(mode === 'link' && supplierId ? { supplierId } : {}),
+  };
+}
+
+/** Fill what we already know about the supplier; anything typed stays. */
+export const fillLogin = (f: LoginDraft, s: { name: string; contactPerson?: string; phone?: string; email?: string }): LoginDraft => ({
+  ...f, companyName: f.companyName || s.name, contactName: f.contactName || s.contactPerson || '', phone: f.phone || s.phone || '', email: f.email || s.email || '',
+});
+
+/** The message staff send the supplier themselves (RV web's words; we send nothing). */
+export const loginMessage = ({ account, credentials }: LoginCredentials): string => [
+  `Hello ${account.companyName},`,
+  'Your RV Partner app login:',
+  `Email: ${credentials.email}`,
+  `Temporary password: ${credentials.temporaryPassword}`,
+  'Install "RV Partner", sign in, and choose your own password when asked.',
+].join('\n');

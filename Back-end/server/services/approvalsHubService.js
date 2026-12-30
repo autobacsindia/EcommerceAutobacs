@@ -33,13 +33,14 @@ import { can as priceCorrectionCan } from './priceCorrectionService.js';
 import { workflowCan } from './teamWorkflowService.js';
 import { QUEUES as RETURN_QUEUES } from './returnService.js';
 import { mayReview as mayReviewGoogleReview } from './googleReviewService.js';
+import { mayDecide as mayDecideOrderClaim } from './orderClaimService.js';
+import { mayApproveOnOrder } from '../utils/onOrder.js';
 import { approvalsOr as taskDateApprovalsOr } from './staffTaskService.js';
 
 import approvalsHubRepository from '../repositories/approvalsHubRepository.js';
 
 /** A count past this shows as "999+": the page needs "a lot", not an exact scan. */
 export const COUNT_CAP = 999;
-const TEAM_MAX = 500;
 
 const isAdmin = (u) => u?.role === 'admin';
 const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
@@ -58,16 +59,8 @@ const mayDecidePayment = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const mayDecideDiscount = (u) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.SALES);
 /** Out-of-stock "wait or refund?" calls (teamWorkflowService QUEUES.decisions.allowed). */
 const mayDecideCustomerCall = (u) => isAdmin(u) || canSell(u) || isHeadOf(u, STAFF_TEAMS.MARKETING);
-/** Leave and overtime: HR / admin, or a team head for their own team (services/hr/*). */
+/** Leave: HR / admin, or a team head for their own team (services/hr/*). */
 const mayDecideTeamHr = (u) => isHrOrAdmin(u) || isHead(u);
-
-/** Overtime waiting for `u`: everyone's for HR/admin, a head's own team (never their own). */
-async function overtimeFilter(u) {
-  if (isHrOrAdmin(u)) return { overtimeStatus: 'pending' };
-  const members = await approvalsHubRepository.teamEmployees(u.staff.team, TEAM_MAX);
-  const ids = members.filter((m) => String(m.user) !== String(u._id)).map((m) => m._id);
-  return ids.length ? { overtimeStatus: 'pending', employee: { $in: ids } } : null;
-}
 
 /**
  * Every kind of approval, in the order the page shows them (money and orders first).
@@ -100,6 +93,13 @@ export const SECTIONS = Object.freeze([
     model: 'salesQuotation', may: mayDecideDiscount,
     filter: () => ({ status: 'open', 'discountApproval.status': 'pending' }),
     href: (u) => (isAdmin(u) ? '/admin/discount-approvals' : '/team/sales/quotations?status=approval'),
+  },
+  {
+    key: 'on_order', group: 'orders', label: 'On-order bookings',
+    hint: 'Items coming later that GTM wants to sell as a pre-order. The customer cannot pay before Accounts approves.',
+    model: 'salesQuotation', may: mayApproveOnOrder,
+    filter: () => ({ status: 'open', 'onOrder.status': 'accounts' }),
+    href: (u) => panel(u, 'pre-orders?view=approve'),
   },
   {
     key: 'customer_decisions', group: 'orders', label: 'Customer decisions',
@@ -171,6 +171,13 @@ export const SECTIONS = Object.freeze([
     href: (u) => panel(u, 'google-reviews'),
   },
   {
+    key: 'order_claims', group: 'team', label: 'Website orders claimed by GTM',
+    hint: 'A salesperson handled this website order by phone. Approve it to credit them (Roav Points), or reject it.',
+    model: 'orderClaim', may: mayDecideOrderClaim,
+    filter: (u) => ({ status: 'waiting', submittedBy: { $ne: u._id } }), // never your own (orderClaimService refuses it too)
+    href: (u) => panel(u, 'order-claims'),
+  },
+  {
     key: 'task_dates', group: 'team', label: 'Task dates',
     hint: 'Far-off due dates and asked-for new dates on tasks.',
     model: 'staffTask', may: (u) => isAdmin(u) || isHead(u),
@@ -188,12 +195,6 @@ export const SECTIONS = Object.freeze([
     filter: (u) => (isHrOrAdmin(u) ? { status: 'pending_hr' } : { approver: u._id, status: 'pending_head' }),
     // A head has no /hr panel: they decide right in the Approvals tab (same endpoint).
     href: (u) => (isHrOrAdmin(u) ? '/hr/leave' : '/team/approvals#leave'),
-  },
-  {
-    key: 'overtime', group: 'team', label: 'Overtime',
-    hint: 'Overtime waiting for approval.',
-    model: 'attendanceDay', may: mayDecideTeamHr, filter: overtimeFilter,
-    href: (u) => (isHrOrAdmin(u) ? '/hr/overtime' : '/team/approvals#overtime'),
   },
   {
     key: 'attendance_corrections', group: 'team', label: 'Attendance corrections',

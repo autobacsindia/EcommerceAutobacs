@@ -84,10 +84,10 @@ export function KarmaCard() {
       <View style={s.karmaIcon}><Ionicons name="sparkles" size={20} color={colors.gold} /></View>
       <View style={{ flex: 1 }}>
         <Text style={s.karmaLabel}>KARMA POINTS</Text>
-        <Text style={s.karmaValue}>
-          {k.balance.toLocaleString('en-IN')}
-          {k.pointValue > 0 && k.balance > 0 ? <Text style={s.karmaWorth}>  ≈ {inr(karmaValue(k.balance, k.pointValue))}</Text> : null}
-        </Text>
+        <View style={s.karmaNumbers}>
+          <Text style={s.karmaValue}>{k.balance.toLocaleString('en-IN')}</Text>
+          {k.pointValue > 0 && k.balance > 0 ? <Text style={s.karmaWorth}>≈ {inr(karmaValue(k.balance, k.pointValue))}</Text> : null}
+        </View>
       </View>
       <Text style={s.karmaLink}>History</Text>
       <Ionicons name="chevron-forward" size={16} color={colors.chrome} />
@@ -140,6 +140,7 @@ const s = StyleSheet.create({
   },
   karmaIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
   karmaLabel: { ...type.overline, color: colors.muted },
+  karmaNumbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
   karmaValue: { fontFamily: font.bold, fontSize: fs(18), color: colors.ink },
   karmaWorth: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted },
   karmaLink: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },

@@ -40,6 +40,21 @@ export async function getFaceEngine() {
   return enginePromise;
 }
 
+let warmed = false;
+
+/**
+ * Load the model ahead of the first punch. After every release the first person
+ * to clock in waited for it (3–4 s on 28 Dec 2026, against 0.5 s usually).
+ * Called when an enrolled person opens the app, so a server that never sees a
+ * face still never loads it. Never throws and never holds up the caller; tried
+ * once per process, and a punch still loads it itself if this failed.
+ */
+export function warmFaceEngine() {
+  if (warmed || override) return;
+  warmed = true;
+  setImmediate(() => { getFaceEngine().catch(() => { /* logged above; the punch tries again */ }); });
+}
+
 /**
  * The version of the engine a punch would use, without loading the model
  * (the status screen calls this on every open).

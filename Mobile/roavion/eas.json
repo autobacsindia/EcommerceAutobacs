@@ -15,6 +15,10 @@
         "EXPO_PUBLIC_GARAGE_3D": "1"
       }
     },
+    "ota-test": {
+      "extends": "preview",
+      "channel": "ota-test"
+    },
     "production": {
       "distribution": "store",
       "autoIncrement": true,

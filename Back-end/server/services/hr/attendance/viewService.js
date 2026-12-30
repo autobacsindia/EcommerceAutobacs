@@ -6,6 +6,7 @@
  * fly from the same pure rules (dayRules.computeDay) — absent, weekly off,
  * holiday or leave — without writing, so a month read never fans out into writes.
  */
+import { MONTH_NO_OVERTIME } from './noOvertime.js';
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import attendanceDayRepository from '../../../repositories/hr/attendanceDayRepository.js';
 import attendancePunchRepository from '../../../repositories/hr/attendancePunchRepository.js';
@@ -52,7 +53,7 @@ export async function loadMonth(employee, month, now = new Date()) {
     });
     return {
       ...shapeDay({
-        ...c, date, workFromHome: facts.homeByDate?.get(date) || null, overtimeApprovedMinutes: 0,
+        ...c, date, workFromHome: facts.homeByDate?.get(date) || null,
       }),
       stored: false,
     };
@@ -80,7 +81,6 @@ function summarise(employee, month, days) {
     onDutyDays: 0, // already inside presentDays/halfDays; shown so the employee sees why
     lateMarks: 0,
     earlyMarks: 0,
-    overtimeApprovedMinutes: 0,
     unresolvedDays: 0,
   };
   for (const d of days) {
@@ -99,7 +99,6 @@ function summarise(employee, month, days) {
     if (d.onDuty) s.onDutyDays += d.onDuty === 'full' ? 1 : 0.5;
     if (d.lateMark) s.lateMarks += 1;
     if (d.earlyMark) s.earlyMarks += 1;
-    s.overtimeApprovedMinutes += d.overtimeApprovedMinutes || 0;
     if (d.needsReview) s.unresolvedDays += 1;
   }
   return s;
@@ -108,7 +107,7 @@ function summarise(employee, month, days) {
 /**
  * The month screen (app "My attendance", HR employee page). `summary` also
  * carries the policy counts the employee is paid on: lateCount, earlyCount,
- * marks, marksLopDays, otApprovedMinutes, otPendingMinutes (monthRules.js).
+ * marks, marksLopDays (monthRules.js), and overtime zeros for older app versions.
  */
 export async function monthView(employee, month, now = new Date()) {
   const [{ days, shift, facts }, settings] = await Promise.all([loadMonth(employee, month, now), getHrSettings()]);
@@ -131,8 +130,7 @@ export async function monthView(employee, month, now = new Date()) {
       marks: policy.marks,
       marksPerHalfDayLop: policy.marksPerHalfDayLop,
       marksLopDays: policy.marksLopDays,
-      otApprovedMinutes: policy.otApprovedMinutes,
-      otPendingMinutes: policy.otPendingMinutes,
+      ...MONTH_NO_OVERTIME,
     },
   };
 }
@@ -140,12 +138,12 @@ export async function monthView(employee, month, now = new Date()) {
 // ── Payroll exports (docs/ADR-hr-system.md §4) ───────────────────────────────
 /**
  * { daysInMonth, presentDays, halfDays, absentDays, leaveDays, holidayDays,
- *   weeklyOffDays, lateMarks, earlyMarks, overtimeApprovedMinutes, unresolvedDays }
+ *   weeklyOffDays, lateMarks, earlyMarks, unresolvedDays }
  * (The app's month screen. Payroll uses monthAttendanceSummary — monthPolicy.js.)
  * Days before joinDate / after exitDate are not counted in any bucket (payroll
  * pro-rates on those dates). 'half_leave' counts ½ leave + ½ present;
- * 'holiday_worked' (a holiday or weekly off with punches) counts as a holiday —
- * any extra pay for it is overtime HR approves.
+ * 'holiday_worked' (a holiday or weekly off with punches) counts as a holiday;
+ * what is given for it is a comp-off (services/hr/leave).
  */
 export async function monthSummary(employeeId, month, { now = new Date() } = {}) {
   const employee = await employeeRepository.findById(employeeId);
@@ -170,12 +168,12 @@ export async function markMonthUnlocked(month, session = null) {
   return { unflagged: r.modifiedCount ?? 0 };
 }
 
-/** Days of a locked month that changed after the lock: [{ employee, date, status, workedMinutes, overtimeApprovedMinutes }]. */
+/** Days of a locked month that changed after the lock: [{ employee, date, status, workedMinutes }]. */
 export async function changedAfterLock(month) {
   if (!MONTH_RE.test(String(month))) throw fail('month must look like 2026-12', 400);
   const rows = await attendanceDayRepository.listChangedAfterLock(month, CHANGED_AFTER_LOCK_MAX);
   return rows.map((r) => ({
-    employee: String(r.employee), date: r.date, status: r.status, workedMinutes: r.workedMinutes, overtimeApprovedMinutes: r.overtimeApprovedMinutes || 0,
+    employee: String(r.employee), date: r.date, status: r.status, workedMinutes: r.workedMinutes,
   }));
 }
 

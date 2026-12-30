@@ -21,6 +21,7 @@ import EmiPaymentNotice from '@/components/orders/EmiPaymentNotice';
 import { buildOrderLines, variantDisplayName } from '@/lib/orderLines';
 import OrderShipments from '@/components/admin/OrderShipments';
 import OrderSellerCredit from '@/components/admin/OrderSellerCredit';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import OrderWhatsAppStatus from '@/components/orders/OrderWhatsAppStatus';
 import OrderCancellations from '@/components/admin/OrderCancellations';
@@ -144,8 +145,8 @@ interface Order {
     termsVersion?: string;
     privacyVersion?: string;
     track?: 'consumer' | 'enterprise';
-    /** 'checkout' = the buyer ticked the box. 'offline_admin' = an admin keyed it in. */
-    channel?: 'checkout' | 'offline_admin';
+    /** 'checkout' = the buyer ticked the box. 'offline_admin' = an admin keyed it in. 'shown' = a pre-order: shown before paying, no box. */
+    channel?: 'checkout' | 'offline_admin' | 'shown';
     acceptedAt?: string;
   };
   /**
@@ -911,7 +912,7 @@ function AdminOrderDetailPageInner() {
               <div className="p-6 border-b">
                 <h2 className="text-xl font-semibold flex items-center gap-2">
                   <FileText className="h-5 w-5" />
-                  {order.legalAcceptance.channel === 'offline_admin' ? 'Terms On Record' : 'Terms Accepted'}
+                  {order.legalAcceptance.channel === 'shown' ? 'Terms Shown' : order.legalAcceptance.channel === 'offline_admin' ? 'Terms On Record' : 'Terms Accepted'}
                 </h2>
               </div>
               <div className="p-6 text-sm space-y-1">
@@ -931,7 +932,7 @@ function AdminOrderDetailPageInner() {
                   Version <span className="font-mono">{order.legalAcceptance.termsVersion}</span>
                   {order.legalAcceptance.acceptedAt && (
                     <>
-                      {order.legalAcceptance.channel === 'offline_admin' ? ' recorded on ' : ' accepted on '}
+                      {order.legalAcceptance.channel === 'shown' ? ' shown before payment on ' : order.legalAcceptance.channel === 'offline_admin' ? ' recorded on ' : ' accepted on '}
                       {formatLongDateTimeIST(order.legalAcceptance.acceptedAt)}
                     </>
                   )}
@@ -1081,6 +1082,9 @@ function AdminOrderDetailPageInner() {
           
           {/* Website sale closed by a salesman: admin and marketing credit it (server re-checks). */}
           {order.paymentStatus === 'paid' && <OrderSellerCredit orderId={orderId} />}
+
+          {/* "Customer needs an installer": anyone marks it, Operations records who they found. */}
+          <div className="rounded-lg bg-white p-4 shadow"><OrderInstallerCard orderId={orderId} /></div>
 
           {/* The real GST invoice (Zoho) Accounts uploads after dispatch. Admin only (marketing views read-only). */}
           {canManage && <GstInvoiceCard orderId={orderId} />}
@@ -1270,7 +1274,7 @@ function AdminOrderDetailPageInner() {
                       </p>
                     </div>
                   ) : order.refundDetails?.status === 'processing' ? (
-                    <p className="text-xs text-gray-500">Awaiting settlement — updates automatically when Razorpay confirms (~5-7 days).</p>
+                    <p className="text-xs text-gray-500">Awaiting settlement — updates automatically when Razorpay confirms (usually 5–9 business days).</p>
                   ) : order.refundDetails?.offlineMethod && order.refundDetails?.status === 'completed' ? (
                     /*
                       Revert is offered ONLY for an offline record, keyed on

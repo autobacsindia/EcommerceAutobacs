@@ -50,6 +50,7 @@ import appPushRoutes from './appPush.js';
 import appInboxRoutes from './appInbox.js';
 
 import orderRoutes from './orders.js';
+import preOrderRoutes from './preOrders.js';
 import returnRoutes from './returnRoutes.js';
 import razorpayRoutes from './razorpay.js';
 import paymentMethodRoutes from './paymentMethods.js';
@@ -95,6 +96,7 @@ import partnershipRoutes from './partnership.js';
 import supportRoutes from './support.js';
 import careersRoutes from './careers.js';
 import clientErrorRoutes from './clientErrors.js';
+import helpfulRoutes from './helpful.js';
 import featureRoutes from './features.js';
 import customerMessageRoutes from './customerMessages.js';
 import instagramAutoDmRoutes from './instagramAutoDm.js';
@@ -123,6 +125,7 @@ import gstInvoiceRoutes from './gstInvoices.js';
 import whatsappRoutes from './whatsapp.js';
 import incentiveRoutes from './incentives.js';
 import googleReviewRoutes from './googleReviews.js';
+import orderClaimRoutes from './orderClaims.js';
 import supplierRoutes from './suppliers.js';
 import courierPartnerRoutes from './courierPartners.js';
 import supplierEnquiryRoutes from './supplierEnquiries.js';
@@ -193,6 +196,7 @@ apiRouter.use('/app-inbox', authenticatedUserRateLimit, appInboxRoutes);
 // Timeout: 120s for orders/payments (external API calls)
 // ============================================================================
 apiRouter.use('/orders', setRequestTimeout(120000), checkoutRateLimit, orderRoutes);
+apiRouter.use('/pre-orders', setRequestTimeout(120000), checkoutRateLimit, preOrderRoutes);
 apiRouter.use('/returns', setRequestTimeout(60000), returnsRateLimit, returnRoutes);
 apiRouter.use('/razorpay', setRequestTimeout(120000), checkoutRateLimit, razorpayRoutes);
 apiRouter.use('/payment-methods', checkoutRateLimit, paymentMethodRoutes);
@@ -309,6 +313,8 @@ apiRouter.use('/whatsapp', whatsappRoutes);
 apiRouter.use('/incentives', incentiveRoutes);
 // Google review bonus (salesperson sends a screenshot, marketing head / admin verifies → Roav Points).
 apiRouter.use('/google-reviews', googleReviewRoutes);
+// A GTM seller claims a website order they handled by phone (services/orderClaimService.js).
+apiRouter.use('/order-claims', orderClaimRoutes);
 apiRouter.use('/suppliers', supplierRoutes);
 apiRouter.use('/courier-partners', courierPartnerRoutes);
 apiRouter.use('/supplier-enquiries', supplierEnquiryRoutes);
@@ -343,6 +349,8 @@ apiRouter.use('/careers', publicBrowsingRateLimit, careersRoutes);
 // Customer-facing website errors: public POST (own per-IP limiter, always 204) and the
 // staff/admin reads (protect + access check in-route). See routes/clientErrors.js.
 apiRouter.use('/client-errors', clientErrorRoutes);
+// "Was this helpful?" on FAQs and chats: public vote (own per-IP limiter), GTM + admin reads.
+apiRouter.use('/helpful', helpfulRoutes);
 // Feature switches: each app reads its own (public or staff); only the Developer head
 // changes them, admins view. Guards are in-route — see routes/features.js.
 apiRouter.use('/features', featureRoutes);

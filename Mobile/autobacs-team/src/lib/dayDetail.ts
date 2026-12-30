@@ -80,10 +80,6 @@ export function figureRows(d: DayDetail): { label: string; value: string }[] {
   if (day.breakMinutes) rows.push({ label: 'Breaks', value: formatMinutes(day.breakMinutes) });
   if (day.isLate && day.lateMinutes) rows.push({ label: 'Late by', value: formatMinutes(day.lateMinutes) });
   if (day.isEarly && day.earlyMinutes) rows.push({ label: 'Left early by', value: formatMinutes(day.earlyMinutes) });
-  if (day.overtimeMinutes > 0) {
-    const state = day.overtimeStatus === 'approved' ? `${formatMinutes(day.overtimeApprovedMinutes ?? 0)} approved` : day.overtimeStatus === 'rejected' ? 'not approved' : 'waiting for approval';
-    rows.push({ label: 'Overtime', value: `${formatMinutes(day.overtimeMinutes)} (${state})` });
-  }
   return rows;
 }
 
@@ -91,7 +87,7 @@ const ALARM: Record<string, string> = {
   late: 'Running late',
   not_coming: 'Not coming',
   working_outside: 'Working outside',
-  overtime: 'Staying for overtime',
+  overtime: 'Still working',
   forgot: 'Forgot to clock out',
   left_early: 'Left early',
   official_work: 'Out on official work',

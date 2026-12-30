@@ -23,7 +23,12 @@ export type Notice = {
 export type NoticePage = { items: Notice[]; nextCursor: string | null; unread: number };
 export type NotifySetting = { key: NotifyGroup; label: string; hint: string; muted: boolean };
 
+/** One queue of mine and how many wait in it (RV web's bell, "What is waiting"). `quiet` is never added to the total. */
+export type WaitingItem = { key: string; label: string; count: number; href: string; quiet?: boolean };
+
 export interface NotifyApi {
+  /** GET /notifications/summary: the queues the SERVER says are this person's. */
+  waiting(): Promise<WaitingItem[]>;
   list(o: { unread?: boolean; cursor?: string | null }): Promise<NoticePage>;
   unread(): Promise<number>;
   setRead(id: string, read: boolean): Promise<{ unread: number }>;
@@ -39,6 +44,7 @@ const enc = encodeURIComponent;
 
 export function createNotifyApi(http: Http): NotifyApi {
   return {
+    waiting: async () => (await http.get<{ items?: WaitingItem[] }>('/notifications/summary')).items ?? [],
     list: ({ unread, cursor }) =>
       http.get<NoticePage>(`${BASE}/notifications?state=${unread ? 'unread' : 'all'}${cursor ? `&cursor=${enc(cursor)}` : ''}`),
     unread: async () => (await http.get<{ unread: number }>(`${BASE}/notifications/unread`)).unread,
@@ -79,6 +85,14 @@ export function createMockNotifyApi(): NotifyApi {
   const unread = () => items.filter((i) => !i.read).length;
   const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
   return {
+    async waiting() {
+      await wait();
+      return [
+        { key: 'training_waiting', label: 'Training waiting on you', count: 1, href: '/team/training?view=team' },
+        { key: 'returns_review', label: 'Returns to check', count: 2, href: '/team/returns?tab=review' },
+        { key: 'returns_pickup', label: 'Return pickups', count: 0, href: '/team/returns?tab=pickup' },
+      ];
+    },
     async list({ unread: only }) { await wait(); return { items: items.filter((i) => !only || !i.read).map((i) => ({ ...i })), nextCursor: null, unread: unread() }; },
     async unread() { await wait(50); return unread(); },
     async setRead(id, read) { await wait(); const i = items.find((x) => x.id === id); if (i) i.read = read; return { unread: unread() }; },

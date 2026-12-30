@@ -277,7 +277,7 @@ describe('raising a return (staff, for the customer)', () => {
     await expect(svc.raiseReturn(ops, { ...base, items: [{ itemId: o.mat, quantity: 3, reason: 'wrong_item' }] }, req(ops)))
       .rejects.toMatchObject({ statusCode: 409 });
     await expect(svc.raiseReturn(ops, { ...base, items: [{ itemId: o.fit, quantity: 1, reason: 'wrong_item' }] }, req(ops)))
-      .rejects.toMatchObject({ message: expect.stringMatching(/not a catalogue item/i) });
+      .rejects.toMatchObject({ message: expect.stringMatching(/is a service/i) });
   });
 });
 
@@ -1146,6 +1146,126 @@ describe('correcting the pickup cost after inspection (owner, 2026-11-11)', () =
     expect((await svc.getReturn(ops, raised.id)).can.editPickupCost).toBe(false);
     await expect(svc.editReturn(ops, raised.id, { pickupCost: { rupees: 100, reason: 'early' } }, req(ops)))
       .rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe('custom items (typed by the salesperson, no catalogue product)', () => {
+  /** Swap the order's lines for these custom ones, delivered in one parcel, paid by bank transfer. */
+  async function customOrder(names, { delivered = true, shippingCost = 0, price = 49000 } = {}) {
+    const o = await deliveredOrder({ gateway: false });
+    const items = names.map((name) => ({ _id: new mongoose.Types.ObjectId(), custom: true, name, price, quantity: 1 }));
+    await Order.collection.updateOne({ _id: o.order._id }, { $set: {
+      items, subtotal: price * names.length, shippingCost, totalAmount: price * names.length + shippingCost,
+      status: delivered ? 'delivered' : 'shipped',
+      shipments: [{
+        _id: new mongoose.Types.ObjectId(), sequence: 1, status: delivered ? 'delivered' : 'shipped',
+        ...(delivered && { deliveredAt: new Date(Date.now() - DAY) }),
+        lines: items.map((i) => ({ itemId: i._id, quantity: 1 })),
+      }],
+      'workflow.lines': items.map((i) => ({ itemId: i._id, stock: 'ordered', supplierName: 'Ram Traders' })),
+    } });
+    return { order: await Order.findById(o.order._id).lean(), ids: items.map((i) => String(i._id)) };
+  }
+  const input = (o, items, extra = {}) => ({
+    orderId: String(o.order._id), items, description: 'Broken on arrival', images: PHOTOS, video: VIDEO, ...extra,
+  });
+  const damaged = (itemId) => ({ itemId, quantity: 1, reason: 'transit_damage' });
+
+  it('regression: a delivered custom item can be raised for damage, keeps its name, and is refunded in full', async () => {
+    const o = await customOrder(['Dicky shutter motor body']);
+    const seller = await person('sales', { isHead: true });
+    const opts = await svc.raiseOptions(seller, String(o.order._id));
+    expect(opts.lines[0]).toMatchObject({ returnableQuantity: 1, blockedReason: null, returnableForCustomerReason: false });
+
+    const { id } = await passedReturn({ order: o.order, cam: o.ids[0] }, { lines: [damaged(o.ids[0])] });
+    const view = await svc.getReturn(seller, id);
+    expect(view.lines[0].name).toBe('Dicky shutter motor body');
+    expect(view.supplierClaims[0]).toMatchObject({ supplierName: 'Ram Traders' });
+    const saved = await ReturnRequest.findById(id).lean();
+    expect(saved.items[0]).not.toHaveProperty('product');
+
+    expect((await Order.findById(o.order._id).lean()).status).toBe('returned');
+    const boss = await admin();
+    const body = { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR123' };
+    await svc.sendRefund(boss, id, req(boss, body, { id }));
+    expect((await ReturnRequest.findById(id).lean()).refund).toMatchObject({ status: 'completed', finalAmount: 49000 });
+    expect((await svc.raiseOptions(seller, String(o.order._id))).lines[0])
+      .toMatchObject({ returnableQuantity: 0, blockedReason: expect.stringMatching(/already returned/i) });
+  });
+
+  it("is refused for the customer's own reason, and when the customer raises it on the website", async () => {
+    const o = await customOrder(['Roof box']);
+    const ops = await person('operations');
+    await expect(svc.raiseReturn(ops, input(o, [{ itemId: o.ids[0], quantity: 1, reason: 'changed_mind' }], { unusedDeclared: true }), req(ops)))
+      .rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/only for a fault on our side/i) });
+    await expect(svc.createCustomerReturn({ _id: o.order.user }, { ...input(o, [damaged(o.ids[0])]), problemDescription: 'Broken' }))
+      .rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/special order/i) });
+    const r = await svc.raiseReturn(ops, input(o, [damaged(o.ids[0])]), req(ops));
+    await expect(svc.editReturn(ops, r.id, { lines: [{ key: o.ids[0], reason: 'changed_mind' }], unusedDeclared: true }, req(ops)))
+      .rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/only for a fault on our side/i) });
+  });
+
+  it('a second return of the same item is refused; returning one of two leaves the order open for the other', async () => {
+    const o = await customOrder(['Roof box', 'Side step']);
+    const { id, ops } = await passedReturn({ order: o.order, cam: o.ids[0] }, { lines: [damaged(o.ids[1])] });
+    const view = await svc.getReturn(ops, id);
+    expect(view.lines[0].name).toBe('Side step');
+    expect((await Order.findById(o.order._id).lean()).status).toBe('delivered');
+    await expect(svc.raiseReturn(ops, input(o, [damaged(o.ids[1])]), req(ops))).rejects.toMatchObject({ statusCode: 409 });
+    await expect(svc.raiseReturn(ops, input(o, [damaged(o.ids[0])]), req(ops)))
+      .rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/finish that return first/i) });
+    await ReturnRequest.updateOne({ _id: id }, { $set: { status: 'refunded' } });
+    await expect(svc.raiseReturn(ops, input(o, [damaged(o.ids[1])]), req(ops)))
+      .rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/already been returned/i) });
+    await expect(svc.raiseReturn(ops, input(o, [damaged(o.ids[0])]), req(ops))).resolves.toMatchObject({ status: 'pending' });
+  });
+
+  it('two people raising it at the same moment make one return', async () => {
+    const o = await customOrder(['Roof box']);
+    const ops = await person('operations');
+    const out = await Promise.allSettled([1, 2].map(() => svc.raiseReturn(ops, input(o, [damaged(o.ids[0])]), req(ops))));
+    expect(out.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(await ReturnRequest.countDocuments({ order: o.order._id })).toBe(1);
+  });
+
+  it('MONEY: an item is never refunded both as a returned item and as an installation line', async () => {
+    const o = await deliveredOrder({ gateway: false });
+    await Order.collection.updateOne({ _id: o.order._id }, { $set: { 'items.2.name': 'Roof box' } });
+    const box = o.fit;
+    const accounts = await person('accounts');
+    const { id } = await passedReturn(o, { lines: [damaged(o.cam), damaged(box)] });
+    await expect(svc.refundPreviewFor(accounts, id, { serviceLines: [{ orderItemId: box }] })).rejects.toThrow(/already one of the items/i);
+    const { preview } = await svc.refundPreviewFor(accounts, id, {});
+    expect(preview.serviceLineOptions).toEqual([]);
+
+    // Refunded as an installation line elsewhere: it cannot come back as an item too.
+    const other = await deliveredOrder({ gateway: false });
+    await Order.collection.updateOne({ _id: other.order._id }, { $set: { 'items.2.name': 'Roof box' } });
+    const first = await passedReturn(other);
+    await ReturnRequest.updateOne({ _id: first.id }, { $set: {
+      status: 'refunded', 'refund.status': 'completed',
+      'refund.serviceLines': [{ orderItemId: other.fit, name: 'Roof box', amountPaise: 100000 }],
+    } });
+    await expect(svc.raiseReturn(first.ops, input(other, [damaged(other.fit)]), req(first.ops)))
+      .rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/already refunded/i) });
+  });
+
+  it('says the real reason a line is blocked: a service, or not delivered yet', async () => {
+    const o = await deliveredOrder();
+    const ops = await person('operations');
+    const line = (opts, id) => opts.lines.find((l) => l.itemId === id);
+    const opts = await svc.raiseOptions(ops, String(o.order._id));
+    expect(line(opts, o.fit)).toMatchObject({ returnableQuantity: 0, blockedReason: expect.stringMatching(/service/i) });
+    expect(line(opts, o.cam)).toMatchObject({ returnableQuantity: 1, blockedReason: null });
+    await expect(svc.raiseReturn(ops, input(o, [damaged(o.fit)]), req(ops))).rejects.toMatchObject({ statusCode: 400 });
+
+    const onTheWay = await customOrder(['Roof box'], { delivered: false });
+    expect((await svc.raiseOptions(ops, String(onTheWay.order._id))).lines[0])
+      .toMatchObject({ returnableQuantity: 0, blockedReason: 'Not delivered yet.' });
+    // Shipped with no parcel recorded: raising would be refused, so it is not offered.
+    await Order.collection.updateOne({ _id: onTheWay.order._id }, { $set: { shipments: [] } });
+    expect((await svc.raiseOptions(ops, String(onTheWay.order._id))).lines[0])
+      .toMatchObject({ returnableQuantity: 0, blockedReason: 'Not delivered yet.' });
   });
 });
 

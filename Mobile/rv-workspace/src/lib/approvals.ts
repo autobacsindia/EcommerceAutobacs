@@ -34,7 +34,7 @@ export type ApprovalTarget =
   | { kind: 'screen'; href: Href }
   | { kind: 'web' };
 
-type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations'>;
+type Who = Pick<Access, 'approvals' | 'workQueues' | 'googleReviews' | 'orderClaims' | 'extraCharges' | 'payLater' | 'refunds' | 'returnQueues' | 'quotations' | 'paymentsDesk' | 'tasks'> & Partial<Pick<Access, 'adminDesk'>>;
 
 /** The Approvals screen's own lists (accounts and the admin: lib/roles.ts `approvals`). */
 const TABS: Record<string, ApprovalTab> = {
@@ -57,6 +57,8 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.workQueues.includes('refunds'), { pathname: '/work-queue', params: { queue: 'refunds' } });
     case 'google_reviews':
       return screen(access.googleReviews, '/google-reviews');
+    case 'order_claims':
+      return screen(access.orderClaims, '/order-claims');
     case 'extra_charges':
       return screen(access.extraCharges, '/extra-charges');
     case 'ship_before_payment':
@@ -67,14 +69,27 @@ export function approvalTarget(key: string, access: Who): ApprovalTarget {
       return screen(access.refunds, '/refunds');
     case 'return_checks':
       return screen(access.returnQueues.includes('review'), '/returns');
+    // The admin's To pay list holds every bank refund waiting; each row opens the refund to record its UTR.
+    case 'return_payouts':
+      return screen(access.refunds && access.paymentsDesk, '/payments');
+    case 'task_dates':
+      return screen(access.tasks, { pathname: '/tasks', params: { view: 'approvals' } });
     case 'discounts':
       return screen(access.quotations, '/quotations');
-    // Leave, overtime, task dates, price corrections, payouts, attendance, reels,
-    // affiliates: decided on RV web for now (no phone screen decides them yet).
+    case 'price_corrections':
+      return screen(access.approvals, '/price-corrections');
+    case 'reels':
+      return screen(!!access.adminDesk, '/reels');
+    // Leave, attendance, affiliates: no screen here decides them (decidedElsewhere says where).
     default:
       return WEB;
   }
 }
+
+/** Where a kind with no screen in this app is decided. Leave has its own app; the rest is RV web. */
+export const decidedElsewhere = (key: string): string => (key === 'leave'
+  ? 'Decide this in the RV Team app, or on RV web under Approvals.'
+  : 'Decide this on RV web, under Approvals.');
 
 /** The kinds shown as rows above the lists: everything that is not one of the screen's own tabs. */
 export function otherSections(sections: ApprovalSection[], access: Who): ApprovalSection[] {

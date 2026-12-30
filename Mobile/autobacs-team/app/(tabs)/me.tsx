@@ -1,6 +1,6 @@
 /**
  * Me: my profile as HR holds it (GET /hr/me — read-only here; changes go
- * through HR), links to marks/overtime, documents, holidays and the team
+ * through HR), links to marks, documents, holidays and the team
  * calendar, app version,
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
@@ -30,7 +30,7 @@ import { Pressable } from '../../src/ui/selectable';
 
 const LINKS: { to: Href; label: string; hint: string; icon: IconName; feature?: string }[] = [
   { to: '/announcements' as Href, label: 'Announcements', hint: 'Notices from HR', icon: 'megaphone-outline' },
-  { to: '/marks', label: 'Marks and overtime', hint: 'Late, early and overtime this month', icon: 'stopwatch-outline' },
+  { to: '/marks', label: 'Late and early marks', hint: 'Your marks this month', icon: 'stopwatch-outline' },
   { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline', feature: 'documents' },
   { to: '/calendar' as Href, label: 'Company calendar', hint: 'Meetings, holidays, leave and the salary date', icon: 'calendar-outline', feature: 'company-calendar' },
   { to: '/holidays', label: 'Holidays', hint: 'Days the company is closed', icon: 'sunny-outline' },
@@ -90,7 +90,7 @@ function FaceCard() {
 }
 
 const PUSH_TEXT: Record<PushResult, string> = {
-  registered: 'On. This phone gets alerts for leave, overtime, pay and clock-in reminders.',
+  registered: 'On. This phone gets alerts for leave, pay and clock-in reminders.',
   denied: 'Off on this phone. Turn on notifications for RV Team in Settings to get alerts.',
   unsupported: 'This version of the app cannot show phone alerts. Everything still shows under Notifications.',
   failed: 'Phone alerts are not set up yet. Everything still shows under Notifications.',

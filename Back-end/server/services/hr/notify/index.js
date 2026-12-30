@@ -24,7 +24,6 @@
  *   request waiting  ./approvalAlerts.js notifyApprovers (leave, on-duty, work from home)
  *   cancelled by HR  cancelLeave / cancelOnDuty → notifyAwayCancelled
  *   missed clock-out  ./cronJobs.js daily → sendMissedPunchReminders
- *   overtime decided  attendance-policy calls notifyOvertimeDecided
  *   payslip ready     payroll calls notifyPayslipReady
  *   task given / @me  services/staffTaskService.js toInboxAll → notifyTaskInbox
  */
@@ -173,10 +172,6 @@ const fmtDate = (s) => {
   return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 };
 export const dayRange = (from, to) => (from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`);
-const hm = (min) => {
-  const m = Math.max(0, Math.round(Number(min) || 0));
-  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
-};
 
 /** Leave reached its final state (approved by the last step, or rejected). */
 export function notifyLeaveDecided({ employeeId, requestId, from, to, decision, typeName = 'Leave' }) {
@@ -222,21 +217,35 @@ export function notifyAwayCancelled({ employeeId, requestId, from, to, kind = 'l
   });
 }
 
-/**
- * Overtime decided on one day. `decisionId` must change if the same day is
- * decided again (e.g. the day's rev), so a real second decision is a second push.
- */
-export function notifyOvertimeDecided({ employeeId, dayId, decisionId, date, decision, approvedMinutes = 0 }) {
-  const approved = decision === 'approved' && approvedMinutes > 0;
+const PUNCH_WORD = Object.freeze({ in: 'clock-in', out: 'clock-out', break_start: 'break start', break_end: 'break end' });
+const punchWord = (type) => PUNCH_WORD[type] || 'clock-in';
+
+/** HR answered a missed clock-in / clock-out request. One per answer. */
+export function notifyCorrectionDecided({ employeeId, correctionId, date, punchType, decision }) {
+  const approved = decision === 'approved';
+  const what = punchWord(punchType);
   return notifyEmployee({
     employeeId,
-    type: 'overtime_decided',
-    key: `ot:${dayId}:${decisionId ?? decision}`,
-    title: approved ? 'Overtime approved' : 'Overtime not approved',
+    type: 'correction_decided',
+    key: `correction:${correctionId}:${decision}:${date}`,
+    title: approved ? 'Attendance fix approved' : 'Attendance fix not approved',
     body: approved
-      ? `${hm(approvedMinutes)} of overtime on ${fmtDate(date)} is approved. It is paid at 2x in this month's salary.`
-      : `Overtime on ${fmtDate(date)} was not approved.`,
-    path: '/marks',
+      ? `Your missed ${what} on ${fmtDate(date)} is added.`
+      : `Your missed ${what} on ${fmtDate(date)} was not added. Ask HR if you think this is wrong.`,
+    path: '/history',
+  });
+}
+
+/** HR refused a clock-in / clock-out that was held for a check. (Accepted ones need nothing from them.) */
+export function notifyPunchRejected({ employeeId, punchId, date, punchType }) {
+  const what = punchWord(punchType);
+  return notifyEmployee({
+    employeeId,
+    type: 'punch_rejected',
+    key: `punch:${punchId}:rejected:${date}`,
+    title: `${what.charAt(0).toUpperCase()}${what.slice(1)} not approved`,
+    body: `HR did not accept your ${what} on ${fmtDate(date)}, so it does not count. Please speak to HR.`,
+    path: '/history',
   });
 }
 
@@ -339,5 +348,5 @@ export async function sendMissedPunchReminders(now = new Date()) {
 
 export default {
   registerPushToken, unregisterPushToken, notifyEmployee, deliverNotification, notifyTaskInbox,
-  notifyLeaveDecided, notifyOnDutyDecided, notifyOvertimeDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
+  notifyLeaveDecided, notifyOnDutyDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
 };

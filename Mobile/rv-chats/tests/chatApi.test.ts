@@ -1,4 +1,4 @@
-import { createChatApi } from '../src/api/chat';
+import { createChatApi, messageForm } from '../src/api/chat';
 import type { Http } from '../src/api/http';
 
 function fakeHttp() {
@@ -100,4 +100,42 @@ test('a thread that never ends stops at the page bound', async () => {
   const t = await createChatApi(http, async () => new Blob()).thread('root');
   expect(n).toBe(10);
   expect(t.replies).toHaveLength(10);
+});
+
+test('@all, @team and orders go with the message; nothing extra when there are none', async () => {
+  const { http, calls } = fakeHttp();
+  const api = createChatApi(http, async () => new Blob());
+  await api.send('c1', { text: '@all @gtm', clientId: 'cid-12345678', mentionAll: true, mentionTeams: ['sales'], orderIds: ['o1'] });
+  await api.send('c1', { text: 'hi', clientId: 'cid-12345679', mentionAll: false, mentionTeams: [], orderIds: [] });
+  expect(calls.map((c) => c.body)).toEqual([
+    { text: '@all @gtm', clientId: 'cid-12345678', mentionAll: true, mentionTeams: ['sales'], orderIds: ['o1'] },
+    { text: 'hi', clientId: 'cid-12345679' },
+  ]);
+});
+
+test('the same with files: the form fields the server reads', async () => {
+  const form = await messageForm(
+    { text: '@all', clientId: 'cid-12345678', mentionAll: true, mentionTeams: ['sales', 'hr'], orderIds: ['o1'], files: [] },
+    async () => new Blob(),
+  );
+  expect([form.get('mentionAll'), form.get('mentionTeams'), form.get('orderIds')]).toEqual(['true', '["sales","hr"]', '["o1"]']);
+  const plain = await messageForm({ text: 'hi', clientId: 'cid-12345678', mentionAll: false }, async () => new Blob());
+  expect([plain.get('mentionAll'), plain.get('mentionTeams'), plain.get('orderIds')]).toEqual([null, null, null]);
+});
+
+test('call link, order list and deleted groups use the web chat routes', async () => {
+  const { http, calls } = fakeHttp();
+  const api = createChatApi(http, async () => new Blob());
+  await api.setMeet('c1', 'https://meet.google.com/abc-defg-hij');
+  await api.setMeet('c1', null);
+  expect(await api.recentOrders()).toEqual([]);
+  expect(await api.deletedGroups()).toEqual([]);
+  expect(await api.restoreGroup('g1')).toEqual({ id: 'c9' });
+  expect(calls).toEqual([
+    { method: 'PUT', path: '/chat/channels/c1/meet', body: { url: 'https://meet.google.com/abc-defg-hij' } },
+    { method: 'PUT', path: '/chat/channels/c1/meet', body: { url: null } },
+    { method: 'GET', path: '/chat/orders/recent' },
+    { method: 'GET', path: '/chat/groups/deleted' },
+    { method: 'POST', path: '/chat/groups/g1/restore', body: {} },
+  ]);
 });

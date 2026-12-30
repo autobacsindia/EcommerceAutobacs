@@ -52,7 +52,7 @@ export default function FuelClaim() {
   ) : null;
   if (admin && !team) return <Screen>{teamCard}</Screen>;
   if (options.isPending) return <DetailSkeleton />;
-  if (options.error) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
+  if (options.error && !options.data) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
   const o = options.data?.reimbursement ?? null;
   if (!o) return <Screen><Empty icon="car-outline" title="No fuel or travel claims for your team" hint="The server does not offer this form to you. Ask accounts if that looks wrong." /></Screen>;
   return <Form key={team} o={o} team={admin ? team : undefined} top={teamCard} />;

@@ -66,6 +66,7 @@ import { enqueueParcelDelayNotice } from './parcelDelayNoticeService.js';
 import { onStockDecision, onOutForDelivery } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
+import { staffPreOrder } from '../utils/preOrder.js';
 import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity, enteredUnpaid } from '../utils/teamWorkflow.js';
 import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import {
@@ -88,6 +89,7 @@ import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 import { refundableValuePaise } from '../utils/orderTransfer.js';
 import { staffShipsFrom } from './shipsFromView.js';
+import { installerMarks } from './orderInstallerMarks.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -197,6 +199,8 @@ function row(o, view) {
     status: o.status,
     paymentStatus: o.paymentStatus,
     totalAmount: o.totalAmount,
+    // A pre-order: only the token is paid. Null on every other order.
+    preOrder: staffPreOrder(o),
     source: o.salesUser ? 'sales' : 'website',
     soldBy: o.salesUser?.name || (o.salesUser ? 'Sales team' : 'Website'),
     customer: customerOf(o),
@@ -321,7 +325,7 @@ const HISTORY_LABELS = {
 };
 
 /** One history entry in words: "Paid — …" only when the order had been paid as it reached the teams. */
-export const historyLabel = (h) => (enteredUnpaid(h) ? 'Ship before payment — waiting for a stock check' : HISTORY_LABELS[h.action] || h.action);
+export const historyLabel = (h) => (h.action === 'entered' && String(h.note || '').startsWith('Pre-order') ? 'Pre-order confirmed — token paid' : enteredUnpaid(h) ? 'Ship before payment — waiting for a stock check' : HISTORY_LABELS[h.action] || h.action);
 
 /** A saved rupee amount, or null when the order never stored one (old imports). */
 const savedRupees = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
@@ -648,7 +652,10 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
   const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders([...sources.values()].map((o) => o._id)));
   // …and what the order comes to after money sent back (null when none).
   const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []), net: netWithPriceChange(sources.get(r.id), byOrder.get(r.id)) });
-  return { orders: [...inPinOrder(pinned, pins), ...orders].map(withExtras), nextCursor };
+  // "Installer needed / found / done" (models/OrderInstallerRequest.js): null when nobody marked it.
+  const marks = await installerMarks([...sources.keys()]);
+  const marked = (r) => ({ ...withExtras(r), installer: marks.get(r.id) || null });
+  return { orders: [...inPinOrder(pinned, pins), ...orders].map(marked), nextCursor };
 }
 
 /** After money sent back, with the kept price changes in the final amount (null when none sent back). */

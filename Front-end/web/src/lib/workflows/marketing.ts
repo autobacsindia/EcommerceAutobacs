@@ -24,6 +24,7 @@ const SEO = at('seo', 'Page SEO');
 const DM = at('instagram-autodm', 'Instagram auto-DM');
 const DEC = { href: '/team/decisions', label: 'Customer decisions' };
 const META = { href: '/team/meta-leads', label: 'Meta leads' };
+const CLAIMS = { href: '/team/order-claims', label: 'Claimed website orders' };
 const REV = { href: '/team/google-reviews', label: 'Google reviews' };
 const CHAT = { href: '/team/chat', label: 'Team chat' };
 
@@ -211,6 +212,16 @@ export const MARKETING_WORKFLOWS: Workflow[] = [
       { title: 'Open what waits', icon: 'inbox', link: REV, do: ['Open **Google reviews** and press **Check** on one.'] },
       { title: 'Compare with Google', icon: 'search', link: REV, do: ['Find the same review on our Google page. Same name, same stars?'] },
       { title: 'Decide', icon: 'decide', link: REV, do: ['Press **Verify and add points**, or **Reject** with a reason.'], notes: [{ kind: 'rule', text: 'The points shown are a suggestion from the admin’s rules. You can take them back later with **Unverify**.' }] },
+    ],
+  },
+  {
+    id: 'check-order-claims', title: 'Check website orders GTM claims', group: HEAD_WORK, icon: 'phone', for: HEAD, page: '/team/order-claims',
+    summary: 'A salesperson helped by phone. You decide who gets the points.',
+    keywords: 'claim website order points approve reject sold by head',
+    steps: [
+      { title: 'Open what waits', icon: 'inbox', link: CLAIMS, do: ['Open **Claimed website orders** and press **Check** on one.'] },
+      { title: 'Choose the order', icon: 'search', link: CLAIMS, do: ['The matching order shows with its points. If it is missing or wrong, search by order ID or phone.'] },
+      { title: 'Decide', icon: 'decide', link: CLAIMS, do: ['Press **Approve**, or **Reject** with a reason. The salesperson sees the reason.'], notes: [{ kind: 'rule', text: 'You do not type the points. They come from the order, by the same rules as any sale.' }] },
     ],
   },
   {

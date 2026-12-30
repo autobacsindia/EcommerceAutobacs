@@ -20,7 +20,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, supplyApi, type SupplierFull, type SupplierInput, type SupplierMethod } from '../../src/api';
+import { errorMessage, ordersApi, supplyApi, type SupplierFull, type SupplierInput, type SupplierMethod } from '../../src/api';
 import {
   bankEdited, EMPTY_SUPPLIER, kindOf, supplierBody, supplierProblem, supplierToInput, type BankCodeKind,
 } from '../../src/lib/supply';
@@ -28,6 +28,7 @@ import { SUPPLIERS_KEY, SUPPLIER_CREDIT_KEY } from '../../src/work/keys';
 import { isRichText, richTextToPlain } from '../../src/lib/richText';
 import { colors } from '../../src/theme';
 import { Button, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
+import { CityPicker } from '../../src/ui/CityPicker';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
@@ -44,6 +45,7 @@ function Form({ supplier }: { supplier?: SupplierFull }) {
   const [v, setV] = useState<SupplierInput>(supplier ? supplierToInput(supplier) : EMPTY_SUPPLIER);
   const [kind, setKind] = useState<BankCodeKind>(supplier ? kindOf(supplier.payment) : 'ifsc');
   const [problem, setProblem] = useState('');
+  const cities = useQuery({ queryKey: ['ships-from-cities'], queryFn: () => ordersApi.shipsFromCities(), staleTime: Infinity });
   const set = (k: keyof Omit<SupplierInput, 'payment'>) => (text: string) => setV((x) => ({ ...x, [k]: text }));
   const setPay = (k: keyof SupplierInput['payment']) => (text: string) => setV((x) => ({ ...x, payment: { ...x.payment, [k]: text } }));
   const bank = v.payment.method === 'bank';
@@ -75,6 +77,9 @@ function Form({ supplier }: { supplier?: SupplierFull }) {
         <Field label="Email" value={v.email} onChangeText={set('email')} maxLength={160} keyboardType="email-address" autoCapitalize="none" />
         <Field label="GST number (optional)" value={v.gstin} onChangeText={set('gstin')} maxLength={15} autoCapitalize="characters" />
         <Field label="Address" value={v.address} onChangeText={set('address')} maxLength={500} multiline />
+        <T kind="label">Ships from (city)</T>
+        {cities.data ? <CityPicker value={v.shipsFromCity ?? ''} cities={cities.data} clearLabel="Not set" onPick={(shipsFromCity) => setV((x) => ({ ...x, shipsFromCity }))} /> : <T kind="body">{v.shipsFromCity || 'Not set'}</T>}
+        <T kind="caption">{cities.isError ? 'Could not load the cities. Open this screen again to change it.' : 'Where their parcels leave from. Customers may see only this city, never the supplier. Leave it empty for a supplier outside India.'}</T>
       </Section>
 
       <Section title="How we pay them">

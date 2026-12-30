@@ -52,14 +52,24 @@ export const isIndianMobile = (s: string) => /^(\+91[\s-]?)?[6-9]\d{9}$/.test(s.
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
 /** Every typed word must appear in the name, login, email or mobile; sorted by name. */
-export function filterMembers(members: Member[], q: string): Member[] {
+export type MemberSort = 'name' | 'recent' | 'oldest';
+export const MEMBER_SORTS: { value: MemberSort; label: string }[] = [
+  { value: 'name', label: 'Name A–Z' }, { value: 'recent', label: 'Recently added' }, { value: 'oldest', label: 'Added longest ago' },
+];
+const roleOf = (m: Member) => m.roleLabel || 'Member';
+const added = (m: Member) => Date.parse(m.addedAt) || 0;
+/** The roles people on this team have, for the filter. */
+export const memberRoles = (members: Member[]): string[] => [...new Set(members.map(roleOf))].sort();
+
+export function filterMembers(members: Member[], q: string, role = '', sort: MemberSort = 'name'): Member[] {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return members
     .filter((m) => {
+      if (role && roleOf(m) !== role) return false;
       const hay = [m.name, m.username, m.email, m.phone].filter(Boolean).join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     })
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => (sort === 'recent' ? added(b) - added(a) : sort === 'oldest' ? added(a) - added(b) : 0) || a.name.localeCompare(b.name));
 }
 
 /**

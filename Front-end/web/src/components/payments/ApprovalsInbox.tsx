@@ -12,6 +12,8 @@ import { creditKeys, getPendingCredit } from './credit';
 import { approvalKeys } from '@/hooks/queries/keys';
 import { EditedTag } from './EditHistory';
 import MarginBox from './MarginBox';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { paymentActionMessage, supplierChangeMessage } from './actionMessages';
 import { FOCUS_RING, cleanFocusId, useScrollToFocus } from '@/lib/useFocusTarget';
 import { actOn, billAmount, categoryName, errorMessage, listRequests, money, paymentKeys, type PaymentRequest } from './api';
 
@@ -93,7 +95,8 @@ function PaymentRow({ r, onOpen, focused = false }: { r: PaymentRequest; onOpen:
     setBusy(true);
     setError('');
     try {
-      await actOn(r.id, action, note, r.rev, below);
+      const res = await actOn(r.id, action, note, r.rev, below);
+      showActionMessage(paymentActionMessage(action, res?.request ?? r, note));
       await qc.invalidateQueries({ queryKey: paymentKeys.all });
     } catch (e) {
       setError(errorMessage(e, 'Could not save that. Please try again.'));
@@ -152,6 +155,7 @@ function ChangeRow({ c }: { c: SupplierChangeRow }) {
     setError('');
     try {
       await reviewChange(c, decision, note);
+      showActionMessage(supplierChangeMessage(decision, c, note));
       await Promise.all([
         qc.invalidateQueries({ queryKey: approvalKeys.all }),
         // The order panel shows the review too.

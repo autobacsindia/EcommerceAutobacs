@@ -29,6 +29,7 @@ import VariantsEditor, { serializeVariants, emptyVariant, type EditorVariant } f
 import CategoryMultiSelect, { type CategoryOption } from '@/components/admin/CategoryMultiSelect';
 import { generateSlug } from '@/lib/utils';
 import { usePanel } from '@/lib/usePanel';
+import PreOrderField from '@/components/admin/PreOrderField';
 import ShippingSizeFields from '@/components/admin/ShippingSizeFields';
 import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
 import { fitYearInputError, toFitYearInputs, toFitYearPayload, type FitYearInput, type VehicleFitYear } from '@/lib/vehicleFitYears';
@@ -88,6 +89,7 @@ interface Product {
     cancellable?: boolean;
     nonReturnReason?: 'electrical' | 'custom' | 'imported' | 'installed' | null;
   };
+  preOrder?: { enabled?: boolean } | null;
   shippingSize?: ShippingSize | null;
   listedSize?: ListedSize | null;
   shippingClass?: ShippingClass | null;
@@ -97,6 +99,13 @@ interface Product {
 
 /** Stable empty gallery — an inline `[]` would be a fresh prop every render. */
 const NO_IMAGES: CloudinaryImage[] = [];
+
+/** Stored UTC instant → the viewer's wall-clock string a datetime-local input takes. */
+const toLocalInput = (iso?: string | null): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 export default function EditProductPage() {
   const { base: panelBase } = usePanel();
@@ -157,6 +166,7 @@ export default function EditProductPage() {
     returnable: true,
     cancellable: true,
     nonReturnReason: '',
+    preOrder: false,
   });
   
   const [shippingSize, setShippingSize] = useState<ShippingSizeForm>(EMPTY_SHIPPING_SIZE);
@@ -192,6 +202,10 @@ export default function EditProductPage() {
   const [keptImageKeys, setKeptImageKeys] = useState<string[]>([]);
   const [attributeName, setAttributeName] = useState('models');
   const [variants, setVariants] = useState<EditorVariant[]>([emptyVariant()]);
+  // Pre-order is offered only while something is on backorder.
+  const onBackorder = productType === 'variable'
+    ? variants.some((v) => v.stock === 'backorder')
+    : formData.stock === 'backorder';
 
   useEffect(() => {
     fetchCategories();
@@ -338,11 +352,7 @@ export default function EditProductPage() {
         shortDescription: productData.shortDescription || '',
         price: productData.price?.toString() || '',
         originalPrice: productData.originalPrice?.toString() || '',
-        // UTC instant → local wall-clock string for the datetime-local input.
-        saleEndsAt: productData.saleEndsAt
-          ? new Date(new Date(productData.saleEndsAt).getTime() - new Date().getTimezoneOffset() * 60000)
-              .toISOString().slice(0, 16)
-          : '',
+        saleEndsAt: toLocalInput(productData.saleEndsAt),
         brand: productData.brand || '',
         // Normalize legacy numeric stock (e.g. 999) to a valid status so the
         // dropdown shows a real option and saving sends a valid enum value.
@@ -351,12 +361,13 @@ export default function EditProductPage() {
         isFeatured: productData.isFeatured || false,
         isFastMoving: productData.isFastMoving || false,
         isOfferFeatured: productData.isOfferFeatured || false,
-        offerStartDate: productData.offerStartDate ? new Date(productData.offerStartDate).toISOString().slice(0, 16) : '',
-        offerEndDate: productData.offerEndDate ? new Date(productData.offerEndDate).toISOString().slice(0, 16) : '',
+        offerStartDate: toLocalInput(productData.offerStartDate),
+        offerEndDate: toLocalInput(productData.offerEndDate),
         isActive: productData.isActive !== undefined ? productData.isActive : true,
         returnable: productData.returnPolicy?.returnable !== false,
         cancellable: productData.returnPolicy?.cancellable !== false,
         nonReturnReason: productData.returnPolicy?.nonReturnReason || '',
+        preOrder: productData.preOrder?.enabled === true,
       });
   
       // Handle categories
@@ -563,6 +574,7 @@ export default function EditProductPage() {
       fd.append('isFeatured', String(formData.isFeatured));
       fd.append('isFastMoving',    String(formData.isFastMoving));
       fd.append('isOfferFeatured', String(formData.isOfferFeatured));
+      fd.append('preOrder', JSON.stringify({ enabled: formData.preOrder && onBackorder }));
       fd.append('returnPolicy', JSON.stringify({
         returnable: formData.returnable,
         cancellable: formData.cancellable,
@@ -572,8 +584,10 @@ export default function EditProductPage() {
       fd.append('listedSize', JSON.stringify(listedSizeToPayload(listedSize)));
       fd.append('shippingClass', shippingClass);
       fd.append('packingFee', packingFee.trim());
-      if (formData.offerStartDate) fd.append('offerStartDate', formData.offerStartDate);
-      if (formData.offerEndDate)   fd.append('offerEndDate',   formData.offerEndDate);
+      // Absolute UTC instants, like saleEndsAt: the server runs in UTC and would read
+      // a bare "10:00" as 10:00 UTC, 5.5 hours late in India.
+      if (formData.offerStartDate) fd.append('offerStartDate', new Date(formData.offerStartDate).toISOString());
+      if (formData.offerEndDate)   fd.append('offerEndDate',   new Date(formData.offerEndDate).toISOString());
 
       // Use slug from state (auto-generated from name or manually customized)
       if (slug) {
@@ -1224,6 +1238,8 @@ export default function EditProductPage() {
                 </div>
               )}
             </div>
+
+            <PreOrderField checked={formData.preOrder} onBackorder={onBackorder} onChange={(preOrder) => setFormData((prev) => ({ ...prev, preOrder }))} />
 
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-1">

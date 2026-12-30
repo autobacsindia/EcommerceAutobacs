@@ -5,6 +5,7 @@ import { X, AlertCircle, CheckCircle } from 'lucide-react';
 import apiClient from '@/lib/api';
 import { API_ENDPOINTS, CANCELLATION_REASONS } from '@/lib/constants';
 import { formatRupees } from '@/lib/formatRupees';
+import FaqSection from '@/components/faq/FaqSection';
 
 interface CancelOrderModalProps {
   orderId: string;
@@ -287,7 +288,7 @@ export default function CancelOrderModal({
                   {isPartial ? 'the price of the cancelled items' : formatRupees(totalAmount, { exact: true })}
                 </p>
                 <p>• Refund method: Original payment method</p>
-                <p>• Estimated timeline: 3-5 business days</p>
+                <p>• Estimated timeline: 5–9 business days</p>
               </div>
             </div>
           )}
@@ -333,6 +334,8 @@ export default function CancelOrderModal({
               )}
             </button>
           </div>
+
+          <FaqSection place="cancel" inDialog className="mt-6" />
         </form>
       </div>
     </div>

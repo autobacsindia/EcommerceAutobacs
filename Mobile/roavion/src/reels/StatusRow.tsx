@@ -94,6 +94,7 @@ export function StatusRow({
   onOpen,
   onPost,
   myInitial,
+  myPhoto,
 }: {
   groups: CreatorGroup[];
   loading?: boolean;
@@ -101,13 +102,15 @@ export function StatusRow({
   onPost: () => void;
   /** Signed-in customer's initial for the "Post a reel" circle. */
   myInitial?: string;
+  /** Their profile photo, shown instead of the initial. */
+  myPhoto?: string | null;
 }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
       <PressScale onPress={onPost} haptic="light" style={s.item} accessibilityLabel="Post a reel">
         <View style={s.circle}>
           <View style={[s.face, s.mine]}>
-            {myInitial ? <Text style={[s.initial, { color: colors.ink2 }]}>{myInitial}</Text> : <Ionicons name="person" size={26} color={colors.chrome} />}
+            {myPhoto ? <Image source={{ uri: myPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" /> : myInitial ? <Text style={[s.initial, { color: colors.ink2 }]}>{myInitial}</Text> : <Ionicons name="person" size={26} color={colors.chrome} />}
           </View>
           <View style={s.plus}>
             <Ionicons name="add" size={16} color={colors.white} />
@@ -154,7 +157,7 @@ const s = StyleSheet.create({
     width: INNER, height: INNER, borderRadius: INNER / 2, overflow: 'hidden', backgroundColor: colors.green,
     alignItems: 'center', justifyContent: 'center',
   },
-  mine: { width: SIZE - 4, height: SIZE - 4, borderRadius: (SIZE - 4) / 2, backgroundColor: colors.page },
+  mine: { width: SIZE - 4, height: SIZE - 4, borderRadius: (SIZE - 4) / 2, backgroundColor: colors.greenSoft },
   plus: {
     position: 'absolute', right: 0, bottom: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.green,
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.card,

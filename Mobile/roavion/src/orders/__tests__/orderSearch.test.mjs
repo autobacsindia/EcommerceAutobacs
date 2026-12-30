@@ -26,3 +26,21 @@ test('filters mirror the website list', () => {
   assert.equal(isFiltering('all', 'x'), true);
   assert.equal(isFiltering('shipped', ''), true);
 });
+
+test('sort: by date or by the amount shown, without changing the list passed in', async () => {
+  const { sortOrders, parcelBadge } = await import('../orderSearch.ts');
+  const list = [{ id: 1, placedAt: '2026-12-02', total: 50 }, { id: 2, placedAt: '2026-12-05', total: 10 }, { id: 3, placedAt: '', total: 90 }];
+  const ids = (x) => sortOrders(list, x).map((o) => o.id);
+  assert.deepEqual(ids('date-desc'), [2, 1, 3]);
+  assert.deepEqual(ids('date-asc'), [3, 1, 2]);
+  assert.deepEqual(ids('amount-desc'), [3, 1, 2]);
+  assert.deepEqual(ids('amount-asc'), [2, 1, 3]);
+  assert.deepEqual(list.map((o) => o.id), [1, 2, 3]);
+  const box = (...st) => parcelBadge(st.map((status) => ({ status })));
+  assert.equal(box('shipped'), '');
+  assert.equal(box('shipped', 'lost'), '');
+  assert.equal(box('shipped', 'delivered'), '1 of 2 parcels delivered');
+  assert.equal(box('shipped', 'packed'), '1 of 2 parcels shipped');
+  assert.equal(box('packed', 'packed'), '2 parcels · preparing');
+  assert.equal(box('delivered', 'delivered'), 'All 2 parcels delivered');
+});

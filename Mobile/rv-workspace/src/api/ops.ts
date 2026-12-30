@@ -18,6 +18,9 @@
  *                  POST /installers/admin/lookup { place }          pasted Google link / address → pin + address
  *                  POST /installers/admin · PUT /installers/admin/:id   add / save (no `seo`: kept as it is)
  *                  DELETE /installers/admin/:id                     admin only
+ *   Installer needed  GET /staff/order-installers?status&q&cursor     operations' list of orders to find one for
+ *                  GET · POST /staff/order-installers/:orderId        the card on an order · mark it
+ *                  PUT …/note · POST …/remove · PUT …/details         change the note · take it off · who was found
  *                  POST /uploads/signature { folder: 'installers' } where a photo goes (operations may)
  *
  * Who may do what is the server's: every list and write is checked there again.
@@ -56,6 +59,57 @@ export type CourierPayment = {
   /** The team had paid it already when recording it. */
   paidAlready?: { method: string; on: string | null; reference: string } | null;
 };
+
+/** "Customer needs an installer" on an order (/staff/order-installers). The server decides who may do what (`can`). */
+export type InstallerSearch = 'needed' | 'found' | 'done';
+export type InstallerRequest = {
+  status: InstallerSearch; statusLabel: string; note: string;
+  neededAt: string; neededBy: string; neededByTeam: string;
+  installer: { installerId: string | null; name: string; phone: string; place: string; date: string; workshop?: string; address?: string } | null;
+  operationsNote: string; updatedAt: string;
+};
+// ── The installer journey: from "needed" to "vehicle delivered" ──
+export type InstallerStep = 'customer' | 'ask' | 'agree' | 'before' | 'arrived' | 'after' | 'problem' | 'resolve' | 'fitted' | 'handover' | 'undo';
+export type InstallerWaiting = { key: InstallerStep | 'find'; team: string; text: string; mine?: boolean; date?: string };
+type Signed = { at: string; by: string; note: string; date?: string };
+type JourneyPhoto = { id: string; contentType: string; name: string };
+type ProductCheck = Signed & { skipped: boolean; late: boolean; answers: { key: string; label: string; wrong?: string; ok: boolean }[]; photos: JourneyPhoto[] };
+export type InstallerJourney = {
+  stages: { key: string; label: string; state: 'done' | 'now' | 'problem' | 'later'; at: string | null }[];
+  /** The order was cancelled or returned: nothing is waiting on anyone. */
+  stopped: boolean;
+  waiting: InstallerWaiting[];
+  checklist: { key: string; label: string }[];
+  customer: Signed | null; ask: Signed | null; agreed: Signed | null;
+  before: ProductCheck | null; arrived: Signed | null; after: ProductCheck | null;
+  problem: (Signed & { points: string; photos: JourneyPhoto[]; closed: Signed | null }) | null;
+  fitted: Signed | null; handover: Signed | null;
+  can: Record<InstallerStep, boolean>;
+  undo: 'arrived' | 'fitted' | 'handover' | null;
+};
+export type OrderInstaller = {
+  orderId: string;
+  /** Sent back with every change, so an edit made from an old copy is refused. */
+  rev: number;
+  request: InstallerRequest | null;
+  waitingForPayment: boolean;
+  /** Null or absent while the installer journey is switched off. */
+  journey?: InstallerJourney | null;
+  can: { mark: boolean; editNote: boolean; remove: boolean; record: boolean };
+  history: { at: string; by: string; team: string; action: string; note: string }[];
+};
+export type InstallerRequestRow = {
+  id: string; orderNumber: string; createdAt: string; orderStatus: string;
+  customer: { name: string; phone: string }; city: string; soldBy: string; items: string[];
+  request: InstallerRequest;
+  journey?: { waiting: InstallerWaiting[]; stage: { key: string; label: string }; customerDate: string };
+};
+export type InstallerTab = 'mine' | 'open' | 'finished';
+export type InstallerQuery = { status?: InstallerSearch; tab?: InstallerTab; q?: string; cursor?: string | null };
+/** `journey`: the installer journey is on, so the list has the team tabs. */
+export type InstallerRequestPage = { requests: InstallerRequestRow[]; nextCursor: string | null; journey?: boolean };
+export type InstallerDetails = { status: InstallerSearch; name: string; phone: string; place: string; date: string; note: string; installerId: string | null; workshop?: string; address?: string };
+
 export type OrderMatch = { id: string; number: string; customer: string; total: number | null; createdAt: string };
 export type CourierPage = { partners: CourierPartner[]; nextAfter: string | null };
 export type CourierPaymentPage = { requests: CourierPayment[]; nextCursor: string | null };
@@ -77,6 +131,12 @@ export const opsPaths = {
   installers: (o: { status: InstallerStatus; q?: string; cursor?: string | null }) =>
     withQuery('/installers/admin', { limit: '50', status: o.status, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
   installer: (id: string) => `/installers/admin/${enc(id)}`,
+  installerRequests: (o: InstallerQuery) =>
+    withQuery('/staff/order-installers', { status: o.status, tab: o.tab, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
+  orderInstaller: (orderId: string, what: '' | 'note' | 'remove' | 'details' = '') => `/staff/order-installers/${enc(orderId)}${what ? `/${what}` : ''}`,
+  installerStep: (orderId: string, step: InstallerStep) => `/staff/order-installers/${enc(orderId)}/journey/${step}`,
+  /** A product photo, for AuthImage (streamed after the server checks who is asking). */
+  installerPhoto: (orderId: string, photoId: string) => `/api/v1/staff/order-installers/${enc(orderId)}/journey/photos/${enc(photoId)}`,
   installersRoot: '/installers/admin',
   installerLookup: '/installers/admin/lookup',
   uploadSignature: '/uploads/signature',
@@ -97,6 +157,18 @@ export interface OpsApi {
   orderLookup(q: string): Promise<OrderMatch[]>;
 
   installers(o: { status: InstallerStatus; q?: string; cursor?: string | null }): Promise<InstallerPage>;
+  /** Orders whose customer needs an installer (operations and the admin). */
+  installerRequests(o: InstallerQuery): Promise<InstallerRequestPage>;
+  /** Is the installer journey switched on? It opens the list to GTM and Procurement. */
+  installerJourneyOn(): Promise<boolean>;
+  orderInstaller(orderId: string): Promise<OrderInstaller>;
+  markInstallerNeeded(orderId: string, note: string): Promise<OrderInstaller>;
+  editInstallerNote(orderId: string, rev: number, note: string): Promise<OrderInstaller>;
+  removeInstallerNeed(orderId: string, rev: number, reason: string): Promise<OrderInstaller>;
+  recordInstaller(orderId: string, rev: number, details: InstallerDetails): Promise<OrderInstaller>;
+  /** One step of the journey. `body` carries its own `requestId`, so the same form sent twice is saved once. */
+  installerStep(orderId: string, step: InstallerStep, rev: number, body: Record<string, string>, photos: Frame[]): Promise<OrderInstaller>;
+
   installer(id: string): Promise<Record<string, unknown>>;
   lookupPlace(place: string): Promise<FoundPlace>;
   saveInstaller(body: InstallerPayload, id?: string): Promise<void>;
@@ -149,6 +221,23 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       const r = await http.get<Partial<InstallerPage>>(opsPaths.installers(o));
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null, summary: r.summary };
     },
+    installerRequests: async (o) => {
+      const r = await http.get<Partial<InstallerRequestPage>>(opsPaths.installerRequests(o));
+      return { requests: r.requests ?? [], nextCursor: r.nextCursor ?? null, ...(r.journey ? { journey: true } : {}) };
+    },
+    installerJourneyOn: async () => (await http.get<{ flags?: Record<string, boolean> }>('/features/team-panel')).flags?.['installer-journey'] === true,
+    async installerStep(id, step, rev, body, photos) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries({ ...body, rev: String(rev) })) form.append(k, v);
+      for (const [i, p] of photos.entries()) await withPhoto(form, p, isWeb, 'photo', i + 1);
+      return (await http.upload<{ installer: OrderInstaller }>(opsPaths.installerStep(id, step), form)).installer;
+    },
+    orderInstaller: async (id) => (await http.get<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id))).installer,
+    markInstallerNeeded: async (id, note) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id), { note })).installer,
+    editInstallerNote: async (id, rev, note) => (await http.put<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'note'), { note, rev })).installer,
+    removeInstallerNeed: async (id, rev, reason) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'remove'), { rev, reason })).installer,
+    recordInstaller: async (id, rev, details) => (await http.put<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id, 'details'), { ...details, rev })).installer,
+
     installer: async (id) => (await http.get<{ installer: Record<string, unknown> }>(opsPaths.installer(id))).installer,
     lookupPlace: async (place) => (await http.post<{ place: FoundPlace }>(opsPaths.installerLookup, { place: place.trim().slice(0, 2000) })).place,
     async saveInstaller(body, id) {

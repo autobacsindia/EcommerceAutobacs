@@ -6,6 +6,8 @@ import AuthContext from '@/context/AuthContext';
 import { extraChargeHref, viewerOf } from '@/lib/entityLinks';
 import { FOCUS_RING } from '@/lib/useFocusTarget';
 import EntityLink from '@/components/ui/EntityLink';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { extraMessage, type ExtraAction } from '@/components/payments/actionMessages';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Copy, FileDown, Image as ImageIcon, Link2, Paperclip } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -71,11 +73,18 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
     queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
   };
   const run = useMutation({
-    mutationFn: (fn: () => Promise<unknown>) => fn(),
-    onSuccess: refresh,
+    mutationFn: ({ send }: { action: ExtraAction; send: () => Promise<unknown>; note?: string }) => send(),
+    onSuccess: (res, { action, note: why }) => {
+      // The server's own record: a Razorpay refund may be finished or still on its way.
+      const saved = (res as { extra?: ExtraCharge } | undefined)?.extra;
+      showActionMessage(extraMessage(action, saved ?? extra, why));
+      refresh();
+    },
     onError: (e) => setError(errorMessage(e, 'That did not work. Please try again.')),
   });
-  const post = (action: string, body: object = {}) => run.mutate(() => apiClient.post(extraUrl(extra.id, action), body));
+  const post = (action: ExtraAction, body: { note?: string; reason?: string; [k: string]: unknown } = {}) => run.mutate({
+    action, note: body.note ?? body.reason, send: () => apiClient.post(extraUrl(extra.id, action), body),
+  });
   const busy = run.isPending;
   const can = extra.can;
 
@@ -89,7 +98,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
     if (note.trim()) form.append('note', note.trim());
     if (slip.token) form.append('slipRead', slip.token);
     files.forEach((f) => form.append('proof', f));
-    run.mutate(() => postForm(extraUrl(extra.id, 'bank-transfer'), form));
+    run.mutate({ action: 'bank-transfer', send: () => postForm(extraUrl(extra.id, 'bank-transfer'), form) });
   };
   // A paid extra the customer had already paid for: show it as the product's new price.
   const isPriceChange = !!extra.received && extra.paidVia !== 'received_outside';
@@ -200,7 +209,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
       </div>
 
       {panel === 'edit' && (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run.mutate(() => apiClient.put(extraUrl(extra.id), { amount: Number(amount), reason: reason.trim(), editReason: editReason.trim() })); }}>
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run.mutate({ action: 'edit', send: () => apiClient.put(extraUrl(extra.id), { amount: Number(amount), reason: reason.trim(), editReason: editReason.trim() }) }); }}>
           <input className={input} type="number" min={1} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount in rupees" />
           <textarea className={input} rows={2} required minLength={5} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
           <input className={input} required minLength={3} maxLength={500} value={editReason} onChange={(e) => setEditReason(e.target.value)}

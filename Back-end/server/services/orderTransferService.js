@@ -90,6 +90,7 @@ export function targetProblem(from, to, now = Date.now()) {
   if (idOf(to._id) === idOf(from._id)) return 'Money cannot be moved to the same order.';
   if (!from.user || idOf(to.user) !== idOf(from.user)) return 'That order belongs to a different customer. Money can only move between orders of the same customer.';
   if (to.status !== 'awaiting_payment' || to.paymentStatus !== 'pending') return 'That order is already paid, cancelled or closed. Money can only move to an unpaid order.';
+  if (to.preOrder?.bookingId) return 'That is a pre-order. Its token and balance are paid through their own links.';
   if (to.bankTransferPendingAt) return 'A bank transfer is waiting for Accounts on that order. Wait until they confirm or reject it.';
   if (to.paymentLinkId && to.paymentLinkExpiresAt && new Date(to.paymentLinkExpiresAt).getTime() > now) {
     return 'That order has a live payment link for its full amount. Cancel the link first, so the customer cannot pay the full amount as well.';
@@ -207,7 +208,7 @@ export async function transferOptions(actor, orderId) {
     paymentStatus: 'pending',
     _id: { $ne: order._id },
   })
-    .select('_id wpId createdAt totalAmount user status paymentStatus paymentParts transfersIn salesUser paymentLinkId paymentLinkExpiresAt bankTransferPendingAt items.name items.quantity')
+    .select('_id wpId createdAt totalAmount user status paymentStatus paymentParts transfersIn salesUser paymentLinkId paymentLinkExpiresAt bankTransferPendingAt preOrder.bookingId items.name items.quantity')
     .sort({ createdAt: -1 })
     .limit(MAX_TARGETS)
     .lean() : [];

@@ -4,9 +4,11 @@
  * answers; then a toast says what happened (with Undo for a date move) and
  * every task list re-reads. A 409 (someone changed it first) re-reads too.
  */
+import { Alert } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, tasksApi, type TaskRow } from '../api';
 import { addDays, formatDay, istDate } from '../lib/dates';
+import { openSubtasksQuestion } from '../lib/taskDetails';
 import { SUMMARY_KEY } from '../work/keys';
 import { showToast } from '../ui/toast';
 import { TASKS_ROOT, taskKey } from './keys';
@@ -55,6 +57,12 @@ export function useTaskActions() {
 
   return {
     complete,
+    /** Done from a card: asks first when sub-tasks are still open (as RV web does). */
+    finish: (t: TaskRow) => {
+      const ask = openSubtasksQuestion(t);
+      if (!ask) return complete.mutate(t);
+      Alert.alert(ask, undefined, [{ text: 'Not yet', style: 'cancel' }, { text: 'Yes, complete it', onPress: () => complete.mutate(t) }]);
+    },
     reschedule,
     /** Tomorrow — or, on a Saturday, Monday (the office is closed Sunday). */
     snooze: (t: TaskRow) => {

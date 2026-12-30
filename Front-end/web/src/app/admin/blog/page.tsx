@@ -598,7 +598,7 @@ export default function AdminBlogPage() {
                         <Video className="h-10 w-10 text-gray-500" />
                       </div>
                     )}
-                    <span className="absolute top-2 right-2 bg-black/70 text-white text-xs px-1.5 py-0.5 rounded capitalize">
+                    <span className="absolute top-2 right-2 bg-black/70 text-[#fff] text-xs px-1.5 py-0.5 rounded capitalize">
                       {item.embedType || 'video'}
                     </span>
                   </div>

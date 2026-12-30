@@ -1,17 +1,17 @@
 /**
- * Bank transfers (RV web /team/bank-transfers) — read only on the phone.
+ * Bank transfers (RV web /team/bank-transfers).
  *
- *   GET /staff/bank-transfers?status=pending|confirmed|rejected|all&cursor=
+ *   GET /staff/bank-transfers?status=pending|confirmed|rejected|withdrawn|all&cursor=
  *
  * Who sees what is the server's: a GTM seller sees the transfers recorded on
- * their own orders, the GTM head and Accounts see all of them. Accounts confirm
- * or reject the waiting ones under Approvals; recording or correcting a transfer
- * (it needs the customer's payment screenshot checked against the order) stays
- * on RV web. Every amount is the server's.
+ * their own orders, the GTM head and Accounts see all of them. Tap one for its
+ * full details, and to edit or withdraw it when the server allows
+ * (bank-transfer/[id]). Accounts confirm or reject the waiting ones under
+ * Approvals; a seller records one from the order. Every amount is the server's.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { filterChoices, workApi, type BankTransfer } from '../src/api';
 import type { TransferStatus } from '../src/api/work';
@@ -19,7 +19,7 @@ import { formatDay, formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { TransferProof } from '../src/payments/TransferProof';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, Screen, T } from '../src/ui';
+import { Button, Card, Chip, Screen, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { listFilters } from '../src/lib/listFilters';
 import { ListFilters, useListFilters } from '../src/ui/ListFilters';
@@ -30,6 +30,7 @@ const TABS: { value: TransferStatus; label: string }[] = [
   { value: 'pending', label: 'Waiting' },
   { value: 'confirmed', label: 'Confirmed' },
   { value: 'rejected', label: 'Rejected' },
+  { value: 'withdrawn', label: 'Withdrawn' },
   { value: 'all', label: 'All' },
 ];
 const TONE: Record<string, 'ok' | 'bad' | 'warn' | 'info'> = { confirmed: 'ok', rejected: 'bad', pending: 'warn' };
@@ -49,6 +50,7 @@ function Row({ t }: { t: BankTransfer }) {
       <T kind="small">Paid on {t.paidOn ? formatDay(t.paidOn.slice(0, 10)) : '—'} · recorded by {t.recordedBy} {formatWhen(t.recordedAt)}</T>
       {t.note ? <T kind="small">Note: {t.note}</T> : null}
       <TransferProof t={t} />
+      <Button label="Full details" icon="open-outline" onPress={() => router.push({ pathname: '/bank-transfer/[id]', params: { id: t.id } })} />
     </Card>
   );
 }
@@ -67,7 +69,7 @@ export default function BankTransfersScreen() {
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Bank transfers' }} />
-      <T kind="small" style={{ color: colors.muted }}>Customers who paid an order by bank transfer. Accounts checks the bank and confirms or rejects. Recording a transfer: RV web.</T>
+      <T kind="small" style={{ color: colors.muted }}>Customers who paid an order by bank transfer. Accounts checks the bank and confirms or rejects. A transfer is recorded from its order.</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityRole="tablist">
         {TABS.map((t) => <FilterChip key={t.value} label={t.label} on={status === t.value} onPress={() => setStatus(t.value)} />)}
       </View>

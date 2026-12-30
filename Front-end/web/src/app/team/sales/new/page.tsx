@@ -25,7 +25,7 @@ export default function NewSalesOrderPage() {
   return (
     <div className="max-w-4xl">
       <h1 className="text-2xl font-bold text-gray-900">New quotation</h1>
-      <p className="mb-6 text-sm text-gray-500">For a customer who called or messaged. Share the quotation PDF; when they agree, create the order and share how to pay.</p>
+      <p className="mb-6 text-sm text-gray-500">For a customer who called or messaged. Share the quotation PDF; when they agree, create the order and share how to pay. For an item that is coming later, save the quotation and then press “On-order booking” on it.</p>
       <Suspense fallback={null}>
         <Form />
       </Suspense>

@@ -75,3 +75,13 @@ export const clientErrorReportRateLimit = rateLimit({
   message: 'Too many reports.',
   keyGenerator: (req) => `rate_limit:client_error:${getClientIp(req)}`
 });
+
+// ── "Was this helpful?" votes (routes/helpful.js) ─────────────────────────────
+// Public, keyed on the real client IP (cf-connecting-ip). Room for several people
+// behind one mobile-network address; far too few for a script to swing the totals.
+export const helpfulVoteRateLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 30,
+  message: 'Too many answers. Please try again later.',
+  keyGenerator: (req) => `rate_limit:helpful:${getClientIp(req)}`
+});

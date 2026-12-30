@@ -101,3 +101,17 @@ describe('sameDraft', () => {
     expect(sameDraft(a, { ...a, text: 'hi!' })).toBe(false);
   });
 });
+
+test('linked orders and chosen teams are kept in the draft; an order alone is worth keeping', async () => {
+  let file: string | null = null;
+  const b: DraftBackend = { read: async () => file, write: async (j) => void (file = j) };
+  resetDrafts(b);
+  await loadDrafts();
+  setDraft('u:c', { text: '', files: [], mentions: [], mentionTeams: ['hr'], orders: [{ id: 'o1', code: 'AB-1' }] });
+  await flushDrafts();
+  resetDrafts(b);
+  await loadDrafts();
+  expect(getDraft('u:c')).toMatchObject({ mentionTeams: ['hr'], orders: [{ id: 'o1', code: 'AB-1' }] });
+  setDraft('u:c', { text: '', files: [], mentions: [], orders: [] });
+  expect(getDraft('u:c')).toBeNull();
+});

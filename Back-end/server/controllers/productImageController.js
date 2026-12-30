@@ -14,6 +14,7 @@
  *   - Per-product Cloudinary folder: autobacs/products/{productId}
  *   - Structured logging on every upload/delete for production debugging
  */
+import { applyPreOrderSetting } from '../utils/preOrderProduct.js';
 import { pruneVariantSettings } from '../utils/festivalOffer.js';
 import Product, { isHostedImageUrl } from '../models/Product.js';
 import CentralAppError from '../utils/AppError.js';
@@ -256,7 +257,7 @@ const parseProductFields = (body) => {
 
   ['categories', 'features', 'whyChoose', 'packageContents', 'tags',
    'specifications', 'compatibleVehicles', 'vehicleFitYears', 'seo', 'variants', 'uploadedImages',
-   'imageOrder', 'adoptImages', 'returnPolicy', 'shippingSize', 'listedSize'].forEach((key) => {
+   'imageOrder', 'adoptImages', 'returnPolicy', 'preOrder', 'shippingSize', 'listedSize'].forEach((key) => {
     if (typeof fields[key] === 'string') {
       try { fields[key] = JSON.parse(fields[key]); } catch { /* leave as string */ }
     }
@@ -430,6 +431,7 @@ const assertValidProduct = (fields, { partial = false } = {}) => {
 export const createProductWithImages = async (req, res) => {
   const fields = parseProductFields(req.body);
   applyShippingClass(fields, null);
+  applyPreOrderSetting(fields, null);
   applyVehicleFitYears(fields, null);
   // Images the browser already uploaded straight to Cloudinary (direct upload).
   const preUploaded = normalizePreUploaded(fields.uploadedImages);
@@ -544,6 +546,7 @@ export const updateProductWithImages = async (req, res, next) => {
 
   const fields = parseProductFields(req.body);
   applyShippingClass(fields, product);
+  applyPreOrderSetting(fields, product);
   applyVehicleFitYears(fields, product);
   // Images the browser already uploaded straight to Cloudinary (direct upload).
   const preUploaded = normalizePreUploaded(fields.uploadedImages);

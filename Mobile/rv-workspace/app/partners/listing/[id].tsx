@@ -4,6 +4,7 @@
  * (suggested price, margin rule, the current website price and its margin),
  * the website product it is tied to, and the supplier's own stock count.
  *   GET  /procurement/partners/listings/:id
+ *   GET  …/stock-moves?after=                     the whole stock history
  *   POST …/request-changes | reject { note }      only while "Waiting for review"
  *   approve-link / approve-new                     src/partners/ApproveListing (carries the listing's `rev`)
  * The phone works out no price or margin; nothing changes before the server
@@ -12,8 +13,9 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, partnersApi } from '../../../src/api';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, partnersApi, type PartnerStockMove } from '../../../src/api';
+import { formatWhen } from '../../../src/lib/dates';
 import { rupees } from '../../../src/lib/format';
 import { AVAILABILITY_LABEL, LISTING_STATUS_LABEL, STOCK_LABEL, moveLabel, paiseText, pctText } from '../../../src/lib/partners';
 import { AuthImage } from '../../../src/tasks/AuthImage';
@@ -21,7 +23,7 @@ import { ApproveListing } from '../../../src/partners/ApproveListing';
 import { PARTNERS_KEY, partnerListingKey } from '../../../src/work/keys';
 import { colors, spacing } from '../../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, T } from '../../../src/ui';
-import { DetailSkeleton, ReasonBox, Section } from '../../../src/ui/kit';
+import { DetailSkeleton, Empty, PagedList, ReasonBox, Section } from '../../../src/ui/kit';
 import { usePullRefresh } from '../../../src/ui/usePullRefresh';
 
 type Step = 'request-changes' | 'reject';
@@ -30,10 +32,27 @@ const STEP: Record<Step, { label: string; ask: string; placeholder: string; conf
   reject: { label: 'Reject', ask: 'Why are we not listing this product? The supplier sees the reason.', placeholder: 'e.g. We already sell this from another supplier.', confirm: 'Reject the product' },
 };
 
+const Move = ({ m }: { m: PartnerStockMove }) => <T kind="caption">{[m.at ? formatWhen(m.at) : '', moveLabel(m), m.note].filter(Boolean).join(' · ')}</T>;
+
+/** GET …/stock-moves: every change the supplier made to their own count, newest first. */
+function AllMoves({ id }: { id: string }) {
+  const query = useInfiniteQuery({
+    queryKey: [...PARTNERS_KEY, 'stock-moves', id],
+    queryFn: ({ pageParam }) => partnersApi.stockMoves(id, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  return (
+    <PagedList query={query} what="Stock history" rowsOf={(p) => p.items} empty={<Empty title="No stock history" />}
+      render={(rows) => <Card style={{ gap: 6 }}>{rows.map((m) => <Move key={m.id} m={m} />)}</Card>} />
+  );
+}
+
 export default function PartnerListingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const one = useQuery({ queryKey: partnerListingKey(id), queryFn: () => partnersApi.listing(id) });
+  const [allMoves, setAllMoves] = useState(false);
   const [asking, setAsking] = useState<Step | null>(null);
   // The server's answer to an approval, kept on screen after the listing is read again.
   const [done, setDone] = useState('');
@@ -110,8 +129,9 @@ export default function PartnerListingScreen() {
           <Section title="Supplier’s own stock (read only)">
             <Card style={{ gap: 4 }}>
               <T kind="small">{l.stock?.tracked ? `${l.stock.qty} · ${STOCK_LABEL[l.stock.state] ?? l.stock.state}` : 'Not counted in their app'}</T>
-              {(l.recentMoves ?? []).map((m) => <T key={m.id} kind="caption">{moveLabel(m)}</T>)}
+              {allMoves ? null : (l.recentMoves ?? []).map((m) => <Move key={m.id} m={m} />)}
             </Card>
+            {allMoves ? <AllMoves id={l.id} /> : (l.recentMoves ?? []).length ? <Button label="Show all stock history" icon="time-outline" onPress={() => setAllMoves(true)} /> : null}
           </Section>
 
           {done ? <Card><T kind="small" style={{ color: colors.green }}>{done}</T></Card> : null}

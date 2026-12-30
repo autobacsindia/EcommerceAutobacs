@@ -28,7 +28,7 @@ export function appCapabilities(user) {
     canApprove: {
       leave: hr || head, // GET /leave/inbox: head step for their team, HR step for HR
       fixDay: hr, // POST /corrections/:id/decide is HR/admin only
-      overtime: hr || head, // OT approval: HR, or the employee's team head (contract)
+      overtime: false, // not used any more; older app versions hide the section on false
     },
     // Today dashboard (GET /team/today). A manager who is not a head is also
     // allowed by the server; the app shows the entry for HR and heads.

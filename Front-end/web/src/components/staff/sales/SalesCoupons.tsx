@@ -11,6 +11,8 @@ import { errorMessage, rupees } from './types';
 import { mobileProblem, normalizeMobile } from './phone';
 import { offText, validTill, whatsappMessage, type CouponForMessage } from './couponMessages';
 import CouponShare from './CouponShare';
+import CouponFollowUp from '../coupons/CouponFollowUp';
+import type { CouponFollowUpState } from '../coupons/couponLead';
 
 /*
   GTM coupons (backend: services/salesCouponService.js).
@@ -29,6 +31,8 @@ export type SalesCoupon = CouponForMessage & {
   order: { id: string; number: string; total: number; paymentStatus: string } | null;
   shares: { channel: 'whatsapp' | 'email' | 'download' | 'copy'; at: string }[];
   products: { id: string; name: string; slug: string }[];
+  /** Who is following up the customer. Absent from an older server; null on a coupon with no customer. */
+  followUp?: CouponFollowUpState | null;
 };
 export type CouponRules = {
   maxPercent: number;
@@ -257,6 +261,7 @@ function CouponRow({ c, actions }: { c: SalesCoupon; actions?: React.ReactNode }
         )}
         {c.products.length > 0 && <div className="sm:col-span-2"><dd>Only on: {c.products.map((p) => p.name).join(', ')}</dd></div>}
       </dl>
+      {c.followUp && c.status !== 'used' && <CouponFollowUp path={`/staff/sales-coupons/${c.id}/follow-up`} name={c.customer?.name || c.customer?.phone || 'this customer'} value={c.followUp} canPick />}
       {actions}
     </li>
   );

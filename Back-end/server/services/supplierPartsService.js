@@ -32,6 +32,8 @@ import {
 } from './teamWorkflowService.js';
 import { cancelForSupplierChange } from './paymentRequestService.js';
 import { isSupersededFor } from '../utils/productChange.js';
+import { enqueueNotification } from '../queue/queues.js';
+import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -211,6 +213,14 @@ export async function reviewSupplierChange(actor, orderId, itemId, partId, { dec
   await orderRepository.clearReviewPendingIfNone(orderId);
   auditLogger.logAction(req, 'UPDATE', 'Order', orderId, {
     change: `supplier_change_${verdict}`, itemId: String(itemId), partId: String(partId), note: String(note || '').slice(0, 300),
+  });
+  // Whoever changed the supplier hears the answer. Best-effort: never throws.
+  enqueueNotification(WORKFLOW_CHAT_JOB, {
+    event: 'supplier_change_reviewed', orderId: String(orderId), itemId: String(itemId), partId: String(partId),
+    approved: verdict === 'approved', from: part.supplierName || '',
+    to: next.find((p) => idOf(p._id) === idOf(part.replacedWith))?.supplierName || '',
+    note: String(note || '').slice(0, 300), by: actor.name,
+    userId: idOf(part.replacedBy) === idOf(actor._id) ? '' : idOf(part.replacedBy),
   });
   return getOrder(actor, orderId);
 }

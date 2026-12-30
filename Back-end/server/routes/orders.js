@@ -28,7 +28,6 @@ import { protect, admin, adminOrMarketing, staffOrAdmin } from "../middleware/au
 import { uploadPdfSingle, validatePdfUpload, handleMulterError } from "../middleware/uploadMiddleware.js";
 import { checkoutRateLimit } from "../middleware/rateLimitMiddleware.js";
 import { validateCancellation } from "../middleware/orderStatusMiddleware.js";
-import { checkoutSessionKeepAlive, attachTokenRefreshInfo } from "../middleware/sessionKeepAlive.js";
 import {
   getOrders,
   getRefunds,
@@ -78,10 +77,6 @@ import {
 import { getTransfers, getTransferOptions, postTransfer, postUndoTransfer } from '../controllers/orderTransferController.js';
 
 const router = express.Router();
-
-// Apply session keep-alive middleware to checkout routes (order creation)
-router.use(checkoutSessionKeepAlive);
-router.use(attachTokenRefreshInfo);
 
 // @route   GET /orders
 // @desc    Get all orders for logged-in user with pagination

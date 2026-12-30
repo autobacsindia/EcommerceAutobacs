@@ -13,6 +13,7 @@ import OrderExtraCharge from '../models/OrderExtraCharge.js';
 import SupplierLedgerEntry from '../models/SupplierLedgerEntry.js';
 import ReturnRequest from '../models/ReturnRequest.js';
 import GoogleReviewSubmission from '../models/GoogleReviewSubmission.js';
+import OrderClaim from '../models/OrderClaim.js';
 import Reel from '../models/Reel.js';
 import Affiliate from '../models/Affiliate.js';
 import StaffTask from '../models/StaffTask.js';
@@ -20,7 +21,6 @@ import LeaveRequest from '../models/hr/LeaveRequest.js';
 import AttendanceDay from '../models/hr/AttendanceDay.js';
 import AttendanceCorrection from '../models/hr/AttendanceCorrection.js';
 import AttendancePunch from '../models/hr/AttendancePunch.js';
-import EmployeeProfile from '../models/hr/EmployeeProfile.js';
 
 const MODELS = Object.freeze({
   order: Order,
@@ -31,6 +31,7 @@ const MODELS = Object.freeze({
   supplierLedgerEntry: SupplierLedgerEntry,
   returnRequest: ReturnRequest,
   googleReviewSubmission: GoogleReviewSubmission,
+  orderClaim: OrderClaim,
   reel: Reel,
   affiliate: Affiliate,
   staffTask: StaffTask,
@@ -57,8 +58,4 @@ export const oldestId = async (name, filter) => {
   return doc?._id ?? null;
 };
 
-/** The HR records of one team's members (id + login), bounded. */
-export const teamEmployees = (team, limit) =>
-  EmployeeProfile.find({ team }).select('_id user').limit(limit).lean();
-
-export default { COLLECTIONS, countUpTo, oldestId, teamEmployees };
+export default { COLLECTIONS, countUpTo, oldestId };

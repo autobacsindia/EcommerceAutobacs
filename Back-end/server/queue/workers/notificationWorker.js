@@ -54,6 +54,7 @@
  *                                                          ProductQuestion / Review / ReturnRequest (idempotent)
  */
 
+import { emailPreOrder } from '../../services/preOrderEmailService.js';
 import { shouldReportJobFailure } from '../../utils/jobFailureReport.js';
 import { Worker, UnrecoverableError } from 'bullmq';
 import { META_LEAD_SHEET_JOB, flushMetaLeadSheetWrites } from '../../services/metaLeadSheetWriter.js';
@@ -76,6 +77,7 @@ import { DM_FOLLOW_UP_JOB, DM_REPLY_JOB } from '../../config/instagramAssistant.
 import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
 import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
+import { INSTALLER_EMAIL_JOB, emailInstallerDate } from '../../services/installerJourney/customerMessage.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
 import { emailProductChange, PRODUCT_CHANGE_EMAIL_JOB } from '../../services/productChangeEmailService.js';
 import { sendParcelDelayNotice, DELAY_JOB } from '../../services/parcelDelayNoticeService.js';
@@ -94,6 +96,11 @@ import {
   emailAdminOrderPlacedAlert,
   emailStaffSalesPaidAlert,
   emailStaffPayLaterApprovedAlert,
+  emailStaffPreOrderConfirmedAlert,
+  emailStaffPreOrderPaidAlert,
+  emailStaffPreOrderOverdueAlert,
+  emailStaffPreOrderCancelledAlert,
+  emailStaffPreOrderLateAlert,
   emailStaffPayLaterPaidAlert,
   emailPayLaterOverdueAlert,
   emailTeamShippedAlert,
@@ -259,6 +266,9 @@ const handlers = {
     await emailDeliveryUpdate(orderId, shipmentId || null);
   },
 
+  // The installation date is agreed, or changed. Once per set of details — see installerJourney/customerMessage.
+  [INSTALLER_EMAIL_JOB]: async (job) => emailInstallerDate(job.data.orderId),
+
   // A product was changed after the customer agreed. At most once
   // per change — see productChangeEmailService.
   [PRODUCT_CHANGE_EMAIL_JOB]: async (job) => emailProductChange(job.data.orderId, job.data.changeId),
@@ -358,6 +368,15 @@ const handlers = {
     const { orderId } = job.data;
     await emailStaffSalesPaidAlert(orderId);
   },
+
+  // Pre-orders (services/preOrderService.js).
+  'send-preorder-confirmation': async (job) => { await emailPreOrder(job.data.orderId, 'confirmation'); },
+  'send-preorder-email': async (job) => { await emailPreOrder(job.data.orderId, job.data.kind, job.data.key); },
+  'send-staff-preorder-paid-alert': async (job) => { await emailStaffPreOrderPaidAlert(job.data.orderId); },
+  'send-staff-preorder-overdue-alert': async (job) => { await emailStaffPreOrderOverdueAlert(job.data.orderIds); },
+  'send-staff-preorder-cancelled-alert': async (job) => { await emailStaffPreOrderCancelledAlert(job.data.orderId); },
+  'send-staff-preorder-late-alert': async (job) => { await emailStaffPreOrderLateAlert(job.data.orderIds); },
+  'send-staff-preorder-confirmed-alert': async (job) => { await emailStaffPreOrderConfirmedAlert(job.data.orderId); },
 
   // "Ship before payment" (services/payLaterService.js). Senders never throw.
   'send-staff-pay-later-approved-alert': async (job) => { await emailStaffPayLaterApprovedAlert(job.data.orderId); },

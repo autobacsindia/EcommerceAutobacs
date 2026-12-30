@@ -33,7 +33,7 @@ function add(svc, name, schedule, lockSeconds, fn, description) {
 export function scheduleHrAttendanceJobs(svc) {
   if (process.env.NODE_ENV === 'test') return;
   add(svc, 'hrAutoClose', process.env.HR_AUTO_CLOSE_CRON || '*/15 * * * *', 10 * 60, () => autoCloseOpenDays(),
-    'HR: close forgotten clock-outs at the shift end (never overtime)');
+    'HR: close forgotten clock-outs at the shift end');
   add(svc, 'hrFacePhotoCleanup', process.env.HR_FACE_PHOTO_CLEANUP_CRON || '40 3 * * *', 30 * 60, () => sweepExpiredPhotos(),
     'HR: delete face review photos after faceReviewPhotoDays (object, then row)');
 }

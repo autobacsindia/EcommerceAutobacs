@@ -97,7 +97,9 @@ export async function renderPayslipPdf(p) {
         ['PAN', s.panLast4 ? `•••• ${s.panLast4}` : '—'], ['UAN', s.uan || '—'], ['Bank account', s.bankLast4 ? `•••• ${s.bankLast4}` : '—'],
         ['Paid days', `${a.paidDays ?? '—'} of ${a.dayDivisor ?? a.daysInMonth ?? '—'}`],
         ['LOP days', `${a.lopDays ?? 0}`], ['Late / early marks', `${a.marks ?? 0} (late ${a.lateCount ?? 0}, early ${a.earlyCount ?? 0})`],
-        ['Overtime (approved)', `${a.overtimeMinutes ?? 0} min`], ['Unapproved absences', `${a.absentUnapproved ?? 0}`],
+        ['Unapproved absences', `${a.absentUnapproved ?? 0}`],
+        // Only a payslip issued before overtime was removed can carry this.
+        ...(a.overtimeMinutes > 0 ? [['Overtime (approved)', `${a.overtimeMinutes} min`]] : []),
       ];
       doc.fontSize(9);
       facts.forEach(([k, v], i) => {

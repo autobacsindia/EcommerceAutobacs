@@ -21,14 +21,16 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import couponRepository from '../repositories/couponRepository.js';
-import orderRepository from '../repositories/orderRepository.js';
 import qrCouponRepository from '../repositories/qrCouponRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import leadSyncService from './leadSyncService.js';
+import { canFollowUp } from './teamLeadService.js';
+import { readRegistrations } from './couponFollowUp/couponState.js';
+import { holdersFor } from './couponFollowUp/holders.js';
+import { optedOutAmong } from './whatsapp/optOutService.js';
 import auditLogger from './auditLogger.js';
 import { revalidateFrontendTags } from './frontendRevalidator.js';
 import { normalizeEmail, toE164India, phoneSearchPattern, escapeRegex } from '../utils/identity.js';
-import { orderNumber } from '../utils/invoiceFormat.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { isObjectId } from '../utils/listQuery.js';
 import { qrCouponTags } from '../utils/nextTags.js';
@@ -402,19 +404,38 @@ export async function campaignSummary(id) {
   };
 }
 
-/**
- * unused · waiting (order placed, not paid) · used (paid) · returned (that order was
- * cancelled or refunded) · expired
- */
-function statusOf(r, o, now) {
-  if (o && (o.paymentStatus === 'refunded' || (o.status === 'cancelled' && o.paymentStatus === 'paid'))) return 'returned';
-  if (o?.paymentStatus === 'paid') return 'used';
-  if (o && o.status === 'awaiting_payment' && !o.holdsReleasedAt && !['expired', 'cancelled'].includes(o.paymentStatus)) return 'waiting';
-  return r.expiresAt < now ? 'expired' : 'unused';
+/** Which people the list shows. Default (and what an older app gets): everyone. */
+const PEOPLE_VIEWS = {
+  to_follow_up: (r) => r.followUp.state === 'free',
+  following: (r) => r.followUp.state === 'held',
+  not_bought: (r) => r.followUp.state !== 'bought',
+  bought: (r) => r.followUp.state === 'bought',
+};
+/** A view reads at most this many people per request, then hands back a cursor to go on. */
+const SCAN_SIZE = 100;
+const SCAN_ROUNDS = 5;
+
+/** One batch of registrations as the staff list shows them: six reads, whatever its size. */
+async function shapeRegistrations(rows, campaign, actor, now) {
+  const states = await readRegistrations(rows, now);
+  const [holders, stopped] = await Promise.all([
+    holdersFor(rows.map((r) => ({
+      key: String(r._id), ref: r._id, email: r.email, phone: r.phone, since: r.createdAt, status: states.get(String(r._id)).status,
+    })), actor?._id, now),
+    optedOutAmong(rows.map((r) => `+91${r.phone}`)),
+  ]);
+  return rows.map((r) => ({
+    id: String(r._id), name: r.name, phone: r.phone, email: r.email, code: r.code,
+    createdAt: r.createdAt, expiresAt: r.expiresAt, promoOptIn: r.promoOptIn,
+    source: r.source, sourceLabel: QR_SOURCES[qrSource(r.source)], campaign: campaign.name,
+    ...states.get(String(r._id)),
+    followUp: holders.get(String(r._id)),
+    noMessages: stopped.has(`+91${r.phone}`), // replied STOP on WhatsApp
+  }));
 }
 
 /** Everyone who registered, newest first, one keyset page at a time. */
-export async function listRegistrations(id, { cursor = null, search = '' } = {}, now = new Date()) {
+export async function listRegistrations(id, { cursor = null, search = '', show = '', actor = null } = {}, now = new Date()) {
   const c = await campaignById(id);
   const query = { campaign: c._id };
   if (cursor && isObjectId(cursor)) query._id = { $lt: new mongoose.Types.ObjectId(cursor) };
@@ -424,25 +445,29 @@ export async function listRegistrations(id, { cursor = null, search = '' } = {},
     const phone = phoneSearchPattern(q);
     query.$or = [{ name: text }, { email: text }, { code: text }, ...(phone ? [{ phone: { $regex: phone } }] : [])];
   }
-  const size = QR_RULES.pageSize;
-  const rows = await qrCouponRepository.pageRegistrations(query, size);
-  const page = rows.slice(0, size);
-  const orderIds = page.map((r) => r.order).filter(Boolean);
-  const orders = orderIds.length
-    ? await orderRepository.find({ _id: { $in: orderIds } }, { select: 'wpId paymentStatus status totalAmount holdsReleasedAt createdAt', limit: orderIds.length })
-    : [];
-  const byId = new Map(orders.map((o) => [String(o._id), o]));
-  return {
-    registrations: page.map((r) => {
-      const o = r.order ? byId.get(String(r.order)) : null;
-      return {
-        id: String(r._id), name: r.name, phone: r.phone, email: r.email, code: r.code,
-        createdAt: r.createdAt, expiresAt: r.expiresAt, promoOptIn: r.promoOptIn,
-        source: r.source, sourceLabel: QR_SOURCES[qrSource(r.source)], campaign: c.name,
-        status: statusOf(r, o, now),
-        order: o ? { id: String(o._id), number: orderNumber(o), total: o.totalAmount, discount: r.discount ?? 0, createdAt: o.createdAt } : null,
-      };
-    }),
-    nextCursor: rows.length > size ? String(page[page.length - 1]._id) : null,
-  };
+  const canPick = canFollowUp(actor);
+  const keep = Object.hasOwn(PEOPLE_VIEWS, show) ? PEOPLE_VIEWS[show] : null;
+  if (!keep) {
+    const rows = await qrCouponRepository.pageRegistrations(query, QR_RULES.pageSize);
+    const page = rows.slice(0, QR_RULES.pageSize);
+    return {
+      canPick, registrations: await shapeRegistrations(page, c, actor, now),
+      nextCursor: rows.length > page.length ? String(page[page.length - 1]._id) : null,
+    };
+  }
+  // Who follows up and who bought live on leads and orders, so a view is filtered after
+  // reading. The cursor is the last person LOOKED AT, so nobody is skipped or repeated.
+  const found = [];
+  for (let round = 0; round < SCAN_ROUNDS; round += 1) {
+    const rows = await qrCouponRepository.pageRegistrations(query, SCAN_SIZE);
+    const batch = rows.slice(0, SCAN_SIZE);
+    for (const r of await shapeRegistrations(batch, c, actor, now)) {
+      if (!keep(r)) continue;
+      if (found.length === QR_RULES.pageSize) return { canPick, registrations: found, nextCursor: found[found.length - 1].id };
+      found.push(r);
+    }
+    if (rows.length <= SCAN_SIZE) return { canPick, registrations: found, nextCursor: null };
+    query._id = { $lt: batch[batch.length - 1]._id };
+  }
+  return { canPick, registrations: found, nextCursor: String(query._id.$lt) };
 }

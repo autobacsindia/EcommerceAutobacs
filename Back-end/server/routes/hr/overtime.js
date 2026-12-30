@@ -1,31 +1,23 @@
 /**
- * /api/v1/hr — overtime approval queue (owner decision 2026-11-26: overtime is
- * paid only once HR or the employee's team head approves it).
+ * /api/v1/hr — the old overtime routes, kept only so RV Team versions already
+ * on staff phones get a clean answer (services/hr/attendance/noOvertime.js).
  *
- *   GET  /overtime/pending?cursor=&limit=&team=           queue, oldest first
- *   POST /attendance/:dayId/overtime/decide               { decision: 'approve'|'reject', minutes?, note?, overtimeMinutes? }
- *        200 { day, replay }  — replay: true when the same decision was already there
- *
- * `protect` + the HR rate limit run in routes/hr/index.js. Who may decide is
- * checked in services/hr/attendance/overtimeService.js (HR/admin, or the
- * employee's own team head; never your own overtime); everyone else gets 404.
+ *   GET  /overtime/pending                                an empty list
+ *   POST /attendance/:dayId/overtime/decide               410, nothing changes
+ *   POST /employees/:employeeId/attendance/:date/overtime 410, nothing changes
  */
 import express from 'express';
-import { asyncHandler } from '../../middleware/errorMiddleware.js';
-import { listPendingOvertime, decideOvertime } from '../../services/hr/attendance/overtimeService.js';
+import { OVERTIME_OFF_MESSAGE } from '../../services/hr/attendance/noOvertime.js';
 
 const router = express.Router();
 
-const noStore = (req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); };
-router.use(['/overtime', '/attendance/:dayId/overtime'], noStore);
+router.get('/overtime/pending', (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, items: [], nextCursor: null });
+});
 
-router.get('/overtime/pending', asyncHandler(async (req, res) => {
-  const { cursor, limit, team } = req.query;
-  res.json({ success: true, ...(await listPendingOvertime(req.user, { cursor, limit, team: typeof team === 'string' ? team : undefined })) });
-}));
-
-router.post('/attendance/:dayId/overtime/decide', asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await decideOvertime(req.user, req.params.dayId, req.body || {}, req)) });
-}));
+const gone = (req, res) => res.status(410).json({ success: false, message: OVERTIME_OFF_MESSAGE });
+router.post('/attendance/:dayId/overtime/decide', gone);
+router.post('/employees/:employeeId/attendance/:date/overtime', gone);
 
 export default router;

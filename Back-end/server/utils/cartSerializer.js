@@ -17,6 +17,9 @@
  *   3. Attach `priceChange` per line — `{ from, to }` when the catalogue price has
  *      moved since the line was added, else null (see linePriceChange below).
  *
+ *   4. Attach `lineTotal` per line (price x quantity, in paise arithmetic) so no
+ *      client multiplies money itself. The lines add up to `totalPrice`.
+ *
  * `variants` is deliberately NOT stripped here (unlike the order serializer):
  * cart consumers already receive it and use it to render variant choices, so
  * removing it would be a breaking change for no benefit.
@@ -24,7 +27,7 @@
 
 import { contentIdForLineItem } from './metaCatalogId.js';
 import { effectivePrice } from './productPrice.js';
-import { toPaise } from './money.js';
+import { fromPaise, toPaise } from './money.js';
 
 /**
  * Has this line's catalogue price moved since it was put in the cart?
@@ -63,6 +66,12 @@ export function linePriceChange(item, now = new Date()) {
   return { from: item.price, to: current };
 }
 
+/** Unit price x quantity for one line, in rupees; null when either is missing. */
+function lineTotalOf(item) {
+  if (typeof item?.price !== 'number' || typeof item?.quantity !== 'number') return null;
+  return fromPaise(toPaise(item.price) * item.quantity);
+}
+
 /**
  * @param {object} cart  Mongoose Cart document (populated) or plain object
  * @returns {object}     plain object safe to send to the client
@@ -80,11 +89,11 @@ export function serializeCart(cart) {
       // ref is a bare ObjectId (no `_id` property). Only the former can yield a
       // content id — deriving one from a bare ref would produce `ab_undefined`.
       const isPopulated = !!(item.product && typeof item.product === 'object' && item.product._id);
-      if (!isPopulated) return { ...item, metaContentId: null, priceChange: null };
+      if (!isPopulated) return { ...item, metaContentId: null, priceChange: null, lineTotal: lineTotalOf(item) };
 
       const metaContentId = contentIdForLineItem(item.product, item.variantId);
       const { wpId: _wpId, ...product } = item.product;
-      return { ...item, product, metaContentId, priceChange: linePriceChange(item) };
+      return { ...item, product, metaContentId, priceChange: linePriceChange(item), lineTotal: lineTotalOf(item) };
     }),
   };
 }

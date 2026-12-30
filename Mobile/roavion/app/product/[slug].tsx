@@ -58,6 +58,7 @@ import { ZoomViewer } from '../../src/product/ZoomViewer';
 import { useSaved } from '../../src/product/useSaved';
 import { htmlToText } from '../../src/product/htmlText';
 import AboutText from '../../src/product/AboutText';
+import { ConsultBanner, QuantityStepper, VehicleCompatibility, WhyChoose } from '../../src/product/ProductInfo';
 import { DeliveryEstimateLine, EmiInfo, FestivalTag, SaleCountdown } from '../../src/product/BuyBoxExtras';
 import { JoinWaitlistButton } from '../../src/product/JoinWaitlistButton';
 import { ComplementaryRail, RecentlyViewedRail, SimilarRail } from '../../src/product/ProductRails';
@@ -68,6 +69,7 @@ import { shippingStatement } from '../../src/product/delivery';
 import { productShareUrl, shareTitle } from '../../src/product/productRules';
 import { useFeatureFlags } from '../../src/featureFlags';
 import { Pressable, Text } from '../../src/ui/selectable';
+import { useDarkStatusBar } from '../../src/ui/BrandBackdrop';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {
@@ -103,13 +105,14 @@ function TrustChip({ icon, label, tone = 'plain', onPress }: { icon: keyof typeo
 const TOP_BAR_H = spacing.sm + 40 + spacing.sm;
 
 export default function ProductScreen() {
+  useDarkStatusBar();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // Square-ish on phones; on a tablet (or a short landscape window) the photo
   // stops at ~55% of the screen so the price and Add to cart stay in view.
-  const galleryH = Math.round(Math.min(width + spacing.xxl, Math.max(320, height * 0.55)));
+  const galleryH = Math.round(Math.min(width, Math.max(320, height * 0.55)));
   const toast = useToast();
   const { addItem, cartBusy, cart, customer, garage } = useApp();
   const [photo, setPhoto] = useState(0);
@@ -118,6 +121,7 @@ export default function ProductScreen() {
   const [pastGallery, setPastGallery] = useState(false);
   /** Two labelled buttons with icons do not fit side by side under this width. */
   const narrow = width < 380;
+  const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [buying, setBuying] = useState(false);
   /** Chosen option of a `variable` product. Never pre-picked: the customer chooses. */
@@ -238,7 +242,7 @@ export default function ProductScreen() {
     if (needsOption && !variant) return askForOption();
     haptic.light();
     try {
-      await addItem(p.id, 1, variant?.id ?? null);
+      await addItem(p.id, qty, variant?.id ?? null);
       haptic.success();
       showAdded();
     } catch (err) {
@@ -251,7 +255,7 @@ export default function ProductScreen() {
     haptic.medium();
     setBuying(true);
     try {
-      await addItem(p.id, 1, variant?.id ?? null);
+      await addItem(p.id, qty, variant?.id ?? null);
       router.push(customer ? '/checkout' : '/login?next=/checkout');
     } catch (err) {
       fail(err);
@@ -334,9 +338,9 @@ export default function ProductScreen() {
                   onPress={() => uri && setZoomOpen(true)}
                   accessibilityRole="imagebutton"
                   accessibilityLabel={`Photo ${i + 1} of ${photos.length}. Tap to zoom`}
-                  style={{ width, height: galleryH + insets.top, paddingTop: insets.top + spacing.xxl }}
+                  style={{ width, height: galleryH + insets.top, paddingTop: insets.top }}
                 >
-                  <Photo uri={uri} style={{ width, height: galleryH - spacing.xxl, backgroundColor: 'transparent' }} />
+                  <Photo uri={uri} style={{ width, height: galleryH, backgroundColor: 'transparent' }} />
                 </Pressable>
               ))}
             </ScrollView>
@@ -384,7 +388,7 @@ export default function ProductScreen() {
             {needsOption && !variant ? (
               <View style={s.fromRow}>
                 <Text style={s.fromText}>From</Text>
-                <Price price={festivalRange ? festivalRange.min : p.priceFrom} size="lg" />
+                <Price price={festivalRange ? festivalRange.min : p.priceFrom} size="lg" brand />
               </View>
             ) : (
               <Price
@@ -392,7 +396,7 @@ export default function ProductScreen() {
                 mrp={shownMrp}
                 offPercent={variant ? variant.discountPercent : p.discountPercent}
                 festivalPrice={festivalOffer?.finalPrice ?? null}
-                size="lg"
+                size="lg" brand
                 style={{ marginTop: spacing.lg }}
               />
             )}
@@ -444,6 +448,8 @@ export default function ProductScreen() {
                 </View>
               </View>
             )}
+
+            {!soldOut && !backorder && <QuantityStepper qty={qty} onChange={setQty} disabled={cartBusy || buying} />}
 
             {/* Trust chips — each one is backed by real data. */}
             <View style={s.trustRow}>
@@ -520,6 +526,8 @@ export default function ProductScreen() {
               </View>
             )}
 
+            <WhyChoose product={p} />
+
             {p.specs.length > 0 && (
               <View style={s.block}>
                 <Overline>Details</Overline>
@@ -549,6 +557,10 @@ export default function ProductScreen() {
                 </View>
               </View>
             )}
+
+            <VehicleCompatibility product={p} />
+
+            <ConsultBanner productName={p.name} />
 
             <View style={s.assure}>
               {[
@@ -635,7 +647,7 @@ export default function ProductScreen() {
             <View style={s.soldOut} accessibilityLiveRegion="polite">
               <View style={{ flex: 1 }}>
                 <Text style={s.soldOutTitle}>On backorder</Text>
-                <Text style={s.soldOutText}>Join the waiting list — our team will call you.</Text>
+                <Text style={s.soldOutText}>Our team will call you.</Text>
               </View>
               <JoinWaitlistButton productId={p.id} variantId={variant?.id ?? null} slug={p.slug} />
             </View>

@@ -158,6 +158,16 @@ export const effectiveFault = (item) => {
 /** Days a line may be returned in, from its delivery. */
 export const windowDaysFor = (fault) => RETURN_WINDOW_DAYS_BY_FAULT[fault] ?? RETURN_WINDOW_DAYS;
 
+/**
+ * A sales order can carry CUSTOM lines — typed by the salesperson, no catalogue product.
+ * Most are real goods ("Dicky shutter motor body"), and those can be returned when the
+ * fault is ours. A few are work we did (installation, labour): nothing comes back, so they
+ * are only ever refunded WITH an item's return. The order does not record which is which,
+ * so the name decides; "installation kit" is goods.
+ */
+const SERVICE_LINE = /\b(install(ation|ing)?|fitting|fitment|labou?r|service)( (charges?|fees?|costs?|work))?\b(?! (kit|set|part|bracket|clamp)s?\b)/i;
+export const isServiceLine = (line) => line?.custom === true && SERVICE_LINE.test(line.name || '');
+
 // Why a product can never be returned. Set per-product in the admin editor
 // (Product.returnPolicy.nonReturnReason); mirrors the policy's non-returnable list.
 export const NON_RETURN_REASONS = Object.freeze(['electrical', 'custom', 'imported', 'installed']);

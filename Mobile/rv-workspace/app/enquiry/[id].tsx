@@ -9,13 +9,13 @@
  * builds (lib/supply enquiryMessage). Quotes and "best price" are the server's
  * figures, shown as saved. Closing and reopening show the server's enquiry
  * only after it answered; a refusal shows its words and re-reads.
- * Kept on RV web: making or editing an enquiry, typing in a supplier's quote,
- * item photos and "Share as image".
+ * Item photos: src/enquiry/ItemPhotos. Kept on RV web: "Share as image".
  */
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ItemPhotos } from '../../src/enquiry/ItemPhotos';
 import { errorMessage, supplyApi, type EnquiryFull, type EnquirySupplierRow } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
@@ -220,17 +220,18 @@ export default function EnquiryScreen() {
                 it.targetPaise ? `target ${rupees(it.targetPaise / 100)} + GST` : ''].filter(Boolean).join(' · ')}
             </T>
             {it.note ? <T kind="caption">{it.note}</T> : null}
+            <ItemPhotos e={e} item={it} onSaved={apply} />
           </View>
         ))}
       </Section>
 
       <T kind="label">Send on WhatsApp</T>
       <T kind="caption">“Open WhatsApp” opens a chat with the message already typed in — press send there. Each supplier is marked sent the first time.</T>
+      {e.items.some((i) => i.photos?.length) ? <T kind="small">WhatsApp links carry text only. To send the photos too, use “Share photo” on the item above and pick the same chat.</T> : null}
       {e.suppliers.map((s) => <SupplierRowCard key={s.id} e={e} row={s} />)}
 
       <Button label={showMessage ? 'Hide the message' : 'See the message'} variant="ghost" onPress={() => setShowMessage(!showMessage)} />
       {showMessage ? <Card><T kind="small">{enquiryMessage(e, e.suppliers[0]?.name)}</T></Card> : null}
-      <T kind="caption" style={{ textAlign: 'center' }}>Item photos: RV web.</T>
     </Screen>
   );
 }

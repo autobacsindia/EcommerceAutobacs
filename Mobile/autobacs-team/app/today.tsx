@@ -10,17 +10,20 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { api, errorMessage, type TodayGroup } from '../src/api';
 import { formatClock, formatDay, formatTime } from '../src/lib/dates';
 import { TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
+import { TeamPicks } from '../src/staff/Gate';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, haptic, LinkRow, Screen, SkeletonList, T } from '../src/ui';
 import { Pressable } from '../src/ui/selectable';
 
 export default function TodayScreen() {
   const [group, setGroup] = useState<TodayGroup>('not_in');
+  const [team, setTeam] = useState('');
   const qc = useQueryClient();
-  const s = useQuery({ queryKey: ['team-today'], queryFn: () => api.todaySummary(), refetchInterval: 60_000 });
+  const s = useQuery({ queryKey: ['team-today', 'summary', team], queryFn: () => api.todaySummary(team), refetchInterval: 60_000 });
 
   return (
     <Screen edges={['bottom']} onRefresh={() => qc.refetchQueries({ queryKey: ['team-today'], type: 'active' })}>
+      <TeamPicks value={team} onChange={setTeam} />
       {s.isPending ? (
         <SkeletonList rows={3} />
       ) : s.error && !s.data ? (
@@ -58,17 +61,19 @@ export default function TodayScreen() {
             })}
           </View>
           {s.data.truncated ? <T kind="small">Too many people to count them all; numbers are for the first 2000.</T> : null}
-          <People group={group} date={s.data.date} />
+          <Button label="Attendance board" icon="list-outline" onPress={() => router.push('/staff/board')} />
+          <Button label="Alarm answers" icon="alarm-outline" onPress={() => router.push('/staff/alarm-answers')} />
+          <People group={group} team={team} date={s.data.date} />
         </>
       )}
     </Screen>
   );
 }
 
-function People({ group, date }: { group: TodayGroup; date: string }) {
+function People({ group, team, date }: { group: TodayGroup; team: string; date: string }) {
   const q = useInfiniteQuery({
-    queryKey: ['team-today', group],
-    queryFn: ({ pageParam }) => api.todayPeople(group, pageParam),
+    queryKey: ['team-today', 'people', group, team],
+    queryFn: ({ pageParam }) => api.todayPeople(group, pageParam, team),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     refetchInterval: 60_000, // with the counts above, so the two agree

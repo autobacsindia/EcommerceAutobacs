@@ -42,7 +42,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Open Approvals', icon: 'inbox', link: APP, do: ['Open **Approvals**. Every kind shows how many wait and how old the oldest is.'] },
       { title: 'First, what only you can do', icon: 'user', link: APP, do: ['Bank refunds for returned items.', 'Leave on a day when a teammate is also away.', 'Reels and new affiliates.', 'A discount the GTM head asked for.'] },
-      { title: 'Then help where it is stuck', icon: 'users', link: APP, do: ['The others belong to a team.'], choices: [{ when: 'Payments, bank transfers, refunds', then: 'Accounts decides.' }, { when: 'Discounts above 10%', then: 'The GTM head decides.' }, { when: 'Returns to check', then: 'Operations decides.' }, { when: 'Leave, overtime, task dates', then: 'The team head decides. HR gives the last yes for leave.' }] },
+      { title: 'Then help where it is stuck', icon: 'users', link: APP, do: ['The others belong to a team.'], choices: [{ when: 'Payments, bank transfers, refunds', then: 'Accounts decides.' }, { when: 'Discounts above 10%', then: 'The GTM head decides.' }, { when: 'Returns to check', then: 'Operations decides.' }, { when: 'Leave, task dates', then: 'The team head decides. HR gives the last yes for leave.' }] },
       { title: 'Give a reason', icon: 'edit', link: APP, do: ['When you reject, write why. The person reads it.'] },
     ],
   },
@@ -76,7 +76,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     keywords: 'cancel refund razorpay offline transfer another order retry',
     steps: [
       { title: 'Did it ship?', icon: 'decide', link: ORD, do: ['Open the order in **Orders**.'], choices: [{ when: 'Not yet', then: 'Press **Cancel items**. This does not send money yet.' }, { when: 'Already on its way', then: 'It cannot be cancelled. Use a return.' }] },
-      { title: 'Choose where the money goes', icon: 'move', link: ORD, do: ['Ask what the customer wants.'], choices: [{ when: 'Money back, paid by Razorpay', then: 'Press the refund button. It takes 5 to 7 days.' }, { when: 'Money back, paid by bank', then: 'Send it from the bank, then mark it as refunded with the reference.' }, { when: 'Use it on another order', then: 'Press **Transfer to another order**. Same customer, and that order must still be unpaid.' }] },
+      { title: 'Choose where the money goes', icon: 'move', link: ORD, do: ['Ask what the customer wants.'], choices: [{ when: 'Money back, paid by Razorpay', then: 'Press the refund button. It takes 5 to 9 business days.' }, { when: 'Money back, paid by bank', then: 'Send it from the bank, then mark it as refunded with the reference.' }, { when: 'Use it on another order', then: 'Press **Transfer to another order**. Same customer, and that order must still be unpaid.' }] },
       { title: 'Check the ones that failed', icon: 'repeat', link: REF, do: ['Open **Refunds** and press **Retry** on a failed one.'], notes: [{ kind: 'stop', text: 'A Razorpay refund that went out cannot be called back.' }] },
     ],
   },

@@ -28,7 +28,6 @@ export const HR_NAV_GROUPS: readonly { title: string; items: readonly NavItem[] 
       { href: '/hr', label: "Today's attendance", icon: CalendarCheck },
       { href: '/hr/leave', label: 'Leave requests', icon: CalendarDays },
       { href: '/hr/fixes', label: 'Attendance fixes', icon: ClipboardCheck },
-      { href: '/hr/overtime', label: 'Overtime approvals', icon: Hourglass },
       { href: '/hr/reasons', label: 'Alarm reasons', icon: AlarmClock },
       { href: '/hr/late-early', label: 'Late & early report', icon: ClipboardList },
       // Step-by-step guides to HR's own jobs (lib/workflows).

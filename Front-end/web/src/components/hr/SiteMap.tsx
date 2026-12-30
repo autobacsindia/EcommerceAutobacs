@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import type * as Leaflet from 'leaflet';
+import { removeLeafletMap } from '@/lib/removeLeafletMap';
 import type { WorkSite } from '@/lib/hr/types';
 
 export type LatLng = { lat: number; lng: number };
@@ -93,7 +94,7 @@ export function SiteLocationPicker({ value, radiusM, onChange, height = 280 }: {
     m.on('click', (e: Leaflet.LeafletMouseEvent) => change.current({ lat: round6(e.latlng.lat), lng: round6(e.latlng.lng) }));
     m.setView(value ?? INDIA, value ? 17 : 5);
     map.current = m;
-    return () => { m.remove(); map.current = null; pin.current = null; circle.current = null; };
+    return () => { removeLeafletMap(m); map.current = null; pin.current = null; circle.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the first view only; later moves go through the effect below
   }, [L]);
 
@@ -165,7 +166,7 @@ export function SitesOverviewMap({ sites, height = 260 }: { sites: WorkSite[]; h
     L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
-    return () => { m.remove(); map.current = null; layer.current = null; };
+    return () => { removeLeafletMap(m); map.current = null; layer.current = null; };
   }, [L]);
 
   useEffect(() => {

@@ -8,27 +8,51 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import type { Frame } from '../api/types';
+import { RECENT_FIX_MAX_ACCURACY_M, RECENT_FIX_MAX_AGE_MS, recentFixIsEnough, type SiteRules } from './faceCapture';
 
 export type Reading = { lat: number; lng: number; accuracyM: number | null; mocked: boolean };
 
 export type LocationResult = { ok: true; reading: Reading } | { ok: false; reason: 'denied' | 'off' | 'failed' };
 
-export async function readLocation(): Promise<LocationResult> {
-  const perm = await Location.requestForegroundPermissionsAsync();
-  if (perm.status !== 'granted') return { ok: false, reason: 'denied' };
-  if (!(await Location.hasServicesEnabledAsync())) return { ok: false, reason: 'off' };
+/** A fix that never comes must end in "try again", not a camera screen that waits for ever. */
+const LOCATION_LIMIT_MS = 30_000;
+
+const toReading = (pos: Location.LocationObject): Reading => ({
+  lat: pos.coords.latitude,
+  lng: pos.coords.longitude,
+  accuracyM: pos.coords.accuracy ?? null,
+  // Android sets this when a fake-GPS app supplies the position.
+  mocked: pos.mocked === true,
+});
+
+/** The reading Today took seconds ago, when it clearly says "at work"; otherwise null. */
+async function recentReading(rules: SiteRules): Promise<Reading | null> {
   try {
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    return {
-      ok: true,
-      reading: {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        accuracyM: pos.coords.accuracy ?? null,
-        // Android sets this when a fake-GPS app supplies the position.
-        mocked: pos.mocked === true,
-      },
-    };
+    const pos = await Location.getLastKnownPositionAsync({ maxAge: RECENT_FIX_MAX_AGE_MS, requiredAccuracy: RECENT_FIX_MAX_ACCURACY_M });
+    const reading = pos ? toReading(pos) : null;
+    return reading && recentFixIsEnough(reading, rules) ? reading : null;
+  } catch {
+    return null; // only a short cut: the fresh reading below decides
+  }
+}
+
+function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Location took too long')), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+export async function readLocation(rules: SiteRules): Promise<LocationResult> {
+  try {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (perm.status !== 'granted') return { ok: false, reason: 'denied' };
+    if (!(await Location.hasServicesEnabledAsync())) return { ok: false, reason: 'off' };
+    const recent = await recentReading(rules);
+    if (recent) return { ok: true, reading: recent };
+    const pos = await withLimit(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), LOCATION_LIMIT_MS);
+    return { ok: true, reading: toReading(pos) };
   } catch {
     return { ok: false, reason: 'failed' };
   }

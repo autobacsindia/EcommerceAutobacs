@@ -7,7 +7,8 @@
  *   closed and phone notifications take over (server: chatPhonePush.js) —
  *   except during a call, whose setup messages only travel on this stream.
  * - `call.*` events go to the call controller (live/callEvents.ts).
- * - After every (re)connect the chats list and every open chat are re-read,
+ * - After every (re)connect the chats list, every open chat, and the mentions,
+ *   starred, threads and pinned lists are re-read,
  *   so nothing said while the phone was away or offline is missed.
  * - A 401 means the access token expired: one call through the normal client
  *   refreshes it (or signs out), then the stream reopens.
@@ -21,8 +22,8 @@ import type { Channel, ChatEvent, Message, Person } from '../api/types';
 import { mentionsMe } from '../lib/mentions';
 import { applySeen, applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
 import { getOpenView, keys, type Timeline } from '../state/keys';
-import { backoffMs, openStream, type StreamHandle } from './sse';
-import { callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onKeepAliveChange } from './callEvents';
+import { afterDrop, backoffMs, openStream, type StreamHandle } from './sse';
+import { callKeepAlive, emitCallEvent, emitStreamConnect, emitStreamDrop, isCallEvent, onKeepAliveChange } from './callEvents';
 import { clearTyping, noteTyping } from './typing';
 
 export type LiveState = 'connecting' | 'live' | 'offline';
@@ -62,7 +63,17 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
           t ? { root: ev.type !== 'message_reactions' && ev.type !== 'message_poll' && ev.thread ? ev.thread : t.root, replies: applyToThread(root, t.replies, ev) } : t,
         );
       }
-      if (ev.type === 'message_deleted') void qc.invalidateQueries({ queryKey: keys.channels });
+      // A changed or deleted message may be in the Mentions list; a deleted one also leaves the pins.
+      if (ev.type === 'message_edited' || ev.type === 'message_deleted') void qc.invalidateQueries({ queryKey: keys.mentions });
+      if (ev.type === 'message_deleted') {
+        void qc.invalidateQueries({ queryKey: keys.channels });
+        void qc.invalidateQueries({ queryKey: keys.pins(ev.channelId) });
+      }
+      // The live copy goes to everyone, so it has no earlier versions: the company admin, who may see them, reads again (as on the web).
+      if (ev.type === 'message_edited' && qc.getQueryData<Person[]>(keys.people)?.find((p) => p.id === meId)?.role === 'admin') {
+        void qc.invalidateQueries({ queryKey: keys.timeline(ev.channelId) });
+        if (ev.message.threadRoot) void qc.invalidateQueries({ queryKey: keys.thread(ev.message.threadRoot) });
+      }
       return;
     }
     case 'message_preview':
@@ -100,6 +111,13 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
   }
 }
 
+/** Read again what may have changed while the feed was down (only what is on screen is fetched now). */
+export function catchUp(qc: QueryClient): void {
+  for (const queryKey of [keys.channels, ['timeline'], ['thread'], ['pins'], keys.mentions, keys.starred, keys.threads]) {
+    void qc.invalidateQueries({ queryKey });
+  }
+}
+
 export function useChatLive(meId: string | null): LiveState {
   const qc = useQueryClient();
   const [state, setState] = useState<LiveState>('connecting');
@@ -112,12 +130,6 @@ export function useChatLive(meId: string | null): LiveState {
     let attempt = 0;
     let active = AppState.currentState === 'active' || callKeepAlive();
     let stopped = false;
-
-    const catchUp = () => {
-      void qc.invalidateQueries({ queryKey: keys.channels });
-      void qc.invalidateQueries({ queryKey: ['timeline'] });
-      void qc.invalidateQueries({ queryKey: ['thread'] });
-    };
 
     const schedule = (ms: number) => {
       if (timer) clearTimeout(timer);
@@ -146,7 +158,7 @@ export function useChatLive(meId: string | null): LiveState {
             opened = true;
             attempt = 0;
             setState('live');
-            catchUp();
+            catchUp(qc);
             emitStreamConnect();
             return;
           }
@@ -158,8 +170,9 @@ export function useChatLive(meId: string | null): LiveState {
         },
         (status) => {
           handle = null;
+          emitStreamDrop();
           if (stopped || !active) return;
-          setState('offline');
+          setState(afterDrop(status, attempt));
           if (status === 401) {
             // Refresh through the normal client (it signs out if that fails), then retry.
             api.me().then(() => schedule(0), () => schedule(backoffMs(attempt++)));
@@ -187,6 +200,7 @@ export function useChatLive(meId: string | null): LiveState {
         if (timer) clearTimeout(timer);
         handle?.close();
         handle = null;
+        emitStreamDrop();
       }
     };
     const sub = AppState.addEventListener('change', sync);
@@ -199,6 +213,7 @@ export function useChatLive(meId: string | null): LiveState {
       offKeepAlive();
       if (timer) clearTimeout(timer);
       handle?.close();
+      emitStreamDrop();
     };
   }, [meId, qc]);
 

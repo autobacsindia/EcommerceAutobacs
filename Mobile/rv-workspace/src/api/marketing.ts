@@ -43,6 +43,9 @@ const enc = encodeURIComponent;
 /** The picked filters as `&key=value`. The search text goes on its own (`search`, not `q`). */
 const more = ({ q: _q, ...filters }: ListQuery) => Object.entries(filters).map(([k, v]) => `&${k}=${enc(v)}`).join('');
 
+/** This list's own names for the order (RV web's column headings). */
+const orderSort = (sort = '') => `sortBy=${sort.startsWith('amount') ? 'totalAmount' : 'listDate'}&sortOrder=${sort === 'oldest' || sort === 'amount_asc' ? 'asc' : 'desc'}`;
+
 export type Coupon = {
   _id: string;
   code: string;
@@ -60,7 +63,7 @@ export type Coupon = {
   startsAt?: string | null;
   firstOrderOnly?: boolean;
   usageLimitPerUser?: number | null;
-  /** "Only on…" limits. Ids, or populated documents. Edited on RV web; the phone sends them back as saved. */
+  /** "Only on…" limits. Ids, or populated documents. The phone edits the vehicles; the others go back as saved. */
   appliesTo?: {
     categories?: (string | { _id?: string })[];
     brandSlugs?: string[];
@@ -156,9 +159,9 @@ export const marketingPaths = {
     const term = search.trim().slice(0, 80);
     return `/leads?assignment=${assignment}&bucket=${bucket}&sort=${enc(sort)}${more(filters)}${term ? `&search=${enc(term)}` : ''}&page=${page}`;
   },
-  orders: (page: number, search: string, filters: ListQuery = {}) => {
+  orders: (page: number, search: string, { sort, min, max, ...rest }: ListQuery = {}) => {
     const term = search.trim().slice(0, 80);
-    return `/orders/admin/all?${term ? `search=${enc(term)}&` : ''}page=${page}&limit=${ORDER_PAGE_SIZE}&sortBy=listDate&sortOrder=desc${more(filters)}`;
+    return `/orders/admin/all?${term ? `search=${enc(term)}&` : ''}page=${page}&limit=${ORDER_PAGE_SIZE}&${orderSort(sort)}${more({ ...rest, ...(min && { minAmount: min }), ...(max && { maxAmount: max }) })}`;
   },
   consultations: (page: number, status: ConsultationStatus | 'all', search: string) => {
     const term = search.trim().slice(0, 60);

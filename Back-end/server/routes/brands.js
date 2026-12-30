@@ -14,6 +14,7 @@ import {
 import { invalidateCache } from "../middleware/cacheMiddleware.js";
 import { httpCache } from "../middleware/httpCache.js";
 import { revalidateFrontendTags } from "../services/frontendRevalidator.js";
+import { productBulkTags, productTags } from "../utils/nextTags.js";
 import { uploadSingle, handleMulterError, validateUploadedFiles, concurrentUploadGuard } from "../middleware/uploadMiddleware.js";
 import { normalizeSeo } from "../utils/seo.js";
 import { escapeRegex } from "../utils/listQuery.js";
@@ -390,15 +391,19 @@ router.post("/:id/products", protect, adminOrMarketing, validateBrandProductMap,
     });
   }
 
+  const mapped = await Product.find({ _id: { $in: productIds } }).select('slug').lean();
+
   // Update products with the brand name
   const result = await Product.updateMany(
     { _id: { $in: productIds } },
     { $set: { brand: brand.name } }
   );
 
-  // Re-index the mapped products in ES (updateMany bypasses the doc hooks).
-
-  invalidateCache('brands', 'products');
+  // Same purge as a product save: Redis + Cloudflare, then the Next.js pages.
+  if (result.matchedCount > 0) {
+    invalidateCache('brands', 'products');
+    revalidateFrontendTags(productBulkTags(mapped));
+  }
 
   res.json({
     success: true,
@@ -434,6 +439,7 @@ router.delete("/:id/products/:productId", protect, adminOrMarketing, validateIdP
   await product.save();
 
   invalidateCache('brands', 'products');
+  revalidateFrontendTags(productTags(product));
 
   res.json({
     success: true,

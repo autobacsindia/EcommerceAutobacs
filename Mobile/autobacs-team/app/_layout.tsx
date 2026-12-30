@@ -16,6 +16,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { retryOnce } from '../src/net/connectivity';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { PunchProvider } from '../src/punch/PunchProvider';
@@ -51,7 +52,7 @@ const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
-    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
+    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: retryOnce },
     // Writes are never retried automatically; punches retry through the queue.
     mutations: { retry: 0 },
   },
@@ -184,7 +185,7 @@ function Gate() {
         <Stack.Screen name="staff-day/[id]/[date]" options={{ title: 'Day' }} />
         <Stack.Screen name="request/[kind]/[id]" options={{ title: 'Request' }} />
         <Stack.Screen name="payslip/[id]" options={{ title: 'Payslip' }} />
-        <Stack.Screen name="marks" options={{ title: 'Marks and overtime' }} />
+        <Stack.Screen name="marks" options={{ title: 'Late and early marks' }} />
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
@@ -194,9 +195,25 @@ function Gate() {
         <Stack.Screen name="calendar/edit" options={{ title: 'Add to the calendar', presentation: 'modal' }} />
         <Stack.Screen name="calendar/hr" options={{ title: 'HR', presentation: 'modal' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
-        {/* HR only: each screen also checks caps.isHr, and the server refuses anyone else. */}
+        {/* HR only (a team head may open the board and the alarm answers): each screen also checks, and the server refuses anyone else. */}
         <Stack.Screen name="staff/index" options={{ title: 'All staff' }} />
         <Stack.Screen name="staff/[id]" options={{ title: 'Staff' }} />
+        <Stack.Screen name="staff/edit" options={{ title: 'Employee' }} />
+        <Stack.Screen name="staff/tools" options={{ title: 'HR tools' }} />
+        <Stack.Screen name="staff/board" options={{ title: 'Attendance board' }} />
+        <Stack.Screen name="staff/alarm-answers" options={{ title: 'Alarm answers' }} />
+        <Stack.Screen name="staff/late-early" options={{ title: 'Late and early' }} />
+        <Stack.Screen name="staff/notices" options={{ title: 'Announcements' }} />
+        <Stack.Screen name="staff/notice" options={{ title: 'Announcement' }} />
+        <Stack.Screen name="staff/careers" options={{ title: 'Careers' }} />
+        <Stack.Screen name="staff/applicant/[id]" options={{ title: 'Applicant' }} />
+        <Stack.Screen name="staff/comp-off" options={{ title: 'Comp-off balances' }} />
+        <Stack.Screen name="staff/payroll" options={{ title: 'Payroll' }} />
+        <Stack.Screen name="staff/rules" options={{ title: 'Attendance rules' }} />
+        <Stack.Screen name="staff/sites" options={{ title: 'Work sites and shifts' }} />
+        <Stack.Screen name="staff/hr-settings" options={{ title: 'HR settings' }} />
+        <Stack.Screen name="staff/leave-types" options={{ title: 'Leave types' }} />
+        <Stack.Screen name="staff/year-end" options={{ title: 'Close the leave year' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="announcements/index" options={{ title: 'Announcements' }} />
         <Stack.Screen name="announcements/[id]" options={{ title: 'Announcement' }} />

@@ -336,6 +336,23 @@ export function createMockSupplyApi(): SupplyApi {
       };
       return enquiry;
     },
+    async addEnquiryPhotos(id, itemId, photos) {
+      await wait();
+      const e = enq(id);
+      if (e.status === 'closed') throw new ApiError('This enquiry is closed — reopen it first.', 409);
+      const have = e.items.find((i) => i.id === itemId)?.photos ?? [];
+      if (have.length + photos.length > 3) throw new ApiError('An item can have 3 photos.', 400);
+      const more = photos.map((p, n) => ({ id: `ph${Date.now()}-${n}`, name: p.name || 'photo.jpg', contentType: p.mimeType }));
+      enquiry = { ...e, updatedAt: now(), items: e.items.map((i) => (i.id === itemId ? { ...i, photos: [...have, ...more] } : i)) };
+      return enquiry;
+    },
+    async removeEnquiryPhoto(id, photoId) {
+      await wait();
+      const e = enq(id);
+      if (e.status === 'closed') throw new ApiError('This enquiry is closed — reopen it first.', 409);
+      enquiry = { ...e, updatedAt: now(), items: e.items.map((i) => ({ ...i, photos: i.photos?.filter((p) => p.id !== photoId) })) };
+      return enquiry;
+    },
     async markEnquirySent(id, rowId) {
       await wait();
       const e = enq(id);

@@ -54,12 +54,6 @@ export function cleanStructureInput(input = {}) {
   if (!MONTH_RE.test(effectiveFrom)) throw fail('Choose the month this salary starts from (YYYY-MM).', 400);
   const reason = String(input.reason || '').trim();
   if (reason.length < 3) throw fail('Say why (for example "Joining salary" or "Annual raise").', 400);
-  const om = input.overtimeMultiplier;
-  let overtimeMultiplier = null;
-  if (om !== undefined && om !== null && om !== '') {
-    overtimeMultiplier = Number(om);
-    if (!Number.isFinite(overtimeMultiplier) || overtimeMultiplier < 1 || overtimeMultiplier > 3) throw fail('Overtime rate must be between 1× and 3×.', 400);
-  }
   const tds = input.tdsMonthlyPaise === undefined ? 0 : Number(input.tdsMonthlyPaise);
   if (!Number.isSafeInteger(tds) || tds < 0) throw fail('TDS must be whole paise, 0 or more.', 400);
   return {
@@ -69,15 +63,13 @@ export function cleanStructureInput(input = {}) {
     pfCapAtCeiling: bool(input.pfCapAtCeiling, true),
     esiApplicable: bool(input.esiApplicable, true),
     ptState: String(input.ptState || '').trim().slice(0, 40),
-    overtimeEligible: bool(input.overtimeEligible, true),
-    overtimeMultiplier,
     punctualityBonusEligible: bool(input.punctualityBonusEligible, true),
     tdsMonthlyPaise: tds,
     reason: reason.slice(0, 500),
   };
 }
 
-const MONEY_FIELDS = ['components', 'pfApplicable', 'pfCapAtCeiling', 'esiApplicable', 'ptState', 'overtimeEligible', 'overtimeMultiplier', 'punctualityBonusEligible', 'tdsMonthlyPaise'];
+const MONEY_FIELDS = ['components', 'pfApplicable', 'pfCapAtCeiling', 'esiApplicable', 'ptState', 'punctualityBonusEligible', 'tdsMonthlyPaise'];
 const sameContent = (row, clean) => MONEY_FIELDS.every((k) => JSON.stringify(row[k] ?? null) === JSON.stringify(clean[k] ?? null));
 
 export const shapeStructure = (r) => ({
@@ -90,8 +82,6 @@ export const shapeStructure = (r) => ({
   pfCapAtCeiling: r.pfCapAtCeiling,
   esiApplicable: r.esiApplicable,
   ptState: r.ptState,
-  overtimeEligible: r.overtimeEligible,
-  overtimeMultiplier: r.overtimeMultiplier ?? null,
   punctualityBonusEligible: r.punctualityBonusEligible !== false,
   tdsMonthlyPaise: r.tdsMonthlyPaise,
   reason: r.reason,

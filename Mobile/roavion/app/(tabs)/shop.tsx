@@ -37,7 +37,7 @@ export default function ShopScreen() {
       <ProductListing
         topSlot={
           <>
-            <BrandHeader fadeTo={colors.screen}
+            <BrandHeader
               title="Shop"
               subtitle="Genuine parts for your car"
               right={<BrandIconButton icon="cart-outline" label={`Cart, ${cart.totalItems} items`} badge={cart.totalItems} onPress={() => router.push('/(tabs)/cart')} />}
@@ -51,6 +51,7 @@ export default function ShopScreen() {
         title={current?.name ?? 'All products'}
         blurb={current?.description || undefined}
         categorySlug={slug ?? undefined}
+        categoryId={current?.id}
         chips={parents}
         onPickChip={setSlug}
       />
@@ -60,5 +61,5 @@ export default function ShopScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screen },
+  screen: { flex: 1, backgroundColor: colors.bg },
 });

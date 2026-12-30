@@ -42,8 +42,8 @@ export default function BrandScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: '' }} />
-      <ProductListing overline="Brand" title={brand?.name || name} topSlot={header} brandName={name} />
+      <Stack.Screen options={{ headerShown: false }} />
+      <ProductListing hero overline="Brand" title={brand?.name || name} topSlot={header} brandName={name} />
     </>
   );
 }

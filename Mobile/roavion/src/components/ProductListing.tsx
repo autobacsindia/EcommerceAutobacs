@@ -35,6 +35,9 @@ import {
   type Product,
 } from '../api/catalogue';
 import ProductCard from './ProductCard';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusScrim } from '../ui/BrandBackdrop';
+import { PageHeader } from './PageHeader';
 import FitsMyCarBar from './FitsMyCarBar';
 import ScrollTopButton from './ScrollTopButton';
 import {
@@ -43,8 +46,10 @@ import {
   ListingToolbar,
   SortSheet,
   activeFilterCount,
+  toggleMyCar,
   type Filters,
 } from './ListingControls';
+import { vehicleQuery } from './listingRules';
 import { useHeaderScroll, useScrollToTop } from './useHeaderScroll';
 import { useApp } from '../store';
 import { colors, font, spacing, type, fs } from '../theme';
@@ -93,9 +98,11 @@ export default function ProductListing({
   title,
   blurb,
   categorySlug,
+  categoryId,
   brandName,
   chips,
   onPickChip,
+  hero = false,
 }: {
   /** Pinned above the list (does not scroll) — Shop's search bar. */
   stickyTop?: React.ReactNode;
@@ -111,14 +118,19 @@ export default function ProductListing({
   blurb?: string;
   /** Pins the listing to one department. Undefined means the whole catalogue. */
   categorySlug?: string;
+  /** The same department's id, once known: the filter then offers its sub-departments. */
+  categoryId?: string;
   /** Pins the listing to one brand (the brand page). */
   brandName?: string;
   /** Department chips, when the screen offers switching. */
   chips?: Category[];
   onPickChip?: (slug: string | null) => void;
+  /** The full photo header (department and brand pages); `topSlot` then sits under it. */
+  hero?: boolean;
 }) {
   const router = useRouter();
   const { garage } = useApp();
+  const insets = useSafeAreaInsets();
 
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [sheet, setSheet] = useState<'none' | 'sort' | 'filter'>('none');
@@ -137,16 +149,15 @@ export default function ProductListing({
   */
   const query = useMemo(
     () => ({
-      category: categorySlug,
+      // A picked sub-department takes the page's department's place (it is inside it).
+      category: filters.categories.length ? filters.categories.join(',') : categorySlug,
       sort: filters.sort || undefined,
       brand: brandName ? [brandName] : filters.brands.length ? filters.brands : undefined,
       rating: filters.ratings.length ? filters.ratings : undefined,
       minPrice: filters.minPrice,
       maxPrice: filters.maxPrice,
       inStock: filters.inStock || undefined,
-      ...(filters.fitsMyCar && garage
-        ? { vehicleMake: garage.make, vehicleModel: garage.model || undefined }
-        : {}),
+      ...vehicleQuery(filters, garage),
     }),
     [categorySlug, brandName, filters, garage],
   );
@@ -199,15 +210,41 @@ export default function ProductListing({
   const zeroDelivery = useZeroDelivery(productIds);
   const filtered = activeFilterCount(filters) > 0 || !!filters.sort;
 
-  // The whole header scrolls with the grid, so the products get the screen.
-  const header = (
-    <View>
+  /** Another department: sub-departments picked in the old one no longer apply. */
+  const pickChip = (slug: string | null) => {
+    setFilters((f) => (f.categories.length ? { ...f, categories: [] } : f));
+    onPickChip?.(slug);
+  };
+
+  const fitsBar = (
+    <FitsMyCarBar
+      on={filters.fitsMyCar && !!garage}
+      onToggle={() => setFilters(toggleMyCar)}
+      style={hero && s.overlap}
+    />
+  );
+  /** Title block: the photo band with the car card riding its edge, or a plain heading (Shop). */
+  const top = hero ? (
+    <>
+      <PageHeader overline={overline} title={title} subtitle={blurb} overlap />
+      {fitsBar}
+      {topSlot}
+    </>
+  ) : (
+    <>
       {topSlot}
       <View style={s.pageHead}>
         {!!overline && <Overline>{overline}</Overline>}
         <Text style={s.pageTitle}>{title}</Text>
         {!!blurb && <Text style={s.pageBlurb} numberOfLines={2}>{blurb}</Text>}
       </View>
+    </>
+  );
+
+  // The whole header scrolls with the grid, so the products get the screen.
+  const header = (
+    <View>
+      {top}
 
       {!!chips?.length && (
         <Animated.ScrollView
@@ -216,7 +253,7 @@ export default function ProductListing({
           contentContainerStyle={s.chipRow}
         >
           <PressScale
-            onPress={() => onPickChip?.(null)}
+            onPress={() => pickChip(null)}
             haptic="selection"
             style={[s.chip, !categorySlug && s.chipOn]}
             accessibilityState={{ selected: !categorySlug }}
@@ -228,7 +265,7 @@ export default function ProductListing({
             return (
               <PressScale
                 key={c.id}
-                onPress={() => onPickChip?.(c.slug)}
+                onPress={() => pickChip(c.slug)}
                 haptic="selection"
                 style={[s.chip, on && s.chipOn]}
                 accessibilityState={{ selected: on }}
@@ -240,10 +277,7 @@ export default function ProductListing({
         </Animated.ScrollView>
       )}
 
-      <FitsMyCarBar
-        on={filters.fitsMyCar && !!garage}
-        onToggle={() => setFilters((f) => ({ ...f, fitsMyCar: !f.fitsMyCar }))}
-      />
+      {hero ? null : fitsBar}
 
       {refreshing && (
         <View style={s.updating}>
@@ -274,6 +308,7 @@ export default function ProductListing({
         filters={filters}
         facets={facets.data ?? null}
         carLabel={carLabel}
+        scopeCategoryId={categoryId}
         onChange={setFilters}
         onClear={() => setFilters(EMPTY_FILTERS)}
         onClose={() => setSheet('none')}
@@ -289,11 +324,7 @@ export default function ProductListing({
       <View style={s.screen}>
         {stickyTop}
         <Animated.ScrollView showsVerticalScrollIndicator={false} scrollEnabled={!listing.isPending}>
-          {topSlot}
-          <View style={s.pageHead}>
-            {!!overline && <Overline>{overline}</Overline>}
-            <Text style={s.pageTitle}>{title}</Text>
-          </View>
+          {top}
           {listing.isPending ? (
             <>
               <View style={s.skelBar}>
@@ -385,12 +416,14 @@ export default function ProductListing({
       {sheets}
 
       <ScrollTopButton visible={showTop} onPress={scrollToTop} />
+      {hero ? <StatusScrim height={insets.top} /> : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screen },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  overlap: { marginTop: -34 },
 
   pageHead: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, gap: 4 },
   column: { gap: GAP, paddingHorizontal: spacing.lg },

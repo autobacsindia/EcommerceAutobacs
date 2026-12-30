@@ -93,12 +93,12 @@ describe('when the phone rings', () => {
     );
     expect(today(ringsFor(status('none'), ist(TUE, '10:13'), local))[0].at).toBe(ist(TUE, '12:00'));
   });
-  test('clock-out at shift end; overtime 1 h moves it; "forgot" ends it', () => {
+  test('clock-out at shift end; "still working, 1 h" moves it; "forgot" ends it', () => {
     expect(ringsFor(status('in'), ist(TUE, '17:00')).filter((r) => r.kind === 'clock_out').map((r) => r.at)).toEqual([ist(TUE, '18:00'), ist(TUE, '18:05'), ist(TUE, '18:10')]);
     const ot = answer({ kind: 'clock_out', choice: 'overtime', overtimeMinutes: 60, answeredAt: new Date(ist(TUE, '18:02')).toISOString() });
     const r = ringsFor(status('in', { answers: [ot] }), ist(TUE, '18:03')).filter((x) => x.kind === 'clock_out');
     expect(r[0].at).toBe(ist(TUE, '19:02'));
-    expect(r[0].title).toMatch(/overtime is over/);
+    expect(r[0].title).toBe('Time to clock out?');
     const forgot = answer({ kind: 'clock_out', choice: 'forgot' });
     expect(ringsFor(status('in', { answers: [forgot] }), ist(TUE, '18:03')).filter((x) => x.kind === 'clock_out')).toEqual([]);
     expect(ringsFor(status('out'), ist(TUE, '17:00')).filter((x) => x.kind === 'clock_out')).toEqual([]);
@@ -166,7 +166,7 @@ describe('the answer form', () => {
     const ok = buildAnswer({ ...base, choice: 'late', arriveAt: '11:30' }, now, TUE);
     expect(ok).toMatchObject({ ok: true, input: { expectedAt: new Date(ist(TUE, '11:30')).toISOString() } });
   });
-  test('overtime: needs a length', () => {
+  test('still working: needs a length', () => {
     const d = { clientId: 'c-00000001', kind: 'clock_out' as const, reason: 'Delivery', choice: 'overtime' as const };
     expect(buildAnswer(d, now, TUE)).toMatchObject({ ok: false });
     expect(buildAnswer({ ...d, overtimeMinutes: 60 }, now, TUE)).toMatchObject({ ok: true, input: { overtimeMinutes: 60 } });

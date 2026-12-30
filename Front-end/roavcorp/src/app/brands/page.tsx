@@ -3,7 +3,7 @@ import { Arrow, Button, Eyebrow, PageHero, Section } from '@/components/ui';
 import { CASE_STUDY } from '@/content/site';
 import { pageMeta } from '@/lib/meta';
 
-export const metadata = pageMeta('/brands', 'Brands', 'Products from Roavcorp: a trade platform for automotive stock, the Sprocket and Rexa AI assistants, and Autobacs India.');
+export const metadata = pageMeta('/brands', 'Brands', 'Products from Roavcorp: Sprocket AI, Rexa AI, our CRM, and our marketplace (in development).');
 
 export default function BrandsPage() {
   return (

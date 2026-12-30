@@ -53,7 +53,11 @@ export async function getInitialSearchPage(params: SearchParamRecord): Promise<I
     const result = normalizeSearchResponse<Record<string, unknown>>(await res.json());
     return {
       queryKey: searchQueryKey(params),
-      result: { ...result, products: result.products.map(toSearchCardProduct) },
+      result: {
+        ...result,
+        products: result.products.map(toSearchCardProduct),
+        suggestedProducts: result.suggestedProducts.map(toSearchCardProduct),
+      },
     };
   } catch (error) {
     console.warn('[products/search] first page fetch failed; the browser will load it:', error);

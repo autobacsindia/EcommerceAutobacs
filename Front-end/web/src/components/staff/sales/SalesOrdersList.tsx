@@ -3,6 +3,7 @@
 import { Suspense, useContext, useState } from 'react';
 import AuthContext from '@/context/AuthContext';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import Link from 'next/link';
 import { ChevronDown, FileText, Loader2, RefreshCw, UserPlus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -20,6 +21,8 @@ import WorkOrderPanel from '@/components/staff/work/WorkOrderPanel';
 import { STAGE_TONE } from '@/components/staff/work/types';
 import OrderListFilters, { useOrderListParams } from '@/components/staff/OrderListFilters';
 import { errorMessage, quotationHref, rupees, type SalesFilterOptions, type SalesOrder, type SalesOrderPage } from './types';
+import InstallerMark from '@/components/installerRequests/InstallerMark';
+import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import PinButton from '@/components/staff/PinButton';
 import OrderExportButton from '@/components/staff/OrderExportButton';
@@ -79,13 +82,13 @@ function BuyerTypeTag({ order }: { order: SalesOrder }) {
 }
 
 /**
- * Accounts, the GTM head and the admin follow orders shipped before payment: their
- * paid list can hold unpaid orders too. The server applies the same rule (utils/teamOrderPayment.js).
+ * Orders shipped before payment are on these teams' lists too, marked "not paid":
+ * Accounts and the GTM head follow the money, Procurement and Operations the parcel. The server applies the same rule (utils/teamOrderPayment.js).
  */
 function useSeesPayLater(): boolean {
   const user = useContext(AuthContext)?.user;
   return user?.role === 'admin'
-    || (user?.role === 'staff' && (user.staff?.team === 'accounts' || (user.staff?.team === 'sales' && !!user.staff.isHead)));
+    || (user?.role === 'staff' && (['accounts', 'procurement', 'operations'].includes(user.staff?.team ?? '') || (user.staff?.team === 'sales' && !!user.staff.isHead)));
 }
 
 function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; showSeller: boolean }) {
@@ -99,12 +102,25 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
   const done = () => queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
   const relink = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/orders/${order.id}/payment-link`, {}),
-    onSuccess: () => { setError(''); done(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `sales-order:${order.id}`, title: `New payment link ready for ${order.orderNumber}`,
+        detail: `${order.customer.name}, ${rupees(order.totalAmount)}. Razorpay sends it to the customer’s phone or email, if the order has one.`,
+        next: 'you can also share the link yourself. The order is unpaid until the customer pays.',
+      });
+      setError(''); done();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not create a new link.')),
   });
   const cancel = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/orders/${order.id}/cancel`, {}),
-    onSuccess: () => { setError(''); done(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `sales-order:${order.id}`, title: `Order ${order.orderNumber} cancelled`,
+        detail: `${order.customer.name}, ${rupees(order.totalAmount)}. Its waiting payment links no longer work.`,
+      });
+      setError(''); done();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not cancel the order.')),
   });
   const busy = relink.isPending || cancel.isPending;
@@ -143,6 +159,7 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
           {mode === 'paid' && order.payLater?.due && order.workflowSummary && order.workflowStage
             ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STAGE_TONE[order.workflowStage]}`}>{order.workflowSummary}</span>
             : <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.cls}`}>{status.text}</span>}
+          <InstallerMark status={order.installer} />
         </span>
         <RowAmount totalAmount={order.totalAmount} extras={order.extras} className="ml-auto sm:ml-0 sm:w-28" />
         <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -241,6 +258,8 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
             )}
           </div>
 
+          <OrderInstallerCard orderId={order.id} />
+
           {mode === 'sales' && order.paymentFlow === 'parts' && (
             <Link href={`/team/sales/orders/${order.id}`}
               className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700">
@@ -290,7 +309,7 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
             </div>
           )}
           {mode === 'sales' && unpaid && !order.bankTransferPending && (
-            <HoldControl base={`/staff/sales/orders/${encodeURIComponent(order.id)}`} hold={order.hold} what="order" onDone={done} />
+            <HoldControl base={`/staff/sales/orders/${encodeURIComponent(order.id)}`} hold={order.hold} what="order" name={order.orderNumber} onDone={done} />
           )}
           {mode === 'sales' && (
             <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">

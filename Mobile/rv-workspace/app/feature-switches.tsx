@@ -95,7 +95,7 @@ export default function FeatureSwitches() {
     >
       <Stack.Screen options={{ title: 'Feature switches' }} />
       {!canChange ? <T kind="small">You can see the switches. Only the Developer head can change them.</T> : null}
-      {q.isPending ? <Loading /> : q.error ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
+      {q.isPending ? <Loading /> : q.error && !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             {apps.map((a) => {

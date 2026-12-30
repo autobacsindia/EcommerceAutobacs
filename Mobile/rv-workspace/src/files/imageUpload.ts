@@ -7,7 +7,7 @@
  *   cloudinary  a signed multipart POST — answers with secure_url, public_id, width, height
  *   r2          one presigned PUT — the url and key are the server's own, no size comes back
  *
- * The file is the one the shared picker made (a JPEG at most 1280 px wide). The
+ * The file is the one the shared picker made (a JPEG: at most 1280 px wide, or the banner slot's own width). The
  * upload address is used once and never stored or logged.
  */
 import { kindOf, uploadType, type PickedFile } from '../lib/attachments';

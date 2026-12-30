@@ -11,6 +11,8 @@ import type { SalaryComponent, SalaryInput, SalaryStructure } from '@/lib/hr/typ
 import StatusChip from './StatusChip';
 import { useHrList } from './useHrList';
 import { HrEmpty, HrErrorState, HrLoadMore, HrLoading, hrBtnGhost, hrBtnPrimary, hrCard, hrField, hrInput } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { nameOf, salaryMessage } from './hrMessages';
 
 type Draft = { code: string; label: string; kind: 'earning' | 'deduction'; rupees: string; prorate: boolean };
 
@@ -37,7 +39,6 @@ function SalaryForm({ employeeId, latest, onDone }: { employeeId: string; latest
   const [flags, setFlags] = useState({
     pfApplicable: latest?.pfApplicable ?? true,
     esiApplicable: latest?.esiApplicable ?? true,
-    overtimeEligible: latest?.overtimeEligible ?? true,
     punctualityBonusEligible: latest?.punctualityBonusEligible ?? true,
   });
   const [tds, setTds] = useState(latest ? String(latest.tdsMonthlyPaise / 100) : '0');
@@ -45,7 +46,11 @@ function SalaryForm({ employeeId, latest, onDone }: { employeeId: string; latest
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (input: SalaryInput) => hrApi.addSalary(employeeId, input),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: hrKeys.salary(employeeId) }); onDone(); },
+    onSuccess: (_res, input) => {
+      qc.invalidateQueries({ queryKey: hrKeys.salary(employeeId) });
+      showActionMessage(salaryMessage(employeeId, nameOf(qc, employeeId), input.effectiveFrom));
+      onDone();
+    },
     onError: (err) => setError(describeHrError(err).message),
   });
 
@@ -72,8 +77,6 @@ function SalaryForm({ employeeId, latest, onDone }: { employeeId: string; latest
       pfCapAtCeiling: latest?.pfCapAtCeiling ?? true,
       esiApplicable: flags.esiApplicable,
       ptState: latest?.ptState ?? '',
-      overtimeEligible: flags.overtimeEligible,
-      overtimeMultiplier: latest?.overtimeMultiplier ?? null,
       punctualityBonusEligible: flags.punctualityBonusEligible,
       tdsMonthlyPaise: tdsPaise,
       reason: reason.trim(),
@@ -116,7 +119,6 @@ function SalaryForm({ employeeId, latest, onDone }: { employeeId: string; latest
         {([
           ['pfApplicable', 'PF applies'],
           ['esiApplicable', 'ESI applies (if under the limit)'],
-          ['overtimeEligible', 'Gets paid overtime'],
           ['punctualityBonusEligible', 'Gets the punctuality bonus'],
         ] as const).map(([k, label]) => (
           <label key={k} className="flex items-center gap-2">
@@ -170,7 +172,7 @@ export default function SalaryPanel({ employeeId, readOnly = false }: { employee
               </div>
               <p className="mt-1 text-gray-600">{r.components.map((c) => `${c.label} ${paise(c.monthlyPaise)}${c.kind === 'deduction' ? ' (deduction)' : ''}`).join(' · ')}</p>
               <p className="text-xs text-gray-500">
-                {[r.pfApplicable ? 'PF' : 'No PF', r.esiApplicable ? 'ESI' : 'No ESI', r.overtimeEligible ? 'OT paid' : 'No OT', r.punctualityBonusEligible ? 'Bonus' : 'No bonus'].join(' · ')}
+                {[r.pfApplicable ? 'PF' : 'No PF', r.esiApplicable ? 'ESI' : 'No ESI', r.punctualityBonusEligible ? 'Bonus' : 'No bonus'].join(' · ')}
                 {r.reason && ` · ${r.reason}`}
               </p>
             </li>

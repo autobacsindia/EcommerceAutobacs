@@ -151,6 +151,32 @@ export function createMockPartnersApi(): PartnersApi {
       a.status = next[action]; a.reviewNote = note.trim(); a.reviewedAt = now(); a.reviewedByName = 'Demo Staff';
       return { ...a };
     },
+    async createLogin(body) {
+      await wait();
+      if (accounts.some((a) => a.email.toLowerCase() === body.email.trim().toLowerCase())) {
+        throw new ApiError(`${body.email.trim()} already has an app login. Use "Reset password" on it instead.`, 409, 'EMAIL_TAKEN');
+      }
+      const a = account(`pa${accounts.length + 1}`, {
+        ...body, status: 'approved', supplierId: body.supplierId ?? 's-new', submittedAt: null, reviewedAt: now(), reviewedByName: 'Demo Staff', createdByStaffName: 'Demo Staff', mustChangePassword: true,
+        address: '', gstin: '', pan: '', documents: { gstCertificate: null, cancelledCheque: null }, possibleSuppliers: [],
+        bank: { accountName: '', accountNumber: '', accountLast4: '', ifsc: '', upiId: '' },
+      });
+      accounts.push(a);
+      return { account: { id: a.id, companyName: a.companyName, phone: a.phone }, credentials: { email: a.email, temporaryPassword: 'demo' } };
+    },
+    async resetLogin(id) {
+      await wait();
+      const a = one(accounts, id, 'supplier');
+      a.mustChangePassword = true;
+      return { account: { id: a.id, companyName: a.companyName, phone: a.phone }, credentials: { email: a.email, temporaryPassword: 'demo' } };
+    },
+    async document() { await wait(); throw new ApiError('Demo mode has no papers to open.', 400); },
+    async stockMoves(id, after) {
+      await wait();
+      const moves = Array.from({ length: 12 }, (_, i) => ({ ...one(listings, id, 'product').recentMoves[0], id: `mv${i}`, reason: i % 3 ? 'sold' : 'received', delta: i % 3 ? -1 : 10, at: ago(40 + i * 24) }));
+      const from = Number(after ?? 0);
+      return { items: moves.slice(from, from + 10), nextCursor: from + 10 < moves.length ? String(from + 10) : null };
+    },
     async listings(status) { await wait(); return { items: listings.filter((l) => l.status === status).map((l) => ({ ...l })), nextCursor: null }; },
     async listing(id) { await wait(); return { ...one(listings, id, 'product') }; },
     async listingAction(id, action, note) {

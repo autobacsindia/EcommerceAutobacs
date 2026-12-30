@@ -1,85 +1,74 @@
 /**
- * Website errors (GET /client-errors) — the developer team and the admin, same
- * as RV web: problems customers hit on the website, how often, where. Mark one
- * fixed (or open again) with a note — PATCH /client-errors/:id/status, only when
- * the server says this person may (canResolve).
+ * Website errors (GET /client-errors) — the developer team, the marketing team
+ * and the admin, as on RV web: problems customers hit on the website, one row
+ * per different error. The server decides which parts of the site each person
+ * sees and who may mark one resolved. Tap a row for examples (site-error).
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, queuesApi, type SiteError } from '../src/api';
+import { router, Stack } from 'expo-router';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { queuesApi, type SiteError, type SiteErrorTab } from '../src/api';
 import { formatWhen } from '../src/lib/dates';
+import { listFilters } from '../src/lib/listFilters';
+import { cameBack, featureLabel, noiseLabel, stepLabel } from '../src/lib/siteErrors';
 import { SITE_ERRORS_KEY } from '../src/work/keys';
-import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, Field, Screen, Segmented, T } from '../src/ui';
+import { spacing } from '../src/theme';
+import { Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { Pressable } from '../src/ui/selectable';
+import { usePullRefresh } from '../src/ui/usePullRefresh';
 
-function ErrorCard({ e, canResolve }: { e: SiteError; canResolve: boolean }) {
-  const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState('');
-  const next = e.status === 'resolved' ? 'open' : 'resolved';
-  const save = useMutation({
-    meta: { haptic: true },
-    mutationFn: () => queuesApi.setSiteError(e._id, next, note),
-    onSettled: () => qc.invalidateQueries({ queryKey: SITE_ERRORS_KEY }),
-    onSuccess: () => { setOpen(false); setNote(''); },
-  });
+const EMPTY: Record<SiteErrorTab, string> = { open: 'No open errors', resolved: 'Nothing resolved yet', all: 'No errors here', noise: 'Nothing filtered' };
+
+function ErrorCard({ e }: { e: SiteError }) {
+  const back = cameBack(e);
   return (
-    <Card style={{ gap: spacing.sm }}>
-      <T kind="bodyBold" numberOfLines={3}>{e.message}</T>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-        <Chip label={`${e.feature}${e.step ? ` · ${e.step}` : ''}`} tone="info" />
-        <Chip label={`${e.count}×`} tone={e.count > 10 ? 'bad' : 'grey'} />
-        <T kind="caption">last {formatWhen(e.lastSeenAt)}</T>
-      </View>
-      {e.path ? <T kind="caption" numberOfLines={1}>{e.path}</T> : null}
-      {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null}
-      {canResolve ? (
-        open ? (
-          <View style={{ gap: spacing.sm }}>
-            <Field label={next === 'resolved' ? 'What fixed it? (for example the pull request number)' : 'Why open it again? (optional)'} value={note} onChangeText={setNote} multiline maxLength={500} />
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button label="Back" onPress={() => setOpen(false)} style={{ flex: 1 }} disabled={save.isPending} />
-              <Button label={next === 'resolved' ? 'Mark fixed' : 'Open again'} variant="primary" onPress={() => save.mutate()} loading={save.isPending} disabled={next === 'resolved' && !note.trim()} style={{ flex: 1 }} />
-            </View>
-          </View>
-        ) : (
-          <Button label={next === 'resolved' ? 'Mark fixed' : 'Open again'} icon={next === 'resolved' ? 'checkmark-done-outline' : 'refresh'} onPress={() => setOpen(true)} />
-        )
-      ) : null}
-    </Card>
+    <Pressable onPress={() => router.push({ pathname: '/site-error', params: { id: e._id } })} accessibilityRole="button" accessibilityLabel={`Open ${stepLabel(e.step)}`}>
+      <Card style={{ gap: 6 }}>
+        <T kind="bodyBold">{stepLabel(e.step)}</T>
+        <T kind="small" numberOfLines={3}>{e.message}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <Chip label={featureLabel(e.feature)} tone={e.level === 'warning' ? 'warn' : e.feature === 'payment' || e.feature === 'checkout' ? 'bad' : 'grey'} />
+          <Chip label={`${e.count} time${e.count === 1 ? '' : 's'}`} tone="grey" />
+          {e.status === 'resolved' ? <Chip label="Resolved" tone="ok" /> : null}
+          {back ? <Chip label={back} tone="bad" /> : null}
+        </View>
+        {e.status === 'noise' ? <T kind="caption">Not our code: {noiseLabel(e.noiseRule)}</T> : null}
+        <T kind="caption" numberOfLines={1}>{[`last ${formatWhen(e.lastSeenAt)}`, `first ${formatWhen(e.firstSeenAt)}`, e.path].filter(Boolean).join(' · ')}</T>
+      </Card>
+    </Pressable>
   );
 }
 
 export default function SiteErrors() {
   const qc = useQueryClient();
-  const [status, setStatus] = useState<'open' | 'resolved'>('open');
-  const [refreshing, setRefreshing] = useState(false);
+  const [status, setStatus] = useState<SiteErrorTab>('open');
+  const [features, setFeatures] = useState<string[]>([]);
+  const list = useListFilters(listFilters.siteErrors(features.map((f) => ({ value: f, label: featureLabel(f) }))));
   const query = useInfiniteQuery({
-    queryKey: [...SITE_ERRORS_KEY, status],
-    queryFn: ({ pageParam }) => queuesApi.siteErrors(status, pageParam),
+    queryKey: [...SITE_ERRORS_KEY, 'list', status, list.query],
+    queryFn: ({ pageParam }) => queuesApi.siteErrors(status, pageParam, list.query),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  const canResolve = !!query.data?.pages[0]?.canResolve;
+  // The parts of the site this person covers, kept while another list loads so the filter stays put.
+  const covers = query.data?.pages[0]?.features;
+  if (covers?.length && covers.join() !== features.join()) setFeatures(covers);
+  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: SITE_ERRORS_KEY }));
   return (
-    <Screen
-      refreshing={refreshing}
-      onRefresh={async () => {
-        setRefreshing(true);
-        try { await qc.invalidateQueries({ queryKey: SITE_ERRORS_KEY }); } finally { setRefreshing(false); }
-      }}
-    >
+    <Screen {...pull}>
       <Stack.Screen options={{ title: 'Website errors' }} />
-      <Segmented value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'resolved', label: 'Fixed' }]} />
+      <Segmented value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'resolved', label: 'Resolved' }, { value: 'all', label: 'All' }, { value: 'noise', label: 'Filtered' }]} />
+      <ListFilters list={list} placeholder="Message, page or step" />
+      {status === 'noise' ? <T kind="caption">Thrown by the customer’s own browser, app or extension. Not our code, and nothing we can fix.</T> : null}
       <PagedList
         query={query}
         what="Website errors"
         rowsOf={(p) => p.errors}
-        empty={<Empty icon="bug-outline" title={status === 'open' ? 'No open errors' : 'Nothing fixed yet'} />}
-        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((e) => <ErrorCard key={e._id} e={e} canResolve={canResolve} />)}</View>}
+        empty={<Empty icon="bug-outline" title={list.narrowed ? 'Nothing matches these filters' : EMPTY[status]} />}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((e) => <ErrorCard key={e._id} e={e} />)}</View>}
       />
     </Screen>
   );

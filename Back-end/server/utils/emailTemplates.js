@@ -1085,7 +1085,7 @@ const STATUS_COPY = {
   refund_initiated: {
     subject: (ref) => `Refund started — ${ref}`,
     heading: "We've started your refund 💳",
-    blurb: "We've started your refund to your original payment method. It usually reaches your account in 5–7 working days, depending on your bank. We'll email you again once it's done.",
+    blurb: "We've started your refund to your original payment method. It usually reaches your account in 5–9 business days, depending on your bank. We'll email you again once it's done.",
   },
 };
 
@@ -1312,7 +1312,7 @@ export const orderStatusEmail = ({ order, user = null, status, company = {}, pay
   const hasRefundAmount = Number.isFinite(refundAmount) && refundAmount > 0;
   const refundBlurb = !hasRefundAmount ? null
     : status === 'refund_initiated'
-      ? `We've started a refund of ${formatRupees(refundAmount)} to your original payment method. It usually reaches your account in 5–7 working days, depending on your bank. We'll email you again once it's done.`
+      ? `We've started a refund of ${formatRupees(refundAmount)} to your original payment method. It usually reaches your account in 5–9 business days, depending on your bank. We'll email you again once it's done.`
       : status === 'refunded'
         ? `We've refunded ${formatRupees(refundAmount)} to your original payment method. It may take a few business days to reflect in your account, depending on your bank.`
         : null;

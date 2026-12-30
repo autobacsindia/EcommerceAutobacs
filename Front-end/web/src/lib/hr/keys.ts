@@ -45,7 +45,6 @@ export const hrKeys = {
   documents: (employeeId: string) => [...hrKeys.employees(), 'documents', employeeId] as const,
   employeePayslips: (employeeId: string) => [...hrKeys.payroll(), 'employee', employeeId] as const,
   salary: (employeeId: string) => [...hrKeys.employees(), 'salary', employeeId] as const,
-  overtime: () => [...hrKeys.all, 'overtime'] as const,
   announcements: () => [...hrKeys.all, 'announcements'] as const,
   announcementList: (status: string) => [...hrKeys.announcements(), 'list', status] as const,
   announcementSeen: (id: string) => [...hrKeys.announcements(), 'seen', id] as const,

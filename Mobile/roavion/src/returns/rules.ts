@@ -252,3 +252,68 @@ export function returnStatusText(status: string): string {
     default: return 'In progress';
   }
 }
+
+// ── one return's progress (mirror of the website's components/orders/OrderReturns.tsx) ──
+
+export interface ReturnRefund {
+  status: string;
+  /** The server's figure, sent only once the refund has started. Never worked out here. */
+  finalAmount: number | null;
+  method: string;
+}
+
+export interface ReturnProgress {
+  status: string;
+  refund: ReturnRefund;
+  /** The check after the item reached us; null until it is done. */
+  inspectionPassed: boolean | null;
+}
+
+export const RETURN_STEPS = ['Raised', 'Approved', 'Picked up', 'Checked', 'Refunded'] as const;
+
+/**
+ * A return turns `refunded` when the refund is SENT; the money has arrived only when
+ * the refund itself is `completed`. An older return with no refund status counts as done.
+ */
+const REFUND_NOT_DONE = new Set(['pending', 'processing', 'failed']);
+export const refundArrived = (r: Pick<ReturnProgress, 'status' | 'refund'>): boolean =>
+  r.refund.status === 'completed' || (r.status === 'refunded' && !REFUND_NOT_DONE.has(r.refund.status));
+
+/** The heading for a return. "Refunded" only when the money has arrived; a failed refund is never "on its way". */
+export function returnHeading(r: Pick<ReturnProgress, 'status' | 'refund'>): string {
+  if (r.status !== 'refunded' || refundArrived(r)) return returnStatusText(r.status);
+  if (r.refund.status === 'failed') return 'Refund delayed — our team will contact you';
+  if (r.refund.status === 'pending') return 'Refund being arranged';
+  return 'Refund on its way';
+}
+
+/** How many of RETURN_STEPS are done (0 for a return that was refused or cancelled). */
+export function returnStepsDone(r: ReturnProgress): number {
+  if (r.status === 'rejected' || r.status === 'cancelled') return 0;
+  if (refundArrived(r)) return 5;
+  if (r.status === 'refunded' || r.inspectionPassed === true) return 4;
+  if (r.status === 'received') return 3;
+  if (r.status === 'approved' || r.status === 'courier_booked') return 2;
+  return 1;
+}
+
+/** What to add after the refund amount, or ''. */
+export function returnRefundNote(refund: ReturnRefund): string {
+  if (refund.method === 'offline') return 'Paid by bank transfer.';
+  if (refund.status === 'processing') return 'On its way to your original payment method (usually 5–9 business days).';
+  if (refund.status === 'failed') return 'The refund did not go through. Our team will contact you to send it again.';
+  return '';
+}
+
+/** Every reason a return line can carry, staff ones included (website RETURN_REASON_OPTIONS). */
+const REASON_LABELS: Record<string, string> = {
+  wrong_item: 'Wrong item shipped',
+  transit_damage: 'Damaged in transit',
+  manufacturing_defect: 'Manufacturing defect',
+  missing_part: 'Missing part',
+  wrong_fitment_info: 'App or website said it fits, but it does not',
+  installer_damage: 'Damaged by our installer',
+  ordered_wrong: 'Ordered the wrong model or size',
+  changed_mind: 'Changed your mind',
+};
+export const returnReasonLabel = (reason: string): string => REASON_LABELS[reason] ?? reason.replace(/_/g, ' ');

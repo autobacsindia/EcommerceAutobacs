@@ -14,6 +14,8 @@ import {
   validateVehicleQuery,
 } from "../middleware/validationMiddleware.js";
 import { invalidatePublicCache } from "../middleware/publicCacheMiddleware.js";
+import { revalidateFrontendTags } from "../services/frontendRevalidator.js";
+import { productBulkTags, productTags } from "../utils/nextTags.js";
 import { resolveMake } from "../utils/vehicleMakes.js";
 import { escapeRegex } from "../utils/listQuery.js";
 import auditLogger from "../services/auditLogger.js";
@@ -673,16 +675,24 @@ router.post("/:id/products/map", protect, adminOrMarketing, validateVehicleProdu
 
   const { productIds } = req.body;
 
+  // Only products that do not have it yet. Read first: after the write this
+  // filter matches none of them, and their pages have to be refreshed by slug.
+  const notMappedYet = {
+    _id: { $in: productIds },
+    compatibleVehicles: { $ne: vehicle._id }
+  };
+  const changing = await Product.find(notMappedYet).select('slug').lean();
+
   // Add vehicle to products' compatibleVehicles array
-  const result = await Product.updateMany(
-    {
-      _id: { $in: productIds },
-      compatibleVehicles: { $ne: vehicle._id }
-    },
-    {
-      $addToSet: { compatibleVehicles: vehicle._id }
-    }
-  );
+  const result = await Product.updateMany(notMappedYet, {
+    $addToSet: { compatibleVehicles: vehicle._id }
+  });
+
+  // Same purge as a product save: Redis + Cloudflare, then the Next.js pages.
+  if (result.modifiedCount > 0) {
+    invalidatePublicCache('vehicles', 'products');
+    revalidateFrontendTags(productBulkTags(changing));
+  }
 
   res.json({
     success: true,
@@ -713,6 +723,8 @@ router.delete("/:id/products/:productId", protect, adminOrMarketing, validateIdP
     });
   }
 
+  const rowsBefore = product.compatibleVehicles.length + (product.vehicleFitYears?.length || 0);
+
   // Remove vehicle from product's compatibleVehicles array
   product.compatibleVehicles = product.compatibleVehicles.filter(
     vehicleId => vehicleId.toString() !== vehicle._id.toString()
@@ -724,6 +736,13 @@ router.delete("/:id/products/:productId", protect, adminOrMarketing, validateIdP
     );
   }
   await product.save();
+
+  // Same purge as a product save, skipped when the vehicle was not on the product.
+  const rowsAfter = product.compatibleVehicles.length + (product.vehicleFitYears?.length || 0);
+  if (rowsAfter !== rowsBefore) {
+    invalidatePublicCache('vehicles', 'products');
+    revalidateFrontendTags(productTags(product));
+  }
 
   res.json({
     success: true,

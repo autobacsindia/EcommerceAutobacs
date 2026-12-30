@@ -14,11 +14,12 @@ import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, CalendarDays, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
-  MailCheck, Megaphone, MessageCircleQuestion, MessageSquareQuote, MessagesSquare, Package, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
+  MailCheck, Megaphone, MessageCircleQuestion, MessageSquareQuote, MessagesSquare, Package, PackageCheck, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
   BarChart3,
   QrCode,
+  Wrench,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
@@ -66,6 +67,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/orders', label: 'Orders', icon: Package },
       { href: '/admin/returns', label: 'Returns', icon: Undo2 },
       { href: '/admin/returns-workflow', label: 'Return steps by team', icon: Undo2, keywords: 'returns workflow' },
+      // Orders whose customer needs someone to fit the parts (Operations finds them; the admin oversees).
+      { href: '/admin/installer-requests', label: 'Installer needed', icon: Wrench, keywords: 'fitting installer find order' },
       { href: '/admin/refunds', label: 'Refunds', icon: HandCoins, keywords: 'money back' },
       { href: '/admin/support', label: 'Customer messages', icon: Inbox, keywords: 'inbox support tickets' },
       // Every email / WhatsApp message to a customer, and whether it went.
@@ -124,6 +127,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/extra-charges', label: 'Extra charges', icon: Coins },
       { href: '/admin/extra-received', label: 'Extra payments received', icon: Wallet, keywords: 'upi paid outside extra money' },
       { href: '/admin/gst-invoices', label: 'GST invoices', icon: ReceiptText, keywords: 'zoho tax invoice' },
+      { href: '/admin/pre-orders', label: 'Pre-orders', icon: PackageCheck, keywords: 'booking token balance advance' },
       { href: '/admin/pay-later', label: 'Pay later · B2B / B2C', icon: Hourglass, keywords: 'credit dues' },
     ],
   },
@@ -155,6 +159,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
       { href: '/admin/incentives', label: 'Roav Points (staff rewards)', icon: Trophy, keywords: 'incentives' },
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },
+      { href: '/admin/order-claims', label: 'Claimed website orders', icon: HandCoins, keywords: 'gtm claim sold by salesman points' },
       { href: '/admin/sales-report', label: 'Sales team report', icon: BarChart3 },
       { href: '/admin/sales-ratings', label: 'Service ratings', icon: Star },
       { href: '/admin/past-sales', label: 'Past sales', icon: History, keywords: 'offline import' },

@@ -75,7 +75,7 @@ export default function ReviewWhatsAppButton({ orderId }: { orderId: string }) {
             type="button"
             onClick={() => send.mutate()}
             disabled={!!s.blocked || send.isPending}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0A5C33] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-gold px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
             Send review request

@@ -3,7 +3,8 @@
  * {MetaLeadsList,TeamLeadsList}.tsx), so both show the same leads for the same
  * picks. Tested in tests/leadFilters.test.ts.
  */
-import { addDays, istDate } from './dates';
+import { addDays, isRealDate, istDate } from './dates';
+import type { LeadSort } from '../api/leads';
 import { FOLLOW_UP_OPTIONS } from './leads';
 
 export type LeadFilters = {
@@ -17,8 +18,11 @@ export type LeadFilters = {
   /** Website only. */
   status: string;
   cameIn: string;
+  /** The days picked for cameIn 'days' (India days, both included). */
+  from: string;
+  to: string;
 };
-export const NO_FILTERS: LeadFilters = { person: '', followUp: '', due: '', tab: '', status: '', cameIn: '' };
+export const NO_FILTERS: LeadFilters = { person: '', followUp: '', due: '', tab: '', status: '', cameIn: '', from: '', to: '' };
 
 export const FOLLOW_UP_FILTERS = [...FOLLOW_UP_OPTIONS.map((o) => ({ value: o.value as string, label: o.label })), { value: 'none', label: 'No follow-up yet' }];
 export const DUE_FILTERS = [
@@ -35,15 +39,19 @@ export const STATUS_FILTERS = [
   { value: 'all', label: 'Every status' },
 ];
 export const SORT_OPTIONS = [
-  { value: 'newest', label: 'Newest first' },
   { value: 'score', label: 'Hottest first' },
+  { value: 'newest', label: 'Newest first' },
   { value: 'updated', label: 'Recently active' },
 ];
+/** What the lists open on and Clear goes back to. Newest, not RV web's score order: sales missed new leads otherwise. */
+export const FIRST_SORT: LeadSort = 'newest';
+export const PICK_DAYS = 'days';
 export const CAME_IN_FILTERS = [
   { value: 'today', label: 'Came in today' },
   { value: 'yesterday', label: 'Came in yesterday' },
   { value: 'week', label: 'Last 7 days' },
   { value: 'month', label: 'Last 30 days' },
+  { value: PICK_DAYS, label: 'Choose days' },
 ];
 
 /** India days, both ends included: what the server's ?from=&to= takes. */
@@ -57,6 +65,15 @@ export function cameInRange(choice: string, today = istDate()): { from?: string;
     default: return {};
   }
 }
+
+/** The website list's days: a quick choice, or the days picked. A day half typed is not sent. */
+export function leadDays(f: LeadFilters, today = istDate()): { from?: string; to?: string } {
+  if (f.cameIn !== PICK_DAYS) return cameInRange(f.cameIn, today);
+  return { ...(isRealDate(f.from) ? { from: f.from } : {}), ...(isRealDate(f.to) ? { to: f.to } : {}) };
+}
+
+/** As on RV web: the first day picked shows that one day until a second is picked. */
+export const pickFrom = (f: LeadFilters, from: string): Partial<LeadFilters> => ({ from, to: from && !f.from && !f.to ? from : f.to && from > f.to ? from : f.to });
 
 /** Is any filter that this list uses on? Resolved lists have no status or deadline. */
 export function anyFilter(kind: 'website' | 'meta', f: LeadFilters, resolved: boolean): boolean {

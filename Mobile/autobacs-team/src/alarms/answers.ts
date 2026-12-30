@@ -14,7 +14,8 @@ export const CHOICES: Record<AlarmKind, ChoiceInfo[]> = {
     { value: 'working_outside', label: "I'm working outside today", hint: 'Client visit, field work, another branch…' },
   ],
   clock_out: [
-    { value: 'overtime', label: "I'm doing overtime", hint: 'Pick how long. The alarm rings again after that.' },
+    // Sent as 'overtime' because that is the server's stored name. It only moves the alarm.
+    { value: 'overtime', label: "I'm still working", hint: 'Pick how much longer. The alarm rings again after that.' },
     { value: 'forgot', label: 'I forgot, I already left', hint: 'Then ask HR to fix the day with your real leaving time.' },
   ],
   left_area: [
@@ -32,7 +33,7 @@ export const HEADLINE: Record<RingKind, { title: string; icon: 'alarm-outline' |
   break_over: { title: 'Your break is over', icon: 'cafe-outline' },
 };
 
-export const OVERTIME_OPTIONS = [
+export const STAY_OPTIONS = [
   { minutes: 30, label: '30 min' },
   { minutes: 60, label: '1 hour' },
   { minutes: 90, label: '1½ hours' },

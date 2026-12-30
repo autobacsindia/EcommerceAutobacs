@@ -111,7 +111,7 @@ async function register(): Promise<PushResult> {
     if (Platform.OS === 'android') {
       // The channel the server's messages use (channelId 'default').
       await Notifications.setNotificationChannelAsync('default', {
-        name: 'Leave, overtime and pay',
+        name: 'Leave and pay',
         importance: Notifications.AndroidImportance.HIGH,
       });
     }

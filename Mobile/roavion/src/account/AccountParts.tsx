@@ -101,7 +101,7 @@ export const accountStyles = StyleSheet.create({
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
-  panel: { backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, ...elevation.e1 },
+  panel: { backgroundColor: colors.card, borderRadius: radius.xl, padding: spacing.lg, ...elevation.card },
   groupTitle: { ...type.overline, color: colors.muted, marginBottom: spacing.sm, marginLeft: 4, marginTop: spacing.xl },
   pill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill },
   pillText: { fontFamily: font.semibold, fontSize: fs(11), letterSpacing: 0.3 },

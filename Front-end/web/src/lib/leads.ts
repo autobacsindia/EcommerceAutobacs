@@ -19,6 +19,7 @@ export type LeadSourceType =
   | 'instagram_comment'
   | 'instagram_dm'
   | 'qr_coupon'
+  | 'gift_coupon'
   | 'dormant_user';
 
 export interface LeadSource {
@@ -147,6 +148,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSourceType, string> = {
   instagram_comment: 'Instagram comment',
   instagram_dm: 'Instagram message',
   qr_coupon: 'QR coupon',
+  gift_coupon: 'Gift coupon',
   dormant_user: 'Never purchased',
 };
 
@@ -186,6 +188,7 @@ export const LEAD_SOURCE_COLORS: Record<LeadSourceType, string> = {
   instagram_comment: 'bg-pink-100 text-pink-800',
   instagram_dm: 'bg-pink-100 text-pink-800',
   qr_coupon: 'bg-lime-100 text-lime-800',
+  gift_coupon: 'bg-lime-100 text-lime-800',
   dormant_user: 'bg-slate-100 text-slate-700',
 };
 

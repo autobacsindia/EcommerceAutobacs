@@ -2,7 +2,7 @@
  * "Messages sent to customers" (RV web /admin/customer-messages, marketing
  * area customer-messages; owner 2026-12-08) — READ ONLY.
  *
- *   GET /customer-messages?channel&status&q&order&day|month&cursor
+ *   GET /customer-messages?channel&status&q&order&day|month|from&to&cursor
  *
  * Every email and WhatsApp message to a customer, newest first, with whether it
  * went and — when it did not — why, in plain words (the server writes them).
@@ -10,6 +10,7 @@
  * anyone else). Nothing here sends, re-sends or changes a message. Keyset
  * pages; the log only keeps 90 days.
  */
+import { addDays, formatMonth } from '../lib/dates';
 import type { Http } from './http';
 
 export type MessageChannel = 'email' | 'whatsapp';
@@ -48,13 +49,19 @@ export type CustomerMessagesPage = {
   today?: string;
 };
 
+export type MessagePeriod = '' | 'today' | 'yesterday' | 'week' | 'month' | 'day' | 'oneMonth' | 'between';
 export type MessageFilters = {
   channel: '' | MessageChannel;
-  status: '' | 'sent' | 'failed' | 'skipped';
+  status: '' | MessageState;
   /** Email, phone or part of a name. */
   q: string;
-  /** '' = everything kept (90 days); 'today'; 'month' = this month (India time). */
-  period: '' | 'today' | 'month';
+  /** '' = everything kept (90 days). All in India time. */
+  period: MessagePeriod;
+  /** For 'day' (YYYY-MM-DD), 'oneMonth' (YYYY-MM) and 'between' (either end may be left out). */
+  day?: string;
+  month?: string;
+  from?: string;
+  to?: string;
   /** Order number, its own box as on RV web. */
   order?: string;
   type?: string;
@@ -68,6 +75,34 @@ export function istToday(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
+/** RV web's period choices. */
+export const MESSAGE_PERIODS: { value: Exclude<MessagePeriod, ''>; label: string }[] = [
+  { value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: 'week', label: 'Last 7 days' }, { value: 'month', label: 'This month' },
+  { value: 'day', label: 'One day' }, { value: 'oneMonth', label: 'One month' }, { value: 'between', label: 'Between two dates' },
+];
+
+/** The months the 90-day log can still hold, newest first. */
+export function messageMonths(today = istToday()): { value: string; label: string }[] {
+  const first = addDays(today, -90).slice(0, 7);
+  const out: { value: string; label: string }[] = [];
+  for (let m = today.slice(0, 7); m >= first; m = addDays(`${m}-01`, -1).slice(0, 7)) out.push({ value: m, label: formatMonth(m) });
+  return out;
+}
+
+/** What the period sends. A period whose date is not picked yet narrows nothing. */
+function periodQuery(f: MessageFilters, today: string): [string, string][] {
+  switch (f.period) {
+    case 'today': return [['day', today]];
+    case 'yesterday': return [['day', addDays(today, -1)]];
+    case 'week': return [['from', addDays(today, -6)], ['to', today]];
+    case 'month': return [['month', today.slice(0, 7)]];
+    case 'day': return f.day ? [['day', f.day]] : [];
+    case 'oneMonth': return f.month ? [['month', f.month]] : [];
+    case 'between': return ([['from', f.from ?? ''], ['to', f.to ?? '']] as [string, string][]).filter(([, v]) => v);
+    default: return [];
+  }
+}
+
 /** The query RV web's page sends for these filters. Pure, tested. */
 export function messagesPath(f: MessageFilters, cursor: string | null, now = new Date()): string {
   const day = istToday(now);
@@ -75,8 +110,7 @@ export function messagesPath(f: MessageFilters, cursor: string | null, now = new
   if (f.channel) parts.push(['channel', f.channel]);
   if (f.status) parts.push(['status', f.status]);
   if (f.q.trim()) parts.push(['q', f.q.trim().slice(0, 80)]);
-  if (f.period === 'today') parts.push(['day', day]);
-  if (f.period === 'month') parts.push(['month', day.slice(0, 7)]);
+  parts.push(...periodQuery(f, day));
   if (f.order?.trim()) parts.push(['order', f.order.trim().slice(0, 40)]);
   if (f.type) parts.push(['type', f.type]);
   if (f.sort) parts.push(['sort', f.sort]);
@@ -90,7 +124,7 @@ export const MESSAGE_STATE: Record<MessageState, { label: string; tone: 'ok' | '
   failed: { label: 'Failed', tone: 'bad' },
   skipped: { label: 'Not sent', tone: 'warn' },
   retrying: { label: 'Trying again', tone: 'info' },
-  test: { label: 'Test (not sent)', tone: 'grey' },
+  test: { label: 'Test mode', tone: 'grey' },
 };
 
 export interface CustomerMessagesApi {

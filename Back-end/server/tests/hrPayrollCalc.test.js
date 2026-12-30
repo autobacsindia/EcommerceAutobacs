@@ -17,11 +17,11 @@ const comp = (code, rupees, prorate = true) => ({ code, label: code.toUpperCase(
 const house = (x = {}) => ({
   components: [comp('basic', 15000), comp('hra', 6000), comp('special', 9000)],
   pfApplicable: true, pfCapAtCeiling: true, esiApplicable: true, ptState: '',
-  overtimeEligible: true, overtimeMultiplier: null, punctualityBonusEligible: true, tdsMonthlyPaise: 0, ...x,
+  punctualityBonusEligible: true, tdsMonthlyPaise: 0, ...x,
 });
 const summary = (x = {}) => ({
   daysInMonth: 30, lopDays: 0, marks: 0, marksLopDays: 0, lateCount: 0, earlyCount: 0,
-  otApprovedMinutes: 0, absentUnapproved: 0, shiftMinutes: 540, ...x,
+  absentUnapproved: 0, shiftMinutes: 540, ...x,
 });
 const run = (x = {}) => computePayslip({
   month: '2026-11', structure: house(x.structure), summary: summary(x.summary), employee: x.employee || {}, rules: x.rules || rules(), adjustments: x.adjustments || [],
@@ -49,8 +49,8 @@ describe('money: one rounding rule (single fraction, rounded once, halves up)', 
 });
 
 describe('the full worked example (₹30,000, Nov 2026)', () => {
-  // 2 days absent, 4 marks (→ ½ day), 120 min approved OT, so no bonus.
-  const r = run({ summary: { lopDays: 2, absentUnapproved: 2, marks: 4, lateCount: 3, earlyCount: 1, marksLopDays: 0.5, otApprovedMinutes: 120 } });
+  // 2 days absent, 4 marks (→ ½ day), so no bonus.
+  const r = run({ summary: { lopDays: 2, absentUnapproved: 2, marks: 4, lateCount: 3, earlyCount: 1, marksLopDays: 0.5 } });
 
   test('earnings are the full monthly components', () => {
     expect(amt(r, 'basic')).toBe(R(15000));
@@ -66,10 +66,6 @@ describe('the full worked example (₹30,000, Nov 2026)', () => {
     expect(lineOf(r, 'marks_lop').calc).toBe('Late/early marks: 4 → ½ day LOP ₹500');
     expect(lineOf(r, 'marks_lop').basis).toMatchObject({ marks: 4, lateCount: 3, earlyCount: 1, marksLopDays: 0.5 });
   });
-  test('OT: 120 min ÷ 60 × (₹30,000 ÷ 30 ÷ 9 h) × 2 = ₹444.44', () => {
-    expect(amt(r, 'overtime')).toBe(44444);
-    expect(lineOf(r, 'overtime').basis).toMatchObject({ otApprovedMinutes: 120, multiplier: 2, hourlyPaise: 11111, shiftMinutes: 540 });
-  });
   test('bonus: none, because of unapproved absences', () => {
     expect(amt(r, 'punctuality_bonus')).toBe(0);
     expect(lineOf(r, 'punctuality_bonus').calc).toMatch(/none: 2 unapproved absences/);
@@ -82,12 +78,12 @@ describe('the full worked example (₹30,000, Nov 2026)', () => {
   test('ESI: none above the ₹21,000 gross threshold', () => {
     expect(lineOf(r, 'esi')).toBeUndefined();
   });
-  test('totals: gross ₹30,444.44 − deductions ₹4,150 = net ₹26,294.44', () => {
-    expect(r.grossPaise).toBe(R(30000) + 44444);
+  test('totals: gross ₹30,000 − deductions ₹4,150 = net ₹25,850', () => {
+    expect(r.grossPaise).toBe(R(30000));
     expect(r.deductionsPaise).toBe(R(2000) + R(500) + R(1650));
-    expect(r.netPaise).toBe(2629444);
+    expect(r.netPaise).toBe(R(25850));
     expect(r.employerPaise).toBe(R(1650));
-    expect(r.attendance).toMatchObject({ paidDays: 27.5, lopDays: 2, marksLopDays: 0.5, marks: 4, overtimeMinutes: 120 });
+    expect(r.attendance).toMatchObject({ paidDays: 27.5, lopDays: 2, marksLopDays: 0.5, marks: 4 });
   });
 });
 
@@ -113,26 +109,6 @@ describe('punctuality bonus (₹500)', () => {
   });
   test('HR setting changes the amount; half of an odd amount rounds up', () => {
     expect(amt(run({ rules: rules({ punctualityBonusPaise: 50001 }), summary: { marks: 3 } }), 'punctuality_bonus')).toBe(25001);
-  });
-});
-
-describe('overtime', () => {
-  test('not eligible: shown at ₹0 with the minutes', () => {
-    const r = run({ structure: { overtimeEligible: false }, summary: { otApprovedMinutes: 90 } });
-    expect(lineOf(r, 'overtime')).toMatchObject({ amountPaise: 0 });
-    expect(lineOf(r, 'overtime').calc).toMatch(/not eligible/);
-  });
-  test('a per-employee 1.5× overrides the company 2×: 60 min = ₹166.67', () => {
-    expect(amt(run({ structure: { overtimeMultiplier: 1.5 }, summary: { otApprovedMinutes: 60 } }), 'overtime')).toBe(16667);
-  });
-  test('company rate from HrSettings (2.5×): 60 min = ₹277.78', () => {
-    expect(amt(run({ rules: rules({ overtimeMultiplier: 2.5 }), summary: { otApprovedMinutes: 60 } }), 'overtime')).toBe(27778);
-  });
-  test('an 8 h shift makes the hour dearer: 60 min × ₹125 × 2 = ₹250', () => {
-    expect(amt(run({ summary: { otApprovedMinutes: 60, shiftMinutes: 480 } }), 'overtime')).toBe(R(250));
-  });
-  test('no approved minutes → no line', () => {
-    expect(lineOf(run(), 'overtime')).toBeUndefined();
   });
 });
 
@@ -173,22 +149,21 @@ describe('LOP edge cases', () => {
 });
 
 describe('statutory', () => {
-  test('ESI + PF + PT on ₹18,000 with 60 min OT and full bonus (worked)', () => {
+  test('ESI + PF + PT on ₹18,000 with full bonus (worked)', () => {
     const structure = house({ components: [comp('basic', 10000), comp('hra', 8000)], ptState: 'kerala' });
     const r = computePayslip({
-      month: '2026-11', structure, summary: summary({ otApprovedMinutes: 60 }),
+      month: '2026-11', structure, summary: summary(),
       rules: rules({ ptSlabs: { kerala: [{ fromPaise: R(12000), ptPaise: R(200) }, { fromPaise: 0, ptPaise: 0 }] } }),
     });
-    expect(amt(r, 'overtime')).toBe(13333); // 18,000 ÷ 30 ÷ 9 × 2 = ₹133.33
     expect(amt(r, 'punctuality_bonus')).toBe(R(500));
     expect(amt(r, 'pf')).toBe(R(1200)); // 12% × ₹10,000
-    expect(lineOf(r, 'esi').basis.esiWagePaise).toBe(1813333); // earned ₹18,000 + OT
-    expect(amt(r, 'esi')).toBe(13600); // 0.75% → ₹136.00
-    expect(amt(r, 'esi_employer')).toBe(58933); // 3.25% → ₹589.33
+    expect(lineOf(r, 'esi').basis.esiWagePaise).toBe(R(18000)); // earned ₹18,000
+    expect(amt(r, 'esi')).toBe(13500); // 0.75% → ₹135.00
+    expect(amt(r, 'esi_employer')).toBe(58500); // 3.25% → ₹585.00
     expect(amt(r, 'pt')).toBe(R(200));
-    expect(r.grossPaise).toBe(1863333);
-    expect(r.deductionsPaise).toBe(R(1200) + 13600 + R(200));
-    expect(r.netPaise).toBe(1863333 - 153600);
+    expect(r.grossPaise).toBe(R(18500));
+    expect(r.deductionsPaise).toBe(R(1200) + 13500 + R(200));
+    expect(r.netPaise).toBe(R(16965));
   });
   test('PF wage ceiling ₹15,000: basic ₹25,000 → ₹1,800; uncapped → ₹3,000', () => {
     const big = { components: [comp('basic', 25000), comp('hra', 10000)] };
@@ -230,7 +205,7 @@ describe('adjustments', () => {
 
 describe('every line explains itself', () => {
   test('each line has a calc text and a basis', () => {
-    const r = run({ summary: { lopDays: 1, marks: 3, marksLopDays: 0.5, otApprovedMinutes: 30 } });
+    const r = run({ summary: { lopDays: 1, marks: 3, marksLopDays: 0.5 } });
     for (const l of r.lines) {
       expect(l.calc.length).toBeGreaterThan(0);
       expect(typeof l.basis).toBe('object');

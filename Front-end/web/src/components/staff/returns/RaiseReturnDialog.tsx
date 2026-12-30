@@ -33,6 +33,8 @@ type Options = {
   lines: {
     itemId: string; name: string; unitPrice: number; quantity: number; returnableQuantity: number;
     deliveredAt: string | null; windowEnds: { ours: string; customer: string } | null; returnableForCustomerReason: boolean;
+    /** Why this item can't come back at all; null when it can. */
+    blockedReason?: string | null;
   }[];
 };
 type Upload = { publicId: string; provider?: string; name: string };
@@ -145,12 +147,13 @@ function Dialog({ orderId, onClose }: { orderId: string; onClose: () => void }) 
   if (opts.isPending) return <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the order…</p>;
   if (opts.isError || !o) return <p role="alert" className="text-sm text-red-700">{errorMessage(opts.error, 'Could not load this order.')}</p>;
   const returnable = o.lines.filter((l) => l.returnableQuantity > 0);
+  const blocked = o.lines.filter((l) => !(l.returnableQuantity > 0));
 
   return (
     <div ref={zone} className="space-y-4 text-sm">
       <p className="text-gray-600">Order {o.orderNumber} · {o.customer}</p>
       {o.repeatReturns > 0 && <p className="text-xs font-semibold text-amber-800">This customer raised {o.repeatReturns} return{o.repeatReturns > 1 ? 's' : ''} in the last 6 months.</p>}
-      {!returnable.length && <p className="text-gray-600">Nothing on this order can be returned (not delivered yet, or already returned).</p>}
+      {!returnable.length && <p className="font-medium text-gray-900">Nothing on this order can be returned.</p>}
       <ul className="space-y-2">
         {returnable.map((l) => {
           const p = picked[l.itemId];
@@ -187,6 +190,11 @@ function Dialog({ orderId, onClose }: { orderId: string; onClose: () => void }) 
           );
         })}
       </ul>
+      {blocked.length > 0 && (
+        <ul className="space-y-1 text-xs text-gray-600" aria-label="Items that can't be returned">
+          {blocked.map((l) => <li key={l.itemId}><span className="font-medium">{l.name}</span>: {l.blockedReason || "can't be returned."}</li>)}
+        </ul>
+      )}
       <textarea className={input} rows={2} placeholder="What's wrong, in the customer's words" value={description} onChange={(e) => setDescription(e.target.value)} />
       {anyCustomer && (
         <label className="flex items-start gap-2 text-xs text-gray-700">

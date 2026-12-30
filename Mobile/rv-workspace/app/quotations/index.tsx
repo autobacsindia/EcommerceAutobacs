@@ -52,6 +52,7 @@ function Line({ q, last }: { q: Quotation; last: boolean }) {
             <Chip label={chip?.label ?? statusLabel(q.status)} tone={chip ? 'warn' : QUOTATION_TONE[q.status] ?? 'grey'} />
             {q.approval.state === 'pending' ? <Chip label="Discount waiting" tone="warn" icon="time-outline" /> : null}
             {q.hold?.due ? <Chip label="Call back now" tone="bad" icon="call-outline" /> : null}
+            {q.hold && !q.hold.due ? <T kind="caption">Follow up {formatWhen(q.hold.until)}</T> : null}
             <T kind="caption">{[q.salesPerson, formatWhen(q.createdAt)].filter(Boolean).join(' · ')}</T>
           </View>
         </View>
@@ -66,7 +67,7 @@ export default function Quotations() {
   const access = useAccess();
   const [tab, setTab] = useState<QuotationTab>('open');
   const choices = useQuery({ queryKey: ['filter-choices', 'sales'], queryFn: () => filterChoices('sales'), staleTime: 5 * 60_000 });
-  const list = useListFilters(listFilters.quotations(choices.data));
+  const list = useListFilters(listFilters.quotations(choices.data, tab === 'on_hold'));
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
     queryKey: [...QUOTATIONS_KEY, tab, list.query],

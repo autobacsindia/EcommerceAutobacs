@@ -14,7 +14,7 @@ import type {
   AwayInput,
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, HolidaySaved, HomeDaysResult, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
+  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -106,7 +106,7 @@ export const hrApi = {
   deleteHoliday: (id: string) => apiClient.delete<{ holiday: Holiday }>(`/hr/holidays/${seg(id)}`, WRITE),
   listShifts: (cursor?: string | null) => apiClient.get<Page<Shift>>(`/hr/shifts${qs({ active: 'all', cursor, limit: 50 })}`),
   updateShift: (id: string, rev: number, input: Partial<Pick<Shift,
-    'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes' | 'overtimeAfterMinutes'>>, reason = '') =>
+    'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes'>>, reason = '') =>
     apiClient.patch<{ shift: Shift }>(`/hr/shifts/${seg(id)}`, { ...input, rev, reason }, WRITE),
   updatePolicy: (rev: number, input: PolicySettingsInput, reason = '') =>
     apiClient.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason }, WRITE),
@@ -150,20 +150,6 @@ export const hrApi = {
   heldPunchPhoto: (id: string) => apiClient.get<{ url: string }>(`/hr/punches/${seg(id)}/photo`),
   decideHeldPunch: (id: string, decision: HeldPunchDecision, note = '') =>
     apiClient.post<{ punch: HeldPunch }>(`/hr/punches/${seg(id)}/decide`, { decision, note }, WRITE),
-
-  // ── Overtime ──
-  overtimePending: (cursor?: string | null) =>
-    apiClient.get<Page<OvertimeItem>>(`/hr/overtime/pending${qs({ cursor, limit: HR_PAGE_SIZE })}`),
-  /**
-   * `overtimeMinutes` is the figure HR was shown: the server refuses (409) when
-   * the day changed since. `minutes` only on approve, to approve part of it.
-   */
-  decideOvertime: (dayId: string, decision: OvertimeDecision, overtimeMinutes: number, opts: { minutes?: number; note?: string } = {}) =>
-    apiClient.post<{ day: AttendanceDay; replay: boolean }>(
-      `/hr/attendance/${seg(dayId)}/overtime/decide`,
-      { decision, overtimeMinutes, ...(decision === 'approve' && opts.minutes !== undefined ? { minutes: opts.minutes } : {}), note: opts.note ?? '' },
-      WRITE,
-    ),
 
   // ── Leave types (HR/admin see inactive ones too) ──
   listLeaveTypes: () => apiClient.get<Page<LeaveType>>('/hr/leave-types'),

@@ -6,6 +6,9 @@ import { wrap } from './testUtils';
 
 const salaryRows = jest.fn();
 const addSalary = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/hr/api', () => ({
   hrApi: {
     salaryRows: (...a: unknown[]) => salaryRows(...a),
@@ -16,7 +19,7 @@ jest.mock('@/lib/hr/api', () => ({
 const row = {
   id: 'S1', employee: 'E1', effectiveFrom: '2026-04', grossMonthlyPaise: 3000000,
   components: [{ code: 'basic', label: 'Basic', kind: 'earning', monthlyPaise: 3000000, prorate: true }],
-  pfApplicable: true, pfCapAtCeiling: true, esiApplicable: false, ptState: '', overtimeEligible: true, overtimeMultiplier: null,
+  pfApplicable: true, pfCapAtCeiling: true, esiApplicable: false, ptState: '',
   punctualityBonusEligible: true, tdsMonthlyPaise: 0, reason: 'Joining salary', createdAt: '2026-04-01T00:00:00Z',
 };
 
@@ -55,6 +58,9 @@ it('adds a new row from the latest one, sending paise and never a total', async 
   expect(input).not.toHaveProperty('grossMonthlyPaise');
   expect(input.esiApplicable).toBe(false);
   expect(input.reason).toBe('Annual raise');
+  await waitFor(() => expect(mockTold).toHaveBeenCalledTimes(1));
+  // Neither the pay nor the typed reason, which often has the amount in it.
+  expect(JSON.stringify(mockTold.mock.calls)).not.toMatch(/32,?000|₹|Annual raise/);
 });
 
 it('shows the server refusal for a month that already has a salary', async () => {
@@ -65,6 +71,7 @@ it('shows the server refusal for a month that already has a salary', async () =>
   fireEvent.change(screen.getByPlaceholderText(/joining salary/i), { target: { value: 'Fix' } });
   fireEvent.click(screen.getByRole('button', { name: /save salary/i }));
   expect(await screen.findByText(/pay history is never edited/i)).toBeTruthy();
+  expect(mockTold).not.toHaveBeenCalled();
 });
 
 it('shows empty and error states; no add button for someone who left', async () => {

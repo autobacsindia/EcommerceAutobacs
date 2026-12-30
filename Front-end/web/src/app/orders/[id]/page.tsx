@@ -8,6 +8,7 @@ import CopyId from '@/components/ui/CopyId';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import PreOrderCard, { type CustomerPreOrder } from '@/components/preorder/PreOrderCard';
 import { canRefillCartFromOrder, isUnpaidCheckoutExpired, refillLines } from '@/lib/orders/unpaidOrderRefill';
 import apiClient from '@/lib/api';
 import orderService from '@/lib/services/orderService';
@@ -17,6 +18,7 @@ import {
   XCircle, Clock, AlertCircle, Download, RotateCcw, X, Trash2, RefreshCcw, ShoppingCart, Star, HelpCircle, ChevronDown, Building2
 } from 'lucide-react';
 import CancelOrderModal from '@/components/orders/CancelOrderModal';
+import FaqSection from '@/components/faq/FaqSection';
 import ReturnRequestModal from '@/components/orders/ReturnRequestModal';
 import OrderReturns, { returnedUnits, useOrderReturns } from '@/components/orders/OrderReturns';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,6 +29,7 @@ import { TimelineProgress } from '@/components/tracking/TimelineProgress';
 import CustomerOrderProgress, { type CustomerProgress } from '@/components/orders/CustomerOrderProgress';
 import OrderMoment from '@/components/orders/OrderMoment';
 import ShipsFromCard, { type ShipsFromInfo } from '@/components/orders/ShipsFromCard';
+import InstallationSteps, { type InstallationStep } from '@/components/orders/InstallationSteps';
 import { momentSignature, type OrderMomentData } from '@/components/orders/orderMomentCopy';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import OrderNetSummary, { type OrderNet } from '@/components/orders/OrderNetSummary';
@@ -61,6 +64,8 @@ import { customerOrderRef } from '@/lib/orderRef';
 
 interface OrderDetail {
   _id: string;
+  /** A pre-order booking; absent on every ordinary order. */
+  preOrder?: CustomerPreOrder;
   orderNumber: string;
   /** The GST invoice Accounts uploaded after dispatch, else null. */
   gstInvoice?: { number: string; date: string } | null;
@@ -156,6 +161,8 @@ interface OrderDetail {
   moment?: OrderMomentData | null;
   /** Ships from / to, city only (server's words). Absent while switched off or nothing true to say. */
   shipsFrom?: ShipsFromInfo | null;
+  /** Plain installation steps; null when no installer was asked for. */
+  installation?: InstallationStep[] | null;
   statusHistory?: Array<{
     status: string;
     timestamp: string;
@@ -405,6 +412,7 @@ export default function OrderDetailPage() {
   const handleWriteReview = (item: any) => { setSelectedItemForReview(item); setShowReviewDialog(true); };
 
   const canRetryPayment = (order: OrderDetail) => {
+    if (order.preOrder) return false; // paid through its own links, on the pre-order card
     // The server refuses these ("This checkout expired…"); offering the button only to
     // fail sent customers in a loop. "Put items back in cart" is shown instead.
     if (isUnpaidCheckoutExpired(order)) return false;
@@ -457,7 +465,8 @@ export default function OrderDetailPage() {
     "Already Shipped — Can't Cancel". The server has always permitted those two to go
     (cancellationService accepts `shipped`); this is the UI catching up.
   */
-  const cancelScope = customerCancelScope(order);
+  // A confirmed pre-order is not cancelled through the ordinary order screen.
+  const cancelScope = order?.preOrder?.confirmedAt ? 'none' : customerCancelScope(order);
   const cancellableUnits = remainingCancellableUnits(order);
   /*
     Can ANY line still be returned?
@@ -593,7 +602,7 @@ export default function OrderDetailPage() {
                 {getStatusIcon(order.status)}
                 {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
               </div>
-              <PaymentStatusTag paymentStatus={order.paymentStatus} />
+              <PaymentStatusTag paymentStatus={order.paymentStatus} tokenPaid={!!order.preOrder?.confirmedAt} />
             </div>
           </div>
           {/* One picture + words for where the order is now. Keyed by the update, so a
@@ -614,6 +623,7 @@ export default function OrderDetailPage() {
               ? <CustomerOrderProgress progress={order.progress} showHeadline={!order.moment} />
               : <TimelineProgress currentStatus={order.status as OrderStatus} />}
           </div>
+          <InstallationSteps steps={order.installation} className="mt-6 border-t border-hairline pt-5" />
           <ShipsFromCard
             info={order.shipsFrom}
             itemNames={Object.fromEntries(order.items.map((i) => [String(i._id), i.name || i.product?.name || 'Item']))}
@@ -631,11 +641,13 @@ export default function OrderDetailPage() {
           </div>
         )}
 
+        {order.preOrder && <PreOrderCard preOrder={order.preOrder} orderId={order._id} onChanged={fetchOrderDetail} className={cardClass} />}
+
         {/* Actions */}
         <div className={cardClass}>
           <h2 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-4">Available Actions</h2>
           <div className="flex flex-wrap gap-3">
-            {canRefillCartFromOrder(order) && (
+            {!order.preOrder && canRefillCartFromOrder(order) && (
               <button onClick={handleRefillCart} disabled={refilling} className="flex items-center gap-2 px-4 py-2 bg-gold hover:opacity-90 text-white rounded-full font-display font-bold text-[15px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 {refilling ? <div className="w-4 h-4 border-2 border-hairline border-t-transparent rounded-full animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
                 Put all items back in cart
@@ -688,7 +700,7 @@ export default function OrderDetailPage() {
                 Return
               </button>
             )}
-            {canDeleteOrder(order.status) && (
+            {!order.preOrder && canDeleteOrder(order.status) && (
               <button onClick={handleDeleteOrder} className="flex items-center gap-2 px-4 py-2 border border-red-500/40 text-red-600 hover:bg-red-500/10 rounded-full font-display font-bold text-[15px] transition-colors">
                 <Trash2 className="h-4 w-4" />
                 Delete Order
@@ -917,7 +929,8 @@ export default function OrderDetailPage() {
               <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="text-ink/70">{formatRupees((order.priceUpdate?.tax ?? order.tax ?? 0), { exact: true })}</span></div>
               {/* Itemised delivery fees from the order's own snapshot (older orders: one
                   Shipping row, "₹0 (no delivery fee)" when nothing was charged). */}
-              <OrderDeliveryFees fees={order.deliveryFees} shippingCost={order.shippingCost} savings={order.savings ?? null} />
+              <OrderDeliveryFees fees={order.deliveryFees} shippingCost={order.shippingCost} savings={order.savings ?? null}
+                legacyNoChargeLabel={order.preOrder && order.preOrder.freight == null ? 'Billed with the balance' : undefined} />
               {(order.discount || 0) > 0 && (
                 <div className="flex justify-between"><span className="text-ink-muted">{order.salesDiscount?.percent ? `Discount (${order.salesDiscount.percent}%)` : 'Discount'}</span><span className="text-green-700">-{formatRupees((order.discount || 0), { exact: true })}</span></div>
               )}
@@ -1044,7 +1057,7 @@ export default function OrderDetailPage() {
             </div>
             {(order.cancellations || []).some((c) => c.refund?.status && c.refund.status !== 'not_applicable') && (
               <p className="mt-4 text-[11px] text-ink-muted font-display">
-                Refunds return to your original payment method and usually settle within 5–7 business days.
+                Refunds return to your original payment method and usually settle within 5–9 business days.
                 The order total above is what was originally charged.
               </p>
             )}
@@ -1145,7 +1158,7 @@ export default function OrderDetailPage() {
                   </div>
                   <div className="text-right flex flex-col items-end gap-2 shrink-0">
                     <p className="font-display font-bold text-gold">{formatRupees(((item.price || 0) * (item.quantity || 0)), { exact: true })}</p>
-                    {product?._id && (
+                    {product?._id && !order.preOrder && (
                       <button onClick={() => handleBuyAgain(item)} disabled={addingToCart === item._id} className="flex items-center gap-1 text-[15px] text-gold hover:text-obsidian hover:bg-gold border border-gold/30 px-2 py-1 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-display font-bold">
                         {addingToCart === item._id ? <div className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" /> : <ShoppingCart className="h-3 w-3" />}
                         Buy Again
@@ -1257,6 +1270,8 @@ export default function OrderDetailPage() {
             </div>
           </div>
         )}
+
+        <FaqSection place="order" />
 
         {showCancelDialog && order && (
           <CancelOrderModal

@@ -10,7 +10,7 @@ import { uploadTimeoutMs } from '../lib/files';
 import type { TaskRules } from '../lib/makeTask';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, SharedFile, TaskPerson, NewTask, ThreadPage, ThreadSummary,
+  Channel, CrossPage, DeletedGroup, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, RecentOrder, SeenBy, SendInput, SharedFile, TaskPerson, NewTask, ThreadPage, ThreadSummary,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -54,6 +54,9 @@ export async function messageForm(input: SendInput, toPart: ToPart): Promise<For
   form.append('text', input.text);
   form.append('clientId', input.clientId);
   if (input.mentions?.length) form.append('mentions', JSON.stringify(input.mentions));
+  if (input.mentionTeams?.length) form.append('mentionTeams', JSON.stringify(input.mentionTeams));
+  if (input.mentionAll) form.append('mentionAll', 'true');
+  if (input.orderIds?.length) form.append('orderIds', JSON.stringify(input.orderIds));
   if (input.threadRoot) form.append('threadRoot', input.threadRoot);
   if (input.quoteId) form.append('quoteId', input.quoteId);
   for (const f of input.files ?? []) {
@@ -141,6 +144,9 @@ export function createChatApi(http: Http, toPart: ToPart) {
         text: input.text,
         clientId: input.clientId,
         ...(input.mentions?.length ? { mentions: input.mentions } : {}),
+        ...(input.mentionTeams?.length ? { mentionTeams: input.mentionTeams } : {}),
+        ...(input.mentionAll ? { mentionAll: true } : {}),
+        ...(input.orderIds?.length ? { orderIds: input.orderIds } : {}),
         ...(input.threadRoot ? { threadRoot: input.threadRoot } : {}),
         ...(input.quoteId ? { quoteId: input.quoteId } : {}),
       }, onlyAs);
@@ -205,6 +211,15 @@ export function createChatApi(http: Http, toPart: ToPart) {
     handOverGroup: async (channelId: string, userId: string) =>
       (await http.post<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/handover`, { userId })).members,
     deleteGroup: (channelId: string) => http.del(`/chat/channels/${enc(channelId)}`),
+    /** Groups deleted for everyone, and bringing one back. Company admin only (the server checks). */
+    deletedGroups: async () => (await http.get<{ groups: DeletedGroup[] }>('/chat/groups/deleted')).groups ?? [],
+    restoreGroup: async (id: string) =>
+      (await http.post<{ channel: { id: string; name: string } }>(`/chat/groups/${enc(id)}/restore`, {})).channel,
+    /** Save (null removes) the chat's Google Meet link. */
+    setMeet: (channelId: string, url: string | null) =>
+      http.put<{ channelId: string; meetUrl: string | null }>(`/chat/channels/${enc(channelId)}/meet`, { url }),
+    /** Newest paid orders, for "Link an order". */
+    recentOrders: async () => (await http.get<{ orders: RecentOrder[] }>('/chat/orders/recent')).orders ?? [],
     groupSettings: async (channelId: string): Promise<GroupSettings> => {
       const r = await http.get<Partial<GroupSettings>>(`/chat/channels/${enc(channelId)}/members`);
       return { whoPosts: r.whoPosts ?? 'everyone', whoEdits: r.whoEdits ?? 'admins' };
@@ -225,7 +240,9 @@ export function createChatApi(http: Http, toPart: ToPart) {
     taskPeople: async () => (await http.get<{ people: TaskPerson[] }>('/staff/tasks/assignees')).people,
     taskRules: async () => (await http.get<{ rules: TaskRules }>('/staff/tasks/rules')).rules,
 
-    registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),
+    /** callRing: this install draws its own incoming call, so the server also tells it when a ring is over. */
+    registerPush: (token: string, platform: 'ios' | 'android', callRing = false) =>
+      http.put('/chat/push-token', { token, platform, ...(callRing ? { callRing } : {}) }),
     unregisterPush: (token: string) => http.del('/chat/push-token', { token }),
     /** "Pause notifications" on this phone (calls still ring). until = null resumes. */
     setPushPause: (token: string, until: string | null) => http.put<{ pausedUntil: string | null }>('/chat/push-token/pause', { token, until }),

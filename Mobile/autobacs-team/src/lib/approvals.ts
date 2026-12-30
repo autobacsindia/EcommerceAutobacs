@@ -5,9 +5,9 @@
 import type { AppCapabilities, Decision, ReviewReason } from '../api/types';
 import { ApiError, errorMessage } from '../api/http';
 
-export type Section = 'leave' | 'fixDay' | 'overtime' | 'facePunch';
+export type Section = 'leave' | 'fixDay' | 'facePunch';
 
-export const SECTION_LABEL: Record<Section, string> = { leave: 'Leave', fixDay: 'Fix day', overtime: 'Overtime', facePunch: 'Face check' };
+export const SECTION_LABEL: Record<Section, string> = { leave: 'Leave', fixDay: 'Fix day', facePunch: 'Face check' };
 
 /**
  * Held clock-ins (GET/POST /hr/punches/review…) are HR/admin only on the
@@ -17,7 +17,7 @@ const canSee = (c: AppCapabilities, s: Section): boolean => (s === 'facePunch' ?
 
 /** Sections this login may see, in a fixed order. */
 export function visibleSections(c: AppCapabilities): Section[] {
-  return (['leave', 'fixDay', 'overtime', 'facePunch'] as const).filter((s) => canSee(c, s));
+  return (['leave', 'fixDay', 'facePunch'] as const).filter((s) => canSee(c, s));
 }
 
 const REASON_TEXT: Record<string, string> = {
@@ -38,23 +38,15 @@ export function decisionError(decision: Decision, note: string): string | null {
   return null;
 }
 
-export const OT_STEP = 15;
-
-/** Approved overtime in 15-minute steps, never above what was worked. */
-export function clampOtMinutes(minutes: number, max: number): number {
-  const stepped = Math.round(minutes / OT_STEP) * OT_STEP;
-  return Math.max(0, Math.min(max, stepped));
-}
-
 export const NO_CAPS: AppCapabilities = {
-  canApprove: { leave: false, fixDay: false, overtime: false },
+  canApprove: { leave: false, fixDay: false },
   canSeeToday: false,
   isHr: false,
   isHead: false,
 };
 
 export function canApproveAnything(c: AppCapabilities | undefined): boolean {
-  return !!c && (c.canApprove.leave || c.canApprove.fixDay || c.canApprove.overtime || c.isHr);
+  return !!c && (c.canApprove.leave || c.canApprove.fixDay || c.isHr);
 }
 
 /**
@@ -70,11 +62,21 @@ export function approvalsTab(c: AppCapabilities, ready: boolean): 'shown' | 'wai
 /**
  * A plain "someone else decided" only for a real race (stale rev / gone). A 409
  * that carries a reason — a team clash sent to management, dates overlapping
- * approved leave — keeps the server's words, or the approver never learns why.
+ * approved leave, a medical certificate still missing — keeps the server's words, or the approver never learns why.
  */
 export const conflictText = (err: unknown) => {
   if (!(err instanceof ApiError)) return errorMessage(err);
-  const reasoned = err.code === 'TEAM_CLASH' || /overlap/i.test(err.message);
+  const reasoned = err.code === 'TEAM_CLASH' || /overlap|management|certificate/i.test(err.message);
   if (err.status === 409 && reasoned) return `${err.message} The list is refreshed.`;
   return err.status === 409 || err.status === 404 ? 'Someone else already decided this. The list is refreshed.' : errorMessage(err);
 };
+
+/**
+ * The number on the Approve tab: leave plus work from home and on-duty, the same count as
+ * the website. Another page behind either list makes it "50+", never a wrong exact number.
+ */
+export function waitingBadge(lists: { items: unknown[]; nextCursor: string | null }[]): string | undefined {
+  const n = lists.reduce((sum, l) => sum + l.items.length, 0);
+  if (!n) return undefined;
+  return lists.some((l) => l.nextCursor) ? `${n}+` : String(n);
+}

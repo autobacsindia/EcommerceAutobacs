@@ -8,21 +8,25 @@
  * version field, so neither does the phone. A coupon is money off at checkout:
  * the save asks first, in words, and nothing shows as saved until the server
  * answered. The discount itself is always worked out by the server at checkout.
- * "Only on these vehicles / categories / brands / products" is set on RV web —
- * an existing limit is sent back exactly as saved, never dropped.
+ * "Only on parts for these vehicles" is picked here as on RV web; a limit to
+ * categories, brands or products is sent back exactly as saved, never dropped.
+ * Editing reads the coupon again first: if someone changed it, nothing is sent.
  */
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, marketingApi } from '../../src/api';
-import { couponBody, couponDraftOf, couponScope, couponSummary, EMPTY_COUPON, scopeCount, type CouponBody, type CouponDraft } from '../../src/lib/marketingForms';
+import { VehiclePicker } from '../../src/catalogue/VehiclePicker';
+import { NOTHING_CHANGED, StaleError } from '../../src/lib/catalogueForms';
+import { couponBody, couponChanges, couponDraftOf, couponMoved, couponScope, couponSummary, EMPTY_COUPON, scopeCount, type CouponBody, type CouponDraft } from '../../src/lib/marketingForms';
 import { COUPONS_KEY, couponKey } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { WhenField } from '../../src/ui/WhenField';
+import { useBase } from '../../src/ui/useBase';
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -37,21 +41,28 @@ export default function CouponEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const qc = useQueryClient();
   const one = useQuery({ queryKey: couponKey(id ?? 'new'), queryFn: () => marketingApi.coupon(id as string), enabled: !!id });
-  const saved = id ? one.data ?? null : null;
   const [typed, setTyped] = useState<CouponDraft | null>(null);
+  const saved = useBase(id ? one.data ?? null : null, typed !== null);
   const draft = typed ?? (saved ? couponDraftOf(saved) : EMPTY_COUPON);
   const set = (patch: Partial<CouponDraft>) => setTyped({ ...draft, ...patch });
   const check = couponBody(draft, saved);
   const errors = typed ? check.errors : {};
   const save = useMutation({
     meta: { haptic: true },
-    mutationFn: (body: CouponBody) => (id ? marketingApi.updateCoupon(id, body) : marketingApi.createCoupon(body)),
+    mutationFn: async (body: CouponBody) => {
+      if (!id || !saved) return marketingApi.createCoupon(body);
+      if (couponMoved(saved, await marketingApi.coupon(id))) throw new StaleError();
+      return marketingApi.updateCoupon(id, body);
+    },
     onSuccess: () => router.back(),
     // Never optimistic: whatever the server said, the list and this coupon are read again.
     onSettled: () => qc.invalidateQueries({ queryKey: COUPONS_KEY }),
   });
   const ready = !id || !!saved;
-  const limited = scopeCount(couponScope(saved)) > 0;
+  // Limits set elsewhere (RV web's CouponForm keeps them the same way).
+  const limited = scopeCount({ ...couponScope(saved), vehicles: [] }) > 0;
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const changes = check.body && saved ? couponChanges(check.body, saved, (v) => names.get(v) ?? 'a vehicle') : [];
 
   return (
     <Screen>
@@ -107,21 +118,26 @@ export default function CouponEdit() {
             </Card>
           </Section>
 
-          <T kind="caption">
-            {limited
-              ? 'This coupon only works on certain vehicles, categories, brands or products (set on RV web). That limit is kept as it is.'
-              : 'Limiting a coupon to parts for certain vehicles is done on RV web. Saved here, it works on every product.'}
-          </T>
+          <Section title="Only on parts for these vehicles">
+            <Card style={{ gap: spacing.sm }}>
+              <T kind="caption">Leave empty for no vehicle limit. When set, only parts tagged for a ticked vehicle get the discount, and the min cart value counts those parts only.</T>
+              <VehiclePicker selected={draft.vehicles} onNames={setNames} onChange={(vehicles) => set({ vehicles })} />
+              {limited ? <T kind="caption">This coupon is also limited to certain categories, brands or products (set elsewhere). That limit is kept.</T> : null}
+            </Card>
+          </Section>
+
           {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null}
+          {save.error instanceof StaleError ? <Button label="Reload the coupon" icon="refresh-outline" onPress={() => { save.reset(); setTyped(null); void one.refetch(); }} /> : null}
           {typed && !check.body ? <T kind="small" style={{ color: colors.bad }}>Fix the marked fields to save.</T> : null}
           <ConfirmButton
             label={id ? 'Save changes' : 'Create coupon'}
-            question={check.body ? `${couponSummary(check.body)} The server works out the discount at checkout.` : ''}
+            question={check.body ? `${id ? `Change ${changes.join(', ')}. ` : ''}${couponSummary(check.body)} The server works out the discount at checkout.` : ''}
             confirmLabel={id ? 'Yes, save' : 'Yes, create'}
-            disabled={!check.body}
+            disabled={!check.body || (!!id && !changes.length)}
             loading={save.isPending}
             onConfirm={() => { if (check.body) save.mutate(check.body); }}
           />
+          {id && check.body && !changes.length ? <T kind="caption" style={{ textAlign: 'center' }}>{NOTHING_CHANGED}</T> : null}
         </>
       ) : null}
     </Screen>

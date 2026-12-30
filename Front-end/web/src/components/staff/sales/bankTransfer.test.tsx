@@ -13,6 +13,7 @@ const get = jest.fn();
 const post = jest.fn();
 const postForm = jest.fn();
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
+jest.mock('@/components/installerRequests/OrderInstallerCard', () => ({ __esModule: true, default: ({ orderId }: { orderId: string }) => <div data-testid="order-installer">{orderId}</div> }));
 jest.mock('@/components/payments/api', () => ({
   ...jest.requireActual('@/components/payments/api'),
   postForm: (...a: unknown[]) => postForm(...a),

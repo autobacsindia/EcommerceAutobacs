@@ -3,7 +3,8 @@
  * The marketing team and the admin (server: adminOrMarketing).
  *   GET /categories/admin/all      the whole two-level tree (hubs → subcategories), with product counts
  * The tree is small and comes in one answer (as on RV web), so search is on
- * the phone. Tapping a category opens its form (marketing/category-edit).
+ * the phone. Tapping a category opens its form (marketing/category-edit); its
+ * products button opens the product list for it, subcategories included.
  * Delete is the admin's; the hubs' order is set by number in the form.
  */
 import { useMemo, useState } from 'react';
@@ -21,20 +22,32 @@ import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { Pressable } from '../../src/ui/selectable';
 
 function Row({ c, sub }: { c: CategoryRow; sub?: boolean }) {
+  const count = (sub ? c.productCount : c.totalProductCount ?? c.productCount) ?? 0;
   return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/marketing/category-edit', params: { id: c._id } })}
-      accessibilityRole="button"
-      accessibilityLabel={`Edit ${c.name}`}
-      style={({ pressed }) => [{ paddingVertical: 10, paddingLeft: sub ? spacing.lg : 0, borderTopWidth: 1, borderTopColor: colors.line, gap: 4 }, pressed && { backgroundColor: colors.bg }]}
-    >
-      <T kind={sub ? 'body' : 'bodyBold'}>{c.name}</T>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-        {c.isActive === false ? <Chip label="Off" tone="grey" /> : null}
-        {!sub && c.isFeatured ? <Chip label="Featured" tone="ok" /> : null}
-        <Chip label={`${(sub ? c.productCount : c.totalProductCount ?? c.productCount) ?? 0} live products`} tone="grey" />
-      </View>
-    </Pressable>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line }}>
+      <Pressable
+        onPress={() => router.push({ pathname: '/marketing/category-edit', params: { id: c._id } })}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${c.name}`}
+        style={({ pressed }) => [{ flex: 1, paddingVertical: 10, paddingLeft: sub ? spacing.lg : 0, gap: 4 }, pressed && { backgroundColor: colors.bg }]}
+      >
+        <T kind={sub ? 'body' : 'bodyBold'}>{c.name}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+          {c.isActive === false ? <Chip label="Off" tone="grey" /> : null}
+          {!sub && c.isFeatured ? <Chip label="Featured" tone="ok" /> : null}
+          <Chip label={`${count} live product${count === 1 ? '' : 's'}`} tone="grey" />
+        </View>
+      </Pressable>
+      <Pressable
+        onPress={() => router.push({ pathname: '/marketing/products', params: { category: c._id, categoryName: c.name } })}
+        accessibilityRole="button"
+        accessibilityLabel={`View products in ${c.name}`}
+        hitSlop={6}
+        style={({ pressed }) => [{ paddingVertical: 10 }, pressed && { opacity: 0.6 }]}
+      >
+        <T kind="small" style={{ color: colors.green }}>Products</T>
+      </Pressable>
+    </View>
   );
 }
 

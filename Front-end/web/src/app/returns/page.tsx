@@ -1,6 +1,7 @@
 'use client';
 
 import StorePageHeader from '@/components/store/StorePageHeader';
+import FaqSection from '@/components/faq/FaqSection';
 import { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS, RETURN_VIDEO_MAX_MB, UNBOXING_VIDEO_RULE } from '@/lib/constants';
 
 export default function ReturnsPage() {
@@ -165,6 +166,7 @@ export default function ReturnsPage() {
             </div>
 
           </div>
+          <FaqSection place="returns" className="mt-8" />
         </div>
       </section>
     </div>

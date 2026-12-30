@@ -139,11 +139,16 @@ describe('the Payment filter on Order processing', () => {
     expect(addressBar.search).toMatch(/payment=pay_later/);
   });
 
-  it('the GTM head has it; operations does not, and asks for nothing new', async () => {
-    const { unmount } = as('sales', true);
+  it.each([['sales', true], ['operations', false], ['procurement', false]] as const)('%s has it too', async (team, isHead) => {
+    get.mockResolvedValue({ orders: [], nextCursor: null });
+    as(team, isHead);
     expect(await screen.findByLabelText('Payment')).toBeInTheDocument();
-    unmount();
-    as('operations');
+    await waitFor(() => expect(lastList()).toBe('/staff/orders/paid?stage=processing&payment=all'));
+  });
+
+  it('a seller who is not the head does not, and asks for nothing new', async () => {
+    get.mockResolvedValue({ orders: [], nextCursor: null });
+    as('sales');
     await waitFor(() => expect(lastList()).toBe('/staff/orders/paid?stage=processing'));
     expect(screen.queryByLabelText('Payment')).not.toBeInTheDocument();
   });

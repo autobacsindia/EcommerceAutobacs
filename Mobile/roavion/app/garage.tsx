@@ -9,22 +9,22 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchVehicles } from '../src/api/catalogue';
 import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
-import { EmptyState, ErrorState, IconButton, Overline, PremiumButton, PressScale, SectionHeader, Shimmer, Stripes } from '../src/ui';
+import { EmptyState, ErrorState, Overline, PremiumButton, PressScale, SectionHeader, Shimmer, Stripes } from '../src/ui';
 import { DEFAULT_SHOWROOM_CAR, showroomCarFor } from '../src/garage/slots';
 import { vehicleKey, vehicleName } from '../src/garage/vehicles';
+import { PageHeader } from '../src/components/PageHeader';
 import { useApp } from '../src/store';
 import { useGarage3d } from '../src/featureFlags';
 import { Text } from '../src/ui/selectable';
+import { columnsFor } from '../src/ui/columns';
 
 export default function GarageScreen() {
   const GARAGE_3D = useGarage3d();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // `next=showroom`: the customer came from the 3D garage to change vehicle, so a
   // vehicle that has a 3D garage opens there straight after it is picked.
@@ -70,7 +70,7 @@ export default function GarageScreen() {
     [vehicles.data, make],
   );
 
-  const tileW = (width - spacing.lg * 2 - spacing.sm * 2) / 3;
+  const { cols, tile: tileW } = columnsFor(width, { min: 3, ideal: 130, gap: spacing.sm, pad: spacing.lg });
 
   // The 3D garage exists for a few cars only. The current vehicle opens its own;
   // a customer whose vehicle has none yet is offered the first car to try it.
@@ -80,24 +80,12 @@ export default function GarageScreen() {
 
   return (
     <View style={s.screen}>
-      <View style={[s.header, { paddingTop: insets.top + spacing.sm }]}>
-        <View style={s.titleRow}>
-          <IconButton
-            icon="chevron-back"
-            label="Back"
-            tone="plain"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          />
-          <View style={{ flex: 1 }}>
-            <View style={s.overRow}>
-              <Stripes width={10} height={3} gap={2} />
-              <Overline>Fits your car</Overline>
-            </View>
-            <Text style={s.title} accessibilityRole="header">My garage</Text>
-          </View>
-        </View>
-        <Text style={s.subtitle}>{garage ? 'Your vehicles, and the parts that fit them' : 'First, set your vehicle'}</Text>
-      </View>
+      <PageHeader
+        rounded
+        overline="Fits your car"
+        title="My garage"
+        subtitle={garage ? 'Your vehicles, and the parts that fit them' : 'Tell us your car to see what fits'}
+      />
 
       <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }} showsVerticalScrollIndicator={false}>
         {garage && (
@@ -206,7 +194,7 @@ export default function GarageScreen() {
 
         {picking && (vehicles.isLoading ? (
           <View style={s.grid}>
-            {Array.from({ length: 9 }, (_, i) => (
+            {Array.from({ length: cols * 3 }, (_, i) => (
               <Shimmer key={i} width={tileW} height={64} radius={radius.lg} />
             ))}
           </View>
@@ -311,12 +299,8 @@ export default function GarageScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  header: { backgroundColor: colors.bg, paddingHorizontal: spacing.md, paddingBottom: spacing.md },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   overRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { ...type.h1 },
-  subtitle: { ...type.small, color: colors.muted, marginTop: 2, marginLeft: 48 },
+  screen: { flex: 1, backgroundColor: colors.bg },
 
   carCard: {
     backgroundColor: colors.carbon, borderRadius: radius.xl, padding: spacing.xl, marginBottom: spacing.xl,
@@ -353,7 +337,7 @@ const s = StyleSheet.create({
   addChip: { borderStyle: 'dashed', borderColor: colors.green },
   makeTile: {
     height: 64, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
-    alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: spacing.xs, ...elevation.e1,
+    alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 3, ...elevation.e1,
   },
   makeText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink },
   makeTextLong: { fontSize: fs(11) },

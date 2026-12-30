@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, adminOrMarketing, adminOrTeams } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import { campaignSummary, createCampaign, listCampaigns, listRegistrations, updateCampaign } from '../services/qrCouponService.js';
+import { pickCouponCustomer, pickResponse } from '../services/couponFollowUp/pick.js';
 
 /*
   QR coupon campaigns for staff. Marketing + admin run them; Sales (GTM) also sees the
@@ -26,7 +27,12 @@ router.get('/:id/summary', canView, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await campaignSummary(req.params.id)) });
 }));
 router.get('/:id/registrations', canView, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await listRegistrations(req.params.id, { cursor: str(req.query.cursor), search: str(req.query.search) })) });
+  res.json({ success: true, ...(await listRegistrations(req.params.id, { cursor: str(req.query.cursor), search: str(req.query.search), show: str(req.query.show), actor: req.user })) });
+}));
+// Pick someone who did not buy: they become my lead (services/couponFollowUp/pick.js checks who may).
+router.post('/registrations/:id/follow-up', canView, asyncHandler(async (req, res) => {
+  const { status, body } = pickResponse(await pickCouponCustomer(req.user, 'qr', req.params.id));
+  res.status(status).json(body);
 }));
 
 export default router;

@@ -13,15 +13,20 @@
  * IFSC only — never the full number — and this read is not kept after the
  * screen closes (gcTime 0). Linking is offered to the suppliers the SERVER
  * says look like the same company (possibleSuppliers); searching the whole
- * directory, making a login, resetting a password and the uploaded documents
- * stay on RV web.
+ * directory stays on RV web. The uploaded papers open in the phone's viewer.
+ *
+ * POST …/reset-password gives a temporary password ONCE. It lives in this
+ * screen's state only (never the query or mutation cache) and goes when the
+ * card is closed or the screen is left.
  */
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, partnersApi, type ApproveAccountInput, type PartnerAccount, type PartnerAccountAction, type PartnerRoles } from '../../../src/api';
+import { errorMessage, partnersApi, type ApproveAccountInput, type LoginCredentials, type PartnerAccount, type PartnerAccountAction, type PartnerDocument, type PartnerRoles } from '../../../src/api';
 import { formatWhen } from '../../../src/lib/dates';
+import { openDocument } from '../../../src/lib/openPdf';
+import { CredentialsCard } from '../../../src/partners/CredentialsCard';
 import { ACCOUNT_STATUS_LABEL, partnerRolesOf } from '../../../src/lib/partners';
 import { PARTNERS_KEY, SUPPLIERS_KEY, partnerAccountKey } from '../../../src/work/keys';
 import { colors, spacing } from '../../../src/theme';
@@ -34,6 +39,29 @@ import { usePullRefresh } from '../../../src/ui/usePullRefresh';
 function Line({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return <T kind="small"><T kind="caption">{label}  </T>{value}</T>;
+}
+
+const PAPERS: { kind: PartnerDocument; label: string; none: string; of: (a: PartnerAccount) => { contentType: string } | null | undefined }[] = [
+  { kind: 'gst-certificate', label: 'GST certificate', none: 'No GST certificate', of: (a) => a.documents?.gstCertificate },
+  { kind: 'cancelled-cheque', label: 'Cancelled cheque', none: 'No cancelled cheque', of: (a) => a.documents?.cancelledCheque },
+];
+
+function Papers({ a }: { a: PartnerAccount }) {
+  const open = useMutation({
+    mutationFn: async (p: { kind: PartnerDocument; label: string; contentType: string }) =>
+      openDocument(await partnersApi.document(a.id, p.kind, p.contentType), `${a.companyName}: ${p.label}`, p.contentType),
+  });
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {PAPERS.map((p) => {
+        const file = p.of(a);
+        return file
+          ? <Button key={p.kind} label={p.label} icon="document-text-outline" disabled={open.isPending} loading={open.isPending && open.variables?.kind === p.kind} onPress={() => open.mutate({ kind: p.kind, label: p.label, contentType: file.contentType })} />
+          : <T key={p.kind} kind="caption">{p.none}</T>;
+      })}
+      {open.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(open.error)}</T> : null}
+    </View>
+  );
 }
 
 const ROLE_TEXT = {
@@ -156,6 +184,13 @@ export default function PartnerAccountScreen() {
     onSuccess: (next) => done(next, 'Saved.'),
     onError: reread,
   });
+  // The answer goes straight to this screen's state, so no cache ever holds the password.
+  const [fresh, setFresh] = useState<LoginCredentials | null>(null);
+  const reset = useMutation({
+    meta: { haptic: true },
+    mutationFn: async () => { setFresh(await partnersApi.resetLogin(id)); },
+    onSettled: () => qc.invalidateQueries({ queryKey: PARTNERS_KEY }),
+  });
   const pull = usePullRefresh(reread);
   const a = one.data;
   const busy = approve.isPending || act.isPending;
@@ -197,9 +232,9 @@ export default function PartnerAccountScreen() {
             <Line label="Linked supplier" value={a.linkedSupplier?.name} />
             <Line label="Login made by" value={a.createdByStaffName} />
             {a.status === 'approved' || a.status === 'suspended' ? <Line label="Password" value={a.mustChangePassword ? 'Temporary — they have not set their own yet' : 'Their own'} /> : null}
-            <Line label="Documents" value={[a.documents?.gstCertificate ? 'GST certificate' : null, a.documents?.cancelledCheque ? 'cancelled cheque' : null].filter(Boolean).join(', ') || 'none sent'} />
             {a.reviewNote ? <Line label="Our note" value={a.reviewNote} /> : null}
             {a.reviewedAt ? <T kind="caption">Reviewed {formatWhen(a.reviewedAt)}{a.reviewedByName ? ` by ${a.reviewedByName}` : ''}</T> : null}
+            <Papers a={a} />
             <ContactButtons phone={a.phone} email={a.email} />
           </Card>
           {notice ? <T kind="small" style={{ color: colors.green }}>{notice}</T> : null}
@@ -224,7 +259,19 @@ export default function PartnerAccountScreen() {
               onConfirm={() => act.mutate({ action: 'unsuspend', note: '' })}
             />
           ) : null}
-          <T kind="caption">Uploaded documents, making a login and resetting a password are on RV web.</T>
+          {fresh ? <CredentialsCard result={fresh} heading="New temporary password" onClose={() => setFresh(null)} /> : null}
+          {reset.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(reset.error)}</T> : null}
+          {(a.status === 'approved' || a.status === 'suspended') && !fresh ? (
+            <ConfirmButton
+              label="Reset password"
+              variant="outline"
+              icon="key-outline"
+              loading={reset.isPending}
+              question={`Give ${a.companyName} a new temporary password? Their old password stops working and every phone they use is signed out. You will see the new password once, to send them.`}
+              confirmLabel="Yes, reset it"
+              onConfirm={() => reset.mutate()}
+            />
+          ) : null}
         </>
       ) : null}
     </Screen>

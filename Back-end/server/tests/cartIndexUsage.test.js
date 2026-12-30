@@ -22,7 +22,7 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import * as dbHandler from './db-handler.js';
 import Cart from '../models/Cart.js';
-import { sessionCartFilter, userCartFilter } from '../repositories/cartRepository.js';
+import { sessionCartFilter, userCartFilter, usersCartFilter } from '../repositories/cartRepository.js';
 
 const SESSION_ID = 'sess-abc-123';
 const USER_ID = new mongoose.Types.ObjectId();
@@ -66,6 +66,12 @@ describe('cart lookups use their partial indexes', () => {
     const explain = await Cart.findOne(userCartFilter(USER_ID)).explain('executionStats');
     expect(chosenIndex(explain)).toBe('user_1');
     expect(explain.executionStats.totalDocsExamined).toBeLessThanOrEqual(1);
+  });
+
+  it('usersCartFilter (several people) drives an IXSCAN on user_1', async () => {
+    const explain = await Cart.find(usersCartFilter([USER_ID, new mongoose.Types.ObjectId()])).explain('executionStats');
+    expect(chosenIndex(explain)).toBe('user_1');
+    expect(explain.executionStats.nReturned).toBe(1);
   });
 
   it('userCartFilter still works when the id is a string (Mongoose casts it)', async () => {

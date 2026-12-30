@@ -5,12 +5,18 @@
  */
 import type { HistoryLine } from '../api/tasks';
 import { formatDay } from './dates';
+import { minutesText } from './taskDetails';
 
 const due = (v: string) => {
   if (!v || v === 'none') return 'none';
   const [d, t] = v.split(' ');
   return /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${formatDay(d)}${t ? ` ${t}` : ''}` : v;
 };
+
+const moved = (where: string) => (h: HistoryLine) =>
+  (h.from && h.to ? `moved it from the ${where} ${h.from} to ${h.to}` : h.to ? `put it in the ${where} ${h.to}` : `took it out of the ${where} ${h.from}`.trim());
+const LINK_WORDS: Record<string, string> = { waiting_on: 'waiting on', blocking: 'blocking', related: 'related to' };
+const estimate = (v: string) => (/^\d+$/.test(v) ? minutesText(Number(v)) : v || 'none');
 
 const TEXT: Record<string, (h: HistoryLine) => string> = {
   created: (h) => (h.from ? `created this task for ${h.to} (${h.from})` : `created this task for ${h.to}`),
@@ -35,8 +41,19 @@ const TEXT: Record<string, (h: HistoryLine) => string> = {
   comment_assigned: (h) => `assigned a comment to ${h.to}`,
   comment_resolved: () => 'resolved a comment',
   edited: (h) => `edited the ${h.from || 'task'}`,
-  archived: () => 'moved it to Trash',
-  restored: () => 'restored it',
+  comment_unassigned: () => 'took back a comment',
+  archived: (h) => (h.to ? `moved it to Trash ${h.to}` : 'moved it to Trash'),
+  restored: (h) => (h.to ? `restored it ${h.to}` : 'restored it'),
+  start: (h) => `changed the start date from ${due(h.from)} to ${due(h.to)}`,
+  estimate: (h) => `changed the time estimate from ${estimate(h.from)} to ${estimate(h.to)}`,
+  repeat: (h) => (h.to === 'Never' ? `stopped it repeating (was ${h.from.toLowerCase()})` : `set it to repeat: ${h.to.toLowerCase()}`),
+  tags: (h) => (h.to === 'none' ? 'removed the tags' : `set the tags to ${h.to}`),
+  order: (h) => `changed the order from ${h.from} to ${h.to}`,
+  project: moved('project'),
+  list: moved('list'),
+  project_list: moved('project list'),
+  link_added: (h) => `linked it: ${LINK_WORDS[h.from] ?? h.from} ${h.to}`,
+  link_removed: (h) => `removed the link: ${LINK_WORDS[h.from] ?? h.from} ${h.to}`,
 };
 
 export function historyText(h: HistoryLine): string {
@@ -51,7 +68,7 @@ export function historyIcon(action: string): string {
   if (action === 'created') return 'add-circle';
   if (action === 'status' || action === 'accepted') return 'swap-horizontal';
   if (action.startsWith('check')) return 'checkbox';
-  if (action === 'due' || action.startsWith('due_') || action === 'late_request') return 'calendar';
+  if (action === 'due' || action === 'start' || action === 'repeat' || action.startsWith('due_') || action === 'late_request') return 'calendar';
   if (action === 'assignee' || action.startsWith('follower')) return 'people';
   if (action.startsWith('file')) return 'attach';
   if (action.startsWith('comment')) return 'chatbubble';

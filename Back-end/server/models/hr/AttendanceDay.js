@@ -37,7 +37,9 @@ const AttendanceDaySchema = new mongoose.Schema({
   // day already costs pay, so it is never also a mark).
   lateMark: { type: Boolean, default: false },
   earlyMark: { type: Boolean, default: false },
-  overtimeMinutes: { type: Number, default: 0, min: 0 }, // computed
+  // Overtime is not used since 2026-12-29. The fields and their index stay so old
+  // rows keep their values; nothing reads or writes them (services/hr/attendance/noOvertime.js).
+  overtimeMinutes: { type: Number, default: 0, min: 0 },
   overtimeApprovedMinutes: { type: Number, default: 0, min: 0 }, // what payroll pays
   overtimeApprovedBy: { type: ObjectId, ref: 'User', default: null },
   // none = no overtime; pending = waiting for HR / the team head; approved / rejected.

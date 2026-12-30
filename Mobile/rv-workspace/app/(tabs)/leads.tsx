@@ -10,13 +10,14 @@
  * Meta keeps two shortcuts, My overdue / My due today, which are parts of Mine.
  */
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { type LeadSort, type LeadView } from '../../src/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { leadsApi, type LeadSort, type LeadView } from '../../src/api';
 import { useAccess } from '../../src/auth/session';
 import { FIRST_LEAD_VIEW, LEAD_SOURCES } from '../../src/lib/leads';
 import { LeadFilterRow } from '../../src/leads/LeadFilterRow';
+import { MetaActivity } from '../../src/leads/MetaActivity';
 import { MetaList, WebsiteList, type MetaView } from '../../src/leads/LeadLists';
-import { NO_FILTERS, type LeadFilters } from '../../src/lib/leadFilters';
+import { FIRST_SORT, NO_FILTERS, type LeadFilters } from '../../src/lib/leadFilters';
 import { Screen, Segmented, T } from '../../src/ui';
 import { ChipRow, FilterChip, SearchBar } from '../../src/ui/premium';
 import { useDebounced } from '../../src/ui/useDebounced';
@@ -31,7 +32,7 @@ function LeadsTabContent() {
   // The Meta switch can go off while this tab is open.
   const kind = kinds.includes(picked) ? picked : kinds[0] ?? 'website';
   const [view, setView] = useState<MetaView>(FIRST_LEAD_VIEW);
-  const [sort, setSort] = useState<LeadSort>('newest');
+  const [sort, setSort] = useState<LeadSort>(FIRST_SORT);
   const [text, setText] = useState('');
   const q = useDebounced(text.trim());
   const [filters, setFilters] = useState<LeadFilters>(NO_FILTERS);
@@ -47,6 +48,12 @@ function LeadsTabContent() {
   const pick = (f: Partial<LeadFilters>) => setFilters((now) => ({ ...now, ...f }));
   const due = view === 'overdue' || view === 'today';
   const safeView: MetaView = kind === 'website' && due ? FIRST_LEAD_VIEW : view;
+
+  // `you` comes with every Meta page; this is the read the sheet-tab filter already makes.
+  const sheet = useQuery({ queryKey: ['lead-sheet-tabs'], queryFn: () => leadsApi.metaList({ view: 'all' }), enabled: kind === 'meta', staleTime: 5 * 60_000 });
+  const canReview = kind === 'meta' && !!sheet.data?.you.canReview;
+  const [activity, setActivity] = useState(false);
+  const team = canReview && activity;
 
   const seeFree = () => { setView('free'); setFilters(NO_FILTERS); };
   const resolved = safeView === 'resolved';
@@ -73,6 +80,8 @@ function LeadsTabContent() {
       {kinds.length > 1 ? (
         <Segmented value={kind} onChange={(k) => { setKind(k); setFilters(NO_FILTERS); }} options={[{ value: 'website', label: 'Website' }, { value: 'meta', label: 'Meta' }]} />
       ) : null}
+      {canReview ? <Segmented value={team ? 'team' : 'leads'} onChange={(x) => setActivity(x === 'team')} options={[{ value: 'leads', label: 'Leads' }, { value: 'team', label: 'Team activity' }]} /> : null}
+      {team ? <MetaActivity /> : (<>
       <Segmented value={safeView === 'overdue' || safeView === 'today' ? 'mine' : safeView} onChange={(x) => { setView(x); if (x !== 'resolved') pick({ person: '' }); }} options={views} />
       <SearchBar value={text} onChange={setText} placeholder={kind === 'meta' ? 'Name, phone, product or status' : 'Name, phone or email'} />
       {kind === 'website' ? (
@@ -86,7 +95,7 @@ function LeadsTabContent() {
         filters={filters}
         onChange={(f) => { if (f.due && due) setView('mine'); pick(f); }}
         onPerson={choosePerson}
-        onClear={() => { setFilters(NO_FILTERS); setSort('newest'); if (due) setView('mine'); }}
+        onClear={() => { setFilters(NO_FILTERS); setSort(FIRST_SORT); if (due) setView('mine'); }}
         sort={kind === 'website' && !resolved ? { value: sort, onChange: setSort } : undefined}
         lead={kind === 'meta' && !resolved ? (
           <>
@@ -96,6 +105,7 @@ function LeadsTabContent() {
         ) : undefined}
       />
       {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} sort={sort} filters={filters} onSeeFree={seeFree} /> : <MetaList view={safeView} q={q} filters={filters} onSeeFree={seeFree} />}
+      </>)}
     </Screen>
   );
 }

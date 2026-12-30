@@ -1,5 +1,6 @@
 import type { FC, SVGProps } from 'react';
 import Link from 'next/link';
+import PreOrderFooterLink from '@/components/preorder/PreOrderFooterLink';
 import Img from './Img';
 import { Facebook, Instagram, YouTube, LinkedIn, Phone, Mail, WhatsApp, Headset, Lock } from './icons';
 import { brand, footer } from './homeContent';
@@ -92,6 +93,7 @@ export default function RedesignFooter() {
                   <Link href={l.href}>{l.label}</Link>
                 </li>
               ))}
+              {col.title === 'Legal' && <PreOrderFooterLink />}
             </ul>
           </div>
         ))}

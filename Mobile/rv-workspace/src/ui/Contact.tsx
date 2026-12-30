@@ -8,9 +8,9 @@ import { dialable, whatsappNumber } from '../lib/format';
 import { spacing } from '../theme';
 import { Button } from './index';
 
-export function ContactButtons({ phone, email, onCall }: { phone?: string | null; email?: string | null; onCall?: () => void }) {
+export function ContactButtons({ phone, email, onCall, noMessages = false }: { phone?: string | null; email?: string | null; onCall?: () => void; /** Replied STOP on WhatsApp: no WhatsApp button. */ noMessages?: boolean }) {
   const tel = dialable(phone);
-  const wa = whatsappNumber(phone);
+  const wa = noMessages ? null : whatsappNumber(phone);
   const mail = (email ?? '').trim();
   if (!tel && !mail) return null;
   return (

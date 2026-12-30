@@ -1,7 +1,7 @@
 /**
  * Affiliate programme — what the app shows from GET /affiliates/me (the
- * website's /account/affiliate page). Read-only: commissions are earned, approved
- * and paid by the server and our team; the app never computes an amount.
+ * website's /account/affiliate page). Commissions are earned, approved and paid by
+ * the server and our team; the app never computes an amount.
  * Money arrives in paise and is shown in rupees.
  */
 
@@ -13,6 +13,22 @@ export interface AffiliateEarnings {
   paidPaise: number;
   payablePaise: number;
   minPayoutPaise: number;
+  /** When a payout was asked for; null when none is waiting. */
+  payoutRequestedAt: string | null;
+  /** The balance at that moment. */
+  payoutRequestedBalancePaise: number | null;
+}
+
+/** One referred order, as the server's ledger has it. A refund is its own negative row. */
+export interface Commission {
+  id: string;
+  createdAt: string;
+  /** Rupees; null when the order is not readable. */
+  orderTotal: number | null;
+  amountPaise: number;
+  status: string;
+  /** When a pending commission is confirmed. */
+  maturesAt: string | null;
 }
 
 export interface AffiliateView {
@@ -22,6 +38,8 @@ export interface AffiliateView {
     name: string;
     status: AffiliateStatus | string;
     commissionPercent: number | null;
+    /** Rate for people who bought before; null = same rate. */
+    repeatCommissionPercent: number | null;
     discountPercent: number;
   } | null;
   /** Applied while signed out with this email, which is not verified yet. */
@@ -44,6 +62,7 @@ export function toAffiliateView(res: Record<string, unknown> | null | undefined)
           name: typeof a.name === 'string' ? a.name : '',
           status: typeof a.status === 'string' ? a.status : 'pending',
           commissionPercent: typeof a.commissionPercent === 'number' ? a.commissionPercent : null,
+          repeatCommissionPercent: typeof a.repeatCommissionPercent === 'number' ? a.repeatCommissionPercent : null,
           discountPercent: num(a.discountPercent),
         }
       : null,
@@ -54,8 +73,46 @@ export function toAffiliateView(res: Record<string, unknown> | null | undefined)
       paidPaise: bucket(res?.summary, 'paid'),
       payablePaise: num(res?.payableBalancePaise),
       minPayoutPaise: num(res?.minPayoutPaise),
+      payoutRequestedAt: typeof res?.payoutRequestedAt === 'string' ? res.payoutRequestedAt : null,
+      payoutRequestedBalancePaise: typeof res?.payoutRequestedBalancePaise === 'number' ? res.payoutRequestedBalancePaise : null,
     },
   };
+}
+
+export function toCommission(raw: unknown): Commission | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r._id !== 'string' || !r._id) return null;
+  const order = r.order && typeof r.order === 'object' ? (r.order as { totalAmount?: unknown }) : null;
+  return {
+    id: r._id,
+    createdAt: typeof r.createdAt === 'string' ? r.createdAt : '',
+    orderTotal: typeof order?.totalAmount === 'number' ? order.totalAmount : null,
+    amountPaise: num(r.amountPaise),
+    status: typeof r.status === 'string' ? r.status : 'pending',
+    maturesAt: typeof r.maturesAt === 'string' ? r.maturesAt : null,
+  };
+}
+
+const COMMISSION_STATUS: Record<string, { label: string; tone: 'gold' | 'green' | 'grey'; hint: string }> = {
+  pending: { label: 'Pending', tone: 'gold', hint: 'Confirmed once the order has been delivered and the return window has closed.' },
+  approved: { label: 'Ready to pay', tone: 'green', hint: 'Included in your next payout.' },
+  paid: { label: 'Paid', tone: 'green', hint: 'Transferred to your account.' },
+  reversed: { label: 'Reversed', tone: 'grey', hint: 'The order was cancelled or returned.' },
+  void: { label: 'Void', tone: 'grey', hint: 'Cancelled by our team.' },
+};
+export const commissionStatus = (status: string) => COMMISSION_STATUS[status] ?? COMMISSION_STATUS.pending;
+
+/**
+ * What to say about a payout. The button is offered only when the server would
+ * accept it; `stale` = asked, then a refund took the balance back under the minimum.
+ */
+export type PayoutState = 'none' | 'below' | 'can-request' | 'requested' | 'stale';
+export function payoutState(e: Pick<AffiliateEarnings, 'payablePaise' | 'minPayoutPaise' | 'payoutRequestedAt'>): PayoutState {
+  if (e.minPayoutPaise <= 0) return 'none';
+  const enough = e.payablePaise >= e.minPayoutPaise;
+  if (e.payoutRequestedAt) return enough ? 'requested' : 'stale';
+  return enough ? 'can-request' : 'below';
 }
 
 /** Paise → whole rupees for display (floored: never show more than is owed). */

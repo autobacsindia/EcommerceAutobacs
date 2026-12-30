@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage } from '../../src/api';
 import { useCalendarOpen, useFeed } from '../../src/calendar/hooks';
 import { dotsOf, groupByDay, layerOf, LAYERS, layersFor, sourcesText, step, viewDays, type CalendarView, type FeedItem, type HrItem, type Layer, type SalesItem } from '../../src/calendar/model';
+import { useCalendarPrefs } from '../../src/calendar/prefs';
 import { ItemRow, Note, Pick } from '../../src/calendar/ui';
 import { ItemSheet } from '../../src/calendar/ItemSheet';
 import { FeatureOff } from '../../src/featureFlags';
@@ -22,9 +23,8 @@ const LETTERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export default function CompanyCalendarScreen() {
   const open = useCalendarOpen();
   const today = istDate();
-  const [view, setView] = useState<CalendarView>('month');
   const [day, setDay] = useState(today);
-  const [hidden, setHidden] = useState<Layer[]>([]);
+  const [{ view, hidden }, savePrefs] = useCalendarPrefs();
   const [sheet, setSheet] = useState<HrItem | SalesItem | null>(null);
   const days = useMemo(() => viewDays(view, day), [view, day]);
   const q = useFeed(days[0], days[days.length - 1], open);
@@ -32,7 +32,7 @@ export default function CompanyCalendarScreen() {
   const byDay = useMemo(() => groupByDay((feed?.items ?? []).filter((i) => !hidden.includes(layerOf(i))), days), [feed, hidden, days]);
   if (!open || (q.error instanceof ApiError && q.error.status === 403)) return <FeatureOff name="The company calendar" />;
 
-  const flip = (l: Layer) => setHidden((was) => (was.includes(l) ? was.filter((x) => x !== l) : [...was, l]));
+  const flip = (l: Layer) => savePrefs({ hidden: hidden.includes(l) ? hidden.filter((x) => x !== l) : [...hidden, l] });
   const openItem = (i: FeedItem) => {
     if (i.kind === 'company') router.push(`/calendar/${i.id}?on=${i.onDay}` as Href);
     else setSheet(i);
@@ -54,7 +54,7 @@ export default function CompanyCalendarScreen() {
         ) : null),
       }} />
       <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
-        <Segmented value={view} onChange={setView} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }]} />
+        <Segmented value={view} onChange={(next: CalendarView) => savePrefs({ view: next })} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }]} />
         <Row>
           <Arrow icon="chevron-back" label={`Previous ${view}`} onPress={() => setDay(step(view, day, -1, today))} />
           <T kind="h2">{title}</T>

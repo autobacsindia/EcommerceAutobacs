@@ -165,7 +165,7 @@ export default function PastSaleScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: id ? 'Correct past sale' : 'Add a past sale' }} />
-      {id && q.error ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
+      {id && q.error && !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
         : id && q.data && !q.data.can.edit ? <Card><T>You cannot correct this sale.</T></Card>
           : <Form key={q.data?.id ?? 'new'} sale={id ? q.data : undefined} />}
     </Screen>

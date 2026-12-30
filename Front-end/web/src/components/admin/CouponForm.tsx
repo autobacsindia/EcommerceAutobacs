@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { couponMessage } from '@/components/admin/adminMessages';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { usePanel } from '@/lib/usePanel';
 import { useAllVehicles } from '@/hooks/queries/useVehicleMakes';
@@ -70,6 +72,8 @@ export function couponToForm(c: any): CouponFormValues {
 const label = 'block text-sm font-medium text-gray-700 mb-1';
 const input = 'w-full border border-gray-300 rounded-lg px-3 py-2';
 
+type SavedCoupon = Parameters<typeof couponMessage>[1];
+
 export default function CouponForm({ initial, couponId }: { initial: CouponFormValues; couponId?: string }) {
   const router = useRouter();
   const { base } = usePanel();
@@ -119,8 +123,10 @@ export default function CouponForm({ initial, couponId }: { initial: CouponFormV
       appliesTo: { ...v.appliesToRest, vehicles: v.vehicles },
     };
     try {
-      if (couponId) await apiClient.put(API_ENDPOINTS.COUPON_DETAIL(couponId), payload);
-      else await apiClient.post(API_ENDPOINTS.COUPONS, payload);
+      const { coupon } = couponId
+        ? await apiClient.put<{ coupon?: SavedCoupon }>(API_ENDPOINTS.COUPON_DETAIL(couponId), payload)
+        : await apiClient.post<{ coupon?: SavedCoupon }>(API_ENDPOINTS.COUPONS, payload);
+      if (coupon) showActionMessage(couponMessage(couponId ? 'changed' : 'created', coupon));
       router.push(`${base}/coupons`);
     } catch (err: any) {
       setError(err.message || 'Failed to save coupon');

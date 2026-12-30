@@ -83,7 +83,7 @@ describe('product: only what changed, and no money worked out on the phone', () 
   test('bad amounts and an emptied MRP are refused', () => {
     expect(productBody({ ...productDraftOf(product()), price: '12a' }, product(), NOW).errors.price).toBeTruthy();
     expect(productBody({ ...productDraftOf(product()), price: '-5' }, product(), NOW).errors.price).toBeTruthy();
-    expect(productBody({ ...productDraftOf(product()), originalPrice: '' }, product(), NOW).errors.originalPrice).toMatch(/RV web/);
+    expect(productBody({ ...productDraftOf(product()), originalPrice: '' }, product(), NOW).errors.originalPrice).toMatch(/cannot be emptied/);
     expect(amountOf('₹ 1,299.50')).toBe(1299.5);
     expect(amountOf('1.234')).toBeNull();
   });
@@ -137,7 +137,7 @@ describe('product: only what changed, and no money worked out on the phone', () 
   });
   test('the confirm question names the money and visibility changes', () => {
     expect(productSummary({ price: 100, productType: 'simple', stock: 'low', isActive: false, name: 'X' }, product()))
-      .toBe('price ₹38999 → ₹100, stock → low stock, switched OFF (hidden from the website), 1 other change');
+      .toBe('price from ₹38999 to ₹100, stock from in stock to low stock, switched OFF (hidden from the website), 1 other change');
   });
   test('someone else’s change to a field being saved is caught', () => {
     const loaded = product();

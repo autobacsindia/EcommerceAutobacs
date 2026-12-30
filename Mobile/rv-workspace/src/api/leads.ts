@@ -8,7 +8,7 @@
  */
 import type { Http } from './http';
 import type {
-  FollowUpStatus, LeadContact, LeadPerson, LeadWrite, MetaLead, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
+  FollowUpStatus, LeadContact, LeadPerson, LeadWrite, MetaLead, MetaLeadActivity, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
   WebsiteLead, WebsiteLeadDetail, WebsiteLeadPage,
 } from './types';
 
@@ -26,7 +26,7 @@ export type LeadListOpts = {
   /** Meta only. */
   due?: 'overdue' | 'today'; tab?: string;
 };
-export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string };
+export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string; noBuyReason?: string };
 
 export interface LeadsApi {
   /** Who a lead can be moved to. Empty unless the server lets this person move leads (GTM head, admin). */
@@ -36,7 +36,7 @@ export interface LeadsApi {
   websiteEdit(id: string, next: LeadContact, seen: LeadContact): Promise<LeadWrite<WebsiteLead>>;
   metaPeople(): Promise<LeadPerson[]>;
   metaMove(id: string, userId: string): Promise<LeadWrite<MetaLead>>;
-  metaEdit(id: string, edit: { revision: number; changes: Record<string, string>; extras: Record<string, string> }): Promise<LeadWrite<MetaLead>>;
+  metaEdit(id: string, edit: { revision: number; changes: Record<string, string | null>; extras: Record<string, string> }): Promise<LeadWrite<MetaLead>>;
 
   /** Everyone leads can be filtered by (value = what `person` takes). */
   websiteFilterPeople(): Promise<{ value: string; label: string }[]>;
@@ -55,6 +55,10 @@ export interface LeadsApi {
   metaRelease(id: string): Promise<LeadWrite<MetaLead>>;
   metaFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<MetaLead>>;
   metaReschedule(id: string, input: { nextAt: string; reason?: string }): Promise<LeadWrite<MetaLead>>;
+  /** Heads and the admin ask; only the person following up answers. */
+  metaAsk(id: string, question: string): Promise<LeadWrite<MetaLead>>;
+  metaAnswer(id: string, answer: string): Promise<LeadWrite<MetaLead>>;
+  metaActivity(days: 1 | 7 | 30): Promise<MetaLeadActivity>;
 }
 
 const enc = encodeURIComponent;
@@ -90,6 +94,7 @@ export function followUpBody(input: FollowUpInput): Record<string, string> {
   const body: Record<string, string> = { status: input.status, note: input.note.trim() };
   if (input.nextAt) body.nextAt = input.nextAt;
   if (input.lateReason?.trim()) body.lateReason = input.lateReason.trim();
+  if (input.noBuyReason) body.noBuyReason = input.noBuyReason;
   return body;
 }
 
@@ -121,5 +126,8 @@ export function createLeadsApi(http: Http): LeadsApi {
     metaFollowUp: (id, input) => http.post(`${M}/${enc(id)}/follow-ups`, followUpBody(input)),
     metaReschedule: (id, { nextAt, reason }) =>
       http.post(`${M}/${enc(id)}/next-follow-up`, { nextAt, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
+    metaAsk: (id, question) => http.post(`${M}/${enc(id)}/explanation`, { question: question.trim() }),
+    metaAnswer: (id, answer) => http.post(`${M}/${enc(id)}/explanation/answer`, { answer: answer.trim() }),
+    metaActivity: (days) => http.get<MetaLeadActivity>(`${M}/activity?days=${days}`),
   };
 }

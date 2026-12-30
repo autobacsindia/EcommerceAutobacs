@@ -41,6 +41,7 @@ jest.mock('@/lib/http/tokenManager', () => ({
 }));
 
 // The rating box has its own tests (components/orderRating); here only where it mounts.
+jest.mock('@/components/installerRequests/OrderInstallerCard', () => ({ __esModule: true, default: ({ orderId }: { orderId: string }) => <div data-testid="order-installer">{orderId}</div> }));
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({
   __esModule: true,
   default: ({ orderId }: { orderId: string }) => <div data-testid="order-rating">rating box {orderId}</div>,

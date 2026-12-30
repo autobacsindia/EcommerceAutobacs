@@ -10,7 +10,6 @@ const SETUP = 'Setup';
 const TODAY = { href: '/hr', label: 'Today’s attendance' };
 const LEAVE = { href: '/hr/leave', label: 'Leave requests' };
 const FIX = { href: '/hr/fixes', label: 'Attendance fixes' };
-const OT = { href: '/hr/overtime', label: 'Overtime approvals' };
 const EMP = { href: '/hr/employees', label: 'Employees' };
 const PAYROLL = { href: '/hr/payroll', label: 'Payroll' };
 const TYPES = { href: '/hr/leave-types', label: 'Leave types' };
@@ -61,17 +60,6 @@ export const HR_WORKFLOWS: Workflow[] = [
       { title: 'A day to fix', icon: 'calendar', link: FIX, do: ['Read the time and the reason. Approve it, or reject it with a reason.'], notes: [{ kind: 'rule', text: 'No team head is asked. HR decides alone.' }] },
       { title: 'A held clock-in', icon: 'eye', link: FIX, do: ['Press **See photo**. Is it the same person?', 'Accept or reject it.'], notes: [{ kind: 'rule', text: 'It does not count until you accept it.' }] },
       { title: 'Finish before payroll', icon: 'lock', link: FIX, do: ['Clear both lists before you prepare the month.'], notes: [{ kind: 'stop', text: 'A month that is locked for pay cannot change.' }] },
-    ],
-  },
-  {
-    id: 'approve-overtime', title: 'Approve overtime', group: DAILY, icon: 'clock', for: ALL, page: '/hr/overtime',
-    summary: 'Only approved minutes are paid.',
-    keywords: 'overtime extra hours minutes approve',
-    steps: [
-      { title: 'It appears by itself', icon: 'bell', by: 'The system', do: ['When someone works past the limit, it shows after the day closes.'] },
-      { title: 'Open Overtime approvals', icon: 'inbox', link: OT, do: ['Open **Overtime approvals**.'], notes: [{ kind: 'rule', text: 'One yes is enough: yours or the team head’s, whoever is first.' }] },
-      { title: 'Decide', icon: 'decide', link: OT, do: ['Approve all, press **Edit minutes** to approve less, or reject it.'], notes: [{ kind: 'stop', text: 'You can never approve more than was worked, or your own.' }] },
-      { title: 'It is paid', icon: 'money', by: 'Payroll', do: ['The approved minutes are in that month’s pay.'] },
     ],
   },
   {
@@ -160,7 +148,7 @@ export const HR_WORKFLOWS: Workflow[] = [
     summary: 'You prepare and lock. The admin approves. Then it is paid.',
     keywords: 'salary month payslip lock prepare approve bonus deduction',
     steps: [
-      { title: 'Clear everything first', icon: 'list', link: FIX, do: ['Decide all leave, home days, attendance fixes and overtime of the month.'], notes: [{ kind: 'stop', text: 'The system lets you lock with open items. They would then be missing from the pay.' }] },
+      { title: 'Clear everything first', icon: 'list', link: FIX, do: ['Decide all leave, home days and attendance fixes of the month.'], notes: [{ kind: 'stop', text: 'The system lets you lock with open items. They would then be missing from the pay.' }] },
       { title: 'Prepare', icon: 'calculator', link: PAYROLL, do: ['When the month is over, open **Payroll** and press **Prepare**. It is only a draft.'] },
       { title: 'Check each person', icon: 'eye', link: PAYROLL, do: ['Read who is left out, and why.', 'Also check that no new person is still on “Joining”.'] },
       { title: 'Add extra lines', icon: 'plus', link: PAYROLL, do: ['Press **Add bonus / deduction** for Roav Points, arrears or an advance.', 'After any change press **Recalculate**.'] },
@@ -187,7 +175,7 @@ export const HR_WORKFLOWS: Workflow[] = [
     keywords: 'holiday shift grace late rule site location settings',
     steps: [
       { title: 'Add the holidays', icon: 'calendar', link: { href: '/hr/holidays', label: 'Holidays' }, do: ['Open **Holidays** and press **Add holiday**. Do it before the year starts.'], notes: [{ kind: 'stop', text: 'Removing a past holiday can turn that day into an absent day.' }] },
-      { title: 'Set the work times', icon: 'clock', link: { href: '/hr/rules', label: 'Attendance rules' }, do: ['Open **Attendance rules**. Set the grace time, half day and overtime, then save.'] },
+      { title: 'Set the work times', icon: 'clock', link: { href: '/hr/rules', label: 'Attendance rules' }, do: ['Open **Attendance rules**. Set the grace time and half day, then save.'] },
       { title: 'Set the places', icon: 'map', link: { href: '/hr/settings', label: 'Work sites & settings' }, do: ['Open **Work sites & settings** and press **Add site**. People can clock in only inside the circle.'] },
       { title: 'Tell the staff', icon: 'megaphone', link: { href: '/hr/announcements', label: 'Announcements' }, do: ['Post an announcement before a rule changes.'], notes: [{ kind: 'rule', text: 'Changes work at once for every month that is not locked. Nobody approves them, so check twice.' }] },
     ],

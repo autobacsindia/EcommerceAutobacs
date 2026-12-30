@@ -21,25 +21,25 @@ export type MarketingArea = {
 };
 
 export const MARKETING_AREAS: MarketingArea[] = [
-  { key: 'products', label: 'Products', text: 'Edit products — names, prices, images, stock and SEO. New products and models are added on RV web.', href: '/marketing/products' },
+  { key: 'products', label: 'Products', text: 'Add and edit products: names, prices, models, images, stock and SEO.', href: '/marketing/products' },
   { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: '/marketing/brands' },
   { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: '/marketing/categories' },
   { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: '/marketing/vehicles' },
-  { key: 'orders', label: 'Orders', text: 'Every order with its status, payment and source — to look at. Export and order pages are on RV web.', href: '/marketing/orders' },
+  { key: 'orders', label: 'Orders', text: 'Every order with its status, payment, refund and source, and export to Excel. To look at: the order page is on RV web.', href: '/marketing/orders' },
   { key: 'extra-received', label: 'Extra payments received', text: 'Extra money customers paid outside the website, with screenshot and reason.', href: '/extra-received' },
-  { key: 'blog', label: 'Blog & media', text: 'Edit and publish blog posts, approve comments. New posts, the gallery and videos are on RV web.', href: '/marketing/blog' },
+  { key: 'blog', label: 'Blog & media', text: 'Write, edit and publish blog posts, the photo gallery and videos, and approve comments.', href: '/marketing/blog' },
   { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: '/marketing/seo' },
   { key: 'coupons', label: 'Coupons', text: 'Make and edit discount codes, and switch them on or off.', href: '/marketing/coupons' },
   { key: 'qr-campaigns', label: 'QR coupons', text: 'QR codes for posts and posters: people scan, get a personal coupon, and you see who bought.', href: '/qr-coupons' },
-  { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits and dates. The discount ladders and invite lists are on RV web.', href: '/marketing/campaigns' },
+  { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: go live or off, results, limits, dates, discount tiers and the invited list.', href: '/marketing/campaigns' },
   { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes, stock and the live odds — publish, switch off, clone.', href: '/marketing/spin' },
   { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — make, edit, switch on or off.', href: '/marketing/banners' },
   { key: 'festival-theme', label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look — choose it, set its dates, switch it on or off.', href: '/marketing/festival' },
-  { key: 'leads', label: 'Leads', text: 'Every enquiry from the website and where each one is up to — to look at. Claiming and status changes are on RV web.', href: '/marketing/leads' },
+  { key: 'leads', label: 'Leads', text: 'Every enquiry from the website and where each one is up to: claim them, change status and log contacts.', href: '/marketing/leads' },
   { key: 'instagram-autodm', label: 'Instagram auto-DM', text: 'People who comment a keyword on our reels get your message and link by DM, and become GTM leads.', href: '/marketing/instagram' },
   { key: 'consultation', label: 'Consultations', text: 'Specialist consultation requests from the website.', href: '/marketing/consultations' },
   { key: 'customer-messages', label: 'Messages sent to customers', text: 'Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day.', href: '/customer-messages' },
-  { key: 'site-errors', label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, and why.', href: '/site-errors' },
+  { key: 'site-errors', label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, with examples of each.', href: '/site-errors' },
 ];
 
 /** RV web admin/coupons `describe`: what the code gives, in words. Prints the server's saved values. */

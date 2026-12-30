@@ -12,7 +12,7 @@ import SalesTypeChecks from '@/components/payments/payLater/SalesTypeChecks';
 import { ReturnList } from '@/components/staff/returns/ReturnsBoard';
 import WorkQueueList from '@/components/staff/work/WorkQueueList';
 import LeaveInbox from '@/components/hr/LeaveInbox';
-import OvertimeQueue from '@/components/hr/OvertimeQueue';
+import ClaimList from '@/components/orderClaims/ClaimList';
 import DiscountApprovalsList from './DiscountApprovalsList';
 import PriceCorrectionQueue from './PriceCorrectionQueue';
 
@@ -62,8 +62,8 @@ function embedFor(key: string, isAdmin: boolean, focus: string | null): ReactNod
     case 'return_refunds': return <ReturnList queue="refund" showRefund />;
     case 'return_payouts': return <ReturnList queue="payout" showRefund />;
     case 'return_checks': return <ReturnList queue="review" />;
+    case 'order_claims': return <ClaimList mode="queue" />;
     case 'leave': return <LeaveInbox />;
-    case 'overtime': return <OvertimeQueue />;
     default: return null;
   }
 }

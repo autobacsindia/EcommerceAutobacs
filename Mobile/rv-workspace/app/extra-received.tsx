@@ -1,11 +1,12 @@
 /**
  * Extra payments received (RV web /team/extra-received): money a customer already
  * paid outside the website (UPI / bank) on top of their order, added by the
- * admin / Marketing head with a screenshot. Read only here, as on RV web's page.
+ * admin / Marketing head with a screenshot.
  *   GET /staff/extra-received?from=&to=&cursor=   (accounts, marketing, admin)
  * Every figure — each row's original / extra / new total and the totals for the
  * whole filter — is the server's. Voided entries are listed but not counted.
- * Adding, editing or voiding an entry stays on RV web (on the order).
+ * Edit and Void show when the server's `can` allows them (src/orders/ExtraActions.tsx).
+ * A new entry is added on the order (src/orders/OrderExtras.tsx).
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -20,6 +21,7 @@ import { dayLabel } from '../src/lib/handover';
 import { openPdf } from '../src/lib/openPdf';
 import { AuthImage } from '../src/tasks/AuthImage';
 import { EXTRA_RECEIVED_KEY } from '../src/work/keys';
+import { ExtraActions } from '../src/orders/ExtraActions';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, Screen, T } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
@@ -84,6 +86,7 @@ function Entry({ r, canOpenOrder }: { r: ReceivedRow; canOpenOrder: boolean }) {
       ) : null}
       {big ? <AuthImage url={big} style={{ width: '100%', height: 360 }} onPress={() => setBig(null)} /> : null}
       {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
+      <ExtraActions x={r} records={EXTRA_RECEIVED_KEY} />
       {canOpenOrder ? (
         <Button label="Open order" icon="receipt-outline" onPress={() => router.push({ pathname: '/orders/[id]', params: { id: r.orderId, list: 'processing' } })} />
       ) : null}
@@ -135,7 +138,7 @@ export default function ExtraReceived() {
         empty={<Empty icon="wallet-outline" title={`No extra payments recorded${from || to ? ' in these dates' : ' yet'}`} />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((r) => <Entry key={r.id} r={r} canOpenOrder={canOpenOrder} />)}</View>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Adding, correcting or voiding an entry: RV web, on the order.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>To add an entry, open the order.</T>
     </Screen>
   );
 }

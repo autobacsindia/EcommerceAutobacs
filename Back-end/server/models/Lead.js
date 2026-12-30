@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { SOURCE_TYPES, LEAD_STATUSES, FOLLOW_UP_STATUS_KEYS } from "../config/leadConstants.js";
+import { SOURCE_TYPES, LEAD_STATUSES, FOLLOW_UP_STATUS_KEYS, NO_BUY_REASON_KEYS } from "../config/leadConstants.js";
 import AutoAssignSchema from "./shared/autoAssignSchema.js";
 import LeadResolutionSchema from "./shared/leadResolutionSchema.js";
 
@@ -23,7 +23,7 @@ const LeadSourceSchema = new mongoose.Schema(
   {
     type: { type: String, enum: SOURCE_TYPES, required: true },
     ref: { type: mongoose.Schema.Types.ObjectId, refPath: "sources.refModel" },
-    refModel: { type: String, enum: ["Consultation", "Order", "Cart", "User", "StockNotificationRequest", "InstagramAutoDmRule", "QrRegistration"] },
+    refModel: { type: String, enum: ["Consultation", "Order", "Cart", "User", "StockNotificationRequest", "InstagramAutoDmRule", "QrRegistration", "Coupon"] },
     capturedAt: { type: Date, default: Date.now },
     // Small denormalized detail for list display without a join (cart total,
     // vehicle/makeModel, item count). Kept intentionally tiny.
@@ -129,6 +129,9 @@ const LeadSchema = new mongoose.Schema(
     // this copy drives the badge and the "Follow-up" filter without reading history.
     followUpStatus: { type: String, enum: FOLLOW_UP_STATUS_KEYS, default: undefined },
     followUpStatusAt: { type: Date, default: undefined },
+    // Coupon leads: the newest reason they gave for not buying (NO_BUY_REASONS). Every one
+    // recorded stays in `activities` (meta.noBuyReason).
+    noBuyReason: { type: String, enum: NO_BUY_REASON_KEYS, default: undefined },
 
     // ── Priority score ────────────────────────────────────────────────────────
     // Denormalized 0–100 hotness/priority, computed by utils/leadScore.js on every

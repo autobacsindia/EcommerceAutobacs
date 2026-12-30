@@ -8,6 +8,9 @@ const listShifts = jest.fn();
 const updateShift = jest.fn();
 const getSettings = jest.fn();
 const updatePolicy = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/hr/api', () => ({
   hrApi: {
     listShifts: (...a: unknown[]) => listShifts(...a),
@@ -19,10 +22,10 @@ jest.mock('@/lib/hr/api', () => ({
 
 const shift = {
   id: 'S1', name: 'Showroom', start: '10:00', end: '19:00', graceMinutes: 10, earlyGraceMinutes: 10, absentBelowMinutes: 120,
-  halfDayMinMinutes: 270, overtimeAfterMinutes: 540, latesPerHalfDayLop: 3, weeklyOff: [0], isDefault: true, active: true, rev: 4,
+  halfDayMinMinutes: 270, latesPerHalfDayLop: 3, weeklyOff: [0], isDefault: true, active: true, rev: 4,
 };
 const settings = {
-  marksPerHalfDayLop: 3, overtimeMultiplier: 2, punctualityBonusPaise: 50000, punctualityFullMaxMarks: 2, punctualityHalfMaxMarks: 4, rev: 7,
+  marksPerHalfDayLop: 3, punctualityBonusPaise: 50000, punctualityFullMaxMarks: 2, punctualityHalfMaxMarks: 4, rev: 7,
 };
 
 beforeEach(() => {
@@ -37,7 +40,7 @@ it('shows each rule with a plain example', async () => {
   expect(screen.getByText('Shift ends 19:00. Leaving before 18:50 = 1 mark.')).toBeTruthy();
   expect(await screen.findByText(/^3 marks = ½ day salary cut\. 6 marks = 1 day/)).toBeTruthy();
   expect(screen.getByText(/₹500 a month\. Full for 0–2 marks\. Half for 3–4 marks\. None for 5\+ marks/)).toBeTruthy();
-  expect(screen.getByText(/paid as 2 hours of normal pay/)).toBeTruthy();
+  expect(screen.queryByText(/overtime/i)).toBeNull();
 });
 
 it('the example follows what HR types', async () => {
@@ -54,7 +57,8 @@ it('saves only the month rules that changed, bonus in paise, with the rev', asyn
   fireEvent.change(await screen.findByLabelText('Punctuality bonus'), { target: { value: '600' } });
   fireEvent.click(screen.getByRole('button', { name: /save month rules/i }));
   await waitFor(() => expect(updatePolicy).toHaveBeenCalledWith(7, { punctualityBonusPaise: 60000 }));
-  expect(await screen.findByText('Saved.')).toBeTruthy();
+  // Says what changed, never the bonus amount.
+  await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: 'Month rules saved', detail: 'Punctuality bonus amount changed.' })));
 });
 
 it('refuses a half-bonus limit below the full-bonus limit without calling the server', async () => {
@@ -69,9 +73,9 @@ it('saves changed shift rules with the shift rev and shows a server conflict', a
   updateShift.mockRejectedValue(new ApiError(409, 'Changed by someone else. Reload.', '/x'));
   wrap(<PolicySettings />);
   const form = await screen.findByRole('form', { name: /rules for showroom/i });
-  fireEvent.change(within(form).getByLabelText('Overtime after'), { target: { value: '570' } });
+  fireEvent.change(within(form).getByLabelText('Late grace'), { target: { value: '15' } });
   fireEvent.click(within(form).getByRole('button', { name: /save shift rules/i }));
-  await waitFor(() => expect(updateShift).toHaveBeenCalledWith('S1', 4, { overtimeAfterMinutes: 570 }));
+  await waitFor(() => expect(updateShift).toHaveBeenCalledWith('S1', 4, { graceMinutes: 15 }));
   expect(await within(form).findByRole('alert')).toHaveTextContent(/someone else/i);
 });
 

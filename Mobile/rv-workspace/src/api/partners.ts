@@ -7,7 +7,11 @@
  *   GET  /accounts?status=&after=         GET /accounts/:id
  *   POST /accounts/:id/approve            { mode:'new' } | { mode:'link', supplierId, copyBank }
  *   POST /accounts/:id/{request-changes,reject,suspend,unsuspend}   { note }
+ *   POST /accounts                        { mode, supplierId?, companyName, contactName, email, phone, city }   make the login
+ *   POST /accounts/:id/reset-password     {}      a new temporary password; the old one stops working
+ *   GET  /accounts/:id/documents/gst-certificate | cancelled-cheque      the private file
  *   GET  /listings?status=&after=         GET /listings/:id         GET /listings/:id/images/:index (private photo)
+ *   GET  /listings/:id/stock-moves?after= the supplier's whole stock history
  *   POST /listings/:id/quote              { categories, price }      the server's pricing figures for a typed price (read only)
  *   POST /listings/:id/approve-new        { rev, product, price, keepHidden, imageIndexes, drivesStock, override?, overrideReason? }
  *   POST /listings/:id/approve-link       { rev, productId, setPrice, price?, override?, overrideReason? }
@@ -20,6 +24,9 @@
  *   PUT  /margin-rules                    { categoryId: null | id, targetPct, floorPct }   (percent as typed, e.g. "30" or "27.5")
  *   DELETE /margin-rules/:categoryId      the category goes back to the default
  *   GET  /categories[?page=]              the website's categories, for "new product" and a category rule
+ *
+ * A temporary password comes back ONCE, in the answer to those two calls. Callers keep it in screen state
+ * only: never in the query or mutation cache, a log, a toast or storage.
  *
  * MONEY PATH (apply changes the live website price). The phone works out no
  * price and no margin: it prints the server's suggestedPrice / margins and sends
@@ -59,6 +66,16 @@ export type PartnerAccount = PartnerAccountRow & {
 };
 export type ApproveAccountInput = { mode: 'new' } | { mode: 'link'; supplierId: string; copyBank: boolean };
 export type PartnerAccountAction = 'request-changes' | 'reject' | 'suspend' | 'unsuspend';
+
+/** Making a login for a supplier we already buy from ('link', with supplierId) or a new one. */
+export type CreateLoginInput = {
+  mode: 'new' | 'link'; supplierId?: string; companyName: string; contactName: string; email: string; phone: string; city: string;
+};
+export type LoginCredentials = {
+  account: { id: string; companyName: string; phone: string };
+  credentials: { email: string; temporaryPassword: string };
+};
+export type PartnerDocument = 'gst-certificate' | 'cancelled-cheque';
 
 export type PriceOverride = { override?: boolean; overrideReason?: string };
 
@@ -145,6 +162,9 @@ export const partnerPaths = {
   approveAccount: (id: string) => `${BASE}/accounts/${enc(id)}/approve`,
   accountRoles: (id: string) => `${BASE}/accounts/${enc(id)}/roles`,
   accountAction: (id: string, action: PartnerAccountAction) => `${BASE}/accounts/${enc(id)}/${action}`,
+  resetLogin: (id: string) => `${BASE}/accounts/${enc(id)}/reset-password`,
+  document: (id: string, kind: PartnerDocument) => `${BASE}/accounts/${enc(id)}/documents/${kind}`,
+  stockMoves: (id: string, after = '') => list(`listings/${enc(id)}/stock-moves`, { after }),
   listings: (status: string, after = '') => list('listings', { status, after }),
   listing: (id: string) => `${BASE}/listings/${enc(id)}`,
   listingAction: (id: string, action: 'request-changes' | 'reject') => `${BASE}/listings/${enc(id)}/${action}`,
@@ -169,6 +189,12 @@ export interface PartnersApi {
   approveAccount(id: string, body: ApproveAccountInput): Promise<{ account: PartnerAccount; bankChanged: boolean }>;
   setAccountRoles(id: string, roles: PartnerRoles): Promise<PartnerAccount>;
   accountAction(id: string, action: PartnerAccountAction, note: string): Promise<PartnerAccount>;
+  /** The answer carries the temporary password, this once. Do not cache it. */
+  createLogin(body: CreateLoginInput): Promise<LoginCredentials>;
+  resetLogin(id: string): Promise<LoginCredentials>;
+  /** Downloads one of the supplier's papers for the phone's viewer; the file's address. */
+  document(id: string, kind: PartnerDocument, contentType: string): Promise<string>;
+  stockMoves(id: string, after: string | null): Promise<PartnerPage<PartnerStockMove>>;
   listings(status: PartnerListingStatus, after: string | null): Promise<PartnerPage<PartnerListingRow>>;
   listing(id: string): Promise<PartnerListing>;
   listingAction(id: string, action: 'request-changes' | 'reject', note: string): Promise<void>;
@@ -199,7 +225,13 @@ const approved = (r: RawApprove): ApproveListingResult => ({ listing: r.listing 
 type RawPage<T> = { items?: T[]; nextCursor?: string | null };
 const page = <T,>(r: RawPage<T>): PartnerPage<T> => ({ items: r.items ?? [], nextCursor: r.nextCursor || null });
 
-export function createPartnersApi(http: Http): PartnersApi {
+const EXTENSION: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' };
+/** What the downloaded paper is called on the phone. */
+export const documentFileName = (kind: PartnerDocument, contentType: string) => `${kind}.${EXTENSION[contentType] ?? 'jpg'}`;
+
+type Files = { baseUrl: string; download: (url: string, headers: Record<string, string>, fileName: string) => Promise<string> };
+
+export function createPartnersApi(http: Http, files?: Files): PartnersApi {
   return {
     counts: async () => (await http.get<{ counts: PartnerCounts }>(partnerPaths.counts)).counts,
     accounts: async (status, after) => page(await http.get<RawPage<PartnerAccountRow>>(partnerPaths.accounts(status, after ?? ''))),
@@ -211,6 +243,13 @@ export function createPartnersApi(http: Http): PartnersApi {
     setAccountRoles: async (id, roles) => (await http.patch<{ account: PartnerAccount }>(partnerPaths.accountRoles(id), roles)).account,
     accountAction: async (id, action, note) =>
       (await http.post<{ account: PartnerAccount }>(partnerPaths.accountAction(id, action), { note })).account,
+    createLogin: (body) => http.post<LoginCredentials>(`${BASE}/accounts`, body),
+    resetLogin: (id) => http.post<LoginCredentials>(partnerPaths.resetLogin(id), {}),
+    async document(id, kind, contentType) {
+      if (!files) throw new Error('Papers cannot be opened here.');
+      return files.download(`${files.baseUrl}${partnerPaths.document(id, kind)}`, await http.authHeader(), documentFileName(kind, contentType));
+    },
+    stockMoves: async (id, after) => page(await http.get<RawPage<PartnerStockMove>>(partnerPaths.stockMoves(id, after ?? ''))),
     listings: async (status, after) => page(await http.get<RawPage<PartnerListingRow>>(partnerPaths.listings(status, after ?? ''))),
     listing: async (id) => (await http.get<{ listing: PartnerListing }>(partnerPaths.listing(id))).listing,
     async listingAction(id, action, note) { await http.post(partnerPaths.listingAction(id, action), { note }); },

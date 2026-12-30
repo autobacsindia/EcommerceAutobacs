@@ -25,7 +25,7 @@ export const CHOICE_LABEL: Record<AlarmChoice, string> = {
   late: 'Late today',
   not_coming: 'Not coming in',
   working_outside: 'Working outside',
-  overtime: 'Overtime',
+  overtime: 'Still working',
   forgot: 'Forgot to clock out',
   left_early: 'Left early',
   official_work: 'Official work outside',
@@ -38,7 +38,7 @@ const TONE: Partial<Record<AlarmChoice, ChipTone>> = {
   late: 'warn', not_coming: 'bad', forgot: 'warn', left_early: 'warn', left_for_day: 'warn', overtime: 'info', official_work: 'info', working_outside: 'info',
 };
 
-/** The extra the person gave: arrival time for "late", length for "overtime". */
+/** The extra the person gave: arrival time for "late", how much longer for "still working". */
 function detail(r: AttendanceReason): string {
   if (r.choice === 'late' && r.expectedAt) return `Will arrive by ${timeLabel(r.expectedAt)}`;
   if (r.choice === 'overtime' && r.overtimeMinutes) return `Staying ${minutesLabel(r.overtimeMinutes)} more`;

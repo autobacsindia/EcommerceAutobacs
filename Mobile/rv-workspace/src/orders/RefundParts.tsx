@@ -6,7 +6,10 @@
  *                     with a note. Shown only when the server lists 'approve' /
  *                     'reject' in the line's actions.
  *   OrderRefunds      every cancellation with the server's refund amount and
- *                     status; Send / Retry refund when its `canSendRefund` says so.
+ *                     status; Send / Retry refund when its `canSendRefund` says so,
+ *                     and Check Razorpay (`canCheckRazorpay`) for one already
+ *                     sent from the Razorpay dashboard. Mark as refunded / not refunded
+ *                     sets the status by hand when the money went back another way.
  *
  * Nothing is optimistic. Each button asks once more (showing the server's amount
  * where it has one), is off while sending, and the order on screen is replaced
@@ -18,14 +21,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, moneyApi, type OrderCancellation, type WorkOrder } from '../api';
+import { errorMessage, moneyApi, orderMoneyApi, type OrderCancellation, type RazorpayCheck, type WorkOrder } from '../api';
+import { methodLabel, newPaidOutside, paidOutsideProblem, razorpayCheckText, type PaidOutside } from '../api/orderMoney';
+import { formatDay } from '../lib/dates';
 import { rupees } from '../lib/format';
 import { refundReviewActions, refundStatusText } from '../lib/money';
-import { HOME_KEY, REFUNDS_KEY, WORK_QUEUE_KEY } from '../work/keys';
+import { HOME_KEY, orderWorkKey, REFUNDS_KEY, WORK_QUEUE_KEY } from '../work/keys';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
 import { ReasonBox } from '../ui/kit';
 import { showToast } from '../ui/toast';
+import { Actions, ActionText, Box, ConfirmMoney, PaidOutsideFields, ReasonAction, useMoneyAction } from './moneyParts';
 
 /** After a refund answer (done or refused): show the server's order, re-read the queues it left. */
 function useRefundWrite<A>(orderId: string, fn: (arg: A) => Promise<WorkOrder>, done: string) {
@@ -87,7 +93,67 @@ export function LineRefundReview({ orderId, itemId, name, actions }: { orderId: 
   );
 }
 
-function RefundRow({ orderId, c, first }: { orderId: string; c: OrderCancellation; first: boolean }) {
+/**
+ * Set the status by hand (admin, accounts, marketing head — the server's flags):
+ * the money already went back outside Razorpay, or it did not after all. Nothing is
+ * sent. The server takes only the full amount it says is owed, and refuses a second one.
+ */
+function MarkRefund({ orderId, customer, c }: { orderId: string; customer: string; c: OrderCancellation }) {
+  const qc = useQueryClient();
+  const [step, setStep] = useState<null | 'form' | 'confirm' | 'not'>(null);
+  const [form, setForm] = useState<PaidOutside>(newPaidOutside);
+  const key = orderWorkKey(orderId);
+  const common = {
+    records: [key], also: [WORK_QUEUE_KEY, REFUNDS_KEY, HOME_KEY],
+    onDone: (next: WorkOrder) => { qc.setQueryData(key, next); setStep(null); setForm(newPaidOutside()); },
+  };
+  const amount = c.refundAmount;
+  const mark = useMoneyAction({ ...common, send: (f: PaidOutside) => orderMoneyApi.markRefunded(orderId, c.id, f, amount ?? 0), done: 'Marked as refunded' });
+  const undo = useMoneyAction({ ...common, send: (reason: string) => orderMoneyApi.markNotRefunded(orderId, c.id, reason), done: 'Marked as not refunded' });
+  const canMark = !!c.canMarkRefunded && amount != null;
+  if (!canMark && !c.canMarkNotRefunded) return null;
+
+  if (step === 'form' && canMark) {
+    const problem = paidOutsideProblem(form);
+    return (
+      <Box title={`Record a refund of ${rupees(amount)} paid outside Razorpay`} hint="This records money that has already gone back. Nothing is sent to the customer from here.">
+        <PaidOutsideFields value={form} onChange={setForm} />
+        {problem && form.offlineMethod ? <T kind="caption">{problem}</T> : null}
+        <Actions act={mark} label="Continue" onPress={() => setStep('confirm')} onBack={() => setStep(null)} disabled={!!problem} backLabel="Cancel" />
+      </Box>
+    );
+  }
+  if (step === 'confirm' && canMark) {
+    return (
+      <ConfirmMoney
+        title="Record this refund?"
+        rows={[['Amount', rupees(amount)], ['Paid to', customer], ['How', methodLabel(form.offlineMethod)], ['Reference', form.reference.trim()], ['Paid on', formatDay(form.paidAt)]]}
+        note="Only if the customer already has this money. Nothing is sent from here."
+        act={mark}
+        label="Yes, mark as refunded"
+        onConfirm={() => void mark.run(form)}
+        onBack={() => setStep('form')}
+      />
+    );
+  }
+  if (step === 'not' && c.canMarkNotRefunded) {
+    return (
+      <View style={{ gap: spacing.sm }}>
+        <ReasonAction act={undo} label="Why was this not refunded after all? It goes back to “refund not sent yet”." confirmLabel="Mark as not refunded" onBack={() => setStep(null)} />
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 4 }}>
+      <ActionText act={mark} />
+      <ActionText act={undo} />
+      {canMark ? <Button label="Mark as refunded" onPress={() => setStep('form')} /> : null}
+      {c.canMarkNotRefunded ? <Button label="Mark as not refunded" onPress={() => setStep('not')} /> : null}
+    </View>
+  );
+}
+
+function RefundRow({ orderId, customer, c, first }: { orderId: string; customer: string; c: OrderCancellation; first: boolean }) {
   const [asking, setAsking] = useState(false);
   const send = useRefundWrite(orderId, () => moneyApi.sendRefund(orderId, c.id), 'Refund sent');
   const failed = c.refundStatus === 'failed';
@@ -120,18 +186,40 @@ function RefundRow({ orderId, c, first }: { orderId: string; c: OrderCancellatio
           <Button label={failed ? 'Retry refund' : 'Send refund'} variant="primary" icon="send-outline" onPress={() => setAsking(true)} />
         )
       ) : null}
+      {c.refundPaidBy ? (
+        <T kind="caption">Paid outside the website: {methodLabel(c.refundPaidBy.method)}{c.refundPaidBy.reference ? `, ref ${c.refundPaidBy.reference}` : ''}</T>
+      ) : null}
+      {asking ? null : <MarkRefund orderId={orderId} customer={customer} c={c} />}
+    </View>
+  );
+}
+
+/** A refund made on the Razorpay dashboard is found and recorded here. It only reads Razorpay. */
+function CheckRazorpay({ orderId }: { orderId: string }) {
+  const act = useMoneyAction<void, RazorpayCheck>({
+    send: () => orderMoneyApi.checkRazorpay(orderId),
+    records: [orderWorkKey(orderId)],
+    also: [WORK_QUEUE_KEY, REFUNDS_KEY, HOME_KEY],
+    done: razorpayCheckText,
+  });
+  return (
+    <View style={{ gap: 4 }}>
+      <Button label={act.busy ? 'Checking Razorpay…' : 'Check Razorpay'} icon="refresh-outline" loading={act.busy} onPress={() => void act.run()} />
+      <T kind="caption">Looks for refunds already made on Razorpay and records them here. It does not send money.</T>
+      <ActionText act={act} />
     </View>
   );
 }
 
 export function OrderRefunds({ order }: { order: WorkOrder }) {
   const list = order.cancellations ?? [];
-  if (!list.length) return null;
+  if (!list.length && !order.canCheckRazorpay) return null;
   return (
     <View style={{ gap: spacing.sm }}>
       <T kind="label">Refunds</T>
       <Card style={{ gap: spacing.sm }}>
-        {list.map((c, i) => <RefundRow key={c.id} orderId={order.id} c={c} first={i === 0} />)}
+        {list.map((c, i) => <RefundRow key={c.id} orderId={order.id} customer={order.customer.name} c={c} first={i === 0} />)}
+        {order.canCheckRazorpay ? <CheckRazorpay orderId={order.id} /> : null}
       </Card>
     </View>
   );

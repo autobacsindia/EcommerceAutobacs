@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { couponMessage } from '@/components/admin/adminMessages';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, EyeOff, Eye } from 'lucide-react';
 import Link from 'next/link';
@@ -66,10 +68,11 @@ export default function AdminCouponsPage() {
     }
   };
 
-  const handleDelete = async (id: string, code: string) => {
-    if (!confirm(`Delete coupon "${code}"? This cannot be undone.`)) return;
+  const handleDelete = async (c: Coupon) => {
+    if (!confirm(`Delete coupon "${c.code}"? This cannot be undone.`)) return;
     try {
-      await apiClient.delete(API_ENDPOINTS.COUPON_DETAIL(id));
+      await apiClient.delete(API_ENDPOINTS.COUPON_DETAIL(c._id));
+      showActionMessage(couponMessage('deleted', c));
       fetchCoupons(page);
     } catch (err: any) {
       alert(err.message || 'Failed to delete coupon');
@@ -79,6 +82,7 @@ export default function AdminCouponsPage() {
   const toggleActive = async (c: Coupon) => {
     try {
       await apiClient.put(API_ENDPOINTS.COUPON_DETAIL(c._id), { isActive: !c.isActive });
+      showActionMessage(couponMessage(c.isActive ? 'off' : 'on', c));
       fetchCoupons(page);
     } catch (err: any) {
       alert(err.message || 'Failed to update coupon');
@@ -139,7 +143,7 @@ export default function AdminCouponsPage() {
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-3">
                     <Link href={`${base}/coupons/edit/${c._id}`} className="text-blue-600 hover:text-blue-800"><Edit className="h-4 w-4" /></Link>
-                    {isAdmin && <button onClick={() => handleDelete(c._id, c.code)} className="text-red-600 hover:text-red-800"><Trash2 className="h-4 w-4" /></button>}
+                    {isAdmin && <button onClick={() => handleDelete(c)} className="text-red-600 hover:text-red-800"><Trash2 className="h-4 w-4" /></button>}
                   </div>
                 </td>
               </tr>

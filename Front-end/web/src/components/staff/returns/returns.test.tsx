@@ -1,6 +1,7 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import toast, { Toaster } from 'react-hot-toast';
 import ReturnPanel from './ReturnPanel';
 import RaiseReturnButton from './RaiseReturnDialog';
 import { tabsFor, type ReturnDetail } from './types';
@@ -282,6 +283,30 @@ describe('bank-transfer refund paid by the admin', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout/cancel', { rev: 1 }));
   });
 
+  it('recording the refund says so once the server agrees — never with bank details, never on a refusal', async () => {
+    act(() => toast.remove());
+    get.mockResolvedValue({ success: true, return: { ...offline, payout: payout({ can: { edit: false, cancel: false, pay: true, reject: false } }) } });
+    let refuse = true;
+    post.mockImplementation((url: string) => {
+      if (url.endsWith('/refund-preview')) return Promise.resolve(preview());
+      return refuse ? Promise.reject(new Error('no')) : Promise.resolve({ success: true });
+    });
+    wrap(<><ReturnPanel id="r1" showRefund /><Toaster /></>);
+    fireEvent.change(await screen.findByPlaceholderText(/UTR 4123/), { target: { value: 'UTR412345678901' } });
+    const record = () => {
+      fireEvent.click(screen.getByRole('button', { name: /I've paid ₹11,610/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, record ₹11,610' }));
+    };
+    record();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close message' })).toBeNull();
+    refuse = false;
+    record();
+    const box = (await screen.findByRole('button', { name: 'Close message' })).parentElement;
+    expect(box).toHaveTextContent(/Refund payment recorded for return .*₹11,610 paid to Amalek K\. The refund is complete\./);
+    expect(box).not.toHaveTextContent(/UTR4123|6789|HDFC/);
+  });
+
   it('once the admin has opened the account number, accounts can no longer edit or cancel', async () => {
     get.mockResolvedValue({ success: true, return: { ...offline, payout: payout({ revealedAt: '2026-12-05T11:00:00Z', revealedByName: 'Admin', can: { edit: false, cancel: false, pay: false, reject: false } }) } });
     post.mockResolvedValue(preview());
@@ -356,6 +381,17 @@ describe('raise a return', () => {
       }],
     },
   };
+
+  it('says why each item cannot come back, instead of guessing', async () => {
+    get.mockResolvedValue({ ...options, options: { ...options.options, lines: [{
+      ...options.options.lines[0], name: 'Installation', returnableQuantity: 0, blockedReason: 'This is a service.',
+    }] } });
+    wrap(<RaiseReturnButton orderId="o1" />);
+    fireEvent.click(screen.getByRole('button', { name: /Raise return/ }));
+    expect(await screen.findByText(/Nothing on this order can be returned/)).toBeInTheDocument();
+    expect(screen.getByText(/This is a service\./)).toBeInTheDocument();
+    expect(screen.queryByText(/not delivered yet/i)).not.toBeInTheDocument();
+  });
 
   it('needs a photo, the unboxing video (or a Drive/YouTube link), and the unused declaration for a customer reason', async () => {
     get.mockResolvedValue(options);

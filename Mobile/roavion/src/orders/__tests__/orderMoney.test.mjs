@@ -1,7 +1,7 @@
 /** Order price breakdown + address: the server's numbers, read as they are. Run: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { customerFeeLines, toOrderMoney, toShippingAddress } from '../orderMoney.ts';
+import { customerFeeLines, refundStatusLabel, toRefundInfo, toOrderMoney, toShippingAddress } from '../orderMoney.ts';
 
 test('fee lines: docket, fuel and payment fold into Shipping fee, to the paisa', () => {
   const out = customerFeeLines([
@@ -89,4 +89,12 @@ test('delivery address: the order snapshot, one street part per line', () => {
   );
   assert.equal(toShippingAddress(null), null);
   assert.equal(toShippingAddress({ landmark: '  ' }), null);
+});
+
+test('refund information: only a real refund, and "Refunded" only when completed', () => {
+  assert.equal(toRefundInfo(undefined), null);
+  assert.equal(toRefundInfo({ status: 'pending', amount: 0 }), null); // empty record on older orders
+  assert.deepEqual(toRefundInfo({ requestedAt: '2026-12-01', amount: 499.5, status: 'failed', refundMethod: 'offline' }), { amount: 499.5, status: 'failed', method: 'offline' });
+  assert.equal(refundStatusLabel('completed'), 'Refunded');
+  for (const s of ['pending', 'processing', 'failed']) assert.doesNotMatch(refundStatusLabel(s), /Refunded/);
 });

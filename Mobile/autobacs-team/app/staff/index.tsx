@@ -1,18 +1,20 @@
 /**
  * HR: all staff (GET /hr/employees — HR/admin only on the server; 25 a page,
- * keyset by name). Search by name or employee code, filter by team, tap a
- * person for their attendance, leave, salary and documents. Read-only.
+ * keyset by name). Search by name or employee code, filter by team and by who
+ * still works here, tap a person for their attendance, leave, salary and documents.
  */
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../../src/api';
 import { useCapabilityState } from '../../src/auth/capabilities';
-import { canSeeStaff, employeeStatusLabel, searchTerm, TEAM_OPTIONS, teamLabel } from '../../src/lib/staff';
-import { colors, radius, spacing } from '../../src/theme';
-import { Button, Card, Chip, EmptyState, ErrorState, Field, haptic, Li, Screen, SkeletonList, T } from '../../src/ui';
+import { canSeeStaff, employeeStatusLabel, searchTerm, STAFF_STATUSES, teamLabel, type StaffStatus } from '../../src/lib/staff';
+import { TeamPicks } from '../../src/staff/Gate';
+import { colors } from '../../src/theme';
+import { Button, Card, Chip, EmptyState, ErrorState, Field, Li, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { ShowMore } from '../../src/ui/ShowMore';
 import { Pressable } from '../../src/ui/selectable';
 
 /** Wait for typing to stop before asking the server (one request, not one per letter). */
@@ -30,11 +32,12 @@ export default function StaffList() {
   const allowed = canSeeStaff(caps);
   const [text, setText] = useState('');
   const [team, setTeam] = useState('');
+  const [status, setStatus] = useState<StaffStatus>('current');
   const q = searchTerm(useDebounced(text));
 
   const list = useInfiniteQuery({
-    queryKey: ['staff', 'list', q, team],
-    queryFn: ({ pageParam }) => api.staffList({ q, team }, pageParam),
+    queryKey: ['staff', 'list', q, team, status],
+    queryFn: ({ pageParam }) => api.staffList({ q, team, status }, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled: allowed,
@@ -54,6 +57,8 @@ export default function StaffList() {
 
   return (
     <Screen edges={['bottom']} onRefresh={() => list.refetch()}>
+      <Button label="Reports and HR tools" icon="grid-outline" onPress={() => router.push('/staff/tools')} />
+      <Button label="Add employee" icon="person-add-outline" onPress={() => router.push('/staff/edit')} />
       <Field
         label="Search by name or code"
         value={text}
@@ -64,32 +69,8 @@ export default function StaffList() {
         returnKeyType="search"
         maxLength={60}
       />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-        {TEAM_OPTIONS.map((t) => {
-          const on = t.value === team;
-          return (
-            <Pressable
-              key={t.value || 'all'}
-              onPress={() => {
-                haptic.light();
-                setTeam(t.value);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              style={{
-                paddingHorizontal: spacing.md,
-                paddingVertical: 6,
-                borderRadius: radius.md,
-                borderWidth: 1.5,
-                borderColor: on ? colors.primary : colors.line,
-                backgroundColor: colors.card,
-              }}
-            >
-              <T kind={on ? 'bodyBold' : 'small'}>{t.label}</T>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <Segmented value={status} onChange={setStatus} options={STAFF_STATUSES} />
+      <TeamPicks value={team} onChange={setTeam} />
 
       {list.isPending ? (
         <SkeletonList rows={6} />
@@ -119,12 +100,10 @@ export default function StaffList() {
         </Card>
       ) : (
         <Card>
-          <EmptyState icon="people-outline" title="No one found" message="Try another name, code or team." />
+          <EmptyState icon="people-outline" title="No one found" message="Try another name, code, team or group." />
         </Card>
       )}
-      {list.hasNextPage ? (
-        <Button label="Show more" onPress={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} />
-      ) : null}
+      <ShowMore q={list} />
     </Screen>
   );
 }

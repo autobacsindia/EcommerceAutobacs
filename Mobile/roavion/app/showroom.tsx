@@ -16,7 +16,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -28,6 +27,7 @@ import { defaultLook, displacedBy, fittedSlotKeys, paintHex, partCount, planCart
 import Showroom3D from '../src/garage/showroom/Showroom3D';
 import { showroomModel } from '../src/garage/showroom/models';
 import { STAGE_BG } from '../src/garage/showroom/showroomHtml';
+import { useLightStatusBar } from '../src/ui/BrandBackdrop';
 import {
   DEFAULT_SHOWROOM_CAR, findSlot, MORE_MODELS_NOTE, PART_FINISHES, showroomCarBySlug, showroomCarFor, SLOT_GROUPS, slotsInGroup, type Slot, type SlotGroup,
 } from '../src/garage/slots';
@@ -80,6 +80,7 @@ export default function ShowroomRoute() {
 }
 
 function ShowroomScreen() {
+  useLightStatusBar();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const toast = useToast();
@@ -291,8 +292,6 @@ function ShowroomScreen() {
 
   return (
     <View style={s.screen}>
-      <StatusBar style="light" />
-
       {/* The garage fills the screen; everything else floats over it. */}
       <View style={StyleSheet.absoluteFill}>
         {stage === 'failed' ? (

@@ -43,15 +43,41 @@ function framesDir(): Directory {
   return d;
 }
 
-/** Move freshly captured frames out of the cache so they survive until sent. */
-export function keepFramesForQueue(frames: Frame[]): Frame[] {
+/**
+ * Move freshly captured frames out of the cache so they survive until sent.
+ * `move()` finishes later and only then does `uri` say where the file is: without
+ * the `await` the queue kept the OLD address and the punch could never be sent.
+ */
+export async function keepFramesForQueue(frames: Frame[]): Promise<Frame[]> {
   if (isWeb) return frames;
-  const dir = framesDir();
-  return frames.map((fr) => {
+  const kept: Frame[] = [];
+  for (const fr of frames) {
     const f = new File(fr.uri);
-    f.move(dir);
-    return { uri: f.uri, mimeType: fr.mimeType };
-  });
+    try {
+      await f.move(framesDir());
+    } catch {
+      // Not moved (disk full…): it is still where it was, and `uri` says so.
+    }
+    kept.push({ uri: f.uri, mimeType: fr.mimeType });
+  }
+  return kept;
+}
+
+const nameOf = (uri: string) => uri.split('/').pop() ?? uri;
+
+/**
+ * Where the frames of a waiting punch really are, or null when one is gone. A
+ * punch saved before 30 Dec 2026 may name the old place; the file kept its name.
+ */
+export async function findFrames(frames: Frame[]): Promise<Frame[] | null> {
+  if (isWeb) return frames;
+  const found: Frame[] = [];
+  for (const fr of frames) {
+    const here = [new File(fr.uri), new File(framesDir(), nameOf(fr.uri))].find((f) => f.exists);
+    if (!here) return null;
+    found.push({ ...fr, uri: here.uri });
+  }
+  return found;
 }
 
 /** Delete frames from the phone (after upload, refusal, expiry or cancel). */
@@ -70,9 +96,11 @@ export async function deleteFrames(frames: Frame[]): Promise<void> {
 /** Remove frames no queued punch refers to (e.g. the app died mid-capture). */
 export async function sweepOrphanFrames(keep: Set<string>): Promise<void> {
   if (isWeb) return;
+  // By name: a waiting punch may still hold the address its photo had before it was moved.
+  const names = new Set([...keep].map(nameOf));
   try {
     for (const entry of framesDir().list()) {
-      if (entry instanceof File && !keep.has(entry.uri)) entry.delete();
+      if (entry instanceof File && !names.has(nameOf(entry.uri))) entry.delete();
     }
   } catch {
     /* best effort */

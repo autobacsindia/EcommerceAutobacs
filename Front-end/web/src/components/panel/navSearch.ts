@@ -74,6 +74,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'roav-points/all': 'incentives rewards points score',
   incentives: 'rewards points score',
   'google-reviews': 'ratings screenshots stars',
+  'order-claims': 'claim website order points sold by phone customer called',
   questions: 'product questions ask answer q&a',
   'sales-ratings': 'service ratings feedback stars',
   'site-errors': 'bugs crashes website problems failed',
@@ -98,7 +99,6 @@ const PAGE_KEYWORDS: Record<string, string> = {
   // Both the HR team's "HR panel" link and the HR panel's own "Today's attendance".
   '/hr': 'hr attendance today present absent punch',
   '/hr/leave': 'holiday time off absence vacation',
-  '/hr/overtime': 'extra hours ot',
   '/hr/reasons': 'alarm late reasons',
   '/hr/late-early': 'attendance late early report punctuality',
   '/hr/employees': 'staff people team members',

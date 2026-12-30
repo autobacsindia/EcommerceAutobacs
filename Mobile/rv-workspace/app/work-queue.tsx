@@ -21,8 +21,11 @@ import { WORK_QUEUE_KEY } from '../src/work/keys';
 import { colors } from '../src/theme';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { InstallerChip } from '../src/orders/OrderInstaller';
+import { PinButton } from '../src/orders/PinButton';
+import { loadedCount } from '../src/lib/listResult';
 import { listFilters } from '../src/lib/listFilters';
-import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { ListFilters, ResultLine, useListFilters } from '../src/ui/ListFilters';
 import { Pressable } from '../src/ui/selectable';
 
 const EMPTY: Record<WorkQueue, string> = {
@@ -49,12 +52,14 @@ function Row({ o, last }: { o: WorkRow; last: boolean }) {
           <T kind="small" numberOfLines={2}>{o.lines.map((l) => `${l.name}${l.quantity > 1 ? ` ×${l.quantity}` : ''}`).join(', ')}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             {o.summary ? <Chip label={o.summary} tone="info" /> : null}
+            <InstallerChip status={o.installer} />
             {e?.overdue ? <Chip label={`${e.overdue} overdue${e.noReason ? ' · no reason' : ''}`} tone="bad" /> : null}
             {e?.dueToday ? <Chip label="Due today" tone="warn" /> : null}
             {e?.missing ? <Chip label="No delivery date" tone="warn" /> : null}
             <T kind="caption">{[o.city, o.soldBy, formatWhen(o.enteredAt ?? o.paidAt ?? o.createdAt)].filter(Boolean).join(' · ')}</T>
           </View>
         </View>
+        <PinButton orderId={o.id} pinned={!!o.pinned} />
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </Li>
     </Pressable>
@@ -93,6 +98,7 @@ export default function WorkQueueScreen() {
         <Segmented value={queue} onChange={setPicked} options={queues.map((v) => ({ value: v, label: WORK_QUEUE_LABELS[v] }))} />
       ) : null}
       <ListFilters list={list} placeholder="Order number, customer or phone" />
+      <ResultLine summary={loadedCount(query.data?.pages, query.hasNextPage)} noun={['order', 'orders']} money={false} />
       <PagedList
         query={query}
         what={WORK_QUEUE_LABELS[queue]}

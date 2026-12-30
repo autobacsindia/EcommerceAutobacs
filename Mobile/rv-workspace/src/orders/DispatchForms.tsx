@@ -29,7 +29,7 @@ import { showToast } from '../ui/toast';
 import { ItemChooser, PartnerPicker, PhotoStrip, useCarriers } from './dispatchParts';
 
 /** After a dispatch answer (saved or refused): show the server's order, re-read the lists it moved between. */
-function useDispatch(orderId: string, kind: 'ship' | 'own', onDone: () => void) {
+export function useDispatch(orderId: string, kind: 'ship' | 'own', onDone: () => void) {
   const qc = useQueryClient();
   return useMutation({
     meta: { haptic: true },

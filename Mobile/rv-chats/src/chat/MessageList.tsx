@@ -28,7 +28,7 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Attachment, Message, Person } from '../api/types';
-import { canEditMessage, dayLabel, editSavable, reminderChoices, senderName } from '../lib/format';
+import { canEditMessage, dayLabel, editSavable, isOrderUpdate, reminderChoices, senderName } from '../lib/format';
 import { remindAbout } from '../push/push';
 import { buildRows, rowIndexOf, type Row } from '../lib/rows';
 import { photosOf } from '../lib/media';
@@ -301,7 +301,7 @@ export function MessageList({
       .then(async ([c]) => {
         const key = draftKey(meId, c.id);
         const had = getDraft(key);
-        placeDraft(key, { text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
+        placeDraft(key, { ...had, text: privateReplyText(m, had?.text ?? ''), files: had?.files ?? [], mentions: had?.mentions ?? [] });
         await qc.invalidateQueries({ queryKey: keys.channels });
         router.push({ pathname: '/chat/[id]', params: { id: c.id } });
       })
@@ -318,7 +318,8 @@ export function MessageList({
     const mine = m.sender?.id === meId;
     const items: MessageAction[] = [];
     if (onQuote && replyable(m)) items.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline', run: () => onQuote(m) });
-    if (onOpenThread && !m.threadRoot && m.kind === 'user') {
+    const update = isOrderUpdate(m) && !m.deleted && !m.pending;
+    if (onOpenThread && !m.threadRoot && (m.kind === 'user' || update)) {
       items.push({ key: 'thread', label: 'Reply in thread', icon: 'chatbubbles-outline', run: () => onOpenThread(m) });
     }
     if (groupChat && !mine && canPick(m) && m.sender) {
@@ -342,10 +343,10 @@ export function MessageList({
       items.push({ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline', run: () => router.push({ pathname: '/forward', params: { msg: m.id } }) });
     }
     if (canAskSeen(m, meId)) items.push({ key: 'seen', label: 'Message info', icon: 'eye-outline', run: () => setSeenFor(m) });
-    if (m.kind === 'user' && !m.deleted && !m.pending) {
+    if ((m.kind === 'user' || update) && !m.deleted && !m.pending) {
       if (starredOn) items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
-      items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
+      if (!update) items.push({ key: 'remind', label: 'Remind me', icon: 'alarm-outline', run: () => askReminder(m) });
       if (tasksOn && canMakeTask(m)) items.push({ key: 'task', label: 'Make a task', icon: 'checkbox-outline', run: () => setTaskFor(m) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }

@@ -39,6 +39,11 @@ class UserRepository extends BaseRepository {
     return q;
   }
 
+  /** [{ _id, email }] for these exact (lower-case) e-mails. */
+  findIdsByEmails(emails) {
+    return emails.length ? User.find({ email: { $in: emails } }).select('email').lean() : Promise.resolve([]);
+  }
+
   async findByPhone(phone, session = null) {
     let q = User.findOne({ phone });
     if (session) q = q.session(session);

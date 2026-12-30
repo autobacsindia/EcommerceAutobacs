@@ -2,7 +2,7 @@ import { createSalesApi, salesPaths, type SalesProduct, type SalesQuotation } fr
 import { createMockSalesApi } from '../src/api/salesMock';
 import {
   MAX_QTY, maxQuantity, lineProblem as quantityProblem, accountChangeProblems, accountTypeBody, addProduct, altMobileProblem, approvalBlocks, customLine, discountRuleProblem, editState, emptyForm,
-  formFromQuotation, formProblem, isDeepDiscount, lineProblem, mobileProblem, moveLine, normalizeMobile, quotationBody, quotationMessage,
+  formFromQuotation, formProblem, isDeepDiscount, lineProblem, mobileProblem, moveLine, normalizeMobile, quotationBody, quotationMessage, revisionLine,
   type FormLine, type QuotationForm,
 } from '../src/lib/sales';
 import { accessFor } from '../src/lib/roles';
@@ -38,6 +38,8 @@ describe('paths are the panel’s own', () => {
     expect(salesPaths.pastSales({ q: 'nair', from: '2026-11-01', to: '2026-11-30', deleted: true, cursor: 'x' }))
       .toBe('/staff/past-sales?q=nair&from=2026-11-01&to=2026-11-30&deleted=1&cursor=x');
     expect(salesPaths.restorePastSale('s1')).toBe('/staff/past-sales/s1/restore');
+    expect(salesPaths.pastSales({ filters: { seller: 'none', min: '500' } })).toBe('/staff/past-sales?seller=none&min=500');
+    expect(salesPaths.pastSaleTotals({ from: '', to: '2026-11-30', seller: 'u9' })).toBe('/staff/past-sales/totals?to=2026-11-30&seller=u9');
     expect(salesPaths.ratings('2026-12')).toBe('/order-ratings/panel/monthly?month=2026-12');
   });
 
@@ -364,4 +366,10 @@ describe('past sale form (enter / correct)', () => {
     expect(saved.sale.totalAmount).toBe(6000);
     expect(saved.warnings).toHaveLength(1);
   });
+});
+
+test('an earlier version says its total, discount, who changed it, and a cancelled order', () => {
+  const r = { version: 1, totalAmount: 5000, discount: { percent: 8 }, savedAt: '2026-12-20T05:00:00Z', savedByName: 'Asha', wasAccepted: true };
+  expect(revisionLine(r)).toMatch(/^v1 ₹5,000 \(discount 8%\) · had been accepted, its unpaid order was cancelled · changed .+ by Asha$/);
+  expect(revisionLine({ ...r, discount: null, savedByName: null, wasAccepted: false })).toMatch(/^v1 ₹5,000 · changed [^·]+$/);
 });

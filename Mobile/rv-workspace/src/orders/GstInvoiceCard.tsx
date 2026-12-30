@@ -136,7 +136,7 @@ export function GstInvoiceCard({ orderId }: { orderId: string }) {
 
   const body = () => {
     if (q.isPending) return <><Bone width="50%" height={14} /><Bone width="80%" /></>;
-    if (q.error) {
+    if (q.error && !q.data) {
       return (
         <>
           <T kind="small" style={{ color: colors.bad }}>{errorMessage(q.error)}</T>

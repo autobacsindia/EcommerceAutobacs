@@ -16,13 +16,14 @@ import attendancePunchRepository from '../../../repositories/hr/attendancePunchR
 import attendanceSetupRepository from '../../../repositories/hr/attendanceSetupRepository.js';
 import AppError from '../../../utils/AppError.js';
 import { DATE_RE } from '../../../config/hr.js';
-import { computeDay, overtimeStateAfter, FALLBACK_SHIFT } from './dayRules.js';
+import { computeDay, FALLBACK_SHIFT } from './dayRules.js';
+import { DAY_NO_OVERTIME } from './noOvertime.js';
 import { calendarFacts } from './calendar.js';
 import { istDate, monthOf, addDays } from './time.js';
 
 const MAX_RECOMPUTE_DAYS = 62;
 // What payroll reads: a change to any of these after the lock is an arrears line.
-const PAYROLL_FIELDS = ['status', 'workedMinutes', 'isLate', 'lateMark', 'earlyMark', 'overtimeApprovedMinutes'];
+const PAYROLL_FIELDS = ['status', 'workedMinutes', 'isLate', 'lateMark', 'earlyMark'];
 
 /** The employee's shift, else the company default, else the built-in default. */
 export async function shiftFor(employee, session = null) {
@@ -71,9 +72,6 @@ export async function recomputeDay(employee, date, {
     ...fields,
     workFromHome: homeByDate?.get(date) || null,
     month: monthOf(date),
-    // HR approves overtime on a figure; if the hours later shrink, the approval
-    // shrinks with them; if they grow, the day goes back to the approval queue.
-    ...overtimeStateAfter(before, fields.overtimeMinutes),
     computedAt: now,
   };
   if (locked) {
@@ -117,9 +115,7 @@ export const shapeDay = (d) => (d ? {
   isEarly: !!d.isEarly,
   lateMark: d.lateMark ?? (!!d.isLate && d.status === 'present'),
   earlyMark: !!d.earlyMark,
-  overtimeMinutes: d.overtimeMinutes || 0,
-  overtimeApprovedMinutes: d.overtimeApprovedMinutes || 0,
-  overtimeStatus: d.overtimeStatus || ((d.overtimeMinutes || 0) > 0 ? 'pending' : 'none'),
+  ...DAY_NO_OVERTIME,
   autoClosed: !!d.autoClosed,
   needsReview: !!d.needsReview,
   payrollLocked: !!d.payrollLocked,

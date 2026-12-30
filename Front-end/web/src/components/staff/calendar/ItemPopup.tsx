@@ -20,6 +20,8 @@ import {
   CATEGORIES, colourOf, reminderLabel, whenOf, whoOf,
   type CalendarCategory, type CalendarItem, type CalendarMonth, type Colour, type EventDetail, type EventWrite, type HistoryLine, type LeadDetail,
 } from './types';
+import type { ActionMessageInput } from '@/components/ui/ActionMessage';
+import { calendarMessage, type CalendarAct } from './calendarMessages';
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[6.5rem_1fr] gap-2 text-sm"><dt className="text-gray-600">{label}</dt><dd className="min-w-0 break-words text-gray-900">{children}</dd></div>
@@ -46,7 +48,7 @@ function History({ lines }: { lines: HistoryLine[] }) {
   );
 }
 
-type Shared = { you: CalendarMonth['you']; people: CalendarMonth['people']; isAdmin: boolean; onChanged: (text: string, leads?: boolean) => void; onDirty: (dirty: boolean) => void; onClose: () => void };
+type Shared = { you: CalendarMonth['you']; people: CalendarMonth['people']; isAdmin: boolean; onChanged: (message: ActionMessageInput | null, leads?: boolean) => void; onDirty: (dirty: boolean) => void; onClose: () => void };
 
 /** Whatever was clicked: an event of the calendar's own, a lead, a due or a task. */
 export default function ItemPopup({ item, ...shared }: Shared & { item: CalendarItem }) {
@@ -63,11 +65,11 @@ export function EventPopup({ id, you, people, onChanged, onDirty, onClose }: Sha
   const [error, setError] = useState('');
   const show = (event: EventDetail) => qc.setQueryData(staffKeys.calendarItem(`event:${id}`), event);
   const act = useMutation({
-    mutationFn: (run: () => Promise<EventWrite>) => run(),
-    onSuccess: (res) => {
+    mutationFn: ({ run }: { does: CalendarAct; run: () => Promise<EventWrite> }) => run(),
+    onSuccess: (res, { does }) => {
       if (res.event?.kind === 'event') show(res.event);
       setMode('view'); setError('');
-      onChanged(res.outcome === 'deleted' ? 'Deleted.' : 'Saved.');
+      onChanged(calendarMessage(does, res, q.data));
       if (res.outcome === 'deleted') onClose();
     },
     onError: (e) => {
@@ -84,7 +86,7 @@ export function EventPopup({ id, you, people, onChanged, onDirty, onClose }: Sha
   if (mode === 'edit') {
     return <EventForm day={e.day} you={you} people={people} existing={e} moveOnly={!e.can.edit} onDirty={() => onDirty(true)}
       onCancel={() => { view(); void q.refetch(); }}
-      onSaved={(res) => { if (res.event?.kind === 'event') show(res.event); view(); onChanged('Saved.'); }} />;
+      onSaved={(res) => { if (res.event?.kind === 'event') show(res.event); view(); onChanged(calendarMessage('changed', res, e)); }} />;
   }
   const asksOutcome = e.category === 'follow_up' || e.category === 'lead';
   return (
@@ -101,12 +103,12 @@ export function EventPopup({ id, you, people, onChanged, onDirty, onClose }: Sha
         {e.done && <Row label="Done">{formatDateTimeIST(e.doneAt)}{e.doneByName && `, ${e.doneByName}`}{e.outcome && <span className="block">{e.outcome.label}{e.outcome.note && `: ${e.outcome.note}`}</span>}</Row>}
       </dl>
       <Problem>{error}</Problem>
-      {mode === 'done' && <OutcomeForm busy={act.isPending} onCancel={view} onSave={(outcome, note) => act.mutate(() => setEventDone(id, { rev: e.rev, done: true, outcome, note }))} />}
+      {mode === 'done' && <OutcomeForm busy={act.isPending} onCancel={view} onSave={(outcome, note) => act.mutate({ does: 'done', run: () => setEventDone(id, { rev: e.rev, done: true, outcome, note }) })} />}
       {mode === 'delete' && (
         <div className="space-y-2 rounded-lg bg-red-50 p-3">
           <p className="text-sm text-red-900">Delete “{e.title}” from the calendar{e.wholeTeam || e.people.length > 1 ? ' for everyone on it' : ''}?</p>
           <div className="flex gap-2">
-            <button type="button" className={DANGER} disabled={act.isPending} onClick={() => act.mutate(() => deleteEvent(id, e.rev))}>Yes, delete</button>
+            <button type="button" className={DANGER} disabled={act.isPending} onClick={() => act.mutate({ does: 'deleted', run: () => deleteEvent(id, e.rev) })}>Yes, delete</button>
             <button type="button" className={PLAIN} onClick={view}>No, keep it</button>
           </div>
         </div>
@@ -114,8 +116,8 @@ export function EventPopup({ id, you, people, onChanged, onDirty, onClose }: Sha
       {mode === 'view' && e.can.work && (
         <div className="flex flex-wrap gap-2">
           {e.done
-            ? <button type="button" className={PLAIN} disabled={act.isPending} onClick={() => act.mutate(() => setEventDone(id, { rev: e.rev, done: false }))}>Mark not done</button>
-            : <button type="button" className={PRIMARY} disabled={act.isPending} onClick={() => (asksOutcome ? setMode('done') : act.mutate(() => setEventDone(id, { rev: e.rev, done: true })))}>{act.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Mark done</button>}
+            ? <button type="button" className={PLAIN} disabled={act.isPending} onClick={() => act.mutate({ does: 'reopened', run: () => setEventDone(id, { rev: e.rev, done: false }) })}>Mark not done</button>
+            : <button type="button" className={PRIMARY} disabled={act.isPending} onClick={() => (asksOutcome ? setMode('done') : act.mutate({ does: 'done', run: () => setEventDone(id, { rev: e.rev, done: true }) }))}>{act.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Mark done</button>}
           <button type="button" className={PLAIN} onClick={() => setMode('edit')}>{e.can.edit ? 'Edit' : 'Change date'}</button>
           {e.can.edit && <button type="button" className={DANGER} onClick={() => setMode('delete')}>Delete</button>}
         </div>
@@ -155,10 +157,12 @@ function LeadPopup({ kind, id, isAdmin, onChanged, onDirty }: Shared & { kind: '
   const l: LeadDetail = q.data;
   const path = kind === 'meta' ? `/staff/meta-leads/${id}` : `/staff/leads/${id}`;
   const deadline: FollowUpDeadline = { closing: CLOSING_STATUSES, lateReasonNeeded: l.lateReasonNeeded, dueAt: l.day ? `${l.day}T${l.time}:00+05:30` : null };
-  const saved = (res: { success: boolean; warning?: string }) => {
+  const saved = (res: { success: boolean; warning?: string }, moved = false) => {
     setMode('view'); onDirty(false);
     setNote(res.warning ?? ''); // not saved (the lead moved on), or saved with a caution
-    onChanged(res.success ? 'Follow-up saved.' : '', true);
+    onChanged(res.success ? {
+      id: `lead:${id}`, title: `Follow-up ${moved ? 'moved' : 'saved'} for ${l.customer.name || 'this lead'}`, detail: 'It is kept in the lead’s history.',
+    } : null, true);
   };
   const open = (m: 'record' | 'move') => { setNote(''); setMode(m); onDirty(true); };
   const href = `${isAdmin ? '/admin' : '/team'}/${kind === 'meta' ? 'meta-leads' : 'leads'}${isAdmin && kind === 'lead' ? '' : `?id=${id}`}`;
@@ -173,8 +177,8 @@ function LeadPopup({ kind, id, isAdmin, onChanged, onDirty }: Shared & { kind: '
         <Row label="From">{l.from}</Row>
       </dl>
       <Problem>{note}</Problem>
-      {mode === 'record' && <FollowUpRecorder path={path} deadline={deadline} onSaved={saved} onClose={() => { setMode('view'); onDirty(false); }} />}
-      {mode === 'move' && <MoveDeadline lead={{ id, nextFollowUp: { lateReasonNeeded: l.lateReasonNeeded } }} path={path} onSaved={saved}
+      {mode === 'record' && <FollowUpRecorder path={path} deadline={deadline} onSaved={(res) => saved(res)} onClose={() => { setMode('view'); onDirty(false); }} />}
+      {mode === 'move' && <MoveDeadline lead={{ id, nextFollowUp: { lateReasonNeeded: l.lateReasonNeeded } }} path={path} onSaved={(res) => saved(res, true)}
         onError={(e) => setNote(errorMessage(e, 'Could not move the follow-up.'))} onClose={() => { setMode('view'); onDirty(false); }} />}
       {mode === 'view' && (
         <div className="flex flex-wrap gap-2">

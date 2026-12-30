@@ -11,19 +11,17 @@
  *   2. LOP (deduction): days before joining / after the last day
  *   3. LOP (deduction): absences + unpaid leave            → lopDays × daily rate
  *   4. Marks LOP (deduction): late/early marks              → marksLopDays × daily rate
- *   5. Overtime (earning): approved minutes ÷ 60 × hourly × multiplier
- *        hourly = monthly gross ÷ day divisor ÷ (shift minutes ÷ 60)
- *   6. Punctuality bonus (earning): full 0–2 marks, half 3–4, none 5+ or any
+ *   5. Punctuality bonus (earning): full 0–2 marks, half 3–4, none 5+ or any
  *      unapproved absence
- *   7. Adjustments (earning / deduction), HR's one-off lines
- *   8. PF, ESI, PT, TDS (deduction); employer PF/ESI (employer, not deducted)
+ *   6. Adjustments (earning / deduction), HR's one-off lines
+ *   7. PF, ESI, PT, TDS (deduction); employer PF/ESI (employer, not deducted)
  *
  * daily rate = monthly pro-rated earnings ÷ day divisor, where the divisor is the
  * calendar days of the month, or 30 when HrSettings.monthDayBasis is 'fixed_30'.
  * Rounding: services/hr/payroll/money.js (one fraction per line, rounded once,
  * halves up).
  */
-import { ratio, applyRate, toPpm, toHalfDays, fromHalfDays, rupees, dayText } from './money.js';
+import { ratio, applyRate, toHalfDays, fromHalfDays, rupees, dayText } from './money.js';
 
 export const EARNING_ADJUSTMENTS = Object.freeze(['bonus', 'arrears', 'other_earning', 'leave_encashment']);
 export const ADJUSTMENT_LABELS = Object.freeze({
@@ -129,27 +127,7 @@ export function computePayslip({ month, structure, summary, employee = {}, rules
   const lopPaise = lines.filter((l) => ['not_employed', 'lop', 'marks_lop'].includes(l.code)).reduce((s, l) => s + l.amountPaise, 0);
   const earnedGross = Math.max(0, fullGross - lopPaise);
 
-  // ── 5. Overtime ──────────────────────────────────────────────────────────
-  const otMinutes = intOf(summary.otApprovedMinutes);
-  const shiftMinutes = intOf(summary.shiftMinutes) || 540;
-  let otPaise = 0;
-  if (otMinutes > 0) {
-    const mult = structure.overtimeMultiplier ?? rules.overtimeMultiplier;
-    const multPpm = toPpm(mult);
-    const hourlyPaise = ratio([fullGross, 60], [D, shiftMinutes]); // display only
-    if (structure.overtimeEligible === false) {
-      lines.push(line('overtime', 'Overtime', 'earning', 0,
-        `${otMinutes} approved min — not eligible for overtime pay`, { otApprovedMinutes: otMinutes, eligible: false }));
-    } else {
-      // gross × minutes × mult ÷ (D × shiftMinutes): hourly × hours × multiplier in one fraction.
-      otPaise = ratio([fullGross, otMinutes, multPpm], [D, shiftMinutes, 1000000]);
-      lines.push(line('overtime', 'Overtime', 'earning', otPaise,
-        `${otMinutes} min ÷ 60 × ${rupees(hourlyPaise)}/h × ${mult} (hourly = ${rupees(fullGross)} ÷ ${D} days ÷ ${shiftMinutes / 60} h)`,
-        { otApprovedMinutes: otMinutes, multiplier: mult, hourlyPaise, shiftMinutes, dayDivisor: D, monthlyGrossPaise: fullGross, eligible: true }));
-    }
-  }
-
-  // ── 6. Punctuality bonus ─────────────────────────────────────────────────
+  // ── 5. Punctuality bonus ─────────────────────────────────────────────────
   if (structure.punctualityBonusEligible !== false && rules.punctualityBonusPaise > 0) {
     const absent = daysOf(summary.absentUnapproved);
     const full = rules.punctualityBonusPaise;
@@ -164,7 +142,7 @@ export function computePayslip({ month, structure, summary, employee = {}, rules
       { marks, absentUnapproved: absent, share, fullPaise: full }));
   }
 
-  // ── 7. Adjustments ───────────────────────────────────────────────────────
+  // ── 6. Adjustments ───────────────────────────────────────────────────────
   for (const a of adjustments) {
     if (a.cancelledAt) continue;
     const earning = EARNING_ADJUSTMENTS.includes(a.kind);
@@ -172,7 +150,7 @@ export function computePayslip({ month, structure, summary, employee = {}, rules
       intOf(a.amountPaise), a.reason || '', { adjustmentId: String(a._id), kind: a.kind, system: !!a.system }));
   }
 
-  // ── 8. Statutory + structure deductions ─────────────────────────────────
+  // ── 7. Statutory + structure deductions ─────────────────────────────────
   const basic = earnings.find((c) => c.code === 'basic');
   if (structure.pfApplicable !== false) {
     if (!basic) warnings.push('no_basic_for_pf');
@@ -188,9 +166,9 @@ export function computePayslip({ month, structure, summary, employee = {}, rules
   }
 
   // ESI: eligibility on the monthly gross in the salary row; contribution on the
-  // wages actually earned this month (after LOP, with overtime).
+  // wages actually earned this month (after LOP).
   if (structure.esiApplicable !== false && fullGross <= rules.esiGrossThresholdPaise) {
-    const esiWage = earnedGross + otPaise;
+    const esiWage = earnedGross;
     const emp = applyRate(esiWage, rules.esiEmployeeRate);
     const er = applyRate(esiWage, rules.esiEmployerRate);
     const basis = { esiWagePaise: esiWage, thresholdPaise: rules.esiGrossThresholdPaise };
@@ -242,14 +220,13 @@ export function computePayslip({ month, structure, summary, employee = {}, rules
       presentDays: Number(summary.presentDays ?? summary.payableDays ?? 0),
       leaveDays: Number(summary.leaveDays || 0),
       lateMarks: intOf(summary.lateCount),
-      overtimeMinutes: otMinutes,
       marks,
       lateCount: intOf(summary.lateCount),
       earlyCount: intOf(summary.earlyCount),
       marksLopDays,
       absentUnapproved: daysOf(summary.absentUnapproved),
       notEmployedDays: fromHalfDays(notEmployedHalf),
-      shiftMinutes,
+      shiftMinutes: intOf(summary.shiftMinutes) || 540,
     },
   };
 }

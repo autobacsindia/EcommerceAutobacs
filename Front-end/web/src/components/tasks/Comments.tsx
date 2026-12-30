@@ -22,6 +22,7 @@ import {
   type CommentPage, type Task, type TaskComment, type TaskFile,
 } from './types';
 import { Linkified } from './links';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 
 const taskPath = (id: string) => `/staff/tasks/${encodeURIComponent(id)}`;
 
@@ -55,12 +56,22 @@ export function TaskFiles({ task }: { task: Task }) {
       const uploads = await uploadDirect(`${taskPath(task.id)}/uploads`, picked);
       return apiClient.post<{ task: Task }>(`${taskPath(task.id)}/files`, { uploads });
     },
-    onSuccess: () => { setError(''); refresh(); },
+    onSuccess: (_res, picked) => {
+      setError('');
+      refresh();
+      showActionMessage({
+        id: `task-files:${task.id}`, title: `${picked.length === 1 ? 'File' : `${picked.length} files`} added to ${task.code}`,
+        detail: picked.length === 1 ? `${picked[0].name}.` : `${picked.slice(0, 3).map((f) => f.name).join(', ')}${picked.length > 3 ? ` and ${picked.length - 3} more` : ''}.`,
+      });
+    },
     onError: (e) => setError(errorMessage(e, 'Could not upload the files.')),
   });
   const remove = useMutation({
     mutationFn: (f: TaskFile) => apiClient.delete(`${taskPath(task.id)}/files/${encodeURIComponent(f.url.split('/').pop() ?? '')}`),
-    onSuccess: refresh,
+    onSuccess: (_res, f) => {
+      refresh();
+      showActionMessage({ id: `task-files:${task.id}`, title: `File removed from ${task.code}`, detail: `${f.name}.` });
+    },
     onError: (e) => toast.error(errorMessage(e, 'Could not remove the file.')),
   });
   const addFiles = (incoming: File[]) => {

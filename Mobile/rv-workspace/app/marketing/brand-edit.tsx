@@ -24,15 +24,16 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { useBase } from '../../src/ui/useBase';
 
 export default function BrandEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const qc = useQueryClient();
   const one = useQuery({ queryKey: CATALOGUE_KEYS.brand(id ?? 'new'), queryFn: () => catalogueApi.brand(id as string), enabled: !!id });
   const state = loaded(one);
-  const saved = id && state.kind === 'ready' ? state.data : null;
   const [typed, setTyped] = useState<BrandDraft | null>(null);
   const [logo, setLogo] = useState<PickedFile | null>(null);
+  const saved = useBase(id && state.kind === 'ready' ? state.data : null, typed !== null);
   const draft = typed ?? (saved ? brandDraftOf(saved) : EMPTY_BRAND);
   const set = (patch: Partial<BrandDraft>) => setTyped({ ...draft, ...patch });
   const check = brandFields(draft, saved, !!logo);
@@ -69,6 +70,7 @@ export default function BrandEdit() {
       <Section title="Logo">
         <OnePicture savedUrl={saved?.logo} picked={logo} onPick={setLogo} disabled={busy} label="Brand logo" />
       </Section>
+      {saved && id ? <Button label="Its products" icon="cube-outline" disabled={busy} onPress={() => router.push({ pathname: '/marketing/linked-products', params: { kind: 'brand', id, name: saved.name } })} /> : null}
       <SeoFields value={draft.seo} onChange={(seo) => set({ seo })} edited={seoEdited(draft.seo, saved?.seo)} error={errors.seo} defaults={{ title: draft.name || undefined }} />
       {save.error instanceof StaleError ? (
         <Card style={{ gap: spacing.sm }}>

@@ -18,6 +18,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { AppState, Platform, View } from 'react-native';
 import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { retryOnce } from '../src/net/connectivity';
 import { wireAppFocus } from '../src/net/appFocus';
 import { AppLock } from '../src/settings/AppLock';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
@@ -63,7 +64,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     // Supplier data is the supplier's own and changes when procurement acts:
     // short freshness, refetch on focus so a status change shows up promptly.
-    queries: { staleTime: 15_000, gcTime: 5 * 60_000, retry: 1 },
+    queries: { staleTime: 15_000, gcTime: 5 * 60_000, retry: retryOnce },
     // Never retry a write automatically — the user decides to try again.
     mutations: { retry: 0 },
   },

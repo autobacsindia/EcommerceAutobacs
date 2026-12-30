@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toCheckoutQuote, summaryRows, pointsToRequest, normaliseCoupon, quoteBody, isDeliveryPin } from '../summary.ts';
+import { couponRefusal, referralNote, toCheckoutQuote, summaryRows, pointsToRequest, normaliseCoupon, quoteBody, isDeliveryPin } from '../summary.ts';
 
 const RAW = {
   subtotal: 1180, subtotalBeforeTax: 1000, couponDiscount: 100, karmaDiscount: 50, karmaPointsUsed: 50,
@@ -95,4 +95,22 @@ test('money text keeps paise only when there are any, and marks discounts', asyn
   assert.equal(rupeesExact(1123.5), '₹1,123.50');
   assert.equal(rupeesExact(-100), '− ₹100');
   assert.equal(rupeesExact(NaN), '₹0');
+});
+
+test('a refused coupon says why; a referral code with no discount never stops the order', () => {
+  const refused = toCheckoutQuote({ ...RAW, couponError: 'Minimum order ₹5,000', couponErrorCode: 'min_order' });
+  assert.equal(couponRefusal(refused), 'Minimum order ₹5,000');
+  assert.equal(referralNote(refused, 'SAVE100'), null);
+
+  const soft = toCheckoutQuote({ ...RAW, couponError: 'Already used once', couponErrorCode: 'affiliate_no_discount' });
+  assert.equal(couponRefusal(soft), null);
+  assert.equal(referralNote(soft, 'RAVI10'), 'Already used once — no discount on this order, but RAVI10 still credits whoever referred you.');
+  assert.equal(referralNote(soft, null), null);
+
+  for (const q of [null, undefined, toCheckoutQuote(RAW)]) {
+    assert.equal(couponRefusal(q), null);
+    assert.equal(referralNote(q, 'X'), null);
+  }
+  // An older server sends no code: the message is still a refusal.
+  assert.equal(couponRefusal(toCheckoutQuote({ couponError: 'Expired' })), 'Expired');
 });

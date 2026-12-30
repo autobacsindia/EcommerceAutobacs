@@ -4,7 +4,6 @@ import { optionalAuth } from "../middleware/authMiddleware.js";
 import { validateRazorpayOrder, validateRazorpayVerification } from "../middleware/validationMiddleware.js";
 import razorpayService from "../services/razorpayService.js";
 import orderRepository from "../repositories/orderRepository.js";
-import { paymentSessionKeepAlive, attachTokenRefreshInfo } from "../middleware/sessionKeepAlive.js";
 import crypto from 'crypto';
 import { getRedisClient } from '../services/cache/redisClient.js';
 import csrfProtection from '../middleware/csrfMiddleware.js';
@@ -98,10 +97,6 @@ const verifyOrderRateLimit = rateLimit({
   legacyHeaders: false,
 });
 
-// Apply session keep-alive and token refresh middleware to all payment routes
-router.use(paymentSessionKeepAlive);
-router.use(attachTokenRefreshInfo);
-
 // An `authorized` payment is normally captured within seconds; one older than this
 // was never captured and Razorpay returns it on its own, so it must not block paying.
 const AUTHORIZED_IN_FLIGHT_S = 30 * 60;
@@ -175,6 +170,16 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
         success: false,
         code: 'ORDER_CANCELLED',
         message: 'This order was cancelled, so it cannot be paid. Please place the order again.'
+      });
+    }
+
+    // A pre-order is paid through its own token and balance links. A checkout payment
+    // here would charge the whole price at once.
+    if (order.preOrder?.bookingId) {
+      return res.status(409).json({
+        success: false,
+        code: 'PRE_ORDER_PARTS',
+        message: 'This is a pre-order. Please pay using the link on its order page.'
       });
     }
 

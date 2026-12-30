@@ -1,7 +1,7 @@
 /**
  * The attendance policy for a payroll month, as PURE functions (owner
  * decisions 2026-11-26): payable / LOP days, late + early-leave marks → marks
- * LOP, approved overtime, unapproved absences. The DB layer is monthPolicy.js;
+ * LOP, unapproved absences. The DB layer is monthPolicy.js;
  * the app's month screen (viewService.monthView) shows the same numbers.
  *
  * All dates are IST calendar days ('YYYY-MM-DD'); the month is 'YYYY-MM'.
@@ -25,9 +25,6 @@ import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
  * @property {number} earlyCount         days with an early-leave mark (left before end − earlyGraceMinutes, full days only)
  * @property {number} marksPerHalfDayLop the setting used (0 = marks never cost pay)
  * @property {number} marksLopDays       floor(marks / marksPerHalfDayLop) × 0.5 — subtract from payableDays for pay
- * @property {number} otApprovedMinutes  approved overtime minutes (unapproved/rejected overtime = 0)
- * @property {number} otPendingDays      days whose overtime still waits for a decision (not paid yet)
- * @property {number} otPendingMinutes   overtime minutes still waiting for a decision
  * @property {number} absentUnapproved   absent days without approved leave (½ for an un-worked half of a half-leave day)
  * @property {number} unresolvedDays     days needing HR review (open day, pending punch) — resolve before locking
  * @property {object} breakdown          { presentDays, halfDays, absentDays, paidLeaveDays, unpaidLeaveDays,
@@ -68,7 +65,7 @@ export function summariseAttendanceMonth({
     onDutyDays: 0, // informational: on-duty days are already counted as present / half day above
   };
   let employedDays = 0; let payableDays = 0; let lopDays = 0; let absentUnapproved = 0;
-  let lateCount = 0; let earlyCount = 0; let otApprovedMinutes = 0; let otPendingDays = 0; let otPendingMinutes = 0; let unresolvedDays = 0;
+  let lateCount = 0; let earlyCount = 0; let unresolvedDays = 0;
   const pay = (n) => { payableDays += n; };
   const lop = (n) => { lopDays += n; };
 
@@ -95,11 +92,6 @@ export function summariseAttendanceMonth({
     if (d.onDuty && (d.status === 'present' || d.status === 'half_day')) b.onDutyDays += d.onDuty === 'full' ? 1 : 0.5;
     if (d.lateMark) lateCount += 1;
     if (d.earlyMark) earlyCount += 1;
-    otApprovedMinutes += d.overtimeApprovedMinutes || 0;
-    if (d.overtimeStatus === 'pending') {
-      otPendingDays += 1;
-      otPendingMinutes += Math.max(0, (d.overtimeMinutes || 0) - (d.overtimeApprovedMinutes || 0));
-    }
     if (d.needsReview) unresolvedDays += 1;
   }
   const marks = lateCount + earlyCount;
@@ -115,9 +107,6 @@ export function summariseAttendanceMonth({
     earlyCount,
     marksPerHalfDayLop,
     marksLopDays: marksLop(marks, marksPerHalfDayLop),
-    otApprovedMinutes,
-    otPendingDays,
-    otPendingMinutes,
     absentUnapproved,
     unresolvedDays,
     breakdown: b,

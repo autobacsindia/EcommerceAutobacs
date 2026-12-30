@@ -44,6 +44,8 @@ export type Access = {
   bankTransfers: boolean;
   /** Google reviews: GTM sends screenshots, the marketing head (and admin) checks them. */
   googleReviews: boolean;
+  /** Website orders a GTM seller handled by phone: sellers claim, the marketing head (and admin) approves. */
+  orderClaims: boolean;
   /** Order work queues (GET /staff/work?queue=): procurement To do, Deliveries, Customer decisions, Refunds. */
   workQueues: WorkQueue[];
   /** Returns tabs this person works (GET /staff/returns?queue=); empty = no Returns. */
@@ -62,6 +64,8 @@ export type Access = {
   featureSwitches: boolean;
   /** Website errors: the developer team (fix + mark resolved) and the marketing team (read only; the server scopes the list and decides canResolve). */
   siteErrors: boolean;
+  /** Support tickets, product reviews, stock requests, and the company pages (overview, team activity, revenue, staff, reels, press, trade price): the admin only, as on RV web. */
+  adminDesk: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
   hotSoup: boolean;
   /** Handover (someone leaving: last day, note, open work — /staff/departures): every team; the server scopes the list. */
@@ -82,7 +86,7 @@ export type Access = {
   paymentsDesk: boolean;
   /** My profile (photo, name, phone…) — everyone who uses the panel. Change password is hidden for a company login (Me tab). */
   profile: boolean;
-  /** My team + Past members (navFor: every team). The admin's Staff screen (any team, change team / head) stays on RV web. */
+  /** My team + Past members (navFor: every team). The admin changes a team or role on Staff and teams (`adminDesk`). */
   myTeam: boolean;
   /** Lessons and Training (navFor: every team). The admin's own library is /admin on RV web. */
   learning: boolean;
@@ -105,13 +109,15 @@ export type Access = {
   couriers: boolean;
   /** "Add courier partner": procurement, operations, the admin (server mayManageCouriers). Per-row Edit / Record payment follow the server's `can`. */
   courierAdd: boolean;
-  /** Installers on the website's installer map (RV web /team/installers): operations and the admin (server adminOrTeams('operations')). */
+  /** "Installer needed" orders, and the installers on the website's installer map (RV web /team/installer-requests, /team/installers): operations and the admin (server adminOrTeams('operations')). */
   installers: boolean;
+  /** Their team has steps in the installer journey, so "Installer needed" opens for them while it is switched on. */
+  installerSteps: boolean;
   /** Deleting an installer: the admin only (DELETE /installers/admin/:id is admin-only). */
   installerDelete: boolean;
   /** Set up training (RV web /team/training/paths): team heads (server canManageTeam). The admin's own library is on RV web. */
   trainingPaths: boolean;
-  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, the marketing head, the admin. The server picks the kinds. */
+  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, every team head, the admin. The server picks the kinds. */
   approvalsTab: boolean;
   /** Follow-ups (RV web /team/follow-ups): every lead source in one place + today's target + checkout rescue. navFor: GTM only (no admin page). */
   followUps: boolean;
@@ -148,9 +154,9 @@ export const NO_ACCESS: Access = {
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
-  couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
-  followUps: false, calls: false, salesReport: false, salesCoupons: false,
-  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false,
+  couriers: false, courierAdd: false, installers: false, installerSteps: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
+  followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false, adminDesk: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -171,11 +177,11 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       profile: true, myTeam: false, learning: false, priceTools: true, help: true,
       sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       // Training set-up is /admin on RV web (like Lessons and Training above).
-      couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
+      couriers: true, courierAdd: true, installers: true, installerSteps: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
-      followUps: false, calls: true, salesReport: true, salesCoupons: false,
+      followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
-      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false, adminDesk: true,
     };
   }
   const s = me.staff;
@@ -224,6 +230,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     roavPoints: sales,
     bankTransfers: s.team === 'accounts' || seller,
     googleReviews: sales || (s.team === 'marketing' && s.isHead),
+    orderClaims: seller || (s.team === 'marketing' && s.isHead),
     workQueues,
     returnQueues,
     extraCharges: team === 'accounts' || seller,
@@ -232,6 +239,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     enquiries: team === 'procurement',
     // Developer: every website error, to fix. Marketing: its panel's read-only list (payments / checkout / careers — the server scopes it and sends canResolve: false).
     siteErrors: team === 'developer' || team === 'marketing',
+    adminDesk: false,
     featureSwitches: team === 'developer' && s.isHead === true,
     hotSoup: true,
     handover: true,
@@ -265,9 +273,10 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     couriers: team === 'procurement' || team === 'operations' || team === 'accounts',
     courierAdd: team === 'procurement' || team === 'operations',
     installers: team === 'operations',
+    installerSteps: team === 'operations' || team === 'sales' || team === 'procurement',
     installerDelete: false,
     trainingPaths: s.isHead === true,
-    approvalsTab: team === 'accounts' || (team === 'marketing' && s.isHead === true),
+    approvalsTab: team === 'accounts' || s.isHead === true,
     followUps: sales,
     calls: sales,
     salesReport: salesHead === true,

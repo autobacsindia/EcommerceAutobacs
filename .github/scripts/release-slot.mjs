@@ -128,7 +128,7 @@ export function releaseDeadline({ run, nowMs, dryRun = false }) {
   if (dryRun) return nowMs;
   const near = slotAround(nowMs, 5, WAIT_UNTIL_MIN);
   if (near) return near.at + WAIT_UNTIL_MIN * 60_000;
-  return run.scheduled ? nowMs : nowMs + MANUAL_WAIT_MIN * 60_000; // a cron GitHub started hours late looks once
+  return run.scheduled ? nowMs : nowMs + MANUAL_WAIT_MIN * 60_000; // past the slot: looks once (see staleMinutes)
 }
 
 /**
@@ -145,11 +145,28 @@ export function releasedThisSlot({ prs, nowMs }) {
 
 /** UTC cron (as written in the workflow) → what that run does. */
 export const SCHEDULE = Object.fromEntries(SLOTS.flatMap(({ slot, utcMin }) => [
-  [cronOf(utcMin + OFFSETS.prepare), { mode: 'prepare', slot }],
-  [cronOf(utcMin + OFFSETS.check), { mode: 'check', slot }],
-  [cronOf(utcMin + OFFSETS.release), { mode: 'release', slot }],
-  [cronOf(utcMin + OFFSETS.backup), { mode: 'release', slot, backup: true }],
+  [cronOf(utcMin + OFFSETS.prepare), { mode: 'prepare', slot, utcMin, offset: OFFSETS.prepare }],
+  [cronOf(utcMin + OFFSETS.check), { mode: 'check', slot, utcMin, offset: OFFSETS.check }],
+  [cronOf(utcMin + OFFSETS.release), { mode: 'release', slot, utcMin, offset: OFFSETS.release }],
+  [cronOf(utcMin + OFFSETS.backup), { mode: 'release', slot, backup: true, utcMin, offset: OFFSETS.backup }],
 ]));
+
+/**
+ * Did GitHub start this scheduled run after its own slot was over? Such a run must do
+ * nothing: on 30 Dec 2026 the 5:30 PM timers ran 7.5 hours late and released at 1:22 AM,
+ * and a late cut-off can replace the frozen snapshot of the slot that is running now.
+ * Runs started by the backend or by a person are never stale.
+ * @returns minutes late when stale, otherwise 0
+ */
+export function staleMinutes({ schedule, nowMs }) {
+  const hit = SCHEDULE[schedule];
+  if (!hit) return 0;
+  const day = new Date(nowMs); day.setUTCHours(0, 0, 0, 0);
+  let fire = day.getTime() + (hit.utcMin + hit.offset) * 60_000;
+  if (fire > nowMs + 60_000) fire -= 86_400_000; // the latest time this cron was due (1 min clock slack)
+  const slotOver = fire + (WAIT_UNTIL_MIN + 5 - hit.offset) * 60_000;
+  return nowMs > slotOver ? Math.round((nowMs - fire) / 60_000) : 0;
+}
 
 /** The run-name the workflow gives each run (see `run-name:` in the yml), so a
  *  later run can tell which runs actually happened. */
@@ -166,7 +183,8 @@ function isReleaseRun(r) {
   if (!title.includes(' · ') && ['schedule', 'workflow_dispatch'].includes(r.event)) return true;
   if (title.endsWith('· manual release')) return true;
   const cron = title.split(' · ')[1];
-  return SCHEDULE[cron]?.mode === 'release';
+  // A run that started after its slot was over released nothing, so it must not hide a missed slot.
+  return SCHEDULE[cron]?.mode === 'release' && !staleMinutes({ schedule: cron, nowMs: Date.parse(r.created_at) });
 }
 
 /** The slot instance (UTC ms) of `slot` on the day of `nowMs` (or the day before). */
@@ -930,6 +948,12 @@ export async function main(env = process.env) {
   }
 
   await raiseLateAlarms(api, { run, dryRun, selfId: Number(env.GITHUB_RUN_ID) || 0 });
+
+  const late = run.scheduled ? staleMinutes({ schedule: env.SCHEDULE, nowMs: Date.now() }) : 0;
+  if (late) {
+    summary(`**Decision: SKIP** — GitHub started this ${run.slot} ${run.mode} run ${late} min late, after its slot was over. Nothing was changed; newer work goes at the next slot.`);
+    return;
+  }
 
   // Facts about develop (what a NEW snapshot would contain)
   const paused = await readPause(api);

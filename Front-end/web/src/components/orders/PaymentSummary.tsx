@@ -33,8 +33,14 @@ const STATUS: Record<string, { label: string; store: string; admin: string; Icon
 };
 
 /** "Paid", "Awaiting payment", "Payment failed"… as a pill. */
-export function PaymentStatusTag({ paymentStatus, tone = 'store' }: { paymentStatus?: string | null; tone?: Tone }) {
-  const s = STATUS[(paymentStatus || 'pending').toLowerCase()] ?? STATUS.pending;
+export function PaymentStatusTag({ paymentStatus, tokenPaid = false, tone = 'store' }: {
+  paymentStatus?: string | null;
+  /** A confirmed pre-order: its token is in, its balance is not. */
+  tokenPaid?: boolean;
+  tone?: Tone;
+}) {
+  const status = STATUS[(paymentStatus || 'pending').toLowerCase()] ?? STATUS.pending;
+  const s = tokenPaid && status === STATUS.pending ? { ...status, label: 'Token paid, balance due later' } : status;
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${tone === 'store' ? s.store : s.admin}`}

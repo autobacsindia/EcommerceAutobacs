@@ -13,6 +13,8 @@ import {
 } from '@/components/panel/ListControls';
 import BankTransferDetails, { BANK_TRANSFER_BADGE, type BankTransferStatus } from './BankTransferDetails';
 import EntityLink from '@/components/ui/EntityLink';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { transferMessage } from './actionMessages';
 import { DateField } from '@/components/ui/DateField';
 import { MAX_PAYMENT_ROWS, PaymentRowsEditor, PaymentRowsList, rowsProblem, toPayload, type PaymentRow, type PaymentRowInput } from './PaymentRows';
 
@@ -44,6 +46,7 @@ export type BankTransfer = {
   editableUntil?: string | null;
 };
 
+type Saved = { transfer?: BankTransfer };
 type Page = {
   transfers: BankTransfer[];
   nextCursor: string | null;
@@ -93,25 +96,25 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
   const refresh = () => queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
 
   const confirm = useMutation({
-    mutationFn: () => apiClient.post(`/staff/bank-transfers/${encodeURIComponent(t.id)}/confirm`, {}),
-    onSuccess: () => { setError(''); refresh(); },
+    mutationFn: () => apiClient.post<Saved>(`/staff/bank-transfers/${encodeURIComponent(t.id)}/confirm`, {}),
+    onSuccess: (res) => { setError(''); showActionMessage(transferMessage('confirm', res?.transfer ?? t)); refresh(); },
     onError: (e) => setError(errorMessage(e, 'Could not confirm this transfer.')),
   });
   const reject = useMutation({
-    mutationFn: () => apiClient.post(`/staff/bank-transfers/${encodeURIComponent(t.id)}/reject`, { note: reason.trim() }),
-    onSuccess: () => { setError(''); setRejecting(false); refresh(); },
+    mutationFn: () => apiClient.post<Saved>(`/staff/bank-transfers/${encodeURIComponent(t.id)}/reject`, { note: reason.trim() }),
+    onSuccess: (res) => { setError(''); setRejecting(false); showActionMessage(transferMessage('reject', res?.transfer ?? t, reason)); refresh(); },
     onError: (e) => setError(errorMessage(e, 'Could not reject this transfer.')),
   });
   const edit = useMutation({
-    mutationFn: () => apiClient.put(`/staff/bank-transfers/${encodeURIComponent(t.id)}`, rows
+    mutationFn: () => apiClient.put<Saved>(`/staff/bank-transfers/${encodeURIComponent(t.id)}`, rows
       ? { payments: toPayload(rows), note: fix.note.trim(), reason: fix.reason.trim() }
       : { reference: fix.reference.trim(), paidOn: fix.paidOn, note: fix.note.trim(), reason: fix.reason.trim() }),
-    onSuccess: () => { setError(''); setEditing(false); refresh(); },
+    onSuccess: (res) => { setError(''); setEditing(false); showActionMessage(transferMessage('edit', res?.transfer ?? t)); refresh(); },
     onError: (e) => setError(errorMessage(e, 'Could not save the changes.')),
   });
   const withdraw = useMutation({
-    mutationFn: () => apiClient.post(`/staff/bank-transfers/${encodeURIComponent(t.id)}/withdraw`, {}),
-    onSuccess: () => { setError(''); refresh(); },
+    mutationFn: () => apiClient.post<Saved>(`/staff/bank-transfers/${encodeURIComponent(t.id)}/withdraw`, {}),
+    onSuccess: (res) => { setError(''); showActionMessage(transferMessage('withdraw', res?.transfer ?? t)); refresh(); },
     onError: (e) => setError(errorMessage(e, 'Could not withdraw this transfer.')),
   });
   const busy = confirm.isPending || reject.isPending || edit.isPending || withdraw.isPending;

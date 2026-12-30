@@ -5,7 +5,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage, type SalesTypeChangeOption } from '@/components/staff/sales/types';
-import { payLaterKeys, salesTypeKeys } from './api';
+import { quoted, showActionMessage } from '@/components/ui/ActionMessage';
+import { payLaterKeys, salesTypeKeys, type SalesTypeRow } from './api';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'block text-xs font-medium text-gray-700';
@@ -25,7 +26,7 @@ export default function SalesTypeChange({ orderId, option, onDone }: { orderId: 
   const toB2B = option.to === 'b2b';
 
   const save = useMutation({
-    mutationFn: () => apiClient.post(`/staff/orders/${encodeURIComponent(orderId)}/sales-type-change`, {
+    mutationFn: () => apiClient.post<{ order?: SalesTypeRow }>(`/staff/orders/${encodeURIComponent(orderId)}/sales-type-change`, {
       to: option.to,
       reason: reason.trim(),
       ...(toB2B && {
@@ -36,7 +37,12 @@ export default function SalesTypeChange({ orderId, option, onDone }: { orderId: 
         },
       }),
     }),
-    onSuccess: () => {
+    onSuccess: (res) => {
+      showActionMessage({
+        id: `sales-type:${orderId}`,
+        title: `${res?.order ? `Order ${res.order.orderNumber}` : 'Order'} changed to ${option.toLabel}`,
+        detail: `The amount did not change. Your reason is in the order’s history: ${quoted(reason)}.`,
+      });
       queryClient.invalidateQueries({ queryKey: salesTypeKeys.all });
       queryClient.invalidateQueries({ queryKey: payLaterKeys.all });
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });

@@ -192,6 +192,26 @@ describe('EditProductPage', () => {
     expect(mockPush).toHaveBeenCalledWith('/admin/products');
   });
 
+  it('saves the pre-order choice only while the product is on backorder', async () => {
+    renderWithClient(<EditProductPage />);
+    await waitFor(() => expect(screen.getByLabelText(/Product Name/i)).toHaveValue('Existing Product'));
+    const box = () => screen.getByLabelText(/pre-order this product/i) as HTMLInputElement;
+    expect(box()).toBeDisabled();
+    expect(box()).not.toBeChecked();
+
+    fireEvent.change(screen.getByLabelText(/^stock/i), { target: { value: 'backorder' } });
+    fireEvent.click(box());
+    expect(box()).toBeChecked();
+
+    // In stock again: shown and saved as off.
+    fireEvent.change(screen.getByLabelText(/^stock/i), { target: { value: 'in' } });
+    expect(box()).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText(/^stock/i), { target: { value: 'backorder' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Update Product|Save/i }));
+    await waitFor(() => expect(JSON.parse(String(savedForm().get('preOrder')))).toEqual({ enabled: true }));
+  });
+
   it('handles offer date validation', async () => {
     renderWithClient(<EditProductPage />);
 
@@ -215,5 +235,42 @@ describe('EditProductPage', () => {
 
     expect(window.alert).toHaveBeenCalledWith('Offer End Date must be after Offer Start Date');
     expect(mockFetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+  });
+
+  // Pinned to India so it fails on a UTC machine (CI) too.
+  it('shows a stored offer window in local time', async () => {
+    const offset = jest.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-330);
+    try {
+      mockFetch.mockResolvedValue(fetchResponse({
+        product: {
+          ...mockProduct,
+          isOfferFeatured: true,
+          offerStartDate: '2026-12-30T04:30:00.000Z',
+          offerEndDate: '2026-12-31T18:29:00.000Z',
+        },
+      }));
+      const { container } = renderWithClient(<EditProductPage />);
+      const field = (name: string) => container.querySelector(`input[name="${name}"]`);
+
+      await waitFor(() => expect(field('offerStartDate')).toHaveValue('2026-12-30T10:00'));
+      expect(field('offerEndDate')).toHaveValue('2026-12-31T23:59');
+    } finally {
+      offset.mockRestore();
+    }
+  });
+
+  it('sends the offer window as absolute UTC instants', async () => {
+    renderWithClient(<EditProductPage />);
+    await waitFor(() => expect(screen.getByLabelText(/Product Name/i)).toHaveValue('Existing Product'));
+
+    fireEvent.click(screen.getByLabelText(/Feature on offers page/i));
+    fireEvent.change(await screen.findByLabelText(/Offer Start Date/i), { target: { value: '2026-12-30T10:00' } });
+    fireEvent.change(screen.getByLabelText(/Offer End Date/i), { target: { value: '2026-12-31T23:59' } });
+    fireEvent.click(screen.getByRole('button', { name: /Update Product|Save/i }));
+
+    await waitFor(() => expect(window.alert).toHaveBeenCalledWith('Product updated successfully'));
+    const form = savedForm();
+    expect(form.get('offerStartDate')).toBe(new Date('2026-12-30T10:00').toISOString());
+    expect(form.get('offerEndDate')).toBe(new Date('2026-12-31T23:59').toISOString());
   });
 });

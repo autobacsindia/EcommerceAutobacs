@@ -37,7 +37,7 @@ jest.unstable_mockModule('../services/pushService.js', () => ({ ...pushMock, def
 const summaries = new Map();
 const fullMonth = () => ({
   daysInMonth: 31, payableDays: 31, lopDays: 0, marks: 0, marksLopDays: 0, lateCount: 0, earlyCount: 0,
-  otApprovedMinutes: 0, absentUnapproved: 0, unresolvedDays: 0, shiftMinutes: 540,
+  absentUnapproved: 0, unresolvedDays: 0, shiftMinutes: 540,
 });
 // Load the real attendance module up front (after the queue/push mocks above), not
 // inside the mock factory: a dynamic import() while Jest is still linking the ESM
@@ -145,7 +145,7 @@ describe('HR payroll API', () => {
   const setUpPaidMonth = async () => {
     expect((await addSalary(aliceP, salary(15500, 6200, 9300))).status).toBe(201);
     expect((await addSalary(bobP, salary(15500, 6200, 9300))).status).toBe(201);
-    summaries.set(aliceP.id, { lopDays: 2, absentUnapproved: 2, marks: 4, lateCount: 3, earlyCount: 1, marksLopDays: 0.5, otApprovedMinutes: 120 });
+    summaries.set(aliceP.id, { lopDays: 2, absentUnapproved: 2, marks: 4, lateCount: 3, earlyCount: 1, marksLopDays: 0.5 });
   };
   const prepareAndLock = async () => {
     expect((await hr.agent.post(`/api/v1/hr/payroll/${MONTH}/prepare`).send({})).status).toBe(201);
@@ -225,7 +225,7 @@ describe('HR payroll API', () => {
       const line = (c) => a.lines.find((l) => l.code === c)?.amountPaise;
       expect(line('lop')).toBe(R(2000)); // 2 × ₹31,000 ÷ 31
       expect(line('marks_lop')).toBe(R(500));
-      expect(line('overtime')).toBe(44444); // 120/60 × (31,000 ÷ 31 ÷ 9) × 2
+      expect(line('overtime')).toBeUndefined();
       expect(line('punctuality_bonus')).toBe(0);
       expect(line('pf')).toBe(R(1710)); // 12% of basic earned: ₹15,500 × 28.5/31 = ₹14,250
       expect(a.netPaise).toBe(a.grossPaise - a.deductionsPaise);
@@ -323,7 +323,7 @@ describe('HR payroll API', () => {
       const locked = await hr.agent.post(`/api/v1/hr/payroll/${MONTH}/lock`).send({ rev: re.body.run.rev });
       expect(locked.status).toBe(200);
       // Attendance changes after lock: approve refuses.
-      summaries.set(aliceP.id, { ...summaries.get(aliceP.id), otApprovedMinutes: 600 });
+      summaries.set(aliceP.id, { ...summaries.get(aliceP.id), lopDays: 3 });
       const ap = await admin.agent.post(`/api/v1/hr/payroll/${MONTH}/approve`).send({ rev: locked.body.run.rev });
       expect(ap.status).toBe(409);
       expect(ap.body.message).toMatch(/Recompute/);

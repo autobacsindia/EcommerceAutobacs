@@ -12,6 +12,7 @@ const mockReturnRepo = {
   returnedQuantityByProduct: jest.fn().mockResolvedValue(new Map()),
   // Installation lines another return already refunded (none, by default).
   refundedServiceLineIds: jest.fn().mockResolvedValue([]),
+  customLineIdsOnOtherReturns: jest.fn().mockResolvedValue([]),
   findById: jest.fn(),
   create: jest.fn(),
   save: jest.fn(),

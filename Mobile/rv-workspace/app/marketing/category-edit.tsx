@@ -27,6 +27,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { useBase } from '../../src/ui/useBase';
 
 export default function CategoryEdit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -34,9 +35,9 @@ export default function CategoryEdit() {
   const one = useQuery({ queryKey: CATALOGUE_KEYS.category(id ?? 'new'), queryFn: () => catalogueApi.category(id as string), enabled: !!id });
   const all = useQuery({ queryKey: [...CATALOGUE_KEYS.pickers, 'categories'], queryFn: () => catalogueApi.categories(false), staleTime: 5 * 60_000 });
   const state = loaded(one);
-  const saved = id && state.kind === 'ready' ? state.data : null;
   const [typed, setTyped] = useState<CategoryDraft | null>(null);
   const [image, setImage] = useState<PickedFile | null>(null);
+  const saved = useBase(id && state.kind === 'ready' ? state.data : null, typed !== null);
   const draft = typed ?? (saved ? categoryDraftOf(saved) : EMPTY_CATEGORY);
   const set = (patch: Partial<CategoryDraft>) => setTyped({ ...draft, ...patch });
   const check = categoryFields(draft, saved, !!image);

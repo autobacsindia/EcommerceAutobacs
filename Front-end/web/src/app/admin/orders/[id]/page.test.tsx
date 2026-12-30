@@ -35,6 +35,7 @@ jest.mock('lucide-react', () => ({
 // The journey tracker fetches the team-workflow view itself and has its own
 // tests (components/orders/OrderJourney.test.tsx); here only its placement matters.
 jest.mock('@/components/admin/OrderOverview', () => ({ __esModule: true, default: () => <div data-testid="order-overview" />, OverviewExtraRows: () => null }));
+jest.mock('@/components/installerRequests/OrderInstallerCard', () => ({ __esModule: true, default: ({ orderId }: { orderId: string }) => <div data-testid="order-installer">{orderId}</div> }));
 jest.mock('@/components/orders/GstInvoiceCard', () => ({ __esModule: true, default: () => <div data-testid="gst-invoice" /> }));
 jest.mock('@/components/orders/OrderWhatsAppStatus', () => ({ __esModule: true, default: () => <div data-testid="order-whatsapp" /> }));
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({ __esModule: true, default: () => null }));
@@ -137,6 +138,7 @@ describe('AdminOrderDetailPage', () => {
       expect(screen.getByText('User Name')).toBeInTheDocument();
       expect(screen.getByText('₹270.00')).toBeInTheDocument();
       expect(screen.getByTestId('order-whatsapp')).toBeInTheDocument();
+      expect(screen.getByTestId('order-installer')).toHaveTextContent('order123');
     });
   });
 

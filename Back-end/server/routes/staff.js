@@ -100,8 +100,10 @@ import staffDepartureRoutes from './staffDepartures.js';
 import staffPastMemberRoutes from './staffPastMembers.js';
 import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
+import staffPreOrderRoutes from './staffPreOrders.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffCheckoutRescueRoutes from './staffCheckoutRescue.js';
+import staffOrderInstallerRoutes from './staffOrderInstallers.js';
 import staffGtmMetricsRoutes from './staffGtmMetrics.js';
 import staffScorecardRoutes from './staffScorecard.js';
 import staffSalesActivityRoutes from './staffSalesActivity.js';
@@ -176,6 +178,7 @@ import {
   createQuotation, updateQuotation, cancelQuotation, acceptQuotation, holdQuotation, resumeQuotation,
   getQuotation, listQuotations, getQuotationDocument, listQuotesToChase,
 } from '../services/salesQuotationService.js';
+import { sendOnOrder } from '../services/onOrderService.js';
 import { requestApproval, decideApproval, canDecide } from '../services/quotationApprovalService.js';
 import { loadReadable, mayRead as mayReadQuotation } from '../services/salesQuotationService.js';
 import { claimQuotation, shareQuotation } from '../services/partnerQuotationService.js';
@@ -241,6 +244,8 @@ router.use('/past-members', staffPastMemberRoutes);
 // Past (offline) sales (routes/pastSales.js) — GTM sellers, accounts, admin.
 router.use('/past-sales', pastSaleRoutes);
 
+// Pre-order bookings (routes/staffPreOrders.js) — ready to dispatch, balance, decisions.
+router.use('/pre-orders', staffPreOrderRoutes);
 // Returns (routes/staffReturns.js) — raise, review, pickup, inspect, refund, supplier claims.
 router.use('/returns', staffReturnRoutes);
 
@@ -248,6 +253,8 @@ router.use('/returns', staffReturnRoutes);
 router.use('/leads', staffLeadRoutes);
 // Checkout rescue (routes/staffCheckoutRescue.js): unpaid website checkouts → a fresh link on WhatsApp.
 router.use('/checkout-rescue', staffCheckoutRescueRoutes);
+// "Customer needs an installer" on an order (services/orderInstallerService.js decides who may do what).
+router.use('/order-installers', staffOrderInstallerRoutes);
 // GTM reply time and closing rate: admin + GTM head (routes/staffGtmMetrics.js).
 router.use('/gtm-metrics', staffGtmMetricsRoutes);
 // Weekly role scorecard: own card, a head's team, the admin's every team (routes/staffScorecard.js).
@@ -422,6 +429,11 @@ router.post('/sales/quotations/:id/share', validateQuotationIdParam, validateReq
 
 router.post('/sales/quotations/:id/cancel', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, quotation: await cancelQuotation(req.user, req.params.id, req) });
+}));
+
+// @route  POST /staff/sales/quotations/:id/on-order { expectedBy: YYYY-MM-DD, note? } — send for Procurement's and Accounts' approval
+router.post('/sales/quotations/:id/on-order', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, quotation: await sendOnOrder(req.user, req.params.id, req.body || {}, req) });
 }));
 
 // @route  POST /staff/sales/quotations/:id/hold { until?, note? } — "On hold — customer thinking"
@@ -777,10 +789,11 @@ router.get('/extra-charges', validateExtraChargeList, validateRequest, asyncHand
   res.json({ success: true, ...(await extraCharges.listExtras(req.user, req.query)) });
 }));
 
-// @route  PUT /staff/extra-charges/:id { amount?, reason? } — until Accounts has decided
+// @route  PUT /staff/extra-charges/:id { amount?, reason?, editReason? } — until Accounts has decided.
+//         editReason: why, required when the person did not raise the charge (Accounts, admin).
 router.put('/extra-charges/:id', validateExtraChargeId, validateRequest, asyncHandler(async (req, res) => {
-  const { amount, reason } = req.body;
-  res.json({ success: true, extra: await extraCharges.editExtra(req.user, req.params.id, { amount, reason }, req) });
+  const { amount, reason, editReason } = req.body;
+  res.json({ success: true, extra: await extraCharges.editExtra(req.user, req.params.id, { amount, reason, editReason }, req) });
 }));
 
 for (const [action, handler] of [

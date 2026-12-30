@@ -82,7 +82,7 @@ export default function Share() {
         Alert.alert('Not added', 'The files could not be copied. Free some space on this phone and share them again.');
         return;
       }
-      placeDraft(key, { text: joinText(had?.text ?? '', item.text), files: [...(had?.files ?? []), ...files], mentions: had?.mentions ?? [] });
+      placeDraft(key, { ...had, text: joinText(had?.text ?? '', item.text), files: [...(had?.files ?? []), ...files], mentions: had?.mentions ?? [] });
       await flushDrafts();
       const there = chatIsUnder(nav.getState()?.routes, c.id);
       router.dismiss();

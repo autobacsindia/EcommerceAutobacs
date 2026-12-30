@@ -87,6 +87,15 @@ describe('Extra charge routes', () => {
     expect(ok.status).toBe(200);
     expect(ok.body.extra.amount).toBe(5000);
   });
+  it('Accounts corrects a charge someone else raised: refused without a reason, saved with one', async () => {
+    const created = await seller.session.post(`/staff/orders/${order._id}/extra-charges`, { amount: 500, reason: 'Extra packing', customerConfirmed: true, clientKey: key() });
+    const { id } = created.body.extra;
+    expect((await accounts.session.put(`/staff/extra-charges/${id}`, { amount: 450 })).status).toBe(400);
+    const ok = await accounts.session.put(`/staff/extra-charges/${id}`, { amount: 450, editReason: 'Customer agreed 450' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.extra.amount).toBe(450);
+  });
+
   it('ignores fields the client has no business sending', async () => {
     const r = await seller.session.post(`/staff/orders/${order._id}/extra-charges`, body({ status: 'paid', paidAt: new Date(), sequence: 99, order: new mongoose.Types.ObjectId() }));
     expect(r.status).toBe(201);

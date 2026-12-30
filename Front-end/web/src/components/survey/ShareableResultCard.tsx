@@ -55,7 +55,7 @@ export default function ShareableResultCard(props: {
         <button
           type="button"
           onClick={() => setSharing(true)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-90"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-[#fff] shadow-sm hover:opacity-90"
           style={{ background: props.accent }}
         >
           <Send className="h-4 w-4" /> Share in chat

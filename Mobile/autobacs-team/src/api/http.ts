@@ -6,7 +6,8 @@
  * Rules it enforces:
  * - Every failure is an ApiError with ONE person-readable sentence.
  *   status 0 = could not reach the server (code OFFLINE) or it took too long
- *   (code TIMEOUT). Both are transient; only OFFLINE turns on the offline banner.
+ *   (code TIMEOUT), or this one request failed while the server is up (NOT_SENT).
+ *   All are transient; only OFFLINE turns on the offline banner.
  * - 401 → one silent refresh (POST /auth/refresh), then one replay. If that
  *   fails the session is over: `onSignedOut` fires (the app goes to Login) and
  *   the error carries code SIGNED_OUT. Auth failure is never treated as success.
@@ -21,6 +22,8 @@
  *   code NOT_AVAILABLE, so screens can show "coming soon" instead of an error.
  *   A 404 from a REAL route (e.g. "profile not set up") keeps its own message.
  */
+
+import { serverStillAnswers } from '../net/connectivity';
 
 export class ApiError extends Error {
   status: number;
@@ -49,6 +52,8 @@ export class ApiError extends Error {
 /** Said for anything the person sends themselves, which is NOT sent again by itself (a clock punch is: it waits in its own queue). */
 export const OFFLINE_MESSAGE = 'No internet connection. Check your network and try again.';
 export const TIMEOUT_MESSAGE = 'The server took too long to answer. Please try again.';
+/** The server is up but this one request failed on the phone. */
+export const NOT_SENT_MESSAGE = 'This did not go through. Please try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
 export const BLOCKED_MESSAGE = 'This was stopped before it reached our server. Please show this screen to the office.';
@@ -79,6 +84,8 @@ export type HttpDeps = {
    * A timeout reports nothing — a slow server is not "offline".
    */
   onReachability?: (reachable: boolean) => void;
+  /** Wait before the second "is the server there?" check (tests set 0). */
+  secondLookMs?: number;
 };
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -126,7 +133,8 @@ export function createHttp(deps: HttpDeps) {
     }
   }
 
-  async function raw(path: string, init: RequestInit, ms: number, withCookies: boolean): Promise<Response> {
+  /** One attempt. Any answer = reachable; a request that failed is not judged here. */
+  async function attempt(path: string, init: RequestInit, ms: number, withCookies: boolean): Promise<Response> {
     const ctrl = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -143,16 +151,33 @@ export function createHttp(deps: HttpDeps) {
       deps.onReachability?.(true);
       return res;
     } catch (err) {
-      // Both mean "try again later" (status 0, transient), but only a request
-      // that could not connect at all means the phone is offline.
       if (timedOut) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
-      deps.onReachability?.(false);
-      // `fetch` also throws when it cannot BUILD the request (a file part it
-      // does not accept), which looks the same from here. Keep its own words
-      // for the reference line, so that case is not mistaken for bad signal again.
-      throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE', { why: failureWords(err) });
+      throw err;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  const answers = () =>
+    attempt('/csrf-token', { headers: { Accept: 'application/json' } }, Math.min(timeoutMs, 5_000), false).then(() => true, () => false);
+
+  /**
+   * What to say about a request that failed on the phone. `fetch` throws the same
+   * way for "no signal" and for a request it could not BUILD (a photo that is
+   * gone), so the server is asked before the app says "You're offline".
+   */
+  async function whyFailed(err: unknown): Promise<ApiError> {
+    if (await serverStillAnswers(answers, deps.secondLookMs)) return new ApiError(NOT_SENT_MESSAGE, 0, 'NOT_SENT', { why: failureWords(err) });
+    deps.onReachability?.(false);
+    return new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE', { why: failureWords(err) });
+  }
+
+  async function raw(path: string, init: RequestInit, ms: number, withCookies: boolean): Promise<Response> {
+    try {
+      return await attempt(path, init, ms, withCookies);
+    } catch (err) {
+      if (err instanceof ApiError) throw err; // too slow: not "offline"
+      throw await whyFailed(err);
     }
   }
 
@@ -294,12 +319,9 @@ export function createHttp(deps: HttpDeps) {
     },
     /** A cheap "is the server reachable?" check for the offline banner. */
     async ping(): Promise<boolean> {
-      try {
-        await raw('/csrf-token', { headers: { Accept: 'application/json' } }, Math.min(timeoutMs, 8_000), false);
-        return true;
-      } catch {
-        return false;
-      }
+      const ok = await answers();
+      if (!ok) deps.onReachability?.(false);
+      return ok;
     },
     isSignedIn: async () => {
       const t = await tokens();

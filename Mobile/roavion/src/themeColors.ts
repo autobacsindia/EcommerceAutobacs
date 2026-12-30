@@ -91,6 +91,8 @@ const light = {
   /** Brand green — key actions, prices in context, active states. */
   green: palette.green,
   greenDark: palette.greenDeep,
+  /** Prices on cards: deep green on white, plain light text in dark mode where green is too dim to read. */
+  price: palette.greenDeep,
   greenDeep: palette.greenDeep,
   greenMid: palette.greenMid,
   greenOnDark: palette.greenOnDark,
@@ -176,6 +178,7 @@ const dark: ColorTokens = {
   ...light,
   green: palette.greenOnDark,
   greenDark: palette.green,
+  price: palette.mist,
   greenDeep: palette.green,
   greenMid: palette.greenOnDark,
   greenSoft: alpha(palette.greenOnDark, 0.22),

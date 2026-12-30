@@ -20,7 +20,7 @@ jest.mock('@/lib/hr/api', () => ({
 
 const day = {
   date: '2026-12-01', status: 'present', firstIn: '2026-12-01T04:30:00Z', lastOut: '2026-12-01T12:35:00Z',
-  workedMinutes: 485, lateMinutes: 0, isLate: false, overtimeMinutes: 0, autoClosed: false, needsReview: false,
+  workedMinutes: 485, lateMinutes: 0, isLate: false, autoClosed: false, needsReview: false,
 };
 const summary = { daysInMonth: 31, presentDays: 1, halfDays: 0, absentDays: 2, leaveDays: 0, lateCount: 0, earlyCount: 0 };
 

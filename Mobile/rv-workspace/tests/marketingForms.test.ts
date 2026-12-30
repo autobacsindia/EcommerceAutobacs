@@ -2,7 +2,7 @@ import { createMarketingApi, type Coupon, type FestivalTheme, type PromoBanner }
 import { createMockMarketingApi } from '../src/api/marketingMock';
 import { imageFromUpload, imageUploadRequest, uploadPublicImage, type ImageUploadCreds } from '../src/files/imageUpload';
 import {
-  bannerBody, bannerDraftOf, bannerUndersized, couponBody, couponDraftOf, couponScope, couponSummary, EMPTY_BANNER, EMPTY_COUPON,
+  artworkSize, bannerBody, bannerDraftOf, bannerUndersized, couponBody, couponDraftOf, couponScope, couponSummary, EMPTY_BANNER, EMPTY_COUPON,
   festivalBody, festivalDraftOf, isoOfWhen, sameFestival, whenOf,
 } from '../src/lib/marketingForms';
 import type { Http } from '../src/api/http';
@@ -83,6 +83,9 @@ describe('coupon form', () => {
 });
 
 describe('promo banner form', () => {
+  test('a chosen picture keeps the slot’s width and is never blown up', () => {
+    expect([artworkSize(3840, 6000), artworkSize(3840, 1280), artworkSize(2048, undefined), artworkSize(1280, 0)]).toEqual([3840, 1280, 2048, 1280]);
+  });
   const saved: PromoBanner = {
     _id: 'b1', state: 'live', title: 'Christmas', alt: 'Christmas sale', linkPath: '/offers', isActive: true, priority: 5,
     startsAt: '2026-11-30T18:30:00.000Z', endsAt: null, imageUrl: 'https://res.cloudinary.com/x/desk.jpg', imagePublicId: 'autobacs/promo-banners/desk',

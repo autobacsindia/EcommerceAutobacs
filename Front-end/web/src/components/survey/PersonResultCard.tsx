@@ -62,7 +62,7 @@ export default function PersonResultCard({
     <motion.article
       whileHover={reduce ? undefined : { y: -6, rotate: -0.4 }}
       transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-      className="group relative rounded-[24px] p-2.5 shadow-[0_14px_34px_rgba(20,32,43,0.12)] transition-shadow hover:shadow-[0_22px_48px_rgba(20,32,43,0.2)]"
+      className="pn-paper group relative rounded-[24px] p-2.5 shadow-[0_14px_34px_rgba(20,32,43,0.12)] transition-shadow hover:shadow-[0_22px_48px_rgba(20,32,43,0.2)]"
       style={{ background: `linear-gradient(135deg, #ffe9a8, #fff7d6 22%, ${soft} 45%, #fff2c2 70%, #ffd97a)` }}
     >
       <div

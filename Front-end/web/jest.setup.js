@@ -25,6 +25,15 @@ if (typeof global.ResizeObserver === 'undefined') {
   global.ResizeObserver = MockObserver;
 }
 
+// jsdom has no matchMedia, which react-hot-toast's <Toaster> calls when it draws
+// a message. Says "no match" to everything; a test that needs more sets its own.
+if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+  window.matchMedia = (query) => ({
+    matches: false, media: query, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent() { return false; },
+  });
+}
+
 // jsdom has no PointerEvent, so `fireEvent.pointerMove(el, { clientX })` builds a
 // bare Event and every coordinate arrives as `undefined` — tests for
 // pointer-driven UI then assert against NaN instead of failing honestly.

@@ -41,6 +41,7 @@ import couponRepository from '../repositories/couponRepository.js';
 import couponRedemptionRepository from '../repositories/couponRedemptionRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
 import productRepository from '../repositories/productRepository.js';
+import { holdersFor } from './couponFollowUp/holders.js';
 import { canSell } from '../config/staff.js';
 import { APPROVAL_THRESHOLD_PERCENT } from '../utils/discountApproval.js';
 import { normalizePhone } from '../utils/identity.js';
@@ -267,8 +268,13 @@ export async function listMySalesCoupons(actor, { cursor = null } = {}, now = ne
     select: 'code type value maxDiscountAmount minCartValue expiresAt createdAt isActive appliesTo.products salesName salesCustomer salesShares', sort: { _id: -1 }, limit: size + 1,
   });
   const page = rows.slice(0, size);
+  const coupons = await shapeCoupons(page, now);
+  // Who is following up the customer (none for an old coupon that names no customer).
+  const holders = await holdersFor(coupons.filter((c) => c.customer).map((c) => ({
+    key: c.id, ref: c.id, phone: c.customer.phone, since: c.createdAt, status: c.status,
+  })), actor._id, now);
   return {
-    coupons: await shapeCoupons(page, now),
+    coupons: coupons.map((c) => ({ ...c, followUp: holders.get(c.id) ?? null })),
     nextCursor: rows.length > size ? encodeCursor(page[page.length - 1]) : null,
     rules: publicRules(),
     // Signs the customer message ("— Asha, Autobacs India").

@@ -463,7 +463,7 @@ export default function ImageUploader({
                   )}
 
                   {/* Position badge — the number that actually ships */}
-                  <span className="absolute top-1 left-1 flex h-4 min-w-4 items-center justify-center rounded bg-black/60 px-1 text-[10px] font-medium text-white">
+                  <span className="absolute top-1 left-1 flex h-4 min-w-4 items-center justify-center rounded bg-black/60 px-1 text-[10px] font-medium text-[#fff]">
                     {idx + 1}
                   </span>
 

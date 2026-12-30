@@ -57,6 +57,10 @@ export const FEATURE_FLAGS = Object.freeze({
     // Off until procurement and Sachin sign off. The backend alone reads it, so the website,
     // the app, emails and WhatsApp all follow this one switch (services/shipsFromView.js).
     f('ships-from', 'Ships-from information', 'Tells customers that orders ship through our nationwide warehouse network, then the city once procurement confirms it ("Partner warehouse, Delhi"). Covers the website, customer app, emails, WhatsApp and app alerts. Turning it on messages nobody by itself.', { defaultEnabled: false }),
+    // Off until the owner says to go live. Off = no terms
+    // page, no "pre-order" on any product and no NEW booking. Bookings already placed carry
+    // on: the payment webhook, balance requests and refunds never read this switch.
+    f('advance-booking', 'Pre-orders', 'GTM can send an item that is coming later as an on-order booking. Accounts approves it, then the customer pays 50% on a private link and the rest before dispatch. Also shows the Pre-Order Terms page, its footer link and the FAQs. Turning it off stops new bookings only.', { defaultEnabled: false }),
     f('product-change-email', 'Product changed email', 'Emails the customer when the Marketing head changes a product in their order. Turning it back on sends nothing for changes already made.'),
   ],
   'team-panel': [
@@ -70,6 +74,9 @@ export const FEATURE_FLAGS = Object.freeze({
     f('calendar', 'Sales calendar', 'Follow-ups, dues, meetings and tasks by date.'),
     // Off until the owner has seen it; admins see it either way.
     f('company-calendar', 'Company calendar', 'The calendar for every team: meetings, holidays, leave, salary date and events. Admins always see it.', { defaultEnabled: false }),
+    // Off until every team's part is built and tried. An order whose journey has started keeps it either way.
+    f('installer-journey', 'Installer journey', 'Orders that need an installer are followed by Operations, GTM and Procurement until the vehicle is back with the customer. Off = only the installer note and list. Turning it on messages no customer.', { defaultEnabled: false }),
+    f('installer-customer-messages', 'Installation date email', 'Emails the customer once the customer and the installer agree on a date, and again if it changes. Read the wording first: Admin → Installer needed. Off = GTM tells the customer.', { defaultEnabled: false }),
   ],
   'customer-app': [
     // Off by default: owner 2026-12-11 — only one sample car so far. It also needs an app

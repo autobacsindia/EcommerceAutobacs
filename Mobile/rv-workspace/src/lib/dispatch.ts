@@ -9,7 +9,7 @@
  * all decided by the server (teamWorkflowService shipWithProof / dispatchOwnStock:
  * compare-and-set, so a double press makes ONE parcel and the loser is refused).
  */
-import type { ParcelProof, WorkOrder } from '../api/types';
+import type { ParcelProof, SupplierPart, WorkOrder } from '../api/types';
 
 export const OTHER_PARTNER = 'OTHER';
 /** Proofs in one upload (lib/attachments MAX_ATTACHMENTS) and on one parcel in all (MAX_ATTACHMENTS_PER_RECORD). */
@@ -120,6 +120,26 @@ export function supplierParcelLines(lines: Line[], held: Map<string, string>): {
     shippable: offered.filter((l) => !held.has(l.itemId)),
     waiting: offered.filter((l) => held.has(l.itemId)),
   };
+}
+
+/** Lines bought from several suppliers with a part dispatched or still to go (RV web's filter). */
+export function splitLines(lines: Line[]): Line[] {
+  return lines.filter((l) => l.shipByPart && (l.supplierParts ?? []).some((p) => p.status === 'active' && (p.parcel || (p.unshipped ?? 0) > 0)));
+}
+
+/** "Part 2 · Comfort Shackles" */
+export const partName = (p: Pick<SupplierPart, 'partNo' | 'what'>): string => `Part ${p.partNo ?? ''}${p.what ? ` · ${p.what}` : ''}`.replace('Part  ', 'Part ').trim();
+
+/** Where a part stands when it cannot be dispatched here now; '' = show its dispatch form. */
+export function partWaiting(line: Pick<Line, 'actions'>, p: Pick<SupplierPart, 'state' | 'paymentRef' | 'parcel'>): string {
+  if (p.parcel) {
+    const s = p.parcel.status;
+    return [s === 'delivered' ? 'Delivered' : s === 'packed' ? 'Packed' : s === 'lost' ? 'Lost' : 'Shipped', `Parcel ${p.parcel.sequence}`, p.parcel.courier, p.parcel.trackingNumber || 'no tracking number yet'].filter(Boolean).join(' · ');
+  }
+  if (p.state !== 'ordered') {
+    return `${p.state === 'payment_pending' ? `Supplier payment ${p.paymentRef || ''}`.trim() + ' not paid yet' : 'Not ordered from the supplier yet'}. Ship this part once it is paid.`;
+  }
+  return line.actions?.includes('ship_part') ? '' : 'Ordered. Waiting for the supplier to dispatch.';
 }
 
 /** "Our warehouse" form: the lines the server lets this person dispatch from stock. */

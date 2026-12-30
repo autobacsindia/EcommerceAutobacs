@@ -22,6 +22,11 @@ export type FollowUpDeadline = {
 };
 const REASON_MIN = 5;
 
+/** Coupon leads only: ask why they did not buy (the server's list, services/couponFollowUp). */
+export type NoBuyReasons = { options: { key: string; label: string; needsNote: boolean }[] };
+/** They spoke to the customer, so the reason is known: it must be picked. */
+const REASON_NEEDED: readonly FollowUpStatus[] = ['responded', 'not_interested'];
+
 export type FollowUpWrite<L> = { success: boolean; outcome: string; message?: string; warning?: string; lead: L };
 
 /**
@@ -29,9 +34,10 @@ export type FollowUpWrite<L> = { success: boolean; outcome: string; message?: st
  * Save. Shared by Website leads and Meta leads. Never optimistic: the badge and
  * history change only to what the server saved. `path` is the lead's API path.
  */
-export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, onClose }: {
+export default function FollowUpRecorder<L>({ path, hints, deadline, noBuy, onSaved, onClose }: {
   path: string;
   deadline?: FollowUpDeadline;
+  noBuy?: NoBuyReasons;
   /** Replaces a status's hint where it means something different on this list. */
   hints?: Partial<Record<FollowUpStatus, string>>;
   onSaved: (res: FollowUpWrite<L>) => void;
@@ -41,7 +47,9 @@ export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, on
   const [note, setNote] = useState('');
   const [nextAt, setNextAt] = useState('');
   const [lateReason, setLateReason] = useState('');
+  const [noBuyReason, setNoBuyReason] = useState('');
   const [error, setError] = useState('');
+  const asksReason = !!noBuy && !!status && status !== 'converted';
   const asksNext = !!deadline && !!status && !deadline.closing.includes(status);
   const asksLate = !!deadline?.lateReasonNeeded;
   const queryClient = useQueryClient();
@@ -50,10 +58,11 @@ export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, on
       status,
       note: isRichTextEmpty(note) ? '' : note.trim(),
       ...(asksNext && { nextAt }),
+      ...(asksReason && noBuyReason && { noBuyReason }),
       ...(asksLate && { lateReason: lateReason.trim() }),
     }),
     onSuccess: (res) => {
-      setStatus(''); setNote(''); setNextAt(''); setLateReason(''); setError(''); onSaved(res);
+      setStatus(''); setNote(''); setNextAt(''); setLateReason(''); setNoBuyReason(''); setError(''); onSaved(res);
       // Today's target counts on the server: re-read it so the ring moves at once.
       queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() });
     },
@@ -63,8 +72,10 @@ export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, on
       else setError(errorMessage(e, 'Could not save the follow-up. Please try again.'));
     },
   });
-  const needsNote = status === 'other' && isRichTextEmpty(note);
-  const missing = needsNote || (asksNext && !nextAt) || (asksLate && lateReason.trim().length < REASON_MIN);
+  const noteMust = status === 'other' || (asksReason && !!noBuy?.options.find((o) => o.key === noBuyReason)?.needsNote);
+  const needsNote = noteMust && isRichTextEmpty(note);
+  const reasonMust = asksReason && REASON_NEEDED.includes(status as FollowUpStatus);
+  const missing = needsNote || (reasonMust && !noBuyReason) || (asksNext && !nextAt) || (asksLate && lateReason.trim().length < REASON_MIN);
   const chosen = followUpOption(status);
   const noteId = `fu-note-${path.replace(/\W/g, '')}`;
 
@@ -86,10 +97,20 @@ export default function FollowUpRecorder<L>({ path, hints, deadline, onSaved, on
         </div>
         {chosen && <p className="mt-1.5 text-xs text-gray-600">{hints?.[chosen.value] ?? chosen.hint}</p>}
       </fieldset>
+      {asksReason && (
+        <div>
+          <label htmlFor={`${noteId}-why`} className="block text-sm font-medium text-gray-800">Why did they not buy? {reasonMust ? '(required)' : '(if you know)'}</label>
+          <select id={`${noteId}-why`} value={noBuyReason} onChange={(e) => setNoBuyReason(e.target.value)}
+            className="mt-1 min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm sm:max-w-md">
+            <option value="">Pick a reason</option>
+            {noBuy.options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          </select>
+        </div>
+      )}
       {status && (
         <div>
           <label htmlFor={noteId} className="block text-sm font-medium text-gray-800">
-            {status === 'other' ? 'What happened? (required)' : 'Note (optional)'}
+            {status === 'other' ? 'What happened? (required)' : noteMust ? 'Type the reason (required)' : 'Note (optional)'}
           </label>
           <RichTextBox id={noteId} value={note} maxLength={FOLLOW_UP_NOTE_MAX} minHeightClass="min-h-[3.5rem]"
             onChange={setNote}

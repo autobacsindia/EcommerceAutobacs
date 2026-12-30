@@ -7,25 +7,29 @@
  *   GET  /campaigns/:id/product-tiers/simulate?query=&quantity=   per-product calculator
  *   PUT  /campaigns/:id                                     ONLY the changed fields, as RV web
  *
- * On the phone: results, redemptions, the discount ladder (read), both
- * calculators, and the limits, dates, audience and switches (edit). Every rupee
- * on screen is the server's. The server keeps the real guards (a falling
+ * On the phone: results, redemptions, the discount ladder, which products are in
+ * a product tier, the invited list, both calculators, and the limits, dates,
+ * audience and switches (src/campaigns). Every rupee on screen is the server's.
+ * The PUT has no version guard, so each save reads the campaign again first. The server keeps the real guards (a falling
  * ladder, an open campaign with no cap) and its words are shown as they are.
  *
- * Stays on RV web: editing the tier ladders, assigning products to tiers, and
- * the invited-customer roster and import — long side-by-side tables and pasted
- * lists that need a keyboard and a wide screen to check before saving money rules.
+ * Clearing a whole product tier is the admin's, on RV web.
  */
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, marketingApi, type CampaignDetail, type CampaignReport } from '../../src/api';
+import { Members } from '../../src/campaigns/Members';
+import { ProductTiers } from '../../src/campaigns/ProductTiers';
+import { TierEditor } from '../../src/campaigns/TierEditor';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import {
   CAMPAIGN_STATUS, campaignDraftOf, campaignPatch, cartValuesOf, isProductMode, type CampaignDraft, type CampaignPatch,
 } from '../../src/lib/marketingOffers';
+import { settingsChanges, settingsMoved } from '../../src/lib/campaignTiers';
+import { StaleError } from '../../src/lib/catalogueForms';
 import { loaded } from '../../src/lib/queryState';
 import { CAMPAIGNS_KEY, campaignKey } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
@@ -33,6 +37,7 @@ import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DateField } from '../../src/ui/DateField';
 import { DetailSkeleton, Empty, PagedList, Section, StatTile } from '../../src/ui/kit';
+import { useBase } from '../../src/ui/useBase';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
@@ -111,39 +116,6 @@ function Redemptions({ slug }: { slug: string }) {
   );
 }
 
-function Ladder({ c }: { c: CampaignDetail }) {
-  if (isProductMode(c)) {
-    return (
-      <Section title="Product tiers">
-        <Card style={{ gap: 6 }}>
-          <T kind="caption">Each line earns the rate of the tier its product is in. Where a product matches several tiers the lowest rate wins, and anything already on offer is capped at 2%.</T>
-          {(c.productTiers ?? []).map((t) => (
-            <T key={t.code} kind="body">{t.label || t.code}: {t.percent}% off{t.isDefault ? ' · everything else' : ''}</T>
-          ))}
-          <T kind="caption">Changing the tiers or which products are in them is done on RV web.</T>
-        </Card>
-      </Section>
-    );
-  }
-  return (
-    <Section title="Discount tiers">
-      <Card style={{ gap: 6 }}>
-        <T kind="caption">
-          {c.resolution === 'best'
-            ? 'Best-for-customer: whichever tier gives the most is applied, so a customer’s saving never falls as their cart grows.'
-            : 'Window: the first tier whose range contains the cart value wins. This can reduce a discount as a cart grows.'}
-        </T>
-        {c.tiers.length ? c.tiers.map((t) => (
-          <T key={t.id} kind="body">
-            {t.label ? `${t.label}: ` : ''}cart from {rupees(t.minCartValue)} → {t.percent}% off{t.maxDiscount != null ? ` (max ${rupees(t.maxDiscount)})` : ''}
-          </T>
-        )) : <T kind="small">No tiers yet.</T>}
-        <T kind="caption">Changing the tiers is done on RV web.</T>
-      </Card>
-    </Section>
-  );
-}
-
 function CartCalculator({ id }: { id: string }) {
   const [text, setText] = useState('25000, 50000, 100000, 150000, 200000, 300000, 500000');
   const run = useMutation({ mutationFn: () => marketingApi.simulateCampaign(id, cartValuesOf(text)) });
@@ -155,7 +127,7 @@ function CartCalculator({ id }: { id: string }) {
         <Button label="Calculate" loading={run.isPending} disabled={!cartValuesOf(text).length} onPress={() => run.mutate()} />
         {run.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(run.error)}</T> : null}
         {run.data?.map((r) => (
-          <T key={r.cartRupees} kind="body">Cart {rupees(r.cartRupees)} → saves {rupees(r.discountRupees)}{r.label ? ` (${r.label})` : ''}</T>
+          <T key={r.cartRupees} kind="body">Cart {rupees(r.cartRupees)} saves {rupees(r.discountRupees)}{r.label ? ` (${r.label})` : ''}</T>
         ))}
       </Card>
     </Section>
@@ -194,16 +166,20 @@ function ProductCalculator({ id }: { id: string }) {
   );
 }
 
-function Settings({ c }: { c: CampaignDetail }) {
+function Settings({ c: live }: { c: CampaignDetail }) {
   const qc = useQueryClient();
   const [typed, setTyped] = useState<CampaignDraft | null>(null);
+  const c = useBase(live, typed !== null);
   const draft = typed ?? campaignDraftOf(c);
   const set = (patch: Partial<CampaignDraft>) => setTyped({ ...draft, ...patch });
   const check = campaignPatch(c, draft);
   const errors = typed ? check.errors : {};
   const save = useMutation({
     meta: { haptic: true },
-    mutationFn: (patch: CampaignPatch) => marketingApi.updateCampaign(c._id, patch),
+    mutationFn: async (patch: CampaignPatch) => {
+      if (settingsMoved(c, await marketingApi.campaign(c.slug))) throw new StaleError();
+      await marketingApi.updateCampaign(c._id, patch);
+    },
     onSuccess: () => setTyped(null),
     onSettled: () => qc.invalidateQueries({ queryKey: CAMPAIGNS_KEY }),
   });
@@ -260,7 +236,7 @@ function Settings({ c }: { c: CampaignDetail }) {
       {typed && Object.keys(check.errors).length ? <T kind="small" style={{ color: colors.bad }}>Fix the marked fields to save.</T> : null}
       <ConfirmButton
         label="Save changes"
-        question={`Save the changes to “${c.name}”? ${c.status === 'live' ? 'It is live: the change applies to the next cart.' : 'It is not live yet.'} Orders already placed are not changed.`}
+        question={`Change ${check.patch ? settingsChanges(c, check.patch).join(', ') : ''} on “${c.name}”? ${c.status === 'live' ? 'It is live: the change applies to the next cart.' : 'It is not live yet.'} Orders already placed are not changed.`}
         confirmLabel="Yes, save"
         disabled={!check.patch}
         loading={save.isPending}
@@ -300,11 +276,11 @@ export default function Campaign() {
       {report.data ? <Results report={report.data} allowlist={allowlist} /> : null}
       {report.error && !report.data ? <T kind="small" style={{ color: colors.bad }}>Could not load the results: {errorMessage(report.error)}</T> : null}
       <Redemptions slug={slug} />
-      <Ladder c={c} />
+      <TierEditor c={c} />
       {isProductMode(c) ? <ProductCalculator id={c._id} /> : <CartCalculator id={c._id} />}
-      {/* Keyed on the saved version, so a save or refresh re-seeds the form from the server. */}
-      <Settings key={JSON.stringify(campaignDraftOf(c))} c={c} />
-      {allowlist ? <T kind="caption">The invited-customer list and its import are on RV web.</T> : null}
+      <Settings c={c} />
+      {isProductMode(c) ? <ProductTiers c={c} /> : null}
+      {allowlist ? <Members c={c} /> : null}
     </Screen>
   );
 }

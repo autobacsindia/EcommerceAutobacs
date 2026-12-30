@@ -26,6 +26,8 @@ export type Channel = {
   name: string;
   description: string;
   audience?: string;
+  /** audience 'teams' only: the two teams, when the server sends them. */
+  teams?: string[] | null;
   team: string | null;
   system: boolean;
   partner: Person | null;
@@ -55,6 +57,9 @@ export type Channel = {
   canEditDetails?: boolean;
   canRunGroup?: boolean;
   canPost?: boolean;
+  /** Groups and spaces: the saved Google Meet link, and whether I may change it. */
+  meetUrl?: string | null;
+  canSetMeet?: boolean;
 };
 
 export type GroupRule = 'everyone' | 'admins';
@@ -64,6 +69,15 @@ export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | strin
 
 /** One row of a chat's files (GET /chat/channels/:id/files). */
 export type SharedFile = Attachment & { id: string; messageId: string; seq: number; deleted: boolean; sharedAt: string; sharedBy: Person | null };
+
+/** An order linked to a message. */
+export type OrderRef = { type: string; code: string; id: string };
+
+/** One row of the order picker (GET /chat/orders/recent). */
+export type RecentOrder = { id: string; code: string; customer: string; total: number; status: string; placedAt: string };
+
+/** A group deleted for everyone (GET /chat/groups/deleted; company admin only). */
+export type DeletedGroup = { id: string; name: string; description: string; memberCount: number; deletedAt: string | null; deletedBy: string | null };
 
 export type Reaction = { emoji: string; count: number; userIds: string[] };
 
@@ -85,6 +99,8 @@ export type Message = {
   mentions: string[];
   mentionTeams: string[];
   mentionAll: boolean;
+  /** Orders linked to the message. Absent from an older server. */
+  refs?: OrderRef[];
   quote: { id: string; seq: number; by: string; preview: string; deleted: boolean } | null;
   forwarded: { by: string; at: string } | null;
   reactions: Reaction[];
@@ -93,6 +109,8 @@ export type Message = {
   pinned: { by: string; at: string } | null;
   createdAt: string;
   edited: boolean;
+  /** The words before each edit, oldest first. The server sends it to the company admin only. */
+  editHistory?: { text: string; editedAt: string }[];
   editableUntil: string | null;
   threadRoot: string | null;
   activitySeq: number | null;
@@ -127,6 +145,11 @@ export type SendInput = {
   text: string;
   clientId: string;
   mentions?: string[];
+  /** Whole teams, and everyone in the chat: lib/mentions.ts says when each is allowed. */
+  mentionTeams?: string[];
+  mentionAll?: boolean;
+  /** Orders to link (the server takes up to 5). */
+  orderIds?: string[];
   threadRoot?: string | null;
   /** The message this one replies to (shown above it as a quote). */
   quoteId?: string | null;

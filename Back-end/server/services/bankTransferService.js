@@ -28,6 +28,7 @@
 
 import crypto from 'crypto';
 import mongoose from 'mongoose';
+import { isPreOrder } from '../utils/preOrder.js';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
@@ -313,6 +314,7 @@ export async function recordBankTransfer(actor, orderId, input = {}, files = [],
   if (!isAdmin(actor) && !isSalesHead(actor) && idOf(order.salesUser) !== idOf(actor._id)) {
     throw fail('You can only record payments on your own orders.', 403);
   }
+  if (isPreOrder(order)) throw fail('This is an on-order booking. The customer pays the 50% and the balance from their own links.', 409);
   // An unpaid order, or a "Ship before payment" order still owed (config/payLater.js).
   const payLater = isPayLaterDue(order);
   if (!payLater && (order.paymentStatus !== 'pending' || order.status !== 'awaiting_payment')) throw fail('This order is already paid or closed.', 409);

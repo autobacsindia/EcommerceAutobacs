@@ -4,8 +4,10 @@
     "assigned": "/tasks/ID", "comment_assigned": "/tasks/ID", "mention": "/tasks/ID", "comment": "/tasks/ID", "comment_resolved": "/tasks/ID",
     "status": "/tasks/ID", "subtask": "/tasks/ID", "due_soon": "/tasks/ID", "due_late": "/tasks/ID", "due_escalated": "/tasks/ID",
     "approval_requested": "/tasks/ID", "approval_decided": "/tasks/ID", "late_requested": "/tasks/ID", "late_decided": "/tasks/ID",
+    "discount_requested": "/quotations/ID", "discount_decided": "/quotations/ID", "carkart_request": "/quotations/ID", "training_assigned": "/training/ID",
     "project_added": "/jobs/ID",
     "followup_due": "/orders/ID", "followup_escalated": "/orders/ID",
+    "installer_step": "/orders/ID",
     "release_alert": null,
     "lead_assigned": "/leads/ID", "lead_missed": "/leads", "chat_waiting": "/whatsapp-chats", "dm_waiting": "/instagram-chat/9000001",
     "sales_none": "/leads", "sales_month": "/roav-points", "call_missed": "/calls",
@@ -13,7 +15,7 @@
     "soup_summary": "/hot-soup"
   },
   "subjects": {
-    "order": "/orders/ID", "gst_invoice": "/orders/ID", "task": "/tasks/ID", "meta_lead": "/meta-leads/ID", "lead": "/leads/ID",
+    "order": "/orders/ID", "gst_invoice": "/orders/ID", "order_installer": "/orders/ID", "task": "/tasks/ID", "meta_lead": "/meta-leads/ID", "lead": "/leads/ID",
     "quotation": "/quotations/ID", "payment_request": "/payments/ID", "return": "/return/ID", "supplier_return": "/return/ID",
     "enquiry": "/enquiry/ID", "problem": "/problems/ID", "bank_transfer": "/bank-transfers", "extra_charge": "/extra-charges", "leave": "/delays"
   }

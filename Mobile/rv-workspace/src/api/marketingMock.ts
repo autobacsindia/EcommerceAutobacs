@@ -32,7 +32,8 @@ const consultations: Consultation[] = [
   { _id: 'cs3', name: 'Arun Das', whatsapp: '9800000113', city: 'Thrissur', makeModel: 'Maruti Jimny', upgrades: ['Roof rack'], status: 'completed', createdAt: ago(200) },
 ];
 
-const leads: SiteLeadRow[] = [
+/** Shared with the demo lead screen (siteLeads.ts). */
+export const demoLeads: SiteLeadRow[] = [
   { _id: 'ld1', name: 'Vishnu Prasad', phone: '9800000201', sources: [{ type: 'cart_abandoned' }, { type: 'payment_failed' }], status: 'new', assignedRep: null, leadScore: 72, hasPurchased: false, createdAt: ago(3) },
   { _id: 'ld2', name: 'Meera Joseph', phone: '9800000202', sources: [{ type: 'consultation' }], status: 'contacted', assignedRep: { _id: 'r1', name: 'Anoop' }, leadScore: 41, hasPurchased: true, nextFollowUpAt: new Date(Date.now() + 86400_000).toISOString(), createdAt: ago(50) },
   { _id: 'ld3', name: 'Sajan Thomas', phone: '9800000203', sources: [{ type: 'dormant_user' }], status: 'lost', assignedRep: { _id: 'r2', name: 'Divya' }, leadScore: 0, hasPurchased: false, createdAt: ago(400) },
@@ -42,6 +43,7 @@ const orders: SiteOrderRow[] = [
   { _id: 'or1', orderNumber: 'AB-10231', createdAt: ago(6), paidAt: ago(6), status: 'processing', paymentStatus: 'paid', source: 'web', totalAmount: 18400, user: { name: 'Rahul Menon' }, items: [{}, {}] },
   { _id: 'or2', orderNumber: 'AB-10230', createdAt: ago(20), paidAt: ago(19), status: 'shipped', paymentStatus: 'paid', source: 'offline', salesUser: { _id: 'r1', name: 'Anoop' }, totalAmount: 52000, gatewayOffer: { discount: 1000, amountPaid: 51000 }, extras: { added: 1500, totalToCollect: 53500, balanceDue: 1500 }, user: { name: 'Fathima K' }, items: [{}] },
   { _id: 'or3', orderNumber: 'AB-10229', createdAt: ago(30), paidAt: null, status: 'pending', paymentStatus: 'pending', source: 'web', totalAmount: 3499, user: { name: 'Arun Das' }, items: [{}] },
+  { _id: 'or4', orderNumber: 'AB-10228', createdAt: ago(70), paidAt: ago(70), status: 'cancelled', paymentStatus: 'paid', cancelledBy: 'customer', source: 'web', totalAmount: 2100, refundDetails: { status: 'processing' }, user: { name: 'Sajan Thomas' }, items: [{}] },
 ];
 
 export function createMockMarketingApi(): MarketingApi {
@@ -50,7 +52,7 @@ export function createMockMarketingApi(): MarketingApi {
     async leads({ assignment, bucket, search }) {
       await wait();
       const term = search.trim().toLowerCase();
-      const rows = leads.filter((l) => (assignment === 'all' || !l.assignedRep)
+      const rows = demoLeads.filter((l) => (assignment === 'all' || !l.assignedRep)
         && (bucket === 'all' || (bucket === 'active' ? l.status !== 'lost' && l.status !== 'won' : l.status === 'lost'))
         && (!term || [l.name, l.phone].some((v) => (v ?? '').toLowerCase().includes(term))));
       return { leads: rows.map((l) => ({ ...l })), page: 1, pages: 1, total: rows.length };

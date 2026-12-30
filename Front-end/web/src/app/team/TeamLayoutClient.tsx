@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, CalendarDays, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageCircleQuestion, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight, QrCode, Workflow } from 'lucide-react';
+import { AlarmClock, CalendarDays, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageCircleQuestion, MessageSquareQuote, ThumbsUp, HandCoins, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight, QrCode, Workflow, Wrench } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -38,7 +38,7 @@ const PASSWORD_PATH = '/team/password';
 export { TEAM_MORE_HREFS };
 
 /** Exported for lib/workflows/workflows.test.ts: a guide may only link to a page its reader has here. */
-export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
+export function navFor(team: string, isHead: boolean, canSell: boolean, installerJourney = false): NavItem[] {
   const nav: NavItem[] = [
     { href: '/team', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/team/chat', label: 'Team chat', icon: MessagesSquare },
@@ -110,11 +110,14 @@ export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem
   // Dispatched orders still waiting for the GST invoice Accounts makes in Zoho.
   if (team === 'accounts') nav.push({ href: '/team/gst-invoices', label: 'GST invoices', icon: ReceiptText });
   if (team === 'operations') nav.push({ href: '/team/deliveries', label: 'Deliveries', icon: Truck }, paid, delivered);
+  // Orders the team marked "customer needs an installer": Operations finds one (owner, 2026-12-29).
+  // GTM and Procurement have their own steps once the installer journey is switched on.
+  if (team === 'operations' || (installerJourney && (team === 'sales' || team === 'procurement'))) nav.push({ href: '/team/installer-requests', label: 'Installer needed', icon: Wrench });
   // Operations runs the installer map on the website and in the app (owner, 2026-12-14).
   if (team === 'operations') nav.push({ href: '/team/installers', label: 'Installers', icon: MapPin });
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
   // Every approval the Marketing head may decide, in one place (owner, 2026-12-12) — the server picks the kinds.
-  // Every head decides leave, overtime and task dates there (Accounts has the link already).
+  // Every head decides leave and task dates there (Accounts has the link already).
   if (isHead && team !== 'accounts') nav.push({ href: '/team/approvals', label: 'Approvals', icon: ClipboardCheck });
   // The Marketing head answers out-of-stock website orders (no seller, no sales head) — the server's can.decide.
   if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
@@ -145,6 +148,9 @@ export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem
   if (team === 'accounts' || (team === 'sales' && canSell)) nav.push({ href: '/team/extra-charges', label: 'Extra charges', icon: Coins });
   // Money customers paid outside the website, added by the admin / Marketing head: accounts reads it (marketing has it in its own panel).
   if (team === 'accounts') nav.push({ href: '/team/extra-received', label: 'Extra payments received', icon: Wallet });
+  // Pre-orders: token paid, balance to come. Procurement has them in its own orders queue;
+  // its head also approves on-order bookings there.
+  if (team === 'accounts' || team === 'operations' || (team === 'sales' && canSell) || (team === 'procurement' && isHead)) nav.push({ href: '/team/pre-orders', label: team === 'procurement' ? 'On-order approvals' : 'Pre-orders', icon: PackageCheck });
   // Orders the admin let ship before payment: accounts follows the money, the GTM head the customers.
   if (team === 'accounts' || (team === 'sales' && isHead)) nav.push({ href: '/team/pay-later', label: 'B2B / B2C · Pay later', icon: Hourglass });
   // Customer accounts business (B2B) / personal (B2C): accounts only (the API refuses everyone else).
@@ -174,6 +180,8 @@ export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem
   if (team === 'accounts') nav.push({ href: '/team/roav-points/all', label: 'Roav Points', icon: Trophy });
   // Sales sends Google review screenshots; the marketing head checks them (the API decides who may).
   if (team === 'sales' || (team === 'marketing' && isHead)) nav.push({ href: '/team/google-reviews', label: 'Google reviews', icon: ThumbsUp });
+  // A seller claims a website order they handled by phone; the marketing head approves it.
+  if (canSell || (team === 'marketing' && isHead)) nav.push({ href: '/team/order-claims', label: canSell ? 'Claim a website order' : 'Claimed website orders', icon: HandCoins });
   // Customers' questions on product pages: GTM answers or hides them (the API allows GTM + admin).
   if (team === 'sales') nav.push({ href: '/team/questions', label: 'Product questions', icon: MessageCircleQuestion });
   if (isHead && team === 'sales') nav.push({ href: '/team/sales-report', label: 'Sales team report', icon: BarChart3 });
@@ -232,7 +240,7 @@ export default function TeamLayoutClient({
     return () => { delete root.dataset.ffTeamOff; };
   }, [teamOffKeys]);
 
-  const items = navFor(team, isHead, canSell).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
+  const items = navFor(team, isHead, canSell, flags?.['installer-journey'] === true).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
     href,
     label,
     icon,
