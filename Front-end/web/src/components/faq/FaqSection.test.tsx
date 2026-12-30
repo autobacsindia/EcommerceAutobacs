@@ -26,8 +26,13 @@ describe('the shared FAQ list', () => {
     expect(answer('unboxing-video')).toContain(UNBOXING_VIDEO_RULE);
   });
 
-  // The owner has not settled these (2026-12-30). Until then no strip repeats either side.
-  it('keeps the disputed refund time and 2-hour cancellation off every strip', () => {
+  it('says an order can be cancelled until it ships, not within 2 hours (owner, 2026-12-30)', () => {
+    expect(answer('cancel-order')).toMatch(/any time before your order ships/);
+    expect(answer('cancel-order')).toMatch(/cannot be cancelled once payment is confirmed/);
+    expect(ALL_FAQS.map((f) => f.answer).join(' ')).not.toMatch(/2 hours/i);
+  });
+
+  it('keeps refund times and a 2-hour cancellation off every strip', () => {
     const text = PLACES.flatMap((p) => faqsFor(p)).map((f) => f.answer).join(' ');
     expect(text).not.toMatch(/\d\s*(–|-|to)\s*\d+ (business|working) days|2 hours/i);
   });
