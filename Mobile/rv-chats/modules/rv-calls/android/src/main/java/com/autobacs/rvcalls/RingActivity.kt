@@ -185,6 +185,8 @@ class RingActivity : Activity() {
       setOnClickListener { press() }
     }
     setOnClickListener { press() } // the word under it too
+    isFocusable = false // one stop per button for a keyboard, and no grey box around it
+    if (Build.VERSION.SDK_INT >= 26) round.defaultFocusHighlightEnabled = false
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     addView(round, LinearLayout.LayoutParams(dp(76), dp(76)))
     addView(label(text, 15f).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(10) })

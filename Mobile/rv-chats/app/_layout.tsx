@@ -24,7 +24,7 @@ import { ApiError, errorMessage } from '../src/api';
 import { ActionMenuHost } from '../src/ui/menu';
 import { PhotoViewerHost } from '../src/chat/PhotoViewer';
 import { CallProvider, useCalls } from '../src/calls/CallProvider';
-import { useOverLock } from '../src/calls/nativeCalls';
+import { hasNativeCalls, useOverLock } from '../src/calls/nativeCalls';
 import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
@@ -168,7 +168,8 @@ function Gate() {
 /** The app lock, told whether a call is on (a call never gets locked behind it). */
 function AppLockHost({ enabled }: { enabled: boolean }) {
   const calls = useCalls();
-  return <AppLock enabled={enabled} inCall={!!calls?.busy} />;
+  const callOnTop = hasNativeCalls && !!calls?.busy && !calls.state.minimised;
+  return <AppLock enabled={enabled} inCall={!!calls?.busy} callOnTop={callOnTop} />;
 }
 
 /** A new version was downloaded over the air: one tap to use it now. */

@@ -27,7 +27,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, http } from '../api';
 import type { Channel } from '../api/types';
 import { setInCall } from '../settings/sounds';
-import { onCallEvent, onStreamConnect, setCallKeepAlive } from '../live/callEvents';
+import { onCallEvent, onStreamConnect, setCallKeepAlive, streamReady } from '../live/callEvents';
 import { keys } from '../state/keys';
 import { IDLE, NEVER_CONNECTED_NOTICE, callReducer, phoneDeviceId } from './callState';
 import type { CallMedia, CallPeer, CallUiState, ServerCall } from './callState';
@@ -81,6 +81,8 @@ export function useCalls(): CallApi | null {
 
 const post = <T,>(path: string, body: unknown = {}) => http.post<T>(`/chat${path}`, body);
 
+/** How long an answer from outside the app waits for the live stream before trying anyway. */
+const STREAM_WAIT_MS = 12_000;
 const IN_CALL = new Set(['outgoing', 'connecting', 'connected', 'reconnecting']);
 /** Ringing or in a call: the live stream must stay open, even in the background. */
 const KEEP_ALIVE = new Set(['incoming', 'outgoing', 'connecting', 'connected', 'reconnecting']);
@@ -257,6 +259,14 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     media.stopIncomingRing();
     try {
       await takeMedia(call.media);
+      if (hasNativeCalls) {
+        // Answered from a closed app: "answered" goes out only when the caller's offer can reach us.
+        await streamReady(STREAM_WAIT_MS);
+        if (stateRef.current.phase !== 'incoming' || stateRef.current.call?.id !== call.id) {
+          releaseMedia(); // they gave up while we waited
+          return;
+        }
+      }
       const res = await post<StartResponse>(`/calls/${call.id}/answer`, { deviceId: device });
       iceRef.current = res.iceServers || [];
       dispatch({ type: 'answered', call: res.call, meId, deviceId: device });
