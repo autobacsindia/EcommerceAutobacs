@@ -27,7 +27,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <KeyboardPage style={s.screen} contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
+      <KeyboardPage fullWidth style={s.screen} contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
         <View style={[s.band, { paddingTop: insets.top + spacing.sm }]}>
           <BrandBackdrop />
           <BrandIconButton icon="chevron-back" label="Go back" onPress={() => goBack(router)} />
@@ -38,7 +38,9 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           <Text style={s.title} accessibilityRole="header">{title}</Text>
           <Text style={s.subtitle}>{subtitle}</Text>
         </View>
-        <View style={[s.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>{children}</View>
+        <View style={[s.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>
+          <View style={s.form}>{children}</View>
+        </View>
       </KeyboardPage>
     </>
   );
@@ -107,6 +109,7 @@ const s = StyleSheet.create({
     flex: 1, backgroundColor: colors.bg, marginTop: -spacing.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.xl, paddingTop: spacing.xl,
   },
+  form: { width: '100%', maxWidth: 560, alignSelf: 'center' },
   label: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink2, marginBottom: 6 },
   inputWrap: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.lg,

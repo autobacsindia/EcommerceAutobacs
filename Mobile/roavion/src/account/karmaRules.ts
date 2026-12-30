@@ -54,10 +54,13 @@ export function toKarmaHistoryPage(res: { entries?: unknown[]; page?: number; pa
   return { entries, page, hasNext: page < pages && entries.length > 0 };
 }
 
+/** "1,28,450 pts": points written the way the app writes rupees. */
+export const pts = (n: number): string => `${n.toLocaleString('en-IN')} pts`;
+
 /** "+120 pts" / "−40 pts". */
 export function signedPoints(points: number): string {
-  if (points > 0) return `+${points} pts`;
-  if (points < 0) return `−${Math.abs(points)} pts`;
+  if (points > 0) return `+${pts(points)}`;
+  if (points < 0) return `−${pts(Math.abs(points))}`;
   return '0 pts';
 }
 

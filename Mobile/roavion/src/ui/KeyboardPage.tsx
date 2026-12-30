@@ -24,6 +24,9 @@ import { KeyboardAwareScrollView, KeyboardStickyView, type KeyboardAwareScrollVi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../theme';
 
+/** On a tablet a form stays a readable column in the middle; phones are narrower than this. */
+const FORM = { width: '100%', maxWidth: 640, alignSelf: 'center' } as const;
+
 export type KeyboardPageRef = KeyboardAwareScrollViewRef;
 
 export function KeyboardPage({
@@ -31,6 +34,7 @@ export function KeyboardPage({
   header,
   footer,
   scrollRef,
+  fullWidth,
   children,
   ...scrollProps
 }: ScrollViewProps & {
@@ -39,6 +43,8 @@ export function KeyboardPage({
   /** Fixed under the scrolling part; follows the keyboard up. */
   footer?: ReactNode;
   scrollRef?: Ref<KeyboardPageRef>;
+  /** The page lays out its own width (sign in's picture band). */
+  fullWidth?: boolean;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -52,6 +58,7 @@ export function KeyboardPage({
         keyboardShouldPersistTaps="handled"
         bottomOffset={spacing.lg + footerHeight}
         {...scrollProps}
+        contentContainerStyle={[!fullWidth && FORM, scrollProps.contentContainerStyle]}
       >
         {children}
       </KeyboardAwareScrollView>

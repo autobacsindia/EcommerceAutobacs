@@ -20,6 +20,7 @@ import { PageHeader } from '../src/components/PageHeader';
 import { useApp } from '../src/store';
 import { useGarage3d } from '../src/featureFlags';
 import { Text } from '../src/ui/selectable';
+import { columnsFor } from '../src/ui/columns';
 
 export default function GarageScreen() {
   const GARAGE_3D = useGarage3d();
@@ -69,7 +70,7 @@ export default function GarageScreen() {
     [vehicles.data, make],
   );
 
-  const tileW = (width - spacing.lg * 2 - spacing.sm * 2) / 3;
+  const { cols, tile: tileW } = columnsFor(width, { min: 3, ideal: 130, gap: spacing.sm, pad: spacing.lg });
 
   // The 3D garage exists for a few cars only. The current vehicle opens its own;
   // a customer whose vehicle has none yet is offered the first car to try it.
@@ -193,7 +194,7 @@ export default function GarageScreen() {
 
         {picking && (vehicles.isLoading ? (
           <View style={s.grid}>
-            {Array.from({ length: 9 }, (_, i) => (
+            {Array.from({ length: cols * 3 }, (_, i) => (
               <Shimmer key={i} width={tileW} height={64} radius={radius.lg} />
             ))}
           </View>
@@ -336,7 +337,7 @@ const s = StyleSheet.create({
   addChip: { borderStyle: 'dashed', borderColor: colors.green },
   makeTile: {
     height: 64, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
-    alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: spacing.xs, ...elevation.e1,
+    alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 3, ...elevation.e1,
   },
   makeText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink },
   makeTextLong: { fontSize: fs(11) },

@@ -21,8 +21,10 @@ import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } fr
 import { EmptyState, ErrorState, Shimmer, StripeLoader } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
 import { Pressable, Text } from '../../src/ui/selectable';
+import { columnsFor } from '../../src/ui/columns';
 
 const GAP = spacing.md;
+const REEL_GRID = { min: 2, ideal: 170, gap: GAP, pad: spacing.lg };
 
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
@@ -75,7 +77,7 @@ function SavedReelsScreenContent() {
   const { width } = useWindowDimensions();
   const { customer } = useApp();
   const q = useReelFeed('saved', !!customer);
-  const tileWidth = Math.floor((width - spacing.lg * 2 - GAP) / 2);
+  const { cols, tile: tileWidth } = columnsFor(width, REEL_GRID);
 
   // A save or unsave made in the viewer marks this list stale; refresh on return.
   const { refetch, isStale } = q;
@@ -120,7 +122,9 @@ function SavedReelsScreenContent() {
       contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl, flexGrow: 1 }}
       data={q.reels}
       keyExtractor={(r) => r.id}
-      numColumns={2}
+      // FlatList cannot change its column count in place: a new key when the screen turns or unfolds.
+      key={`grid-${cols}`}
+      numColumns={cols}
       columnWrapperStyle={{ gap: GAP }}
       ItemSeparatorComponent={() => <View style={{ height: spacing.xl }} />}
       renderItem={({ item }) => (

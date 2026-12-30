@@ -31,6 +31,9 @@ test('labels and signs', () => {
   assert.equal(signedPoints(12), '+12 pts');
   assert.equal(signedPoints(-3), '−3 pts');
   assert.equal(signedPoints(0), '0 pts');
+  // Written like rupees, not as one long run of digits.
+  assert.equal(signedPoints(128450), '+1,28,450 pts');
+  assert.equal(signedPoints(-1250), '−1,250 pts');
 });
 
 test('karmaValue is display only and never negative', () => {

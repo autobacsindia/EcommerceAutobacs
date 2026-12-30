@@ -19,6 +19,7 @@ import type { Category, Product } from '../api/catalogue';
 import { colors, elevation, font, radius, spacing, type, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
 import { Text } from '../ui/selectable';
+import { columnsFor } from '../ui/columns';
 
 const GAP = spacing.md;
 
@@ -125,7 +126,7 @@ export function CuratedCollections({ categories, loading }: { categories: Catego
 
 // ── Shop: department grid ───────────────────────────────────────────────────
 
-const COLS = 3;
+const DEPT = { min: 3, ideal: 130, gap: GAP, pad: spacing.lg };
 
 function DeptTile({ cat, size, onOpen }: { cat: Category; size: number; onOpen: (slug: string) => void }) {
   return (
@@ -145,7 +146,7 @@ function DeptTile({ cat, size, onOpen }: { cat: Category; size: number; onOpen: 
 export function DepartmentGrid({ categories, loading }: { categories: Category[]; loading: boolean }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const size = Math.floor((width - spacing.lg * 2 - GAP * (COLS - 1)) / COLS);
+  const { cols, tile: size } = columnsFor(width, DEPT);
   const open = useCallback((slug: string) => router.push(`/category/${slug}`), [router]);
 
   if (!loading && !categories.length) return null;
@@ -154,7 +155,7 @@ export function DepartmentGrid({ categories, loading }: { categories: Category[]
       <SectionHeader overline="Browse" title="Departments" stripes />
       <View style={s.grid}>
         {loading
-          ? Array.from({ length: 6 }, (_, i) => (
+          ? Array.from({ length: cols * 2 }, (_, i) => (
               <View key={i} style={{ width: size, gap: spacing.sm }}>
                 <Shimmer width={size} height={size} radius={radius.lg} />
                 <Shimmer width={size * 0.7} height={10} />
