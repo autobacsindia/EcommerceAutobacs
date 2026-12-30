@@ -182,7 +182,7 @@ const MARKUP_TEMPLATE = `
       <p class="rv-lead">No job title. No template. Just tell us what you bring and what you want to build. It takes about 15 minutes, and every submission is read personally.</p>
     </div>
 
-    <form id="rv-appForm" class="rv-form-card" novalidate>
+    <form id="rv-appForm" method="post" class="rv-form-card" novalidate>
 
       <!-- Step 1 -->
       <div class="rv-step">
@@ -318,7 +318,7 @@ const MARKUP_TEMPLATE = `
           <div class="rv-overall-label" id="rv-overall-label">Uploading files…</div>
           <div class="rv-overall-track"><div id="rv-overall-bar" class="rv-overall-bar"></div></div>
         </div>
-        <button type="submit" id="rv-submitBtn" class="rv-btn-submit">Submit</button>
+        <button type="submit" id="rv-submitBtn" class="rv-btn-submit" disabled>Submit</button>
       </div>
 
     </form>
@@ -740,6 +740,10 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
 
     // ── Form submit ──────────────────────────────────────────────────────────
     const form = byId<HTMLFormElement>('rv-appForm');
+    // Off in the HTML until this code runs: sent earlier, the browser would put every
+    // answer in the page address (see useIsMounted).
+    const submitBtn = byId<HTMLButtonElement>('rv-submitBtn');
+    if (submitBtn) submitBtn.disabled = false;
     form?.addEventListener('submit', (e) => {
       e.preventDefault();
       hideErr();

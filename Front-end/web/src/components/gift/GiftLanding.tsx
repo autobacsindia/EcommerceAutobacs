@@ -18,6 +18,7 @@ import {
 import GiftCard, { type DrumState } from './GiftCard';
 import GiftCountdown from './GiftCountdown';
 import s from './gift.module.css';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 /*
   The page behind a campaign QR and the home page's "Generate coupon" button: the steps, a
@@ -245,6 +246,7 @@ function GiftForm({ offer, source, fields, setFields, known, checking, person, o
   onBusy: (busy: boolean) => void; onMade: (c: GiftCoupon) => void;
 }) {
   const [optIn, setOptIn] = useState(false);
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; login: boolean } | null>(null);
@@ -278,7 +280,7 @@ function GiftForm({ offer, source, fields, setFields, known, checking, person, o
   const login = `/login?redirect=${encodeURIComponent(giftPath(offer.slug, source))}`;
 
   return (
-    <form ref={form} className={s.panel} onSubmit={submit} noValidate aria-label="Get your coupon">
+    <form ref={form} method="post" className={s.panel} onSubmit={submit} noValidate aria-label="Get your coupon">
       {known ? (
         <>
           <h2>Check your details</h2>
@@ -310,7 +312,7 @@ function GiftForm({ offer, source, fields, setFields, known, checking, person, o
       {error && <p role="alert" className={s.problem}>{error.text}{' '}
         {error.login && person === 'unconfirmed' && <Link className={s.link} href="/profile">Confirm your email</Link>}
         {error.login && !known && <Link className={s.link} href={`/login?redirect=${encodeURIComponent(giftPath(offer.slug))}`}>Log in</Link>}</p>}
-      <button type="submit" className={s.main} disabled={busy || checking}>
+      <button type="submit" className={s.main} disabled={!ready || busy || checking}>
         {(busy || checking) && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}{busy ? 'Making your coupon…' : 'Generate My Coupon'}
       </button>
       <p className={s.foot}>

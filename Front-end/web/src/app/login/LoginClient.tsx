@@ -17,6 +17,7 @@ import { FaFacebook } from 'react-icons/fa';
 import OfferStrip from '@/components/offer/OfferStrip';
 import { getOffer } from '@/lib/offers';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 /**
  * The form itself. It takes the URL's parameters as PROPS from the server page
@@ -59,6 +60,7 @@ export default function LoginClient({ reason, redirect, offer, error: errorCode 
     const query = qs.toString();
     return query ? `/register?${query}` : '/register';
   })();
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -174,7 +176,7 @@ export default function LoginClient({ reason, redirect, offer, error: errorCode 
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
+          <form method="post" onSubmit={handleSubmit}>
             <div className="mb-4">
               <label htmlFor="email" className="block text-sm font-display font-bold text-ink/70 uppercase tracking-[0.12em] mb-1">
                 Email or username
@@ -225,7 +227,7 @@ export default function LoginClient({ reason, redirect, offer, error: errorCode 
 
             <button
               type="submit"
-              disabled={isLoading || (timeUntilRetry !== null && timeUntilRetry > 0)}
+              disabled={!ready || isLoading || (timeUntilRetry !== null && timeUntilRetry > 0)}
               className="w-full bg-gold hover:opacity-90 text-white font-display font-bold py-2.5 px-4 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
             >
               {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Continue'}

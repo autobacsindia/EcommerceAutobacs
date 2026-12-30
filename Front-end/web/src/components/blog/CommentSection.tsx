@@ -2,6 +2,7 @@
 import { articleSlugForApi } from '@/lib/articleSlug';
 import { useState, useEffect, useCallback } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 interface Comment {
   _id: string;
@@ -76,6 +77,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', email: '', comment: '' });
   const [submitting, setSubmitting] = useState(false);
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const [submitError, setSubmitError] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -196,7 +198,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
           ) : 'Leave a Comment'}
         </h3>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="comment-name" className="block text-xs font-medium text-ink/80 mb-1">
@@ -255,7 +257,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={!ready || submitting}
             className="flex items-center gap-2 px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Send className="h-4 w-4" />

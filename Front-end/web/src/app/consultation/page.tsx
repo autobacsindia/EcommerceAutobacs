@@ -10,6 +10,7 @@ import apiClient from '@/lib/api';
 import { capture } from '@/lib/analytics';
 import { pushToGtm } from '@/lib/gtm';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 /**
  * Book a consultation — one short form, right in the hero.
@@ -75,6 +76,7 @@ export default function ConsultationPage() {
   const [form, setForm] = useState<FormState>({ ...EMPTY });
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
   const [submitting, setSubmitting] = useState(false);
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const [error, setError] = useState('');
 
   // Prefill from a product enquiry link. Read on mount from the URL rather than
@@ -189,6 +191,7 @@ export default function ConsultationPage() {
 
           <form
             id="consultation-form"
+            method="post"
             onSubmit={submit}
             noValidate
             className="relative overflow-hidden rounded-md border border-gold/40 bg-white p-6 shadow-[0_20px_50px_-20px_rgba(10,92,51,0.35)] sm:p-8"
@@ -255,7 +258,7 @@ export default function ConsultationPage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={!ready || submitting}
               className="group mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-gold py-4 font-display text-[15px] font-bold text-white shadow-[0_10px_30px_-8px_rgba(201,168,112,0.6)] transition hover:brightness-110 disabled:opacity-60"
             >
               {submitting

@@ -16,6 +16,7 @@ import {
   type PartnerFormErrors,
   type PartnerFormState,
 } from '@/lib/partnership';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 /**
  * The partnership application form — the only client component on /partnership.
@@ -43,6 +44,7 @@ export default function PartnershipForm() {
   const [errors, setErrors] = useState<PartnerFormErrors>({});
   const [status, setStatus] = useState<Status>('idle');
   const [formError, setFormError] = useState('');
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const submissionId = useRef<string | null>(null);
   const inFlight = useRef(false);
 
@@ -150,7 +152,7 @@ export default function PartnershipForm() {
   const sending = status === 'sending';
 
   return (
-    <form onSubmit={submit} noValidate aria-busy={sending} className="space-y-5">
+    <form method="post" onSubmit={submit} noValidate aria-busy={sending} className="space-y-5">
       {/* Honeypot: off-screen, unreachable by keyboard and hidden from screen readers. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
         <label htmlFor="pf-website">Website</label>
@@ -240,7 +242,7 @@ export default function PartnershipForm() {
 
       <button
         type="submit"
-        disabled={sending}
+        disabled={!ready || sending}
         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gold px-6 py-3.5 font-display text-[15px] font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
       >
         {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
