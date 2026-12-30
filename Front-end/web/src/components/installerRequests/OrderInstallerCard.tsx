@@ -4,15 +4,15 @@ import { useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Pencil, Phone, Wrench } from 'lucide-react';
 import { staffKeys } from '@/hooks/queries/keys';
-import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
+import { formatDateTimeIST } from '@/lib/datetime';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { errorMessage } from '@/components/staff/sales/types';
-import { orderInstallerApi, readablePhone, type OrderInstaller } from './api';
+import { dayText, orderInstallerApi, readablePhone, type OrderInstaller, type StepName } from './api';
 import InstallerDetailsForm from './InstallerDetailsForm';
 import InstallerMark from './InstallerMark';
+import JourneyPanel from './JourneyPanel';
+import { stepMessage } from './messages';
 import { danger, input, primary, secondary } from './styles';
-
-/** "2026-12-03" as a date, without shifting a day across time zones. */
-const dayText = (ymd: string) => formatDateIST(`${ymd}T12:00:00+05:30`);
 
 type Change = () => Promise<{ installer: OrderInstaller }>;
 type Open = 'mark' | 'note' | 'remove' | 'details' | null;
@@ -37,21 +37,24 @@ function WordsForm({ label, start = '', save, tone = primary, busy, onSave, onCa
 
 /**
  * "Customer needs an installer" on an order, for everyone who can open it. Anyone
- * marks it; Operations fills in who they found. It is a side note: it holds nothing
- * up, and nobody outside the team is messaged.
+ * marks it; Operations fills in who they found. It is a side note: it never
+ * changes the order. With the installer journey on, every step until the vehicle is back
+ * with the customer is here too (JourneyPanel).
  */
 export default function OrderInstallerCard({ orderId }: { orderId: string }) {
   const queryClient = useQueryClient();
   const key = staffKeys.orderInstaller(orderId);
   const [open, setOpen] = useState<Open>(null);
+  const [step, setStep] = useState<StepName | null>(null);
   const [error, setError] = useState('');
-  const q = useQuery({ queryKey: key, queryFn: () => orderInstallerApi.get(orderId), retry: 1 });
+  const q = useQuery({ queryKey: key, queryFn: () => orderInstallerApi.get(orderId), retry: 1, refetchInterval: 60_000 });
 
   const sending = useRef(false);
   const change = useMutation({
     mutationFn: (run: Change) => run(),
     onSuccess: (res) => {
       setOpen(null);
+      setStep(null);
       setError('');
       queryClient.setQueryData(key, res);
       queryClient.invalidateQueries({ queryKey: staffKeys.installerRequests() });
@@ -82,7 +85,8 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
 
   const { request: r, can, rev } = data;
   const busy = change.isPending;
-  const start = (what: Open) => { setError(''); setOpen(what); };
+  const j = data.journey ?? null;
+  const start = (what: Open) => { setError(''); setStep(null); setOpen(what); };
   const close = () => start(null);
   const problem = error && <p role="alert" className="text-xs text-red-700">{error}</p>;
   const history = data.history.length > 0 && (
@@ -133,7 +137,7 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
       ) : r.note && <p className="whitespace-pre-wrap break-words text-gray-900">{r.note}</p>}
 
       {open === 'details' ? (
-        <InstallerDetailsForm request={r} busy={busy} onSave={(d) => send(() => orderInstallerApi.record(orderId, rev, d))} onCancel={close} />
+        <InstallerDetailsForm request={r} journey={!!j} busy={busy} onSave={(d) => send(() => orderInstallerApi.record(orderId, rev, d))} onCancel={close} />
       ) : (
         <>
           {i && (
@@ -143,7 +147,9 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
                 <div><dt className="text-xs text-gray-500">Phone</dt>
                   <dd><a href={`tel:${i.phone}`} className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-blue-700 hover:underline"><Phone className="h-3.5 w-3.5" aria-hidden />{readablePhone(i.phone)}</a></dd></div>
               )}
-              {i.place && <div><dt className="text-xs text-gray-500">Place</dt><dd className="break-words text-gray-900">{i.place}</dd></div>}
+              {i.workshop && <div><dt className="text-xs text-gray-500">Workshop</dt><dd className="break-words text-gray-900">{i.workshop}</dd></div>}
+              {i.address && <div><dt className="text-xs text-gray-500">Address</dt><dd className="break-words text-gray-900">{i.address}</dd></div>}
+              {i.place && <div><dt className="text-xs text-gray-500">{j ? 'Bring the vehicle to' : 'Place'}</dt><dd className="break-words text-gray-900">{i.place}</dd></div>}
               {i.date && <div><dt className="text-xs text-gray-500">Fitting date</dt><dd className="text-gray-900">{dayText(i.date)}</dd></div>}
             </dl>
           )}
@@ -156,8 +162,12 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
         <WordsForm label="Why is an installer not needed? (optional)" save="Take the mark off" tone={danger} busy={busy}
           onSave={(reason) => send(() => orderInstallerApi.remove(orderId, rev, reason))} onCancel={close} />
       )}
+      {j && open === null && (
+        <JourneyPanel orderId={orderId} journey={j} open={step} busy={busy} onOpen={(s) => { setError(''); setStep(s); }}
+          onStep={(name, body, photos) => send(() => orderInstallerApi.step(orderId, name, body, rev, photos).then((res) => { showActionMessage(stepMessage(name, res.installer)); return res; }))} />
+      )}
       {problem}
-      {open === null && (
+      {open === null && step === null && (
         <div className="flex flex-wrap gap-2">
           {can.record && <button type="button" className={primary} onClick={() => start('details')}>{i ? 'Change installer details' : 'Add installer details'}</button>}
           {can.editNote && <button type="button" className={secondary} onClick={() => start('note')}><Pencil className="h-3.5 w-3.5" aria-hidden /> {r.note ? 'Edit note' : 'Add a note'}</button>}

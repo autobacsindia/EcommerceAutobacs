@@ -17,6 +17,8 @@ jest.mock('@/lib/api-client', () => ({
   __esModule: true,
   default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: (...a: unknown[]) => put(...a) },
 }));
+// The installer journey is off here; installerJourney.test.tsx covers it on.
+jest.mock('@/lib/features/useFeature', () => ({ useFeature: (_app: string, _key: string, fallback: boolean) => fallback }));
 jest.mock('@/components/ui/EntityLink', () => ({ __esModule: true, default: ({ value }: { value: string }) => <span>{value}</span> }));
 
 const ID = '6a1b2c3d4e5f6a7b8c9d0e1f';
