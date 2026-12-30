@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { safeLocal } from '@/lib/safeStorage';
+import { closeSymbolGap } from '@/lib/closeSymbolGap';
 import { formatRupees } from '@/lib/formatRupees';
 
 type Currency = 'INR' | 'USD';
@@ -70,12 +71,12 @@ export function CurrencyProvider({ children }: CurrencyProviderProps) {
     } else {
       // Convert INR to USD
       const priceInUSD = price / exchangeRate;
-      return new Intl.NumberFormat('en-US', {
+      return closeSymbolGap(new Intl.NumberFormat('en-US', {
         style: 'currency',
         currency: 'USD',
         maximumFractionDigits: 2,
         minimumFractionDigits: 2,
-      }).format(priceInUSD);
+      }).format(priceInUSD));
     }
   };
 
