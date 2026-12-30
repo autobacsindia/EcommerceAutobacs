@@ -253,6 +253,18 @@ describe('returnRefundBreakdown — installation lines', () => {
 });
 
 describe('returnRefundBreakdown — guards', () => {
+  it('a returned CUSTOM item gets its share of shipping, and all shares add up to the whole charge', () => {
+    const o = order({ items: [
+      { _id: 'cam', product: 'p-cam', quantity: 1, price: 9000 },
+      { _id: 'box', custom: true, name: 'Roof box', quantity: 1, price: 1000 },
+      { _id: 'fit', custom: true, name: 'Installation', quantity: 1, price: 1000 },
+    ], subtotal: 11000, shippingCost: 200 });
+    const ret = (id, extra) => ({ items: [{ orderItemId: id, quantity: 1, reason: 'transit_damage', ...extra }] });
+    const box = returnRefundBreakdown(o, ret('box', { custom: true }));
+    expect(box).toMatchObject({ goodsNetPaise: 100000, shippingSharePaise: 2000 });
+    expect(box.shippingSharePaise + returnRefundBreakdown(o, ret('cam', { product: 'p-cam' })).shippingSharePaise).toBe(20000);
+  });
+
   it('prices a return loaded from the DATABASE (Mongoose subdocuments), not just plain objects', () => {
     // Regression: spreading a subdocument copies none of its fields, so every line of a
     // real return priced at ₹0 and the refund was refused. Plain test fixtures hid it.

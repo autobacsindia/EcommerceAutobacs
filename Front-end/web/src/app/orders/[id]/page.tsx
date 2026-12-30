@@ -1053,7 +1053,7 @@ export default function OrderDetailPage() {
             </div>
             {(order.cancellations || []).some((c) => c.refund?.status && c.refund.status !== 'not_applicable') && (
               <p className="mt-4 text-[11px] text-ink-muted font-display">
-                Refunds return to your original payment method and usually settle within 5–7 business days.
+                Refunds return to your original payment method and usually settle within 5–9 business days.
                 The order total above is what was originally charged.
               </p>
             )}

@@ -63,6 +63,7 @@ import {
   effectiveFault,
   windowDaysFor,
   VIDEO_MAX_MB,
+  isServiceLine,
 } from '../config/returnPolicy.js';
 import { refundableForLines, matchOrderLine, returnRefundBreakdown, RefundBreakdownError } from './refundMathService.js';
 import { previewRefund, initiateRefund, money } from './returnRefundService.js';
@@ -71,7 +72,7 @@ import { verifyVideo, verifyProof, verifyPhotos, uploadTargets, withSignedEviden
 import { verifyVideoLink } from '../utils/returnVideoLink.js';
 import { supportsPartialRefund, describeEmiPlan } from '../utils/paymentMethodDetails.js';
 import { deliveredAtForItem } from '../utils/orderFulfilment.js';
-import { coversEveryDeliveredLine, deliveredQuantityByProduct } from '../utils/orderReturns.js';
+import { coversEveryDeliveredLine, deliveredQuantityByProduct, returnKeyOf } from '../utils/orderReturns.js';
 import { variantDisplayName } from '../utils/orderLines.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
@@ -212,12 +213,16 @@ const lineDeliveredAt = (order, orderLine) => {
     ?? (hasParcels ? null : (order.deliveredAt || order.updatedAt || null));
 };
 
+const CUSTOM_OUR_FAULT_ONLY = (name) => `"${name}" is a custom item. It can come back only for a fault on our side (damaged, faulty, wrong or missing part), not for the customer's own reason.`;
+
 const RETURNABLE_ORDER_STATUSES = ['delivered', 'returned'];
 
 /**
  * Validate and snapshot the lines of a new return against the order. The rules are the
  * owner-approved ones, applied the same whoever raises it:
- *   - an order line (never a custom/installation line — those are refunded WITH a return);
+ *   - an order line (never installation or other work — that is refunded WITH a return);
+ *   - a CUSTOM item (typed by the salesperson, no catalogue product) only when staff raise
+ *     it and the fault is ours (owner, 2026-12-30);
  *   - delivered, and inside its window — 7 days for our fault, 4 for the customer's reason;
  *   - a customer-reason line needs a returnable product (the non-returnable list applies
  *     to customer reasons ONLY: defective/wrong goods are always accepted — Consumer
@@ -243,8 +248,15 @@ export async function buildLines(order, items, { allowStaffReasons, unusedDeclar
     const productId = orderLine.product?._id || orderLine.product;
     const product = productId ? products?.get(idOf(productId)) : null;
     const name = variantDisplayName(product?.name || orderLine.name, orderLine.variantLabel);
-    if (orderLine.custom === true || !productId) {
-      throw fail(`"${orderLine.name || 'This line'}" is not a catalogue item. Installation is refunded with the item's return, not on its own.`, 400);
+    const custom = orderLine.custom === true;
+    if (isServiceLine(orderLine)) {
+      throw fail(`"${orderLine.name}" is a service. It is refunded with the item's return, not on its own.`, 400);
+    }
+    if (custom && !allowStaffReasons) {
+      throw fail(`"${orderLine.name || 'This item'}" was a special order. Please call or WhatsApp us and our team will raise the return for you.`, 400);
+    }
+    if (!custom && !productId) {
+      throw fail(`"${orderLine.name || 'This line'}" has no product record, so it can't be returned here. Please ask admin.`, 400);
     }
     if (!RETURN_REASONS.includes(item.reason)) throw fail(`Choose a return reason for "${name}".`, 400);
     if (!allowStaffReasons && STAFF_ONLY_REASONS.includes(item.reason)) {
@@ -263,6 +275,7 @@ export async function buildLines(order, items, { allowStaffReasons, unusedDeclar
       );
     }
     if (fault === 'customer') {
+      if (custom) throw fail(CUSTOM_OUR_FAULT_ONLY(name), 400);
       if (product?.returnPolicy?.returnable === false) {
         throw fail(`"${name}" can't be returned for the customer's own reason (it is on the non-returnable list). A fault on our side is always accepted.`, 400);
       }
@@ -274,7 +287,8 @@ export async function buildLines(order, items, { allowStaffReasons, unusedDeclar
     const quantity = Math.floor(Number(item.quantity) || 0);
     if (quantity < 1) throw fail(`Enter how many of "${name}" are coming back.`, 400);
     lines.push({
-      product: productId,
+      // A custom line has no product: the key stays absent, never null (models/ReturnRequest.js).
+      ...(custom ? { custom: true, name: orderLine.name || 'Item' } : { product: productId }),
       orderItemId: orderLine._id,
       variantId: orderLine.variantId || null,
       variantLabel: orderLine.variantLabel || null,
@@ -287,29 +301,41 @@ export async function buildLines(order, items, { allowStaffReasons, unusedDeclar
   }
 
   // One read for every line: in-flight and rejected returns on these products.
-  const productIds = lines.map((l) => l.product);
+  const productIds = lines.map((l) => l.product).filter(Boolean);
+  const anyCustom = lines.some((l) => l.custom);
   const clashes = await returnRequestRepository.find({
     order: order._id,
-    'items.product': { $in: productIds },
+    ...(anyCustom
+      ? { $or: [{ 'items.product': { $in: productIds } }, { 'items.custom': true }] }
+      : { 'items.product': { $in: productIds } }),
     status: { $in: [...IN_FLIGHT_RETURN_STATUSES, 'rejected'] },
-  }).select('status items.product').lean();
+  }).select('status items.product items.custom items.orderItemId').lean();
   for (const line of lines) {
-    const hit = clashes.find((c) => (c.items || []).some((i) => idOf(i.product) === idOf(line.product)));
+    const hit = clashes.find((c) => (c.items || []).some((i) => returnKeyOf(i) === returnKeyOf(line)));
     if (hit?.status === 'rejected') {
       throw fail(`A return for "${line._name}" was reviewed and declined. Raise it with admin if it should be looked at again.`, 409);
     }
     if (hit) throw fail(`A return for "${line._name}" is already in progress.`, 409);
+    // The unique index allows one in-flight return with custom items per order.
+    if (line.custom && clashes.some((c) => c.status !== 'rejected' && (c.items || []).some((i) => i.custom === true))) {
+      throw fail('Another custom item on this order is already being returned. Finish that return first.', 409);
+    }
+  }
+  if (anyCustom) {
+    const refunded = await returnRequestRepository.refundedServiceLineIds(order._id);
+    const paid = lines.find((l) => l.custom && refunded.includes(idOf(l.orderItemId)));
+    if (paid) throw fail(`"${paid._name}" was already refunded with another return.`, 409);
   }
 
   // Never more units than were DELIVERED (cancelled units never were) and are unclaimed.
   const delivered = deliveredQuantityByProduct(order);
   const consumed = await returnRequestRepository.returnedQuantityByProduct(order._id);
   const wanted = new Map();
-  for (const line of lines) wanted.set(idOf(line.product), (wanted.get(idOf(line.product)) || 0) + line.quantity);
+  for (const line of lines) wanted.set(returnKeyOf(line), (wanted.get(returnKeyOf(line)) || 0) + line.quantity);
   for (const [productId, qty] of wanted) {
     const left = (delivered.get(productId) || 0) - (consumed.get(productId) || 0);
     if (qty > left) {
-      const name = lines.find((l) => idOf(l.product) === productId)._name;
+      const name = lines.find((l) => returnKeyOf(l) === productId)._name;
       throw fail(left > 0 ? `Only ${left} of "${name}" can still be returned.` : `Every delivered "${name}" has already been returned.`, 409);
     }
   }
@@ -330,7 +356,7 @@ async function assertEmiAllowsReturn(order, lines) {
   if (!payment || supportsPartialRefund(payment)) return;
   const live = deliveredQuantityByProduct(order);
   const chosen = new Map();
-  for (const l of lines) chosen.set(idOf(l.product), (chosen.get(idOf(l.product)) || 0) + l.quantity);
+  for (const l of lines) chosen.set(returnKeyOf(l), (chosen.get(returnKeyOf(l)) || 0) + l.quantity);
   const full = live.size === chosen.size && [...live].every(([id, q]) => chosen.get(id) === q);
   if (!full) {
     throw fail(
@@ -506,9 +532,18 @@ export async function estimateForCustomer(user, input = {}) {
   };
 }
 
+/** Why a line cannot come back at all, in words for staff; null when it can. */
+function blockedReason(line, { deliveredAt, delivered, left }) {
+  if (isServiceLine(line)) return 'This is a service. It is refunded with the item it was for, not on its own.';
+  if (!returnKeyOf(line)) return 'This old item has no product record. Please ask admin.';
+  if (left > 0) return null;
+  if (delivered > 0) return 'Already returned, or a return is in progress.';
+  return deliveredAt ? 'Cancelled before delivery.' : 'Not delivered yet.';
+}
+
 /**
- * What the "Raise return" dialog needs for one order: each line still returnable, with
- * its windows, plus the repeat-returner flag. Read-only.
+ * What the "Raise return" dialog needs for one order: every line, how many units can still
+ * come back with its windows — or why none can — plus the repeat-returner flag. Read-only.
  */
 export async function raiseOptions(actor, orderId) {
   if (!can.raise(actor)) throw fail('Not authorized.', 403);
@@ -521,25 +556,29 @@ export async function raiseOptions(actor, orderId) {
   ]);
   const left = new Map([...delivered].map(([p, q]) => [p, Math.max(0, q - (consumed.get(p) || 0))]));
 
+  // The same gate as buildLines: a shipped order counts only through its delivered parcels.
+  const reached = RETURNABLE_ORDER_STATUSES.includes(order.status)
+    || (order.status === 'shipped' && (order.shipments || []).length > 0);
   const lines = (order.items || [])
-    .filter((l) => l.custom !== true && l.product)
     .map((l) => {
-      const at = lineDeliveredAt(order, l);
-      const productId = idOf(l.product);
+      const at = reached ? lineDeliveredAt(order, l) : null;
+      const productId = returnKeyOf(l);
       const product = products.get(productId);
+      const returnableQuantity = at ? left.get(productId) || 0 : 0;
       return {
         itemId: idOf(l._id),
         name: variantDisplayName(product?.name || l.name, l.variantLabel),
         unitPrice: l.price,
         quantity: l.quantity,
-        returnableQuantity: left.get(productId) || 0,
+        returnableQuantity,
+        blockedReason: blockedReason(l, { deliveredAt: at, delivered: at ? delivered.get(productId) || 0 : 0, left: returnableQuantity }),
         deliveredAt: at,
         // When each window closes — the dialog greys out the reasons that are too late.
         windowEnds: at ? {
           ours: new Date(new Date(at).getTime() + windowDaysFor('ours') * DAY_MS),
           customer: new Date(new Date(at).getTime() + windowDaysFor('customer') * DAY_MS),
         } : null,
-        returnableForCustomerReason: product?.returnPolicy?.returnable !== false,
+        returnableForCustomerReason: l.custom !== true && product?.returnPolicy?.returnable !== false,
       };
     });
   return {
@@ -1449,7 +1488,7 @@ function rowOf(rr) {
     orderNumber: rr.order && typeof rr.order === 'object' ? orderRef(rr.order) : null,
     customer: rr.order?.shippingAddress?.fullName || '',
     items: (rr.items || []).map((i) => ({
-      name: variantDisplayName(i.product?.name, i.variantLabel),
+      name: variantDisplayName(i.product?.name || i.name, i.variantLabel),
       // For the panel's "open on the website" link (null when the product is gone).
       productId: idOf(i.product) || null,
       variantId: idOf(i.variantId) || null,
@@ -1613,7 +1652,7 @@ export async function getReturn(actor, id) {
     lines: (rr.items || []).map((i, n) => ({
       key: idOf(i.orderItemId) || String(n),
       orderItemId: idOf(i.orderItemId) || null,
-      name: variantDisplayName(i.product?.name, i.variantLabel),
+      name: variantDisplayName(i.product?.name || i.name, i.variantLabel),
       // For the panel's "open on the website" link (null when the product is gone).
       productId: idOf(i.product) || null,
       variantId: idOf(i.variantId) || null,
@@ -1763,6 +1802,7 @@ function editedLines(rr, order, products, input) {
       if (!RETURN_REASONS.includes(w.reason)) throw fail(`Choose a return reason for "${name}".`, 400);
       const fault = claimedFaultFor(w.reason);
       if (fault === 'customer') {
+        if (item.custom === true) throw fail(CUSTOM_OUR_FAULT_ONLY(name), 400);
         const deliveredAt = orderLine ? lineDeliveredAt(order, orderLine) : null;
         const windowDays = windowDaysFor(fault);
         if (deliveredAt && daysSince(deliveredAt) > windowDays) {

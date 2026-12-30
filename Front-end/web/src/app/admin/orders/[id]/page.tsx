@@ -1274,7 +1274,7 @@ function AdminOrderDetailPageInner() {
                       </p>
                     </div>
                   ) : order.refundDetails?.status === 'processing' ? (
-                    <p className="text-xs text-gray-500">Awaiting settlement — updates automatically when Razorpay confirms (~5-7 days).</p>
+                    <p className="text-xs text-gray-500">Awaiting settlement — updates automatically when Razorpay confirms (usually 5–9 business days).</p>
                   ) : order.refundDetails?.offlineMethod && order.refundDetails?.status === 'completed' ? (
                     /*
                       Revert is offered ONLY for an offline record, keyed on

@@ -331,7 +331,7 @@ export default function EmiOptions({ price, className }: EmiOptionsProps) {
           <p>
             If an order is refunded, your bank returns the <strong className="text-ink/70">principal only</strong>.
             Interest already billed, and any cancellation charge your bank applies for
-            closing the plan early, are not refundable. Refunds take 5–7 business days
+            closing the plan early, are not refundable. Refunds take 5–9 business days
             and cannot be instant on EMI.
           </p>
         </div>

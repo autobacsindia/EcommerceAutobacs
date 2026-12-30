@@ -764,7 +764,7 @@ export const emailAdminReturnAlert = async (returnId) => {
   const adminLink = `${appUrl()}/admin/returns`;
   const items = (rr.items || []).map((it) => {
     const label = RETURN_REASON_LABELS[it.reason] || it.reason;
-    return `${it.product?.name || 'Item'} × ${it.quantity} — ${label}`;
+    return `${it.product?.name || it.name || 'Item'} × ${it.quantity} — ${label}`;
   });
 
   const subject = `New return request — ${customerName} — Order #${ref}`;
