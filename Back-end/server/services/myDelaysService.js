@@ -21,6 +21,7 @@
  * their (bucket|archivedAt, rank) indexes, each with a hard cap and `.lean()`
  * projections. Lists are keyset-paginated on the computed order.
  */
+import { teamClockStart } from '../utils/preOrder.js';
 import mongoose from 'mongoose';
 import orderRepository from '../repositories/orderRepository.js';
 import myDelaysRepository from '../repositories/myDelaysRepository.js';
@@ -204,7 +205,7 @@ export function orderSteps(order, { now, office }) {
   if (!view) return [];
   const nowMs = new Date(now).getTime();
   const today = istDay(nowMs);
-  const entered = new Date(order.workflow.enteredAt).getTime();
+  const entered = teamClockStart(order).getTime();
   const { touched, mover } = lineHistory(order);
   const number = orderNumber(order);
   const customer = order.shippingAddress?.fullName || order.user?.name || '';
@@ -212,7 +213,7 @@ export function orderSteps(order, { now, office }) {
 
   for (const line of view.lines) {
     const team = STAGE_TEAM[line.stage];
-    if (!team) continue;
+    if (!team || line.stage === STAGE.PRE_ORDER_WAIT) continue; // nobody may act yet (utils/preOrder.js)
     const item = (order.items || []).find((i) => idOf(i._id) === line.itemId);
     const since = touched.get(line.itemId) ?? entered;
     const sla = DELAY_DEFAULTS.slaMinutes[line.stage];

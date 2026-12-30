@@ -47,7 +47,7 @@ test('an empty answer from the list is an empty list', async () => {
 });
 
 test('the form starts on Found while looking, and keeps what is there', () => {
-  expect(detailsStart(request)).toEqual({ status: 'found', name: '', phone: '', place: '', date: '', note: 'Called two', installerId: null });
+  expect(detailsStart(request)).toEqual({ status: 'found', name: '', phone: '', place: '', date: '', note: 'Called two', installerId: null, workshop: '', address: '' });
   const installer = { installerId: 'i1', name: 'Ravi', phone: '+919847012345', place: 'Kochi', date: '2027-01-04' };
   expect(detailsStart({ ...request, status: 'done', installer })).toMatchObject({ status: 'done', name: 'Ravi', phone: '98470 12345', installerId: 'i1', date: '2027-01-04' });
 });

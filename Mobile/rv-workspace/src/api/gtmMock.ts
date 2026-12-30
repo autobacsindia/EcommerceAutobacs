@@ -7,6 +7,7 @@ import type { ReviewSent } from '../lib/reviewWhatsApp';
 import { ApiError } from './http';
 import type { GtmApi } from './gtm';
 import type { CallRow } from '../lib/calls';
+import { recordingPath } from '../lib/recording';
 import type { OnCallSetting, PersonActivity, TargetSetting } from '../lib/salesActivity';
 import type { RescueRow } from '../lib/followUps';
 import { DEFAULT_RULES, type SalesCoupon } from '../lib/salesCoupons';
@@ -48,6 +49,12 @@ const calls: CallRow[] = [
     agent: { id: 'u2', name: 'Divya' }, agentPhone: null, usualAgent: null,
     callback: { needed: false, owner: null, doneAt: null, doneByName: '', how: null },
     hasRecording: true, canPlay: true, canMarkCalledBack: false,
+  },
+  {
+    id: 'c4', phone: '+919800000304', customerName: 'Arun K', leadId: null, status: 'answered', durationSec: 90, startedAt: ago(7),
+    agent: { id: 'u2', name: 'Divya' }, agentPhone: null, usualAgent: null,
+    callback: { needed: false, owner: null, doneAt: null, doneByName: '', how: null },
+    hasRecording: true, canPlay: true, canMarkCalledBack: false, // the demo server refuses this one
   },
 ];
 
@@ -314,6 +321,12 @@ export function createMockGtmApi(): GtmApi {
     },
     async translateReply(_phone, text, language) { await wait(); return { text: `(${language}) ${text}`, language: language === 'ml' ? 'Malayalam' : language }; },
     async mediaSource() { return { uri: 'https://picsum.photos/seed/rvws-chat/600/400', headers: {} }; },
+    // A demo server (EXPO_PUBLIC_WS_MOCK_AUDIO_URL) plays a made-up sound; never a real recording.
+    async recordingSource(id) {
+      const base = (process.env.EXPO_PUBLIC_WS_MOCK_AUDIO_URL ?? '').replace(/\/$/, '');
+      if (!base) throw new ApiError('No demo recording here.', 404);
+      return { uri: `${base}${recordingPath(id)}`, headers: { Authorization: 'Bearer demo-token' } };
+    },
 
     async dmSummary() { await wait(); return { mode: 'live', assistantName: 'Sprocket', salesWaitMinutes: 5, pauseResumeHours: 12 }; },
     async dmPeople() { await wait(); return [{ userId: 'u-me', name: 'You', head: true }, { userId: 'u2', name: 'Divya', head: false }]; },

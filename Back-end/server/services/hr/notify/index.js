@@ -217,6 +217,38 @@ export function notifyAwayCancelled({ employeeId, requestId, from, to, kind = 'l
   });
 }
 
+const PUNCH_WORD = Object.freeze({ in: 'clock-in', out: 'clock-out', break_start: 'break start', break_end: 'break end' });
+const punchWord = (type) => PUNCH_WORD[type] || 'clock-in';
+
+/** HR answered a missed clock-in / clock-out request. One per answer. */
+export function notifyCorrectionDecided({ employeeId, correctionId, date, punchType, decision }) {
+  const approved = decision === 'approved';
+  const what = punchWord(punchType);
+  return notifyEmployee({
+    employeeId,
+    type: 'correction_decided',
+    key: `correction:${correctionId}:${decision}:${date}`,
+    title: approved ? 'Attendance fix approved' : 'Attendance fix not approved',
+    body: approved
+      ? `Your missed ${what} on ${fmtDate(date)} is added.`
+      : `Your missed ${what} on ${fmtDate(date)} was not added. Ask HR if you think this is wrong.`,
+    path: '/history',
+  });
+}
+
+/** HR refused a clock-in / clock-out that was held for a check. (Accepted ones need nothing from them.) */
+export function notifyPunchRejected({ employeeId, punchId, date, punchType }) {
+  const what = punchWord(punchType);
+  return notifyEmployee({
+    employeeId,
+    type: 'punch_rejected',
+    key: `punch:${punchId}:rejected:${date}`,
+    title: `${what.charAt(0).toUpperCase()}${what.slice(1)} not approved`,
+    body: `HR did not accept your ${what} on ${fmtDate(date)}, so it does not count. Please speak to HR.`,
+    path: '/history',
+  });
+}
+
 /** A payslip was released to the employee. One push per payslip. */
 export function notifyPayslipReady({ employeeId, month, payslipId }) {
   const [y, m] = String(month).split('-').map(Number);

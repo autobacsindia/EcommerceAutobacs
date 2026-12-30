@@ -40,11 +40,13 @@ import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import Vehicle from '../models/Vehicle.js';
 import categoryMappingService from './categoryMappingService.js';
-import { expand as expandSynonyms, contentTokens, phraseAlternatives } from '../config/searchSynonyms.js';
+import { expand as expandSynonyms, phraseAlternatives } from '../config/searchSynonyms.js';
 import { normalizeImages, sanitizeQuery, pickCorrection, resolveSearchTerm, hasSearchableText } from '../utils/searchHelpers.js';
 import { NON_PURCHASABLE_STOCK, PURCHASABLE_STOCK } from '../utils/stockStatus.js';
 import { ATLAS_SEARCH_INDEX_NAME, ATLAS_SYNONYM_MAPPING_NAME } from '../config/atlasSearchIndex.js';
 import { getRedisClient } from './cacheService.js';
+import { getSearchVocabulary } from './searchVocabularyService.js';
+import { rewriteSearch, isPartNumber } from '../utils/searchRewrite.js';
 
 /**
  * The path used to express "match nothing" as `mustNot: [{ exists: { path } }]`.
@@ -122,12 +124,16 @@ export const HIGH_SIGNAL_FIELDS = [
  * sub-5-char tokens stay exact so "thor" never matches "thar", and prefixLength 2
  * keeps the first two characters fixed so "led" cannot fuzzy into "red"/"bed".
  *
+ * A word containing a digit is always exact. It is a part number, a size or a model,
+ * and one character away is a different thing: "xuv700" was returning XUV500
+ * suspension as a direct match.
+ *
  * @returns {{maxEdits: number, prefixLength: number, maxExpansions: number}|null}
  *          null means "match this token exactly" — Atlas rejects maxEdits: 0.
  */
 export function fuzzyFor(token) {
   const len = String(token || '').length;
-  if (len < 5) return null;
+  if (len < 5 || /\d/.test(token)) return null;
   return { maxEdits: len <= 8 ? 1 : 2, prefixLength: 2, maxExpansions: 50 };
 }
 
@@ -304,6 +310,37 @@ export function buildPhraseAlternativeLane(tokens) {
 }
 
 /**
+ * The same search with one or more words spaced differently ("foamcell" for "foam
+ * cell"), from utils/searchRewrite.js. An entry with a space must match as a phrase:
+ * "foam cell" stands for "foamcell" only when the two words sit together.
+ *
+ * As strict as the search it stands in for: every entry required, no fuzziness.
+ *
+ * Its score is next to nothing unless these are the shopper's own words. A product
+ * that already matched must not climb for also carrying the other spelling (that
+ * reshuffled "ironman" and "body kit"), so what this lane adds goes to the end.
+ */
+export function buildSpellingLane(entries, typedText = null) {
+  const weight = entries.join(' ') === typedText ? 1 / 3 : 0.001;
+  const withPlural = (entry) => (/[a-rt-z]$/.test(entry) ? [entry, `${entry}s`] : [entry]);
+  return {
+    compound: {
+      should: entries.map((entry) => ({
+        compound: {
+          should: HIGH_SIGNAL_FIELDS.map((field) => ({
+            [entry.includes(' ') ? 'phrase' : 'text']: {
+              query: withPlural(entry), path: field.path, score: { boost: { value: field.boost * weight } },
+            },
+          })),
+          minimumShouldMatch: 1,
+        },
+      })),
+      minimumShouldMatch: entries.length,
+    },
+  };
+}
+
+/**
  * The recall lanes — the clauses that decide WHICH documents come back.
  *
  * A product qualifies via ANY lane (the lanes are OR'd with
@@ -329,6 +366,8 @@ export function buildRecall({
   synonymCategoryIds = [],
   relaxLevel = 0,
   synonymsAvailable = false,
+  alternatives = [],
+  typedText = null,
 }) {
   const lanes = [];
 
@@ -392,6 +431,7 @@ export function buildRecall({
     // Plain `text` clauses, so unlike the synonym lane this needs nothing deployed
     // on the index and is not gated.
     lanes.push(...phraseAlternatives(tokens).map(buildPhraseAlternativeLane));
+    lanes.push(...alternatives.map((entries) => buildSpellingLane(entries, typedText)));
   }
 
   if (categoryIds.length > 0) {
@@ -464,16 +504,24 @@ export function buildRecall({
       // there is no residual to AND against and fitment alone is the whole intent.
       lanes.push(fitment);
     } else {
+      const wanted = {
+        compound: {
+          should: residual.map((t) => buildTokenClause(t, { fuzzy: true })),
+          minimumShouldMatch: requiredTokensForLevel(residual.length, relaxLevel),
+        },
+      };
+      // The other spellings, minus the vehicle: "hilux" + "foamcell" as well as "foam cell".
+      const respelled = alternatives
+        .map((entries) => entries.filter((e) => !vehicleWords.has(e)))
+        .filter((entries) => entries.length > 0)
+        .map((entries) => buildSpellingLane(entries));
       lanes.push({
         compound: {
           must: [
             fitment,
-            {
-              compound: {
-                should: residual.map((t) => buildTokenClause(t, { fuzzy: true })),
-                minimumShouldMatch: requiredTokensForLevel(residual.length, relaxLevel),
-              },
-            },
+            respelled.length > 0
+              ? { compound: { should: [wanted, ...respelled], minimumShouldMatch: 1 } }
+              : wanted,
           ],
         },
       });
@@ -797,6 +845,8 @@ export function buildSearchStage(params, resolved = {}, { relaxLevel = 0, capabi
     synonymCategoryIds: resolved.synonymCategoryIds || [],
     relaxLevel,
     synonymsAvailable: capabilities.synonyms,
+    alternatives: resolved.alternatives || [],
+    typedText: resolved.typedText || null,
   });
   const { filter, mustNot } = buildFilters(params, resolved, exclude);
 
@@ -1001,6 +1051,9 @@ async function getVehicleIndex() {
   const byMake = new Map();
   const byModel = new Map();
   const byAny = new Map();
+  // One-word names with their punctuation removed: "d-max" → "dmax". Lets "d max",
+  // "d-max" and "dmax" all name the car.
+  const byJoined = new Map();
   const push = (map, key, id) => {
     if (!key) return;
     const k = String(key).toLowerCase().trim();
@@ -1014,9 +1067,12 @@ async function getVehicleIndex() {
     push(byModel, v.model, v._id);
     push(byAny, v.make, v._id);
     push(byAny, v.model, v._id);
+    for (const name of [v.make, v.model]) {
+      if (name && !/\s/.test(String(name).trim())) push(byJoined, String(name).replace(/[^\p{L}\p{N}]/gu, ''), v._id);
+    }
   }
 
-  vehicleIndexCache.value = { byMake, byModel, byAny };
+  vehicleIndexCache.value = { byMake, byModel, byAny, byJoined };
   vehicleIndexCache.builtAt = now;
   return vehicleIndexCache.value;
 }
@@ -1124,8 +1180,9 @@ async function resolveQueryEntities(cleanedQuery, tokens) {
   //
   // Single-token queries are unaffected by the split: the whole query IS the
   // token, so the phrase match already covers it and the token set dedupes away.
-  const { byAny } = await getVehicleIndex();
-  const phraseVehicleIds = [...(byAny.get(cleanedQuery.toLowerCase()) || [])];
+  const { byAny, byJoined } = await getVehicleIndex();
+  const phrase = cleanedQuery.toLowerCase();
+  const phraseVehicleIds = [...(byAny.get(phrase) || byJoined.get(phrase.replace(/[^\p{L}\p{N}]/gu, '')) || [])];
   const perTokenVehicleIds = [];
   const vehicleTokens = [];
   for (const token of tokens) {
@@ -1138,6 +1195,16 @@ async function resolveQueryEntities(cleanedQuery, tokens) {
     // would exclude a BMW-fitted steering wheel whose name omits "BMW" — the
     // exact product the constrained lane exists to keep.
     vehicleTokens.push(token);
+  }
+  // A model name typed in pieces inside a longer search: "xuv 700 side step".
+  for (let i = 0; i < tokens.length; i += 1) {
+    for (let n = 1; n <= 3 && i + n <= tokens.length; n += 1) {
+      const span = tokens.slice(i, i + n);
+      const ids = byJoined.get(span.join('').toLowerCase());
+      if (!ids || span.every((t) => vehicleTokens.includes(t))) continue;
+      perTokenVehicleIds.push(...ids);
+      vehicleTokens.push(...span);
+    }
   }
   result.queryVehicleIds = uniqueIds(phraseVehicleIds);
   const alreadyRecalled = new Set(result.queryVehicleIds.map(String));
@@ -1239,6 +1306,9 @@ const ANALYTICS_TTL_SECONDS = 90 * 24 * 60 * 60;
 */
 const READY_RECHECK_MS = Number(process.env.ATLAS_SEARCH_READY_RECHECK_MS) || 5 * 60_000;
 const NOT_READY_RECHECK_MS = 30_000;
+
+/** How many popular products an empty search offers: one desktop row, two on a phone. */
+const SUGGESTED_PRODUCTS = 4;
 
 class AtlasSearchService {
   constructor() {
@@ -1444,7 +1514,11 @@ class AtlasSearchService {
   async resolveSearchContext(params) {
     const rawQuery = resolveSearchTerm(params) || null;
     const safeQ = rawQuery ? this.sanitizeQuery(rawQuery) : null;
-    const tokens = safeQ ? contentTokens(safeQ).filter(hasSearchableText) : [];
+    // Settles joined words, split words and typos. Here, and not in searchProducts,
+    // so the grid, the sidebar and every later page read the search identically.
+    const { tokens, alternatives, typed, corrected } = safeQ
+      ? rewriteSearch(safeQ, await getSearchVocabulary())
+      : { tokens: [], alternatives: [], typed: null, corrected: null };
     // No usable token means the term was only punctuation, so it filters nothing.
     const cleanedQuery = tokens.length ? tokens.join(' ') : null;
 
@@ -1460,7 +1534,11 @@ class AtlasSearchService {
     return {
       tokens,
       cleanedQuery,
-      resolved: { ...entities, tokens, cleanedQuery, categoryIds, vehicleFilterIds },
+      // What the search was read as, when that differs from what was typed.
+      correctedQuery: corrected ? { original: safeQ, corrected } : null,
+      // A part number we do not have must say so, not list other part numbers.
+      exactOnly: Boolean(safeQ) && isPartNumber(safeQ),
+      resolved: { ...entities, tokens, alternatives, typedText: typed, cleanedQuery, categoryIds, vehicleFilterIds },
     };
   }
 
@@ -1469,7 +1547,7 @@ class AtlasSearchService {
     const pageNum = Math.max(1, Number(page) || 1);
     const limitNum = Math.max(1, Number(limit) || 20);
 
-    const { tokens, cleanedQuery, resolved } = await this.resolveSearchContext(params);
+    const { tokens, cleanedQuery, resolved, correctedQuery, exactOnly } = await this.resolveSearchContext(params);
 
     // Two aggregations rather than one $facet over everything. The facet branches
     // need every matching document, but only `limit` of them are ever rendered —
@@ -1555,7 +1633,7 @@ class AtlasSearchService {
     //
     // If plural drift ever does bite, fix it in the index definition (a stemming
     // analyzer or a plural synonym mapping), not here.
-    const ladder = relaxationLadder(cleanedQuery ? tokens.length : 0);
+    const ladder = exactOnly ? [0] : relaxationLadder(cleanedQuery ? tokens.length : 0);
     let relaxLevel = ladder[0];
     let { productDocs, facetResult, total } = await execute(relaxLevel);
     for (let i = 1; i < ladder.length && total === 0; i += 1) {
@@ -1565,14 +1643,15 @@ class AtlasSearchService {
 
     // Read with the raw driver, so the schema's `select: false` does not apply:
     // the Carkart trade price must be dropped by hand (this list is public and cached).
-    const products = productDocs.map(({ tradePricing: _secret, ...doc }) => {
+    const toProduct = ({ tradePricing: _secret, ...doc }) => {
       // Atlas returns the REAL MongoDB document, so `images` is authoritative
       // rather than a copy that may predate the field — the reason the
       // Elasticsearch path needed a primaryImage fallback here. Normalization is
       // still applied so the API shape is identical between engines.
       const images = normalizeImages(doc.images, doc.name);
       return { ...doc, images, _id: doc._id, _score: doc._score };
-    });
+    };
+    const products = productDocs.map(toProduct);
 
     // Did-you-mean, only when the relaxed retry ALSO found nothing. Running it any
     // earlier would spend a query on searches that are already answered, and
@@ -1581,10 +1660,18 @@ class AtlasSearchService {
       ? await this.suggestCorrection(cleanedQuery)
       : [];
 
+    // Nothing matched: offer popular products instead of an empty page. Returned
+    // apart from `products` so no caller can mistake them for matches.
+    const suggestedProducts = total === 0 && cleanedQuery && pageNum === 1
+      ? (await this.getPopularProducts(params, resolved, capabilities)).map(toProduct)
+      : [];
+
     const pages = Math.ceil(total / limitNum);
     return {
       products,
       corrections,
+      correctedQuery: total > 0 ? correctedQuery : null,
+      suggestedProducts,
       // `relaxed` tells the storefront to say "no exact matches for X — showing
       // related results" rather than presenting widened results as if they were
       // direct hits, which reads as a broken search.
@@ -1604,6 +1691,25 @@ class AtlasSearchService {
       // have not found — see buildFacetPipeline for the measurement.
       facets: this.shapeFacets(facetResult, total),
     };
+  }
+
+  /**
+   * Best sellers to show beside "nothing matched". Keeps the shopper's own filters
+   * (their car, their price range), so what is offered is still something they could
+   * use. Best-effort: a failure leaves the plain empty page.
+   */
+  async getPopularProducts(params, { categoryIds, vehicleFilterIds }, capabilities) {
+    try {
+      const stage = buildSearchStage(
+        { ...params, inStock: 'true', sortBy: 'salesScore', order: 'desc' },
+        { categoryIds, vehicleFilterIds },
+        { capabilities },
+      );
+      return await Product.collection.aggregate([{ $search: stage }, { $limit: SUGGESTED_PRODUCTS }]).toArray();
+    } catch (error) {
+      console.error('[AtlasSearch] Popular products failed:', error.message);
+      return [];
+    }
   }
 
   /**
@@ -1669,7 +1775,7 @@ class AtlasSearchService {
     // `overrides` exists only for SearchService, which resolves the category
     // SUBTREE (its own concern, via resolveCategorySubtree) and passes the ids in.
     // It cannot be used to supply tokens: those come from params, always.
-    const { tokens, cleanedQuery, resolved } =
+    const { tokens, cleanedQuery, resolved, exactOnly } =
       await this.resolveSearchContext({ ...params, ...overrides });
 
     const stageFor = (exclude, relaxLevel = 0) =>
@@ -1756,7 +1862,7 @@ class AtlasSearchService {
     // the base is non-empty every exclusion pass is non-empty at the same rung, and
     // no extra round trip happens. Widening only ever fires for a pass that would
     // otherwise have nothing to report.
-    const ladder = relaxationLadder(cleanedQuery ? tokens.length : 0);
+    const ladder = exactOnly ? [0] : relaxationLadder(cleanedQuery ? tokens.length : 0);
     const totalOf = (result) => result.total?.[0]?.value ?? 0;
 
     const runLaddered = async (exclude, branches) => {
@@ -1979,8 +2085,23 @@ class AtlasSearchService {
    * single typo in a long word.
    */
   async getSearchSuggestions(query, limit = 10) {
-    const safeQuery = this.sanitizeQuery(query);
-    if (!hasSearchableText(safeQuery)) return { suggestions: [], corrections: [], total: 0 };
+    const typedQuery = this.sanitizeQuery(query);
+    if (!hasSearchableText(typedQuery)) return { suggestions: [], corrections: [], total: 0 };
+
+    // The same reading of the search the results page will use, so the dropdown never
+    // offers one lone "Foamcell" product for a search that finds twenty.
+    const { tokens, alternatives } = rewriteSearch(
+      typedQuery, await getSearchVocabulary(), { partial: true },
+    );
+    const rewritten = tokens.join(' ') !== rewriteSearch(typedQuery, null).typed;
+    const safeQuery = rewritten ? tokens.join(' ') : typedQuery;
+    const otherSpellings = alternatives.map((entries) => entries.join(' '));
+    // A full part number offers that part and nothing that merely shares its "WP".
+    const partNumber = isPartNumber(typedQuery);
+    const partNumberClauses = ['sku', 'name', 'tags'].map((path) => ({ phrase: { query: typedQuery, path } }));
+    const spellingClauses = otherSpellings.map((text) => ({
+      autocomplete: { query: text, path: 'name', tokenOrder: 'sequential' },
+    }));
 
     const lower = safeQuery.toLowerCase();
 
@@ -1994,7 +2115,7 @@ class AtlasSearchService {
               must: [
                 {
                   compound: {
-                    should: [
+                    should: partNumber ? partNumberClauses : [
                       { autocomplete: { query: safeQuery, path: 'name', score: { boost: { value: 3 } } } },
                       {
                         text: {
@@ -2011,6 +2132,7 @@ class AtlasSearchService {
                       },
                       { text: { query: safeQuery, path: 'brand', score: { boost: { value: 2 } } } },
                       { text: { query: safeQuery, path: 'sku' } },
+                      ...spellingClauses,
                     ],
                     minimumShouldMatch: 1,
                   },
@@ -2141,11 +2263,12 @@ class AtlasSearchService {
                 filter: [{ equals: { path: 'isActive', value: true } }],
                 must: [{
                   compound: {
-                    should: [
+                    should: partNumber ? partNumberClauses : [
                       { autocomplete: { query: safeQuery, path: 'name' } },
                       { text: { query: safeQuery, path: 'name' } },
                       { text: { query: safeQuery, path: 'brand' } },
                       { text: { query: safeQuery, path: 'sku' } },
+                      ...spellingClauses,
                     ],
                     minimumShouldMatch: 1,
                   },

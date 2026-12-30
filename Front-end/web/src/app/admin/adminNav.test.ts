@@ -46,6 +46,8 @@ const OLD_MENU = [
   '/admin/questions',
   // Added Dec 2026: website orders a GTM seller says they handled by phone.
   '/admin/order-claims',
+  // Added Dec 2026: pre-order bookings, from token to balance.
+  '/admin/pre-orders',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

@@ -260,6 +260,40 @@ This is an automatic update about your order.
 ```
 Samples: Asha · AB-1A2B3C4D · https://autobacsindia.com/contact
 
+## Drafts — DO NOT SUBMIT YET (installation date)
+
+Asked for by the owner, 30 Dec 2026. The owner reads the wording first. After Meta approves
+them the developer still has to connect them; until then the installation email goes out on
+its own (switch `installer-customer-messages`, off to start with).
+Category: Utility. Language: English. The place and the installer are each one line: Meta
+refuses line breaks inside a variable.
+
+### 22. `installation_confirmed` — the customer and the installer agreed on a date
+Sent: once per order, after both have said yes.
+```
+Hi {{1}}, the installation for your Autobacs India order {{2}} is confirmed for {{3}}.
+
+We are arranging delivery of your product to the installer. Please bring your vehicle to this address on the day: {{4}}
+
+Installer: {{5}}
+
+If this date does not suit you, please reply to this message before the day.
+```
+Samples: Asha · AB-1A2B3C4D · 4 Jan 2027 · Made Up Auto Works, 4 Sample Road, Kochi · Made Up Auto Works, 98470 00000
+
+### 23. `installation_changed` — the date, place or installer changed
+Sent: only if one of these changes after #22 went out.
+```
+Hi {{1}}, the installation details for your Autobacs India order {{2}} have changed. Please use these details, not the earlier ones.
+
+Date: {{3}}
+Bring your vehicle to: {{4}}
+Installer: {{5}}
+
+If this does not suit you, please reply to this message before the day.
+```
+Samples: as #22
+
 ## Not on WhatsApp (yet)
 
 The "delivery details changed" email has no WhatsApp message yet.

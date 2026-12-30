@@ -5,6 +5,8 @@ import { useMutation } from '@tanstack/react-query';
 import { Loader2, Truck } from 'lucide-react';
 import { errorMessage, moveToCourier, rupees, type PaymentRequest } from './api';
 import CourierPicker from './CourierPicker';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { movedToCourierMessage } from './actionMessages';
 import { courierPayLine, type CourierPartner } from './couriers';
 
 /**
@@ -18,7 +20,7 @@ export default function MoveToCourier({ r, onSaved }: { r: PaymentRequest; onSav
   const [error, setError] = useState('');
   const save = useMutation({
     mutationFn: async () => (await moveToCourier(r.id, picked?.id ?? '', r.rev)).request,
-    onSuccess: (next) => { setOpen(false); setError(''); onSaved(next); },
+    onSuccess: (next) => { setOpen(false); setError(''); showActionMessage(movedToCourierMessage(next, picked?.name ?? '')); onSaved(next); },
     onError: (e) => setError(errorMessage(e, 'Could not move it. Refresh and try again.')),
   });
   if (!r.can.moveToCourier) return null;

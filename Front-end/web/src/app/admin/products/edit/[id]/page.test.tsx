@@ -192,6 +192,26 @@ describe('EditProductPage', () => {
     expect(mockPush).toHaveBeenCalledWith('/admin/products');
   });
 
+  it('saves the pre-order choice only while the product is on backorder', async () => {
+    renderWithClient(<EditProductPage />);
+    await waitFor(() => expect(screen.getByLabelText(/Product Name/i)).toHaveValue('Existing Product'));
+    const box = () => screen.getByLabelText(/pre-order this product/i) as HTMLInputElement;
+    expect(box()).toBeDisabled();
+    expect(box()).not.toBeChecked();
+
+    fireEvent.change(screen.getByLabelText(/^stock/i), { target: { value: 'backorder' } });
+    fireEvent.click(box());
+    expect(box()).toBeChecked();
+
+    // In stock again: shown and saved as off.
+    fireEvent.change(screen.getByLabelText(/^stock/i), { target: { value: 'in' } });
+    expect(box()).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText(/^stock/i), { target: { value: 'backorder' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Update Product|Save/i }));
+    await waitFor(() => expect(JSON.parse(String(savedForm().get('preOrder')))).toEqual({ enabled: true }));
+  });
+
   it('handles offer date validation', async () => {
     renderWithClient(<EditProductPage />);
 

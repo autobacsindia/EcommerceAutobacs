@@ -8,6 +8,7 @@ import {
 import { orderNet, withoutRawCorrections } from '../utils/orderNet.js';
 import { customerProductChanges } from '../utils/productChange.js';
 import { shipsFromForCustomer } from '../services/shipsFromView.js';
+import { installationForCustomer } from '../services/installerJourney/customerStages.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -33,6 +34,8 @@ import leadSyncService from '../services/leadSyncService.js';
 import { remainingRefundable } from '../services/refundMathService.js';
 import { resolveRep } from '../utils/salesRepResolver.js';
 import { extractMetaTracking } from '../utils/metaTracking.js';
+import { customerPreOrder, isPreOrder } from '../utils/preOrder.js';
+import { retireAllParts } from '../services/salesPaymentService.js';
 import { extractAffiliateRef } from '../utils/affiliateAttribution.js';
 import { resolveBuyerAndAcceptance } from '../services/buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
@@ -292,8 +295,12 @@ function customerSafeOrder(raw) {
     priceCorrections: _priceCorrections,
     // Changed products carry staff names, notes, reasons and proof files; the customer
     // gets `productChanges` below (old name, new name, date).
-    productChanges: _productChanges, ...customerSafe
+    productChanges: _productChanges,
+    // A pre-order's staff notes and consent evidence stay here; the customer gets the
+    // booking itself below.
+    preOrder: _preOrder, ...customerSafe
   } = order;
+  if (isPreOrder(order)) customerSafe.preOrder = customerPreOrder(order);
   // A quotation's % discount: the customer sees the percent and amount; the reason
   // and who gave it stay with staff.
   if (order.salesDiscount?.percent) {
@@ -423,6 +430,8 @@ export const getOrderById = async (req, res) => {
   // Extra charges live apart from the order's own snapshot. The customer sees only
   // approved or paid ones; staff read theirs from /staff/orders/:id/extra-charges.
   if (isOwner) {
+    // Plain installation steps, or null. Staff read the real journey from /staff/order-installers.
+    normalizedOrder.installation = await installationForCustomer(order);
     // Display only: a failed read must not take the customer's whole order page down.
     const { extras, totals, priceUpdate } = await forCustomerExtras(order).catch((err) => {
       console.error('[Order] Could not load extra charges:', err.message);
@@ -920,6 +929,10 @@ export const cancelOrder = async (req, res) => {
   const { reason, notes } = req.body;
   const isAdmin = req.user.role === 'admin';
 
+  // An unpaid pre-order has a live token link: kill it first, so a cancelled booking
+  // can never be paid. Throws if it was just paid.
+  if (isPreOrder(order)) await retireAllParts(order);
+
   /*
     An order that has ALREADY had lines cancelled tracks its money per line, not in the
     order-level `refundDetails`. Cancelling the rest through the plain status transition
@@ -980,7 +993,7 @@ export const cancelOrder = async (req, res) => {
         cancelledLines: live.length,
         refundInitiated: result.refund?.status === 'pending',
         refundAmount: result.refund?.amountRupees ?? 0,
-        refundTimeline: result.refund?.status === 'pending' ? '3-5 business days' : null,
+        refundTimeline: result.refund?.status === 'pending' ? '5-9 business days' : null,
       });
     }
   }
@@ -1009,7 +1022,7 @@ export const cancelOrder = async (req, res) => {
     order: isAdmin ? result.order : customerSafeOrder(result.order),
     refundInitiated,
     refundAmount: refundInitiated ? order.totalAmount : 0,
-    refundTimeline: refundInitiated ? '3-5 business days' : null
+    refundTimeline: refundInitiated ? '5-9 business days' : null
   });
 };
 
@@ -1247,7 +1260,7 @@ export const processRefund = async (req, res) => {
       success: true,
       message: completed
         ? 'Refund completed.'
-        : 'Refund initiated — funds typically settle in 5-7 business days.',
+        : 'Refund initiated — funds typically settle in 5-9 business days.',
       refund: {
         id: result.refundId,
         status: completed ? 'completed' : 'processing',
@@ -1400,7 +1413,8 @@ export const deleteOrder = async (req, res) => {
   }
 
   // Deletable = cancelled, or an unpaid order whose payment failed.
-  const isDeletable = order.status === 'cancelled' || order.paymentStatus === 'failed';
+  const isDeletable = !isPreOrder(order) // a booking holds the customer's consent and payments
+    && (order.status === 'cancelled' || order.paymentStatus === 'failed');
   if (!isDeletable) {
     return res.status(400).json({
       success: false,
@@ -2101,7 +2115,8 @@ export const bulkDeleteOrders = async (req, res) => {
         return;
       }
 
-      const isDeletable = order.status === 'cancelled' || order.paymentStatus === 'failed';
+      const isDeletable = !isPreOrder(order) // a booking holds the customer's consent and payments
+    && (order.status === 'cancelled' || order.paymentStatus === 'failed');
       if (!isDeletable) {
         results.failed.push({
           orderId,

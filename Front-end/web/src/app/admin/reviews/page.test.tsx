@@ -6,6 +6,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 
 // Mock apiClient
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/api');
 
 // Mock useAuth
@@ -167,6 +170,7 @@ describe('AdminReviewsPage', () => {
         {}
       );
     });
+    await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: 'Review by User 1 approved' })));
   });
 
   it('handles reject review', async () => {

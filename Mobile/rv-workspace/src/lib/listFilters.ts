@@ -32,7 +32,7 @@ export const SOUP_SOURCES: Record<string, string> = {
   order: 'Orders', task: 'Tasks & job cards', meta_lead: 'Meta leads', lead: 'Website leads', quotation: 'Quotations',
   payment_request: 'Payments & expenses', bank_transfer: 'Bank transfers', extra_charge: 'Extra charges', return: 'Returns & refunds',
   supplier_return: 'Supplier returns', leave: 'Leave', enquiry: 'Procurement enquiries', problem: 'Problems log', gst_invoice: 'GST invoices',
-  order_installer: 'Installers to find',
+  order_installer: 'Installers',
 };
 
 const NEWEST = 'Newest first';
@@ -68,6 +68,7 @@ const STEP: FilterDef = {
     { value: 'with_supplier', label: 'Ordered From Supplier' },
     { value: 'customer_decision', label: 'Out of stock — ask customer' },
     { value: 'customer_payment', label: 'Product changed — customer to pay first' },
+    { value: 'preorder_wait', label: 'Pre-order — do not buy yet' },
     { value: 'accounts_approval', label: 'Refund — waiting for accounts' },
     { value: 'shipped', label: 'Dispatched' },
   ],

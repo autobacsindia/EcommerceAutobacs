@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import type * as Leaflet from 'leaflet';
+import { removeLeafletMap } from '@/lib/removeLeafletMap';
 import {
   INDIA_CENTER, INDIA_ZOOM, PIN_GREEN, clusterPoints, formatPhone, fullAddress, installerPath, telHref,
   type InstallerSummary, type LatLng,
@@ -140,7 +141,7 @@ export default function InstallerMap({
     });
     map.current = m;
     const pins = markers.current;
-    return () => { resize?.disconnect(); m.remove(); map.current = null; layer.current = null; pins.clear(); me.current = null; };
+    return () => { resize?.disconnect(); removeLeafletMap(m); map.current = null; layer.current = null; pins.clear(); me.current = null; };
   }, [L]);
 
   // Draw pins and clusters for this zoom.

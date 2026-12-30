@@ -342,6 +342,13 @@ const ProductSchema = new mongoose.Schema({
     },
   },
 
+  // Can this backorder product be pre-ordered with a 50% token (utils/preOrderProduct.js)?
+  // Switched on by hand per product; being on backorder never does it. Absent = no.
+  preOrder: {
+    type: new mongoose.Schema({ enabled: { type: Boolean, default: false } }, { _id: false }),
+    default: undefined,
+  },
+
   // Packed parcel size for courier booking (Shiprocket): weight in kg, box in cm.
   // All optional — null means "not measured yet", never a guessed default (see
   // utils/shippingSize.js). Product-level: variants share the parent's box.

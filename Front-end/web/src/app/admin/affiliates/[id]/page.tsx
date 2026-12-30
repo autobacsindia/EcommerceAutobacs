@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Ban, Check, RotateCcw, X } from 'lucide-react';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { affiliateMessage, payoutMessage, type AffiliateAct } from '@/components/admin/adminMessages';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatDateTimeIST } from '@/lib/datetime';
 
@@ -142,12 +144,18 @@ export default function AdminAffiliateDetailPage() {
   useEffect(() => { load(); }, [load]);
 
   /** Run a mutation, surface its error, and always reload so the screen matches the server. */
-  const run = async (fn: () => Promise<unknown>) => {
+  /** The server's answer says what is now true, so a derived code or a default rate is shown right. */
+  const tell = (act: AffiliateAct, reason?: string) => (res: unknown) => {
+    const saved = (res as { affiliate?: Parameters<typeof affiliateMessage>[1] } | undefined)?.affiliate;
+    if (saved) showActionMessage(affiliateMessage(act, saved, reason));
+  };
+
+  const run = async (fn: () => Promise<unknown>, done?: (res: unknown) => void) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await fn();
+      done?.(await fn());
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Action failed');
@@ -204,7 +212,7 @@ export default function AdminAffiliateDetailPage() {
                 disabled={busy}
                 onClick={() => {
                   if (!confirm('Decline this application? Their PAN and bank details are deleted, and this is terminal.')) return;
-                  run(() => apiClient.post(API_ENDPOINTS.AFFILIATE_ADMIN_REJECT(id), {}));
+                  run(() => apiClient.post(API_ENDPOINTS.AFFILIATE_ADMIN_REJECT(id), {}), tell('declined'));
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50 disabled:opacity-50"
               >
@@ -217,7 +225,7 @@ export default function AdminAffiliateDetailPage() {
                 disabled={busy}
                 onClick={() => {
                   const reason = prompt('Reason for suspending (optional):') ?? undefined;
-                  run(() => apiClient.post(API_ENDPOINTS.AFFILIATE_ADMIN_SUSPEND(id), { reason }));
+                  run(() => apiClient.post(API_ENDPOINTS.AFFILIATE_ADMIN_SUSPEND(id), { reason }), tell('suspended', reason?.trim()));
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
               >
@@ -228,7 +236,7 @@ export default function AdminAffiliateDetailPage() {
             {a.status === 'suspended' && (
               <button
                 disabled={busy}
-                onClick={() => run(() => apiClient.post(API_ENDPOINTS.AFFILIATE_ADMIN_REINSTATE(id), {}))}
+                onClick={() => run(() => apiClient.post(API_ENDPOINTS.AFFILIATE_ADMIN_REINSTATE(id), {}), tell('reinstated'))}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden /> Reinstate
@@ -316,7 +324,7 @@ export default function AdminAffiliateDetailPage() {
               repeatCommissionPercent: optionalPercent(terms.repeatCommissionPercent),
               discountPercent: Number(terms.discountPercent),
               ...(approveCode.trim() ? { code: approveCode.trim() } : {}),
-            }))}
+            }), tell('approved'))}
             className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
           >
             <Check className="w-4 h-4" aria-hidden /> Approve and issue code
@@ -350,7 +358,8 @@ export default function AdminAffiliateDetailPage() {
                 + 'net from your bank, then record the UTR on the payouts screen.'
               )) return;
               run(async () => {
-                await apiClient.post(`${API_ENDPOINTS.AFFILIATE_ADMIN_DETAIL(id)}/payouts`, {});
+                const { payout } = await apiClient.post<{ payout?: { _id: string; netPaise?: number } }>(`${API_ENDPOINTS.AFFILIATE_ADMIN_DETAIL(id)}/payouts`, {});
+                if (payout) showActionMessage(payoutMessage('built', a.name, payout));
                 router.push('/admin/affiliates/payouts');
               });
             }}
@@ -430,7 +439,7 @@ export default function AdminAffiliateDetailPage() {
             repeatCommissionPercent: optionalPercent(terms.repeatCommissionPercent),
             discountPercent: Number(terms.discountPercent),
             tdsPercent: Number(terms.tdsPercent),
-          }))}
+          }), tell('terms'))}
           className="mt-5 px-4 py-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
         >
           Save terms
@@ -491,10 +500,11 @@ export default function AdminAffiliateDetailPage() {
             const payload = Object.fromEntries(
               Object.entries(bank).filter(([, v]) => String(v).trim() !== '')
             );
-            if (Object.keys(payload).length === 0) return;
-            await apiClient.put(API_ENDPOINTS.AFFILIATE_ADMIN_PAYOUT_DETAILS(id), payload);
+            if (Object.keys(payload).length === 0) return undefined;
+            const res = await apiClient.put(API_ENDPOINTS.AFFILIATE_ADMIN_PAYOUT_DETAILS(id), payload);
             setBank({ accountHolderName: '', accountNumber: '', ifsc: '', upiId: '', panNumber: '' });
-          })}
+            return res;
+          }, tell('details'))}
           className="mt-5 px-4 py-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 disabled:opacity-50"
         >
           Save payout details

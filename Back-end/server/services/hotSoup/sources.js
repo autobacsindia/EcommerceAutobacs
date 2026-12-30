@@ -20,6 +20,8 @@ import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.
 import { ladderFor } from '../taskAlertService.js';
 import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 import { isLiveForOperations } from '../orderInstallerService.js';
+import { waiting, waitingSince } from '../installerJourney/rules.js';
+import { journeySince } from '../installerJourney/switch.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
@@ -372,18 +374,27 @@ export const orderInstallerSource = source({
   read: async (after, limit) => {
     const docs = await hotSoupRepository.orderInstallers(after, limit);
     const orders = new Map((await hotSoupRepository.installerOrders(docs.map((d) => d._id))).map((o) => [idOf(o), o]));
-    return docs.map((d) => ({ ...d, order: orders.get(idOf(d)) || null }));
+    const since = await journeySince();
+    return docs.map((d) => ({ ...d, since, order: orders.get(idOf(d)) || null }));
   },
   field: '_id',
   steps: (r, cfg) => {
     if (!isLiveForOperations(r.order)) return [];
-    const reopened = (r.history || []).filter((h) => h.action === 'reopened').map((h) => h.at);
-    return [soupStep(cfg, {
-      subject: 'order_installer', stage: 'find', id: r._id, team: 'operations', acceptTeams: ['operations'],
-      enteredAt: latest([r.neededAt, r.order.workflow?.enteredAt || r.order.paidAt, ...reopened]),
-      title: 'Customer needs an installer', refLabel: r.order.orderNumber || short(r._id),
-      hrefAdmin: `/admin/orders/${idOf(r._id)}`, hrefTeam: `/team/orders/${idOf(r._id)}`,
-    })];
+    const base = {
+      subject: 'order_installer', id: r._id, refLabel: r.order.orderNumber || short(r._id), hrefAdmin: `/admin/orders/${idOf(r._id)}`,
+    };
+    const reached = r.order.workflow?.enteredAt || r.order.paidAt;
+    const seller = r.order.salesUser;
+    // Switched off and never begun: only the installer to find, as before the journey existed.
+    const list = r.since || r.journey ? waiting(r) : waiting(r).filter((w) => w.key === 'find');
+    return list.map((w) => soupStep(cfg, {
+      ...base, stage: w.key, team: w.team, acceptTeams: [w.team],
+      candidate: w.team === 'sales' && seller ? person(seller) : null,
+      enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since]),
+      dueAt: w.date ? new Date(`${w.date}T18:00:00+05:30`) : null,
+      title: w.key === 'find' && !r.installer ? 'Customer needs an installer' : w.text,
+      hrefTeam: w.key === 'find' ? `/team/orders/${idOf(r._id)}` : '/team/installer-requests',
+    }));
   },
 });
 

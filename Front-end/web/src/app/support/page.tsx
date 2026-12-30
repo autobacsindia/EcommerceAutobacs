@@ -23,6 +23,7 @@ import {
   type TicketStatus,
 } from '@/lib/supportConstants';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import FaqSection from '@/components/faq/FaqSection';
 
 interface TicketSummary {
   reference: string;
@@ -227,6 +228,8 @@ export default function SupportPage() {
               ))}
             </ul>
           )}
+
+          <FaqSection place="requests" className="mt-10" />
         </div>
       </section>
     </div>

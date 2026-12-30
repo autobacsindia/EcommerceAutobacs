@@ -42,7 +42,7 @@ function Row({ order }: { order: WorkRow }) {
             <OrderTypeTag type="purchase" className="ml-2 align-middle" />
           </p>
           <p className="text-xs text-gray-500">
-            Paid {formatDateTimeIST(order.paidAt || order.enteredAt || order.createdAt)} · {order.soldBy}{order.city ? ` · ${order.city}` : ''}
+            {order.preOrder && !order.preOrder.balancePaid ? 'Token paid' : 'Paid'} {formatDateTimeIST(order.paidAt || order.enteredAt || order.createdAt)} · {order.soldBy}{order.city ? ` · ${order.city}` : ''}
           </p>
           <p className="mt-1 truncate text-xs text-gray-600">
             {order.lines.map((l, n) => (

@@ -48,6 +48,8 @@ export default function ReviewByLinkPage() {
   const [title, setTitle] = useState('');
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Kept apart from `problem`: a failed send must leave the typed review on screen.
+  const [sendError, setSendError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +75,7 @@ export default function ReviewByLinkPage() {
     e.preventDefault();
     if (rating < 1 || !name.trim() || !comment.trim() || submitting) return;
     setSubmitting(true);
+    setSendError('');
     try {
       await apiClient.post(`/reviews/link/${token}`, {
         rating,
@@ -82,8 +85,7 @@ export default function ReviewByLinkPage() {
       });
       setPhase('done');
     } catch (err: unknown) {
-      setProblem(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
-      setPhase('error');
+      setSendError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -226,6 +228,8 @@ export default function ReviewByLinkPage() {
             className="mt-2 w-full rounded-lg border border-hairline px-4 py-3 text-[15px] leading-relaxed text-ink outline-none focus:border-gold"
           />
         </div>
+
+        {sendError && <p role="alert" className="text-[14px] text-red-600">{sendError}</p>}
 
         <button
           type="submit"

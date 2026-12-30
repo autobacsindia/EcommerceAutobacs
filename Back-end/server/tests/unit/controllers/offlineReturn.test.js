@@ -26,6 +26,7 @@ const mockReturnRepo = {
   claimForRefund: jest.fn(),
   releaseRefundClaim: jest.fn(),
   refundedServiceLineIds: jest.fn().mockResolvedValue([]),
+  customLineIdsOnOtherReturns: jest.fn().mockResolvedValue([]),
   claimPaymentRecord: jest.fn(),
   find: jest.fn(),
   // productId → units already spoken for by an in-flight/refunded return. The offline

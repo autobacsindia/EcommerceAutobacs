@@ -26,6 +26,9 @@ import { addressBar } from '@/test-utils/addressBarMock';
 const get = jest.fn();
 const post = jest.fn();
 const patch = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/api-client', () => ({
   __esModule: true,
   default: {
@@ -234,6 +237,8 @@ describe('sub-tasks under a task', () => {
     expect(first).toEqual({ title: 'Count Bosch pads', parentId: 't1', clientId: expect.any(String), shared: true, assigneeIds: ['u2'], dueOn: todayIST() });
     expect(second.clientId).toBe(first.clientId);
     await waitFor(() => expect(box).toHaveValue(''));
+    expect(mockTold).toHaveBeenCalledTimes(1); // not for the try that failed
+    expect(mockTold.mock.calls[0][0].title).toMatch(/^Sub-task T-\d+ added$/);
     fireEvent.change(box, { target: { value: 'Count wipers' } });
     fireEvent.submit(box.closest('form')!);
     await waitFor(() => expect(post).toHaveBeenCalledTimes(3));

@@ -14,8 +14,18 @@ const orderInstallerRepository = {
     { $set: set, $inc: { rev: 1 }, $push: { history: { $each: [entry], $slice: -MAX_HISTORY } } },
     { returnDocument: 'after', runValidators: true },
   ).lean(),
+  /** The customer's date email: one worker may send these details at a time. `rev` is left alone. */
+  claimMessage: async (orderId, hash, now, staleBefore) => !!await OrderInstallerRequest.findOneAndUpdate({
+    _id: orderId, 'customerMessage.hash': { $ne: hash },
+    $or: [{ 'customerMessage.claimedAt': null }, { 'customerMessage.claimedAt': { $lt: staleBefore } }],
+  }, [{ $set: { customerMessage: { $mergeObjects: [{ $ifNull: ['$customerMessage', {}] }, { claimHash: hash, claimedAt: now }] } } }], { updatePipeline: true }).select('_id').lean(),
+  releaseMessage: (orderId, hash) => OrderInstallerRequest.updateOne(
+    { _id: orderId, 'customerMessage.claimHash': hash }, { $set: { 'customerMessage.claimHash': '', 'customerMessage.claimedAt': null } }),
+  messageSent: (orderId, hash, at) => OrderInstallerRequest.updateOne(
+    { _id: orderId, 'customerMessage.claimHash': hash },
+    { $set: { 'customerMessage.hash': hash, 'customerMessage.at': at, 'customerMessage.claimHash': '', 'customerMessage.claimedAt': null } }),
   /** One bounded page, without the history. */
-  page: (query, { sort, limit }) => OrderInstallerRequest.find(query).sort(sort).limit(limit).select('-history').lean(),
+  page: (query, { sort, limit }) => OrderInstallerRequest.find(query).sort(sort).limit(limit).select('-history -journey.rounds').lean(),
   /** The markers for one page of an order list: a single read by _id. */
   statusForOrders: (orderIds) => (orderIds.length
     ? OrderInstallerRequest.find({ _id: { $in: orderIds }, status: { $ne: INSTALLER_STATUS.REMOVED } })

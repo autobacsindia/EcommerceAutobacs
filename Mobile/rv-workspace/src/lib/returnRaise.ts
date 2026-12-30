@@ -19,6 +19,8 @@ export type RaiseOptions = {
   lines: {
     itemId: string; name: string; unitPrice: number; quantity: number; returnableQuantity: number;
     deliveredAt: string | null; windowEnds: { ours: string; customer: string } | null; returnableForCustomerReason: boolean;
+    /** Why this item can't come back at all; null when it can. Absent from an older server. */
+    blockedReason?: string | null;
   }[];
 };
 export type RaiseLine = RaiseOptions['lines'][number];

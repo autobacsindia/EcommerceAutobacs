@@ -11,6 +11,7 @@
  * Pure functions: no I/O.
  */
 
+import { inCancelWindow } from './preOrder.js';
 import { shippedQuantityByItem, deliveredQuantityByItem, SHIPMENT_STATUS, remainingForPart, committedTally } from './orderFulfilment.js';
 import { cancelledQuantityByItem } from './orderCancellation.js';
 import { isSplit, partsState, partsView, waitingText, activeParts } from './supplierParts.js';
@@ -27,6 +28,8 @@ export const STOCK = Object.freeze({
 
 /** Every stage a line can be in, in the order the team works through them. */
 export const STAGE = Object.freeze({
+  // procurement: a pre-order the customer can still cancel for free (config/preOrder.js)
+  PRE_ORDER_WAIT: 'preorder_wait',
   STOCK_CHECK: 'stock_check',           // procurement: is it available?
   TO_SHIP: 'to_ship',                   // procurement: in stock — order it / upload proof
   OWN_STOCK: 'own_stock',               // procurement: our warehouse — pack it, add courier + tracking
@@ -45,6 +48,7 @@ export const STAGE = Object.freeze({
 });
 
 export const STAGE_LABELS = Object.freeze({
+  [STAGE.PRE_ORDER_WAIT]: 'Pre-order — do not buy yet',
   [STAGE.STOCK_CHECK]: 'New Order',
   [STAGE.TO_SHIP]: 'In Stock',
   [STAGE.OWN_STOCK]: 'Our Warehouse',
@@ -165,6 +169,7 @@ export function returnRefundState(order, returns = []) {
 
 /** Which team's queue each open stage lands in. */
 export const STAGE_TEAM = Object.freeze({
+  [STAGE.PRE_ORDER_WAIT]: 'procurement',
   [STAGE.STOCK_CHECK]: 'procurement',
   [STAGE.TO_SHIP]: 'procurement',
   [STAGE.OWN_STOCK]: 'procurement',
@@ -227,6 +232,10 @@ export function lineStage(order, wfLine, quantities = null) {
   // The product was changed and the customer still owes the difference: no team may buy
   // or ship it. No action is offered in this stage, so every existing check refuses it.
   if (wfLine.customerPaymentAt) return STAGE.CUSTOMER_PAYMENT;
+
+  // Nor may anyone buy for a pre-order while the customer can still cancel it free. The
+  // clock alone ends this stage: the line is then an ordinary new order.
+  if (inCancelWindow(order)) return STAGE.PRE_ORDER_WAIT;
 
   // Bought from several suppliers (utils/supplierParts.js): the line follows its
   // active parts — any payment waiting → Payment Pending; every part paid →
@@ -414,7 +423,7 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
 /** The stage that best describes the whole order — what its one pill shows (and is coloured by). */
 function summaryStage(lines, inTransit) {
   const order = [
-    STAGE.STOCK_CHECK, STAGE.CUSTOMER_DECISION, STAGE.CUSTOMER_PAYMENT, STAGE.ACCOUNTS_APPROVAL,
+    STAGE.PRE_ORDER_WAIT, STAGE.STOCK_CHECK, STAGE.CUSTOMER_DECISION, STAGE.CUSTOMER_PAYMENT, STAGE.ACCOUNTS_APPROVAL,
     STAGE.OWN_STOCK, STAGE.TO_SHIP, STAGE.PAYMENT_PENDING, STAGE.WITH_SUPPLIER,
   ];
   for (const stage of order) {

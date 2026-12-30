@@ -3,9 +3,10 @@
  * payouts / re-open, each payslip line explained, PDF link, and the empty,
  * loading, error and "not deployed" states.
  */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { ApiError } from '@/lib/api-types';
-import PayrollMonth from './PayrollMonth';
+import toast, { Toaster } from 'react-hot-toast';
+import PayrollMonth, { payrollMessage } from './PayrollMonth';
 import { deferred, wrap } from './testUtils';
 
 const payrollRun = jest.fn();
@@ -157,4 +158,37 @@ it('shows a friendly error and "coming soon" when the API is missing', async () 
   payrollRun.mockRejectedValue(new ApiError(404, 'Route not found', '/x'));
   wrap(<PayrollMonth />);
   expect(await screen.findByText(/coming soon/i)).toBeTruthy();
+});
+
+describe('the message after a step', () => {
+  beforeEach(() => act(() => toast.remove()));
+
+  it('approving says payslips are released and what is next, with no salary figure', async () => {
+    payrollRun.mockResolvedValue(run({ status: 'locked' }));
+    approvePayroll.mockResolvedValue({ run: run({ status: 'approved', payoutsCount: 1 }), replay: false });
+    wrap(<><PayrollMonth isAdmin /><Toaster /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /^approve$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /yes, approve/i }));
+    const box = (await screen.findByRole('button', { name: 'Close message' })).parentElement;
+    expect(box).toHaveTextContent(/payroll approved.*released to employees\. 1 of 1 salary payments raised.*Next: accounts/);
+    expect(box).not.toHaveTextContent('₹');
+  });
+
+  it('a refusal shows no success message', async () => {
+    payrollRun.mockResolvedValue(run({ status: 'locked' }));
+    approvePayroll.mockRejectedValue(new ApiError(409, 'Changed.', '/x'));
+    wrap(<><PayrollMonth isAdmin /><Toaster /></>);
+    fireEvent.click(await screen.findByRole('button', { name: /^approve$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /yes, approve/i }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close message' })).toBeNull();
+  });
+
+  it('every step names the month and never shows money', () => {
+    for (const step of ['prepare', 'recompute', 'lock', 'unlock', 'approve', 'reopen', 'payouts'] as const) {
+      const m = payrollMessage(step, '2026-10', { employeeCount: 12, payoutsCount: 3 }, 'fix a day');
+      expect(m.title).toMatch(/October 2026/);
+      expect(JSON.stringify(m)).not.toMatch(/₹|undefined/);
+    }
+  });
 });

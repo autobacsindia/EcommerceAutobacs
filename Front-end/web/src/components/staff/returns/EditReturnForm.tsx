@@ -20,6 +20,8 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import { RETURN_REASON_OPTIONS, RETURN_VIDEO_MAX_MB, isAllowedVideoLink } from '@/lib/constants';
 import { getReturnUploadSignature, uploadReturnFile, type ReturnCredentials } from '@/lib/returnUploads';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { returnEditedMessage } from './returnMessages';
 import type { ReturnDetail } from './types';
 import { input, primary, secondary } from './ui';
 import ProductLink from '@/components/staff/ProductLink';
@@ -95,6 +97,10 @@ export default function EditReturnForm({ r, onDone }: { r: ReturnDetail; onDone:
     onSuccess: (res) => {
       if (res?.return) qc.setQueryData(staffKeys.returnOne(r.id), res);
       qc.invalidateQueries({ queryKey: staffKeys.returns() });
+      showActionMessage(returnEditedMessage(res?.return ?? r, [
+        textChanged && 'the problem', lineChanges.length > 0 && 'the items', evidenceChanged && 'the photos or video',
+        pickupChanged && `pickup cost, now ${rupees(pickupNum)}`,
+      ].filter((x): x is string => !!x)));
       onDone();
     },
   });

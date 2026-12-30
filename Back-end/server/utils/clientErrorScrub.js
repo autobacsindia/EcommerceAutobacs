@@ -75,6 +75,9 @@ export function scrubText(value, max, { keepSlugs = false } = {}) {
   return s.slice(0, max).trim();
 }
 
+/** Only emails and phone / card numbers out, everything else as typed. For a person's own words. */
+export const scrubContactDetails = (text) => text.replace(EMAIL, '[email]').replace(LONG_DIGITS, '[number]');
+
 /** The path of a URL (no host, no query, no hash), scrubbed. '' when it is not a URL. */
 export function cleanPath(value) {
   if (typeof value !== 'string' || !value) return '';

@@ -15,10 +15,11 @@ import { AvatarStack, DuePill, StatusPill } from './ui';
 import { DueRuleHint, PastDueWarning } from './dueRules';
 import { useAskDue } from './DuePrompt';
 import {
-  MAX_ASSIGNEES, SUBTASKS_MAX, isConflict, isPastDay, newClientId, peopleOf,
+  MAX_ASSIGNEES, SUBTASKS_MAX, formatDue, isConflict, isPastDay, newClientId, peopleOf,
   type Subtask, type SubtaskList, type Task, type TaskStatus,
 } from './types';
 import { DateField } from '@/components/ui/DateField';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 
 /** After a sub-task changes: its row, its parent (the count), every list and the side menu counts. */
 function useRefreshSubtasks(parentId: string) {
@@ -81,11 +82,16 @@ function QuickSubtask({ parent, onAdded }: { parent: Task; onAdded: () => void }
       ...(who.length ? { assigneeIds: who } : {}),
       ...(dueOn ? { dueOn } : {}),
     }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setError('');
       setTitle('');
       clientId.current = newClientId();
       onAdded();
+      const names = peopleOf(res.task).map((p) => p.name).join(', ');
+      showActionMessage({
+        id: `subtask:${res.task.id}`, title: `Sub-task ${res.task.code} added`,
+        detail: `“${res.task.title}” under ${parent.code}, for ${names}${res.task.dueOn ? `, due ${formatDue(res.task.dueOn, res.task.dueTime)}` : ''}.`,
+      });
     },
     // The draft (and its clientId) stays, so Enter again retries the same create.
     onError: (e) => setError(errorMessage(e, 'Could not add the sub-task.')),

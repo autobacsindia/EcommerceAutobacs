@@ -169,8 +169,14 @@ const ReturnRequestSchema = new mongoose.Schema({
     product: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Product",
-      required: true
+      // A CUSTOM order line has no product: `orderItemId` is its handle. Left ABSENT (never
+      // null) so product-id reads skip it. In the unique index below it keys as null, so an
+      // order has at most one in-flight return carrying custom items.
+      required: function () { return this.custom !== true; }
     },
+    custom: { type: Boolean, default: undefined },
+    // Custom lines only: the name, snapshotted — there is no product to read it from.
+    name: { type: String, trim: true, maxlength: 300, default: undefined },
     /*
       The order line this return line came from (Order.items[]._id) — the exact handle.
       Product + variant is only NEARLY exact: one product can sit on two lines. Absent

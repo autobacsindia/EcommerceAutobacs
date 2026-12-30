@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Hourglass, Loader2, Play } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { formatDateIST } from '@/lib/datetime';
+import { quoted, showActionMessage } from '@/components/ui/ActionMessage';
 import { errorMessage, type SalesHold } from './types';
 import { DateField } from '@/components/ui/DateField';
 
@@ -21,12 +22,14 @@ export function dayFromToday(days: number): string {
  * list until the follow-up date, so the salesman can get on with other
  * customers. `base` is the record's API path, e.g. /staff/sales/quotations/<id>.
  */
-export default function HoldControl({ base, hold, onDone, what }: {
+export default function HoldControl({ base, hold, onDone, what, name }: {
   base: string;
   hold: SalesHold | null | undefined;
   onDone: () => void;
   /** "quotation" or "order", for the wording. */
   what: 'quotation' | 'order';
+  /** Its number, for the message after saving. */
+  name: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [until, setUntil] = useState(() => dayFromToday(3));
@@ -35,12 +38,25 @@ export default function HoldControl({ base, hold, onDone, what }: {
 
   const save = useMutation({
     mutationFn: () => apiClient.post(`${base}/hold`, { until, note: note.trim() }),
-    onSuccess: () => { setError(''); setEditing(false); onDone(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `hold:${base}`, title: `${what === 'order' ? 'Order' : 'Quotation'} ${name} is on hold`,
+        detail: `Follow up on ${formatDateIST(until)}.${note.trim() ? ` Note: ${quoted(note)}.` : ''} Prices${what === 'order' ? ' and payment links' : ''} did not change.`,
+        next: 'it waits in the On hold list and comes back on that date.',
+      });
+      setError(''); setEditing(false); onDone();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not put it on hold.')),
   });
   const resume = useMutation({
     mutationFn: () => apiClient.post(`${base}/resume`, {}),
-    onSuccess: () => { setError(''); onDone(); },
+    onSuccess: () => {
+      showActionMessage({
+        id: `hold:${base}`, title: `${what === 'order' ? 'Order' : 'Quotation'} ${name} is active again`,
+        detail: 'It is back in the active list. The follow-up date is removed.',
+      });
+      setError(''); onDone();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not resume it.')),
   });
   const busy = save.isPending || resume.isPending;

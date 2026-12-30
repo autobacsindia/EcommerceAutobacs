@@ -15,6 +15,8 @@ import { describeHrError } from '@/lib/hr/errors';
 import type { EmployeeDevice } from '@/lib/hr/types';
 import StatusChip from './StatusChip';
 import { HrErrorState, HrLoading, hrBtnPrimary, hrCard } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { deviceMessage, nameOf } from './hrMessages';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -26,7 +28,10 @@ export default function DevicesPanel({ employeeId, readOnly = false }: { employe
   const q = useQuery({ queryKey: hrKeys.devices(employeeId), queryFn: () => hrApi.employeeDevices(employeeId), retry: false });
   const approve = useMutation({
     mutationFn: (deviceId: string) => hrApi.approveDevice(employeeId, deviceId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: hrKeys.devices(employeeId) }),
+    onSuccess: (res) => {
+      showActionMessage(deviceMessage(employeeId, nameOf(qc, employeeId), phoneName(res.device)));
+      return qc.invalidateQueries({ queryKey: hrKeys.devices(employeeId) });
+    },
   });
 
   // Only phones that matter now: the one in use and any waiting for HR.

@@ -63,11 +63,11 @@ describe('Approvals summary: who sees what', () => {
     await summary(token).expect(403);
   });
 
-  it('the admin gets every kind of approval', async () => {
+  it('the admin gets every kind of approval except on-order bookings, which only Accounts decides', async () => {
     const { token } = await signIn('admin');
     const res = await summary(token).expect(200);
     expect(res.headers['cache-control']).toMatch(/no-store/);
-    expect(keys(res)).toEqual(SECTIONS.map((s) => s.key));
+    expect(keys(res)).toEqual(SECTIONS.map((s) => s.key).filter((k) => k !== 'on_order'));
   });
 
   it('the Marketing head gets only what they may decide — no money, no orders, no reels', async () => {

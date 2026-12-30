@@ -11,6 +11,7 @@ import {
 import { recordHrAudit } from '../audit.js';
 import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { photoUrlForPunch } from '../face/reviewPhotos.js';
+import { notifyPunchRejected } from '../notify/index.js';
 import { fail } from './errors.js';
 import { withEmployeeNames } from './employeeNames.js';
 import { withTx } from './tx.js';
@@ -52,7 +53,7 @@ export async function decidePunch(actor, punchId, { decision, note = '' } = {}, 
   if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   const status = decision === 'accept' ? 'accepted' : 'rejected';
   const now = new Date();
-  return withTx(async (session) => {
+  const result = await withTx(async (session) => {
     const row = await attendancePunchRepository.decide(punchId, 'pending_review', {
       status, reviewedBy: actor._id, reviewedAt: now, reviewNote: [p.reviewNote, String(note || '').slice(0, 300)].filter(Boolean).join(' | ').slice(0, 500),
     }, session);
@@ -64,4 +65,7 @@ export async function decidePunch(actor, punchId, { decision, note = '' } = {}, 
     });
     return { punch: shapePunch(row), day: shapeDay(day) };
   });
+  // After the commit, and never throws: the decision stands either way.
+  if (status === 'rejected') await notifyPunchRejected({ employeeId: employee._id, punchId: p._id, date: p.date, punchType: p.type });
+  return result;
 }

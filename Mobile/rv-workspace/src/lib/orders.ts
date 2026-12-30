@@ -17,6 +17,7 @@ export function stageTone(stage: LineStage | null | undefined): Tone {
     case 'payment_pending':
     case 'customer_decision':
     case 'customer_payment':
+    case 'preorder_wait':
     case 'accounts_approval':
       return 'warn';
     case 'cancelled':

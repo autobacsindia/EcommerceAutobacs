@@ -445,8 +445,9 @@ describe('zero-result relaxation', () => {
     expect(result.relaxed).toBe(true);
     expect(result.pagination.total).toBe(0);
     // 3 passes × 2 aggregates, PLUS the did-you-mean probe — which runs only after
-    // every rung has failed, so it costs nothing on a search that worked.
-    expect(aggregateSpy).toHaveBeenCalledTimes(7);
+    // every rung has failed, so it costs nothing on a search that worked — and the
+    // popular products offered on the empty page, under the same condition.
+    expect(aggregateSpy).toHaveBeenCalledTimes(3 * 2 + 1 + 1);
   });
 
   it('does NOT claim it relaxed a single-token search, because there is nothing to relax', async () => {
@@ -459,7 +460,7 @@ describe('zero-result relaxation', () => {
     expect(result.relaxed).toBe(false);
     expect(result.relaxLevel).toBe(0);
     expect(result.pagination.total).toBe(0);
-    expect(aggregateSpy).toHaveBeenCalledTimes(2 + 1); // one pass + did-you-mean
+    expect(aggregateSpy).toHaveBeenCalledTimes(2 + 1 + 1); // one pass + did-you-mean + popular products
   });
 
   it('runs the correction probe ONLY after relaxation has also failed', async () => {
@@ -474,9 +475,10 @@ describe('zero-result relaxation', () => {
     stubResults([0, 0]);
     await atlasSearchService.searchProducts({ q: 'wnich' });
     // "wnich" is ONE token, so the ladder runs a single pass (2 aggregates) and
-    // the probe follows it: 3, not 5. The point being pinned is unchanged — the
-    // probe fires only after the search has genuinely exhausted its options.
-    expect(aggregateSpy).toHaveBeenCalledTimes(3);
+    // the probe follows it, then the popular products: 4, not 6. The point being
+    // pinned is unchanged — both fire only after the search has genuinely exhausted
+    // its options.
+    expect(aggregateSpy).toHaveBeenCalledTimes(4);
   });
 });
 

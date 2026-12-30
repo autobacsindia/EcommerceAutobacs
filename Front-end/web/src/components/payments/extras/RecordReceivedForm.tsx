@@ -6,6 +6,8 @@ import { Paperclip } from 'lucide-react';
 import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
 import FilePicker from '@/components/payments/FilePicker';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { extraMessage } from '@/components/payments/actionMessages';
 import { postForm } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
 import { RECEIVED_PURPOSE_OPTIONS, extraKeys, extraUrl, newClientKey, type ExtraCharge, type OrderLine, type ReceivedPurpose } from './api';
@@ -56,13 +58,15 @@ export default function RecordReceivedForm({ orderId, items = [], editing, onClo
         // An emptied reference clears it on an edit; a new entry simply leaves it out.
         form.append('reference', reference.trim());
         form.append('rev', String(editing.rev ?? 0));
-        return postForm(extraUrl(editing.id, 'received'), form);
+        return postForm<{ extra?: ExtraCharge }>(extraUrl(editing.id, 'received'), form);
       }
       if (reference.trim()) form.append('reference', reference.trim());
       form.append('clientKey', clientKey);
-      return postForm(`/staff/orders/${encodeURIComponent(orderId)}/extra-received`, form);
+      return postForm<{ extra?: ExtraCharge }>(`/staff/orders/${encodeURIComponent(orderId)}/extra-received`, form);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      const saved = res?.extra ?? editing;
+      if (saved) showActionMessage(extraMessage(editing ? 'received-edit' : 'received', saved));
       queryClient.invalidateQueries({ queryKey: extraKeys.all });
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
       onClose();

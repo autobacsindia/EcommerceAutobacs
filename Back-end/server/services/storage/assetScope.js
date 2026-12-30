@@ -66,6 +66,8 @@ export const PRIVATE_PREFIXES = [
   // Autobacs Partner: supplier GST certificates, cancelled cheques and listing
   // photos before approval (services/supplierPortal/uploads.js).
   'supplier-portal',
+  // Product condition photos on orders going to an installer (services/installerJourney/).
+  'installer-checks',
 ];
 
 /** Prefixes that are public storefront/marketing imagery. */

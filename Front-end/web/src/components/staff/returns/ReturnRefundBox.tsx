@@ -13,6 +13,7 @@
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -80,6 +81,10 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
       ...(offline && { method: 'offline', offlineMethod, reference: reference.trim(), paidAt: paidAt || undefined }),
     }),
     onSuccess: () => {
+      const amount = rupees(preview.data?.preview.refundNow ?? 0);
+      showActionMessage(offline
+        ? { id: `return:${r.id}`, title: `Refund recorded for return ${r.ref}`, detail: `${amount} already paid back to the customer. No money was sent now.` }
+        : { id: `return:${r.id}`, title: `Refund sent to Razorpay for return ${r.ref}`, detail: `${amount} to the customer’s original payment.`, next: 'Razorpay returns it to the customer. This return shows when it is complete.' });
       qc.invalidateQueries({ queryKey: staffKeys.returns() });
     },
     onError: () => {

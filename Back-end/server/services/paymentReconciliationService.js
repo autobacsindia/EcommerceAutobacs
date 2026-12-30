@@ -199,7 +199,8 @@ export async function reconcileSalesLinks({ now = Date.now() } = {}) {
 
   const partOrders = await orderRepository.find(
     {
-      status: 'awaiting_payment',
+      // `processing` too: a pre-order's balance link, opened after its token was paid.
+      status: { $in: ['awaiting_payment', 'processing'] },
       paymentStatus: 'pending',
       paymentParts: { $elemMatch: { status: 'pending', createdAt: { $lt: settled } } },
     },

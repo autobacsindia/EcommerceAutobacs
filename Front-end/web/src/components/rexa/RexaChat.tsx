@@ -30,6 +30,8 @@ import { whatsappLink } from '@/lib/contactInfo';
 import { formatRupees } from '@/lib/formatRupees';
 import { capture } from '@/lib/analytics';
 import { trackContact } from '@/lib/contactTracking';
+import HelpfulVote from '@/components/faq/HelpfulVote';
+import { forgetChatAnswer } from '@/lib/help/helpful';
 import RexaText from './RexaText';
 import { type RexaLook, type RexaMood } from './rexaMoods';
 import {
@@ -404,6 +406,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   /** New chat: back to the picker, so the shopper can switch character. */
   const restart = () => {
     abortRef.current?.abort();
+    forgetChatAnswer();
     setTurns([]);
     setDraft('');
     setPersona(null);
@@ -417,6 +420,8 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const firstName = status?.firstName;
   const typing = !busy && draft.trim().length > 0;
   const picking = persona === null;
+  // Asked once she has really answered twice, and never while an answer is coming in.
+  const rateable = !busy && !picking && turns.filter((t) => t.from === 'rexa' && !t.pending && !t.error).length >= 2;
   const name = character.name;
   const phaseText = picking ? 'Rexa or Brian: your pick'
     : phase === 'looking' ? character.phases.looking
@@ -663,6 +668,9 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                     )}
                   </li>
                 ))}
+                {rateable && (
+                  <li><HelpfulVote key={persona} item={`chat-${persona}`} question="Was this conversation helpful?" newTab className="rounded-[20px] bg-white/80 px-4 py-3 ring-1 ring-black/5" /></li>
+                )}
               </ul>
             )}
           </div>

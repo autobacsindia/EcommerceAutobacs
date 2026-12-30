@@ -66,6 +66,7 @@ import { enqueueParcelDelayNotice } from './parcelDelayNoticeService.js';
 import { onStockDecision, onOutForDelivery } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
+import { staffPreOrder } from '../utils/preOrder.js';
 import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity, enteredUnpaid } from '../utils/teamWorkflow.js';
 import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import {
@@ -198,6 +199,8 @@ function row(o, view) {
     status: o.status,
     paymentStatus: o.paymentStatus,
     totalAmount: o.totalAmount,
+    // A pre-order: only the token is paid. Null on every other order.
+    preOrder: staffPreOrder(o),
     source: o.salesUser ? 'sales' : 'website',
     soldBy: o.salesUser?.name || (o.salesUser ? 'Sales team' : 'Website'),
     customer: customerOf(o),
@@ -322,7 +325,7 @@ const HISTORY_LABELS = {
 };
 
 /** One history entry in words: "Paid — …" only when the order had been paid as it reached the teams. */
-export const historyLabel = (h) => (enteredUnpaid(h) ? 'Ship before payment — waiting for a stock check' : HISTORY_LABELS[h.action] || h.action);
+export const historyLabel = (h) => (h.action === 'entered' && String(h.note || '').startsWith('Pre-order') ? 'Pre-order confirmed — token paid' : enteredUnpaid(h) ? 'Ship before payment — waiting for a stock check' : HISTORY_LABELS[h.action] || h.action);
 
 /** A saved rupee amount, or null when the order never stored one (old imports). */
 const savedRupees = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : null);

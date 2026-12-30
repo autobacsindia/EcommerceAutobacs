@@ -40,7 +40,10 @@ export const LEGAL_DOCUMENTS = Object.freeze({
     // Ernakulam). Added §21 defining Enterprise / Commercial Buyer, and
     // corrected §6, which claimed tax was added at checkout when pricingService
     // embeds GST in the listed price.
-    version: '2026-09-03',
+    // 2026-12-30: §7 says an order can be cancelled until it is dispatched, which is what
+    // My Orders has always allowed (was "within 2 hours"). Names the two exceptions the
+    // server enforces: non-cancellable products, and the two hours for pre-orders.
+    version: '2026-12-30',
   }),
   privacy: Object.freeze({
     key: 'privacy',
@@ -62,6 +65,14 @@ export const LEGAL_DOCUMENTS = Object.freeze({
     label: 'Affiliate Programme Terms',
     version: '2026-09-09',
   }),
+  // Pre-Order Terms v1.1. Stamped onto a booking (Order.preOrder) by the server when it
+  // is placed. The page stays a 404 until the `advance-booking` switch is on.
+  preOrderTerms: Object.freeze({
+    key: 'preOrderTerms',
+    path: '/pre-order-terms',
+    label: 'Pre-Order Terms',
+    version: '2026-12-30',
+  }),
 });
 
 /** Version strings the server stamps onto an order at creation. */
@@ -69,6 +80,8 @@ export const CURRENT_TERMS_VERSION = LEGAL_DOCUMENTS.terms.version;
 export const CURRENT_PRIVACY_VERSION = LEGAL_DOCUMENTS.privacy.version;
 /** Stamped onto an Affiliate when they submit an application. */
 export const CURRENT_AFFILIATE_TERMS_VERSION = LEGAL_DOCUMENTS.affiliateTerms.version;
+/** Stamped onto a pre-order booking, beside the main terms version. */
+export const CURRENT_PREORDER_TERMS_VERSION = LEGAL_DOCUMENTS.preOrderTerms.version;
 
 /** How an acceptance came to be recorded. */
 export const ACCEPTANCE_CHANNELS = Object.freeze({
@@ -76,6 +89,8 @@ export const ACCEPTANCE_CHANNELS = Object.freeze({
   CHECKOUT: 'checkout',
   /** An admin recorded an off-platform sale. NOT evidence the buyer clicked anything. */
   OFFLINE_ADMIN: 'offline_admin',
+  /** A pre-order: shown before paying, no box ticked. Paying accepts them (Pre-Order Terms 14.1). */
+  SHOWN: 'shown',
 });
 
 /**
@@ -104,7 +119,7 @@ export const buildAcceptanceSnapshot = ({
   ipHash = null,
   recordedBy = null,
 }) => {
-  const isCheckout = channel === ACCEPTANCE_CHANNELS.CHECKOUT;
+  const byBuyer = channel === ACCEPTANCE_CHANNELS.CHECKOUT || channel === ACCEPTANCE_CHANNELS.SHOWN;
   return {
     termsVersion: CURRENT_TERMS_VERSION,
     privacyVersion: CURRENT_PRIVACY_VERSION,
@@ -112,9 +127,9 @@ export const buildAcceptanceSnapshot = ({
     channel,
     acceptedAt,
     // Only the buyer's own IP is evidence. An admin's is not, so it never lands here.
-    ...(isCheckout && ipHash && { ipHash }),
+    ...(byBuyer && ipHash && { ipHash }),
     // Who keyed it in, for the offline case. Absent on a real checkout acceptance.
-    ...(!isCheckout && recordedBy && { recordedBy }),
+    ...(!byBuyer && recordedBy && { recordedBy }),
   };
 };
 

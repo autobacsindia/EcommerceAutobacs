@@ -8,6 +8,9 @@ const employeeDocuments = jest.fn();
 const uploadDocument = jest.fn();
 const documentUrl = jest.fn();
 const employeePayslips = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/hr/api', () => ({
   HR_PAGE_SIZE: 25,
   payslipPdfUrl: (e: string, id: string) => `/api/v1/hr/employees/${e}/payslips/${id}/pdf`,
@@ -60,6 +63,7 @@ it('uploads with the chosen kind and shows the new list after the server confirm
   fireEvent.change(screen.getByLabelText(/what is it/i), { target: { value: 'aadhaar' } });
   fireEvent.click(screen.getByRole('button', { name: /^upload$/i }));
   await waitFor(() => expect(uploadDocument).toHaveBeenCalledWith('E1', file, 'aadhaar', ''));
+  await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringMatching(/ added for this person$/), detail: expect.stringContaining('a.pdf') })));
   expect(await screen.findByText('Offer letter')).toBeTruthy();
 });
 
@@ -71,6 +75,7 @@ it('shows the server refusal on upload (e.g. storage not set up)', async () => {
   fireEvent.change(screen.getByLabelText(/^file/i), { target: { files: [pdf(1000)] } });
   fireEvent.click(screen.getByRole('button', { name: /^upload$/i }));
   expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(mockTold).not.toHaveBeenCalled();
 });
 
 it('read-only for someone who has left', async () => {

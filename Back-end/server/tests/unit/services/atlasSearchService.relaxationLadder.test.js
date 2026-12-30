@@ -140,14 +140,14 @@ describe('the ladder advances only on a genuine zero', () => {
     expect(result.pagination.total).toBe(0);
   });
 
-  it('pays exactly one extra probe — the did-you-mean — on a total miss', async () => {
+  it('pays exactly two extra queries — did-you-mean and popular products — on a total miss', async () => {
     // The worst case in the whole system, pinned so it cannot grow silently:
-    // three search passes plus the spell-correction probe that only runs once
-    // every rung has come back empty.
+    // three search passes plus the spell-correction probe and the popular products
+    // for the empty page, which only run once every rung has come back empty.
     respondWith(0, 0, 0);
     await atlasSearchService.searchProducts({ q: 'bmw steering wheel purple neon' });
 
-    expect(aggregate).toHaveBeenCalledTimes(3 * PIPELINES_PER_PASS + 1);
+    expect(aggregate).toHaveBeenCalledTimes(3 * PIPELINES_PER_PASS + 2);
   });
 });
 
@@ -173,8 +173,9 @@ describe('rungs that would rebuild an identical query are skipped', () => {
     const result = await atlasSearchService.searchProducts({ q: 'bmw' });
 
     // Exactly one pass, and no did-you-mean probe either: suggestCorrection
-    // skips tokens too short to correct, and "bmw" is three characters.
-    expect(aggregate).toHaveBeenCalledTimes(1 * PIPELINES_PER_PASS);
+    // skips tokens too short to correct, and "bmw" is three characters. The one
+    // extra query is the popular products shown on an empty page.
+    expect(aggregate).toHaveBeenCalledTimes(1 * PIPELINES_PER_PASS + 1);
     expect(levelsExecuted()).toEqual([1]);
     expect(result.relaxLevel).toBe(0);
     expect(result.relaxed).toBe(false);

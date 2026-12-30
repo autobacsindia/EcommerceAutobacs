@@ -13,6 +13,8 @@ const RULES = {
   leave_decided: [new RegExp(`^leave:(${ID}):`, 'i'), (m) => `/request/leave/${m[1]}`],
   on_duty_decided: [new RegExp(`^on_duty:(${ID}):`, 'i'), (m) => `/request/on_duty/${m[1]}`],
   payslip_ready: [new RegExp(`^payslip:(${ID})$`, 'i'), (m) => `/payslip/${m[1]}`],
+  correction_decided: [new RegExp(`^correction:${ID}:[a-z]+:(\\d{4}-\\d{2}-\\d{2})$`, 'i'), (m) => `/day/${m[1]}`],
+  punch_rejected: [new RegExp(`^punch:${ID}:rejected:(\\d{4}-\\d{2}-\\d{2})$`, 'i'), (m) => `/day/${m[1]}`],
   // A team head's "hasn't clocked in / is still clocked in" → that person's day.
   attendance_unanswered: [new RegExp(`^alarm_head:clock_(?:in|out):(${ID}):(\\d{4}-\\d{2}-\\d{2}):`, 'i'), (m) => `/staff-day/${m[1]}/${m[2]}`],
   missed_punch: [new RegExp(`^missed_out:${ID}:(\\d{4}-\\d{2}-\\d{2})$`, 'i'), (m) => `/day/${m[1]}`],

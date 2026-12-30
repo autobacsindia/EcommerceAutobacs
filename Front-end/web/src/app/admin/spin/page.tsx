@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatDateTimeIST } from '@/lib/datetime';
 import type { SpinCampaign, SpinStatus } from '@/types/spin';
@@ -66,7 +67,6 @@ export default function SpinCampaignsPage() {
   const [campaigns, setCampaigns] = useState<SpinCampaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm());
@@ -108,7 +108,7 @@ export default function SpinCampaignsPage() {
         },
         terms: form.terms.trim() || null,
       });
-      setMsg('Campaign created as a draft. Add prizes, then publish it.');
+      showActionMessage({ id: 'spin:new', title: `Campaign “${form.name.trim()}” created`, detail: 'It is a draft: customers do not see it yet.', next: 'add prizes, then publish it.' });
       setShowForm(false);
       setForm(emptyForm());
       await load();
@@ -140,7 +140,6 @@ export default function SpinCampaignsPage() {
       </div>
 
       {error && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-      {msg && <div className="mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm text-green-700">{msg}</div>}
 
       {showForm && (
         <div className="mb-6 rounded-xl border border-gray-200 bg-white p-5">

@@ -77,7 +77,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     keywords: 'cancel refund razorpay offline transfer another order retry',
     steps: [
       { title: 'Did it ship?', icon: 'decide', link: ORD, do: ['Open the order in **Orders**.'], choices: [{ when: 'Not yet', then: 'Press **Cancel items**. This does not send money yet.' }, { when: 'Already on its way', then: 'It cannot be cancelled. Use a return.' }] },
-      { title: 'Choose where the money goes', icon: 'move', link: ORD, do: ['Ask what the customer wants.'], choices: [{ when: 'Money back, paid by Razorpay', then: 'Press the refund button. It takes 5 to 7 days.' }, { when: 'Money back, paid by bank', then: 'Send it from the bank, then mark it as refunded with the reference.' }, { when: 'Use it on another order', then: 'Press **Transfer to another order**. Same customer, and that order must still be unpaid.' }] },
+      { title: 'Choose where the money goes', icon: 'move', link: ORD, do: ['Ask what the customer wants.'], choices: [{ when: 'Money back, paid by Razorpay', then: 'Press the refund button. It takes 5 to 9 business days.' }, { when: 'Money back, paid by bank', then: 'Send it from the bank, then mark it as refunded with the reference.' }, { when: 'Use it on another order', then: 'Press **Transfer to another order**. Same customer, and that order must still be unpaid.' }] },
       { title: 'Check the ones that failed', icon: 'repeat', link: REF, do: ['Open **Refunds** and press **Retry** on a failed one.'], notes: [{ kind: 'stop', text: 'A Razorpay refund that went out cannot be called back.' }] },
     ],
   },

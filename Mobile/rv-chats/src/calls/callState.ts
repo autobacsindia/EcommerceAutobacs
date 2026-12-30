@@ -116,6 +116,19 @@ export function callReducer(state: CallUiState, action: CallAction): CallUiState
   }
 }
 
+/**
+ * After asking the server "is this call still on?": should the ring / "you're in
+ * a call" card come down? Never while my own answer is on its way: the server may
+ * already say "active" because of that answer, and taking the card down then would
+ * drop the very call I am joining ("Connecting…" for ever on the other side).
+ */
+export function cardIsStale(shown: { phase: CallPhase; callId?: string }, live: { id: string; status: string } | null, answering: boolean): boolean {
+  if (answering || (shown.phase !== 'incoming' && shown.phase !== 'rejoin')) return false;
+  // A ring that was answered on another device is no longer a ring here.
+  const stillRinging = shown.phase !== 'incoming' || live?.status === 'ringing';
+  return live?.id !== shown.callId || !stillRinging;
+}
+
 /** "4:07" / "1:02:09" */
 export function formatDuration(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));

@@ -130,7 +130,7 @@ export function PriceBreakdown({ orderId, m }: { orderId: string; m: OrderMoney 
             <Text style={s.noticeBody}>
               Your bank charged the full order amount and converted it into instalments. The interest is charged by your bank,
               not by Autobacs India. If this order is refunded, the bank returns the principal only — interest already billed and
-              any cancellation charge set by your bank are not refundable, and refunds take 5–7 business days.
+              any cancellation charge set by your bank are not refundable, and refunds take 5–9 business days.
             </Text>
           </View>
         </View>

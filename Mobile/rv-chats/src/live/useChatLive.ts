@@ -23,7 +23,7 @@ import { mentionsMe } from '../lib/mentions';
 import { applySeen, applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
 import { getOpenView, keys, type Timeline } from '../state/keys';
 import { afterDrop, backoffMs, openStream, type StreamHandle } from './sse';
-import { callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onKeepAliveChange } from './callEvents';
+import { callKeepAlive, emitCallEvent, emitStreamConnect, emitStreamDrop, isCallEvent, onKeepAliveChange } from './callEvents';
 import { clearTyping, noteTyping } from './typing';
 
 export type LiveState = 'connecting' | 'live' | 'offline';
@@ -170,6 +170,7 @@ export function useChatLive(meId: string | null): LiveState {
         },
         (status) => {
           handle = null;
+          emitStreamDrop();
           if (stopped || !active) return;
           setState(afterDrop(status, attempt));
           if (status === 401) {
@@ -199,6 +200,7 @@ export function useChatLive(meId: string | null): LiveState {
         if (timer) clearTimeout(timer);
         handle?.close();
         handle = null;
+        emitStreamDrop();
       }
     };
     const sub = AppState.addEventListener('change', sync);
@@ -211,6 +213,7 @@ export function useChatLive(meId: string | null): LiveState {
       offKeepAlive();
       if (timer) clearTimeout(timer);
       handle?.close();
+      emitStreamDrop();
     };
   }, [meId, qc]);
 

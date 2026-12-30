@@ -6,8 +6,9 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, opsApi, type InstallerDetails, type InstallerRequest, type InstallerSearch, type OrderInstaller } from '../api';
+import { errorMessage, opsApi, type InstallerDetails, type InstallerRequest, type InstallerSearch, type InstallerStep, type OrderInstaller } from '../api';
 import { formatDay, formatWhen } from '../lib/dates';
+import { stepSaid } from '../lib/installerJourney';
 import { detailsStart, INSTALLER_CHIP, pickedDetails, readablePhone } from '../lib/installerRequest';
 import { INSTALLER_REQUESTS_KEY, INSTALLERS_KEY, orderInstallerKey, WORK_QUEUE_KEY } from '../work/keys';
 import { colors, spacing } from '../theme';
@@ -16,7 +17,9 @@ import { ContactButtons } from '../ui/Contact';
 import { DateField } from '../ui/DateField';
 import { Section } from '../ui/kit';
 import { FilterChip } from '../ui/premium';
+import { showToast } from '../ui/toast';
 import { useDebounced } from '../ui/useDebounced';
+import { InstallerJourneyView } from './InstallerJourney';
 
 /** The marker on order rows; nothing when nobody asked for an installer. */
 export function InstallerChip({ status }: { status?: InstallerSearch | null }) {
@@ -50,7 +53,8 @@ const STEPS: { value: InstallerSearch; label: string }[] = [
   { value: 'needed', label: 'Still looking' }, { value: 'found', label: 'Found' }, { value: 'done', label: 'Fitting done' },
 ];
 
-function DetailsForm({ request, busy, onSave, onCancel }: FormProps<InstallerDetails> & { request: InstallerRequest }) {
+/** `journey`: the day and "done" have their own steps, so this form only says who and where. */
+function DetailsForm({ request, journey, busy, onSave, onCancel }: FormProps<InstallerDetails> & { request: InstallerRequest; journey: boolean }) {
   const [form, setForm] = useState(() => detailsStart(request));
   const [word, setWord] = useState('');
   const term = useDebounced(word.trim(), 350);
@@ -62,7 +66,7 @@ function DetailsForm({ request, busy, onSave, onCancel }: FormProps<InstallerDet
   const found = listed.data?.items.slice(0, 8) ?? [];
   return (
     <View style={{ gap: spacing.sm }}>
-      <Segmented value={form.status} onChange={(status) => set({ status })} options={STEPS} />
+      <Segmented value={form.status} onChange={(status) => set({ status })} options={journey ? STEPS.filter((s) => s.value !== 'done') : STEPS} />
       {naming ? (
         <>
           <Field label="Find in our installer list (optional)" value={word} onChangeText={setWord} placeholder="Name, city or pincode" autoCorrect={false} />
@@ -77,9 +81,14 @@ function DetailsForm({ request, busy, onSave, onCancel }: FormProps<InstallerDet
           {/* A name typed over a chosen one is no longer that installer. */}
           <Field label="Installer’s name" value={form.name} onChangeText={(name) => set({ name, installerId: null })} maxLength={120} />
           <Field label="Phone (optional)" value={form.phone} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" maxLength={20} />
-          <Field label="Place (optional)" value={form.place} onChangeText={(place) => set({ place })} maxLength={200} />
-          <DateField label="Fitting date (optional)" value={form.date} onChange={(date) => set({ date })} />
-          {form.date ? <Button label="Clear the date" variant="ghost" onPress={() => set({ date: '' })} /> : null}
+          <Field label={journey ? 'Where the customer brings the vehicle' : 'Place (optional)'} value={form.place} onChangeText={(place) => set({ place })} maxLength={200} />
+          {journey ? (
+            <>
+              <Field label="Workshop name (optional)" value={form.workshop ?? ''} onChangeText={(workshop) => set({ workshop })} maxLength={120} />
+              <Field label="Workshop address (this or the place above is needed before the date is confirmed)" value={form.address ?? ''} onChangeText={(address) => set({ address })} maxLength={300} />
+            </>
+          ) : <DateField label="Fitting date (optional)" value={form.date} onChange={(date) => set({ date })} />}
+          {form.date && !journey ? <Button label="Clear the date" variant="ghost" onPress={() => set({ date: '' })} /> : null}
         </>
       ) : request.installer ? (
         <T kind="small">{request.installer.name} will be cleared from this order. The name stays in the history.</T>
@@ -95,6 +104,7 @@ export function OrderInstallerCard({ orderId }: { orderId: string }) {
   const qc = useQueryClient();
   const key = orderInstallerKey(orderId);
   const [open, setOpen] = useState<'mark' | 'note' | 'remove' | 'details' | null>(null);
+  const [asked, setStep] = useState<InstallerStep | null>(null);
   const [past, setPast] = useState(false);
   const sending = useRef(false);
   const q = useQuery({ queryKey: key, queryFn: () => opsApi.orderInstaller(orderId) });
@@ -103,6 +113,7 @@ export function OrderInstallerCard({ orderId }: { orderId: string }) {
     mutationFn: (run: Change) => run(),
     onSuccess: (next) => {
       setOpen(null);
+      setStep(null);
       qc.setQueryData(key, next);
       for (const queryKey of [INSTALLER_REQUESTS_KEY, WORK_QUEUE_KEY, ['orders']]) void qc.invalidateQueries({ queryKey });
     },
@@ -124,7 +135,9 @@ export function OrderInstallerCard({ orderId }: { orderId: string }) {
       </Section>
     );
   }
-  const { request: r, can, rev, history } = q.data;
+  const { request: r, can, rev, history, journey } = q.data;
+  // Someone else may have done this step meanwhile: its form closes, the other buttons come back.
+  const step = asked && journey?.can[asked] ? asked : null;
   if (!r && !can.mark && !history.length) return null;
   const i = r?.installer;
   const busy = save.isPending;
@@ -139,26 +152,35 @@ export function OrderInstallerCard({ orderId }: { orderId: string }) {
           {i && open !== 'details' ? (
             <View style={{ gap: 4, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line }}>
               <T kind="bodyBold">{i.name}</T>
-              {i.phone || i.place ? <T kind="small">{[readablePhone(i.phone), i.place].filter(Boolean).join(' · ')}</T> : null}
+              {i.phone || i.place || i.workshop || i.address ? <T kind="small">{[readablePhone(i.phone), i.workshop, i.address, i.place].filter(Boolean).join(' · ')}</T> : null}
               {i.date ? <T kind="small">Fitting date: {formatDay(i.date)}</T> : null}
               {i.phone ? <ContactButtons phone={i.phone} /> : null}
             </View>
           ) : null}
           {r.operationsNote && open !== 'details' ? <T kind="small">Operations: {r.operationsNote}</T> : null}
-          {!i && !can.record && !q.data.waitingForPayment ? <T kind="small">Operations is finding an installer. The details will show here.</T> : null}
+          {!i && !can.record && !journey && !q.data.waitingForPayment ? <T kind="small">Operations is finding an installer. The details will show here.</T> : null}
         </>
+      ) : null}
+
+      {r && journey && open === null ? (
+        <InstallerJourneyView orderId={orderId} journey={journey} open={step} busy={busy} onOpen={(s) => { save.reset(); setStep(s); }}
+          onStep={(name, body, photos) => send(async () => {
+            const next = await opsApi.installerStep(orderId, name, rev, body, photos);
+            showToast({ text: stepSaid(name, next) });
+            return next;
+          })} />
       ) : null}
 
       {open === 'mark' ? <WordsForm label="Anything Operations should know? (optional)" save="Mark it" busy={busy} onSave={(note) => send(() => opsApi.markInstallerNeeded(orderId, note))} onCancel={close} /> : null}
       {r && open === 'note' ? <WordsForm label="Note" start={r.note} save="Save note" busy={busy} onSave={(note) => send(() => opsApi.editInstallerNote(orderId, rev, note))} onCancel={close} /> : null}
       {r && open === 'remove' ? <WordsForm label="Why is an installer not needed? (optional)" save="Take it off" danger busy={busy} onSave={(why) => send(() => opsApi.removeInstallerNeed(orderId, rev, why))} onCancel={close} /> : null}
-      {r && open === 'details' ? <DetailsForm request={r} busy={busy} onSave={(d) => send(() => opsApi.recordInstaller(orderId, rev, d))} onCancel={close} /> : null}
+      {r && open === 'details' ? <DetailsForm request={r} journey={!!journey} busy={busy} onSave={(d) => send(() => opsApi.recordInstaller(orderId, rev, d))} onCancel={close} /> : null}
       {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null}
 
-      {open === null ? (
+      {open === null && step === null ? (
         <>
           {can.mark ? <Button label="Customer needs an installer" icon="construct-outline" onPress={() => show('mark')} /> : null}
-          {can.record ? <Button label={i ? 'Change installer details' : 'Add installer details'} variant="primary" onPress={() => show('details')} /> : null}
+          {can.record ? <Button label={i ? 'Change installer details' : 'Add installer details'} variant={i && journey ? 'outline' : 'primary'} onPress={() => show('details')} /> : null}
           {can.editNote || can.remove ? (
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               {can.editNote ? <Button label={r?.note ? 'Edit note' : 'Add a note'} onPress={() => show('note')} style={{ flex: 1 }} /> : null}

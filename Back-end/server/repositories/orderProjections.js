@@ -52,7 +52,7 @@
 
 /** Customer /orders list — see Front-end/web/src/app/orders/page.tsx. */
 export const CUSTOMER_LIST_FIELDS =
-  'orderNumber status paymentStatus totalAmount gatewayOffer.discount gatewayOffer.amountPaid createdAt trackingNumber items shipments cancellations buyer.type buyer.gstin '
+  'orderNumber status paymentStatus preOrder.bookingId preOrder.confirmedAt totalAmount gatewayOffer.discount gatewayOffer.amountPaid createdAt trackingNumber items shipments cancellations buyer.type buyer.gstin '
   // Money sent back (utils/orderNet.js). Only the money fields: staff names and notes on
   // a correction never reach the customer list. Absent on an ordinary order: ~0 bytes.
   + 'refundDetails.status refundDetails.amount refundDetails.notes '

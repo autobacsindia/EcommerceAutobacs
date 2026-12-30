@@ -92,7 +92,7 @@ async function returnedByProductFor(orderIds) {
   const rows = await ReturnRequest.aggregate([
     { $match: { order: { $in: orderIds }, status: { $in: RETURN_QUANTITY_CONSUMING_STATUSES } } },
     { $unwind: '$items' },
-    { $group: { _id: { order: '$order', product: '$items.product' }, qty: { $sum: '$items.quantity' } } },
+    { $group: { _id: { order: '$order', product: { $ifNull: ['$items.product', '$items.orderItemId'] } }, qty: { $sum: '$items.quantity' } } },
   ]);
 
   const byOrder = new Map();

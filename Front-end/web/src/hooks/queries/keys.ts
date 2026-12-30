@@ -236,7 +236,9 @@ export const staffKeys = {
    * "Customer needs an installer". Beside orders(), not under it: a stock or parcel
    * action must not refetch it (the card refreshes the order lists' markers itself).
    */
-  orderInstaller: (orderId: string) => [...staffKeys.all, 'order-installer', orderId] as const,
+  orderInstallers: () => [...staffKeys.all, 'order-installer'] as const,
+  orderInstaller: (orderId: string) => [...staffKeys.orderInstallers(), orderId] as const,
+  installerMessage: () => [...staffKeys.all, 'installer-message'] as const,
   installerRequests: (params?: Record<string, string>) => [...staffKeys.all, 'installer-requests', ...(params ? [params] : [])] as const,
   listedInstallers: (q: string) => [...staffKeys.all, 'listed-installers', q.toLowerCase()] as const,
   salesProducts: (q: string) => [...staffKeys.all, 'sales-products', q.trim().toLowerCase()] as const,
@@ -574,6 +576,12 @@ export const trackingKeys = {
 export const productQuestionKeys = {
   all: ['product-questions'] as const,
   admin: (status: string) => ['product-questions', 'admin', status] as const,
+};
+
+/** "Was this helpful?" results (`/helpful/*`) — staff read only. */
+export const helpfulKeys = {
+  summary: () => ['helpful', 'summary'] as const,
+  comments: () => ['helpful', 'comments'] as const,
 };
 
 /** Website orders GTM claims (`/order-claims/*`) — the seller's list and the approval queue. */
