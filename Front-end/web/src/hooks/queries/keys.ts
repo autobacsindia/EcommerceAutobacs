@@ -576,6 +576,12 @@ export const productQuestionKeys = {
   admin: (status: string) => ['product-questions', 'admin', status] as const,
 };
 
+/** "Was this helpful?" results (`/helpful/*`) — staff read only. */
+export const helpfulKeys = {
+  summary: () => ['helpful', 'summary'] as const,
+  comments: () => ['helpful', 'comments'] as const,
+};
+
 /** Website orders GTM claims (`/order-claims/*`) — the seller's list and the approval queue. */
 export const orderClaimKeys = {
   policy: () => ['order-claims', 'policy'] as const,

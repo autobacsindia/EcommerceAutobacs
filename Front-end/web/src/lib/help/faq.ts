@@ -33,8 +33,9 @@ export interface FaqLink {
 
 export interface Faq {
   /**
-   * Stable name for this question, used by FAQ_PLACES. Reword the question freely, but
-   * never rename or reuse an id.
+   * Stable name for this question, used by FAQ_PLACES and to count "Was this helpful?"
+   * votes. Reword the question freely, but never rename or reuse an id. A new id must
+   * also go in Back-end/server/config/helpfulFeedback.js (a test compares the two).
    */
   id: string;
   question: string;
