@@ -129,6 +129,14 @@ export function videoView(): ComponentType<{ streamURL: string; style?: unknown;
   }
 }
 
+/**
+ * Their picture, only if they send one. On a video call a phone whose camera
+ * could not start sends sound alone; a video view with nothing to show left a
+ * black strip over the top of the app after the call was minimised (Android).
+ */
+export const remoteVideoUrl = (stream: MediaStream | null): string | null =>
+  stream && stream.getVideoTracks().length > 0 ? streamUrl(stream) : null;
+
 /** The URL RTCView plays a stream from. */
 export function streamUrl(stream: MediaStream | null): string | null {
   const s = stream as unknown as { toURL?: () => string } | null;
