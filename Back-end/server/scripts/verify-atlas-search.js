@@ -71,7 +71,14 @@ const CASES = [
   // The results path is where corrections are computed and where the search page
   // now reads them. Asserting the VALUE, not just presence: an empty-but-present
   // array is exactly how this feature was broken before.
-  { label: 'did-you-mean probe', params: { q: 'wnich' }, expectCorrection: 'winch' },
+  { label: 'typo is read as the real word', params: { q: 'wnich' }, expectReadAs: 'winch' },
+  // The spelling lanes: a `phrase` clause and a plural array inside a nested compound,
+  // plus the same thing under the fitment lane. Shapes no case above exercises.
+  { label: 'joined word (phrase lane)', params: { q: 'foamcell' }, expectAtLeast: 10 },
+  { label: 'joined word + vehicle', params: { q: 'hilux foamcell' }, expectAtLeast: 2, expectFewerThan: 50 },
+  { label: 'split word', params: { q: 'xuv 700' }, expectAtLeast: 4 },
+  { label: 'hyphen means both words', params: { q: 'foam-cell' }, expectAtLeast: 10, expectFewerThan: 60 },
+  { label: 'unknown part number', params: { q: 'ZZ-99999' }, expectEmpty: true, expectSuggested: true },
   { label: 'sort by best selling', params: { sortBy: 'salesScore', order: 'desc' } },
   { label: 'explicit relevance sort', params: { q: 'winch', sortBy: 'relevance' } },
   { label: 'facets: data-derived price', facets: {} },
@@ -252,13 +259,20 @@ for (const testCase of CASES) {
       console.error(`❌ ${label} did not relax (total=${result.pagination.total})`);
       continue;
     }
-    if (testCase.expectCorrection) {
-      const got = (result.corrections || []).map((c) => c.suggested);
-      if (!got.includes(testCase.expectCorrection)) {
-        failures += 1;
-        console.error(`❌ ${label} expected correction "${testCase.expectCorrection}", got ${JSON.stringify(got)}`);
-        continue;
-      }
+    if (testCase.expectReadAs && result.correctedQuery?.corrected !== testCase.expectReadAs) {
+      failures += 1;
+      console.error(`❌ ${label} expected to be read as "${testCase.expectReadAs}", got ${JSON.stringify(result.correctedQuery)}`);
+      continue;
+    }
+    if (testCase.expectAtLeast && result.pagination.total < testCase.expectAtLeast) {
+      failures += 1;
+      console.error(`❌ ${label} expected at least ${testCase.expectAtLeast} results, got ${result.pagination.total}`);
+      continue;
+    }
+    if (testCase.expectSuggested && !result.suggestedProducts?.length) {
+      failures += 1;
+      console.error(`❌ ${label} offered no popular products`);
+      continue;
     }
     const prices = result.products.slice(0, 3).map((p) => p.price).join(', ');
     console.log(

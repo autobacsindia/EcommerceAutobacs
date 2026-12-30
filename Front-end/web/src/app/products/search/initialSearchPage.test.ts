@@ -50,6 +50,15 @@ describe('getInitialSearchPage (server first page)', () => {
     expect(page?.result.products[0]).toEqual({ _id: 'a', name: 'Seat cover', price: 999, festivalOfferSetting: { mode: 'off' } });
   });
 
+  it('trims the popular products of an empty search too', async () => {
+    fetchMock.mockResolvedValue(ok({
+      products: [], total: 0,
+      suggestedProducts: [{ _id: 'p', name: 'Best Seller', price: 5, description: 'x'.repeat(5000) }],
+    }));
+    const page = await getInitialSearchPage({ q: 'zzqqxv' });
+    expect(page?.result.suggestedProducts).toEqual([{ _id: 'p', name: 'Best Seller', price: 5 }]);
+  });
+
   it.each([429, 500, 503])('HTTP %s → null, so the browser loads it (never an empty result)', async (status) => {
     fetchMock.mockResolvedValue({ ok: false, status, json: async () => ({}) });
     await expect(getInitialSearchPage({ q: 'seat' })).resolves.toBeNull();

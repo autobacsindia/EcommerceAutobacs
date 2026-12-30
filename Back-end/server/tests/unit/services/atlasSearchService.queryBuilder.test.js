@@ -31,6 +31,11 @@ import { NON_PURCHASABLE_STOCK, PURCHASABLE_STOCK } from '../../../utils/stockSt
  */
 
 describe('fuzzyFor — Elasticsearch AUTO:5,8 parity', () => {
+  it('matches anything with a digit exactly: xuv700 is not xuv500', () => {
+    expect(fuzzyFor('xuv700')).toBeNull();
+    expect(fuzzyFor('wp21915')).toBeNull();
+  });
+
   it('keeps sub-5-character tokens EXACT so "thor" never fuzzes into "thar"', () => {
     expect(fuzzyFor('thor')).toBeNull();
     expect(fuzzyFor('led')).toBeNull();
@@ -39,7 +44,7 @@ describe('fuzzyFor — Elasticsearch AUTO:5,8 parity', () => {
 
   it('allows one edit for 5-8 characters and two beyond that', () => {
     expect(fuzzyFor('brake')).toMatchObject({ maxEdits: 1 });
-    expect(fuzzyFor('bumpers8')).toMatchObject({ maxEdits: 1 });
+    expect(fuzzyFor('bumpers')).toMatchObject({ maxEdits: 1 });
     expect(fuzzyFor('floorliner')).toMatchObject({ maxEdits: 2 });
   });
 
