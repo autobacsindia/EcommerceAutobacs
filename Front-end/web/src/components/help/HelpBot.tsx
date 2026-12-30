@@ -22,6 +22,7 @@ import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from './helpBotVisibility';
 import apiClient from '@/lib/api';
 import { capture } from '@/lib/analytics';
 import { trackContact } from '@/lib/contactTracking';
+import HelpfulVote from '@/components/faq/HelpfulVote';
 import { useFloatingClearance } from '@/lib/floatingClearance';
 import { whatsappLink } from '@/lib/contactInfo';
 import { STARTERS, answerFor, type Action } from '@/lib/help/intents';
@@ -310,6 +311,11 @@ export default function HelpBot() {
                   </button>
                 ))}
               </div>
+            )}
+
+            {/* After two answers (the greeting is not one). */}
+            {turns.filter((t) => t.from === 'bot' && !t.searching).length > 2 && (
+              <HelpfulVote item="chat-help-bot" question="Was this conversation helpful?" newTab className="rounded-2xl border border-hairline bg-white px-4 py-3" />
             )}
 
             <div ref={endRef} />

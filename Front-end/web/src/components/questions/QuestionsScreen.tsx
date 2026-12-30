@@ -9,6 +9,7 @@
  */
 import { useState } from 'react';
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import HelpfulResults from './HelpfulResults';
 import ProductLink from '@/components/staff/ProductLink';
 import {
   useAdminQuestions,
@@ -18,10 +19,13 @@ import {
   type QuestionStatus,
 } from '@/hooks/queries/useProductQuestions';
 
-const TABS: { key: QuestionStatus; label: string }[] = [
+type Tab = QuestionStatus | 'helpful';
+
+const TABS: { key: Tab; label: string }[] = [
   { key: 'pending', label: 'Waiting' },
   { key: 'answered', label: 'Answered' },
   { key: 'rejected', label: 'Rejected' },
+  { key: 'helpful', label: 'Was this helpful?' },
 ];
 
 const errorText = (err: unknown) =>
@@ -141,9 +145,7 @@ function QuestionCard({ q }: { q: AdminQuestion }) {
 }
 
 export default function QuestionsScreen() {
-  const [tab, setTab] = useState<QuestionStatus>('pending');
-  const list = useAdminQuestions(tab);
-  const items = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const [tab, setTab] = useState<Tab>('pending');
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-6">
@@ -152,7 +154,7 @@ export default function QuestionsScreen() {
         Questions customers asked about a product. They appear on the product page only after you publish an answer.
       </p>
 
-      <div className="mt-4 flex gap-2" role="tablist">
+      <div className="mt-4 flex flex-wrap gap-2" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -169,6 +171,17 @@ export default function QuestionsScreen() {
         ))}
       </div>
 
+      {tab === 'helpful' ? <HelpfulResults /> : <QuestionQueue status={tab} />}
+    </div>
+  );
+}
+
+function QuestionQueue({ status }: { status: QuestionStatus }) {
+  const list = useAdminQuestions(status);
+  const items = list.data?.pages.flatMap((page) => page.data) ?? [];
+
+  return (
+    <>
       {list.isError && (
         <p className="mt-4 text-sm text-red-600" role="alert">
           {errorText(list.error)}
@@ -184,7 +197,7 @@ export default function QuestionsScreen() {
 
       {list.isPending && <p className="mt-6 text-sm text-gray-500">Loading…</p>}
       {list.isSuccess && items.length === 0 && (
-        <p className="mt-6 text-sm text-gray-500">{tab === 'pending' ? 'No questions waiting.' : 'Nothing here yet.'}</p>
+        <p className="mt-6 text-sm text-gray-500">{status === 'pending' ? 'No questions waiting.' : 'Nothing here yet.'}</p>
       )}
       {list.hasNextPage && (
         <button
@@ -196,6 +209,6 @@ export default function QuestionsScreen() {
           {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
         </button>
       )}
-    </div>
+    </>
   );
 }

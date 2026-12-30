@@ -54,6 +54,19 @@ describe('help panel', () => {
     expect(screen.getAllByRole('button', { name: 'Close help' }).length).toBeGreaterThan(0);
   });
 
+  it('asks if the chat helped after two answers, not after the greeting or one', () => {
+    render(<HelpBot />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open help' }));
+    const say = (text: string) => {
+      fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    };
+    say('return policy');
+    expect(screen.queryByText('Was this conversation helpful?')).not.toBeInTheDocument();
+    say('delivery time');
+    expect(screen.getByText('Was this conversation helpful?')).toBeInTheDocument();
+  });
+
   it('has no call / email / WhatsApp footer', () => {
     render(<HelpBot />);
     fireEvent.click(screen.getByRole('button', { name: 'Open help' }));
