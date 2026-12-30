@@ -1,0 +1,82 @@
+/** Pre-order bookings (Order.preOrder): pure helpers, no I/O. */
+import AppError from './AppError.js';
+import { PRE_ORDER, VEHICLE_LIMITS } from '../config/preOrder.js';
+import { fromPaise, toPaise } from './money.js';
+
+const fail = (message) => { throw new AppError(message, 400, { expose: true }); };
+
+/** The token and the balance, in rupees. The two always add up to the price exactly. */
+export function splitPrice(price) {
+  const total = toPaise(price);
+  const token = Math.round((total * PRE_ORDER.TOKEN_PERCENT) / 100);
+  return { price: fromPaise(total), token: fromPaise(token), balance: fromPaise(total - token) };
+}
+
+/** The Booking ID on the Pre-Order Confirmation: derived from the order, so unique like it. */
+export const bookingIdFor = (orderId) => `PB-${String(orderId).slice(-8).toUpperCase()}`;
+
+export const isPreOrder = (order) => !!order?.preOrder?.bookingId;
+/** The verified token payment has confirmed this booking. */
+export const isConfirmedPreOrder = (order) => isPreOrder(order) && !!order.preOrder.confirmedAt;
+
+/** Clause 6.1: may the customer still cancel for a full refund? */
+export const inCancelWindow = (order, now = new Date()) => isConfirmedPreOrder(order)
+  && new Date(now).getTime() < new Date(order.preOrder.cancelUntil).getTime();
+
+/** What a confirmed booking gets, from the moment the token is verified. */
+export function confirmationDates(now) {
+  const at = new Date(now).getTime();
+  return {
+    confirmedAt: new Date(at),
+    cancelUntil: new Date(at + PRE_ORDER.CANCEL_WINDOW_MS),
+    outerDate: new Date(at + PRE_ORDER.OUTER_DAYS * PRE_ORDER.DAY_MS),
+  };
+}
+
+const text = (v) => String(typeof v === 'string' || typeof v === 'number' ? v : '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Clause 7.1: make, model, variant, year and any modification, as declared.
+ * "None" is a fine answer for modifications, but it has to be given.
+ */
+export function cleanVehicle(input, now = new Date()) {
+  const v = input && typeof input === 'object' ? input : {};
+  const out = {};
+  for (const [field, label] of [['make', 'make'], ['model', 'model'], ['variant', 'variant']]) {
+    out[field] = text(v[field]);
+    if (!out[field]) fail(`Enter your vehicle's ${label}.`);
+    if (out[field].length > VEHICLE_LIMITS.text) fail(`The vehicle ${label} is too long (max ${VEHICLE_LIMITS.text} characters).`);
+  }
+  const year = Number(text(v.year));
+  if (!Number.isInteger(year) || year < VEHICLE_LIMITS.minYear || year > new Date(now).getFullYear() + 1) {
+    fail('Enter the year your vehicle was made, e.g. 2022.');
+  }
+  out.year = year;
+  out.modifications = text(v.modifications);
+  if (!out.modifications) fail('Tell us about any changes made to your vehicle, or write "None".');
+  if (out.modifications.length > VEHICLE_LIMITS.modifications) fail(`Keep the modifications under ${VEHICLE_LIMITS.modifications} characters.`);
+  return out;
+}
+
+export const vehicleLabel = (v) => (v ? `${v.make} ${v.model} ${v.variant}, ${v.year}` : '');
+
+/** The booking as its customer may see it. Staff names and notes never go out. */
+export function customerPreOrder(order, now = new Date()) {
+  if (!isPreOrder(order)) return undefined;
+  const p = order.preOrder;
+  const waiting = (order.paymentParts || []).find((x) => x.status === 'pending' && new Date(x.expiresAt) > now);
+  return {
+    bookingId: p.bookingId,
+    termsVersion: p.termsVersion,
+    vehicle: p.vehicle,
+    price: p.lockedPrice,
+    token: p.token,
+    balance: fromPaise(toPaise(p.lockedPrice) - toPaise(p.token)),
+    confirmedAt: p.confirmedAt || null,
+    cancelUntil: p.cancelUntil || null,
+    canCancel: inCancelWindow(order, now),
+    outerDate: p.outerDate || null,
+    payUrl: waiting?.linkUrl || null,
+    payAmount: waiting?.amount || null,
+  };
+}

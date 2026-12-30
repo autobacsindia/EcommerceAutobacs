@@ -115,7 +115,7 @@ const ADMIN_DEFAULT_REASONS = ['admin_update', 'bulk_admin_update'];
  * Define status transition reasons/categories
  */
 const TRANSITION_REASONS = {
-  'processing': ['payment_verified', 'warehouse_assigned', 'items_picked', 'packing_started', 'manual_confirmation', 'pay_later_approved', 'free_with_coupon'],
+  'processing': ['payment_verified', 'warehouse_assigned', 'items_picked', 'packing_started', 'manual_confirmation', 'pay_later_approved', 'free_with_coupon', 'preorder_token_verified'],
   'shipped': ['handed_to_carrier', 'label_created', 'in_transit'],
   'delivered': ['customer_received', 'left_at_door', 'signed_for'],
   // Owned by config/cancellationReasons.js so the cancel screens and this check agree.
@@ -265,7 +265,11 @@ class OrderStatusService {
       // "Ship before payment" (services/payLaterService.js ONLY): the admin let this
       // UNPAID order go to the teams. Stamped on this same save, and it is the one way
       // an unpaid order reaches `processing`. It never touches paymentStatus.
-      payLater = null
+      payLater = null,
+      // A pre-order's 40% token was verified (razorpayService.processPaymentPart ONLY):
+      // the booking goes to the teams with the balance still owed. Like payLater it
+      // never touches paymentStatus, so dispatch stays blocked until the balance is in.
+      preOrderConfirmed = false
     } = options;
 
     try {
@@ -343,10 +347,20 @@ class OrderStatusService {
         order.paymentStatus = 'pending';
       }
 
+      // Pre-Order Terms 5.3: no dispatch until the balance is paid in full. shipmentService
+      // refuses the parcel; this stops the status menu and the bulk bar as well.
+      if (order.preOrder?.bookingId && order.paymentStatus !== 'paid' && ['shipped', 'delivered'].includes(newStatus)) {
+        throw new Error('This pre-order still has a balance to pay, so it cannot be dispatched yet.');
+      }
+
+      if (preOrderConfirmed && (currentStatus !== 'awaiting_payment' || newStatus !== 'processing' || !order.preOrder?.confirmedAt)) {
+        throw new Error('Only a pre-order whose token payment was just verified can start this way.');
+      }
+
       // An unpaid order starts being worked on only once the money is real. The admin
       // menu, the bulk "Process" button and any other caller without a payment in hand
       // stop here — this is what used to turn unpaid orders "paid".
-      if (currentStatus === 'awaiting_payment' && newStatus !== 'cancelled' && order.paymentStatus !== 'paid' && !payLater) {
+      if (currentStatus === 'awaiting_payment' && newStatus !== 'cancelled' && order.paymentStatus !== 'paid' && !payLater && !preOrderConfirmed) {
         throw new Error('This order has not been paid. It moves on by itself when the payment is confirmed (Razorpay, or a bank transfer confirmed by accounts).');
       }
 
@@ -381,9 +395,10 @@ class OrderStatusService {
             the webhook drives it — and never on its own. Once only: an order that
             somehow returns to processing keeps its history.
           */
-          if ((order.paymentStatus === 'paid' || payLater) && !order.workflow?.enteredAt) {
+          if ((order.paymentStatus === 'paid' || payLater || preOrderConfirmed) && !order.workflow?.enteredAt) {
             order.workflow = initialWorkflow(order);
             if (payLater) order.workflow.history[0].note = `${SHIP_BEFORE_PAYMENT_NOTE} approved — waiting for a stock check`;
+            if (preOrderConfirmed) order.workflow.history[0].note = `Pre-order ${order.preOrder.bookingId}: 40% token paid, balance due before dispatch`;
           }
           break;
         case 'cancelled':

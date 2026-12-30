@@ -1,0 +1,63 @@
+/** Pre-order bookings: what one costs, and making one. Rules: services/preOrderService.js. */
+import express from 'express';
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { body, query } from 'express-validator';
+import AppError from '../utils/AppError.js';
+import { asyncHandler } from '../middleware/errorMiddleware.js';
+import { protect, optionalAuth } from '../middleware/authMiddleware.js';
+import { validateOrderAddress } from '../middleware/validators/order.js';
+import { validateRequest } from '../middleware/validateRequest.js';
+import { claimOrderKey, completeOrderKey, parseIdempotencyKey, releaseOrderKey } from '../services/orderIdempotency.js';
+import orderRepository from '../repositories/orderRepository.js';
+import { createBooking, getPreOrderQuote, shapeBooking } from '../services/preOrderService.js';
+import { extractMetaTracking } from '../utils/metaTracking.js';
+
+const router = express.Router();
+
+const ids = (check) => [
+  check('productId').custom((v) => mongoose.isValidObjectId(v)).withMessage('Choose a product'),
+  check('variantId').optional({ values: 'falsy' }).custom((v) => mongoose.isValidObjectId(v)).withMessage('Choose a model'),
+];
+
+const ipHash = (req) => {
+  const ip = req.headers['cf-connecting-ip'] || req.ip;
+  return ip ? crypto.createHash('sha256').update(String(ip)).digest('hex') : null;
+};
+
+// @route   GET /pre-orders/quote?productId=&variantId=
+// @access  Public (a signed-in business account sees its own price)
+router.get('/quote', optionalAuth, ids(query), validateRequest, asyncHandler(async (req, res) => {
+  const { productId, variantId } = req.query;
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, quote: await getPreOrderQuote(req.user, { productId, variantId }) });
+}));
+
+// @route   POST /pre-orders
+// @access  Private. An Idempotency-Key makes a retry return the first booking.
+router.post('/', protect, ids(body), validateOrderAddress, validateRequest, asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const key = parseIdempotencyKey(req.headers['idempotency-key']);
+  if (key) {
+    const claim = await claimOrderKey(userId, key);
+    if (claim.state === 'inflight') throw new AppError('Your booking is still being made. Please wait a moment.', 409, { expose: true });
+    if (claim.state === 'done') {
+      const existing = await orderRepository.findById(claim.orderId);
+      if (existing && String(existing.user) === String(userId)) {
+        return res.json({ success: true, booking: shapeBooking(existing), replayed: true });
+      }
+    }
+  }
+  try {
+    const booking = await createBooking(req.user, req.body, {
+      ipHash: ipHash(req), tracking: extractMetaTracking(req), sessionId: req.headers['x-session-id'],
+    });
+    if (key) await completeOrderKey(userId, key, booking.orderId);
+    return res.status(201).json({ success: true, booking });
+  } catch (err) {
+    if (key) await releaseOrderKey(userId, key);
+    throw err;
+  }
+}));
+
+export default router;

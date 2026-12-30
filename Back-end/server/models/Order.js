@@ -304,6 +304,41 @@ const OrderSchema = new mongoose.Schema({
     default: undefined,
   },
 
+  /*
+    A pre-order booking (services/preOrderService.js). One product, booked with a 40%
+    token that is the first of `paymentParts`. `confirmedAt` is written ONLY by the
+    verified token payment (razorpayService.processPaymentPart). paymentStatus stays
+    `pending` until the balance is paid too, which is what keeps dispatch blocked.
+    Everything the customer agreed to is a snapshot. Absent on every ordinary order.
+  */
+  preOrder: {
+    type: new mongoose.Schema({
+      bookingId: { type: String, required: true },
+      termsVersion: { type: String, required: true },
+      acceptedAt: { type: Date, required: true },
+      ipHash: String,
+      vehicle: {
+        type: new mongoose.Schema({
+          make: { type: String, required: true },
+          model: { type: String, required: true },
+          variant: { type: String, required: true },
+          year: { type: Number, required: true },
+          modifications: { type: String, required: true },
+        }, { _id: false }),
+        required: true,
+      },
+      lockedPrice: { type: Number, required: true, min: 1 }, // rupees, GST included
+      token: { type: Number, required: true, min: 1 },       // rupees
+      confirmedAt: Date,
+      cancelUntil: Date,
+      outerDate: Date,
+      // The Pre-Order Confirmation email: claimed (in flight), then sent. Once only.
+      confirmationClaimedAt: Date,
+      confirmationSentAt: Date,
+    }, { _id: false }),
+    default: undefined,
+  },
+
   // Unpaid sales order parked as "On hold — customer thinking" (utils/salesHold.js).
   // Changes nothing about price or payment: links stay live, the status stays
   // awaiting_payment. It only hides the order from the active list and the

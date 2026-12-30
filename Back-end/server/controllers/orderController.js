@@ -33,6 +33,7 @@ import leadSyncService from '../services/leadSyncService.js';
 import { remainingRefundable } from '../services/refundMathService.js';
 import { resolveRep } from '../utils/salesRepResolver.js';
 import { extractMetaTracking } from '../utils/metaTracking.js';
+import { customerPreOrder, isPreOrder } from '../utils/preOrder.js';
 import { extractAffiliateRef } from '../utils/affiliateAttribution.js';
 import { resolveBuyerAndAcceptance } from '../services/buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
@@ -292,8 +293,12 @@ function customerSafeOrder(raw) {
     priceCorrections: _priceCorrections,
     // Changed products carry staff names, notes, reasons and proof files; the customer
     // gets `productChanges` below (old name, new name, date).
-    productChanges: _productChanges, ...customerSafe
+    productChanges: _productChanges,
+    // A pre-order's staff notes and consent evidence stay here; the customer gets the
+    // booking itself below.
+    preOrder: _preOrder, ...customerSafe
   } = order;
+  if (isPreOrder(order)) customerSafe.preOrder = customerPreOrder(order);
   // A quotation's % discount: the customer sees the percent and amount; the reason
   // and who gave it stay with staff.
   if (order.salesDiscount?.percent) {

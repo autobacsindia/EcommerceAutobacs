@@ -50,6 +50,7 @@ import appPushRoutes from './appPush.js';
 import appInboxRoutes from './appInbox.js';
 
 import orderRoutes from './orders.js';
+import preOrderRoutes from './preOrders.js';
 import returnRoutes from './returnRoutes.js';
 import razorpayRoutes from './razorpay.js';
 import paymentMethodRoutes from './paymentMethods.js';
@@ -194,6 +195,7 @@ apiRouter.use('/app-inbox', authenticatedUserRateLimit, appInboxRoutes);
 // Timeout: 120s for orders/payments (external API calls)
 // ============================================================================
 apiRouter.use('/orders', setRequestTimeout(120000), checkoutRateLimit, orderRoutes);
+apiRouter.use('/pre-orders', setRequestTimeout(120000), checkoutRateLimit, preOrderRoutes);
 apiRouter.use('/returns', setRequestTimeout(60000), returnsRateLimit, returnRoutes);
 apiRouter.use('/razorpay', setRequestTimeout(120000), checkoutRateLimit, razorpayRoutes);
 apiRouter.use('/payment-methods', checkoutRateLimit, paymentMethodRoutes);

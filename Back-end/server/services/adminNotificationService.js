@@ -33,6 +33,7 @@ import { MAIL_PURPOSE, careersAlertRecipients, isCareersMailbox } from '../utils
 import { orderNumber as orderRef } from './invoiceService.js';
 import { formatDateIST, formatDateTimeIST } from '../utils/datetime.js';
 import { variantDisplayName } from '../utils/orderLines.js';
+import { vehicleLabel } from '../utils/preOrder.js';
 
 /**
  * Internal alert recipients. Reads ADMIN_NOTIFICATION_EMAILS (comma-separated)
@@ -1044,6 +1045,34 @@ export const emailStaffPayLaterApprovedAlert = async (orderId) => {
   return sendToStaff(people, {
     subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open team panel', link),
   }, `Pay-later approved alert (order ${orderId})`);
+};
+
+/** A pre-order's 40% token was verified: Procurement, Operations and Accounts heads. */
+export const emailStaffPreOrderConfirmedAlert = async (orderId) => {
+  const order = await teamOrder(orderId);
+  const p = order?.preOrder;
+  if (!p?.confirmedAt) return { status: 'not-found' };
+  const people = (await Promise.all([
+    teamStaff('procurement', { headsOnly: true }),
+    teamStaff('operations', { headsOnly: true }),
+    teamStaff('accounts', { headsOnly: true }),
+  ])).flat();
+  const until = formatDateTimeIST(p.cancelUntil);
+  const subject = `Pre-order ${p.bookingId}: do not buy before ${until}`;
+  const intro = `A customer paid the ${inr(p.token)} token for a pre-order. They can still cancel for a full refund until ${until}, so please do not buy the product before then. `
+    + 'It must not be dispatched until the balance is paid.';
+  const link = teamPanelLink('/team');
+  const rows = orderRows(order, [
+    ['Booking ID', `<strong>${escapeHtml(p.bookingId)}</strong>`],
+    ['Items', itemLines(order).map((l) => escapeHtml(l)).join('<br>')],
+    ['Vehicle', escapeHtml(vehicleLabel(p.vehicle))],
+    ['Modifications', escapeHtml(p.vehicle.modifications)],
+    ['Token paid', escapeHtml(inr(p.token))],
+    ['Balance still due', `<strong>${escapeHtml(inr(p.lockedPrice - p.token))}</strong> plus freight`],
+  ]);
+  return sendToStaff(people, {
+    subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open team panel', link),
+  }, `Pre-order confirmed alert (order ${orderId})`);
 };
 
 /** A "Ship before payment" order has been paid (verified webhook or confirmed transfer). */
