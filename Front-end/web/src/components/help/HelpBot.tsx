@@ -21,6 +21,7 @@ import { MessageCircle, Send, X, Search, ExternalLink, ArrowRight } from 'lucide
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from './helpBotVisibility';
 import apiClient from '@/lib/api';
 import { capture } from '@/lib/analytics';
+import { usePreOrderFaqs } from '@/lib/help/usePreOrderFaqs';
 import { trackContact } from '@/lib/contactTracking';
 import HelpfulVote from '@/components/faq/HelpfulVote';
 import { useFloatingClearance } from '@/lib/floatingClearance';
@@ -59,6 +60,7 @@ export default function HelpBot() {
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const { buyBarHeight } = useFloatingClearance();
+  const preOrderFaqs = usePreOrderFaqs();
 
   const push = useCallback((turn: Omit<Turn, 'id'>) => {
     const id = nextId.current++;
@@ -75,7 +77,7 @@ export default function HelpBot() {
       setDraft('');
       capture('help_bot_question', { question: q });
 
-      const answer = answerFor(q);
+      const answer = answerFor(q, preOrderFaqs);
       const id = push({
         from: 'bot',
         text: answer.text,
@@ -125,7 +127,7 @@ export default function HelpBot() {
         );
       }
     },
-    [push],
+    [push, preOrderFaqs],
   );
 
   // Greet once, the first time it is opened.

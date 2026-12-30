@@ -9,6 +9,7 @@ import { axe, toHaveNoViolations } from 'jest-axe';
 import apiClient from '@/lib/api';
 import HelpfulVote from './HelpfulVote';
 import { ALL_FAQS } from '@/lib/help/faq';
+import { PREORDER_FAQ_GROUP } from '@/lib/help/preOrderFaqs';
 import { CHAT_ITEMS, forgetChatAnswer, HELPFUL_COMMENT_MAX } from '@/lib/help/helpful';
 
 expect.extend(toHaveNoViolations);
@@ -25,7 +26,7 @@ beforeEach(() => {
 it('offers exactly the questions the server accepts, with the same comment limit', () => {
   const source = fs.readFileSync(path.join(__dirname, '../../../../../Back-end/server/config/helpfulFeedback.js'), 'utf8');
   const list = (name: string) => [...source.split(`${name} = Object.freeze([`)[1].split(']')[0].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
-  expect(list('HELPFUL_FAQ_IDS')).toEqual(ALL_FAQS.map((f) => f.id).sort());
+  expect(list('HELPFUL_FAQ_IDS')).toEqual([...ALL_FAQS, ...PREORDER_FAQ_GROUP.faqs].map((f) => f.id).sort());
   expect(list('HELPFUL_CHAT_IDS')).toEqual(Object.keys(CHAT_ITEMS).sort());
   expect(source).toContain(`HELPFUL_COMMENT_MAX = ${HELPFUL_COMMENT_MAX};`);
 });
