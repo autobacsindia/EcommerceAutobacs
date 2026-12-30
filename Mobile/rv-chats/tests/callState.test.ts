@@ -1,4 +1,4 @@
-import { IDLE, callReducer, endNotice, formatDuration } from '../src/calls/callState';
+import { IDLE, callReducer, cardIsStale, endNotice, formatDuration } from '../src/calls/callState';
 import type { CallUiState, ServerCall } from '../src/calls/callState';
 
 const ME = 'me0000000000000000000001';
@@ -63,5 +63,23 @@ describe('endNotice', () => {
 describe('formatDuration', () => {
   it.each([[0, '0:00'], [7, '0:07'], [247, '4:07'], [3729, '1:02:09'], [-5, '0:00']])('%s s → %s', (s, out) => {
     expect(formatDuration(s)).toBe(out);
+  });
+});
+
+describe('cardIsStale — the "is it still ringing?" check after a gap', () => {
+  const ringing = { phase: 'incoming' as const, callId: 'call1' };
+  it('takes the ring down when the call is over, another call, or answered on another device', () => {
+    expect(cardIsStale(ringing, null, false)).toBe(true);
+    expect(cardIsStale(ringing, { id: 'call2', status: 'ringing' }, false)).toBe(true);
+    expect(cardIsStale(ringing, { id: 'call1', status: 'active' }, false)).toBe(true);
+    expect(cardIsStale(ringing, { id: 'call1', status: 'ringing' }, false)).toBe(false);
+  });
+  it('never drops the call this phone is answering: "active" is then its own answer', () => {
+    expect(cardIsStale(ringing, { id: 'call1', status: 'active' }, true)).toBe(false);
+  });
+  it('a rejoin card stays while its call goes on, and a call in progress is never touched', () => {
+    expect(cardIsStale({ phase: 'rejoin', callId: 'call1' }, { id: 'call1', status: 'active' }, false)).toBe(false);
+    expect(cardIsStale({ phase: 'rejoin', callId: 'call1' }, null, false)).toBe(true);
+    expect(cardIsStale({ phase: 'connected', callId: 'call1' }, null, false)).toBe(false);
   });
 });

@@ -29,7 +29,7 @@ import type { Channel } from '../api/types';
 import { setInCall } from '../settings/sounds';
 import { onCallEvent, onStreamConnect, setCallKeepAlive, streamReady } from '../live/callEvents';
 import { keys } from '../state/keys';
-import { IDLE, NEVER_CONNECTED_NOTICE, callReducer, phoneDeviceId } from './callState';
+import { IDLE, NEVER_CONNECTED_NOTICE, callReducer, cardIsStale, phoneDeviceId } from './callState';
 import type { CallMedia, CallPeer, CallUiState, ServerCall } from './callState';
 import { CallEngine, type SignalKind } from './engine';
 import * as media from './media';
@@ -477,13 +477,11 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
       .get<LiveResponse>('/chat/calls/live')
       .then((res) => {
         const now = stateRef.current;
-        if ((now.phase !== 'incoming' && now.phase !== 'rejoin') || now.call?.id !== shown.call?.id) return;
-        const liveId = res.call?.id ?? null;
-        // A ring that was answered on another device is no longer a ring here.
+        if (now.call?.id !== shown.call?.id) return;
+        if (!cardIsStale({ phase: now.phase, callId: now.call?.id }, res.call, hasNativeCalls && acting.current)) return;
         const stillRinging = now.phase !== 'incoming' || res.call?.status === 'ringing';
-        if (liveId === now.call?.id && stillRinging) return;
         if (now.phase === 'incoming') media.stopIncomingRing();
-        dispatch({ type: 'live', callId: stillRinging ? liveId : null });
+        dispatch({ type: 'live', callId: stillRinging ? (res.call?.id ?? null) : null });
         refreshHistory();
         pickUpLiveCall();
       })
