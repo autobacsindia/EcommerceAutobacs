@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccess, useMe } from '../auth/session';
 import { roleLine } from '../lib/roles';
-import { groupSections, mainSections, searchSections, sectionsFor, withoutSwitchedOff, type Section } from '../lib/sections';
+import { groupSections, mainSections, searchSections, sectionsFor, withInstallerJourney, withoutSwitchedOff, type Section } from '../lib/sections';
 import { useUsage } from '../lib/useUsage';
 import { colors, font, radius, spacing } from '../theme';
 import { T, type IconName } from './index';
@@ -25,6 +25,7 @@ import { haptic } from './haptics';
 import { NavRow } from './kit';
 import { initialsOf, SearchBar } from './premium';
 import { useFeatureFlags } from '../featureFlags';
+import { useInstallerJourney } from '../work/useInstallerJourney';
 import { Pressable, Text } from './selectable';
 
 type Tab = { href: Href; label: string; icon: IconName; show: boolean };
@@ -41,7 +42,8 @@ function Panel({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
 
   const flags = useFeatureFlags();
-  const sections = useMemo(() => withoutSwitchedOff(sectionsFor(access, me), flags), [access, me, flags]);
+  const journeyOn = useInstallerJourney(access);
+  const sections = useMemo(() => withInstallerJourney(withoutSwitchedOff(sectionsFor(access, me), flags), access, journeyOn), [access, me, flags, journeyOn]);
   const main = useMemo(() => mainSections(sections, me), [sections, me]);
   const pinned = useMemo(() => {
     const by = new Map(sections.map((s) => [s.id, s]));

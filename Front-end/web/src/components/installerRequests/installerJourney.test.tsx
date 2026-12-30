@@ -49,7 +49,7 @@ const wrap = (ui: React.ReactNode) => render(
 const show = (j: Journey | null, record = false) => { get.mockResolvedValue({ installer: card(j, record) }); wrap(<OrderInstallerCard orderId={ID} />); };
 const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const answer = (line: string, value: 'Yes' | 'No') => fireEvent.click(within(screen.getByRole('group', { name: line })).getByLabelText(value));
+const answer = (line: string, value: 'Good' | 'Problem') => fireEvent.click(within(screen.getByRole('group', { name: line })).getByLabelText(value));
 const photo = (name = 'scratch.jpg', kind = 'image/jpeg') => new File(['x'], name, { type: kind });
 
 beforeEach(() => { mockOn = true; [get, post, put, showActionMessage as jest.Mock].forEach((f) => f.mockReset()); });
@@ -129,10 +129,10 @@ describe('the product check', () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ installer: card(journey()) }) });
     show(journey({ can: cans('after') }));
     await press('Check with the installer');
-    answer('No damage', 'No');
+    answer('No damage', 'Problem');
     await press('Save the check');
     expect(screen.getByRole('alert')).toHaveTextContent('Answer every line');
-    answer('Packing is good', 'Yes');
+    answer('Packing is good', 'Good');
     await press('Save the check');
     expect(screen.getByRole('alert')).toHaveTextContent('what is wrong');
     type('What is wrong', 'Long scratch');

@@ -111,6 +111,8 @@ export type Access = {
   courierAdd: boolean;
   /** "Installer needed" orders, and the installers on the website's installer map (RV web /team/installer-requests, /team/installers): operations and the admin (server adminOrTeams('operations')). */
   installers: boolean;
+  /** Their team has steps in the installer journey, so "Installer needed" opens for them while it is switched on. */
+  installerSteps: boolean;
   /** Deleting an installer: the admin only (DELETE /installers/admin/:id is admin-only). */
   installerDelete: boolean;
   /** Set up training (RV web /team/training/paths): team heads (server canManageTeam). The admin's own library is on RV web. */
@@ -152,7 +154,7 @@ export const NO_ACCESS: Access = {
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
-  couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
+  couriers: false, courierAdd: false, installers: false, installerSteps: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
   salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false, adminDesk: false,
 };
@@ -175,7 +177,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       profile: true, myTeam: false, learning: false, priceTools: true, help: true,
       sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       // Training set-up is /admin on RV web (like Lessons and Training above).
-      couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
+      couriers: true, courierAdd: true, installers: true, installerSteps: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
@@ -271,6 +273,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     couriers: team === 'procurement' || team === 'operations' || team === 'accounts',
     courierAdd: team === 'procurement' || team === 'operations',
     installers: team === 'operations',
+    installerSteps: team === 'operations' || team === 'sales' || team === 'procurement',
     installerDelete: false,
     trainingPaths: s.isHead === true,
     approvalsTab: team === 'accounts' || s.isHead === true,

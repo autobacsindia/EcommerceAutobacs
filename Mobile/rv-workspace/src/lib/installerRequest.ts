@@ -21,6 +21,7 @@ export function detailsStart(r: InstallerRequest): InstallerDetails {
     status: r.status === 'needed' ? 'found' : r.status,
     name: i?.name ?? '', phone: readablePhone(i?.phone ?? ''), place: i?.place ?? '', date: i?.date ?? '',
     note: r.operationsNote, installerId: i?.installerId ?? null,
+    workshop: i?.workshop ?? '', address: i?.address ?? '',
   };
 }
 

@@ -35,6 +35,7 @@ import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
 import { PartDispatches } from '../../src/orders/PartDispatch';
 import { ShipsFrom } from '../../src/orders/ShipsFrom';
 import { OrderInstallerCard } from '../../src/orders/OrderInstaller';
+import { useInstallerJourney } from '../../src/work/useInstallerJourney';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess, useMe } from '../../src/auth/session';
@@ -151,6 +152,7 @@ export default function OrderScreen() {
   const list: OrderList = LISTS.includes(params.list as OrderList) ? (params.list as OrderList) : 'processing';
   const kind = detailKind(list);
   const access = useAccess();
+  const installerJourney = useInstallerJourney(access);
   const isAdmin = useMe().role === 'admin';
 
   const work = useQuery({ queryKey: ['order', id, 'work'], queryFn: () => ordersApi.workOrder(id), enabled: kind === 'work' });
@@ -186,6 +188,8 @@ export default function OrderScreen() {
     return (
       <Screen>
         <ErrorState message={errorMessage(main.error)} onRetry={() => void main.refetch()} />
+        {/* GTM and Procurement have installer steps on orders they cannot open in full; the alert lands here. */}
+        {access.installers || installerJourney ? <OrderInstallerCard orderId={id} /> : null}
       </Screen>
     );
   }

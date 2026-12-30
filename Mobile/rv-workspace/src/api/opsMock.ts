@@ -100,13 +100,16 @@ export function createMockOpsApi(): OpsApi {
     async installerRequests({ status, q }) {
       await wait();
       installerStaff();
-      const rows: InstallerRequestRow[] = [...needs].flatMap(([id, n]) => (n.request?.status === status ? [{
+      const rows: InstallerRequestRow[] = [...needs].flatMap(([id, n]) => (n.request && n.request.status === (status ?? 'needed') ? [{
         id, orderNumber: 'AB-24117', createdAt: ago(5), orderStatus: 'processing', customer: { name: 'Demo Customer', phone: '9800000001' },
         city: 'Kochi, Kerala', soldBy: 'Demo Seller', items: ['Reverse camera × 1'], request: n.request,
       }] : []));
       const t = (q ?? '').trim().toLowerCase();
       return { requests: rows.filter((r) => !t || `${r.orderNumber} ${r.customer.name}`.toLowerCase().includes(t)), nextCursor: null };
     },
+    // The demo runs with the installer journey off, as the live switch starts.
+    async installerJourneyOn() { return false; },
+    async installerStep() { throw new ApiError('This step is switched off.', 409); },
     async orderInstaller(id) { await wait(); return needView(id); },
     markInstallerNeeded: (id, note) => changeNeed(id, needView(id).rev, 'Marked: customer needs an installer', note, () => ({
       status: 'needed', statusLabel: LABELS.needed, note, neededAt: new Date().toISOString(), neededBy: me.name, neededByTeam: me.staff?.team ?? '',
