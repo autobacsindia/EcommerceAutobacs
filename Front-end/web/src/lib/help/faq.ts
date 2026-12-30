@@ -80,8 +80,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'cancel-order',
         question: 'Can I change or cancel my order after placing it?',
-        answer: 'You can cancel within 2 hours of placing your order by contacting our customer service team. After that, it depends on how far the order has been processed. Once it has been dispatched it cannot be cancelled, but our return policy applies.',
-        links: [{ label: 'Contact us', href: '/contact' }, { label: 'Terms & conditions', href: '/terms' }],
+        answer: 'You can cancel any time before your order ships. Open it in "My Orders" and choose Cancel Order, or contact our customer service team. Some custom-made, made-to-order or installation products cannot be cancelled once payment is confirmed. After an item has shipped it cannot be cancelled, but our return policy applies. To change something in your order, contact us.',
+        links: [{ label: 'My orders', href: '/orders' }, { label: 'Contact us', href: '/contact' }, { label: 'Terms & conditions', href: '/terms' }],
       },
       {
         id: 'cancel-after-dispatch',
@@ -266,8 +266,8 @@ export const ALL_FAQS: Faq[] = FAQ_CATEGORIES.flatMap((c) => c.faqs);
  * what a person on that page is likely to ask. Checkout is left out on purpose:
  * nothing there should pull attention away from paying.
  *
- * `cancel-order` and `refund-time` are not used on any strip: the owner still has to
- * settle which cancellation window and refund time are right (2026-12-30).
+ * `cancel-order` and `refund-time` are on the FAQ page only, not on any strip. The owner
+ * settled both on 2026-12-30: cancel until it ships, refunds in 5 to 9 business days.
  */
 export const FAQ_PLACES = {
   cancel: ['cancel-after-dispatch', 'cancel-part-shipped', 'refund-method'],

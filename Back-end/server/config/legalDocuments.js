@@ -40,7 +40,10 @@ export const LEGAL_DOCUMENTS = Object.freeze({
     // Ernakulam). Added §21 defining Enterprise / Commercial Buyer, and
     // corrected §6, which claimed tax was added at checkout when pricingService
     // embeds GST in the listed price.
-    version: '2026-09-03',
+    // 2026-12-30: §7 says an order can be cancelled until it is dispatched, which is what
+    // My Orders has always allowed (was "within 2 hours"). Names the two exceptions the
+    // server enforces: non-cancellable products, and the two hours for pre-orders.
+    version: '2026-12-30',
   }),
   privacy: Object.freeze({
     key: 'privacy',
