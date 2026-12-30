@@ -70,6 +70,14 @@ describe('on the screen', () => {
     expect(mockApi.addSalary.mock.calls[0]).toEqual(['e1', expect.objectContaining({ components: [{ ...latest.components[0], monthlyPaise: 2100000 }, latest.components[1]] })]);
     expect(s.words()).toContain('Salary saved.');
   });
+  test('changing the form after the check closes the question', async () => {
+    const s = await open();
+    await fill(s);
+    await s.type(1, '99000');
+    expect(() => s.target('Yes, save salary')).toThrow();
+    await s.press('Check and save');
+    expect(s.words()).toContain('₹99,000');
+  });
   test('refused: the server’s words, and what was typed is still there', async () => {
     mockApi.addSalary.mockRejectedValue(new ApiError('A salary from 2026-12 already exists. Pay history is never edited — add the change from a later month.', 409));
     const s = await open();
