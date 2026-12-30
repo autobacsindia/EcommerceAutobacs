@@ -975,3 +975,29 @@ describe('PUT /products/:id — variable product variants', () => {
   });
 
 });
+
+describe('PUT /products/:id — pre-order setting', () => {
+  it('is stored when chosen, untouched by a save that omits it, and refused on an in-stock product', async () => {
+    const adminToken = await getAdminToken();
+    const product = await seedProduct({ stock: 'backorder', price: 185000 });
+    const save = (id, fields) => {
+      let req = asAdmin(request(app).put(`/api/v1/products/${id}`), adminToken);
+      for (const [k, v] of Object.entries(fields)) req = req.field(k, v);
+      return req;
+    };
+    const stored = async (id) => (await Product.findById(id).lean()).preOrder;
+    expect(await stored(product._id)).toBeUndefined(); // backorder alone never switches it on
+
+    expect((await save(product._id, { preOrder: JSON.stringify({ enabled: true }) })).status).toBe(200);
+    expect(await stored(product._id)).toEqual({ enabled: true });
+
+    expect((await save(product._id, { shortDescription: 'Leveling kit' })).status).toBe(200);
+    expect(await stored(product._id)).toEqual({ enabled: true });
+
+    const inStock = await seedProduct({ slug: 'in-stock-kit' });
+    const res = await save(inStock._id, { preOrder: JSON.stringify({ enabled: true }) });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/On Backorder/);
+    expect(await stored(inStock._id)).toBeUndefined();
+  });
+});
