@@ -18,6 +18,7 @@ import VariantsEditor, { serializeVariants, emptyVariant, type EditorVariant } f
 import CategoryMultiSelect, { type CategoryOption } from '@/components/admin/CategoryMultiSelect';
 import SlugField from '@/components/admin/SlugField';
 import { usePanel } from '@/lib/usePanel';
+import PreOrderField from '@/components/admin/PreOrderField';
 import ShippingSizeFields from '@/components/admin/ShippingSizeFields';
 import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
 import { fitYearInputError, toFitYearPayload, type FitYearInput } from '@/lib/vehicleFitYears';
@@ -88,6 +89,7 @@ export default function CreateProductPage() {
     returnable: true,
     cancellable: true,
     nonReturnReason: '',
+    preOrder: false,
   });
   
   const [images, setImages] = useState<File[]>([]);
@@ -107,6 +109,10 @@ export default function CreateProductPage() {
   const [productType, setProductType] = useState<'simple' | 'variable'>('simple');
   const [attributeName, setAttributeName] = useState('models');
   const [variants, setVariants] = useState<EditorVariant[]>([emptyVariant()]);
+  // Pre-order is offered only while something is on backorder.
+  const onBackorder = productType === 'variable'
+    ? variants.some((v) => v.stock === 'backorder')
+    : formData.stock === 'backorder';
 
   useEffect(() => {
     fetchCategories();
@@ -240,6 +246,7 @@ export default function CreateProductPage() {
       fd.append('shippingSize',     JSON.stringify(shippingSizeToPayload(shippingSize)));
       fd.append('listedSize',       JSON.stringify(listedSizeToPayload(listedSize)));
       fd.append('shippingClass',    shippingClass);
+      fd.append('preOrder', JSON.stringify({ enabled: formData.preOrder && onBackorder }));
       fd.append('returnPolicy',     JSON.stringify({
         returnable: formData.returnable,
         cancellable: formData.cancellable,
@@ -665,6 +672,8 @@ export default function CreateProductPage() {
                 </div>
               )}
             </div>
+
+            <PreOrderField checked={formData.preOrder} onBackorder={onBackorder} onChange={(preOrder) => setFormData((prev) => ({ ...prev, preOrder }))} />
 
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-1">
