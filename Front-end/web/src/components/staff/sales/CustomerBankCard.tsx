@@ -6,6 +6,7 @@ import { Eye, EyeOff, Landmark, Loader2, Pencil, ShieldCheck, Trash2 } from 'luc
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { errorMessage } from './types';
 
 type BankAccount = {
@@ -63,12 +64,24 @@ export default function CustomerBankCard({ kind, id }: { kind: 'quotation' | 'or
       confirmAccountNumber: digits(form.confirmAccountNumber),
       ifsc: form.ifsc.trim().toUpperCase(),
     }),
-    onSuccess: done,
+    onSuccess: (res) => {
+      showActionMessage({
+        id: `customer-bank:${kind}:${id}`, title: 'Customer bank details saved',
+        detail: 'Stored encrypted, for refunds and NEFT only. They also show on this customer’s other quotations and orders.',
+      });
+      done(res);
+    },
     onError: (e) => setError(errorMessage(e, 'Could not save the bank details.')),
   });
   const remove = useMutation({
     mutationFn: () => apiClient.delete<BankResponse>(path),
-    onSuccess: done,
+    onSuccess: (res) => {
+      showActionMessage({
+        id: `customer-bank:${kind}:${id}`, title: 'Customer bank details removed',
+        detail: 'They are gone from this customer’s quotations and orders.', next: 'ask the customer for them again if a refund has to go to their bank.',
+      });
+      done(res);
+    },
     onError: (e) => setError(errorMessage(e, 'Could not remove the bank details.')),
   });
   const reveal = useMutation({
