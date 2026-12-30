@@ -32,7 +32,7 @@ import { CURRENT_PREORDER_TERMS_VERSION } from '../config/legalDocuments.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 import { QUOTATION_VALID_DAYS } from '../config/quotation.js';
 import { STAFF_TEAMS } from '../config/staff.js';
-import { customerLink, shapeOnOrder, stepsFor } from '../utils/onOrder.js';
+import { customerLink, customerPage, shapeOnOrder, stepsFor } from '../utils/onOrder.js';
 import { bookingIdFor, cleanVehicle, customerPreOrder, isLongDated, refundByExpected, splitPrice } from '../utils/preOrder.js';
 import { isBlocked } from '../utils/discountApproval.js';
 import { firstAddressProblem } from '../utils/deliveryAddress.js';
@@ -342,7 +342,7 @@ async function createOrder(q, { vehicle, ipHash, now }) {
         bookingId: bookingIdFor(q.order), termsVersion: CURRENT_PREORDER_TERMS_VERSION, acceptedAt: now,
         ...(ipHash && { ipHash }), vehicle,
         lockedPrice: money.price, token: money.token, tokenPercent: PRE_ORDER.TOKEN_PERCENT,
-        quotation: q._id, expectedBy: q.onOrder.expectedBy, refundByExpected: refundByExpected(q.onOrder.expectedBy, now), approvals,
+        quotation: q._id, page: customerPage(q), expectedBy: q.onOrder.expectedBy, refundByExpected: refundByExpected(q.onOrder.expectedBy, now), approvals,
       },
     },
   });

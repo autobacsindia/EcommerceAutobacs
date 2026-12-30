@@ -109,7 +109,7 @@ export default function OnOrderBooking({ bookingKey }: { bookingKey: string }) {
             {o.customer.name}{o.customer.business && ` (${o.customer.business})`}<br />
             {[a.houseNumber, a.addressLine1, a.landmark, a.city, a.state, a.postalCode].filter(Boolean).join(', ')}
           </p>
-          <p className="mt-2 font-display text-xs text-ink-muted">Something wrong here? Tell our sales team before you pay.</p>
+          <p className="mt-2 font-display text-xs text-ink-muted">Something wrong here? Tell our sales team{unpaid ? ' before you pay' : ''}.</p>
         </section>
 
         {unpaid && !o.expired && (

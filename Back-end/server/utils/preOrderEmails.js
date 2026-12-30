@@ -2,7 +2,7 @@
 import { storefrontOrigin } from './storefrontUrl.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
 import { formatDateTimeIST, formatLongDateIST } from './datetime.js';
-import { balanceOf, expectedNow, isLongDated, refundTotal, vehicleLabel } from './preOrder.js';
+import { balanceOf, bookingUrl, expectedNow, isLongDated, refundTotal, vehicleLabel } from './preOrder.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 import { fromPaise, toPaise } from './money.js';
 
@@ -54,8 +54,8 @@ const itemName = (order) => {
 };
 
 export const orderButton = (order, label = 'See your booking') => {
-  const origin = storefrontOrigin();
-  return origin ? { label, url: `${origin}/orders/${order._id}` } : null;
+  const url = bookingUrl(order);
+  return url ? { label, url } : null;
 };
 
 /** Terms clause 3.2: price, token, declared vehicle details and the terms version. */

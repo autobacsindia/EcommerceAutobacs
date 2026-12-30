@@ -226,8 +226,22 @@ describe('the customer', () => {
     expect(String(o.salesUser)).toBe(String(s.user._id));
     expect(o.legalAcceptance.channel).toBe('checkout');
 
-    // The seller cannot take the money another way.
-    expect((await s.post(`/staff/sales/orders/${o._id}/payment-request`, { amounts: [185000] })).status).toBeGreaterThanOrEqual(400);
+    // Nobody can take the money, or ship, another way.
+    const { reissuePaymentLink } = await import('../services/salesOrderService.js');
+    const { requestPayment } = await import('../services/salesPaymentService.js');
+    const { recordBankTransfer } = await import('../services/bankTransferService.js');
+    const { setPayDetails } = await import('../services/salesPayDetailsService.js');
+    const { approvePayLater } = await import('../services/payLaterService.js');
+    for (const [name, attempt] of Object.entries({
+      reissue: () => reissuePaymentLink(s.user, String(o._id)),
+      parts: () => requestPayment(s.user, String(o._id), [92500]),
+      bank: () => recordBankTransfer(s.user, String(o._id), {}, []),
+      details: () => setPayDetails(s.user, String(o._id), {}),
+      payLater: () => approvePayLater(a.user, String(o._id), { reason: 'Old customer, please ship' }),
+    })) {
+      await expect(attempt().catch((e) => { throw new Error(`${name}: ${e.message}`); })).rejects.toThrow(/pre-order cannot ship|on-order booking/);
+    }
+    expect(link).toHaveBeenCalledTimes(1);
 
     const pay = capture(92500);
     const { linkId } = o.paymentParts[0];
@@ -386,7 +400,12 @@ describe('the refund date (clause 9.3)', () => {
   });
 
   it('ready on time but the balance never paid: no refund right, and the advance is kept only when staff record it', async () => {
-    const { a, o } = await longBooking();
+    const { a, o, key } = await longBooking();
+    expect(preOrderEmailContent('confirmation', o)).toContain(`/on-order/${key}`); // no login needed
+    await Order.updateOne({ _id: o._id }, { 'preOrder.cancelUntil': new Date(Date.now() - DAY) });
+    expect((await a.post(`/staff/pre-orders/${o._id}/ready`, { freight: 0 })).status).toBe(200);
+    // Paying the balance brings the customer back to their own page, not one that needs a login.
+    expect(link.mock.calls.at(-1)[2].callbackUrl).toMatch(new RegExp(`/on-order/${key}$`));
     const ready = new Date(o.preOrder.expectedBy.getTime() - 30 * DAY);
     await Order.updateOne({ _id: o._id }, { 'preOrder.readyAt': ready, 'preOrder.freight': 0, 'preOrder.cancelUntil': new Date(Date.now() - DAY), 'preOrder.balanceDueAt': new Date(Date.now() - DAY) });
     const overdue = await Order.findById(o._id);

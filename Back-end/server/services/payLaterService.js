@@ -28,6 +28,7 @@
 import mongoose from 'mongoose';
 import * as Sentry from '@sentry/node';
 import AppError from '../utils/AppError.js';
+import { isPreOrder } from '../utils/preOrder.js';
 import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
 import razorpayService from './razorpayService.js';
@@ -94,6 +95,7 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
   const order = await orderRepository.findById(orderId);
   if (!order) throw fail('Order not found.', 404);
   if (order.payLater?.approvedAt) return { order: shapeRow(order), alreadyApproved: true };
+  if (isPreOrder(order)) throw fail('A pre-order cannot ship before payment. It is dispatched once the balance is paid.', 409);
   if (!order.salesUser) throw fail('Ship before payment is only for orders made in the sales panel.', 409);
   if (order.status !== 'awaiting_payment' || !UNPAID_PAYMENT_STATUSES.includes(order.paymentStatus)) {
     throw fail('This order is already paid or closed.', 409);
@@ -480,6 +482,7 @@ export async function payLaterOptionFor(actor, orderId) {
     return { ...base, canApprove: false, approved: shapeRow(populated, now) };
   }
   const no = (why) => ({ ...base, canApprove: false, why });
+  if (isPreOrder(order)) return { ...base, canApprove: false, why: null };
   if (!order.salesUser) return no('Only for orders made in the sales panel.');
   if (order.status !== 'awaiting_payment' || !UNPAID_PAYMENT_STATUSES.includes(order.paymentStatus)) return { ...base, canApprove: false, why: null };
   const typeProblem = payLaterTypeProblem(order);

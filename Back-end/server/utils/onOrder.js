@@ -20,9 +20,13 @@ export function stepsFor(u) {
 
 /** The customer's key: which quotation, and the secret that proves they were sent it. */
 export const customerKey = (q) => (q?.onOrder?.token ? `${String(q._id)}-${q.onOrder.token}` : null);
-export const customerLink = (q) => {
+export const customerPage = (q) => {
   const key = customerKey(q);
-  return key ? `${storefrontOrigin() || ''}/on-order/${key}` : null;
+  return key ? `/on-order/${key}` : null;
+};
+export const customerLink = (q) => {
+  const page = customerPage(q);
+  return page ? `${storefrontOrigin() || ''}${page}` : null;
 };
 
 const step = (s) => (s ? { decision: s.decision, byName: s.byName || '', at: s.at, note: s.note || '' } : null);

@@ -3,6 +3,7 @@ import AppError from './AppError.js';
 import { PRE_ORDER, VEHICLE_LIMITS } from '../config/preOrder.js';
 import { fromPaise, toPaise } from './money.js';
 import { transfersInPaise } from './orderTransfer.js';
+import { storefrontOrigin } from './storefrontUrl.js';
 
 const fail = (message) => { throw new AppError(message, 400, { expose: true }); };
 
@@ -183,4 +184,10 @@ export function customerPreOrder(order, now = new Date()) {
     payUrl: waiting?.linkUrl || null,
     payAmount: waiting?.amount || null,
   };
+}
+
+/** Where the customer opens this booking. On-order customers often have no login. */
+export function bookingUrl(order) {
+  const origin = storefrontOrigin();
+  return origin ? `${origin}${order.preOrder?.page || `/orders/${order._id}`}` : null;
 }

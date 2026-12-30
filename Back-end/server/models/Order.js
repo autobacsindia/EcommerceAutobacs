@@ -333,6 +333,7 @@ const OrderSchema = new mongoose.Schema({
       // An on-order booking made by GTM (services/onOrderService.js): the quotation it came
       // from, when we expect the item, and who approved it.
       quotation: { type: mongoose.Schema.Types.ObjectId, ref: 'SalesQuotation' },
+      page: String,        // the customer's private booking page, for people with no login
       expectedBy: Date,    // shown before payment; never changed afterwards
       refundByExpected: Boolean, // that date is the refund date: utils/preOrder.js isLongDated
       newExpectedBy: Date, // a later date staff gave; it does not move the refund date

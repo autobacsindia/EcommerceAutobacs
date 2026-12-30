@@ -24,12 +24,11 @@ import { enqueueNotification } from '../queue/queues.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 import {
-  balanceOf, isConfirmedPreOrder, lateCancelOpen, preOrderStage, refundState, refundTotal, vehicleLabel,
+  balanceOf, bookingUrl, isConfirmedPreOrder, lateCancelOpen, preOrderStage, refundState, refundTotal, vehicleLabel,
   expectedNow, isLongDated,
 } from '../utils/preOrder.js';
 import { inChaseHours, istDayKey } from '../utils/payLater.js';
 import { publicEmail } from '../utils/customerContact.js';
-import { storefrontOrigin } from '../utils/storefrontUrl.js';
 import { fromPaise, toPaise } from '../utils/money.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
@@ -81,7 +80,6 @@ async function makeBalanceLink(order, amount, dueAt, actor, now) {
   const ref = (order.paymentParts || []).length + 1;
   const ttl = Math.max(PRE_ORDER.BALANCE_LINK_TTL_MS, new Date(dueAt).getTime() - now.getTime() + PRE_ORDER.DAY_MS);
   const phone = order.shippingAddress?.phone || order.user?.phone;
-  const origin = storefrontOrigin();
   let link;
   try {
     link = await razorpayService.createPaymentLink(order, {
@@ -92,7 +90,7 @@ async function makeBalanceLink(order, amount, dueAt, actor, now) {
     }, {
       part: { amount, ref, index: 2, of: 2, label: `pre-order ${order.preOrder.bookingId}, balance and freight` },
       ttlSeconds: Math.floor(ttl / 1000),
-      callbackUrl: origin ? `${origin}/orders/${order._id}` : null,
+      callbackUrl: bookingUrl(order),
     });
   } catch (err) {
     if (/maximum amount/i.test(err.message || '')) {
