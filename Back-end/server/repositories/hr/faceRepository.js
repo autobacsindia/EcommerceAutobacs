@@ -1,15 +1,22 @@
 /**
  * FaceProfile + FaceReviewPhoto — data access only (services/hr/face/*).
- * `templateEnc` is read ONLY by `findTemplate`; every other read leaves it out.
+ * `templateEnc` is read ONLY by `listTemplates`; every other read leaves it out.
  */
 import FaceProfile from '../../models/hr/FaceProfile.js';
 import FaceReviewPhoto from '../../models/hr/FaceReviewPhoto.js';
 
+/** A safety bound far above the staff count; one template is about 1 KB. */
+const TEMPLATES_MAX = 2000;
+
 const faceRepository = {
   findProfile: (employeeId, session = null) => FaceProfile.findOne({ employee: employeeId }).session(session).lean(),
-  /** The encrypted template — the one read that selects it (enrolled, or enrolled and allowed to re-enrol). */
-  findTemplate: (employeeId) => FaceProfile.findOne({ employee: employeeId, status: { $in: ['enrolled', 'reenrol_allowed'] } })
-    .select('+templateEnc status modelVersion rev').lean(),
+  /**
+   * Every usable encrypted template (enrolled, or enrolled and allowed to re-enrol) —
+   * the one read that selects it. All of them in one query: a punch is compared with
+   * the person's own face AND with everyone else's.
+   */
+  listTemplates: () => FaceProfile.find({ status: { $in: ['enrolled', 'reenrol_allowed'] } })
+    .select('+templateEnc employee').limit(TEMPLATES_MAX).lean(),
   upsertProfile: (employeeId, set, session = null) => FaceProfile.findOneAndUpdate(
     { employee: employeeId },
     { $set: set, $inc: { rev: 1 } },

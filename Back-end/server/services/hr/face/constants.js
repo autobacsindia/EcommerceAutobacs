@@ -24,6 +24,14 @@ export const MAX_FRAME_BYTES = 1.5 * 1024 * 1024;
  * keeps its meaning ("0.6 = the model's recommended strictness") across models.
  */
 export const SCORE_ANCHOR = 0.6;
+/**
+ * The lowest score a punch may ever be accepted at; HrSettings.faceMatchThreshold
+ * can only make it stricter. The model's own cut-off (SCORE_ANCHOR) is a general
+ * one and too loose for telling colleagues apart.
+ */
+export const MATCH_FLOOR = 0.68;
+/** An enrolment this close to another employee's saved face is that person. */
+export const DUPLICATE_FACE_SCORE = 0.75;
 /** Later liveness frames (head turned) are compared with the first frame at this lower bar. */
 export const CONSISTENCY_MARGIN = 0.1;
 /** How long accepted frames' hashes are remembered to refuse a replay of the same pictures. */

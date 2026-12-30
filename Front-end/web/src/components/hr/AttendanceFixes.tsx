@@ -22,6 +22,7 @@ const HOLD_REASON: Record<string, string> = {
   face: 'Face did not match',
   offline_late: 'Sent late from offline',
   impossible_jump: 'Location jumped too far',
+  other_face: 'Looks like a different staff member',
 };
 
 /** Why a punch was held, in plain words. Unknown codes read "Needs a look". */

@@ -392,6 +392,67 @@ describe('one-look clock-in and three-photo enrolment (owner, 2026-12-08)', () =
     expect(await AttendancePunch.countDocuments({})).toBe(0);
   });
 
+  /** A face at raw cosine `c` from ALICE_FACE (and sin from BOB_FACE). Fake engine: score = 0.6 + 0.8·(c − 0.5). */
+  const between = (c) => [c, Math.sqrt(1 - c * c), 0, 0];
+  const audits = (action) => HrAuditLog.find({ action, subject: aliceP._id }).lean();
+
+  test('a score just over the model cut-off is refused, even with a looser setting; a clear match is accepted', async () => {
+    await HrSettings.create({ key: 'default', faceMatchThreshold: 0.5 });
+    await enrolFace(alice.agent, ALICE_FACE);
+    const near = await punchReq(alice.agent, { framesOverride: one([0.529, 0, Math.sqrt(1 - 0.529 ** 2), 0]) });
+    expect(near.res.status).toBe(422);
+    expect(near.res.body.code).toBe('face_no_match');
+    expect(await AttendancePunch.countDocuments({})).toBe(0);
+    const good = await punchReq(alice.agent, { framesOverride: one([0.625, 0, Math.sqrt(1 - 0.625 ** 2), 0]) });
+    expect(good.res.status).toBe(201);
+    expect(good.res.body.punch.face.score).toBeCloseTo(0.7, 2);
+  });
+
+  test('HR can still make the check stricter than the built-in pass mark', async () => {
+    await HrSettings.create({ key: 'default', faceMatchThreshold: 0.8 });
+    await enrolFace(alice.agent, ALICE_FACE);
+    const r = await punchReq(alice.agent, { framesOverride: one([0.7, 0, Math.sqrt(1 - 0.49), 0]) }); // 0.76
+    expect(r.res.body.code).toBe('face_no_match');
+  });
+
+  test("a face above the pass mark but closer to a colleague's is refused, audited, and names nobody", async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    await enrolFace(bob.agent, BOB_FACE);
+    const r = await punchReq(alice.agent, { framesOverride: one(between(0.65)) }); // Alice 0.72, Bob 0.81
+    expect(r.res.status).toBe(422);
+    expect(r.res.body).toMatchObject({ code: 'face_no_match', canRequestReview: true });
+    expect(JSON.stringify(r.res.body)).not.toMatch(new RegExp(`Bob|${bobP._id}`));
+    expect(await AttendancePunch.countDocuments({})).toBe(0);
+    const [log] = await audits('punch.other_face');
+    expect(log.changes.find((c) => c.field === 'matchedEmployee').to).toBe(String(bobP._id));
+
+    // Asking HR holds it for review, marked, and never accepts it by itself.
+    const rv = await alice.agent.post(`${API}/me/punches/${r.clientPunchId}/review`)
+      .attach('frames', fakeFrame({ emb: BOB_FACE }), { filename: 'r.jpg', contentType: 'image/jpeg' });
+    expect(rv.body.punch.status).toBe('pending_review');
+    expect((await hr.agent.get(`${API}/punches/review`)).body.items[0].reasons).toEqual(['face', 'other_face']);
+  });
+
+  test('the right person still clocks in when a colleague looks alike, or has left, or has an unreadable saved face', async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    await enrolFace(bob.agent, between(0.6)); // alike: 0.68 to each other
+    expect((await punchReq(alice.agent, { framesOverride: one(ALICE_FACE) })).res.status).toBe(201);
+    await EmployeeProfile.updateOne({ _id: bobP._id }, { $set: { status: 'exited' } });
+    expect((await punchReq(alice.agent, { type: 'break_start', framesOverride: one(between(0.65)) })).res.status).toBe(201);
+    await EmployeeProfile.updateOne({ _id: bobP._id }, { $set: { status: 'active' } });
+    await FaceProfile.updateOne({ employee: bobP._id }, { $set: { templateEnc: 'broken' } });
+    expect((await punchReq(alice.agent, { type: 'break_end', framesOverride: one(ALICE_FACE) })).res.status).toBe(201);
+  });
+
+  test("a colleague's face cannot be set up under another name", async () => {
+    await enrolFace(bob.agent, BOB_FACE);
+    const { res } = await enrolWith(alice.agent, poses(BOB_FACE));
+    expect(res.status).toBe(409);
+    expect((await FaceProfile.findOne({ employee: aliceP._id }).lean()).status).toBe('reenrol_allowed');
+    expect(await audits('face.enrol_refused')).toHaveLength(1);
+    expect((await enrolWith(alice.agent, poses(ALICE_FACE))).res.status).toBe(200);
+  });
+
   test('one look still refuses: the same photo again, a used challenge, a turned-away face, two faces, no photo', async () => {
     await enrolFace(alice.agent, ALICE_FACE);
     const photo = one(ALICE_FACE);
