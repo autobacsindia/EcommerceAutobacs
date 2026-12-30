@@ -17,6 +17,7 @@ import {
   XCircle, Clock, AlertCircle, Download, RotateCcw, X, Trash2, RefreshCcw, ShoppingCart, Star, HelpCircle, ChevronDown, Building2
 } from 'lucide-react';
 import CancelOrderModal from '@/components/orders/CancelOrderModal';
+import FaqSection from '@/components/faq/FaqSection';
 import ReturnRequestModal from '@/components/orders/ReturnRequestModal';
 import OrderReturns, { returnedUnits, useOrderReturns } from '@/components/orders/OrderReturns';
 import { useQueryClient } from '@tanstack/react-query';
@@ -1257,6 +1258,8 @@ export default function OrderDetailPage() {
             </div>
           </div>
         )}
+
+        <FaqSection place="order" />
 
         {showCancelDialog && order && (
           <CancelOrderModal
