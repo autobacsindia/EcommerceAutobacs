@@ -43,9 +43,9 @@ function ResetPasswordPageInner() {
       setErrorMessage('Passwords do not match');
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       setStatus('error');
-      setErrorMessage('Password must be at least 6 characters');
+      setErrorMessage('Password must be at least 8 characters');
       return;
     }
     setStatus('submitting');
@@ -146,7 +146,7 @@ function ResetPasswordPageInner() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClass}
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
             />
           </div>
 

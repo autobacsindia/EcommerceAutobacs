@@ -116,7 +116,7 @@ describe('ResetPasswordPage Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /reset password/i }));
     
     await waitFor(() => {
-      expect(screen.getByText(/password must be at least 6 characters/i)).toBeInTheDocument();
+      expect(screen.getByText(/password must be at least 8 characters/i)).toBeInTheDocument();
     });
     
     expect(mockPost).not.toHaveBeenCalled();
