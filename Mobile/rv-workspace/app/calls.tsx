@@ -7,14 +7,15 @@
  * can pick a salesperson (the server sends `seesAll` and scopes every list).
  * "Called back" is the server's `canMarkCalledBack`; pressing Call counts a call tap
  * on the server (fire-and-forget — a failed count never stops the call).
- * Recordings play on RV web: the app has no audio player, and the stream needs the
- * panel's login (GET /staff/calls/:id/recording).
+ * Recordings play here (src/calls/RecordingPlayer.tsx) on installs that have the
+ * audio part; older installs keep "play it on RV web".
  */
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, gtmApi, type CallRow } from '../src/api';
+import { RecordingPlayer } from '../src/calls/RecordingPlayer';
 import {
   callbackDoneLine, callbackOwnerLine, STATUS_TEXT, STATUS_TONE, talkTime, whoLine, type CallStatusFilter, type CallView,
 } from '../src/lib/calls';
@@ -73,7 +74,7 @@ function CallCard({ c, showUsual }: { c: CallRow; showUsual: boolean }) {
           <Button label="Open lead" variant="ghost" onPress={() => router.push({ pathname: '/leads/[id]', params: { id: c.leadId as string } })} style={{ flexGrow: 1 }} />
         ) : null}
       </View>
-      {c.canPlay ? <T kind="caption">Recording: play it on RV web (Calls).</T> : null}
+      {c.canPlay ? <RecordingPlayer callId={c.id} durationSec={c.durationSec} /> : null}
       {done.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(done.error)}</T> : null}
     </Card>
   );

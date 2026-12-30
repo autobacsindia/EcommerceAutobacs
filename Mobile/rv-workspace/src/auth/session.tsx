@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, IS_MOCK, staffApi, type Me } from '../api';
 import { useRememberedFeature } from '../featureFlags';
 import { accessFor, type Access } from '../lib/roles';
+import { stopAllRecordings } from '../calls/audio';
 
 type Phase = 'loading' | 'signedOut' | 'signedIn';
 
@@ -56,6 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [be]);
 
   const dropLocal = useCallback(() => {
+    stopAllRecordings(); // a call recording never keeps playing after sign-out
     setSignedIn(false);
     qc.clear(); // nothing of the previous person stays on screen
   }, [qc]);
