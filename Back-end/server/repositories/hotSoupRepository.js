@@ -84,10 +84,15 @@ const hotSoupRepository = {
     'status createdAt shipments.shippedAt fulfillmentMetrics.shippedAt statusHistory.status statusHistory.timestamp'),
 
   /**
-   * Orders marked "customer needs an installer" that Operations has not found one for.
+   * Orders marked "customer needs an installer" with something still to do: an installer
+   * to find, or (the installer journey) any step until the vehicle is back.
    * Walked on _id; the collection holds only marked orders, so it is small.
    */
-  orderInstallers: (cursor, limit) => page(OrderInstallerRequest, { status: INSTALLER_STATUS.NEEDED }, '_id', cursor, limit, 'neededAt history.at history.action'),
+  orderInstallers: (cursor, limit) => page(OrderInstallerRequest, { $or: [
+    { status: { $in: [INSTALLER_STATUS.NEEDED, INSTALLER_STATUS.FOUND] } },
+    { status: INSTALLER_STATUS.DONE, 'journey.fitted': { $type: 'object' }, 'journey.handover': null },
+  ] }, '_id', cursor, limit, `status neededAt installer.name history.at history.action journey.rounds.at ${
+    ['customer', 'ask', 'agreed', 'before', 'arrived', 'after', 'problem', 'fitted', 'handover'].map((k) => `journey.${k}`).join(' ')}`),
 
   /** The orders behind them: only what decides whether Operations has the order. */
   installerOrders: (ids) => (ids.length

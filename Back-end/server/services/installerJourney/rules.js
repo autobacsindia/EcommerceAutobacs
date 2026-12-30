@@ -126,6 +126,26 @@ export function waiting(r) {
   return list;
 }
 
+/** When the step that is waiting began to wait: its time limit runs from here. */
+export function waitingSince(key, r) {
+  const j = journeyOf(r);
+  const last = (...actions) => (r.history || []).filter((h) => actions.includes(h.action)).at(-1)?.at;
+  const found = last('found');
+  const restarted = (j.rounds || []).at(-1)?.at;
+  const from = {
+    find: [last('reopened')],
+    customer: [j.ask?.at, restarted],
+    agree: [j.customer?.at, found],
+    before: [restarted],
+    arrived: [found, restarted],
+    after: [j.arrived?.at, j.before?.at],
+    resolve: [j.problem?.at],
+    fitted: [j.agreed?.at, j.after?.at, j.problem?.closed?.at],
+    handover: [j.fitted?.at, j.problem?.closed?.at],
+  }[key];
+  return new Date(Math.max(...[r.neededAt, ...from].filter(Boolean).map((d) => new Date(d).getTime())));
+}
+
 /**
  * What the records say about where damage happened. It points; it never blames, and
  * says "unknown" unless a good check stands on one side and a bad one on the other.

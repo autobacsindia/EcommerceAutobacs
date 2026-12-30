@@ -32,7 +32,7 @@ export const SOUP_SOURCES: Record<string, string> = {
   order: 'Orders', task: 'Tasks & job cards', meta_lead: 'Meta leads', lead: 'Website leads', quotation: 'Quotations',
   payment_request: 'Payments & expenses', bank_transfer: 'Bank transfers', extra_charge: 'Extra charges', return: 'Returns & refunds',
   supplier_return: 'Supplier returns', leave: 'Leave', enquiry: 'Procurement enquiries', problem: 'Problems log', gst_invoice: 'GST invoices',
-  order_installer: 'Installers to find',
+  order_installer: 'Installers',
 };
 
 const NEWEST = 'Newest first';

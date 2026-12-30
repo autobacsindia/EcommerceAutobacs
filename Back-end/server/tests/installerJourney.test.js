@@ -43,6 +43,9 @@ const { default: OrderInstallerRequest } = await import('../models/OrderInstalle
 const { default: cacheService } = await import('../services/cacheService.js');
 const { featureCacheKey } = await import('../config/featureFlags.js');
 const { istDay } = await import('../utils/parcelEta.js');
+const { default: WorkspaceNotification } = await import('../models/WorkspaceNotification.js');
+const { orderInstallerSource } = await import('../services/hotSoup/sources.js');
+const { loadHotSoupConfig } = await import('../config/hotSoup.js');
 const { stagesOf, pointsTo } = await import('../services/installerJourney/rules.js');
 
 const BASE = '/api/v1';
@@ -437,6 +440,90 @@ describe('Installer journey', () => {
     const [row] = (await ops.get(`${LIST}?tab=finished`)).body.requests;
     expect(row.journey).toMatchObject({ waiting: [], stage: { key: 'vehicle_delivered', state: 'done' } });
     expect((await (await team('accounts')).get(`${LIST}?tab=open`)).status).toBe(403);
+  });
+
+  describe('who is told', () => {
+    const CFG = loadHotSoupConfig({});
+    const told = async (who) => (await WorkspaceNotification.find({ user: who.user._id, kind: 'installer_step' }).sort({ _id: 1 }).lean()).map((l) => l.body);
+    /** Alerts are written after the answer: wait until nothing new arrives. */
+    const settle = async () => {
+      let was = -1;
+      for (let is = 0; is !== was;) { was = is; await new Promise((r) => { setTimeout(r, 150); }); is = await WorkspaceNotification.countDocuments(); if (was === -1) break; }
+    };
+    const soup = async (now = new Date()) => (await orderInstallerSource.page({ after: null, limit: 50, now, cfg: CFG })).flatMap((d) => orderInstallerSource.steps(d, CFG, now));
+
+    it('each step tells the team that is next, once; never the person who did it, never an admin', async () => {
+      await mark(); await settle();
+      expect([await told(ops), await told(gtm), await told(proc), await told(admin)]).toEqual([[], ['Ask the customer when they can come'], ['Check the product before dispatch'], []]);
+      await find(); await settle();
+      const { rev } = await read();
+      const body = { rev, requestId: 'same-form-2', date: day(2) };
+      await Promise.all([1, 2].map(() => gtm.send('post', at(order, '/journey/customer'), body)));
+      await gtm.send('post', at(order, '/journey/customer'), body);
+      await settle();
+      expect(await told(ops)).toEqual(['Confirm the date with the installer']); // three sends, one alert
+      await ok(ops, 'agree', { date: day(2) }); await settle();
+      expect((await told(gtm)).at(-1)).toMatch(/^Installation date confirmed for /);
+      const lines = await WorkspaceNotification.find({ kind: 'installer_step' }).lean();
+      expect(JSON.stringify(lines)).not.toMatch(/Made Up|Ravi|9847|9000000001|Lane/); // nothing private on a locked phone
+    });
+
+    it('a damaged product is told to Operations and GTM, and so is how it was settled', async () => {
+      await upTo('arrived'); await settle();
+      await ok(proc, 'after', { answers: BAD, note: 'Scratch' }, { photos: [PNG] }); await settle();
+      for (const who of [ops, gtm]) expect((await told(who)).at(-1)).toMatch(/on hold/); // eslint-disable-line no-await-in-loop
+      await ok(proc, 'resolve', { how: 'replaced', note: 'New one' }); await settle();
+      expect((await told(gtm)).at(-1)).toMatch(/being replaced/);
+      expect((await told(ops)).at(-1)).toBe('Get the product to the installer');
+    });
+
+    it('the seller hears about their own order, not the whole of GTM', async () => {
+      const seller = await team('sales', { gtmRole: 'lead' });
+      const sold = await makeOrder({ salesUser: seller.user._id, source: 'offline' });
+      await mark(sold); await settle();
+      expect([(await told(seller)).length, (await told(gtm)).length]).toEqual([1, 0]);
+    });
+
+    it('switched off, unpaid or cancelled: nobody is told', async () => {
+      const unpaid = await makeOrder({ salesUser: gtm.user._id, source: 'offline', status: 'awaiting_payment', paymentStatus: 'pending', paidAt: undefined, workflow: undefined });
+      await gtm.send('post', at(unpaid));
+      await switchOn(false);
+      await mark(); await settle();
+      expect(await WorkspaceNotification.countDocuments({ kind: 'installer_step' })).toBe(0);
+    });
+
+    it('reminders: each waiting step has its team and time limit, the seller holds GTM\'s, and they end with the step', async () => {
+      const sold = await makeOrder({ salesUser: gtm.user._id, source: 'offline' });
+      await mark(sold);
+      const steps = await soup();
+      expect(steps.map((s) => [s.stage, s.team, s.candidate?.user ?? null])).toEqual([
+        ['order_installer.find', 'operations', null], ['order_installer.customer', 'sales', String(gtm.user._id)], ['order_installer.before', 'procurement', null],
+      ]);
+      expect((await soup()).map((s) => s.key)).toEqual(steps.map((s) => s.key)); // the same key each look: one reminder
+      await Order.updateOne({ _id: sold._id }, { status: 'cancelled' });
+      expect(await soup()).toEqual([]);
+    });
+
+    it('the installation is due on the agreed day; then the vehicle; then nothing', async () => {
+      await upTo('after');
+      const [fit] = await soup();
+      expect(fit).toMatchObject({ stage: 'order_installer.fitted', dueAt: new Date(`${day(2)}T18:00:00+05:30`) });
+      await ok(ops, 'fitted', { date: day(0) });
+      expect((await soup()).map((s) => s.stage)).toEqual(['order_installer.handover']);
+      await ok(ops, 'handover', { date: day(0) });
+      expect(await soup()).toEqual([]);
+    });
+
+    it('turning the switch on does not make old orders late at once', async () => {
+      await switchOn(false);
+      await mark();
+      await OrderInstallerRequest.updateOne({ _id: order._id }, { neededAt: new Date(Date.now() - 20 * 86_400_000) });
+      await Order.updateOne({ _id: order._id }, { 'workflow.enteredAt': new Date(Date.now() - 20 * 86_400_000) });
+      expect((await soup()).map((s) => s.stage)).toEqual(['order_installer.find']);
+      await switchOn(true);
+      const late = (await soup()).filter((s) => s.dueAt < new Date()).map((s) => s.stage);
+      expect(late).toEqual(['order_installer.find']); // that one was already late before
+    });
   });
 
   describe('the switch', () => {

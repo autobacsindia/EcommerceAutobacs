@@ -32,6 +32,7 @@ import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { canViewWorkflowOrder } from './teamWorkflowService.js';
 import { normalizePhone } from './installerService.js';
 import { journeyOn } from './installerJourney/switch.js';
+import { tellTeams } from './installerJourney/alerts.js';
 import { journeyView, JOURNEY_ACTION } from './installerJourney/view.js';
 import { afterInstallerChange, journeyOf, newRound, currentStage, waiting, MAX_ROUNDS } from './installerJourney/rules.js';
 import { afterClause, and, decodeCursor, encodeCursor, istDayStart, plainQuery, searchWords } from '../utils/listQuery.js';
@@ -313,6 +314,7 @@ async function change(actor, order, current, rev, set, action, note, req) {
     throw fail(CHANGED, 409);
   }
   audit(req, order, action, { status: saved.status });
+  void tellTeams({ actor, order, before: current, after: saved, live: isLiveForOperations(order) });
   return view(actor, order, saved);
 }
 
@@ -359,6 +361,7 @@ export async function markNeeded(actor, orderId, input = {}, req) {
     }
     if (saved) {
       audit(req, order, 'needed', { status: saved.status });
+      void tellTeams({ actor, order, before: null, after: saved, live: isLiveForOperations(order) });
       return view(actor, order, saved);
     }
   }
