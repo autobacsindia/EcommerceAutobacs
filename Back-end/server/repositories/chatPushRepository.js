@@ -3,10 +3,10 @@ import ChatPushDevice from '../models/ChatPushDevice.js';
 /** RV Chats phones (models/ChatPushDevice.js). Data access only. */
 const chatPushRepository = {
   /** Save a phone for `userId`; the same token moves to whoever registers it last. */
-  upsertDevice: (userId, { token, platform }) => ChatPushDevice.findOneAndUpdate(
+  upsertDevice: (userId, { token, platform, callRing = false }) => ChatPushDevice.findOneAndUpdate(
     { token },
     // `updatedAt` explicitly: a re-register of an unchanged row still counts as "seen".
-    { $set: { user: userId, platform, updatedAt: new Date() } },
+    { $set: { user: userId, platform, callRing, updatedAt: new Date() } },
     { upsert: true, new: true, setDefaultsOnInsert: true },
   ).lean(),
 
@@ -15,7 +15,7 @@ const chatPushRepository = {
 
   /** The phones of these people, bounded (a few per person). */
   findForUsers: (userIds, limit) => ChatPushDevice.find({ user: { $in: userIds } })
-    .sort({ updatedAt: -1 }).limit(limit).select('user token pausedUntil').lean(),
+    .sort({ updatedAt: -1 }).limit(limit).select('user token pausedUntil callRing').lean(),
 
   /** Pause (or resume, until = null) chat pop-ups on one of the caller's own phones. */
   setPause: (userId, token, until) => ChatPushDevice.updateOne({ user: userId, token }, { $set: { pausedUntil: until } }),

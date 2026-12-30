@@ -34,14 +34,16 @@ export const ANDROID_CALL_CHANNEL = 'call_ring';
 export async function registerDevice(user, input = {}) {
   const token = String(input.token || '').trim();
   const platform = String(input.platform || '');
+  // Only Android draws its own incoming call; absent (every older app) means no.
+  const callRing = platform === 'android' && input.callRing === true;
   if (!EXPO_TOKEN_RE.test(token)) throw fail('Invalid push token', 400);
   if (!['ios', 'android'].includes(platform)) throw fail("platform must be 'ios' or 'android'", 400);
   try {
-    await chatPushRepository.upsertDevice(user._id, { token, platform });
+    await chatPushRepository.upsertDevice(user._id, { token, platform, callRing });
   } catch (err) {
     // Two launches racing on the same new token: the loser hits the unique index once.
     if (err?.code !== 11000) throw err;
-    await chatPushRepository.upsertDevice(user._id, { token, platform });
+    await chatPushRepository.upsertDevice(user._id, { token, platform, callRing });
   }
   const extra = await chatPushRepository.findOverflowIds(user._id, MAX_DEVICES_PER_USER);
   if (extra.length) await chatPushRepository.removeByIds(extra);
@@ -127,6 +129,25 @@ export async function sendToPhones(recipients, message, { send = sendExpoPush } 
     return results.filter((r) => r?.ok).length;
   } catch (err) {
     console.error('[ChatPhonePush] failed (ignored):', err.message);
+    return 0;
+  }
+}
+
+/**
+ * "That call has stopped ringing" to the callee's phones that draw their own
+ * incoming call. No title or body, so nothing is shown; phones on an older app
+ * are never sent it. Best effort: the phone also checks for itself while it rings.
+ */
+export async function stopRingOnPhones(userId, callId, { send = sendExpoPush } = {}) {
+  try {
+    const devices = (await chatPushRepository.findForUsers([idOf(userId)], MAX_DEVICES_PER_USER)).filter((d) => d.callRing);
+    if (!devices.length) return 0;
+    const results = await send(devices.map((d) => ({
+      to: d.token, data: { type: 'call_over', callId: idOf(callId) }, channelId: ANDROID_CALL_CHANNEL, sound: null, ttl: 60,
+    })));
+    return results.filter((r) => r?.ok).length;
+  } catch (err) {
+    console.error('[ChatPhonePush] stop-ring failed (ignored):', err.message);
     return 0;
   }
 }
