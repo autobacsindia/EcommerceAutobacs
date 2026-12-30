@@ -24,11 +24,12 @@ export const TRUST_BADGES: TrustBadge[] = [
 ];
 
 /** The shipping statement, true for whichever way delivery is charged right now. */
-export function shippingStatement(chargeAtCheckout: boolean): string {
+export function shippingStatement(chargeAtCheckout: boolean, preOrder = false): string {
+  if (preOrder) return 'Freight billed with the balance';
   return chargeAtCheckout ? 'Delivery fees shown at checkout' : 'No delivery fee';
 }
 
 /** TRUST_BADGES with the shipping badge worded for the current delivery-fee mode. */
-export function trustBadges(chargeAtCheckout: boolean): TrustBadge[] {
-  return TRUST_BADGES.map((b) => (b.icon === 'Truck' ? { ...b, label: shippingStatement(chargeAtCheckout) } : b));
+export function trustBadges(chargeAtCheckout: boolean, preOrder = false): TrustBadge[] {
+  return TRUST_BADGES.map((b) => (b.icon === 'Truck' ? { ...b, label: shippingStatement(chargeAtCheckout, preOrder) } : b));
 }

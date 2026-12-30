@@ -74,3 +74,9 @@ export function shapePayLater(order, now = new Date()) {
     reminders: p.chaseCount || 0,
   };
 }
+
+/** 10:00–19:00 IST: when a reminder SMS and the overdue email may go out. */
+export const inChaseHours = (now = new Date()) => {
+  const h = new Date(new Date(now).getTime() + 330 * 60 * 1000).getUTCHours();
+  return h >= 10 && h < 19;
+};

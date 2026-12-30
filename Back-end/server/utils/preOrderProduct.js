@@ -3,7 +3,7 @@
  *
  * `Product.preOrder.enabled` is a deliberate, per-product choice made in the product
  * editor. Being "On Backorder" is necessary but never enough: hundreds of products are
- * backorder and must keep their waiting list, not start taking 40% tokens.
+ * backorder and must keep their waiting list, not start taking 50% tokens.
  *
  * Whether customers may book at all is a separate switch (the storefront
  * `advance-booking` feature flag), checked by the booking API.
@@ -54,6 +54,6 @@ export function applyPreOrderSetting(fields, current = null) {
     throw new AppError('Pre-order can only be switched on for a product (or model) that is On Backorder.', 400, { expose: true });
   }
   if (!(Number(after.price) > 0)) {
-    throw new AppError('Set a price before switching on pre-order: the 40% token is worked out from it.', 400, { expose: true });
+    throw new AppError('Set a price before switching on pre-order: the 50% token is worked out from it.', 400, { expose: true });
   }
 }

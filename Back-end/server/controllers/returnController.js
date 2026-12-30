@@ -156,6 +156,7 @@ function customerView(rr) {
     items: (rr.items || []).map((i) => ({
       orderItemId: i.orderItemId || null,
       product: i.product,
+      name: i.name || null, // custom items only: they have no product to be named by
       variantLabel: i.variantLabel || null,
       quantity: i.quantity,
       reason: i.reason,

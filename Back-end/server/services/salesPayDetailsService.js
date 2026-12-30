@@ -13,6 +13,7 @@
  *   • The QR image is a PRIVATE file, served to the seller through the API.
  */
 import crypto from 'crypto';
+import { isPreOrder } from '../utils/preOrder.js';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
@@ -57,6 +58,7 @@ const drop = (qr) => (qr?.publicId
  */
 export async function setPayDetails(actor, orderId, input = {}, qrFile = null, req) {
   const order = await loadOwnUnpaid(actor, orderId);
+  if (isPreOrder(order)) throw fail('This is an on-order booking. The customer pays the 50% and the balance from their own links.', 409);
   const before = order.salesPayDetails || null;
   const keepsQr = input.method === 'upi_qr' && !!before?.qr?.publicId;
   // Check everything before storing anything.

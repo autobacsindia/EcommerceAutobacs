@@ -32,8 +32,18 @@
 
 import { deliveredQuantityByItem } from './orderFulfilment.js';
 import { cancelledQuantityByItem } from './orderCancellation.js';
+import { isServiceLine } from '../config/returnPolicy.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+
+/**
+ * What a line is counted under: its product, or — for a CUSTOM line, which has none — the
+ * order line itself. Takes an order line or a return line, so both sides fold to the same
+ * key (returnRequestRepository.returnedQuantityByProduct groups the same way).
+ * '' for a legacy WooCommerce line with neither: it cannot be tracked.
+ */
+export const returnKeyOf = (line) => idOf(line?.product)
+  || (line?.custom === true ? idOf(line.orderItemId ?? line._id) : '');
 
 /**
  * Units of each PRODUCT on this order that have actually reached the customer.
@@ -50,7 +60,10 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
  * historical order would look 0%-delivered and so could never be marked returned.
  *
  * @param {object} order
- * @returns {Map<string, number>} productId → delivered units
+ * Custom goods count under their order-line id; service lines (installation) never count —
+ * nothing was handed over that could come back.
+ *
+ * @returns {Map<string, number>} returnKeyOf(line) → delivered units
  */
 export const deliveredQuantityByProduct = (order) => {
   const items = order?.items || [];
@@ -60,8 +73,8 @@ export const deliveredQuantityByProduct = (order) => {
 
   const totals = new Map();
   for (const item of items) {
-    const productId = idOf(item.product);
-    if (!productId) continue; // legacy WooCommerce line with no product ref
+    const productId = returnKeyOf(item);
+    if (!productId || isServiceLine(item)) continue; // legacy WooCommerce line, or work we did
 
     const live = Math.max(0, (item.quantity || 0) - (cancelled.get(idOf(item._id)) || 0));
     const got = hasParcels
@@ -109,8 +122,8 @@ export const remainingReturnable = (order, returnedByProduct) => {
   const delivered = deliveredQuantityByProduct(order);
   const nameFor = new Map(
     (order?.items || [])
-      .filter((i) => idOf(i.product))
-      .map((i) => [idOf(i.product), i.name || i.product?.name || null]),
+      .filter((i) => returnKeyOf(i))
+      .map((i) => [returnKeyOf(i), i.name || i.product?.name || null]),
   );
 
   const out = [];

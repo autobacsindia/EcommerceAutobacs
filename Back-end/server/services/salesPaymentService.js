@@ -14,6 +14,7 @@
  * it; nothing here marks anything paid.
  */
 import mongoose from 'mongoose';
+import { isPreOrder } from '../utils/preOrder.js';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import razorpayService from './razorpayService.js';
@@ -76,6 +77,7 @@ async function loadForPayment(actor, orderId) {
   if (!isSalesHead(actor) && idOf(order.salesUser) !== idOf(actor._id)) {
     throw fail('You can only request payment on your own orders.', 403);
   }
+  if (isPreOrder(order)) throw fail('This is an on-order booking. The customer pays the 50% and the balance from their own links.', 409);
   if (order.paymentLinkId) {
     throw fail('This order already has a payment link from the old flow — manage it from the order list.', 409);
   }

@@ -292,8 +292,22 @@ export type Quotation = {
   editAfterAccept?: EditAfterAccept;
   /** "Above 10%: prior approval mandatory" (server: utils/discountApproval.js). */
   approval?: QuotationApproval;
+  /** An item coming later, sold as a pre-order (server: services/onOrderService.js). */
+  onOrder?: OnOrder | null;
   /** Sent by a Carkart bulk buyer from the Partner app; null / absent otherwise. */
   partner?: CarkartRequest | null;
+};
+
+export type OnOrderStep = { decision: 'approved' | 'rejected'; byName: string; at: string; note: string };
+export type OnOrder = {
+  status: 'accounts' | 'approved' | 'rejected';
+  expectedBy: string;
+  note: string;
+  sentAt: string;
+  sentByName: string;
+  accounts: OnOrderStep | null;
+  /** The customer's private link: only once Accounts has approved. */
+  link: string | null;
 };
 
 /** Back-end services/partnerQuotationService.js. */

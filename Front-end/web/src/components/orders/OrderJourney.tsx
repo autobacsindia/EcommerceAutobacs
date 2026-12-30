@@ -28,6 +28,7 @@ const DOT: Record<StepKey, string> = {
   delivered: 'bg-[#166534]',
   customer_decision: 'bg-rose-600',
   customer_payment: 'bg-rose-600',
+  preorder_wait: 'bg-sky-600',
   accounts_approval: 'bg-purple-600',
   cancelled: 'bg-gray-600',
   returned: 'bg-indigo-600',

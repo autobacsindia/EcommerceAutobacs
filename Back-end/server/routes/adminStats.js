@@ -17,7 +17,7 @@ import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
-import { SALE_STATUSES, PENDING_FULFILLMENT_STATUSES } from '../utils/orderStatusGroups.js';
+import { SALE_STATUSES, saleFilter, PENDING_FULFILLMENT_STATUSES } from '../utils/orderStatusGroups.js';
 import { currentFiscalYear } from '../utils/storeTime.js';
 import { QUERY_TIMEOUTS } from '../config/db.js';
 import cacheService from '../services/cacheService.js';
@@ -62,7 +62,7 @@ async function computeStats() {
     // Realised FY-to-date revenue (rupees — Order.totalAmount is rupees, not paise).
     // Matches the { status, createdAt } compound index (models/Order.js).
     Order.aggregate([
-      { $match: { status: { $in: SALE_STATUSES }, createdAt: { $gte: fy.start } } },
+      { $match: { ...saleFilter(), createdAt: { $gte: fy.start } } },
       { $group: { _id: null, total: { $sum: '$totalAmount' } } },
     ]).option({ maxTimeMS: QUERY_TIMEOUTS.aggregation }),
 

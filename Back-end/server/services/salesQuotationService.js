@@ -36,6 +36,7 @@ import {
   and, amountOf, isObjectId, istRange, keysetPage, plainQuery, searchClauses, searchWords,
 } from '../utils/listQuery.js';
 import { toPaise } from '../utils/money.js';
+import { shapeOnOrder } from '../utils/onOrder.js';
 import { MAX_BREAK_QTY } from '../utils/tradePrice.js';
 import orderRepository from '../repositories/orderRepository.js';
 import orderStatusService from './orderStatusService.js';
@@ -174,7 +175,7 @@ const approvalSurvives = (q, set) => !!q.discountApproval?.priceKey
   && q.discountApproval.priceKey === priceKeyOf({ items: set.items, totalAmount: set.totalAmount, discount: set.discount });
 
 /** The order's copy of the approval (Order.discountApproval), or null when none was needed. */
-function approvalForOrder(q) {
+export function approvalForOrder(q) {
   const { state, current: a } = approvalState(q);
   if (state !== 'approved') return null;
   return {
@@ -228,6 +229,7 @@ export function shapeQuotation(q, { now = Date.now() } = {}) {
     discount: shapeDiscount(q.discount),
     totalAmount: q.totalAmount,
     approval: shapeApproval(q),
+    onOrder: shapeOnOrder(q),
     // B2B / B2C: the form's fields, and the badge + reason (utils/salesType.js).
     buyer: q.buyer?.type
       ? { type: q.buyer.type, legalName: q.buyer.legalName || '', gstin: q.buyer.gstin || '', billingAddress: q.buyer.billingAddress || null }
@@ -369,6 +371,8 @@ function editChanges(actor, q, priced, input) {
       ...(priced.discount && { discount: priced.discount }),
     },
     unset: {
+      // An on-order approval is for one version only.
+      ...(q.onOrder && { onOrder: '' }),
       ...(priced.discount ? {} : { discount: '' }),
       // A price change voids the approval: the new prices need their own.
       ...(q.discountApproval && !approvalSurvives(q, {
@@ -581,6 +585,7 @@ export async function acceptQuotation(actor, id, req) {
  * @param {string} [where]  said in the order's first history line
  */
 export async function acceptLoaded(actor, q, req, { where = 'in the team panel' } = {}) {
+  if (q.onOrder) throw fail('This is an on-order booking. The customer accepts it from their own link, once Procurement and Accounts have approved it.', 409);
   if (new Date(q.validUntil).getTime() < Date.now()) {
     throw fail('This quotation has expired. Edit it to re-check prices and stock, share the new version, then accept it.', 409);
   }
@@ -618,14 +623,13 @@ export async function acceptLoaded(actor, q, req, { where = 'in the team panel' 
   // meanwhile (new prices, approval voided) cannot ride on the old approval. A
   // Carkart one likewise: the buyer agreed to that version and no other.
   const claim = { $set: { status: 'accepted', acceptedAt: new Date(), acceptedBy: actor._id } };
+  const openHere = { _id: q._id, status: 'open', version: q.version, onOrder: null };
   const claimed = discountApproval
     ? await salesQuotationRepository.model.findOneAndUpdate(
-      { _id: q._id, status: 'open', version: q.version, 'discountApproval.status': 'approved', 'discountApproval.priceKey': q.discountApproval.priceKey },
+      { ...openHere, 'discountApproval.status': 'approved', 'discountApproval.priceKey': q.discountApproval.priceKey },
       claim, { new: true },
     ).lean()
-    : partnerBuyer
-      ? await salesQuotationRepository.model.findOneAndUpdate({ _id: q._id, status: 'open', version: q.version }, claim, { new: true }).lean()
-      : await salesQuotationRepository.updateIfOpen(q._id, claim);
+    : await salesQuotationRepository.model.findOneAndUpdate(partnerBuyer ? openHere : { _id: q._id, status: 'open', onOrder: null }, claim, { new: true }).lean();
   if (!claimed) throw fail('This quotation was changed just now — reload it.', 409);
 
   let order;

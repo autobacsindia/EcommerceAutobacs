@@ -68,6 +68,7 @@ const STEP: FilterDef = {
     { value: 'with_supplier', label: 'Ordered From Supplier' },
     { value: 'customer_decision', label: 'Out of stock — ask customer' },
     { value: 'customer_payment', label: 'Product changed — customer to pay first' },
+    { value: 'preorder_wait', label: 'Pre-order — do not buy yet' },
     { value: 'accounts_approval', label: 'Refund — waiting for accounts' },
     { value: 'shipped', label: 'Dispatched' },
   ],

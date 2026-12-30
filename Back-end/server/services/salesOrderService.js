@@ -17,6 +17,7 @@
 
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
+import { isPreOrder } from '../utils/preOrder.js';
 import auditLogger from './auditLogger.js';
 import razorpayService from './razorpayService.js';
 import orderStatusService from './orderStatusService.js';
@@ -677,6 +678,7 @@ export async function retireCurrentLink(order) {
 /** Issue a fresh payment link (old one expired or is cancelled first). */
 export async function reissuePaymentLink(actor, orderId, req) {
   const order = await loadOwnUnpaid(actor, orderId);
+  if (isPreOrder(order)) throw fail('This is an on-order booking. The customer pays the 50% from their own link.', 409);
   await retireCurrentLink(order);
 
   const populated = await orderRepository.findById(order._id, [{ path: 'user', select: 'name email phone' }]);
