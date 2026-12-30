@@ -998,6 +998,66 @@ describe('month view, payroll exports, auto-close', () => {
     expect(await AttendancePunch.countDocuments({ employee: aliceP._id, source: 'auto_close' })).toBe(1);
   });
 
+  describe('the real leaving time replaces the automatic one', () => {
+    const date = pastWorkday(2);
+    const nextDay = istInstant(addDays(date, 1), '01:00');
+    const ask = async (hhmm, type = 'out') => (await alice.agent.post(`${API}/me/corrections`).send({
+      clientRequestId: uid(), date, punchType: type, at: istInstant(date, hhmm).toISOString(), reason: 'Forgot to clock out',
+    })).body.correction.id;
+    const approve = (id) => hr.agent.post(`${API}/corrections/${id}/decide`).send({ decision: 'approve', rev: 0 });
+    const live = () => AttendancePunch.find({ employee: aliceP._id, status: 'accepted' }).sort({ at: 1 }).lean();
+    const day = () => AttendanceDay.findOne({ employee: aliceP._id, date }).lean();
+    beforeEach(async () => {
+      await manual(hr.agent, aliceP._id, 'in', istInstant(date, '10:00'));
+      expect((await autoCloseOpenDays(nextDay)).closed).toBe(1);
+    });
+
+    test.each([['14:00', 240, 'half_day'], ['18:00', 480, 'present'], ['19:10', 550, 'present']])('approved correction, left at %s', async (hhmm, workedMinutes, status) => {
+      const r = await approve(await ask(hhmm));
+      expect(r.status).toBe(200);
+      expect((await live()).map((p) => [p.type, p.source])).toEqual([['in', 'hr_manual'], ['out', 'correction']]);
+      expect(await day()).toMatchObject({ status, workedMinutes, autoClosed: false, needsReview: false });
+      expect((await day()).lastOut.toISOString()).toBe(istInstant(date, hhmm).toISOString());
+      // Kept, not deleted; audited; and the job never puts it back.
+      expect(await AttendancePunch.findOne({ employee: aliceP._id, source: 'auto_close' }).lean()).toMatchObject({ status: 'rejected', reviewedBy: hr.user._id });
+      expect(await HrAuditLog.countDocuments({ action: 'punch.auto_close_replaced' })).toBe(1);
+      expect((await autoCloseOpenDays(nextDay)).closed).toBe(0);
+      expect(await live()).toHaveLength(2);
+    });
+
+    test('HR adds the time by hand; a retry changes nothing more', async () => {
+      const body = { clientPunchId: uid(), type: 'out', at: istInstant(date, '16:00').toISOString(), date };
+      const send = () => hr.agent.post(`${API}/employees/${aliceP._id}/punches`).send(body);
+      expect((await send()).status).toBe(201);
+      expect((await send()).status).toBeLessThan(300);
+      expect((await live()).map((p) => p.source)).toEqual(['hr_manual', 'hr_manual']);
+      expect(await day()).toMatchObject({ workedMinutes: 360, autoClosed: false });
+      expect(await HrAuditLog.countDocuments({ action: 'punch.auto_close_replaced' })).toBe(1);
+    });
+
+    test('a time that still does not fit is refused and leaves the automatic one alone', async () => {
+      const before = await day();
+      expect((await approve(await ask('09:00'))).status).toBe(409);
+      expect((await manual(hr.agent, aliceP._id, 'out', istInstant(date, '09:00'), date)).status).toBe(409);
+      expect((await live()).map((p) => p.source)).toEqual(['hr_manual', 'auto_close']);
+      expect(await day()).toMatchObject({ workedMinutes: before.workedMinutes, autoClosed: true });
+      expect(await HrAuditLog.countDocuments({ action: 'punch.auto_close_replaced' })).toBe(0);
+    });
+
+    test('rejecting the correction keeps the automatic time', async () => {
+      const id = await ask('14:00');
+      expect((await hr.agent.post(`${API}/corrections/${id}/decide`).send({ decision: 'reject', rev: 0 })).status).toBe(200);
+      expect(await day()).toMatchObject({ autoClosed: true });
+    });
+
+    test('a clock-out a person made is never replaced; two approvals at once leave one', async () => {
+      const [a, b] = [await ask('14:00'), await ask('15:00')];
+      const codes = (await Promise.all([approve(a), approve(b)])).map((r) => r.status).sort();
+      expect(codes).toEqual([200, 409]);
+      expect((await live()).map((p) => p.type)).toEqual(['in', 'out']);
+    });
+  });
+
   test('eraseFaceData removes the template and every review photo (object, then row)', async () => {
     await enrolFace(alice.agent, ALICE_FACE);
     const bad = await punchReq(alice.agent, { emb: BOB_FACE });

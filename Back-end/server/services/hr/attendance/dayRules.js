@@ -83,6 +83,22 @@ export function isValidSequence(punches) {
   return true;
 }
 
+/**
+ * May HR's punch (a correction or a manual one) join the day? The automatic
+ * clock-out is only a stand-in for a time nobody gave, so when it is the one
+ * thing in the way of a real clock-out it gives way: `replaces` is that punch.
+ * A clock-out a person made is never replaced.
+ *
+ * @returns {{ ok: boolean, replaces: object|null }}
+ */
+export function fitHrPunch(dayPunches, added) {
+  const fits = (list) => isValidSequence([...list, added].sort((a, b) => new Date(a.at) - new Date(b.at)));
+  if (fits(dayPunches)) return { ok: true, replaces: null };
+  const auto = added.type === 'out' ? dayPunches.find((p) => p.type === 'out' && p.source === 'auto_close') : null;
+  if (auto && fits(dayPunches.filter((p) => p !== auto))) return { ok: true, replaces: auto };
+  return { ok: false, replaces: null };
+}
+
 /** State after a time-ordered list of punches (accepted + pending). */
 export function stateAfter(punches) {
   let state = 'none';
