@@ -27,6 +27,7 @@ import { SHIPMENT_STATUS } from '../utils/orderFulfilment.js';
 
 /** Hours a line may wait at each stage before the owning team is reminded. */
 export const STUCK_AFTER_HOURS = Object.freeze({
+  [STAGE.PRE_ORDER_WAIT]: 24, // ends by itself after 2 hours
   [STAGE.STOCK_CHECK]: 24,
   [STAGE.CUSTOMER_DECISION]: 48,
   [STAGE.CUSTOMER_PAYMENT]: 48,

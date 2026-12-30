@@ -19,6 +19,7 @@ export type LineStage =
   | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
   /** Changed to a dearer product: nothing is bought until the customer pays the difference. */
   | 'customer_payment'
+  | 'preorder_wait'
   | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled'
   /** Sent back by the customer after delivery; the server's stageLabel says whether the refund has gone out. */
   | 'returned';
@@ -90,6 +91,13 @@ export type WorkRow = {
   status: string;
   paymentStatus: string;
   totalAmount: number;
+  /** A confirmed pre-order; null (or absent) on every other order. */
+  preOrder?: {
+    bookingId: string; vehicle: string; modifications: string;
+    /** Set while the customer can still cancel for a full refund: nobody may buy yet. */
+    doNotBuyUntil: string | null;
+    balancePaid: boolean; dispatchBy: string | null;
+  } | null;
   /** Extra charges on top of the original total (null when none). */
   /** After money sent back (refunds, price corrections): server's figure, null when none. */
   net?: OrderNet | null;
@@ -284,6 +292,7 @@ export const STAGE_TONE: Record<LineStage, string> = {
   with_supplier: 'bg-amber-300 text-amber-950 ring-1 ring-amber-500',
   customer_decision: 'bg-pink-100 text-pink-800',
   customer_payment: 'bg-rose-100 text-rose-800',
+  preorder_wait: 'bg-sky-100 text-sky-900 ring-1 ring-sky-300',
   accounts_approval: 'bg-purple-100 text-purple-800',
   shipped: 'bg-green-100 text-green-800 ring-1 ring-green-300',
   delivered: 'bg-green-700 text-white',

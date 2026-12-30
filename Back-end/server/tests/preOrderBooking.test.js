@@ -26,6 +26,8 @@ const { default: FeatureFlag } = await import('../models/FeatureFlag.js');
 const { default: razorpayService } = await import('../services/razorpayService.js');
 const { default: shipmentService } = await import('../services/shipmentService.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
+const teamWorkflowService = await import('../services/teamWorkflowService.js');
+const { saleFilter } = await import('../utils/orderStatusGroups.js');
 const { default: emailHandler } = await import('../services/emailHandler.js');
 const { emailPreOrderConfirmation } = await import('../services/preOrderEmailService.js');
 const { CURRENT_PREORDER_TERMS_VERSION } = await import('../config/legalDocuments.js');
@@ -300,6 +302,45 @@ describe('the token payment', () => {
     const seen = (body.order || body.data).preOrder;
     expect(seen).toMatchObject({ price: 185000, token: 74000, balance: 111000, canCancel: true, payUrl: null });
     expect(seen.ipHash).toBeUndefined();
+  });
+});
+
+describe('the teams', () => {
+  const buyer = () => User.create({ name: 'Buyer', email: `proc${Date.now()}@autobacs.test`, role: 'staff', passwordHash: 'x', staff: { team: 'procurement', isHead: true, active: true } });
+
+  it('Procurement sees it at once, but cannot act on it until the 2 hours are over', async () => {
+    const { order } = await booked();
+    const staff = await buyer();
+    expect((await teamWorkflowService.listQueue(staff, 'procurement')).orders).toHaveLength(0);
+    await razorpayService.handlePaymentLinkPaid(paid(order));
+
+    const [seen] = (await teamWorkflowService.listQueue(staff, 'procurement')).orders;
+    expect(seen).toMatchObject({ summaryStage: 'preorder_wait', preOrder: { balancePaid: false, bookingId: order.preOrder.bookingId } });
+    expect(seen.preOrder.doNotBuyUntil).toBeTruthy();
+    const itemId = String(order.items[0]._id);
+    await expect(teamWorkflowService.setStock(staff, String(order._id), itemId, { stock: 'in_stock' })).rejects.toThrow(/do not buy yet/);
+
+    // Nobody is chased for it, and the reminders' clock starts only when they may act.
+    const { followUpSteps } = await import('../services/followUp/steps.js');
+    const { orderSteps } = await import('../services/myDelaysService.js');
+    const cfg = { sla: { stock_check: 120 }, remindFraction: 0.5, office: undefined };
+    expect(followUpSteps(await Order.findById(order._id).lean(), cfg)).toEqual([]);
+    expect(orderSteps(await Order.findById(order._id).lean(), { now: new Date() })).toEqual([]);
+
+    // The clock alone opens it.
+    await Order.updateOne({ _id: order._id }, { $set: { 'preOrder.cancelUntil': new Date(Date.now() - 1000) } });
+    const [later] = (await teamWorkflowService.listQueue(staff, 'procurement')).orders;
+    expect(later).toMatchObject({ summaryStage: 'stock_check', preOrder: { doNotBuyUntil: null } });
+    await teamWorkflowService.setStock(staff, String(order._id), itemId, { stock: 'in_stock' });
+    expect((await Order.findById(order._id).lean()).workflow.lines[0].stock).toBe('in_stock');
+  });
+
+  it('a token is not a full sale: it is not revenue until the balance is paid', async () => {
+    const { order } = await booked();
+    await razorpayService.handlePaymentLinkPaid(paid(order));
+    expect(await Order.countDocuments(saleFilter())).toBe(0);
+    await Order.updateOne({ _id: order._id }, { $set: { paymentStatus: 'paid' } });
+    expect(await Order.countDocuments(saleFilter())).toBe(1);
   });
 });
 

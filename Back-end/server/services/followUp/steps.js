@@ -17,6 +17,7 @@
  * Parcels start when they shipped; their person is whoever set the expected
  * date, else whoever dispatched them.
  */
+import { teamClockStart } from '../../utils/preOrder.js';
 import { workflowView, STAGE, STAGE_TEAM, CUSTOMER_STAGES } from '../../utils/teamWorkflow.js';
 import { SHIPMENT_STATUS } from '../../utils/orderFulfilment.js';
 import { addDays, parseEtaDay } from '../../utils/parcelEta.js';
@@ -71,14 +72,15 @@ export function followUpSteps(order, cfg) {
   const view = workflowView(order);
   if (!view) return [];
   const orderId = idOf(order._id);
-  const entered = new Date(order.workflow.enteredAt);
+  const entered = teamClockStart(order);
   const moves = movesByLine(order);
   const names = new Map((order.items || []).map((i) => [idOf(i._id), i.name || '']));
   const steps = [];
 
   for (const line of view.lines) {
     let team = STAGE_TEAM[line.stage];
-    if (!team) continue;
+    // Nobody may act on a pre-order's free-cancel window, so nobody is chased for it.
+    if (!team || line.stage === STAGE.PRE_ORDER_WAIT) continue;
     // A website order (no seller) waiting on the customer's answer is the marketing
     // head's to chase (teamWorkflowService can.decide); a seller's order stays with sales.
     const websiteDecision = CUSTOMER_STAGES.has(line.stage) && !order.salesUser;

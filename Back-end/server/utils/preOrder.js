@@ -30,6 +30,12 @@ export const PRE_ORDER_CANCEL_MESSAGE =
 export const inCancelWindow = (order, now = new Date()) => isConfirmedPreOrder(order)
   && new Date(now).getTime() < new Date(order.preOrder.cancelUntil).getTime();
 
+/** When the teams' clock starts: a pre-order's only after the customer can no longer cancel it free. */
+export const teamClockStart = (order) => new Date(Math.max(
+  new Date(order.workflow.enteredAt).getTime(),
+  isConfirmedPreOrder(order) ? new Date(order.preOrder.cancelUntil).getTime() : 0,
+));
+
 /** What a confirmed booking gets, from the moment the token is verified. */
 export function confirmationDates(now) {
   const at = new Date(now).getTime();
@@ -66,6 +72,20 @@ export function cleanVehicle(input, now = new Date()) {
 }
 
 export const vehicleLabel = (v) => (v ? `${v.make} ${v.model} ${v.variant}, ${v.year}` : '');
+
+/** The booking as the teams see it on a list or an order. Null when it is not one. */
+export function staffPreOrder(order, now = new Date()) {
+  if (!isConfirmedPreOrder(order)) return null;
+  const p = order.preOrder;
+  return {
+    bookingId: p.bookingId,
+    vehicle: vehicleLabel(p.vehicle),
+    modifications: p.vehicle.modifications,
+    doNotBuyUntil: inCancelWindow(order, now) ? p.cancelUntil : null,
+    balancePaid: order.paymentStatus !== 'pending',
+    dispatchBy: p.outerDate || null,
+  };
+}
 
 /** The booking as its customer may see it. Staff names and notes never go out. */
 export function customerPreOrder(order, now = new Date()) {

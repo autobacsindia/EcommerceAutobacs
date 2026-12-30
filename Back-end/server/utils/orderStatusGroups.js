@@ -18,6 +18,16 @@
 export const SALE_STATUSES = Object.freeze(['confirmed', 'processing', 'shipped', 'delivered']);
 
 /**
+ * The match for a sale whose money counts. A confirmed pre-order is `processing` with
+ * only its 40% token paid, so its full price is not a sale until the balance arrives.
+ * Spread it into a $match: `{ ...saleFilter(), createdAt: … }`.
+ */
+export const saleFilter = () => ({
+  status: { $in: [...SALE_STATUSES] },
+  $nor: [{ 'preOrder.bookingId': { $exists: true }, paymentStatus: 'pending' }],
+});
+
+/**
  * Open orders: a real (non-abandoned) order that has not reached the customer.
  * Deliberately excludes `awaiting_payment` — those are abandoned checkouts that
  * live in the CRM Leads section, not an admin work queue.
