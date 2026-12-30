@@ -50,7 +50,7 @@ export function PayrollActions({ month, run, isAdmin, monthEnded, onDone }: { mo
       <>
         {refused}
         <Button label="Recalculate" icon="refresh" loading={act.busy} onPress={() => act.send(() => payrollApi.recompute(month, rev))} />
-        <Button label={`Check and lock ${name}`} icon="lock-closed-outline" variant="primary" disabled={act.busy || run.blockedCount > 0 || !run.employeeCount} onPress={() => ask('lock')} />
+        <Button label="Check and lock" icon="lock-closed-outline" variant="primary" disabled={act.busy || run.blockedCount > 0 || !run.employeeCount} onPress={() => ask('lock')} />
       </>
     );
   }

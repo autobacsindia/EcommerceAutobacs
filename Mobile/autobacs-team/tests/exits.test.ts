@@ -55,6 +55,7 @@ describe('on the card', () => {
   test('mark as left: says what happens and what is missing, asks first, sends once', async () => {
     const s = await open(person, exit());
     await s.press('Mark as left');
+    expect(s.words()).toContain('Last working day:');
     expect(mockApi.complete).not.toHaveBeenCalled();
     for (const words of ['This cannot be undone', 'can no longer clock in', 'Not handed back yet: Laptop.']) expect(s.words()).toContain(words);
     await s.press('Yes, mark as left', 2);

@@ -237,7 +237,7 @@ export function Segmented<V extends string>({
             onPress={() => onChange(o.value)}
             style={[styles.segItem, on && styles.segOn, o.disabled && { opacity: 0.4 }]}
           >
-            <Text style={[styles.segText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+            <Text style={[styles.segText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {o.label}
             </Text>
           </Pressable>

@@ -89,7 +89,7 @@ describe('on the screen', () => {
   });
   test('lock asks first, sends once with the version shown', async () => {
     const s = await render(PayrollScreen);
-    await s.press(`Check and lock ${name}`);
+    await s.press('Check and lock');
     expect(mockApi.lock).not.toHaveBeenCalled();
     expect(s.words()).toContain('1 left out of this month');
     expect(s.words()).toContain('until admin approves');
@@ -99,7 +99,7 @@ describe('on the screen', () => {
   test('refused: the server’s words stay, the new month is read, and the old question is gone', async () => {
     mockApi.lock.mockRejectedValue(new ApiError('Someone changed this payroll since you opened it. Reload and try again.', 409));
     const s = await render(PayrollScreen);
-    await s.press(`Check and lock ${name}`);
+    await s.press('Check and lock');
     mockApi.run.mockResolvedValue(run({ rev: 9, totals: { grossPaise: 1, deductionsPaise: 0, netPaise: 990000 } }));
     await s.press('Yes, lock it');
     expect(s.words()).toContain('Someone changed this payroll');
@@ -109,7 +109,7 @@ describe('on the screen', () => {
   test('a blocked month cannot be locked', async () => {
     mockApi.run.mockResolvedValue(run({ blockedCount: 1 }));
     const s = await render(PayrollScreen);
-    expect(has(s, `Check and lock ${name}`)).toBe(false);
+    expect(has(s, 'Check and lock')).toBe(false);
     expect(s.words()).toContain('cannot be locked until then');
   });
   test('HR never gets approve, re-open or payments; HR can unlock with a reason', async () => {
