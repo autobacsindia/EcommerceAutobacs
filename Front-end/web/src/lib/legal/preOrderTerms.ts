@@ -15,7 +15,9 @@
  *   5.4, 6.1, 9.3, 10.3  refunds take 5 to 9 business days, as on /returns (was 3 to 5)
  *   6.1                  the 2-hour cancellation refund is full (was less gateway charges)
  *   10.2                 damage is reported within 7 days, as on /returns (was 4)
- *   5.1, 5.3             token 50%, balance 50% (were 40% and 60%)
+ *   3.1, 5.1             we approve the booking before any payment is taken
+ *   5.1, 5.3             token 50%, balance 50% (were 40% and 60%); we close an unpaid booking, it does not lapse by itself
+ *   6.1                  the 2 hours run from paying the token (was from placing the pre-order)
  *   9.3, 9.4             an expected date beyond 120 days is itself the refund date, and fixed
  *   12.1                 enterprise = a valid GSTIN only, as in /terms section 21
  */
@@ -57,7 +59,7 @@ export const PREORDER_TERMS: readonly PreOrderSection[] = [
   {
     heading: '3. Confirmation of Booking',
     clauses: [
-      { n: '3.1', text: 'Your booking is confirmed only when (a) the Token Amount is received in full, and (b) Autobacs India issues a written Pre-Order Confirmation carrying a Booking ID. A payment receipt, cart confirmation or lead-form submission alone does not constitute a confirmed booking.' },
+      { n: '3.1', text: 'Your booking is confirmed only when (a) Autobacs India has approved your booking request, (b) the Token Amount is received in full, and (c) Autobacs India issues a written Pre-Order Confirmation carrying a Booking ID. **No payment is taken before we approve.** A payment receipt, cart confirmation or lead-form submission alone does not constitute a confirmed booking.' },
       { n: '3.2', text: 'The Pre-Order Confirmation records the price, the Token Amount, your declared vehicle details, and the version of these Pre-Order Terms applicable to your booking.' },
     ],
   },
@@ -72,16 +74,16 @@ export const PREORDER_TERMS: readonly PreOrderSection[] = [
   {
     heading: '5. Token Amount — Non-Refundable',
     clauses: [
-      { n: '5.1', text: 'The Token Amount is **50% (fifty per cent) of the order value**, payable at the time of booking and **adjusted in full against the final invoice**.' },
+      { n: '5.1', text: 'The Token Amount (the 50% advance) is **50% (fifty per cent) of the order value**, payable after we approve your booking and **adjusted in full against the final invoice**.' },
       { n: '5.2', text: 'Save as provided in clauses 5.4, 6.1 and 9, the **Token Amount is non-refundable, non-transferable and non-negotiable.**' },
-      { n: '5.3', text: 'The balance (the remaining 50% of the order value, together with any charges under clause 8) is payable within **7 days** of the dispatch-ready intimation. **Dispatch commences only on receipt of the balance in full.** If the balance is not received within that period, the booking lapses, the Token Amount stands forfeited, and the allocated unit is released to the next customer in queue.' },
+      { n: '5.3', text: 'The balance (the remaining 50% of the order value, together with any charges under clause 8) is payable within **7 days** of the dispatch-ready intimation. **Dispatch commences only on receipt of the balance in full.** If the balance is not received within that period, we may close the booking, in which case the Token Amount is forfeited and not refunded, and the allocated unit is released to the next customer in queue.' },
       { n: '5.4', text: 'The Token Amount is refunded in full, to the original payment method within **5 to 9 business days**, only where **Autobacs India is unable to fulfil the booking** — including manufacturer discontinuation, import restriction, allocation failure, or withdrawal of the campaign before your unit is allocated.' },
     ],
   },
   {
     heading: '6. Cancellation',
     clauses: [
-      { n: '6.1', text: 'The two-hour cancellation window under Section 7 of the Main Terms applies to pre-orders. A pre-order may be cancelled within **2 hours** of placing the pre-order, for a full refund to the original payment method within **5 to 9 business days**.' },
+      { n: '6.1', text: 'The two-hour cancellation window under Section 7 of the Main Terms applies to pre-orders. A pre-order may be cancelled within **2 hours** of paying the Token Amount, for a full refund to the original payment method within **5 to 9 business days**.' },
       { n: '6.2', text: '**After that window, a pre-order cannot be cancelled.** Change of mind, change or sale of the vehicle, financing decline, delay within the estimated delivery window, or incorrect variant selection by the customer are not grounds for cancellation or refund.' },
       { n: '6.3', text: 'Where the customer nominates a substitute purchaser or an alternative product of equal or higher value, Autobacs India may — at its sole discretion and before the dispatch-ready intimation — permit a one-time transfer of the booking. This is a concession, not an entitlement.' },
     ],
@@ -165,7 +167,7 @@ export const PREORDER_CONSENT =
   + 'I understand this is an advance booking against future stock and that my unit is procured to order and allocated against my booking with the manufacturer. '
   + 'The price in my Pre-Order Confirmation is locked and inclusive of GST, and will not be revised for foreign exchange, freight or manufacturer price movement; only statutory changes in customs duty, GST or other government levies notified after my booking date will be passed on at actuals. '
   + 'The Token Amount is 50% of the order value and is adjusted in full against my final invoice. '
-  + 'I may cancel within 2 hours of placing my pre-order for a full refund, processed in 5 to 9 business days; **after that window my pre-order cannot be cancelled and the Token Amount is non-refundable, non-transferable and non-negotiable**. '
+  + 'I may cancel within 2 hours of paying the Token Amount for a full refund, processed in 5 to 9 business days; **after that window my pre-order cannot be cancelled and the Token Amount is non-refundable, non-transferable and non-negotiable**. '
   + 'The balance is payable within 7 days of the dispatch-ready intimation and dispatch begins only on receipt of the balance in full; if it is not paid within that period, my booking lapses and the Token Amount stands forfeited. '
   + 'Freight, insurance, handling and door-delivery charges are billed separately at actuals and payable before dispatch. '
   + 'I confirm the vehicle make, model, variant and year declared by me are correct, and accept that incorrect fitment arising from incorrect details supplied by me is not refundable. '
