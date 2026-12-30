@@ -5,6 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileDown, Lock, Refr
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi, payslipPdfUrl } from '@/lib/hr/api';
 import PayrollExtraLines from './PayrollExtraLines';
+import { quoted, showActionMessage, type ActionMessageInput } from '@/components/ui/ActionMessage';
 import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
 import { currentMonthIST, monthLabel, paise, shiftMonth } from '@/lib/hr/format';
@@ -60,6 +61,27 @@ function ReasonForm({ id, label, busy, cta, onSubmit, onBack, onInvalid }: {
   );
 }
 
+type RunStep = 'prepare' | 'recompute' | 'lock' | 'unlock' | 'approve' | 'reopen' | 'payouts';
+type StepInput = { step: RunStep; send: () => Promise<unknown>; reason?: string };
+
+/** What a finished step says. Head-counts only: never a salary figure. */
+export function payrollMessage(step: RunStep, month: string, run: Pick<PayrollRun, 'employeeCount' | 'payoutsCount'> | null, reason = ''): ActionMessageInput {
+  const id = `payroll:${month}`;
+  const name = monthLabel(month);
+  const people = run ? `${run.employeeCount} ${run.employeeCount === 1 ? 'payslip' : 'payslips'}` : '';
+  const why = reason ? `Reason: ${quoted(reason)}.` : undefined;
+  const raised = run ? `${run.payoutsCount} of ${run.employeeCount} salary payments raised.` : undefined;
+  switch (step) {
+    case 'prepare': return { id, title: `${name} payroll prepared`, detail: people && `${people} to check. Nothing is final yet.`, next: 'HR checks each payslip, then locks the month.' };
+    case 'recompute': return { id, title: `${name} payroll recalculated`, detail: people && `${people} worked out again from the latest attendance and salaries.`, next: 'HR checks them, then locks the month.' };
+    case 'lock': return { id, title: `${name} payroll locked`, detail: `${people ? `${people}. ` : ''}The numbers no longer change.`, next: 'an admin approves it.' };
+    case 'unlock': return { id, title: `${name} payroll unlocked`, detail: why, next: 'HR corrects it and locks it again. It is not waiting for the admin now.' };
+    case 'approve': return { id, title: `${name} payroll approved`, detail: `Payslips are released to employees.${raised ? ` ${raised}` : ''}`, next: 'accounts approves the salary payments in Payments, then the admin pays them.' };
+    case 'reopen': return { id, title: `${name} payroll re-opened`, detail: why, next: 'it is a draft again, and employees no longer see these payslips. HR corrects it and locks it again.' };
+    case 'payouts': return { id, title: `${name} salary payments checked`, detail: raised, next: 'accounts approves them in Payments, then the admin pays them.' };
+  }
+}
+
 /**
  * The step buttons. Each one waits for the server and the screen then shows the
  * server's run. Lock and approve need a second click. Approve, payouts and
@@ -70,8 +92,15 @@ function RunActions({ month, run, isAdmin, monthEnded }: { month: string; run: P
   const [mode, setMode] = useState<null | 'lock' | 'approve' | 'unlock' | 'reopen'>(null);
   const [error, setError] = useState<string | null>(null);
   const act = useMutation({
-    mutationFn: (fn: () => Promise<unknown>) => fn(),
-    onSuccess: () => { setError(null); setMode(null); qc.invalidateQueries({ queryKey: hrKeys.payrollMonth(month) }); },
+    mutationFn: ({ send }: StepInput) => send(),
+    onSuccess: async (res, { step, reason }) => {
+      setError(null); setMode(null);
+      const refreshed = qc.invalidateQueries({ queryKey: hrKeys.payrollMonth(month) });
+      const answered = (res as { run?: PayrollRun } | undefined)?.run;
+      // "Raise the missing payments" answers without the run: count from the refreshed one.
+      if (!answered) await refreshed;
+      showActionMessage(payrollMessage(step, month, answered ?? qc.getQueryData<PayrollRun | null>(hrKeys.payrollMonth(month)) ?? null, reason));
+    },
     onError: (err) => { setError(describeHrError(err).message); qc.invalidateQueries({ queryKey: hrKeys.payrollMonth(month) }); },
   });
   const busy = act.isPending;
@@ -81,18 +110,18 @@ function RunActions({ month, run, isAdmin, monthEnded }: { month: string; run: P
   let body: ReactNode = null;
   if (!run) {
     body = monthEnded
-      ? <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate(() => hrApi.preparePayroll(month))}>{busy ? 'Preparing…' : `Prepare ${name}`}</button>
+      ? <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate({ step: 'prepare', send: () => hrApi.preparePayroll(month) })}>{busy ? 'Preparing…' : `Prepare ${name}`}</button>
       : <StatusChip tone="muted">Payroll runs after the month ends</StatusChip>;
   } else if (run.status === 'draft') {
     body = mode === 'lock' ? (
       <>
         <span className="text-sm text-gray-700">Lock {name} and send it to admin? Numbers stop changing.</span>
-        <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate(() => hrApi.lockPayroll(month, run.rev))}>{busy ? 'Locking…' : 'Yes, lock and send'}</button>
+        <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate({ step: 'lock', send: () => hrApi.lockPayroll(month, run.rev) })}>{busy ? 'Locking…' : 'Yes, lock and send'}</button>
         <button type="button" className={hrBtnGhost} disabled={busy} onClick={back}>Not yet</button>
       </>
     ) : (
       <>
-        <button type="button" className={hrBtnGhost} disabled={busy} onClick={() => act.mutate(() => hrApi.recomputePayroll(month, run.rev))}>
+        <button type="button" className={hrBtnGhost} disabled={busy} onClick={() => act.mutate({ step: 'recompute', send: () => hrApi.recomputePayroll(month, run.rev) })}>
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> {busy ? 'Recalculating…' : 'Recalculate'}
         </button>
         <button type="button" className={hrBtnPrimary} disabled={busy || run.blockedCount > 0 || !run.employeeCount} onClick={() => setMode('lock')}>
@@ -105,12 +134,12 @@ function RunActions({ month, run, isAdmin, monthEnded }: { month: string; run: P
       body = (
         <>
           <span className="text-sm text-gray-700">Approve {name} payroll, take-home {paise(run.totals.netPaise)}? Payslips are released and salary payments raised.</span>
-          <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate(() => hrApi.approvePayroll(month, run.rev, run.fingerprint))}>{busy ? 'Approving…' : 'Yes, approve'}</button>
+          <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate({ step: 'approve', send: () => hrApi.approvePayroll(month, run.rev, run.fingerprint) })}>{busy ? 'Approving…' : 'Yes, approve'}</button>
           <button type="button" className={hrBtnGhost} disabled={busy} onClick={back}>Not yet</button>
         </>
       );
     } else if (mode === 'unlock') {
-      body = <ReasonForm id="unlock-reason" label="Why unlock?" cta="Unlock" busy={busy} onBack={back} onInvalid={setError} onSubmit={(r) => act.mutate(() => hrApi.unlockPayroll(month, run.rev, r))} />;
+      body = <ReasonForm id="unlock-reason" label="Why unlock?" cta="Unlock" busy={busy} onBack={back} onInvalid={setError} onSubmit={(reason) => act.mutate({ step: 'unlock', reason, send: () => hrApi.unlockPayroll(month, run.rev, reason) })} />;
     } else {
       body = (
         <>
@@ -121,7 +150,7 @@ function RunActions({ month, run, isAdmin, monthEnded }: { month: string; run: P
       );
     }
   } else if (mode === 'reopen' && isAdmin) {
-    body = <ReasonForm id="reopen-reason" label="Why re-open?" cta="Re-open" busy={busy} onBack={back} onInvalid={setError} onSubmit={(r) => act.mutate(() => hrApi.reopenPayroll(month, run.rev, r))} />;
+    body = <ReasonForm id="reopen-reason" label="Why re-open?" cta="Re-open" busy={busy} onBack={back} onInvalid={setError} onSubmit={(reason) => act.mutate({ step: 'reopen', reason, send: () => hrApi.reopenPayroll(month, run.rev, reason) })} />;
   } else {
     const missing = run.payoutsCount < run.employeeCount;
     body = (
@@ -130,7 +159,7 @@ function RunActions({ month, run, isAdmin, monthEnded }: { month: string; run: P
           {missing ? `Approved · ${run.payoutsCount} of ${run.employeeCount} salary payments raised` : 'Approved · salary payments are in Payments'}
         </StatusChip>
         {isAdmin && missing && (
-          <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate(() => hrApi.createPayouts(month))}>
+          <button type="button" className={hrBtnPrimary} disabled={busy} onClick={() => act.mutate({ step: 'payouts', send: () => hrApi.createPayouts(month) })}>
             <Send className="h-4 w-4" aria-hidden="true" /> {busy ? 'Sending…' : 'Raise the missing payments'}
           </button>
         )}

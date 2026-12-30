@@ -34,6 +34,8 @@ import SaleHistory from './SaleHistory';
 import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import SupplierParts from './SupplierParts';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { dispatchedMessage, etaMessage, parcelEditedMessage, workActionMessage } from './workMessages';
 import ProductChanges from './ProductChanges';
 import ShipsFrom from './ShipsFrom';
 import ReviewWhatsAppButton from '@/components/staff/salesInbox/ReviewWhatsAppButton';
@@ -171,12 +173,23 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       predicate: (query) => JSON.stringify(query.queryKey) !== JSON.stringify(self),
     });
   };
+  /** The order as it was on screen, before the reply replaces it. */
+  const shown = () => queryClient.getQueryData<OrderResponse>(staffKeys.workOrder(orderId))?.order;
+  /** A parcel left: any of the three dispatch forms. */
+  const shipped = (res: OrderResponse) => {
+    if (res?.order) showActionMessage(dispatchedMessage(shown(), res.order));
+    done(res);
+  };
   /** "Check Razorpay" changed this order's refunds: reload it and the lists it sits in. */
   const refreshAfterCheck = () => { queryClient.invalidateQueries({ queryKey: staffKeys.orders() }); };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
       apiClient.post<OrderResponse>(`/staff/work/orders/${orderId}${path}`, body),
-    onSuccess: (res) => { done(res); setNoteFor(null); setNote(''); setStepFor(null); },
+    onSuccess: (res, { path, body }) => {
+      const message = res?.order && workActionMessage(path, body as Record<string, unknown>, shown(), res.order);
+      if (message) showActionMessage(message);
+      done(res); setNoteFor(null); setNote(''); setStepFor(null);
+    },
     onError: (e) => setError(errorMessage(e, 'That did not work. Please try again.')),
   });
   // Correct a parcel's dispatch details (any time while it is in transit).
@@ -191,7 +204,10 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       if (removeProofs.length) form.append('removePhotoIds', JSON.stringify(removeProofs));
       return postForm<OrderResponse>(`/staff/work/orders/${orderId}/parcels/${shipmentId}`, form, 'PUT');
     },
-    onSuccess: (res) => { done(res); setEditParcel(null); setParcelFiles([]); setRemoveProofs([]); },
+    onSuccess: (res, shipmentId) => {
+      if (res?.order) showActionMessage(parcelEditedMessage(res.order, shipmentId));
+      done(res); setEditParcel(null); setParcelFiles([]); setRemoveProofs([]);
+    },
     onError: (e) => setError(errorMessage(e, 'Could not save the dispatch details.')),
   });
 
@@ -199,7 +215,10 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
   const etaMutation = useMutation({
     mutationFn: ({ shipmentId, date, previousDate }: { shipmentId: string; date: string; previousDate: string }) =>
       apiClient.put<OrderResponse>(`/staff/work/orders/${orderId}/parcels/${shipmentId}/eta`, { date, previousDate }),
-    onSuccess: done,
+    onSuccess: (res, { shipmentId, date, previousDate }) => {
+      if (res?.order) showActionMessage(etaMessage(res.order, shipmentId, date, previousDate));
+      done(res);
+    },
     onError: (e) => setError(errorMessage(e, 'Could not save the expected delivery date.')),
   });
 
@@ -399,18 +418,18 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       <OrderExtraCharges orderId={o.id} />
 
       {o.canDispatchOwn && (
-        <OwnStockForm key={`own-${o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|')}`} order={o} onShipped={done} onError={setError} />
+        <OwnStockForm key={`own-${o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|')}`} order={o} onShipped={shipped} onError={setError} />
       )}
 
       {/* Split across suppliers: each supplier part has its own dispatch (proof, courier, tracking). */}
       {o.lines.filter((l) => l.shipByPart && (l.supplierParts ?? []).some((p) => p.status === 'active' && (p.parcel || (p.unshipped ?? 0) > 0))).map((l) => (
-        <PartDispatch key={`parts-${l.itemId}-${l.stage}`} order={o} line={l} onShipped={done} onError={setError} />
+        <PartDispatch key={`parts-${l.itemId}-${l.stage}`} order={o} line={l} onShipped={shipped} onError={setError} />
       ))}
 
       {o.canShip && (
         // Keyed on the lines' stages so the form starts fresh whenever the order moves.
         <ShipForm key={`${o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|')}#${[...heldBack.keys()].join('|')}`}
-          order={o} held={heldBack} heldPay={heldPay} onShipped={done} onError={setError} />
+          order={o} held={heldBack} heldPay={heldPay} onShipped={shipped} onError={setError} />
       )}
 
       {/* Parcels */}
@@ -644,6 +663,10 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
                   `/staff/work/orders/${orderId}/refunds/${markPaid.id}/mark-refunded`,
                   { offlineMethod, reference, paidAt, amount },
                 ));
+                showActionMessage({
+                  id: `order-refund:${orderId}:${markPaid.id}`, title: `Refund recorded for order ${o.orderNumber}`,
+                  detail: `${rupees(amount ?? markPaid.amount)} for ${markPaid.subject}, paid outside the website. No money was sent now.`,
+                });
                 setMarkPaid(null);
               }}
             />

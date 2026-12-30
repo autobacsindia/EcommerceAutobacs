@@ -21,6 +21,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import type { Payout, ReturnDetail } from './types';
 import { danger, input, primary, secondary } from './ui';
+import { quoted, showActionMessage } from '@/components/ui/ActionMessage';
 import { DateField } from '@/components/ui/DateField';
 
 export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
@@ -46,6 +47,10 @@ export function bankProblem(b: Bank): string {
   if (b.upiId.trim() && !UPI_RE.test(b.upiId.trim())) return 'That UPI ID does not look right (like name@okaxis).';
   return '';
 }
+
+/** One message per return's refund request: each step replaces the one before. Never the bank details. */
+const say = (r: ReturnDetail, title: string, detail: string, next?: string) =>
+  showActionMessage({ id: `return-payout:${r.id}`, title: `${title} for return ${r.ref}`, detail, next });
 
 const invalidate = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ queryKey: staffKeys.returns() });
 
@@ -84,6 +89,8 @@ export function PayoutForm({ r, amount, serviceLines, creditNoteNo, editing = nu
       ...(editing && { rev: editing.rev }),
     }),
     onSuccess: () => {
+      if (editing) say(r, 'Bank details changed', `The refund is still ${rupees(amount)}.`, 'the admin checks the new details before paying.');
+      else say(r, 'Refund sent to the admin', `${rupees(amount)} by bank transfer. The customer has not been paid yet.`, 'the admin pays it from the bank and records it here.');
       setBank((b) => ({ ...b, accountNumber: '', accountNumberConfirm: '' }));
       onDone?.();
     },
@@ -148,14 +155,17 @@ export function PayoutWaiting({ r, payout }: { r: ReturnDetail; payout: Payout }
   });
   const pay = useMutation({
     mutationFn: () => apiClient.post(`/staff/returns/${r.id}/payout/pay`, { reference: reference.trim(), paidAt: paidAt || undefined, via, rev: payout.rev }),
+    onSuccess: () => say(r, 'Refund payment recorded', `${rupees(payout.amount)} paid to ${payout.accountName}. The refund is complete.`),
     onSettled: () => { setConfirming(false); invalidate(qc); },
   });
   const reject = useMutation({
     mutationFn: () => apiClient.post(`/staff/returns/${r.id}/payout/reject`, { reason: reason.trim(), rev: payout.rev }),
+    onSuccess: () => say(r, 'Refund sent back to Accounts', `${rupees(payout.amount)}, not paid. Reason: ${quoted(reason)}.`, 'Accounts fixes it and sends it again.'),
     onSettled: () => invalidate(qc),
   });
   const cancel = useMutation({
     mutationFn: () => apiClient.post(`/staff/returns/${r.id}/payout/cancel`, { rev: payout.rev }),
+    onSuccess: () => say(r, 'Refund request cancelled', `The admin will not pay this ${rupees(payout.amount)}.`, 'the refund is still due. Accounts can send it again.'),
     onSettled: () => invalidate(qc),
   });
   const busy = pay.isPending || reject.isPending || cancel.isPending;
