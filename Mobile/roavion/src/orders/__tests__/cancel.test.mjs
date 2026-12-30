@@ -31,8 +31,8 @@ test('part shipped: units already cancelled are not offered again, and never go 
 
 test('result text: refund amount and timeline come from the server', () => {
   assert.equal(
-    cancelResultText({ refundInitiated: true, refundAmount: 2499, refundTimeline: '3-5 business days' }),
-    'Order cancelled. Your refund of ₹2,499 will reach you in 3-5 business days.',
+    cancelResultText({ refundInitiated: true, refundAmount: 2499, refundTimeline: '5-9 business days' }),
+    'Order cancelled. Your refund of ₹2,499 will reach you in 5-9 business days.',
   );
 });
 
@@ -55,7 +55,7 @@ test('result text: when part had already shipped it does not say the order is ca
   assert.equal(cancelResultText({ partial: true, message: 'Cancelled 1 item(s). The rest is on its way.' }, 'paid'), 'Cancelled 1 item(s). The rest is on its way.');
   assert.equal(
     cancelResultText({ partial: true, refundInitiated: true, refundAmount: 500 }, 'paid'),
-    'The items that had not shipped are cancelled. Your refund of ₹500 will reach you in 3-5 business days.',
+    'The items that had not shipped are cancelled. Your refund of ₹500 will reach you in 5-9 business days.',
   );
 });
 

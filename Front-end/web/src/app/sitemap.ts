@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nextjs';
 import { getServerApiBase } from '@/lib/server-api';
 import { SITE_URL as BASE_URL } from '@/lib/siteUrl';
 import { blogPostUrl } from '@/lib/articleRoutes';
+import { PREORDER_TERMS_PATH, isPreOrderOn } from '@/lib/preorder/preOrderSwitch';
 import { VEHICLES_INDEX, hasVehiclePath, vehicleMakePath, vehiclePath } from '@/lib/vehicleUrl';
 
 /**
@@ -157,6 +158,8 @@ const MANAGED_PAGES: Array<[string, ChangeFreq, number]> = [
   ['/affiliates',   'monthly', 0.5],
   // The contract someone is asked to accept — public and indexed, like /terms.
   ['/affiliates/terms', 'yearly', 0.3],
+  // Submitted only while pre-orders are switched on (staticEntries): the page is a 404 otherwise.
+  [PREORDER_TERMS_PATH, 'yearly', 0.3],
   ['/media',        'monthly', 0.4],
   ['/blog/gallery', 'weekly',  0.4],
   ['/blog/videos',  'weekly',  0.4],
@@ -178,8 +181,9 @@ export const STATIC_ROUTES: Array<[string, ChangeFreq, number]> = [
  * also discounts the real dates on products and posts. Omitting it is valid
  * sitemap XML and lets Google judge these pages by crawling them.
  */
-function staticEntries(): Entries {
-  return STATIC_ROUTES.map(([path, changeFrequency, priority]) => ({
+async function staticEntries(): Promise<Entries> {
+  const preOrders = await isPreOrderOn();
+  return STATIC_ROUTES.filter(([path]) => path !== PREORDER_TERMS_PATH || preOrders).map(([path, changeFrequency, priority]) => ({
     url: path === '/' ? BASE_URL : `${BASE_URL}${path}`,
     changeFrequency,
     priority,
@@ -361,7 +365,8 @@ async function articleEntries(): Promise<Entries> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const startedAt = Date.now();
 
-  const [products, categories, brands, vehicles, articles, installers] = await Promise.all([
+  const [statics, products, categories, brands, vehicles, articles, installers] = await Promise.all([
+    staticEntries(),
     collect('products', productEntries),
     collect('categories', categoryEntries),
     collect('brands', brandEntries),
@@ -373,7 +378,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Static first so dedup() can never let a fetched entry silently override a
   // curated priority — the listing roots also appear as no other source's URL.
   const entries = dedup([
-    ...staticEntries(),
+    ...statics,
     ...products,
     ...categories,
     ...brands,
