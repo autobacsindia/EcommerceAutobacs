@@ -65,12 +65,12 @@ export function ActionMessageCard({ title, detail, next, tone = 'success', visib
 /** Ids on screen, oldest first. */
 let shown: string[] = [];
 
-export function showActionMessage({ id, title, detail, next }: ActionMessageInput): void {
+export function showActionMessage({ id, title, detail, next, tone }: ActionMessageInput): void {
   const toastId = `action:${id}`;
   shown = [...shown.filter((x) => x !== toastId), toastId];
   while (shown.length > MAX_ACTION_MESSAGES) toast.dismiss(shown.shift());
   toast.custom(
-    (t) => <ActionMessageCard title={title} detail={detail} next={next} visible={t.visible} onClose={() => toast.dismiss(t.id)} />,
+    (t) => <ActionMessageCard title={title} detail={detail} next={next} tone={tone} visible={t.visible} onClose={() => toast.dismiss(t.id)} />,
     // Centred: at the right it would cover the close button of the side drawers.
     { id: toastId, duration: ACTION_MESSAGE_MS, position: 'top-center' },
   );
