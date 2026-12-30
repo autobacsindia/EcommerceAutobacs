@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import ContactPage from './page';
 import { capture } from '@/lib/analytics';
-import { GENERAL_DELIVERY_COPY } from '@/lib/deliveryWindow';
+import { GENERAL_DELIVERY_DAYS, HEAVY_DELIVERY_DAYS } from '@/lib/deliveryWindow';
 
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
 jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
@@ -32,7 +32,8 @@ describe('Contact page', () => {
   it('gives the same delivery time as the rest of the store, with no express promise', () => {
     const { container } = render(<ContactPage />);
     const text = container.textContent ?? '';
-    expect(text).toContain(GENERAL_DELIVERY_COPY);
+    expect(text).toContain(GENERAL_DELIVERY_DAYS);
+    expect(text).toContain(HEAVY_DELIVERY_DAYS);
     expect(text).not.toMatch(/3\s*[-–]\s*5 business days/i);
     expect(text).not.toMatch(/express shipping/i);
   });

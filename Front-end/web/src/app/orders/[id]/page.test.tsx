@@ -58,6 +58,13 @@ jest.mock('@/components/skeletons/OrderDetailSkeleton', () => () => <div data-te
 jest.mock('@/components/orders/OrderParcels', () => () => <div data-testid="parcels" />);
 
 // Mock icons
+// The FAQ strip explains refunds in general words ("are refunded by bank transfer"), which
+// would answer this file's checks about THIS order's refund. It has its own tests.
+jest.mock('@/components/faq/FaqSection', () => ({
+  __esModule: true,
+  default: ({ place }: { place: string }) => <div data-testid={`faq-${place}`} />,
+}));
+
 jest.mock('lucide-react', () => {
   const IconMock = () => <span />;
   return {
@@ -617,6 +624,7 @@ describe('OrderDetailPage', () => {
       renderPage();
       await waitFor(() => screen.getByText('Cancelled Items'));
 
+      expect(screen.getByTestId('faq-order')).toBeInTheDocument();
       expect(screen.queryByText(/refund on its way/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/refunded/i)).not.toBeInTheDocument();
       expect(screen.getByText(/₹80 refund being arranged/)).toBeInTheDocument();

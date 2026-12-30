@@ -9,6 +9,7 @@ import { TrackingData } from '@/types/tracking';
 import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { getStatusBadgeColor } from '@/utils/trackingHelpers';
 import ShipsFromCard from '@/components/orders/ShipsFromCard';
+import FaqSection from '@/components/faq/FaqSection';
 import OrderMoment from '@/components/orders/OrderMoment';
 import { momentSignature } from '@/components/orders/orderMomentCopy';
 import { estimatedDeliveryText } from '@/components/tracking/TrackingTimeline';
@@ -290,6 +291,8 @@ function TrackOrderPageInner() {
             </div>
           </section>
         )}
+
+        <FaqSection place="track" className="mt-8" />
       </main>
     </div>
   );

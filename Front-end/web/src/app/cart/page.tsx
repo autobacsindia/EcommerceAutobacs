@@ -37,6 +37,7 @@ import CampaignMeter from '@/components/campaign/CampaignMeter';
 import CampaignCartNotice from '@/components/campaign/CampaignCartNotice';
 import CartLineDiscount from '@/components/campaign/CartLineDiscount';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
+import FaqSection from '@/components/faq/FaqSection';
 
 export default function CartPage() {
   return (
@@ -807,6 +808,8 @@ function CartPageContent() {
             </div>
           </div>
         </div>
+
+        <FaqSection place="cart" className="mt-10" />
       </div>
     </div>
   );

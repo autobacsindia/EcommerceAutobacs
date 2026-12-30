@@ -4,11 +4,10 @@ import { Phone, Mail, ArrowRight, Headphones } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import { RETURN_POLICY_QUESTION, RETURN_POLICY_SUMMARY } from '@/lib/constants';
 import ContactForm from '@/components/support/ContactForm';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import FaqSection from '@/components/faq/FaqSection';
 import { capture } from '@/lib/analytics';
-import { GENERAL_DELIVERY_COPY } from '@/lib/deliveryWindow';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 
 const SUPPORT_WHATSAPP = whatsappLink();
@@ -156,29 +155,7 @@ function ContactPageInner() {
       {/* FAQ strip */}
       <section className="py-16 bg-obsidian border-t border-hairline">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold mb-2 font-semibold">Quick Answers</p>
-            <h2 className="text-2xl font-display font-bold text-ink tracking-[-0.01em]">Frequently Asked Questions</h2>
-            <p className="text-ink/70 font-display mt-2">Find answers to common questions about our services</p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {[
-              { q: 'How long does shipping take?', a: `${GENERAL_DELIVERY_COPY}. We deliver across India and keep you updated throughout.` },
-              { q: RETURN_POLICY_QUESTION, a: RETURN_POLICY_SUMMARY },
-              { q: 'Do you ship internationally?', a: 'Currently, we only ship within India. International shipping is planned for the future.' },
-              { q: 'How can I track my order?', a: "Once your order ships, you'll receive a tracking number via email. You can also track your order in your account dashboard." },
-            ].map((item, i) => (
-              <div key={i} className="bg-obsidian-raised border border-hairline rounded-lg p-6">
-                <h3 className="font-display text-ink tracking-[-0.01em] text-sm mb-2">{item.q}</h3>
-                <p className="text-ink/70 font-display text-sm">{item.a}</p>
-              </div>
-            ))}
-          </div>
-          <div className="text-center mt-10">
-            <Link href="/faq" className="inline-block bg-gold hover:opacity-90 text-white font-display font-bold px-6 py-3 rounded-full transition-colors">
-              View All FAQs
-            </Link>
-          </div>
+          <FaqSection place="contact" className="mx-auto max-w-4xl" />
         </div>
       </section>
     </div>

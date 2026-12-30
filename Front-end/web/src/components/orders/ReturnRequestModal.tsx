@@ -7,6 +7,7 @@ import {
   API_ENDPOINTS, RETURN_REASONS, RETURN_VIDEO_MAX_MB, RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS,
   UNBOXING_VIDEO_RULE, isAllowedVideoLink,
 } from '@/lib/constants';
+import FaqSection from '@/components/faq/FaqSection';
 import {
   getReturnUploadSignature,
   uploadReturnFile,
@@ -617,6 +618,9 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
             </label>
           </div>
         )}
+
+        {/* First step only: the later steps are for filling in the form. */}
+        {currentStep === 1 && <FaqSection place="return-form" inDialog className="mt-6" />}
       </div>
 
       {/* Footer */}
