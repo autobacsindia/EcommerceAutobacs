@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { showActionMessage } from '@/components/ui/ActionMessage';
 import OrderInstallerCard from './OrderInstallerCard';
 import InstallerRequestsList from './InstallerRequestsList';
+import CustomerMessageEditor from './CustomerMessageEditor';
 import type { Journey, OrderInstaller, StepName } from './api';
 
 const get = jest.fn();
@@ -203,4 +204,35 @@ it('the list opens on my team’s work and says what each order waits for', asyn
   expect(get.mock.calls[0][0]).toBe('/staff/order-installers?tab=mine');
   expect(row).toHaveTextContent('Product verification: problem');
   expect(row).toHaveTextContent('Procurement: Settle the product problem');
+});
+
+it.each([
+  [{ auto: false, at: null, upToDate: false }, /not emailed automatically. GTM tells them/],
+  [{ auto: true, at: null, upToDate: false }, /emailed in a few minutes/],
+  [{ auto: true, at: AT, upToDate: true }, /Customer emailed 30 Dec 2026/],
+  [{ auto: true, at: AT, upToDate: false }, /older email/],
+])('says whether the customer has been told: %j', async (message, words) => {
+  show(journey({ agreed: signed({ date: '2027-01-04' }), message }));
+  expect(await screen.findByText(words)).toBeInTheDocument();
+});
+
+it('the admin reads the email with an example beside it, changes it and saves', async () => {
+  const wording = { first: { subject: 'See you on {date}', body: 'Come to {place}' }, changed: { subject: 'New date', body: '{date} {place}' } };
+  const message = { on: false, rev: 2, updatedByName: '', updatedAt: null, wording, standard: wording, words: [
+    { key: 'date', label: 'Installation date', sample: '4 Jan 2027', must: true }, { key: 'place', label: 'Where', sample: 'Made Up Works', must: true }] };
+  get.mockResolvedValue({ message });
+  put.mockRejectedValueOnce({ message: 'x', rawData: { message: 'The message must include {place}.' } }).mockResolvedValue({ message: { ...message, rev: 3 } });
+  wrap(<CustomerMessageEditor />);
+  expect(get).not.toHaveBeenCalled();
+  await press(/read or change the wording/);
+  expect(await screen.findByText(/Off: nothing is sent to customers/)).toBeInTheDocument();
+  const example = screen.getByRole('group', { name: 'Example: When the date is confirmed' });
+  expect(example).toHaveTextContent('See you on 4 Jan 2027');
+  fireEvent.change(screen.getAllByLabelText('Message')[0], { target: { value: 'Drive to {place}' } });
+  expect(example).toHaveTextContent('Drive to Made Up Works');
+  await press('Save the wording');
+  expect(await screen.findByRole('alert')).toHaveTextContent('must include {place}');
+  await press('Save the wording');
+  await waitFor(() => expect(put).toHaveBeenLastCalledWith('/staff/order-installers/message', { rev: 2, wording: { ...wording, first: { ...wording.first, body: 'Drive to {place}' } } }));
+  await waitFor(() => expect(showActionMessage).toHaveBeenCalled());
 });

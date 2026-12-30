@@ -238,6 +238,7 @@ export const staffKeys = {
    */
   orderInstallers: () => [...staffKeys.all, 'order-installer'] as const,
   orderInstaller: (orderId: string) => [...staffKeys.orderInstallers(), orderId] as const,
+  installerMessage: () => [...staffKeys.all, 'installer-message'] as const,
   installerRequests: (params?: Record<string, string>) => [...staffKeys.all, 'installer-requests', ...(params ? [params] : [])] as const,
   listedInstallers: (q: string) => [...staffKeys.all, 'listed-installers', q.toLowerCase()] as const,
   salesProducts: (q: string) => [...staffKeys.all, 'sales-products', q.trim().toLowerCase()] as const,

@@ -55,6 +55,12 @@ function Line({ title, value, signed, children }: { title: string; value: string
   );
 }
 
+const messageText = (m: NonNullable<Journey['message']>) => {
+  if (m.at && m.upToDate) return `Customer emailed ${formatDateTimeIST(m.at)}`;
+  if (m.auto) return m.at ? 'The customer has an older email. The new details go out in a few minutes.' : 'The customer is emailed in a few minutes, if we have their email.';
+  return 'The customer is not emailed automatically. GTM tells them.';
+};
+
 const checkText = (c: ProductCheck) => {
   if (c.skipped) return 'Not checked';
   const wrong = c.answers.filter((a) => !a.ok);
@@ -113,7 +119,7 @@ export default function JourneyPanel({ orderId, journey: j, open, busy, onOpen, 
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-4 gap-y-3 rounded-lg bg-white p-3">
           {j.customer?.date && <Line title="Customer can come" value={dayText(j.customer.date)} signed={j.customer} />}
           {j.ask && <Line title="Another date needed" value="Operations asked GTM" signed={j.ask} />}
-          {j.agreed?.date && <Line title="Installer agreed to" value={dayText(j.agreed.date)} signed={j.agreed} />}
+          {j.agreed?.date && <Line title="Installer agreed to" value={dayText(j.agreed.date)} signed={j.agreed}>{j.message && <span className="block text-xs text-gray-700">{messageText(j.message)}</span>}</Line>}
           <Check title="Product before dispatch" check={j.before} orderId={orderId} />
           {j.arrived?.date && <Line title="Reached the installer" value={dayText(j.arrived.date)} signed={j.arrived} />}
           <Check title="Product at the installer" check={j.after} orderId={orderId} />
