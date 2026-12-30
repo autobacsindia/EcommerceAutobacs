@@ -13,7 +13,7 @@ import { ActivityIndicator, Platform, StyleSheet, View, type StyleProp, type Vie
 import { WebView as RNWebView } from 'react-native-webview';
 import type { WorkSite } from '../api/types';
 import type { Fix } from '../lib/geofence';
-import { MAP_BASE_URL, RECENTER_SCRIPT, setMeScript, siteMapFallbackHtml, siteMapHtml } from '../lib/mapHtml';
+import { MAP_BASE_URL, parsePick, RECENTER_SCRIPT, setMeScript, siteMapFallbackHtml, siteMapHtml } from '../lib/mapHtml';
 import { colors, radius, spacing, themed } from '../theme';
 import { T } from './index';
 import { Pressable } from './selectable';
@@ -43,7 +43,10 @@ const WebView = RNWebView as unknown as ComponentType<MapWebViewProps & { ref?: 
 /** Tall enough to show the pin, its name and the whole allowed circle at once. */
 const MAP_HEIGHT = 230;
 
-export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]; fix: Fix | null; height?: number }) {
+/** `onPick`: HR is placing a site, so a tap on the map answers with the place. `setup` = HR's view, without "You". */
+export function SiteMap({ sites, fix, height = MAP_HEIGHT, setup, onPick }: {
+  sites: WorkSite[]; fix: Fix | null; height?: number; setup?: boolean; onPick?: (place: { lat: number; lng: number }) => void;
+}) {
   const ref = useRef<MapWebViewHandle>(null);
   // Which page finished loading / failed — so a rebuilt page starts fresh.
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -76,7 +79,7 @@ export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]
               <Ionicons name="cloud-offline-outline" size={22} color={colors.muted} />
             </View>
             <T kind="label" style={{ textAlign: 'center' }}>The map could not load</T>
-            <T kind="small" style={{ textAlign: 'center' }}>Check your internet. The sign above still works.</T>
+            <T kind="small" style={{ textAlign: 'center' }}>{setup ? 'Check your internet. You can still type the place.' : 'Check your internet. The sign above still works.'}</T>
           </View>
         ) : (
           <>
@@ -88,6 +91,10 @@ export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]
                 const m = e.nativeEvent.data;
                 if (m === 'ready') setReadyFor(html);
                 else if (m === 'error') giveUp();
+                else {
+                  const place = onPick ? parsePick(m) : null;
+                  if (place) onPick!(place);
+                }
               }}
               onError={giveUp}
               // Links inside the map (the OSM credit) must not open the web in this box.
@@ -97,21 +104,25 @@ export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]
               scrollEnabled={false}
               nestedScrollEnabled
               setSupportMultipleWindows={false}
-              accessibilityLabel="Map of your work site and where you are"
+              accessibilityLabel={setup ? 'Map of the work sites' : 'Map of your work site and where you are'}
               style={{ flex: 1, backgroundColor: colors.page }}
             />
             {ready ? (
               <>
-                <View style={st.legend} pointerEvents="none" accessible accessibilityLabel="Green is your work area. Blue is you.">
+                <View style={st.legend} pointerEvents="none" accessible accessibilityLabel={setup ? 'Green is where staff can clock in.' : 'Green is your work area. Blue is you.'}>
                   <View style={[st.dot, { backgroundColor: colors.green }]} />
                   <T kind="caption" style={st.legendText}>Work area</T>
-                  <View style={[st.dot, { backgroundColor: colors.info, marginLeft: 8 }]} />
-                  <T kind="caption" style={st.legendText}>You</T>
+                  {setup ? null : (
+                    <>
+                      <View style={[st.dot, { backgroundColor: colors.info, marginLeft: 8 }]} />
+                      <T kind="caption" style={st.legendText}>You</T>
+                    </>
+                  )}
                 </View>
                 <Pressable
                   onPress={() => ref.current?.injectJavaScript(RECENTER_SCRIPT)}
                   accessibilityRole="button"
-                  accessibilityLabel="Show me and my work site"
+                  accessibilityLabel={setup ? 'Show the work sites' : 'Show me and my work site'}
                   hitSlop={8}
                   style={({ pressed }) => [st.fab, pressed && { opacity: 0.7 }]}
                 >

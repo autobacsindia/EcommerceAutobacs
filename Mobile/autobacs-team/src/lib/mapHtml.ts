@@ -246,6 +246,8 @@ ${MARKER_CSS}</style>
       /** The round "show me and my work site" button. */
       window.recenter = function () { fit(true); };
       settle('ready');
+      // Only the site form listens to this (parsePick); on Today a tap does nothing.
+      map.on('click', function (e) { post('pick:' + e.lngLat.lat + ',' + e.lngLat.lng); });
     });
   };
 
@@ -346,6 +348,7 @@ ${MARKER_CSS}</style>
   };
   /** The round "show me and my work site" button. */
   window.recenter = function () { var b = frame(); if (b) fit(b, true); };
+  map.on('click', function (e) { post('pick:' + e.latlng.lat + ',' + e.latlng.lng); });
   post('ready');
 })();
 </script>
@@ -356,6 +359,12 @@ ${MARKER_CSS}</style>
 export function setMeScript(lat: number, lng: number, accuracyM: number | null): string {
   const n = (x: number | null) => (typeof x === 'number' && Number.isFinite(x) ? String(x) : '0');
   return `window.setMe && window.setMe(${n(lat)}, ${n(lng)}, ${n(accuracyM)}); true;`;
+}
+
+/** The place someone tapped, from the page's 'pick:lat,lng'; null for any other message. */
+export function parsePick(message: string): { lat: number; lng: number } | null {
+  const m = /^pick:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(message);
+  return m && Math.abs(Number(m[1])) <= 90 && Math.abs(Number(m[2])) <= 180 ? { lat: Number(m[1]), lng: Number(m[2]) } : null;
 }
 
 /** The JS the WebView runs when the recentre button is tapped. */

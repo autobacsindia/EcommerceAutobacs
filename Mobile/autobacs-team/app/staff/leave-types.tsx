@@ -5,11 +5,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, leaveSetupApi } from '../../src/api';
 import type { GrantPeriod, LeaveTypeSetup } from '../../src/api/leaveSetup';
 import { OptionField } from '../../src/calendar/OptionField';
-import { Note, Pick, Picks } from '../../src/calendar/ui';
+import { Note, Picks } from '../../src/calendar/ui';
 import { formatMonth, istMonth } from '../../src/lib/dates';
 import { Confirm } from '../../src/staff/Confirm';
 import { HrGate } from '../../src/staff/Gate';
 import { ACCRUAL_LABEL, ACCRUAL_OPTIONS, grantedText, leaveTypeForm, leaveTypeInput, leaveTypeLine, STANDARD_TYPES, type LeaveTypeForm } from '../../src/staff/leaveSetup';
+import { NumberRule, SwitchRule } from '../../src/staff/RuleFields';
 import { useSend } from '../../src/staff/useSend';
 import { spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
@@ -109,10 +110,7 @@ function TypeForm({ before, onClose }: { before?: LeaveTypeSetup; onClose: (save
   };
   const earned = f.accrual === 'comp_off';
   const number = (label: string, key: 'days' | 'carryDays' | 'noticeDays' | 'documentDays', hint: string, decimal = false) => (
-    <View style={{ gap: 4 }}>
-      <Field label={label} value={f[key]} onChangeText={(v) => set({ [key]: v })} keyboardType={decimal ? 'decimal-pad' : 'number-pad'} maxLength={5} />
-      <T kind="caption">{hint}</T>
-    </View>
+    <NumberRule label={label} value={f[key]} onChange={(v) => set({ [key]: v })} hint={hint} decimal={decimal} />
   );
   return (
     <>
@@ -137,10 +135,7 @@ function TypeForm({ before, onClose }: { before?: LeaveTypeSetup; onClose: (save
       </Card>
       <Card style={{ gap: spacing.md }}>
         {SWITCHES.filter((s) => !earned || s.earnedToo).map((s) => (
-          <View key={s.key} style={{ gap: 4, alignItems: 'flex-start' }}>
-            <Pick box label={s.label} on={f[s.key]} onPress={() => set({ [s.key]: !f[s.key] })} />
-            <T kind="caption">{s.hint}</T>
-          </View>
+          <SwitchRule key={s.key} label={s.label} hint={s.hint} on={f[s.key]} onChange={(on) => set({ [s.key]: on })} />
         ))}
       </Card>
       {problem ? <Note tone="bad">{problem}</Note> : save.error ? <Note tone="bad">{errorMessage(save.error)}</Note> : null}
