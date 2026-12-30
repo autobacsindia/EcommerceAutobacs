@@ -2,6 +2,7 @@
 import AppError from './AppError.js';
 import { PRE_ORDER, VEHICLE_LIMITS } from '../config/preOrder.js';
 import { fromPaise, toPaise } from './money.js';
+import { transfersInPaise } from './orderTransfer.js';
 
 const fail = (message) => { throw new AppError(message, 400, { expose: true }); };
 
@@ -29,6 +30,25 @@ export const PRE_ORDER_CANCEL_MESSAGE =
 /** Clause 6.1: may the customer still cancel for a full refund? */
 export const inCancelWindow = (order, now = new Date()) => isConfirmedPreOrder(order)
   && new Date(now).getTime() < new Date(order.preOrder.cancelUntil).getTime();
+
+/**
+ * Where a booking stands, for every screen and every rule about what may be done next.
+ * `overdue` only says the 7 days have passed: what happens then is a staff decision.
+ */
+export function preOrderStage(order, now = new Date()) {
+  if (!isPreOrder(order)) return null;
+  if (order.status === 'cancelled') return 'closed';
+  if (!order.preOrder.confirmedAt) return 'unpaid';
+  if (order.paymentStatus !== 'pending') return 'paid';
+  if (inCancelWindow(order, now)) return 'can_cancel';
+  if (!order.preOrder.readyAt) return 'waiting_stock';
+  return new Date(order.preOrder.balanceDueAt) > new Date(now) ? 'balance_due' : 'overdue';
+}
+
+/** What is still owed, from the server's own numbers: total (freight in it) minus paid parts. */
+export const balanceOf = (order) => fromPaise(toPaise(order.totalAmount)
+  - (order.paymentParts || []).filter((p) => p.status === 'paid').reduce((n, p) => n + toPaise(p.amount), 0)
+  - transfersInPaise(order));
 
 /** When the teams' clock starts: a pre-order's only after the customer can no longer cancel it free. */
 export const teamClockStart = (order) => new Date(Math.max(
@@ -98,7 +118,10 @@ export function customerPreOrder(order, now = new Date()) {
     vehicle: p.vehicle,
     price: p.lockedPrice,
     token: p.token,
-    balance: fromPaise(toPaise(p.lockedPrice) - toPaise(p.token)),
+    balance: p.confirmedAt ? balanceOf(order) : fromPaise(toPaise(p.lockedPrice) - toPaise(p.token)),
+    stage: preOrderStage(order, now),
+    freight: p.freight ?? null,
+    balanceDueAt: p.balanceDueAt || null,
     confirmedAt: p.confirmedAt || null,
     cancelUntil: p.cancelUntil || null,
     canCancel: inCancelWindow(order, now),

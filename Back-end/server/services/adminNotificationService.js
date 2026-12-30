@@ -33,7 +33,7 @@ import { MAIL_PURPOSE, careersAlertRecipients, isCareersMailbox } from '../utils
 import { orderNumber as orderRef } from './invoiceService.js';
 import { formatDateIST, formatDateTimeIST } from '../utils/datetime.js';
 import { variantDisplayName } from '../utils/orderLines.js';
-import { vehicleLabel } from '../utils/preOrder.js';
+import { balanceOf, preOrderStage, vehicleLabel } from '../utils/preOrder.js';
 
 /**
  * Internal alert recipients. Reads ADMIN_NOTIFICATION_EMAILS (comma-separated)
@@ -1073,6 +1073,52 @@ export const emailStaffPreOrderConfirmedAlert = async (orderId) => {
   return sendToStaff(people, {
     subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open team panel', link),
   }, `Pre-order confirmed alert (order ${orderId})`);
+};
+
+/** A pre-order's balance was verified: Procurement and Operations may dispatch it. */
+export const emailStaffPreOrderPaidAlert = async (orderId) => {
+  const order = await teamOrder(orderId);
+  const p = order?.preOrder;
+  if (preOrderStage(order) !== 'paid') return { status: 'not-found' }; // closed or refunded meanwhile
+  const people = (await Promise.all([
+    teamStaff('procurement', { headsOnly: true }),
+    teamStaff('operations', { headsOnly: true }),
+    teamStaff('accounts', { headsOnly: true }),
+  ])).flat();
+  const subject = `Pre-order ${p.bookingId}: paid in full, please dispatch`;
+  const intro = 'The balance and freight are paid. This pre-order can be dispatched now.';
+  const link = teamPanelLink('/team');
+  const rows = orderRows(order, [
+    ['Booking ID', `<strong>${escapeHtml(p.bookingId)}</strong>`],
+    ['Items', itemLines(order).map((l) => escapeHtml(l)).join('<br>')],
+    ['Vehicle', escapeHtml(vehicleLabel(p.vehicle))],
+    ['Total paid', `<strong>${escapeHtml(inr(order.totalAmount))}</strong> (freight ${escapeHtml(inr(p.freight || 0))})`],
+  ]);
+  return sendToStaff(people, {
+    subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open team panel', link),
+  }, `Pre-order paid alert (order ${orderId})`);
+};
+
+/** Balances past their due date. Nothing happens to these bookings until somebody decides. */
+export const emailStaffPreOrderOverdueAlert = async (orderIds = []) => {
+  const orders = (await Promise.all(orderIds.map((id) => teamOrder(id))))
+    .filter((o) => preOrderStage(o) === 'overdue');
+  if (!orders.length) return { status: 'nothing-due' };
+  const subject = orders.length === 1
+    ? `Pre-order ${orders[0].preOrder.bookingId}: balance not paid, please decide`
+    : `${orders.length} pre-orders: balance not paid, please decide`;
+  const intro = 'The 7 days to pay the balance have passed. Give the customer more time, or close the booking and keep the token. Nothing happens until you choose.';
+  const link = teamPanelLink('/team/pre-orders?view=overdue');
+  const rows = orders.map((o) => [
+    escapeHtml(o.preOrder.bookingId),
+    `${escapeHtml(o.shippingAddress?.fullName || '')}: ${escapeHtml(inr(balanceOf(o)))}, due ${escapeHtml(formatDateTimeIST(o.preOrder.balanceDueAt))}`,
+  ]);
+  const message = { subject, text: textOf(intro, rows, link), html: renderEmail(subject, intro, rows, 'Open pre-orders', link) };
+  const [admins, accounts] = await Promise.all([
+    sendToAdmins(message, 'Pre-order overdue alert'),
+    sendToStaff(await teamStaff('accounts', { headsOnly: true }), message, 'Pre-order overdue alert'),
+  ]);
+  return { status: 'sent', admins, accounts, count: orders.length };
 };
 
 /** A "Ship before payment" order has been paid (verified webhook or confirmed transfer). */

@@ -1,53 +1,83 @@
 /**
- * The Pre-Order Confirmation (terms clause 3): sent once, after the verified token
- * payment. It carries the Booking ID, price, token, vehicle and terms version, and
- * clause 3.1 makes it part of what confirms a booking, so a failure is retried.
- *
- * At most once: the send is claimed on the order first. A refused or failed send gives
- * the claim back; a claim left by a worker that died mid-send is not retried.
+ * Pre-order emails to the customer. Each is sent at most once: its key is claimed on the
+ * order first (`preOrder.sent.<key>`). A refused or failed send gives the claim back, so
+ * the job's retry or the hourly sweep can try again. A claim older than CLAIM_STALE_MS
+ * that never became "sent" belongs to a worker that died, and is retried.
  */
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
 import { orderUpdatesEmailTo } from '../utils/orderUpdatesEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
+import { preOrderStage } from '../utils/preOrder.js';
+import { PRE_ORDER } from '../config/preOrder.js';
 
-/** @returns {Promise<{ status: string }>} throws only on a failure worth retrying */
-export async function emailPreOrderConfirmation(orderId) {
+/** Which booking stages an email still makes sense in. Checked when it is SENT, not when it is queued. */
+const STILL_TRUE = {
+  confirmation: (stage) => stage !== 'unpaid' && stage !== 'closed',
+  ready: (stage) => ['balance_due', 'overdue'].includes(stage),
+  reminder: (stage) => stage === 'balance_due',
+  more_time: (stage) => stage === 'balance_due',
+  token_kept: (stage) => stage === 'closed',
+};
+
+/** Mongo field names cannot carry a dot; keys are built from our own words and dates. */
+const field = (key) => `preOrder.sent.${key}`;
+
+/**
+ * Claim `key` on the order. Returns null when it was already sent (or is being sent now).
+ */
+export async function claimOnce(orderId, key, now = new Date()) {
   const Order = orderRepository.model;
-  const order = await Order.findById(orderId).populate('user', 'name email').lean();
-  const p = order?.preOrder;
-  if (!p?.confirmedAt || order.status === 'cancelled') return { status: 'not-current' };
-  if (p.confirmationSentAt || p.confirmationClaimedAt) return { status: 'already-sent' };
+  const stale = new Date(now.getTime() - PRE_ORDER.CLAIM_STALE_MS);
+  const claimed = await Order.updateOne(
+    {
+      _id: orderId,
+      [`${field(key)}.sentAt`]: null,
+      $or: [{ [`${field(key)}.claimedAt`]: null }, { [`${field(key)}.claimedAt`]: { $lt: stale } }],
+    },
+    { $set: { [`${field(key)}.claimedAt`]: now } },
+  );
+  if (!claimed.modifiedCount) return null;
+  return {
+    done: () => Order.updateOne({ _id: orderId }, { $set: { [`${field(key)}.sentAt`]: new Date() } }),
+    release: () => Order.updateOne({ _id: orderId }, { $unset: { [field(key)]: '' } }),
+  };
+}
+
+/**
+ * @param {string} orderId
+ * @param {'confirmation'|'ready'|'reminder'|'more_time'|'token_kept'} kind
+ * @param {string} [key]  what makes this send unique; a second reminder has its own
+ * @returns {Promise<{ status: string }>} throws only on a failure worth retrying
+ */
+export async function emailPreOrder(orderId, kind, key = kind) {
+  const order = await orderRepository.model.findById(orderId).populate('user', 'name email').lean();
+  if (!order?.preOrder || !STILL_TRUE[kind]?.(preOrderStage(order))) return { status: 'not-current' };
   const user = order.user && typeof order.user === 'object' ? order.user : null;
-  // The contract document itself, so an "order updates: WhatsApp only" choice does not
-  // stop it: it goes to the account email instead.
+  // These carry the contract, amounts and deadlines, so an "order updates: WhatsApp only"
+  // choice does not stop them: they go to the account email instead.
   const to = String(orderUpdatesEmailTo(order, user) ?? user?.email ?? '').trim();
   if (!to || isInternalEmail(to)) {
-    console.error(`[PreOrder] ${p.bookingId} has no email address for its confirmation — tell the customer another way`);
+    console.error(`[PreOrder] ${order.preOrder.bookingId} has no email address for "${kind}" — tell the customer another way`);
     return { status: 'no-recipient' };
   }
 
-  const claimed = await Order.updateOne(
-    { _id: order._id, 'preOrder.confirmationClaimedAt': null, 'preOrder.confirmationSentAt': null },
-    { $set: { 'preOrder.confirmationClaimedAt': new Date() } },
-  );
-  if (!claimed.modifiedCount) return { status: 'already-sent' };
-  const release = () => Order.updateOne({ _id: order._id }, { $unset: { 'preOrder.confirmationClaimedAt': '' } });
-
+  const claim = await claimOnce(order._id, key);
+  if (!claim) return { status: 'already-sent' };
   let result;
   try {
-    result = await emailHandler.sendPreOrderConfirmation({ to, order, user });
+    result = await emailHandler.sendPreOrder({ kind, key, to, order, user });
   } catch (err) {
-    await release();
+    await claim.release();
     throw err;
   }
   if (result?.success) {
-    await Order.updateOne({ _id: order._id }, { $set: { 'preOrder.confirmationSentAt': new Date() } });
+    await claim.done();
     return { status: 'sent' };
   }
-  await release();
+  await claim.release();
   if (result?.retryable === false || result?.skipped) return { status: 'not-sent' };
-  throw new Error(`Pre-order confirmation failed for order ${orderId}: ${result?.error || 'unknown error'}`);
+  throw new Error(`Pre-order ${kind} email failed for order ${orderId}: ${result?.error || 'unknown error'}`);
 }
 
-export default { emailPreOrderConfirmation };
+export default { emailPreOrder, claimOnce };

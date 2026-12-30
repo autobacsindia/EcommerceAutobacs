@@ -15,6 +15,7 @@ import { runLeadAutoAssignSweep } from './leadAutoAssign/index.js';
 import { runSalesNudges } from './gtmSales/nudges.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
+import { sweepPreOrders } from './preOrderStaffService.js';
 import { sweepOpenRefunds } from './refundSweepService.js';
 import { recomputeSalesScores } from './salesScoreService.js';
 import { checkInboundLiveness, sweepSlaBreaches, requeueStuckInbound } from './supportHealthService.js';
@@ -1079,6 +1080,9 @@ class CronService {
           // "Ship before payment": missed captures, links after dispatch, overdue chasing.
           .then(() => sweepPayLater())
           .catch(err => console.error('[CronService] Pay-later sweep failed:', err.message))
+          // Pre-orders: lost emails, balance reminders, overdue balances waiting for a decision.
+          .then(() => sweepPreOrders())
+          .catch(err => console.error('[CronService] Pre-order sweep failed:', err.message))
       )
     );
     this.scheduledTasks.push({

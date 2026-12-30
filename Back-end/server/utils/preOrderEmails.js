@@ -2,7 +2,7 @@
 import { storefrontOrigin } from './storefrontUrl.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
 import { formatDateTimeIST, formatLongDateIST } from './datetime.js';
-import { vehicleLabel } from './preOrder.js';
+import { balanceOf, vehicleLabel } from './preOrder.js';
 import { fromPaise, toPaise } from './money.js';
 
 const esc = (s) => String(s ?? '')
@@ -58,7 +58,7 @@ export const orderButton = (order, label = 'See your booking') => {
 };
 
 /** Terms clause 3.2: price, token, declared vehicle details and the terms version. */
-export function preOrderConfirmationEmail({ order, user = null, company }) {
+function preOrderConfirmationEmail({ order, user = null, company }) {
   const p = order.preOrder;
   const origin = storefrontOrigin();
   return preOrderFrame({
@@ -84,3 +84,70 @@ export function preOrderConfirmationEmail({ order, user = null, company }) {
     button: orderButton(order),
   });
 }
+
+const moneyRows = (order) => [
+  ['Product', itemName(order)],
+  ['Locked price (GST included)', inr(order.preOrder.lockedPrice)],
+  ['Freight, insurance and handling', inr(order.preOrder.freight || 0)],
+  ['Token already paid', `− ${inr(order.preOrder.token)}`],
+  ['To pay now', inr(balanceOf(order))],
+  ['Pay by', formatDateTimeIST(order.preOrder.balanceDueAt)],
+];
+/** The live balance link; the order page when it has run out (it says what to do). */
+const payButton = (order) => {
+  const part = (order.paymentParts || []).find((p) => p.status === 'pending' && new Date(p.expiresAt) > new Date());
+  return part ? { label: `Pay ${inr(part.amount)}`, url: part.linkUrl } : orderButton(order);
+};
+const DISPATCH = 'We dispatch your product as soon as the balance is received in full.';
+const CONSEQUENCE = 'If it is not paid by then, the Pre-Order Terms let us close the booking and keep the token. Please write to us before that date if you need help.';
+
+function preOrderReadyEmail({ order, user = null, company }) {
+  return preOrderFrame({
+    order, user, company,
+    subject: `Ready to dispatch: please pay the balance for ${order.preOrder.bookingId}`,
+    heading: 'Your product is ready to dispatch',
+    intro: 'Your pre-ordered product is ready. Please pay the balance so we can send it to you.',
+    rows: moneyRows(order), paragraphs: [DISPATCH, CONSEQUENCE], button: payButton(order),
+  });
+}
+
+function preOrderReminderEmail({ order, user = null, company }) {
+  const by = formatDateTimeIST(order.preOrder.balanceDueAt);
+  return preOrderFrame({
+    order, user, company,
+    subject: `Reminder: balance for ${order.preOrder.bookingId} is due by ${by}`,
+    heading: 'Your balance is due soon',
+    intro: `Your product is ready and waiting. The balance is due by ${by}.`,
+    rows: moneyRows(order), paragraphs: [DISPATCH, CONSEQUENCE], button: payButton(order),
+  });
+}
+
+function preOrderMoreTimeEmail({ order, user = null, company }) {
+  const by = formatDateTimeIST(order.preOrder.balanceDueAt);
+  return preOrderFrame({
+    order, user, company,
+    subject: `More time to pay the balance for ${order.preOrder.bookingId}`,
+    heading: 'You have more time to pay',
+    intro: `The balance for your pre-order is now due by ${by}.`,
+    rows: moneyRows(order), paragraphs: [DISPATCH], button: payButton(order),
+  });
+}
+
+function preOrderTokenKeptEmail({ order, user = null, company }) {
+  return preOrderFrame({
+    order, user, company,
+    subject: `Your pre-order ${order.preOrder.bookingId} has been closed`,
+    heading: 'Your pre-order has been closed',
+    intro: `The balance was not received by ${formatDateTimeIST(order.preOrder.balanceDueAt)}, so we have closed this booking. Under clause 5.3 of the Pre-Order Terms you accepted, the token is not refunded.`,
+    rows: [['Product', itemName(order)], ['Token', inr(order.preOrder.token)], ['Pre-Order Terms accepted', `version ${order.preOrder.termsVersion}`]],
+    paragraphs: ['If you think this is a mistake, please write to us.'],
+  });
+}
+
+export const PRE_ORDER_EMAILS = Object.freeze({
+  confirmation: preOrderConfirmationEmail,
+  ready: preOrderReadyEmail,
+  reminder: preOrderReminderEmail,
+  more_time: preOrderMoreTimeEmail,
+  token_kept: preOrderTokenKeptEmail,
+});

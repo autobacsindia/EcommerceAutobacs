@@ -29,7 +29,7 @@ const { default: orderStatusService } = await import('../services/orderStatusSer
 const teamWorkflowService = await import('../services/teamWorkflowService.js');
 const { saleFilter } = await import('../utils/orderStatusGroups.js');
 const { default: emailHandler } = await import('../services/emailHandler.js');
-const { emailPreOrderConfirmation } = await import('../services/preOrderEmailService.js');
+const { emailPreOrder } = await import('../services/preOrderEmailService.js');
 const { CURRENT_PREORDER_TERMS_VERSION } = await import('../config/legalDocuments.js');
 
 const { default: cacheService } = await import('../services/cacheService.js');
@@ -348,13 +348,13 @@ describe('the Pre-Order Confirmation email', () => {
   it('is sent once with the Booking ID, price, token, vehicle and terms version; a failed send can retry', async () => {
     const { order } = await booked();
     const send = jest.spyOn(emailHandler, 'sendEmail').mockResolvedValue({ success: true });
-    expect((await emailPreOrderConfirmation(order._id)).status).toBe('not-current'); // not paid yet
+    expect((await emailPreOrder(order._id, 'confirmation')).status).toBe('not-current'); // not paid yet
     await razorpayService.handlePaymentLinkPaid(paid(order));
 
     send.mockResolvedValueOnce({ success: false, error: 'timeout' });
-    await expect(emailPreOrderConfirmation(order._id)).rejects.toThrow(/timeout/);
-    expect((await emailPreOrderConfirmation(order._id)).status).toBe('sent');
-    expect((await emailPreOrderConfirmation(order._id)).status).toBe('already-sent');
+    await expect(emailPreOrder(order._id, 'confirmation')).rejects.toThrow(/timeout/);
+    expect((await emailPreOrder(order._id, 'confirmation')).status).toBe('sent');
+    expect((await emailPreOrder(order._id, 'confirmation')).status).toBe('already-sent');
     expect(send).toHaveBeenCalledTimes(2);
 
     const { text, html } = send.mock.calls[1][0];

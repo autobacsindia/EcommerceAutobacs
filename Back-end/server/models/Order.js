@@ -332,9 +332,22 @@ const OrderSchema = new mongoose.Schema({
       confirmedAt: Date,
       cancelUntil: Date,
       outerDate: Date,
-      // The Pre-Order Confirmation email: claimed (in flight), then sent. Once only.
-      confirmationClaimedAt: Date,
-      confirmationSentAt: Date,
+      // "Ready to dispatch": staff entered the freight; the balance link is open.
+      readyClaimedAt: Date,
+      readyAt: Date,
+      freight: { type: Number, min: 0 }, // rupees, at actuals (clause 8.2)
+      balanceDueAt: Date,
+      balancePaidAt: Date,
+      // Every staff decision on the booking, oldest first. Never edited.
+      decisions: [new mongoose.Schema({
+        action: { type: String, enum: ['ready', 'more_time', 'token_kept'], required: true },
+        at: { type: Date, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, default: '' },
+        note: { type: String, default: '' },
+      }, { _id: false })],
+      // Emails and alerts, each at most once: { <key>: { claimedAt, sentAt } }.
+      sent: { type: Map, of: new mongoose.Schema({ claimedAt: Date, sentAt: Date }, { _id: false }) },
     }, { _id: false }),
     default: undefined,
   },
@@ -1977,6 +1990,12 @@ OrderSchema.index({ listDate: -1, _id: -1 }, { name: 'order_list_date' });
 OrderSchema.index(
   { paymentStatus: 1, 'payLater.approvedAt': -1, _id: -1 },
   { partialFilterExpression: { 'payLater.approvedAt': { $type: 'date' } }, name: 'order_pay_later' }
+);
+// Pre-order bookings (services/preOrderStaffService.js): the staff list and the sweep.
+// Partial, so it holds only confirmed bookings.
+OrderSchema.index(
+  { 'preOrder.confirmedAt': -1, _id: -1 },
+  { partialFilterExpression: { 'preOrder.confirmedAt': { $type: 'date' } }, name: 'order_pre_order' }
 );
 // Accounts' B2B / B2C check (services/salesTypeService.js): both lists, newest
 // first. Partial, so it holds only GTM orders that carry a check — not every order.

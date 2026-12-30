@@ -596,12 +596,12 @@ class EmailHandler {
     return this.sendEmail({ to, subject, text, html, track });
   }
 
-  /** The Pre-Order Confirmation — provider-only; the once-only claim is in preOrderEmailService. */
-  async sendPreOrderConfirmation({ to, order, user = null }) {
-    const { preOrderConfirmationEmail } = await import('../utils/preOrderEmails.js');
+  /** Every pre-order email — provider-only; the once-only claim is in preOrderEmailService. */
+  async sendPreOrder({ kind, key, to, order, user = null }) {
+    const { PRE_ORDER_EMAILS } = await import('../utils/preOrderEmails.js');
     const { companyInfo } = await import('../config/company.js');
-    const { subject, text, html } = preOrderConfirmationEmail({ order, user, company: companyInfo });
-    const track = emailTrack('other', { order, user, key: `preorder-confirmation:${order._id}` });
+    const { subject, text, html } = PRE_ORDER_EMAILS[kind]({ order, user, company: companyInfo });
+    const track = emailTrack('other', { order, user, key: `preorder-${key}:${order._id}` });
     return this.sendEmail({ to, subject, text, html, track });
   }
 

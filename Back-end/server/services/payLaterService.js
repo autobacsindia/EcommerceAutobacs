@@ -38,9 +38,11 @@ import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { PAY_LATER, UNPAID_PAYMENT_STATUSES, payLaterDueFilter } from '../config/payLater.js';
 import { publicEmail } from '../utils/customerContact.js';
-import { paise, istDayKey, dueAtFor, dispatchedAtOf, shapePayLater } from '../utils/payLater.js';
+import { inChaseHours, paise, istDayKey, dueAtFor, dispatchedAtOf, shapePayLater } from '../utils/payLater.js';
 import { payLaterTypeProblem, shapeSalesType } from '../utils/salesType.js';
 import { typeChangeOption } from './salesTypeService.js';
+
+export { inChaseHours };
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -57,12 +59,6 @@ const mayApprove = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const SWEEP_LIMIT = 200; // per run; the hourly sweep picks up the rest next time
 const DAY_SECONDS = 24 * 60 * 60;
 const MIN_LINK_AGE_MS = 10 * 60 * 1000; // give the webhook time before asking Razorpay
-/** 10:00–19:00 IST: when a reminder SMS and the overdue email may go out. */
-export const inChaseHours = (now = new Date()) => {
-  const h = new Date(new Date(now).getTime() + 330 * 60 * 1000).getUTCHours();
-  return h >= 10 && h < 19;
-};
-
 // Best-effort, never throws, a no-op without Redis (queue/queues.js).
 const enqueue = (job, data) => enqueueNotification(job, data);
 

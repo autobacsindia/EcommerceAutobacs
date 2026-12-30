@@ -54,7 +54,7 @@
  *                                                          ProductQuestion / Review / ReturnRequest (idempotent)
  */
 
-import { emailPreOrderConfirmation } from '../../services/preOrderEmailService.js';
+import { emailPreOrder } from '../../services/preOrderEmailService.js';
 import { shouldReportJobFailure } from '../../utils/jobFailureReport.js';
 import { Worker, UnrecoverableError } from 'bullmq';
 import { META_LEAD_SHEET_JOB, flushMetaLeadSheetWrites } from '../../services/metaLeadSheetWriter.js';
@@ -96,6 +96,8 @@ import {
   emailStaffSalesPaidAlert,
   emailStaffPayLaterApprovedAlert,
   emailStaffPreOrderConfirmedAlert,
+  emailStaffPreOrderPaidAlert,
+  emailStaffPreOrderOverdueAlert,
   emailStaffPayLaterPaidAlert,
   emailPayLaterOverdueAlert,
   emailTeamShippedAlert,
@@ -362,7 +364,10 @@ const handlers = {
   },
 
   // Pre-orders (services/preOrderService.js).
-  'send-preorder-confirmation': async (job) => { await emailPreOrderConfirmation(job.data.orderId); },
+  'send-preorder-confirmation': async (job) => { await emailPreOrder(job.data.orderId, 'confirmation'); },
+  'send-preorder-email': async (job) => { await emailPreOrder(job.data.orderId, job.data.kind, job.data.key); },
+  'send-staff-preorder-paid-alert': async (job) => { await emailStaffPreOrderPaidAlert(job.data.orderId); },
+  'send-staff-preorder-overdue-alert': async (job) => { await emailStaffPreOrderOverdueAlert(job.data.orderIds); },
   'send-staff-preorder-confirmed-alert': async (job) => { await emailStaffPreOrderConfirmedAlert(job.data.orderId); },
 
   // "Ship before payment" (services/payLaterService.js). Senders never throw.

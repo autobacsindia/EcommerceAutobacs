@@ -664,12 +664,14 @@ class RazorpayService {
     let orderNowPaid = false;
     let partNowPaid = false;
     let preOrderNowConfirmed = false;
+    let isPreOrder = false;
     try {
       await session.withTransaction(async () => {
         orderNowPaid = false;
         partNowPaid = false;
         preOrderNowConfirmed = false;
         const order = await orderRepository.findById(orderId, [], session);
+        isPreOrder = !!order?.preOrder?.bookingId;
         if (!order) throw new Error('Order not found');
         const part = (order.paymentParts || []).find((p) => p.linkId === linkId);
         if (!part) throw new Error('Payment part not found');
@@ -727,6 +729,7 @@ class RazorpayService {
 
         if (order.paymentStatus !== 'paid' && paidPaise >= totalPaise) {
           order.paymentStatus = 'paid';
+          if (order.preOrder?.bookingId) order.preOrder.balancePaidAt = part.paidAt;
           stampRazorpayVerified(order, paymentEntity.id);
           // The first part paid stands as "the" payment for code that reads one.
           const firstPaid = [...order.paymentParts]
@@ -784,7 +787,7 @@ class RazorpayService {
       await session.endSession();
     }
 
-    if (orderNowPaid) this._afterOrderPaid(orderId);
+    if (orderNowPaid) this._afterOrderPaid(orderId, { preOrder: isPreOrder });
     // Post-commit and only by the delivery that confirmed it, so a retry never re-sends.
     if (preOrderNowConfirmed) this._afterPreOrderConfirmed(orderId);
     return { partPaid: partNowPaid, orderPaid: orderNowPaid, alreadyProcessed: !partNowPaid };
@@ -927,7 +930,9 @@ class RazorpayService {
    *   be wrong; accounts and the seller get a "payment received" alert instead.
    *   The invoice, affiliate and Meta steps are the same as any paid order.
    */
-  _afterOrderPaid(orderId, { paidLater = false } = {}) {
+  _afterOrderPaid(orderId, { paidLater = false, preOrder = false } = {}) {
+    // The teams have worked on these since before they were paid: "new order" would be wrong.
+    const alreadyKnown = paidLater || preOrder;
     // ── Order confirmation + invoice email (best-effort, post-commit) ─────────
     // Enqueued only after the transaction commits so a rolled-back payment never
     // emails an invoice, and only by the delivery that actually created the payment
@@ -947,12 +952,19 @@ class RazorpayService {
             console.error(`[Queue] Failed to enqueue send-staff-pay-later-paid-alert for ${orderId}:`, err.message)
           );
       }
+      if (preOrder) {
+        queue
+          .add('send-staff-preorder-paid-alert', { orderId })
+          .catch((err) =>
+            console.error(`[Queue] Failed to enqueue send-staff-preorder-paid-alert for ${orderId}:`, err.message)
+          );
+      }
       // WhatsApp "order confirmed" beside the invoice email — same create-once gate.
-      if (!paidLater) enqueueOrderWhatsApp(orderId, 'confirmed');
+      if (!alreadyKnown) enqueueOrderWhatsApp(orderId, 'confirmed');
 
       // Tell the support inbox there is a paid order to fulfil. Same
       // create-once gate as the invoice, so a duplicate webhook can't re-alert.
-      if (!paidLater) queue
+      if (!alreadyKnown) queue
         .add('send-admin-order-placed-alert', { orderId })
         .catch((err) =>
           console.error(`[Queue] Failed to enqueue send-admin-order-placed-alert for ${orderId}:`, err.message)
@@ -961,7 +973,7 @@ class RazorpayService {
       // Every paid order now enters the team workflow (website or sales panel):
       // tell the Accounts, Procurement and Operations heads, and the sales person
       // on their own orders. Same create-once gate, so a webhook retry can't re-alert.
-      if (!paidLater) queue
+      if (!alreadyKnown) queue
         .add('send-staff-sales-paid-alert', { orderId })
         .catch((err) =>
           console.error(`[Queue] Failed to enqueue send-staff-sales-paid-alert for ${orderId}:`, err.message)

@@ -18,6 +18,22 @@ export const PRE_ORDER = Object.freeze({
    * leadSweepService marks an unpaid website order expired.
    */
   TOKEN_LINK_TTL_MS: 6 * HOUR,
+  /** Clause 5.3: the balance is due this long after the "ready to dispatch" message. */
+  BALANCE_DAYS: 7,
+  /**
+   * How long the balance link itself stays payable. Longer than the 7 days on purpose:
+   * after the due date the booking waits for a staff decision, and a customer who pays
+   * before anyone decides should be able to.
+   */
+  BALANCE_LINK_TTL_MS: 30 * DAY,
+  /** A reminder goes out once when this many days or fewer are left. */
+  REMIND_DAYS_LEFT: Object.freeze([3, 1]),
+  /** More time a member of staff may give at once. */
+  MAX_MORE_DAYS: 30,
+  /** An email or "ready" claim left by a crashed worker is retried after this long. */
+  CLAIM_STALE_MS: 10 * 60 * 1000,
+  NOTE_MIN: 3,
+  NOTE_MAX: 500,
   DAY_MS: DAY,
 });
 

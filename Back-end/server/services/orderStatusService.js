@@ -270,7 +270,10 @@ class OrderStatusService {
       // A pre-order's 40% token was verified (razorpayService.processPaymentPart ONLY):
       // the booking goes to the teams with the balance still owed. Like payLater it
       // never touches paymentStatus, so dispatch stays blocked until the balance is in.
-      preOrderConfirmed = false
+      preOrderConfirmed = false,
+      // Staff closed a pre-order (preOrderStaffService ONLY), which settles its money.
+      // { decision }: recorded on the booking in the same save that closes it.
+      preOrderClosing = null
     } = options;
 
     try {
@@ -348,7 +351,10 @@ class OrderStatusService {
         order.paymentStatus = 'pending';
       }
 
-      if (newStatus === 'cancelled' && isConfirmedPreOrder(order)) throw new Error(PRE_ORDER_CANCEL_MESSAGE);
+      if (newStatus === 'cancelled' && isConfirmedPreOrder(order) && !preOrderClosing) throw new Error(PRE_ORDER_CANCEL_MESSAGE);
+
+      // The balance landed while staff were closing the booking: the payment wins.
+      if (preOrderClosing && order.paymentStatus === 'paid') throw new Error('The balance has just been paid. Reload the booking.');
 
       // Pre-Order Terms 5.3: no dispatch until the balance is paid in full. shipmentService
       // refuses the parcel; this stops the status menu and the bulk bar as well.
@@ -410,6 +416,12 @@ class OrderStatusService {
             order.cancellationReason = reason;
           }
           order.cancelledBy = cancelledBy || (isAdmin ? 'admin' : 'customer');
+          if (preOrderClosing) {
+            order.preOrder.decisions.push(preOrderClosing.decision);
+            for (const part of order.paymentParts || []) {
+              if (part.status === 'pending') Object.assign(part, { status: 'cancelled', cancelledAt: new Date() });
+            }
+          }
 
           /*
             Money already captured → flag a pending refund for manual processing.
@@ -472,7 +484,7 @@ class OrderStatusService {
       */
       order.$where = { ...(order.$where || {}), status: currentStatus };
       // Ship before payment: a payment that landed meanwhile wins, never the approval.
-      if (payLater) order.$where.paymentStatus = { $ne: 'paid' };
+      if (payLater || preOrderClosing) order.$where.paymentStatus = { $ne: 'paid' };
       try {
         await orderRepository.save(order, session);
       } catch (error) {

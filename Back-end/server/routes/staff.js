@@ -100,6 +100,7 @@ import staffDepartureRoutes from './staffDepartures.js';
 import staffPastMemberRoutes from './staffPastMembers.js';
 import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
+import staffPreOrderRoutes from './staffPreOrders.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffCheckoutRescueRoutes from './staffCheckoutRescue.js';
 import staffOrderInstallerRoutes from './staffOrderInstallers.js';
@@ -242,6 +243,8 @@ router.use('/past-members', staffPastMemberRoutes);
 // Past (offline) sales (routes/pastSales.js) — GTM sellers, accounts, admin.
 router.use('/past-sales', pastSaleRoutes);
 
+// Pre-order bookings (routes/staffPreOrders.js) — ready to dispatch, balance, decisions.
+router.use('/pre-orders', staffPreOrderRoutes);
 // Returns (routes/staffReturns.js) — raise, review, pickup, inspect, refund, supplier claims.
 router.use('/returns', staffReturnRoutes);
 
