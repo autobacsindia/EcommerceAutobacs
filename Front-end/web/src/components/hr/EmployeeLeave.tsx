@@ -11,6 +11,8 @@ import type { LeaveRequest, LeaveStatus, LeaveType } from '@/lib/hr/types';
 import StatusChip, { type ChipTone } from './StatusChip';
 import { useHrList } from './useHrList';
 import { HrErrorState, HrLoadMore, HrLoading, hrBtnDanger, hrBtnGhost, hrBtnPrimary, hrCard, hrInput, hrTable, hrTd, hrTh } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { balanceMessage, leaveAppliedMessage, leaveCancelledMessage, nameOf } from './hrMessages';
 
 export const LEAVE_STATUS: Record<LeaveStatus, { label: string; tone: ChipTone }> = {
   pending_head: { label: 'Waiting for team head', tone: 'warn' },
@@ -56,7 +58,12 @@ function ApplyForThem({ employeeId, types, onDone }: { employeeId: string; types
       clientRequestId: idRef.current, leaveType: f.leaveType, from: f.from, to: f.to,
       firstHalfOnly: single && f.half === 'first', secondHalfOnly: single && f.half === 'second', reason: f.reason.trim(),
     }),
-    onSuccess: () => { idRef.current = newId('hrl'); invalidateLeave(qc, employeeId); onDone(); },
+    onSuccess: (res) => {
+      idRef.current = newId('hrl');
+      invalidateLeave(qc, employeeId);
+      showActionMessage(leaveAppliedMessage(nameOf(qc, employeeId), res.request));
+      onDone();
+    },
     onError: (err) => setError(describeHrError(err).message),
   });
   const submit = (e: FormEvent) => {
@@ -112,7 +119,12 @@ function CorrectBalance({ employeeId, types, onDone }: { employeeId: string; typ
   const idRef = useRef(newId('adj'));
   const m = useMutation({
     mutationFn: (deltaHalfDays: number) => hrApi.adjustLeaveBalance(employeeId, { leaveType, year, deltaHalfDays, reason: reason.trim(), clientRequestId: idRef.current }),
-    onSuccess: () => { idRef.current = newId('adj'); invalidateLeave(qc, employeeId); onDone(); },
+    onSuccess: (_res, delta) => {
+      idRef.current = newId('adj');
+      invalidateLeave(qc, employeeId);
+      showActionMessage(balanceMessage(employeeId, nameOf(qc, employeeId), types.find((t) => t.id === leaveType)?.name ?? 'Leave', delta, reason.trim()));
+      onDone();
+    },
     onError: (err) => setError(describeHrError(err).message),
   });
   const submit = (e: FormEvent) => {
@@ -154,7 +166,11 @@ function LeaveRow({ r, employeeId, readOnly }: { r: LeaveRequest; employeeId: st
   const [error, setError] = useState<string | null>(null);
   const m = useMutation({
     mutationFn: () => hrApi.cancelLeaveAsHr(r.id, why.trim()),
-    onSuccess: () => { setCancelling(false); invalidateLeave(qc, employeeId); },
+    onSuccess: () => {
+      setCancelling(false);
+      invalidateLeave(qc, employeeId);
+      showActionMessage(leaveCancelledMessage(nameOf(qc, employeeId), r, why.trim(), r.status === 'approved'));
+    },
     onError: (err) => {
       const v = describeHrError(err);
       setError(v.message);

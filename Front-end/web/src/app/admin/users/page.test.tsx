@@ -5,6 +5,9 @@ import AdminUsersPage from './page';
 import apiClient from '@/lib/api';
 
 // Mock dependencies
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/api');
 
 // The page reads user data via TanStack Query, so tests render it in a provider.

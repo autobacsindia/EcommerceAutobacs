@@ -8,6 +8,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CouponForm, { couponToForm, EMPTY_COUPON } from './CouponForm';
 import apiClient from '@/lib/api';
 
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/lib/usePanel', () => ({ usePanel: () => ({ base: '/admin' }) }));
 jest.mock('@/lib/api', () => ({ __esModule: true, default: { put: jest.fn(), post: jest.fn() } }));

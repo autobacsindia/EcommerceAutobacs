@@ -11,6 +11,8 @@ import type { EmployeeDocument, EmployeeDocumentKind, PayslipRow } from '@/lib/h
 import StatusChip from './StatusChip';
 import { useHrList } from './useHrList';
 import { HrErrorState, HrLoadMore, HrLoading, hrBtnGhost, hrBtnPrimary, hrCard, hrInput } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { documentMessage, nameOf } from './hrMessages';
 
 export const DOC_KIND_LABEL: Record<EmployeeDocumentKind, string> = {
   offer_letter: 'Offer letter',
@@ -49,7 +51,11 @@ function UploadForm({ employeeId, onDone }: { employeeId: string; onDone: () => 
   const inputRef = useRef<HTMLInputElement>(null);
   const m = useMutation({
     mutationFn: () => hrApi.uploadDocument(employeeId, file as File, kind, note.trim()),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: hrKeys.documents(employeeId) }); onDone(); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: hrKeys.documents(employeeId) });
+      showActionMessage(documentMessage(employeeId, nameOf(qc, employeeId), DOC_KIND_LABEL[kind], file?.name ?? 'the file'));
+      onDone();
+    },
     onError: (err) => setError(describeHrError(err).message),
   });
   const submit = (e: FormEvent) => {

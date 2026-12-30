@@ -12,6 +12,8 @@ import StatusChip from './StatusChip';
 import { SiteLocationPicker, SitesOverviewMap, latLngFromText, parseLatLng, round6 } from './SiteMap';
 import { useHrList } from './useHrList';
 import { HrEmpty, HrErrorState, HrLoadMore, HrLoading, HrPageHeader, hrBtnGhost, hrBtnPrimary, hrCard, hrInput } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { settingsMessage, siteMessage } from './hrMessages';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -38,7 +40,11 @@ function SiteForm({ site, onDone }: { site?: WorkSite; onDone: () => void }) {
       const body = { name: f.name.trim(), address: f.address.trim(), lat: Number(f.lat), lng: Number(f.lng), radiusM: radius };
       return site ? hrApi.updateSite(site.id, site.rev, body) : hrApi.createSite(body);
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: hrKeys.sites() }); onDone(); },
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: hrKeys.sites() });
+      showActionMessage(siteMessage(res.site, !site));
+      onDone();
+    },
     onError: (err) => setError(describeHrError(err).message),
   });
   const submit = (e: FormEvent) => {
@@ -178,6 +184,20 @@ const ALARM_NUMBERS: { key: 'alarmRepeatMinutes' | 'alarmRepeatTimes' | 'breaksP
   { key: 'breakMinutes', label: 'Each break (minutes)', min: 5, max: 180 },
 ];
 
+const SWITCH_LABEL: Partial<Record<keyof HrSettingsInput, string>> = {
+  punchMovementCheck: 'Head movement at clock-in', leaveHeadStep: 'Team head approves leave before HR',
+  includeIncentives: 'Roav Points on payslips', clockInReminder: 'Reminder to clock in', clockOutReminder: 'Reminder to clock out',
+};
+
+/** One line per setting that was changed, with its new value. */
+function savedSettings(input: HrSettingsInput): string[] {
+  const labels = new Map<string, string>([...NUMBER_FIELDS, ...ALARM_NUMBERS, ...ALARM_SWITCHES].map((x) => [x.key, x.label]));
+  return Object.entries(input).map(([k, v]) => {
+    const label = SWITCH_LABEL[k as keyof HrSettingsInput] ?? labels.get(k) ?? k;
+    return `${label}: ${typeof v === 'boolean' ? (v ? 'on' : 'off') : v}`;
+  });
+}
+
 function SettingsForm({ settings }: { settings: HrSettings }) {
   const qc = useQueryClient();
   const [initial] = useState<Required<HrSettingsInput>>(() => ({
@@ -196,7 +216,11 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const save = useMutation({
     mutationFn: (input: HrSettingsInput) => hrApi.updateSettings(settings.rev, input),
-    onSuccess: (res) => { qc.setQueryData(hrKeys.settings(), res); setMsg({ ok: true, text: 'Saved.' }); },
+    onSuccess: (res, input) => {
+      qc.setQueryData(hrKeys.settings(), res);
+      setMsg(null);
+      showActionMessage(settingsMessage('general', 'HR settings saved', savedSettings(input)));
+    },
     onError: (err) => {
       const v = describeHrError(err);
       setMsg({ ok: false, text: v.message });

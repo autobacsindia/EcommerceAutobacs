@@ -5,6 +5,9 @@ import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { addressBar } from '@/test-utils/addressBarMock';
 
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/api');
 // How the refund is paid (bank transfer sent to the admin, or Razorpay) has its own tests
 // (AdminReturnPayout.test.tsx); here the admin's own form is what is under test.
@@ -267,12 +270,17 @@ describe('AdminReturnsPage (new flow)', () => {
       if (endpoint === API_ENDPOINTS.RETURN_REFUND_PREVIEW('ret000001')) return Promise.resolve({ preview: ourFault(false) } as never);
       return Promise.resolve({ request: ready } as never);
     });
+    // The gateway refuses once, then takes it.
+    const refundAnswer = jest.fn()
+      .mockRejectedValueOnce(new Error('Not enough balance'))
+      .mockResolvedValue({ refund: { status: 'processing', amount: 10200 } });
+    window.alert = jest.fn();
     mockApi.post.mockImplementation((endpoint: string, body?: unknown) => {
       if (endpoint === API_ENDPOINTS.RETURN_REFUND_PREVIEW('ret000001')) {
         const picked = ((body as { serviceLines?: unknown[] })?.serviceLines || []).length > 0;
         return Promise.resolve({ preview: ourFault(picked) } as never);
       }
-      return Promise.resolve({} as never);
+      return refundAnswer();
     });
     const refundPosts = () => mockApi.post.mock.calls.filter(([e]) => e === API_ENDPOINTS.RETURN_REFUND('ret000001'));
 
@@ -301,6 +309,16 @@ describe('AdminReturnsPage (new flow)', () => {
     fireEvent.click(second);
     fireEvent.click(screen.getByRole('button', { name: /yes, send ₹10,200.00/i }));
     await waitFor(() => expect(refundPosts()).toHaveLength(1));
+    // Refused: the error, and no success message.
+    await waitFor(() => expect(window.alert).toHaveBeenCalledWith('Not enough balance'));
+    expect(mockTold).not.toHaveBeenCalled();
+
+    const again = await screen.findByRole('button', { name: /refund ₹10,200.00/i });
+    await waitFor(() => expect(again).toBeEnabled());
+    fireEvent.click(again);
+    fireEvent.click(screen.getByRole('button', { name: /yes, send ₹10,200.00/i }));
+    await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringMatching(/^Refund of ₹10,200 sent for return /) })));
+    expect(mockTold).toHaveBeenCalledTimes(1);
   });
 
   it('blocks the refund button and shows the reason when the server refuses the choices', async () => {

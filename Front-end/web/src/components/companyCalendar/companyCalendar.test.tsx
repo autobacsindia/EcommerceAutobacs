@@ -99,7 +99,7 @@ it('a double tap on Save sends one event', async () => {
   fireEvent.change(box.getByLabelText('Title'), { target: { value: 'All hands' } });
   fireEvent.click(box.getByRole('button', { name: 'Save' }));
   fireEvent.click(box.getByRole('button', { name: 'Save' }));
-  expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  expect(await screen.findByText(/^“.*” saved for /)).toBeInTheDocument();
   expect(writes()).toHaveLength(1);
   expect(api.post).toHaveBeenCalledWith('/staff/company-calendar/events', expect.objectContaining({ kind: 'meeting', title: 'All hands', day: TODAY, endDay: TODAY, audience: { mode: 'all', teams: [], people: [] }, clientId: expect.any(String) }));
 });

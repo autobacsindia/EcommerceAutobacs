@@ -15,6 +15,7 @@ import {
 } from '../../../utils/listQuery.js';
 import { recordHrAudit } from '../audit.js';
 import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
+import { notifyCorrectionDecided } from '../notify/index.js';
 import { fail } from './errors.js';
 import { withEmployeeNames } from './employeeNames.js';
 import { withTx, isDuplicateKey } from './tx.js';
@@ -165,6 +166,10 @@ export async function decideCorrection(actor, id, { decision, note = '', rev } =
       changes: [{ field: 'status', from: 'pending', to: row.status }],
     });
     return { correction: shapeCorrection(row), day: shapeDay(day) };
+  });
+  // After the commit, and never throws: the decision stands either way.
+  await notifyCorrectionDecided({
+    employeeId: employee._id, correctionId: c._id, date: c.date, punchType: c.punchType, decision: result.correction.status,
   });
   return result;
 }

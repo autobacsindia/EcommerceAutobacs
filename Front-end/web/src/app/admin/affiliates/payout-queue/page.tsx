@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, BellRing, PauseCircle } from 'lucide-react';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { payoutMessage } from '@/components/admin/adminMessages';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatDateIST } from '@/lib/datetime';
 import { usePayoutQueue, type PayoutQueueRow } from '@/hooks/queries/useAffiliate';
@@ -88,7 +90,8 @@ function AdminAffiliatePayoutQueue() {
     setBusyId(row._id);
     setActionError(null);
     try {
-      await apiClient.post(`${API_ENDPOINTS.AFFILIATES_ADMIN}/${row._id}/payouts`, {});
+      const { payout } = await apiClient.post<{ payout?: { _id: string; netPaise?: number } }>(`${API_ENDPOINTS.AFFILIATES_ADMIN}/${row._id}/payouts`, {});
+      if (payout) showActionMessage(payoutMessage('built', row.name, payout));
       // Invalidate the whole affiliate prefix: the batch changes this queue AND the
       // affiliate's own view of what they are owed.
       await queryClient.invalidateQueries({ queryKey: affiliateKeys.all });

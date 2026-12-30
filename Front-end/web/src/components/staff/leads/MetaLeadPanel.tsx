@@ -9,6 +9,8 @@ import { formatDateTimeIST, formatIsoDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { metaLeadDate, readableSheetLabel, readableSheetValue, type MetaLead, type MetaLeadDetail, type MetaLeadYou } from './metaLeadTypes';
 import { DateTimeField } from '@/components/ui/DateField';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { leadEditedMessage } from './leadMessages';
 
 type TextField = 'name' | 'phone' | 'email' | 'product' | 'campaign' | 'salesPerson' | 'status' | 'followUp1' | 'followUp2';
 
@@ -70,6 +72,11 @@ export default function MetaLeadPanel({ lead, onClose }: { lead: MetaLead; onClo
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: staffKeys.metaLeads() });
+      showActionMessage(leadEditedMessage(lead.id, changes.name ?? lead.name ?? '', [
+        ...(date !== null ? ['Date'] : []),
+        ...TEXT_FIELDS.filter((f) => changes[f.key] !== undefined).map((f) => f.label),
+        ...Object.keys(extras).map(readableSheetLabel),
+      ]));
       onClose();
     },
     onError: (e: unknown) => {

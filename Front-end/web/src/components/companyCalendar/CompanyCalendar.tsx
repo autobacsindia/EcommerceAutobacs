@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, History, Plus } from 'lucide-react';
 import { useRefreshCalendar } from '@/components/staff/calendar/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import ItemPopup from '@/components/staff/calendar/ItemPopup';
 import Popup, { PLAIN, PRIMARY } from '@/components/staff/calendar/Popup';
 import { MonthPicker } from '@/components/staff/calendar/SalesCalendar';
@@ -105,7 +106,7 @@ export default function CompanyCalendar() {
   const changed = (text: string, leads = false) => { refresh(leads); if (text) setMessage(text); };
   const created = (res: EventWrite) => {
     dirty.current = false;
-    changed(res.outcome === 'duplicate' ? 'This was already saved.' : 'Saved.');
+    changed(res.outcome === 'duplicate' ? 'This was already saved.' : `“${res.event.title}” saved for ${longDayLabel(res.event.day)}.`);
     setPicked(res.event.day);
     // A retry can meet the first save: show what was really stored.
     setOpen(res.outcome === 'duplicate' ? { kind: 'company', id: res.event.id } : null);
@@ -198,7 +199,7 @@ export default function CompanyCalendar() {
       {open?.kind === 'sales' && you && (
         // The sales calendar's own pop-up and rights. Giving it to someone else is done on that calendar.
         <Popup title={open.item.title} onClose={close}>
-          <ItemPopup item={open.item} you={{ id: you.id, name: you.name, role: 'member', canAssign: false }} people={[]} isAdmin={you.role === 'admin'} onChanged={changed} onDirty={setDirty} onClose={close} />
+          <ItemPopup item={open.item} you={{ id: you.id, name: you.name, role: 'member', canAssign: false }} people={[]} isAdmin={you.role === 'admin'} onChanged={(m, leads) => { refresh(leads); if (m) showActionMessage(m); }} onDirty={setDirty} onClose={close} />
         </Popup>
       )}
     </div>

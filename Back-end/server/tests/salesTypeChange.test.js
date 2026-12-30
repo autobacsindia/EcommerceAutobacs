@@ -107,6 +107,22 @@ describe('the rules (pure)', () => {
   });
 });
 
+describe('the seller is told (chat job)', () => {
+  const jobs = () => enqueueNotification.mock.calls.filter(([name]) => name === 'post-team-chat-update').map(([, data]) => data);
+  it('approval and each real change queue one post; a repeat click and a refused change queue none', async () => {
+    const id = await approvedB2B();
+    expect(jobs()).toEqual([{ orderId: id, event: 'sales_type_approved', type: 'B2B', by: 'Meera' }]);
+    await expect(salesType.approveSalesType(accounts, id, { note: 'again please' }, req)).rejects.toBeTruthy();
+    await expectFail(change(accounts, id, { to: 'b2c', reason: ' ' }), 400);
+    await change(accounts, id, { to: 'b2c', reason: 'Customer is not a business' });
+    expect((await change(accounts, id, { to: 'b2c', reason: 'Customer is not a business' })).unchanged).toBe(true);
+    expect(jobs()).toHaveLength(2);
+    expect(jobs()[1]).toEqual({
+      orderId: id, event: 'sales_type_changed', from: 'B2B', type: 'B2C', note: 'Customer is not a business', change: 1, by: 'Meera',
+    });
+  });
+});
+
 describe('B2B → B2C after approval', () => {
   it('needs a reason; keeps the history; drops the GSTIN; lists follow', async () => {
     const id = await approvedB2B();

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Plus } from 'lucide-react';
 import apiClient from '@/lib/api-client';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST } from '@/lib/datetime';
 import { errorMessage, rupees } from '../sales/types';
@@ -22,6 +23,13 @@ const STATUS: Record<QrStatus, { label: string; cls: string }> = {
   live: { label: 'Live', cls: 'bg-green-100 text-green-800' },
   paused: { label: 'Paused', cls: 'bg-amber-100 text-amber-800' },
   off: { label: 'Stopped', cls: 'bg-red-100 text-red-800' },
+};
+/** What is true once the server has moved it. */
+const MOVED: Record<QrStatus, [string, string]> = {
+  draft: ['back to draft', 'Nobody can get a coupon from it.'],
+  live: ['live', 'People who scan the QR get real coupons, within its dates and limit.'],
+  paused: ['paused', 'No new coupons. The ones already given keep working.'],
+  off: ['stopped', 'No new coupons, and the ones people already have do not work.'],
 };
 const MOVES: Record<QrStatus, { to: QrStatus; label: string; ask: string }[]> = {
   draft: [{ to: 'live', label: 'Go live', ask: 'Go live? People who scan the QR will get real coupons.' }],
@@ -96,7 +104,10 @@ function Header({ c, canEdit, onEdit }: { c: QrCampaign; canEdit: boolean; onEdi
   const qc = useQueryClient();
   const move = useMutation({
     mutationFn: (status: QrStatus) => apiClient.patch(`/staff/qr-campaigns/${c.id}`, { status }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: staffKeys.qrCampaigns() }),
+    onSuccess: (_res, status) => {
+      showActionMessage({ id: `qr:${c.id}`, title: `${c.name}: ${MOVED[status][0]}`, detail: MOVED[status][1] });
+      return qc.invalidateQueries({ queryKey: staffKeys.qrCampaigns() });
+    },
   });
   const s = STATUS[c.status];
   const ended = c.status === 'live' && !!c.endsAt && new Date(c.endsAt) < new Date();
