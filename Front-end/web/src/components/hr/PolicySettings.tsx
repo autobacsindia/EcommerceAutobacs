@@ -11,6 +11,8 @@ import type { HrSettings, PolicySettingsInput, Shift } from '@/lib/hr/types';
 import StatusChip from './StatusChip';
 import { useHrList } from './useHrList';
 import { HrEmpty, HrErrorState, HrLoadMore, HrLoading, HrPageHeader, hrBtnPrimary, hrCard, hrInput } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { settingsMessage } from './hrMessages';
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -66,7 +68,12 @@ function ShiftRules({ shift, msg, setMsg }: { shift: Shift; msg: Msg; setMsg: (m
   const [f, setF] = useState(initial);
   const save = useMutation({
     mutationFn: (input: Partial<Record<ShiftKey, number>>) => hrApi.updateShift(shift.id, shift.rev, input),
-    onSuccess: () => { setMsg({ ok: true, text: 'Saved.' }); qc.invalidateQueries({ queryKey: hrKeys.shifts() }); },
+    onSuccess: (_res, input) => {
+      setMsg(null);
+      showActionMessage(settingsMessage(`shift:${shift.id}`, `Rules saved for ${shift.name}`,
+        SHIFT_FIELDS.filter(({ key }) => input[key] !== undefined).map(({ key, label, suffix }) => `${label}: ${input[key]} ${suffix}`)));
+      qc.invalidateQueries({ queryKey: hrKeys.shifts() });
+    },
     onError: (err) => {
       const v = describeHrError(err);
       setMsg({ ok: false, text: v.message });
@@ -139,6 +146,14 @@ function ShiftsSection() {
 
 const rupeesOf = (p: number) => String(Math.round((Number(p) || 0) / 100));
 
+/** What was changed. The bonus is named without its amount. */
+const monthLines = (input: PolicySettingsInput): string[] => [
+  ...(input.marksPerHalfDayLop !== undefined ? [`Marks per ½ day cut: ${input.marksPerHalfDayLop}`] : []),
+  ...(input.punctualityBonusPaise !== undefined ? ['Punctuality bonus amount changed'] : []),
+  ...(input.punctualityFullMaxMarks !== undefined ? [`Full bonus up to ${input.punctualityFullMaxMarks} marks`] : []),
+  ...(input.punctualityHalfMaxMarks !== undefined ? [`Half bonus up to ${input.punctualityHalfMaxMarks} marks`] : []),
+];
+
 function MonthRulesForm({ settings, msg, setMsg }: { settings: HrSettings; msg: Msg; setMsg: (m: Msg) => void }) {
   const qc = useQueryClient();
   const initial = {
@@ -150,7 +165,11 @@ function MonthRulesForm({ settings, msg, setMsg }: { settings: HrSettings; msg: 
   const [f, setF] = useState(initial);
   const save = useMutation({
     mutationFn: (input: PolicySettingsInput) => hrApi.updatePolicy(settings.rev, input),
-    onSuccess: (res) => { qc.setQueryData(hrKeys.settings(), res); setMsg({ ok: true, text: 'Saved.' }); },
+    onSuccess: (res, input) => {
+      qc.setQueryData(hrKeys.settings(), res);
+      setMsg(null);
+      showActionMessage(settingsMessage('month', 'Month rules saved', monthLines(input)));
+    },
     onError: (err) => {
       const v = describeHrError(err);
       setMsg({ ok: false, text: v.message });

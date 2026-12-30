@@ -14,6 +14,8 @@ import {
   CATEGORIES, CATEGORY_KEYS, COLOURS, colourOf, namesOf, spokenLabel, whenOf, whoOf,
   type CalendarCategory, type CalendarItem, type CalendarPerson, type EventWrite,
 } from './types';
+import { showActionMessage, type ActionMessageInput } from '@/components/ui/ActionMessage';
+import { calendarMessage } from './calendarMessages';
 
 /**
  * The sales calendar: follow-ups, dues, meetings and tasks on their day, for the GTM team,
@@ -49,7 +51,6 @@ export default function SalesCalendar() {
   const [first, setFirst] = useState(() => monthStart(todayIST()));
   const [picked, setPicked] = useState(todayIST);
   const [open, setOpen] = useState<Open | null>(null);
-  const [message, setMessage] = useState('');
   const dirty = useRef(false);
   const [hidden, setHidden] = useState<Set<CalendarCategory>>(new Set());
   const [hiddenPeople, setHiddenPeople] = useState<Set<string>>(new Set());
@@ -90,19 +91,18 @@ export default function SalesCalendar() {
   const togglePerson = (id: string) => setHiddenPeople((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
 
   const setDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
-  const show = (next: Open) => { dirty.current = false; setMessage(''); setOpen(next); };
+  const show = (next: Open) => { dirty.current = false; setOpen(next); };
   const close = useCallback(() => {
     if (dirty.current && !window.confirm('Close without saving?')) return;
     dirty.current = false;
     setOpen(null);
   }, []);
-  const changed = (text: string, leads = false) => { refresh(leads); if (text) setMessage(text); };
+  const changed = (message: ActionMessageInput | null, leads = false) => { refresh(leads); if (message) showActionMessage(message); };
 
   const created = (res: EventWrite) => {
     dirty.current = false;
     const e = res.event;
-    changed(res.outcome === 'duplicate' ? 'This was already saved.'
-      : res.movedToOfficeHours && e?.day ? `Saved. Moved to office hours: ${dayLabel(e.day)}, ${formatDueTime(e.time)}.` : 'Saved.', res.outcome === 'planned');
+    changed(calendarMessage('added', res), res.outcome === 'planned');
     if (e?.day) goTo(e.day);
     // A retry can meet the first save: show what was really stored.
     setOpen(res.outcome === 'duplicate' && e ? { kind: 'event', id: e.id } : null);
@@ -126,7 +126,6 @@ export default function SalesCalendar() {
         <div className="ml-auto hidden sm:block"><button type="button" disabled={!you} onClick={() => show({ kind: 'create', day: picked })} className={PRIMARY}><Plus className="h-4 w-4" /> Create</button></div>
       </header>
 
-      <p role="status" className={message ? 'mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900' : 'sr-only'}>{message}</p>
       {q.isError && (
         <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
           {errorMessage(q.error, 'Could not load the calendar.')}{q.data && ' You are seeing the last version.'}

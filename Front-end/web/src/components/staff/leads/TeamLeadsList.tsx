@@ -28,6 +28,8 @@ import RichText from '@/components/ui/RichText';
 import ProductLink from '@/components/staff/ProductLink';
 import LeadPhoneHistory from '@/components/staff/calls/LeadPhoneHistory';
 import type { LeadPhoneHistory as PhoneHistory } from '@/components/staff/calls/callTypes';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { leadMessage } from './leadMessages';
 
 /**
  * One product behind the lead. `removed` = the name is gone (product deleted, nothing saved).
@@ -244,20 +246,23 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
   };
 
   const path = `/staff/leads/${encodeURIComponent(lead.id)}`;
+  /** Only what the server says it did: a lost race or a repeat has no message. */
+  const tell = (res: WriteResult) => { const m = leadMessage(res); if (m) showActionMessage(m); };
+
   const follow = useMutation({
     mutationFn: () => apiClient.post<WriteResult>(`${path}/follow-up`, {}),
     // Taking a lead opens "How did it go?" straight away: every follow-up gets a status.
-    onSuccess: (res) => { done(res); setRecording(true); },
+    onSuccess: (res) => { done(res); tell(res); setRecording(true); },
     onError: settle('Could not take this lead. Please try again.'),
   });
   const release = useMutation({
     mutationFn: () => apiClient.post<WriteResult>(`${path}/release`, {}),
-    onSuccess: done,
+    onSuccess: (res) => { done(res); tell(res); },
     onError: settle('Could not give this lead back.'),
   });
   const reassign = useMutation({
     mutationFn: (userId: string) => apiClient.post<WriteResult>(`${path}/reassign`, { userId }),
-    onSuccess: (res) => { setMoveTo(''); done(res); },
+    onSuccess: (res) => { setMoveTo(''); done(res); tell(res); },
     onError: settle('Could not move this lead.'),
   });
   const busy = follow.isPending || release.isPending || reassign.isPending;
@@ -273,6 +278,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
     setNotice(res.warning || '');
     setError('');
     if (res.success !== false) setRecording(false);
+    tell(res);
     queryClient.invalidateQueries({ queryKey: staffKeys.leads() });
   };
 
@@ -420,7 +426,7 @@ export function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead
           </span>
         )}
         {lead.canResolve && lead.status !== 'won' && (
-          <ResolveControl<WriteResult> path={path} what="lead" resolved={lead.resolved} onSaved={done} onError={settle('Could not save that. Please try again.')} />
+          <ResolveControl<WriteResult> path={path} what="lead" resolved={lead.resolved} onSaved={(res) => { done(res); tell(res); }} onError={settle('Could not save that. Please try again.')} />
         )}
       </div>
 

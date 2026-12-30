@@ -10,6 +10,9 @@ import MetaLeadsList from './MetaLeadsList';
 import type { MetaLead, MetaLeadSync, MetaLeadYou } from './metaLeadTypes';
 import { addressBar } from '@/test-utils/addressBarMock';
 
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/components/ui/RichTextBox', () => require('@/test-utils/richTextBoxMock'));
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), patch: jest.fn(), post: jest.fn() } }));
 jest.mock('next/navigation', () => jest.requireActual('@/test-utils/addressBarMock').nextNavigation);
@@ -64,6 +67,8 @@ test('Follow up: the card changes only to what the server confirms, then asks ho
   expect(await screen.findByText(/Following up: You/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /9876543210/ })).toHaveAttribute('href', 'tel:+919876543210');
   expect(await screen.findByRole('radiogroup', { name: 'Follow-up status' })).toBeInTheDocument();
+  expect(mockTold).toHaveBeenCalledTimes(1);
+  expect(mockTold.mock.calls[0][0].title).toMatch(/^You are now following up /);
 });
 
 test('losing the race shows who has it, not an error', async () => {
@@ -75,6 +80,7 @@ test('losing the race shows who has it, not an error', async () => {
   expect(await screen.findByRole('status')).toHaveTextContent('Arjun is already following up');
   expect(screen.getByText(/Following up: Arjun/)).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(mockTold).not.toHaveBeenCalled();
 });
 
 test('recording a status posts it; Others needs a note', async () => {
