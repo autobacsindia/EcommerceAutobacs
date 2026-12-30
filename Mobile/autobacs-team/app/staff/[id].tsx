@@ -37,6 +37,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, FadeIn, Li, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { Note } from '../../src/calendar/ui';
 import { FaceCard, LoginCard, OnboardingCard, PhonesCard } from '../../src/staff/AccessCards';
+import { CompOffCard } from '../../src/staff/CompOffCard';
 import { canCancel } from '../../src/staff/forms';
 import { ProfileCards } from '../../src/staff/ProfileCards';
 import { SalaryHistory } from '../../src/staff/SalaryHistory';
@@ -228,6 +229,8 @@ function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
           <Button label="Correct a balance" icon="create-outline" onPress={() => open('adjust')} />
         </>
       ) : canAdd && types.isError ? <ErrorState message={errorMessage(types.error)} onRetry={() => void types.refetch()} /> : null}
+
+      <CompOffCard id={id} readOnly={!canAdd} />
 
       <T kind="h2">Requests</T>
       {list.isPending ? (
