@@ -6,6 +6,9 @@ import { deferred, wrap } from './testUtils';
 
 const employeeDevices = jest.fn();
 const approveDevice = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/hr/api', () => ({
   hrApi: {
     employeeDevices: (...a: unknown[]) => employeeDevices(...a),

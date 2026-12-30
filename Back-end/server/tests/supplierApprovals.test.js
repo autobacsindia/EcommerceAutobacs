@@ -23,10 +23,11 @@ import mongoose from 'mongoose';
 import { jest } from '@jest/globals';
 
 const mockQueue = { add: () => Promise.resolve({}) };
+const enqueueNotification = jest.fn();
 jest.unstable_mockModule('../queue/queues.js', () => ({
   getNotificationsQueue: () => mockQueue, getOrderQueue: () => mockQueue, getMediaQueue: () => mockQueue,
   getSearchSyncQueue: () => mockQueue, variantJobId: (...a) => a.join(':'), enqueueVariantGeneration: () => Promise.resolve(),
-  enqueueNotification: () => {}, closeQueues: () => Promise.resolve(),
+  enqueueNotification, closeQueues: () => Promise.resolve(),
 }));
 const stored = new Map();
 const storageMock = {
@@ -333,6 +334,11 @@ describe('Procurement records, accounts approves', () => {
         .toMatchObject({ status: 'rejected', byName: 'Fathima KA', note: 'Ask GS first — they deliver next week' });
       // Decided once; off the list; the order's mark cleared.
       expect((await review(was.id, { decision: 'approve' }, accounts2.session)).status).toBe(409);
+      // Whoever changed the supplier is told once; the refused tries told nobody.
+      const told = enqueueNotification.mock.calls.filter(([, data]) => data?.event === 'supplier_change_reviewed' && data.partId === was.id);
+      expect(told).toEqual([['post-team-chat-update', expect.objectContaining({
+        orderId: id, approved: false, from: 'G S Enterprises', to: 'India Motor Stores', note: 'Ask GS first — they deliver next week', by: 'Fathima KA', userId: String(procurement.user._id),
+      })]]);
       expect((await pendingList()).changes).toEqual([]);
       expect((await Order.findById(id).lean()).workflow.reviewPendingAt).toBeUndefined();
       const audit = await AuditLog.findOne({ 'details.change': 'supplier_change_rejected' }).lean();

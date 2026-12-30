@@ -177,6 +177,44 @@ describe('Supplier credit added on the Suppliers tab', () => {
     expect(await AuditLog.countDocuments({ resource: 'SupplierLedgerEntry' })).toBeGreaterThanOrEqual(2);
   });
 
+  describe('whoever raised the entry is told in #procurement', () => {
+    const told = async () => {
+      const space = await ChatChannel.findOne({ key: 'team:procurement' }).lean();
+      return space ? ChatMessage.find({ channel: space._id, text: /a supplier entry for/ }).sort({ seq: 1 }).lean() : [];
+    };
+    it('once when approved, once when declined; a repeat or a refused try tells nobody', async () => {
+      const gs = await saveSupplier();
+      const a = (await add(procurement, gs)).body.entry.id;
+      expect((await approve(procurement, a)).status).toBe(403);
+      expect(await told()).toHaveLength(0);
+      expect((await approve(accounts, a, { note: 'Checked CN-112' })).status).toBe(200);
+      expect((await approve(accounts2, a)).status).toBe(409);
+      const b = (await add(procurement, gs, { amount: 900 })).body.entry.id;
+      expect((await accounts.session.post(`/suppliers/credit/${b}/decline`, { note: 'No credit note attached' })).status).toBe(200);
+      const msgs = await told();
+      expect(msgs.map((m) => m.text)).toEqual([
+        expect.stringMatching(/Anu approved a supplier entry for G S Enterprises: Credit given to us, ₹5,000\..*Checked CN-112.*balance is updated/),
+        expect.stringMatching(/Anu declined a supplier entry for G S Enterprises: Credit given to us, ₹900\..*No credit note attached.*did not change/),
+      ]);
+      for (const m of msgs) expect(m.mentions.map(String)).toEqual([String(procurement.user._id)]);
+    });
+    it('the admin deciding their own entry tells nobody; a chat failure does not undo the approval', async () => {
+      const gs = await saveSupplier();
+      const mine = (await add(admin, gs)).body.entry.id;
+      expect((await approve(admin, mine)).status).toBe(200);
+      expect(await told()).toHaveLength(0);
+      const other = (await add(procurement, gs)).body.entry.id;
+      const down = jest.spyOn(ChatMessage, 'create').mockRejectedValue(new Error('chat is down'));
+      const down2 = jest.spyOn(ChatMessage.prototype, 'save').mockRejectedValue(new Error('chat is down'));
+      const down3 = jest.spyOn(ChatChannel, 'findOne').mockImplementation(() => { throw new Error('chat is down'); });
+      try {
+        expect((await approve(accounts, other)).status).toBe(200);
+      } finally { down.mockRestore(); down2.mockRestore(); down3.mockRestore(); }
+      expect(await told()).toHaveLength(0);
+      expect((await SupplierLedgerEntry.findById(other).lean()).status).toBe('approved');
+    });
+  });
+
   it('each type moves the balance its own way; refund received and adjustment down take it down', async () => {
     const gs = await saveSupplier();
     await approved(gs, { amount: 10000 });

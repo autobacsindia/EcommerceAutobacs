@@ -21,6 +21,9 @@
  *   refund failed at the gateway  #accounts      accounts or an admin — retry it
  *   shipped                       #operations    operations — follow to delivery
  *   delivered                     #sales         the seller — close the loop
+ *   ship before payment approved  #procurement   procurement — stock check; and #sales, the seller who asked
+ *   supplier change reviewed      #procurement   whoever made the change — go on, or sort it out
+ *   B2B / B2C approved, changed   #sales         the seller — so they know what the order is now
  *   order cancelled               #procurement   procurement — stop sourcing
  *   consultation request          #sales         sales — follow up
  *   partner application           #sales         sales — call the garage / dealer
@@ -158,6 +161,18 @@ const UPDATES = {
       space: SPACE.procurement,
       key: `order-paid-${orderId}`,
       text: `🟢 Paid order ${orderNumber(order)} — ${inr(order.totalAmount)} — ${customerOf(order)} (${soldBy(order)}). Procurement: please check stock.`,
+    });
+  },
+
+  // Shipping before the customer pays (services/payLaterService.js). No "paid" post comes
+  // for these, so procurement hears here that the order is theirs. Once per order.
+  'send-staff-pay-later-approved-alert': async ({ orderId }) => {
+    const order = await loadOrder(orderId);
+    if (!order) return null;
+    return orderPost(order, {
+      space: SPACE.procurement,
+      key: `pay-later-approved-${orderId}`,
+      text: `🟢 Ship before payment: ${orderNumber(order)} — ${inr(order.totalAmount)}, NOT paid yet — ${customerOf(order)} (${soldBy(order)}). Procurement: please check stock and ship as usual.`,
     });
   },
 
@@ -343,6 +358,46 @@ const WORKFLOW_EVENTS = {
       space: SPACE.accounts,
       key: keyOf(`refund-send-failed-${idOf(order._id)}-${itemId || 'order'}`, jobId),
       text: `⚠️ The refund on ${orderNumber(order)}${itemId ? ` — ${itemName(order, itemId)}` : ''} was approved${by ? ` by ${by}` : ''} but could not be sent${reason ? `: “${reason}”` : ''}. Accounts: please retry it from the order in the team panel.`,
+    });
+  },
+
+  // Accounts answered procurement's supplier change. Reviewed once per change, so the part is the key.
+  supplier_change_reviewed: (order, { itemId, partId, approved, from, to, note, userId, by }) => orderPost(order, {
+    space: SPACE.procurement,
+    key: `supplier-change-reviewed-${partId}`,
+    mention: userId ? [userId] : [],
+    text: `${approved ? '✅' : '⛔'} ${by || 'Accounts'} ${approved ? 'approved' : 'rejected'} the supplier change on ${orderNumber(order)} — ${itemName(order, itemId)}: ${from || 'no supplier'} → ${to || 'the new supplier'}${!approved && note ? `. Reason: “${String(note).slice(0, 300)}”` : ''}. ${approved
+      ? 'Procurement: please continue with the new supplier.'
+      : 'Procurement: please sort it out. The new supplier stays on the order until you change it.'}`,
+  }),
+
+  // Accounts / the admin decided what kind of sale it is. Approved once; a change carries its number.
+  sales_type_approved: async (order, { type, by }) => {
+    const owners = await salesOwners(order);
+    return orderPost(order, {
+      space: SPACE.sales,
+      key: `sales-type-approved-${idOf(order._id)}`,
+      mention: owners,
+      text: `✅ ${by || 'Accounts'} approved ${orderNumber(order)} as ${type}. ${address(owners, 'GTM')}: nothing to do.`,
+    });
+  },
+  sales_type_changed: async (order, { from, type, by, note, change }) => {
+    const owners = await salesOwners(order);
+    return orderPost(order, {
+      space: SPACE.sales,
+      key: `sales-type-changed-${idOf(order._id)}-${change}`,
+      mention: owners,
+      text: `🔁 ${by || 'Accounts'} changed ${orderNumber(order)} from ${from} to ${type}. Reason: “${String(note || '').slice(0, 300)}”. The amount did not change. ${address(owners, 'GTM')}: please check it with ${customerOf(order)} if needed.`,
+    });
+  },
+  // The seller's half of "ship before payment"; procurement is told by the email's own job.
+  pay_later_approved: async (order, { by }) => {
+    const owners = await salesOwners(order);
+    return orderPost(order, {
+      space: SPACE.sales,
+      key: `pay-later-approved-sales-${idOf(order._id)}`,
+      mention: owners,
+      text: `✅ ${by || 'The admin'} let ${orderNumber(order)} ship before payment. ${address(owners, 'GTM')}: ${customerOf(order)} gets a payment link when it is dispatched.`,
     });
   },
 

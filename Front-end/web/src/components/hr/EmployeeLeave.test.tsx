@@ -9,6 +9,9 @@ const listLeaveTypes = jest.fn();
 const applyLeaveFor = jest.fn();
 const cancelLeaveAsHr = jest.fn();
 const adjustLeaveBalance = jest.fn();
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('@/lib/hr/api', () => ({
   HR_PAGE_SIZE: 25,
   hrApi: {
@@ -60,6 +63,10 @@ it('cancelling needs a reason, then waits for the server', async () => {
   fireEvent.change(screen.getByLabelText(/reason for cancelling/i), { target: { value: 'Came to work' } });
   fireEvent.click(screen.getByRole('button', { name: /^cancel leave$/i }));
   await waitFor(() => expect(cancelLeaveAsHr).toHaveBeenCalledWith('L1', 'Came to work'));
+  await waitFor(() => expect(mockTold).toHaveBeenCalledWith({
+    id: 'hr-leave:L1', title: 'Leave cancelled for this person',
+    detail: 'Casual leave, Thu, 10 Dec – Fri, 11 Dec (2 days). Reason: “Came to work”. The days are back in their balance.',
+  }));
   expect(await screen.findByText('Cancelled')).toBeTruthy();
 });
 
@@ -83,6 +90,8 @@ it('applies leave for them with active types only; a retry reuses the id', async
   await waitFor(() => expect(applyLeaveFor).toHaveBeenCalledTimes(2));
   const [a, b] = applyLeaveFor.mock.calls.map((c) => c[1]);
   expect(b.clientRequestId).toBe(a.clientRequestId);
+  // The refused first try said nothing.
+  await waitFor(() => expect(mockTold).toHaveBeenCalledTimes(1));
   expect(a).toMatchObject({ leaveType: 'T1', firstHalfOnly: true, secondHalfOnly: false, reason: 'Phoned in sick' });
   await waitFor(() => expect(screen.queryByRole('form', { name: /apply leave/i })).toBeNull());
 });
