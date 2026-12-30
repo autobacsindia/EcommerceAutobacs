@@ -96,58 +96,59 @@ function OpenExit({ exit, onDone }: { exit: ExitCase; onDone: Done }) {
   const missing = notReturned(exit.assets);
   const bad = problem || (act.error ? errorMessage(act.error) : '');
 
-  if (mode === 'left') {
-    return (
-      <Confirm title="Mark them as left?" yes="Yes, mark as left" danger busy={act.busy} error={act.error} onYes={() => act.send(() => exitsApi.complete(exit.id, exit.rev))} onNo={() => go('none')}>
-        <T>Their profile becomes read-only and their phone can no longer clock in. This cannot be undone.</T>
-        <T kind="small">Their last month is paid by that month’s payroll, up to the last day. Their staff login is not switched off here.</T>
-        {missing.length ? <Note>{`Not handed back yet: ${missing.join(', ')}.`}</Note> : null}
-      </Confirm>
-    );
-  }
   return (
-    <Card style={{ gap: spacing.md }}>
-      <T kind="label">Leaving</T>
-      <Picks><Chip label="On notice" tone="warn" /></Picks>
-      <T kind="small">{`${exitTypeLabel(exit.type)} on ${dateWithYear(exit.resignedOn)}`}</T>
-      <T kind="bodyBold">{`Last working day: ${dateWithYear(exit.lastDay)}`}</T>
-      <T kind="small">{`${exit.noticeDays} days’ notice`}</T>
-      {exit.reason ? <T kind="small">{exit.reason}</T> : null}
-      {exit.assets.length ? (
-        <>
-          <T kind="small">Handed back (tick what you have received)</T>
-          <Picks>
-            {exit.assets.map((a, i) => (
-              <Pick key={`${a.label}-${i}`} box label={a.label} on={a.returned} disabled={act.busy}
-                onPress={() => act.send(() => exitsApi.change(exit.id, exit.rev, { assets: exit.assets.map((x, j) => (j === i ? { ...x, returned: !x.returned } : x)) }))} />
-            ))}
-          </Picks>
-        </>
+    <>
+      <Card style={{ gap: spacing.md }}>
+        <T kind="label">Leaving</T>
+        <Picks><Chip label="On notice" tone="warn" /></Picks>
+        <T kind="small">{`${exitTypeLabel(exit.type)} on ${dateWithYear(exit.resignedOn)}`}</T>
+        <T kind="bodyBold">{`Last working day: ${dateWithYear(exit.lastDay)}`}</T>
+        <T kind="small">{`${exit.noticeDays} days’ notice`}</T>
+        {exit.reason ? <T kind="small">{exit.reason}</T> : null}
+        {exit.assets.length ? (
+          <>
+            <T kind="small">Handed back (tick what you have received)</T>
+            <Picks>
+              {exit.assets.map((a, i) => (
+                <Pick key={`${a.label}-${i}`} box label={a.label} on={a.returned} disabled={act.busy || mode === 'left'}
+                  onPress={() => act.send(() => exitsApi.change(exit.id, exit.rev, { assets: exit.assets.map((x, j) => (j === i ? { ...x, returned: !x.returned } : x)) }))} />
+              ))}
+            </Picks>
+          </>
+        ) : null}
+        {mode === 'move' ? (
+          <>
+            <DateField label="New last working day" value={lastDay} min={exit.resignedOn} show={dateWithYear} onChange={setLastDay} />
+            <Field label="Why the change?" value={reason} onChangeText={setReason} maxLength={1000} />
+            {bad ? <Note tone="bad">{bad}</Note> : null}
+            <Button label="Save new day" variant="primary" loading={act.busy} onPress={() => send(moveProblem(exit, lastDay, reason), () => exitsApi.change(exit.id, exit.rev, { lastDay, reason: reason.trim() }))} />
+            <Button label="Cancel" disabled={act.busy} onPress={() => go('none')} />
+          </>
+        ) : mode === 'stay' ? (
+          <>
+            <T>They go back to active and the last working day is removed. The record is kept as withdrawn. If they leave later, record it again.</T>
+            <Field label="They are staying. Why? (kept in the history)" value={reason} onChangeText={setReason} maxLength={1000} />
+            {bad ? <Note tone="bad">{bad}</Note> : null}
+            <Button label="Yes, they are staying" variant="primary" loading={act.busy} onPress={() => send(reason.trim().length < 3 ? 'Say why (at least a few words).' : '', () => exitsApi.withdraw(exit.id, exit.rev, reason.trim()))} />
+            <Button label="Cancel" disabled={act.busy} onPress={() => go('none')} />
+          </>
+        ) : mode === 'left' ? null : (
+          <>
+            {bad ? <Note tone="bad">{bad}</Note> : null}
+            {canComplete(exit, istDate()) ? <Button label="Mark as left" variant="danger" disabled={act.busy} onPress={() => go('left')} /> : <T kind="caption">{`You can mark them as left from ${dateWithYear(exit.lastDay)}.`}</T>}
+            <Button label="Change last day" disabled={act.busy} onPress={() => go('move')} />
+            <Button label="They are staying" disabled={act.busy} onPress={() => go('stay')} />
+          </>
+        )}
+      </Card>
+      {/* Below the card, where HR pressed: in its place the warning could open above the screen. */}
+      {mode === 'left' ? (
+        <Confirm title="Mark them as left?" yes="Yes, mark as left" danger busy={act.busy} error={act.error} onYes={() => act.send(() => exitsApi.complete(exit.id, exit.rev))} onNo={() => go('none')}>
+          <T>Their profile becomes read-only and their phone can no longer clock in. This cannot be undone.</T>
+          <T kind="small">Their last month is paid by that month’s payroll, up to the last day. Their staff login is not switched off here.</T>
+          {missing.length ? <Note>{`Not handed back yet: ${missing.join(', ')}.`}</Note> : null}
+        </Confirm>
       ) : null}
-      {mode === 'move' ? (
-        <>
-          <DateField label="New last working day" value={lastDay} min={exit.resignedOn} show={dateWithYear} onChange={setLastDay} />
-          <Field label="Why the change?" value={reason} onChangeText={setReason} maxLength={1000} />
-          {bad ? <Note tone="bad">{bad}</Note> : null}
-          <Button label="Save new day" variant="primary" loading={act.busy} onPress={() => send(moveProblem(exit, lastDay, reason), () => exitsApi.change(exit.id, exit.rev, { lastDay, reason: reason.trim() }))} />
-          <Button label="Cancel" disabled={act.busy} onPress={() => go('none')} />
-        </>
-      ) : mode === 'stay' ? (
-        <>
-          <T>They go back to active and the last working day is removed. The record is kept as withdrawn. If they leave later, record it again.</T>
-          <Field label="They are staying. Why? (kept in the history)" value={reason} onChangeText={setReason} maxLength={1000} />
-          {bad ? <Note tone="bad">{bad}</Note> : null}
-          <Button label="Yes, they are staying" variant="primary" loading={act.busy} onPress={() => send(reason.trim().length < 3 ? 'Say why (at least a few words).' : '', () => exitsApi.withdraw(exit.id, exit.rev, reason.trim()))} />
-          <Button label="Cancel" disabled={act.busy} onPress={() => go('none')} />
-        </>
-      ) : (
-        <>
-          {bad ? <Note tone="bad">{bad}</Note> : null}
-          {canComplete(exit, istDate()) ? <Button label="Mark as left" variant="danger" disabled={act.busy} onPress={() => go('left')} /> : <T kind="caption">{`You can mark them as left from ${dateWithYear(exit.lastDay)}.`}</T>}
-          <Button label="Change last day" disabled={act.busy} onPress={() => go('move')} />
-          <Button label="They are staying" disabled={act.busy} onPress={() => go('stay')} />
-        </>
-      )}
-    </Card>
+    </>
   );
 }
