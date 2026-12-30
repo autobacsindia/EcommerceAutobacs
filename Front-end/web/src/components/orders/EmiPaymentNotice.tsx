@@ -49,7 +49,7 @@ export default function EmiPaymentNotice({
             The interest is charged by your bank, not by Autobacs India. If this order is
             refunded, the bank returns the principal only — interest already billed and
             any cancellation charge set by your bank are not refundable, and refunds take
-            5–7 business days.
+            5–9 business days.
           </p>
         </div>
       </div>

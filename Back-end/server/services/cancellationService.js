@@ -351,7 +351,7 @@ class CancellationService {
         success: true,
         message: completed
           ? 'Refund completed.'
-          : 'Refund initiated — funds typically settle in 5-7 business days.',
+          : 'Refund initiated — funds typically settle in 5-9 business days.',
         refund: {
           id: result.refundId,
           status: completed ? 'completed' : 'processing',

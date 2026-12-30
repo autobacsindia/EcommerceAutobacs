@@ -29,6 +29,7 @@ import VariantsEditor, { serializeVariants, emptyVariant, type EditorVariant } f
 import CategoryMultiSelect, { type CategoryOption } from '@/components/admin/CategoryMultiSelect';
 import { generateSlug } from '@/lib/utils';
 import { usePanel } from '@/lib/usePanel';
+import PreOrderField from '@/components/admin/PreOrderField';
 import ShippingSizeFields from '@/components/admin/ShippingSizeFields';
 import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
 import { fitYearInputError, toFitYearInputs, toFitYearPayload, type FitYearInput, type VehicleFitYear } from '@/lib/vehicleFitYears';
@@ -88,6 +89,7 @@ interface Product {
     cancellable?: boolean;
     nonReturnReason?: 'electrical' | 'custom' | 'imported' | 'installed' | null;
   };
+  preOrder?: { enabled?: boolean } | null;
   shippingSize?: ShippingSize | null;
   listedSize?: ListedSize | null;
   shippingClass?: ShippingClass | null;
@@ -164,6 +166,7 @@ export default function EditProductPage() {
     returnable: true,
     cancellable: true,
     nonReturnReason: '',
+    preOrder: false,
   });
   
   const [shippingSize, setShippingSize] = useState<ShippingSizeForm>(EMPTY_SHIPPING_SIZE);
@@ -199,6 +202,10 @@ export default function EditProductPage() {
   const [keptImageKeys, setKeptImageKeys] = useState<string[]>([]);
   const [attributeName, setAttributeName] = useState('models');
   const [variants, setVariants] = useState<EditorVariant[]>([emptyVariant()]);
+  // Pre-order is offered only while something is on backorder.
+  const onBackorder = productType === 'variable'
+    ? variants.some((v) => v.stock === 'backorder')
+    : formData.stock === 'backorder';
 
   useEffect(() => {
     fetchCategories();
@@ -360,6 +367,7 @@ export default function EditProductPage() {
         returnable: productData.returnPolicy?.returnable !== false,
         cancellable: productData.returnPolicy?.cancellable !== false,
         nonReturnReason: productData.returnPolicy?.nonReturnReason || '',
+        preOrder: productData.preOrder?.enabled === true,
       });
   
       // Handle categories
@@ -566,6 +574,7 @@ export default function EditProductPage() {
       fd.append('isFeatured', String(formData.isFeatured));
       fd.append('isFastMoving',    String(formData.isFastMoving));
       fd.append('isOfferFeatured', String(formData.isOfferFeatured));
+      fd.append('preOrder', JSON.stringify({ enabled: formData.preOrder && onBackorder }));
       fd.append('returnPolicy', JSON.stringify({
         returnable: formData.returnable,
         cancellable: formData.cancellable,
@@ -1229,6 +1238,8 @@ export default function EditProductPage() {
                 </div>
               )}
             </div>
+
+            <PreOrderField checked={formData.preOrder} onBackorder={onBackorder} onChange={(preOrder) => setFormData((prev) => ({ ...prev, preOrder }))} />
 
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-1">

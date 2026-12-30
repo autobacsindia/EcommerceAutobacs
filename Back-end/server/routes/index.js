@@ -95,6 +95,7 @@ import partnershipRoutes from './partnership.js';
 import supportRoutes from './support.js';
 import careersRoutes from './careers.js';
 import clientErrorRoutes from './clientErrors.js';
+import helpfulRoutes from './helpful.js';
 import featureRoutes from './features.js';
 import customerMessageRoutes from './customerMessages.js';
 import instagramAutoDmRoutes from './instagramAutoDm.js';
@@ -346,6 +347,8 @@ apiRouter.use('/careers', publicBrowsingRateLimit, careersRoutes);
 // Customer-facing website errors: public POST (own per-IP limiter, always 204) and the
 // staff/admin reads (protect + access check in-route). See routes/clientErrors.js.
 apiRouter.use('/client-errors', clientErrorRoutes);
+// "Was this helpful?" on FAQs and chats: public vote (own per-IP limiter), GTM + admin reads.
+apiRouter.use('/helpful', helpfulRoutes);
 // Feature switches: each app reads its own (public or staff); only the Developer head
 // changes them, admins view. Guards are in-route — see routes/features.js.
 apiRouter.use('/features', featureRoutes);

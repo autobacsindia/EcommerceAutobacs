@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import QuestionsScreen from './QuestionsScreen';
 import { useAdminQuestions, useAnswerQuestion, useRejectQuestion } from '@/hooks/queries/useProductQuestions';
 
+jest.mock('./HelpfulResults', () => ({ __esModule: true, default: () => <p>helpful results</p> }));
 jest.mock('@/hooks/queries/useProductQuestions', () => ({
   useAdminQuestions: jest.fn(),
   useAnswerQuestion: jest.fn(),
@@ -92,5 +93,12 @@ describe('QuestionsScreen', () => {
     (useAdminQuestions as jest.Mock).mockReturnValue(list({ data: { pages: [{ data: [], nextCursor: null }] } }));
     render(<QuestionsScreen />);
     expect(screen.getByText('No questions waiting.')).toBeInTheDocument();
+  });
+
+  it('has a "Was this helpful?" tab in place of the question list', () => {
+    render(<QuestionsScreen />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Was this helpful?' }));
+    expect(screen.getByText('helpful results')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
 });

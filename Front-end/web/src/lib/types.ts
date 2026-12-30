@@ -185,12 +185,14 @@ export interface UserProfile {
 
 // Return Request interfaces
 export interface ReturnRequestItem {
-  product: {
+  /** Absent on a custom item (typed by the salesperson): it is named by `name`. */
+  product?: {
     _id: string;
     name: string;
     images?: ProductImage[];
     price?: number;
-  };
+  } | null;
+  name?: string | null;
   /** Which model came back. Snapshotted from the order line at request time. */
   variantId?: string | null;
   /**

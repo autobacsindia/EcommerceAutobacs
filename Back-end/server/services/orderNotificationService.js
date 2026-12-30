@@ -398,7 +398,7 @@ Autobacs Team
 Refund Information:
 - Refund Amount: ₹${refundDetails.amount?.toFixed(2) || order.totalAmount.toFixed(2)}
 - Refund Method: ${this._formatRefundMethod(refundDetails.refundMethod || 'original_payment')}
-- Expected Timeline: ${refundDetails.timeline || '3-5 business days'}
+- Expected Timeline: ${refundDetails.timeline || '5-9 business days'}
 
 Your refund will be processed shortly and you'll receive confirmation once completed.
     ` : '';
@@ -455,7 +455,7 @@ Next Steps:
 3. Drop off the package at the nearest shipping location
 4. Keep your tracking receipt for your records
 
-Once we receive and inspect the items, we'll process your refund within 5-7 business days.
+Once we receive and inspect the items, we'll process your refund within 5-9 business days.
 
 If you have any questions, please don't hesitate to contact us.
 
@@ -512,10 +512,10 @@ Refund Method: ${this._formatRefundMethod(refundDetails.refundMethod)}
 Transaction ID: ${refundDetails.transactionId || 'Processing'}
 
 ${refundDetails.refundMethod === 'original_payment' ? 
-  'The refund will appear in your original payment method within 5-7 business days.' :
+  'The refund will appear in your original payment method within 5-9 business days.' :
   refundDetails.refundMethod === 'store_credit' ?
   'Store credit has been added to your account.' :
-  'Bank transfer will be completed within 7-10 business days.'
+  'Bank transfer will be completed within 5-9 business days.'
 }
 
 If you have any questions, please contact our support team.

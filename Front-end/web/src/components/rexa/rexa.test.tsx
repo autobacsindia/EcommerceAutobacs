@@ -31,6 +31,7 @@ jest.mock('next/dynamic', () => ({
   default: () => function DynamicRexa() { return <div data-testid="rexa-chat-stub" />; },
 }));
 jest.mock('@/components/help/HelpBot', () => ({ __esModule: true, default: () => <div data-testid="help-bot" /> }));
+jest.mock('@/lib/api', () => ({ __esModule: true, default: { post: jest.fn().mockResolvedValue({}) } }));
 jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
 const mockRev = jest.fn();
 jest.mock('./rexaSound', () => {
@@ -125,6 +126,23 @@ describe('Rexa / Brian picker', () => {
     expect(sentBody(0)).toEqual({ message: 'LED headlights?', history: [], persona: 'brian' });
     expect(sentBody(1).persona).toBe('brian');
     expect(sentBody(1).history[0]).toEqual({ role: 'user', text: 'LED headlights?' });
+  });
+
+  it('asks if the chat helped after two answers, and New chat clears it', async () => {
+    serve(ev('delta', { text: 'Certainly.' }) + ev('done', { mood: 'happy' }));
+    await openPanel('rexa');
+    const ask = async (n: number) => {
+      fireEvent.change(screen.getByLabelText('Ask Rexa a question'), { target: { value: `Question ${n}` } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(screen.getAllByText('Certainly.')).toHaveLength(n));
+    };
+    await ask(1);
+    expect(screen.queryByText('Was this conversation helpful?')).not.toBeInTheDocument();
+    await ask(2);
+    expect(await screen.findByText('Was this conversation helpful?')).toBeInTheDocument();
+    expect(screen.getByTestId('helpful-chat-rexa')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /new chat/i }));
+    expect(screen.queryByText('Was this conversation helpful?')).not.toBeInTheDocument();
   });
 
   it('"Chat with Brian instead" switches before the first message', async () => {

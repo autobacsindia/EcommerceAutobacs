@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { ArrowRight, ChevronDown } from 'lucide-react';
+import HelpfulVote from './HelpfulVote';
 import type { Faq, FaqLink } from '@/lib/help/faq';
 
 /**
- * One question that opens on a tap. Plain <details>, so it works with no JavaScript
- * and the answer is in the first response. Used by /faq and every FAQ strip.
+ * One question that opens on a tap. Plain <details>, so the answer opens with no
+ * JavaScript and is in the first response; only "Was this helpful?" needs it. Used by /faq and every FAQ strip.
  *
  * `newTab`: links open in a new tab. For dialogs, where following a link would throw
  * away a half-filled cancel or return form.
@@ -31,6 +32,7 @@ export default function FaqItem({ faq, newTab = false }: { faq: Faq; newTab?: bo
             {faq.links.map((l) => <AnswerLink key={l.href} link={l} newTab={newTab} />)}
           </div>
         )}
+        <HelpfulVote item={faq.id} newTab={newTab} className="mt-4 border-t border-hairline pt-3" />
       </div>
     </details>
   );

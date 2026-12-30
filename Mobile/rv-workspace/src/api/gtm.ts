@@ -47,6 +47,7 @@ import {
 } from '../lib/salesInbox';
 import type { CallListOpts, CallPage, CallPersonChoice, CallRow, CallSummary } from '../lib/calls';
 import { callListPath } from '../lib/calls';
+import { recordingPath } from '../lib/recording';
 import type { GtmMetrics, OnCallSetting, MyDay, SalesMonth, TargetField, TargetSetting, TeamActivity } from '../lib/salesActivity';
 import type { RescuePage, RescueQuote, RescueSendResult } from '../lib/followUps';
 import type { NewSalesCoupon, SalesCoupon, SalesCouponPage, ShareChannel } from '../lib/salesCoupons';
@@ -77,6 +78,8 @@ export interface GtmApi {
   callPeople(): Promise<CallPersonChoice[]>;
   calls(opts: CallListOpts, seesAll: boolean): Promise<CallPage>;
   calledBack(id: string): Promise<CallRow>;
+  /** The recording's address and the sign-in header (never in the address). */
+  recordingSource(id: string): Promise<{ uri: string; headers: Record<string, string> }>;
 
   rescueList(cursor?: string | null): Promise<RescuePage>;
   rescueQuote(leadId: string): Promise<RescueQuote>;
@@ -146,6 +149,7 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
     callPeople: async () => (await http.get<{ people: CallPersonChoice[] }>('/staff/calls/people')).people,
     calls: (opts, seesAll) => http.get<CallPage>(callListPath(opts, seesAll)),
     calledBack: async (id) => (await http.post<{ call: CallRow }>(`/staff/calls/${enc(id)}/called-back`, {})).call,
+    recordingSource: async (id) => ({ uri: fileUrl(baseUrl, recordingPath(id)), headers: await http.authHeader() }),
 
     rescueList: (cursor) => http.get<RescuePage>(`${R}${cursor ? `?cursor=${enc(cursor)}` : ''}`),
     rescueQuote: (leadId) => http.get<RescueQuote>(`${R}/${enc(leadId)}/quote`),

@@ -109,6 +109,7 @@ export default function RaiseReturnScreen() {
   if (!o) return <Screen>{title}<ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
 
   const returnable = o.lines.filter((l) => l.returnableQuantity > 0);
+  const blocked = o.lines.filter((l) => !(l.returnableQuantity > 0));
   const anyCustomer = Object.values(d.picked).some((p) => faultOfReason(p.reason) === 'customer');
   const problem = raiseProblem(o, d, uploading, now);
   const names = returnable.filter((l) => d.picked[l.itemId]).map((l) => `${l.name} × ${d.picked[l.itemId].quantity}`).join(', ');
@@ -124,8 +125,12 @@ export default function RaiseReturnScreen() {
         ) : null}
       </Card>
 
+      {blocked.map((l) => (
+        <T key={l.itemId} kind="small">{l.name}: {l.blockedReason || 'can’t be returned.'}</T>
+      ))}
+
       {!returnable.length ? (
-        <T>Nothing on this order can be returned (not delivered yet, or already returned).</T>
+        <T>Nothing on this order can be returned.</T>
       ) : (
         <>
           <Section title="What is coming back">
