@@ -65,14 +65,24 @@ export function editOption(options: string[], i: number, value: string): string[
   return next;
 }
 
+/** The option boxes, and which one takes the cursor when it appears (-1 = none). */
+export type OptionBoxes = { options: string[]; focusAt: number };
+/** Typing never moves the cursor: the rest of the word would land in the box it opened. */
+export const typeOption = (b: OptionBoxes, i: number, value: string): OptionBoxes => ({ options: editOption(b.options, i, value), focusAt: -1 });
+/** "Add option" does: the person asked for that box. */
+export const addOption = (b: OptionBoxes): OptionBoxes => ({ options: [...b.options, ''], focusAt: b.options.length });
+export const removeOption = (b: OptionBoxes, i: number): OptionBoxes => ({ options: b.options.filter((_, j) => j !== i), focusAt: -1 });
+
 /**
  * The poll card's width for a screen this wide. A fixed width (not min/max)
  * matters: with a shrink-to-fit bubble, Android measured wrapped answers a
  * line short and "View votes" spilled out under the next message.
- * Bubble = 82% of (screen − 20 row padding), minus its own 20 padding.
+ * Room = the bubble's widest (`bubbleMax`: narrower in a group, where the
+ * sender's face takes space), minus the bubble's own 20 padding. Without it:
+ * 82% of (screen − 20 row padding).
  */
 export const POLL_CARD_MAX = 300;
-export function pollCardWidth(screenWidth: number): number {
-  const room = Math.floor((screenWidth - 20) * 0.82 - 20);
+export function pollCardWidth(screenWidth: number, bubbleMax?: number): number {
+  const room = Math.floor((bubbleMax ?? (screenWidth - 20) * 0.82) - 20);
   return Math.max(180, Math.min(POLL_CARD_MAX, room));
 }

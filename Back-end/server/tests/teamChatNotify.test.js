@@ -255,8 +255,15 @@ describe('Conversation notification settings', () => {
       expect((await channelFor(pavan, procurement)).unreadMentions).toBe(1);
     });
 
-    it('is 0 for a conversation set to "all"', async () => {
+    it('counts on every setting, for the Mentions tab of RV Chat', async () => {
+      await say(priya, procurement, { text: 'chatter' });
+      expect((await channelFor(pavan, procurement)).unreadMentions).toBe(0);
       await say(priya, procurement, { text: '@Pavan look', mentions: [String(pavan.user._id)] });
+      const all = await channelFor(pavan, procurement);
+      expect(all).toMatchObject({ notify: 'all', unread: 2, unreadMentions: 1 });
+      await setNotify(pavan, procurement, 'off');
+      expect(await channelFor(pavan, procurement)).toMatchObject({ notify: 'off', unreadMentions: 1 });
+      await pavan.s.post(`/chat/channels/${procurement.id}/read`, { seq: all.lastMessageSeq, part: 'all' });
       expect((await channelFor(pavan, procurement)).unreadMentions).toBe(0);
     });
   });

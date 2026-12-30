@@ -227,7 +227,7 @@ function Bubble({
               );
             })}
             {m.poll ? (
-              <PollCard m={m} poll={m.poll} meId={meId} />
+              <PollCard m={m} poll={m.poll} meId={meId} bubbleMax={maxWidth} />
             ) : big ? (
               <Text style={{ fontSize: BIG_EMOJI_SIZE[big], lineHeight: BIG_EMOJI_SIZE[big] * 1.3 }}>{m.text.trim()}</Text>
             ) : m.text ? (

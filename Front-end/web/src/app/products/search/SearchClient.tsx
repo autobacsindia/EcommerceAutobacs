@@ -88,6 +88,10 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
   // related products. Shown to the shopper — presenting widened results as if
   // they were direct hits is what makes a search feel broken.
   const [relaxed, setRelaxed]       = useState(seed?.relaxed ?? false);
+  // Set when the search was read as something other than what was typed.
+  const [readAs, setReadAs]         = useState(seed?.correctedQuery?.corrected ?? null);
+  // Offered under "nothing found". Kept apart from `products`: these are not matches.
+  const [popular, setPopular]       = useState<any[]>(seed?.suggestedProducts ?? []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pageRef = useRef(1);
   /** The search whose page 1 is already on screen from the server (consumed once). */
@@ -168,6 +172,8 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
         setTotal(result.total);
         setHasNext(last.hasNext);
         setRelaxed(result.relaxed);
+        setReadAs(result.correctedQuery?.corrected ?? null);
+        setPopular(result.suggestedProducts);
 
         if (!seeded) {
           trackViewItemList({
@@ -192,6 +198,8 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
           setHasNext(false);
           setCorrections([]);
           setRelaxed(false);
+          setReadAs(null);
+          setPopular([]);
           setLoadError(true);
         }
       } finally {
@@ -302,9 +310,15 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
             {relaxed && !loading && products.length > 0 && (
               <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3" role="status">
                 <p className="text-[14px] text-amber-900">
-                  No exact matches for <strong>“{searchTerm}”</strong> — showing related results.
+                  No exact matches for <strong>“{readAs ?? searchTerm}”</strong> — showing related results.
                 </p>
               </div>
+            )}
+
+            {readAs && !relaxed && !loading && products.length > 0 && (
+              <p className="mb-4 text-[15px] text-ink" role="status">
+                Showing results for <strong>{readAs}</strong>
+              </p>
             )}
 
             {/* "Did you mean?" suggestions */}
@@ -442,14 +456,25 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
                 )}
               </>
             ) : (
-              <div className="sp-card sp-empty">
-                <p className="sp-empty-title">No products found matching your criteria</p>
-                <p>Check the spelling, try a shorter term, or ask us — we can often source the part.</p>
-                <div className="flex flex-wrap justify-center gap-3">
-                  <Link href="/products" className="sh-btn sh-btn-outline">Browse all products</Link>
-                  <Link href="/consultation" className="sh-btn sh-btn-primary">Ask a specialist</Link>
+              <>
+                <div className="sp-card sp-empty">
+                  <p className="sp-empty-title">No products found matching your criteria</p>
+                  <p>Check the spelling, try a shorter term, or ask us — we can often source the part.</p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <Link href="/products" className="sh-btn sh-btn-outline">Browse all products</Link>
+                    <Link href="/consultation" className="sh-btn sh-btn-primary">Ask a specialist</Link>
+                  </div>
                 </div>
-              </div>
+                {popular.length > 0 && (
+                  <section className="mt-8" aria-labelledby="popular-heading">
+                    <h2 id="popular-heading" className="text-[18px] font-bold text-ink">Popular products</h2>
+                    <p className="mb-4 text-[14px] text-ink-muted">
+                      Suggestions from our best sellers. These are not matches for “{searchTerm}”.
+                    </p>
+                    <ProductGrid products={popular} />
+                  </section>
+                )}
+              </>
             )}
           </div>
         </div>
