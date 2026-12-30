@@ -21,7 +21,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTim
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 import { formatDuration } from './callState';
-import { streamUrl, videoView } from './media';
+import { remoteVideoUrl, streamUrl, videoView } from './media';
 import { useCalls } from './CallProvider';
 import { Pressable, Text } from '../ui/selectable';
 
@@ -182,7 +182,7 @@ export function CallScreen() {
           : phase === 'reconnecting' ? 'Reconnecting…'
             : formatDuration(seconds);
 
-  const remoteUrl = streamUrl(calls.remoteStream);
+  const remoteUrl = remoteVideoUrl(calls.remoteStream);
   const localUrl = streamUrl(calls.localStream);
   const showRemoteVideo = !!(video && Video && remoteUrl && connected);
   const dark = video && phase !== 'incoming';
