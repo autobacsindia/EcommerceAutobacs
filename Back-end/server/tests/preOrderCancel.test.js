@@ -18,6 +18,7 @@ const { default: Order } = await import('../models/Order.js');
 const { default: Payment } = await import('../models/Payment.js');
 const { default: User } = await import('../models/User.js');
 const { default: razorpayService } = await import('../services/razorpayService.js');
+const { default: orderRepository } = await import('../repositories/orderRepository.js');
 const { customerPreOrder, lateCancelOpen } = await import('../utils/preOrder.js');
 const staff = await import('../services/preOrderStaffService.js');
 const svc = await import('../services/preOrderRefundService.js');
@@ -256,6 +257,21 @@ describe('when we cannot fulfil it', () => {
     const sent = await payBalance(await booking({ agoMs: 30 * DAY }));
     await shift(sent, { status: 'shipped' });
     await expect(svc.cancelByStaff(ACCOUNTS, sent._id, { note: 'Discontinued' })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('the slower of two people cancelling is told in plain words, and nothing changes', async () => {
+    const o = await booking({ agoMs: 30 * DAY });
+    const save = orderRepository.save.bind(orderRepository);
+    jest.spyOn(orderRepository, 'save').mockImplementationOnce(async (...args) => {
+      await Order.updateOne({ _id: o._id }, { $inc: { __v: 1 } }); // someone else saved first
+      return save(...args);
+    });
+    await expect(svc.cancelByStaff(ACCOUNTS, o._id, { note: 'Discontinued' })).rejects.toMatchObject({
+      statusCode: 409, message: expect.stringMatching(/just updated by someone else/),
+    });
+    const after = await again(o);
+    expect(after.status).toBe('processing');
+    expect(after.preOrder.refunds ?? []).toHaveLength(0);
   });
 
   it('money that lands on a booking being cancelled goes on the refund list, and never reopens it', async () => {

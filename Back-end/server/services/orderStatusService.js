@@ -500,7 +500,9 @@ class OrderStatusService {
       try {
         await orderRepository.save(order, session);
       } catch (error) {
-        if (error instanceof mongoose.Error.DocumentNotFoundError) {
+        // VersionError is the same race, reported when this save also rewrites a list
+        // (a pre-order's refunds): refused either way, so say it in the same plain words.
+        if (error instanceof mongoose.Error.DocumentNotFoundError || error instanceof mongoose.Error.VersionError) {
           return {
             success: false,
             conflict: true,
