@@ -22,7 +22,7 @@ import type { Channel, ChatEvent, Message, Person } from '../api/types';
 import { mentionsMe } from '../lib/mentions';
 import { applySeen, applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
 import { getOpenView, keys, type Timeline } from '../state/keys';
-import { backoffMs, openStream, type StreamHandle } from './sse';
+import { afterDrop, backoffMs, openStream, type StreamHandle } from './sse';
 import { callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onKeepAliveChange } from './callEvents';
 import { clearTyping, noteTyping } from './typing';
 
@@ -171,7 +171,7 @@ export function useChatLive(meId: string | null): LiveState {
         (status) => {
           handle = null;
           if (stopped || !active) return;
-          setState('offline');
+          setState(afterDrop(status, attempt));
           if (status === 401) {
             // Refresh through the normal client (it signs out if that fails), then retry.
             api.me().then(() => schedule(0), () => schedule(backoffMs(attempt++)));

@@ -24,6 +24,7 @@ import { ApiError, errorMessage } from '../src/api';
 import { ActionMenuHost } from '../src/ui/menu';
 import { PhotoViewerHost } from '../src/chat/PhotoViewer';
 import { CallProvider, useCalls } from '../src/calls/CallProvider';
+import { useOverLock } from '../src/calls/nativeCalls';
 import { AppLock } from '../src/settings/AppLock';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
@@ -106,10 +107,12 @@ function Gate() {
   useEffect(() => {
     if (signedIn) void registerForPush();
   }, [signedIn, me?.userId]);
-  usePushTaps(signedIn);
+  // Above the lock screen (a call answered there) no screen exists to open.
+  const overLock = useOverLock();
+  usePushTaps(signedIn && !overLock);
   usePushTokenRefresh(signedIn);
   const live = useChatLive(signedIn ? me!.userId : null);
-  useShareIn(signedIn);
+  useShareIn(signedIn && !overLock);
   useUnsentSender(signedIn ? me!.userId : null, live);
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
@@ -171,7 +174,8 @@ function AppLockHost({ enabled }: { enabled: boolean }) {
 /** A new version was downloaded over the air: one tap to use it now. */
 function UpdateBanner() {
   const { ready, restart } = useOtaUpdate();
-  if (!ready) return null;
+  const overLock = useOverLock();
+  if (!ready || overLock) return null;
   return (
     <View
       style={{

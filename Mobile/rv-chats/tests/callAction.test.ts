@@ -75,3 +75,17 @@ describe('a press made while the call is already ringing on screen', () => {
     expect(p.take(CALL)).toBe('decline');
   });
 });
+
+test('has() sees a waiting press without using it up', () => {
+  let now = 0;
+  const p = createPendingCallAction(() => now);
+  p.set(A, 'answer');
+  expect(p.has(A, 'answer')).toBe(true);
+  expect(p.has(A, 'decline')).toBe(false);
+  expect(p.has(B, 'answer')).toBe(false);
+  expect(p.take(A)).toBe('answer');
+  expect(p.has(A, 'answer')).toBe(false);
+  p.set(A, 'answer');
+  now = PENDING_MS + 1;
+  expect(p.has(A, 'answer')).toBe(false);
+});
