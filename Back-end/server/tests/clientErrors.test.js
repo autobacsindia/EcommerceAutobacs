@@ -80,6 +80,9 @@ const settle = () => new Promise((r) => setTimeout(r, 150));
 
 beforeAll(async () => {
   await dbHandler.connect();
+  // Records here are stamped with fixed past dates, so MongoDB's TTL monitor (it wakes every
+  // minute, on the real clock) would delete them in the middle of a test.
+  await mongoose.connection.db.admin().command({ setParameter: 1, ttlMonitorEnabled: false });
   await ClientError.syncIndexes();
   const seed = await request(app).get(`${BASE}/csrf-token`);
   csrfPair = (seed.headers['set-cookie'] || []).find((c) => c.startsWith('XSRF-TOKEN=')).split(';')[0];
@@ -88,6 +91,7 @@ beforeAll(async () => {
 beforeEach(() => resetClientErrorThrottle());
 afterEach(async () => { await dbHandler.clearDatabase(); });
 afterAll(async () => {
+  await mongoose.connection.db.admin().command({ setParameter: 1, ttlMonitorEnabled: true });
   await dbHandler.closeDatabase();
   if (cronService?.shutdown) cronService.shutdown();
   if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
