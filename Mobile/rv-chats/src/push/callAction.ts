@@ -42,6 +42,10 @@ export function createPendingCallAction(now: () => number = Date.now) {
         listeners.delete(listener);
       };
     },
+    /** Is a press waiting for this call? (Leaves it in place.) */
+    has(callId: string, action: CallAction): boolean {
+      return !!pending && pending.callId === callId && pending.action === action && now() - pending.at <= PENDING_MS;
+    },
     /** The press for this call, once (then it is gone). */
     take(callId: string | null | undefined): CallAction | null {
       if (!pending || !callId) return null;

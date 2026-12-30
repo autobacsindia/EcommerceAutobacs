@@ -21,7 +21,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTim
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 import { formatDuration } from './callState';
-import { streamUrl, videoView } from './media';
+import { remoteVideoUrl, streamUrl, videoView } from './media';
 import { useCalls } from './CallProvider';
 import { Pressable, Text } from '../ui/selectable';
 
@@ -108,14 +108,16 @@ export function CallScreen() {
   // (the call carries on) instead of acting on the screen hidden underneath.
   const fills = !state?.minimised && ['outgoing', 'connecting', 'connected', 'reconnecting'].includes(phase);
   const minimise = calls?.minimise;
+  const overLock = !!calls?.overLock;
   useEffect(() => {
     if (!fills || !minimise) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      minimise(true);
+      // On a locked phone there is nothing to go back to but the call.
+      if (!overLock) minimise(true);
       return true;
     });
     return () => sub.remove();
-  }, [fills, minimise]);
+  }, [fills, minimise, overLock]);
   if (!calls || !state || phase === 'idle') return null;
 
   const peer = state.peer;
@@ -159,7 +161,7 @@ export function CallScreen() {
   }
 
   // ── minimised: a bar on top, the app usable underneath ──
-  if (state.minimised && phase !== 'incoming') {
+  if (state.minimised && phase !== 'incoming' && !overLock) {
     return (
       <Pressable
         onPress={() => calls.minimise(false)}
@@ -176,13 +178,14 @@ export function CallScreen() {
   }
 
   const status =
-    phase === 'incoming' ? `Incoming ${kind}`
+    calls.answering ? 'Connecting…'
+      : phase === 'incoming' ? `Incoming ${kind}`
       : phase === 'outgoing' ? 'Ringing…'
         : phase === 'connecting' ? 'Connecting…'
           : phase === 'reconnecting' ? 'Reconnecting…'
             : formatDuration(seconds);
 
-  const remoteUrl = streamUrl(calls.remoteStream);
+  const remoteUrl = remoteVideoUrl(calls.remoteStream);
   const localUrl = streamUrl(calls.localStream);
   const showRemoteVideo = !!(video && Video && remoteUrl && connected);
   const dark = video && phase !== 'incoming';
@@ -192,7 +195,7 @@ export function CallScreen() {
       {showRemoteVideo && Video ? <Video streamURL={remoteUrl!} style={StyleSheet.absoluteFill} objectFit="cover" zOrder={0} /> : null}
 
       <View style={[styles.top, { paddingTop: insets.top + spacing.sm }]}>
-        {phase !== 'incoming' ? (
+        {phase !== 'incoming' && !overLock ? (
           <Pressable onPress={() => calls.minimise(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Minimise the call" style={styles.topBtn}>
             <Ionicons name="chevron-down" size={24} color={dark ? colors.white : colors.ink} />
           </Pressable>
@@ -213,7 +216,7 @@ export function CallScreen() {
         </View>
       ) : (
         <View style={styles.centre}>
-          <PulsingAvatar name={name} url={peer?.avatarUrl} pulse={phase === 'incoming' || phase === 'outgoing'} />
+          <PulsingAvatar name={name} url={peer?.avatarUrl} pulse={(phase === 'incoming' && !calls.answering) || phase === 'outgoing'} />
           <Text style={[styles.name, dark && styles.onDark]} numberOfLines={2}>{name}</Text>
           <Text style={[styles.status, dark && styles.onDark]} accessibilityLiveRegion="polite">{status}</Text>
         </View>
@@ -227,7 +230,7 @@ export function CallScreen() {
       ) : null}
 
       <View style={[styles.controls, { paddingBottom: insets.bottom + spacing.xl }, dark && styles.controlsDark]}>
-        {phase === 'incoming' ? (
+        {phase === 'incoming' && calls.answering ? null : phase === 'incoming' ? (
           <View style={styles.row}>
             <RoundButton icon="close" label="Decline" tone="end" size={70} onPress={() => void calls.decline()} />
             <RoundButton icon={video ? 'videocam' : 'call'} label="Answer" tone="answer" size={70} onPress={() => void calls.answer()} />

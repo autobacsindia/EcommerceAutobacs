@@ -15,6 +15,7 @@ import Constants from 'expo-constants';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../src/auth/session';
 import { useCalls } from '../src/calls/CallProvider';
+import { fullScreenCalls, openFullScreenCallSettings } from '../src/calls/nativeCalls';
 import { colors, font, radius, scheme, spacing, useWallpaper, WALLPAPERS } from '../src/theme';
 import { Button, Card, Screen, T } from '../src/ui';
 import {
@@ -180,9 +181,13 @@ function PrivacySection() {
 function NotificationsSection() {
   const [permission, setPermission] = useState<PushPermission>('unsupported');
   const [states, setStates] = useState<Record<string, ChannelState>>({});
+  const [fullScreen, setFullScreen] = useState(fullScreenCalls);
   const check = useCallback(() => {
     void pushPermission().then(setPermission);
-    void notificationChannelStates().then(setStates);
+    void notificationChannelStates().then((s) => {
+      setStates(s);
+      setFullScreen(fullScreenCalls());
+    });
   }, []);
   useEffect(() => {
     check();
@@ -243,6 +248,16 @@ function NotificationsSection() {
           <T kind="small" style={{ flex: 1, color: colors.bad }}>
             Notifications are off for RV Chat on this phone. Turn them on so you don’t miss messages and calls.
           </T>
+        </View>
+      ) : null}
+      {fullScreen === 'off' ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.rowLabel}>Calls on the lock screen are off</Text>
+          <Text style={styles.rowHint}>
+            Your phone still rings, but it does not open the call full screen while it is locked. Tap the button, then switch
+            on “Allow full screen notifications” for RV Chat.
+          </Text>
+          <Button label="Show calls on the lock screen" icon="call-outline" onPress={openFullScreenCallSettings} />
         </View>
       ) : null}
       {Platform.OS === 'android'

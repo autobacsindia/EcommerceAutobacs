@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { hasNativeModule } from '../lib/nativeModule';
 import { colors, font, spacing } from '../theme';
 import { Button } from '../ui';
-import { shouldLock } from './lockRules';
+import { shouldAsk, shouldLock } from './lockRules';
 import { getSettings, useSettings } from './settings';
 import { Text } from '../ui/selectable';
 
@@ -64,7 +64,7 @@ const watch = (w: () => void) => {
 export const isAppLocked = (): boolean => lockUp;
 export const useAppLocked = (): boolean => useSyncExternalStore(watch, () => lockUp, () => lockUp);
 
-export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean }) {
+export function AppLock({ enabled, inCall, callOnTop = false }: { enabled: boolean; inCall: boolean; callOnTop?: boolean }) {
   const { appLock } = useSettings();
   const on = enabled && appLock && !!localAuth();
   // Locked from the start when it is on (read synchronously at boot).
@@ -109,8 +109,8 @@ export function AppLock({ enabled, inCall }: { enabled: boolean; inCall: boolean
 
   // Ask straight away when the lock shows (the button is there if they cancel).
   useEffect(() => {
-    if (locked && on && AppState.currentState === 'active') void unlock();
-  }, [locked, on, unlock]);
+    if (shouldAsk({ locked: locked && on, callOnTop, active: AppState.currentState === 'active' })) void unlock();
+  }, [locked, on, callOnTop, unlock]);
 
   if (!locked || !on) return null;
   return (

@@ -12,6 +12,7 @@ type Listener = (ev: unknown) => void;
 const eventListeners = new Set<Listener>();
 const connectListeners = new Set<() => void>();
 let keepAlive = false;
+let streamLive = false;
 const keepAliveListeners = new Set<(on: boolean) => void>();
 
 export function onCallEvent(fn: Listener): () => void {
@@ -45,12 +46,36 @@ export function emitCallEvent(ev: unknown): void {
 }
 
 export function emitStreamConnect(): void {
+  streamLive = true;
   connectListeners.forEach((l) => {
     try {
       l();
     } catch (err) {
       console.warn('[call] connect handler failed', err);
     }
+  });
+}
+
+/** The stream closed or dropped: nothing sent from here on arrives until it connects again. */
+export function emitStreamDrop(): void {
+  streamLive = false;
+}
+
+/**
+ * Resolves once the stream is live, or after `ms` with false. A call answered
+ * from outside the app must wait for it: the caller sends its connection offer
+ * the moment it hears "answered", and one sent before the stream is open is lost.
+ */
+export function streamReady(ms: number): Promise<boolean> {
+  if (streamLive) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (live: boolean) => {
+      clearTimeout(timer);
+      off();
+      resolve(live);
+    };
+    const timer = setTimeout(() => done(false), ms);
+    const off = onStreamConnect(() => done(true));
   });
 }
 
