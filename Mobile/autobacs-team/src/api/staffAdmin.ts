@@ -8,7 +8,7 @@ import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
   CompOffBalanceRow, Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, FaceStatus, HolidayRecord, HrAnnouncement, HrShift, HrSite,
-  LeaveRequest, LeaveType, OnDutyRequest, OnDutySession, Page, PunchType, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
+  LeaveRequest, LeaveType, OnDutyRequest, OnDutySession, Page, PunchType, SalaryInput, SalaryStructure, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -46,6 +46,8 @@ export interface StaffAdminApi {
   sites(): Promise<HrSite[]>;
   createEmployee(input: EmployeeInput): Promise<Employee>;
   updateEmployee(employeeId: string, rev: number, input: EmployeeInput): Promise<Employee>;
+  /** The same month with the same figures again answers with the saved one; other figures are refused. */
+  addSalary(employeeId: string, input: SalaryInput): Promise<SalaryStructure>;
   uploadDocument(employeeId: string, kind: string, note: string, file: PickedFile): Promise<EmployeeDocument>;
 
   // everyone
@@ -107,6 +109,7 @@ export function createStaffAdminApi({ http, isWeb, readFile }: Deps): StaffAdmin
     sites: async () => (await http.get<{ items: HrSite[] }>('/hr/sites?active=all&limit=50')).items ?? [],
     createEmployee: async (input) => (await http.post<{ employee: Employee }>('/hr/employees', input)).employee,
     updateEmployee: async (id, rev, input) => (await http.patch<{ employee: Employee }>(person(id), { ...input, rev, reason: '' })).employee,
+    addSalary: async (id, input) => (await http.post<{ structure: SalaryStructure }>(`${person(id)}/salary`, input)).structure,
     async uploadDocument(id, kind, note, file) {
       const form = new FormData();
       form.append('kind', kind);

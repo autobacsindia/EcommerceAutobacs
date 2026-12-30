@@ -6,8 +6,7 @@
  *   Salary      GET /hr/employees/:id/salary, /payslips, /payslips/:pid/pdf
  *   Profile     GET /hr/employees/:id, /documents
  * HR also changes their details, adds a clock-in, leave, home days, a balance correction and
- * documents here, links the app login and approves a phone (src/staff). New salaries, ID and
- * bank numbers and exits stay on the website.
+ * documents here, sets a new salary, links the app login and approves a phone (src/staff).
  * Every figure is the server's; the app adds nothing up. PAN and bank arrive as
  * last-4 only and are shown masked.
  */
@@ -89,7 +88,7 @@ export default function StaffMember() {
       <Segmented options={PERSON_TABS} value={tab} onChange={setTab} />
       {tab === 'attendance' ? <AttendanceTab id={id} canAdd={canAdd} manual={!!person.data?.manualAttendance} /> : null}
       {tab === 'leave' ? <LeaveTab id={id} canAdd={canAdd} /> : null}
-      {tab === 'salary' ? <SalaryTab id={id} /> : null}
+      {tab === 'salary' ? <SalaryTab id={id} readOnly={!canAdd} /> : null}
       {tab === 'profile' ? <ProfileTab id={id} /> : null}
     </Screen>
   );
@@ -272,7 +271,7 @@ function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
 
 // ── Salary ───────────────────────────────────────────────────────────────────
 
-function SalaryTab({ id }: { id: string }) {
+function SalaryTab({ id, readOnly }: { id: string; readOnly: boolean }) {
   const slips = useInfiniteQuery({
     queryKey: ['staff', id, 'payslips'],
     queryFn: ({ pageParam }) => api.staffPayslips(id, pageParam),
@@ -299,7 +298,7 @@ function SalaryTab({ id }: { id: string }) {
   return (
     <>
       <T kind="h2">Salary</T>
-      {SALARY_FIGURES_ON_PHONE ? <SalaryHistory id={id} /> : <T kind="caption">Amounts are on the web HR panel and in the payslip PDF.</T>}
+      {SALARY_FIGURES_ON_PHONE ? <SalaryHistory id={id} readOnly={readOnly} /> : <T kind="caption">Amounts are on the web HR panel and in the payslip PDF.</T>}
 
       <T kind="h2">Payslips</T>
       {slips.isPending ? (

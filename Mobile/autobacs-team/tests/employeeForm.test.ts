@@ -24,9 +24,14 @@ describe('changing a person', () => {
     expect(canSetStatus(leaving)).toBe(false);
     expect(employeeInput({ ...employeeFields(leaving), status: 'active' }, leaving)).toEqual({});
   });
-  test('never carries an ID, PF or bank number', () => {
-    const keys = Object.keys(employeeFields(before));
-    for (const k of ['pan', 'aadhaar', 'uan', 'esicNumber', 'bank', 'bankAccount', 'upi']) expect(keys).not.toContain(k);
+  test('ID and bank numbers start empty, show nothing on file, and are sent only when typed', () => {
+    const e: Employee = { ...before, aadhaarLast4: '9999', uan: '100000000001', taxRegime: 'old', bank: { holderName: 'Asha', accountLast4: '4321', ifsc: 'HDFC0001234', hasUpi: true } };
+    const f = employeeFields(e);
+    expect(f).toMatchObject({ pan: '', aadhaar: '', bankAccount: '', upi: '', uan: '100000000001', taxRegime: 'old', bankIfsc: 'HDFC0001234' });
+    expect(employeeInput(f, e)).toEqual({});
+    expect(employeeInput({ ...f, pan: ' abcde1234f ', aadhaar: '1234 5678 9012', bankAccount: '0011 2233 4455', uan: '' }, e))
+      .toEqual({ pan: 'ABCDE1234F', aadhaar: '123456789012', uan: '', bank: { accountNumber: '001122334455' } });
+    expect(employeeInput({ ...f, upi: 'asha@bank', bankIfsc: 'icic0000001', taxRegime: 'new' }, e)).toEqual({ taxRegime: 'new', bank: { ifsc: 'ICIC0000001', upi: 'asha@bank' } });
   });
 });
 test('a new person needs only a name; type and status always go', () => {
