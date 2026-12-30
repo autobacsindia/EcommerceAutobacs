@@ -22,7 +22,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { retryOnce } from '../src/net/connectivity';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
-import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { useOtaUpdateCheck } from '../src/updates/useOtaUpdate';
 import { AppLock } from '../src/settings/AppLock';
 import { usePush } from '../src/push/usePush';
 import { colors, font, spacing, statusBarStyle } from '../src/theme';
@@ -65,6 +65,7 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
+  useOtaUpdateCheck();
   const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, Montserrat_700Bold, Montserrat_800ExtraBold });
   if (!fontsLoaded) return null;
   return (
@@ -77,7 +78,6 @@ export default function RootLayout() {
           <StatusBar style={statusBarStyle} />
           <Gate />
           <OfflineBanner />
-          <UpdateBanner />
           <ToastHost />
           <LockHost />
           {IS_MOCK ? <DemoRibbon /> : null}
@@ -488,25 +488,6 @@ if (__DEV__) LogBox.ignoreLogs(["The action 'ROUTE_NAMES_CHANGED'"]);
 function PushHost() {
   usePush();
   return null;
-}
-
-/** A new version was downloaded over the air: one tap to use it now. */
-function UpdateBanner() {
-  const { ready, restart } = useOtaUpdate();
-  if (!ready) return null;
-  return (
-    <View
-      style={{
-        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.snack, borderRadius: 14,
-        padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-      }}
-    >
-      <Text style={{ fontFamily: font.medium, fontSize: 14, color: colors.white, flex: 1 }}>A new version of the app is ready.</Text>
-      <Text onPress={restart} accessibilityRole="button" style={{ fontFamily: font.bold, fontSize: 14, color: colors.greenOnDark }}>
-        Restart now
-      </Text>
-    </View>
-  );
 }
 
 /** Makes it impossible to mistake demo data for the real thing. */

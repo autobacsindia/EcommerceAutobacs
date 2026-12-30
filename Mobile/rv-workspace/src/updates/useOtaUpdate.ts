@@ -2,7 +2,7 @@
  * Over-the-air JS updates (expo-updates + EAS Update, channel per build
  * profile). A release build checks on launch (app.json `checkAutomatically:
  * ON_LOAD`) and applies on the next start; this hook also checks when the app
- * comes back to the front, downloads quietly, and offers "Restart now".
+ * comes back to the front and downloads quietly; UpdateBanner offers "Restart now".
  *
  * Fails soft: no network or no update server = nothing happens. Never runs in
  * development or on web (expo-updates is disabled there).
@@ -13,9 +13,8 @@ import * as Updates from 'expo-updates';
 
 const MIN_GAP_MS = 30 * 60_000;
 
-export function useOtaUpdate(): { ready: boolean; restart: () => void } {
-  // expo-updates tracks the state itself: true once a new update is downloaded.
-  const { isUpdatePending } = Updates.useUpdates();
+/** Looks for a new version when the app comes back to the front. Used once, in the root layout, so it works on every screen. */
+export function useOtaUpdateCheck(): void {
   const lastCheck = useRef(0);
 
   useEffect(() => {
@@ -36,7 +35,12 @@ export function useOtaUpdate(): { ready: boolean; restart: () => void } {
     });
     return () => sub.remove();
   }, []);
+}
 
+/** Is a new version downloaded, and the tap that starts it. */
+export function useOtaUpdate(): { ready: boolean; restart: () => void } {
+  // expo-updates tracks the state itself: true once a new update is downloaded.
+  const { isUpdatePending } = Updates.useUpdates();
   const restart = useCallback(() => {
     Updates.reloadAsync().catch(() => {});
   }, []);
