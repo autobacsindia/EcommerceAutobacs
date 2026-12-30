@@ -116,7 +116,7 @@ export default function StepForm({ step, journey, busy, onSave, onCancel }: {
                       ? (v === 'ok' && 'border-green-600 bg-green-50 text-green-800') || 'border-red-600 bg-red-50 text-red-700'
                       : 'border-gray-300 bg-white text-gray-700'}`}>
                       <input type="radio" className="sr-only" name={`${id}-${key}`} checked={answers[key] === v} onChange={() => setAnswers((a) => ({ ...a, [key]: v }))} />
-                      {v === 'ok' ? 'Yes' : 'No'}
+                      {v === 'ok' ? 'Good' : 'Problem'}
                     </label>
                   ))}
                 </span>

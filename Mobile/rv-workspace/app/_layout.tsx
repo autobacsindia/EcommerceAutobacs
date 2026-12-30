@@ -456,8 +456,10 @@ function Gate() {
         <Stack.Screen name="couriers/pay" options={{ title: 'Record a payment' }} />
         <Stack.Screen name="couriers/expense" options={{ title: 'Courier expense' }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && access.installers}>
+      <Stack.Protected guard={signedIn && access.installerSteps}>
         <Stack.Screen name="installer-requests" options={{ title: 'Installer needed' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.installers}>
         <Stack.Screen name="installers/index" options={{ title: 'Installers' }} />
         <Stack.Screen name="installers/[id]" options={{ title: 'Installer' }} />
       </Stack.Protected>

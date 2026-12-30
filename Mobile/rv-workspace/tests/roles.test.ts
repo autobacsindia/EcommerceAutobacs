@@ -25,7 +25,7 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
-      couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: true, approvalsTab: true,
+      couriers: false, courierAdd: false, installers: false, installerSteps: true, installerDelete: false, trainingPaths: true, approvalsTab: true,
       followUps: true, calls: true, salesReport: true, salesCoupons: true, orderClaims: true,
       salesInbox: true, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: false, productQuestions: true, allPayments: false, adminDesk: false,
     });
@@ -81,7 +81,7 @@ describe('accessFor mirrors the RV web menu', () => {
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
         profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false, roavPointsAll: false, salesPlaybook: false,
-        couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
+        couriers: false, courierAdd: false, installers: false, installerSteps: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
         followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
         salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: team === 'marketing', qrCoupons: team === 'marketing', qrEdit: team === 'marketing', productQuestions: false, allPayments: false, adminDesk: false,
       });
@@ -99,7 +99,7 @@ describe('accessFor mirrors the RV web menu', () => {
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
-      couriers: true, courierAdd: true, installers: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
+      couriers: true, courierAdd: true, installers: true, installerSteps: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
       followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false, adminDesk: true,
     });
