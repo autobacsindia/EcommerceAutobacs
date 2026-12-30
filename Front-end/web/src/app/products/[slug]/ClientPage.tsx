@@ -29,6 +29,7 @@ import { variantImageIndex } from '@/lib/variantImage';
 import BuyBox, { type ProductVariant } from '@/components/products/redesign/BuyBox';
 import ConsultSpecialistBanner from '@/components/products/ConsultSpecialistBanner';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
+import FaqSection from '@/components/faq/FaqSection';
 import QuestionForm from '@/components/products/QuestionForm';
 import QuestionList from '@/components/products/QuestionList';
 import { useFeature } from '@/lib/features/useFeature';
@@ -399,6 +400,8 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
             <QuestionForm productId={product._id} />
           </div>
         </section>}
+
+        <FaqSection place="product" className={sectionCls} />
 
         {/* Similar + complementary */}
         <ComplementaryProductsSection productId={product._id} />

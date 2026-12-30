@@ -3,6 +3,7 @@ import React from 'react';
 import { buildPageMetadata } from '@/lib/pageSeo';
 import Link from 'next/link';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import FaqSection from '@/components/faq/FaqSection';
 
 // Admin-managed via /admin/seo (override -> this fallback -> site default).
 export const generateMetadata = (): Promise<Metadata> =>
@@ -54,6 +55,8 @@ export default function WarrantyPage() {
               ))}
             </ul>
           </div>
+
+          <FaqSection place="warranty" />
 
           <div className="bg-gold/10 border border-gold/30 rounded-lg p-6 text-center">
             <p className="text-ink/70 font-display mb-4">

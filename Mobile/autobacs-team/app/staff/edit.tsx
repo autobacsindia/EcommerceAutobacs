@@ -1,4 +1,4 @@
-/** HR adds a person, or changes one (?id=). The same fields as the website, without ID, PF and bank numbers. */
+/** HR adds a person, or changes one (?id=). The same fields as the website. PAN, Aadhaar, account and UPI go one way: only their last 4 ever come back. */
 import { useState } from 'react';
 import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -80,6 +80,15 @@ function Form({ before, login }: { before?: Employee; login?: StaffLogin }) {
     <Field label={label} value={f[key]} onChangeText={(v) => set({ [key]: v })} maxLength={maxLength} multiline={kind === 'long'}
       keyboardType={kind === 'phone' ? 'phone-pad' : kind === 'email' ? 'email-address' : 'default'} autoCapitalize={kind === 'email' ? 'none' : 'sentences'} autoCorrect={kind === 'long'} />
   );
+  // Numbers that must not be learnt by the keyboard or offered by the phone's autofill.
+  const number = (label: string, key: 'pan' | 'aadhaar' | 'uan' | 'esicNumber' | 'bankAccount' | 'bankIfsc' | 'upi', maxLength: number, hint = '', kind: 'digits' | 'capitals' | 'plain' = 'digits') => (
+    <View style={{ gap: 4 }}>
+      <Field label={label} value={f[key]} onChangeText={(v) => set({ [key]: v })} maxLength={maxLength} keyboardType={kind === 'digits' ? 'number-pad' : 'default'}
+        autoCapitalize={kind === 'capitals' ? 'characters' : 'none'} autoCorrect={false} spellCheck={false} autoComplete="off" importantForAutofill="no" textContentType="none" />
+      {hint ? <T kind="caption">{hint}</T> : null}
+    </View>
+  );
+  const onFile = (last4?: string) => (last4 ? `On file: •••• ${last4}. Type a new one only to replace it.` : '');
   const date = (label: string, key: 'joinDate' | 'confirmationDate' | 'dob') => (
     <View style={{ gap: 4 }}>
       <DateField label={label} value={f[key]} show={dateWithYear} onChange={(v) => set({ [key]: v })} />
@@ -128,7 +137,7 @@ function Form({ before, login }: { before?: Employee; login?: StaffLogin }) {
         {canSetStatus(before) ? (
           <>
             <OptionField label="Status" value={f.status} options={[{ value: 'onboarding', label: 'Joining (onboarding)' }, { value: 'active', label: 'Active' }]} onChange={(status) => set({ status })} />
-            <T kind="caption">Notice and leaving are set from the exit steps on the website, not here.</T>
+            <T kind="caption">Notice and leaving are set under Leaving on their page, not here.</T>
           </>
         ) : null}
         <T kind="small">Reports to</T>
@@ -180,7 +189,20 @@ function Form({ before, login }: { before?: Employee; login?: StaffLogin }) {
         {text('Contact phone', 'emergencyPhone', 20, 'phone')}
       </Card>
 
-      <T kind="small">PAN, Aadhaar, PF, ESIC and bank details are entered on the website.</T>
+      <Card style={{ gap: spacing.md }}>
+        <T kind="label">ID, PF and bank</T>
+        <T kind="caption">PAN, account number and UPI ID are stored encrypted. Only the last 4 digits are shown again.</T>
+        {number('PAN', 'pan', 12, onFile(before?.panLast4), 'capitals')}
+        {number('Aadhaar', 'aadhaar', 14, before?.aadhaarLast4 ? `On file: •••• ${before.aadhaarLast4}. Only the last 4 digits are kept.` : 'Only the last 4 digits are kept.')}
+        {number('UAN (PF)', 'uan', 14)}
+        {number('ESIC number', 'esicNumber', 20)}
+        <OptionField<'new' | 'old'> label="Tax regime" value={f.taxRegime} options={[{ value: 'new', label: 'New' }, { value: 'old', label: 'Old' }]} onChange={(taxRegime) => set({ taxRegime })} />
+        <Field label="Account holder name" value={f.bankHolder} onChangeText={(bankHolder) => set({ bankHolder })} maxLength={120} autoCorrect={false} />
+        {number('Bank account number', 'bankAccount', 22, onFile(before?.bank?.accountLast4))}
+        {number('IFSC', 'bankIfsc', 11, '', 'capitals')}
+        {number('UPI ID', 'upi', 200, before?.bank?.hasUpi ? 'A UPI ID is on file. Type a new one only to replace it.' : '', 'plain')}
+      </Card>
+
       {problem ? <Note tone="bad">{problem}</Note> : null}
       <Button label={before ? 'Save changes' : 'Add employee'} variant="primary" loading={save.isPending} onPress={submit} />
     </>

@@ -25,10 +25,30 @@ export const payLaterOrdersFilter = () => payLaterDueFilter();
 
 const onTeam = (u, team) => u?.role === 'staff' && u.staff?.active === true && u.staff.team === team;
 
-/** Who sees who still owes: the people the Pay later page is for. */
-export const maySeePayLater = (u) => u?.role === 'admin'
+/** The people the Pay later page is for: they chase the money, so they get the payment link and the reason. */
+export const followsPayLater = (u) => u?.role === 'admin'
   || onTeam(u, STAFF_TEAMS.ACCOUNTS)
   || (onTeam(u, STAFF_TEAMS.SALES) && u.staff.isHead === true);
+
+/**
+ * Who sees unpaid pay-later orders on the order lists: those above, plus Procurement
+ * and Operations (owner, 2026-12-30). They pack and deliver these orders, and a
+ * delivered one was in none of their lists, not even to undo a wrong "delivered".
+ */
+export const maySeePayLater = (u) => followsPayLater(u)
+  || onTeam(u, STAFF_TEAMS.PROCUREMENT)
+  || onTeam(u, STAFF_TEAMS.OPERATIONS);
+
+/**
+ * A list row without what only the people above need: the customer's payment link,
+ * and who let it ship unpaid and why. "Not paid" and the due date stay.
+ */
+export const withoutPayLaterDetails = (row) => (row.payLater?.due ? {
+  ...row,
+  paymentLinkUrl: null,
+  paymentLinkExpiresAt: null,
+  payLater: { ...row.payLater, approvedBy: '', reason: '', payUrl: null, payUrlExpiresAt: null, linkBlocked: null },
+} : row);
 
 /**
  * The group to show. Not asked for (an older screen or the mobile app, which label

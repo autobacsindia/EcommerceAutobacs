@@ -40,16 +40,18 @@ export function ItemRow({ item, last, onPress }: { item: FeedItem; last?: boolea
 }
 
 /** A choice in a wrapping row; `box` = several may be on. */
-export function Pick({ label, on, onPress, icon, tint, box }: { label: string; on: boolean; onPress: () => void; icon?: IconName; tint?: string; box?: boolean }) {
+export function Pick({ label, on, onPress, icon, tint, box, disabled }: { label: string; on: boolean; onPress: () => void; icon?: IconName; tint?: string; box?: boolean; disabled?: boolean }) {
   return (
     <Pressable
       onPress={() => { haptic.light(); onPress(); }}
+      disabled={disabled}
       accessibilityRole={box ? 'checkbox' : 'radio'}
-      accessibilityState={box ? { checked: on } : { selected: on }}
+      accessibilityState={{ ...(box ? { checked: on } : { selected: on }), disabled: !!disabled }}
       accessibilityLabel={label}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1,
         borderColor: on ? tint ?? colors.green : colors.line, backgroundColor: on ? tint ?? colors.greenSoft : colors.card,
+        opacity: disabled ? 0.5 : 1,
       }}
     >
       {icon ? <Ionicons name={icon} size={14} color={on && tint ? colors.white : colors.muted} /> : box ? <Ionicons name={on ? 'checkmark' : 'add'} size={14} color={on ? colors.green : colors.muted} /> : null}

@@ -3,7 +3,7 @@ import { addDays, istDate } from '../lib/dates';
 import type { HrApi } from './hr';
 import { ApiError } from './http';
 import type { StaffAdminApi } from './staffAdmin';
-import type { Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, HolidayRecord, HrAnnouncement, LeaveType, OnDutyRequest, StaffLogin } from './types';
+import type { Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, HolidayRecord, HrAnnouncement, LeaveType, OnDutyRequest, SalaryStructure, StaffLogin } from './types';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toISOString();
@@ -35,7 +35,21 @@ export function createMockStaffAdmin(api: HrApi): StaffAdminApi {
     changed.set(id, { ...changed.get(id), ...input });
     return person(id);
   };
-  const profile = (input: EmployeeInput) => input as Partial<Employee>;
+  // As the server answers: the numbers themselves never come back.
+  const profile = ({ pan, aadhaar, bank, ...input }: EmployeeInput, was?: Employee): Partial<Employee> => ({
+    ...input,
+    ...(pan === undefined ? null : { panLast4: pan.slice(-4) }),
+    ...(aadhaar === undefined ? null : { aadhaarLast4: aadhaar.slice(-4) }),
+    ...(bank ? { bank: {
+      holderName: bank.holderName ?? was?.bank?.holderName ?? '', ifsc: bank.ifsc ?? was?.bank?.ifsc ?? '',
+      accountLast4: bank.accountNumber?.slice(-4) ?? was?.bank?.accountLast4 ?? '', hasUpi: bank.upi === undefined ? !!was?.bank?.hasUpi : !!bank.upi,
+    } } : null),
+  });
+  // Salaries and profiles HR changes here show on the person's page too.
+  const added = new Map<string, SalaryStructure[]>();
+  const { staffSalary, staffMember } = api;
+  api.staffSalary = async (id, cursor) => { const p = await staffSalary(id, cursor); return { ...p, items: [...(added.get(id) ?? []), ...p.items] }; };
+  api.staffMember = async (id) => ({ ...(await staffMember(id)), id, rev: 1, ...changed.get(id) });
   const notice = (id: string) => {
     const n = notices.find((x) => x.id === id);
     if (!n) throw new ApiError('Announcement not found', 404);
@@ -78,7 +92,13 @@ export function createMockStaffAdmin(api: HrApi): StaffAdminApi {
     async shifts() { await wait(); return [{ id: 's1', name: 'Showroom', start: '10:00', end: '19:00', active: true }]; },
     async sites() { await wait(); return [{ id: 'w1', name: 'Main showroom', active: true }, { id: 'w2', name: 'Warehouse', active: true }]; },
     async createEmployee(input) { await wait(); return change(`new-${Date.now()}`, { ...profile(input), employeeCode: 'AB-0099' }); },
-    async updateEmployee(id, _rev, input) { await wait(); return change(id, profile(input)); },
+    async updateEmployee(id, _rev, input) { await wait(); return change(id, profile(input, await person(id))); },
+    async addSalary(id, input) {
+      await wait();
+      const row: SalaryStructure = { ...input, id: `sal-${Date.now()}`, grossMonthlyPaise: input.components.filter((c) => c.kind === 'earning').reduce((s, c) => s + c.monthlyPaise, 0) };
+      added.set(id, [row, ...(added.get(id) ?? [])]);
+      return row;
+    },
     async uploadDocument(_id, kind, note, file) {
       await wait();
       const d: EmployeeDocument = { id: `up-${docs.length + 1}`, kind, note, fileName: file.name, mimeType: file.mimeType, sizeBytes: file.size ?? 0, createdAt: now() };
