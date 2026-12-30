@@ -46,6 +46,8 @@ async function customer(extra = {}) {
   const csrf = (res.headers['set-cookie'] || []).find((c) => c.startsWith('XSRF-TOKEN='))?.split(';')[0].split('=')[1] || '';
   return {
     get: (url) => agent.get(`${BASE}${url}`),
+    put: (url, body) => agent.put(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
+    del: (url) => agent.delete(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf),
     post: (url, body) => agent.post(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
   };
 }
@@ -269,6 +271,26 @@ describe('the token payment', () => {
     }
     expect((await Order.findById(order._id).lean()).status).toBe('processing');
     expect((await Order.findById(order._id).lean()).shipments || []).toHaveLength(0);
+  });
+
+  it('no ordinary cancel or delete can close a booking that holds a token', async () => {
+    const { order, who } = await booked();
+    await razorpayService.handlePaymentLinkPaid(paid(order));
+    expect((await who.put(`/orders/${order._id}/cancel`, { reason: 'customer_request' })).status).toBe(400);
+    const id = String(order._id);
+    expect(await orderStatusService.updateOrderStatus(id, 'cancelled', { isAdmin: true })).toMatchObject({ success: false });
+    const { default: cancellationService } = await import('../services/cancellationService.js');
+    expect(await cancellationService.cancelLines(id, { lines: [{ itemId: String(order.items[0]._id), quantity: 1 }] })).toMatchObject({ success: false });
+    await Order.updateOne({ _id: id }, { $set: { paymentStatus: 'failed' } });
+    expect((await who.del(`/orders/${id}`)).status).toBe(400);
+    expect((await Order.findById(id).lean()).status).toBe('processing');
+  });
+
+  it('cancelling an unpaid booking kills its token link first', async () => {
+    const { order, who } = await booked();
+    expect((await who.put(`/orders/${order._id}/cancel`, { reason: 'customer_request' })).status).toBe(200);
+    expect(cancelLink).toHaveBeenCalledWith(order.paymentParts[0].linkId);
+    expect((await Order.findById(order._id).lean()).status).toBe('cancelled');
   });
 
   it('the customer sees the booking, not the evidence we keep', async () => {

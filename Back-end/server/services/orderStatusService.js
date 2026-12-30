@@ -3,6 +3,7 @@
  * Handles order status transitions with validation and tracking
  */
 
+import { isConfirmedPreOrder, PRE_ORDER_CANCEL_MESSAGE } from '../utils/preOrder.js';
 import mongoose from 'mongoose';
 import { advanceBlockReason, withdrawWaitingSupplierPayments } from './supplierAdvanceGuard.js';
 import { closeExtrasBestEffort } from './extraChargeEffects.js';
@@ -346,6 +347,8 @@ class OrderStatusService {
         // A failed link attempt is still "not paid yet": the order now waits on its new link.
         order.paymentStatus = 'pending';
       }
+
+      if (newStatus === 'cancelled' && isConfirmedPreOrder(order)) throw new Error(PRE_ORDER_CANCEL_MESSAGE);
 
       // Pre-Order Terms 5.3: no dispatch until the balance is paid in full. shipmentService
       // refuses the parcel; this stops the status menu and the bulk bar as well.
@@ -815,6 +818,8 @@ class OrderStatusService {
    * @returns {Object} - { canCancel: boolean, reason: string }
    */
   canCustomerCancel(order) {
+    if (isConfirmedPreOrder(order)) return { canCancel: false, reason: PRE_ORDER_CANCEL_MESSAGE };
+
     const cancellableStatuses = ['awaiting_payment', 'processing'];
 
     if (cancellableStatuses.includes(order.status)) {

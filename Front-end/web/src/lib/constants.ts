@@ -21,6 +21,8 @@ export const API_ENDPOINTS = {
   // Both are StockNotificationRequest rows, distinguished by `kind` on the query.
   NOTIFY_ME: (id: string) => `/products/${id}/notify-me`,
   JOIN_WAITLIST: (id: string) => `/products/${id}/join-waitlist`,
+  PRE_ORDERS: '/pre-orders',
+  PRE_ORDER_QUOTE: '/pre-orders/quote',
   STOCK_NOTIFICATIONS_MINE: '/stock-notifications/mine',
   STOCK_NOTIFICATION_CANCEL: (id: string) => `/stock-notifications/${id}`,
   ADMIN_STOCK_REQUESTS: '/stock-notifications/admin',

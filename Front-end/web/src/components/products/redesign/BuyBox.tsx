@@ -32,6 +32,7 @@ import SaleCountdown, { useSaleCountdown } from '@/components/products/SaleCount
 import EmiOptions from '@/components/products/redesign/EmiOptions';
 import NotifyMeButton from '@/components/products/redesign/NotifyMeButton';
 import JoinWaitlistButton from '@/components/products/redesign/JoinWaitlistButton';
+import PreOrderButton from '@/components/preorder/PreOrderButton';
 import { useKeepFloatingButtonsClear } from '@/lib/floatingClearance';
 
 const TRUST_ICONS: Record<TrustIcon, typeof Shield> = { CreditCard, Shield, Truck, RotateCcw };
@@ -59,6 +60,9 @@ export interface BuyBoxProduct {
   festivalOfferSetting?: FestivalOfferSetting | null;
   festivalOfferVariantSettings?: FestivalVariantSetting[] | null;
   _id: string;
+  slug?: string;
+  /** Staff marked it as open for pre-order (only while on backorder). */
+  preOrder?: { enabled?: boolean } | null;
   name: string;
   price: number;
   originalPrice?: number;
@@ -410,6 +414,7 @@ export default function BuyBox({
 
       {/* CTAs */}
       <div ref={ctaRef} className="mt-6 flex flex-col gap-3">
+        {backorder && <PreOrderButton product={product} variantId={selectedVariant?._id ?? null} />}
         {backorder ? (
           <div className="flex gap-3">
             <JoinWaitlistButton

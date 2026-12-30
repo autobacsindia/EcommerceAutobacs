@@ -19,6 +19,13 @@ export const isPreOrder = (order) => !!order?.preOrder?.bookingId;
 /** The verified token payment has confirmed this booking. */
 export const isConfirmedPreOrder = (order) => isPreOrder(order) && !!order.preOrder.confirmedAt;
 
+/**
+ * A confirmed booking holds the customer's token, and the ordinary cancel paths only
+ * know how to refund an order paid in full: they would close it and record no refund.
+ */
+export const PRE_ORDER_CANCEL_MESSAGE =
+  'This is a confirmed pre-order, so it cannot be cancelled from here. Please contact us with the Booking ID.';
+
 /** Clause 6.1: may the customer still cancel for a full refund? */
 export const inCancelWindow = (order, now = new Date()) => isConfirmedPreOrder(order)
   && new Date(now).getTime() < new Date(order.preOrder.cancelUntil).getTime();

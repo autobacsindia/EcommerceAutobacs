@@ -8,6 +8,7 @@ import CopyId from '@/components/ui/CopyId';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import PreOrderCard, { type CustomerPreOrder } from '@/components/preorder/PreOrderCard';
 import { canRefillCartFromOrder, isUnpaidCheckoutExpired, refillLines } from '@/lib/orders/unpaidOrderRefill';
 import apiClient from '@/lib/api';
 import orderService from '@/lib/services/orderService';
@@ -61,6 +62,8 @@ import { customerOrderRef } from '@/lib/orderRef';
 
 interface OrderDetail {
   _id: string;
+  /** A pre-order booking; absent on every ordinary order. */
+  preOrder?: CustomerPreOrder;
   orderNumber: string;
   /** The GST invoice Accounts uploaded after dispatch, else null. */
   gstInvoice?: { number: string; date: string } | null;
@@ -405,6 +408,7 @@ export default function OrderDetailPage() {
   const handleWriteReview = (item: any) => { setSelectedItemForReview(item); setShowReviewDialog(true); };
 
   const canRetryPayment = (order: OrderDetail) => {
+    if (order.preOrder) return false; // paid through its own links, on the pre-order card
     // The server refuses these ("This checkout expired…"); offering the button only to
     // fail sent customers in a loop. "Put items back in cart" is shown instead.
     if (isUnpaidCheckoutExpired(order)) return false;
@@ -457,7 +461,8 @@ export default function OrderDetailPage() {
     "Already Shipped — Can't Cancel". The server has always permitted those two to go
     (cancellationService accepts `shipped`); this is the UI catching up.
   */
-  const cancelScope = customerCancelScope(order);
+  // A confirmed pre-order is not cancelled through the ordinary order screen.
+  const cancelScope = order?.preOrder?.confirmedAt ? 'none' : customerCancelScope(order);
   const cancellableUnits = remainingCancellableUnits(order);
   /*
     Can ANY line still be returned?
@@ -631,11 +636,13 @@ export default function OrderDetailPage() {
           </div>
         )}
 
+        {order.preOrder && <PreOrderCard preOrder={order.preOrder} className={cardClass} />}
+
         {/* Actions */}
         <div className={cardClass}>
           <h2 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-4">Available Actions</h2>
           <div className="flex flex-wrap gap-3">
-            {canRefillCartFromOrder(order) && (
+            {!order.preOrder && canRefillCartFromOrder(order) && (
               <button onClick={handleRefillCart} disabled={refilling} className="flex items-center gap-2 px-4 py-2 bg-gold hover:opacity-90 text-white rounded-full font-display font-bold text-[15px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 {refilling ? <div className="w-4 h-4 border-2 border-hairline border-t-transparent rounded-full animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
                 Put all items back in cart
@@ -688,7 +695,7 @@ export default function OrderDetailPage() {
                 Return
               </button>
             )}
-            {canDeleteOrder(order.status) && (
+            {!order.preOrder && canDeleteOrder(order.status) && (
               <button onClick={handleDeleteOrder} className="flex items-center gap-2 px-4 py-2 border border-red-500/40 text-red-600 hover:bg-red-500/10 rounded-full font-display font-bold text-[15px] transition-colors">
                 <Trash2 className="h-4 w-4" />
                 Delete Order

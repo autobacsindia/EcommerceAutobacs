@@ -29,6 +29,7 @@
  * drawing money a return has already taken.
  */
 
+import { isConfirmedPreOrder, PRE_ORDER_CANCEL_MESSAGE } from '../utils/preOrder.js';
 import mongoose from 'mongoose';
 import orderRepository from '../repositories/orderRepository.js';
 import paymentRepository from '../repositories/paymentRepository.js';
@@ -113,6 +114,7 @@ class CancellationService {
     for (let attempt = 0; attempt < MAX_PUSH_ATTEMPTS; attempt += 1) {
       const order = await orderRepository.findById(orderId);
       if (!order) return { success: false, message: 'Order not found' };
+      if (isConfirmedPreOrder(order)) return { success: false, message: PRE_ORDER_CANCEL_MESSAGE };
 
       const repairing = repairCancelledOrder && needsRefundRepair(order);
       if (!CANCELLABLE_ORDER_STATUSES.has(order.status) && !repairing) {

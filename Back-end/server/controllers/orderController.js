@@ -34,6 +34,7 @@ import { remainingRefundable } from '../services/refundMathService.js';
 import { resolveRep } from '../utils/salesRepResolver.js';
 import { extractMetaTracking } from '../utils/metaTracking.js';
 import { customerPreOrder, isPreOrder } from '../utils/preOrder.js';
+import { retireAllParts } from '../services/salesPaymentService.js';
 import { extractAffiliateRef } from '../utils/affiliateAttribution.js';
 import { resolveBuyerAndAcceptance } from '../services/buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
@@ -925,6 +926,10 @@ export const cancelOrder = async (req, res) => {
   const { reason, notes } = req.body;
   const isAdmin = req.user.role === 'admin';
 
+  // An unpaid pre-order has a live token link: kill it first, so a cancelled booking
+  // can never be paid. Throws if it was just paid.
+  if (isPreOrder(order)) await retireAllParts(order);
+
   /*
     An order that has ALREADY had lines cancelled tracks its money per line, not in the
     order-level `refundDetails`. Cancelling the rest through the plain status transition
@@ -1405,7 +1410,8 @@ export const deleteOrder = async (req, res) => {
   }
 
   // Deletable = cancelled, or an unpaid order whose payment failed.
-  const isDeletable = order.status === 'cancelled' || order.paymentStatus === 'failed';
+  const isDeletable = !isPreOrder(order) // a booking holds the customer's consent and payments
+    && (order.status === 'cancelled' || order.paymentStatus === 'failed');
   if (!isDeletable) {
     return res.status(400).json({
       success: false,
@@ -2106,7 +2112,8 @@ export const bulkDeleteOrders = async (req, res) => {
         return;
       }
 
-      const isDeletable = order.status === 'cancelled' || order.paymentStatus === 'failed';
+      const isDeletable = !isPreOrder(order) // a booking holds the customer's consent and payments
+    && (order.status === 'cancelled' || order.paymentStatus === 'failed');
       if (!isDeletable) {
         results.failed.push({
           orderId,
