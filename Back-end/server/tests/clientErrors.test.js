@@ -33,6 +33,13 @@ const BASE = '/api/v1';
 const PASSWORD = 'SecurePass123!';
 const PHONE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
+/**
+ * Yesterday at this UTC hour. Never a fixed date: records expire `retentionDays` after
+ * `now`, so a hardcoded day eventually lets MongoDB's TTL monitor delete them mid-test.
+ */
+const YESTERDAY = new Date(Date.now() - 86400000).setUTCHours(0, 0, 0, 0);
+const yesterdayAt = (hour) => new Date(YESTERDAY + hour * 3600000);
+
 let csrfPair, csrfToken;
 const withCsrf = (r) => r.set('Cookie', csrfPair).set('x-xsrf-token', csrfToken);
 const auth = (r, token) => (token ? r.set('Authorization', `Bearer ${token}`) : r);
@@ -80,9 +87,6 @@ const settle = () => new Promise((r) => setTimeout(r, 150));
 
 beforeAll(async () => {
   await dbHandler.connect();
-  // Records here are stamped with fixed past dates, so MongoDB's TTL monitor (it wakes every
-  // minute, on the real clock) would delete them in the middle of a test.
-  await mongoose.connection.db.admin().command({ setParameter: 1, ttlMonitorEnabled: false });
   await ClientError.syncIndexes();
   const seed = await request(app).get(`${BASE}/csrf-token`);
   csrfPair = (seed.headers['set-cookie'] || []).find((c) => c.startsWith('XSRF-TOKEN=')).split(';')[0];
@@ -91,7 +95,6 @@ beforeAll(async () => {
 beforeEach(() => resetClientErrorThrottle());
 afterEach(async () => { await dbHandler.clearDatabase(); });
 afterAll(async () => {
-  await mongoose.connection.db.admin().command({ setParameter: 1, ttlMonitorEnabled: true });
   await dbHandler.closeDatabase();
   if (cronService?.shutdown) cronService.shutdown();
   if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
@@ -231,7 +234,7 @@ describe('storage stays bounded', () => {
   const clean = (o) => cleanReport(report(o), { userAgent: PHONE_UA }).report;
 
   test('repeats group into one record with a count and the last 3 samples', async () => {
-    const t0 = new Date('2026-11-26T10:00:00Z');
+    const t0 = yesterdayAt(10);
     for (let i = 0; i < 5; i += 1) {
       // One a minute, so the per-minute write cap does not batch them.
       expect(await recordClientError(clean({ message: `Payment declined ${i}` }), { now: new Date(t0.getTime() + i * 61000) })).toBe('stored');
@@ -247,7 +250,7 @@ describe('storage stays bounded', () => {
 
   test('writes per error per minute are capped; extra hits are counted into the next write', async () => {
     const r = clean();
-    const t0 = new Date('2026-11-26T10:00:00Z');
+    const t0 = yesterdayAt(10);
     const outcomes = [];
     for (let i = 0; i < 20; i += 1) outcomes.push(await recordClientError(r, { now: t0 }));
     expect(outcomes.filter((o) => o === 'stored')).toHaveLength(CLIENT_ERROR_LIMITS.writesPerSignaturePerMinute);
@@ -304,31 +307,31 @@ describe('storage stays bounded', () => {
 
   test('a resolved error that happens again reopens itself', async () => {
     const r = clean();
-    await recordClientError(r, { now: new Date('2026-11-26T10:00:00Z') });
-    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: new Date('2026-11-26T11:00:00Z') });
-    await recordClientError(r, { now: new Date('2026-11-26T12:00:00Z') });
+    await recordClientError(r, { now: yesterdayAt(10) });
+    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: yesterdayAt(11) });
+    await recordClientError(r, { now: yesterdayAt(12) });
     const doc = await ClientError.findOne().lean();
     expect(doc.status).toBe('open');
-    expect(doc.reopenedAt).toEqual(new Date('2026-11-26T12:00:00Z'));
+    expect(doc.reopenedAt).toEqual(yesterdayAt(12));
   });
 
   test('reopening counts each relapse and keeps the note of the fix that did not hold', async () => {
     const r = clean();
-    await recordClientError(r, { now: new Date('2026-11-26T10:00:00Z') });
-    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: new Date('2026-11-26T11:00:00Z'), resolvedNote: 'Fixed in #700', resolvedRelease: 'oldbuild' });
-    await recordClientError(r, { now: new Date('2026-11-26T12:00:00Z') });
+    await recordClientError(r, { now: yesterdayAt(10) });
+    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: yesterdayAt(11), resolvedNote: 'Fixed in #700', resolvedRelease: 'oldbuild' });
+    await recordClientError(r, { now: yesterdayAt(12) });
     const doc = await ClientError.findOne().lean();
     expect(doc).toMatchObject({ status: 'open', reopenCount: 1, resolvedNote: 'Fixed in #700' });
   });
 
   test('a stale tab still on the pre-fix build does NOT reopen the error; a newer build does', async () => {
     const r = clean({ release: 'prefix' });
-    await recordClientError(r, { now: new Date('2026-11-26T10:00:00Z') });
-    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: new Date('2026-11-26T11:00:00Z'), resolvedRelease: 'prefix' });
-    await recordClientError(r, { now: new Date('2026-11-26T12:00:00Z') });
+    await recordClientError(r, { now: yesterdayAt(10) });
+    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: yesterdayAt(11), resolvedRelease: 'prefix' });
+    await recordClientError(r, { now: yesterdayAt(12) });
     expect(await ClientError.findOne().lean()).toMatchObject({ status: 'resolved', reopenCount: 0 });
     resetClientErrorThrottle();
-    await recordClientError(clean({ release: 'postfix' }), { now: new Date('2026-11-26T13:00:00Z') });
+    await recordClientError(clean({ release: 'postfix' }), { now: yesterdayAt(13) });
     expect(await ClientError.findOne().lean()).toMatchObject({ status: 'open', reopenCount: 1 });
   });
 
@@ -490,7 +493,7 @@ describe('panel access and list', () => {
   const seed = (feature, i, extra = {}) => ClientError.create({
     signature: `${feature}-${i}`, feature, step: 's', message: `${feature} problem ${i}`,
     count: 1, firstSeenAt: new Date(Date.UTC(2026, 10, 1, 0, i)), lastSeenAt: new Date(Date.UTC(2026, 10, 1, 0, i)),
-    expireAt: new Date(Date.UTC(2026, 11, 1)), ...extra,
+    expireAt: new Date(Date.now() + 86400000), ...extra,
   });
 
   test('role access map', () => {
