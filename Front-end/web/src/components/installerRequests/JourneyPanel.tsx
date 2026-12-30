@@ -64,7 +64,7 @@ const messageText = (m: NonNullable<Journey['message']>) => {
 const checkText = (c: ProductCheck) => {
   if (c.skipped) return 'Not checked';
   const wrong = c.answers.filter((a) => !a.ok);
-  return `${wrong.length ? `Problem: not so — ${wrong.map((a) => a.label.toLowerCase()).join('; ')}` : 'Everything good'}${c.late ? ' (written after it had left)' : ''}`;
+  return `${wrong.length ? `Problem: ${wrong.map((a) => a.wrong).join(', ')}` : 'Everything good'}${c.late ? ' (written after it had left)' : ''}`;
 };
 const Check = ({ title, check, orderId }: { title: string; check: ProductCheck | null; orderId: string }) => (check
   ? <Line title={title} value={checkText(check)} signed={check}><Photos orderId={orderId} photos={check.photos} /></Line> : null);
@@ -119,7 +119,7 @@ export default function JourneyPanel({ orderId, journey: j, open, busy, onOpen, 
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-4 gap-y-3 rounded-lg bg-white p-3">
           {j.customer?.date && <Line title="Customer can come" value={dayText(j.customer.date)} signed={j.customer} />}
           {j.ask && <Line title="Another date needed" value="Operations asked GTM" signed={j.ask} />}
-          {j.agreed?.date && <Line title="Installer agreed to" value={dayText(j.agreed.date)} signed={j.agreed}>{j.message && <span className="block text-xs text-gray-700">{messageText(j.message)}</span>}</Line>}
+          {j.agreed?.date && <Line title="Installer agreed to" value={dayText(j.agreed.date)} signed={j.agreed}>{j.message && (j.message.at || !j.fitted) && <span className="block text-xs text-gray-700">{messageText(j.message)}</span>}</Line>}
           <Check title="Product before dispatch" check={j.before} orderId={orderId} />
           {j.arrived?.date && <Line title="Reached the installer" value={dayText(j.arrived.date)} signed={j.arrived} />}
           <Check title="Product at the installer" check={j.after} orderId={orderId} />

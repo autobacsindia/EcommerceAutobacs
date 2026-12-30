@@ -74,7 +74,7 @@ function checkFrom(input, ctx) {
   return { ...ctx.sign(note), answers, photos: ctx.photos };
 }
 const isBad = (c) => Object.values(c.answers || {}).includes('problem');
-const words = (c) => [CHECKLIST.filter(({ key }) => c.answers?.[key] === 'problem').map(({ label }) => `Not so: ${label}`).join('. '), c.note].filter(Boolean).join(' · ');
+const words = (c) => [CHECKLIST.filter(({ key }) => c.answers?.[key] === 'problem').map(({ wrong }) => wrong).join(', '), c.note].filter(Boolean).join(' · ');
 
 // ── The steps ──────────────────────────────────────────────────────────────
 // Each answers { journey?, set?, action, note } — what changes — or throws in plain words.

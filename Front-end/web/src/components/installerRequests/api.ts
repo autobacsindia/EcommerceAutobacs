@@ -20,7 +20,7 @@ export type Waiting = { key: StepName | 'find'; team: string; text: string; mine
 export type Signed = { at: string; by: string; note: string; date?: string };
 export type CheckPhoto = { id: string; contentType: string; name: string };
 export type ProductCheck = Signed & {
-  skipped: boolean; late: boolean; answers: { key: string; label: string; ok: boolean }[]; photos: CheckPhoto[];
+  skipped: boolean; late: boolean; answers: { key: string; label: string; wrong: string; ok: boolean }[]; photos: CheckPhoto[];
 };
 export type ProductProblem = Signed & {
   source: 'before' | 'after' | 'later'; points: string; photos: CheckPhoto[]; closed: (Signed & { how: 'replaced' | 'fine' }) | null;

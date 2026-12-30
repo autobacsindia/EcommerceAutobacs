@@ -14,10 +14,10 @@ import { STAFF_TEAMS as T } from '../../config/staff.js';
 import { placeOf } from '../../utils/installerMessage.js';
 
 export const CHECKLIST = Object.freeze([
-  { key: 'rightProduct', label: 'It is the right product and quantity' },
-  { key: 'noDamage', label: 'No scratches, dents, cracks or other damage' },
-  { key: 'nothingMissing', label: 'No parts, screws, wires or papers missing' },
-  { key: 'packing', label: 'The packing is closed and in good condition' },
+  { key: 'rightProduct', label: 'It is the right product and quantity', wrong: 'Wrong product or quantity' },
+  { key: 'noDamage', label: 'No scratches, dents, cracks or other damage', wrong: 'Damaged' },
+  { key: 'nothingMissing', label: 'No parts, screws, wires or papers missing', wrong: 'Something is missing' },
+  { key: 'packing', label: 'The packing is closed and in good condition', wrong: 'Packing open or damaged' },
 ]);
 
 /** Who does each step. An admin may do any of them and is never handed one. */

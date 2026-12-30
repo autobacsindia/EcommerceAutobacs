@@ -169,7 +169,7 @@ export default function OrderInstallerCard({ orderId }: { orderId: string }) {
       {problem}
       {open === null && step === null && (
         <div className="flex flex-wrap gap-2">
-          {can.record && <button type="button" className={primary} onClick={() => start('details')}>{i ? 'Change installer details' : 'Add installer details'}</button>}
+          {can.record && <button type="button" className={i && j ? secondary : primary} onClick={() => start('details')}>{i ? 'Change installer details' : 'Add installer details'}</button>}
           {can.editNote && <button type="button" className={secondary} onClick={() => start('note')}><Pencil className="h-3.5 w-3.5" aria-hidden /> {r.note ? 'Edit note' : 'Add a note'}</button>}
           {can.remove && <button type="button" className={secondary} onClick={() => start('remove')}>Not needed</button>}
         </div>

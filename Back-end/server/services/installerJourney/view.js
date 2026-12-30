@@ -35,7 +35,7 @@ const checkView = (c) => (c ? {
   ...signed(c),
   skipped: c.skipped === true,
   late: c.late === true,
-  answers: c.skipped ? [] : CHECKLIST.map(({ key, label }) => ({ key, label, ok: answersOf(c)[key] === 'ok' })),
+  answers: c.skipped ? [] : CHECKLIST.map(({ key, label, wrong }) => ({ key, label, wrong, ok: answersOf(c)[key] === 'ok' })),
   photos: photos(c.photos),
 } : null);
 const problemView = (p) => (p ? {

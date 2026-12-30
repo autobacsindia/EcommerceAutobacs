@@ -189,7 +189,7 @@ it('with the journey on, the installer form has the workshop but no date and no 
   expect(screen.queryByRole('radio', { name: 'Fitting done' })).toBeNull();
   type(/Installer.s name/, 'Ravi');
   type('Workshop name (optional)', 'Ravi Auto Works');
-  type('Workshop address (optional)', '4 Made Up Lane');
+  type(/^Workshop address/, '4 Made Up Lane');
   await press('Save');
   await waitFor(() => expect(put.mock.calls[0][1]).toMatchObject({ workshop: 'Ravi Auto Works', address: '4 Made Up Lane', date: '' }));
 });
@@ -235,4 +235,11 @@ it('the admin reads the email with an example beside it, changes it and saves', 
   await press('Save the wording');
   await waitFor(() => expect(put).toHaveBeenLastCalledWith('/staff/order-installers/message', { rev: 2, wording: { ...wording, first: { ...wording.first, body: 'Drive to {place}' } } }));
   await waitFor(() => expect(showActionMessage).toHaveBeenCalled());
+});
+
+it('says what is wrong in plain words, and stops talking about the email once the job is done', async () => {
+  const bad = { ...signed(), skipped: false, late: false, photos: [], answers: [{ key: 'noDamage', label: 'No damage', wrong: 'Damaged', ok: false }, { key: 'packing', label: 'Packing is good', wrong: 'Packing open or damaged', ok: true }] };
+  show(journey({ before: bad, agreed: signed({ date: '2027-01-04' }), fitted: signed({ date: '2027-01-04' }), message: { auto: false, at: null, upToDate: false } }));
+  expect(await screen.findByText('Problem: Damaged')).toBeInTheDocument();
+  expect(screen.queryByText(/not emailed automatically/)).not.toBeInTheDocument();
 });
