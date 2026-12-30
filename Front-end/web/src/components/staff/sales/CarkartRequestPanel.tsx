@@ -5,6 +5,7 @@ import { Hand, Loader2, Send } from 'lucide-react';
 import { useState } from 'react';
 import apiClient from '@/lib/api-client';
 import { formatDateTimeIST } from '@/lib/datetime';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import { approvalBlocks, errorMessage, type Quotation } from './types';
 
 /**
@@ -16,7 +17,13 @@ export default function CarkartRequestPanel({ quote, onChanged }: { quote: Quota
   const [error, setError] = useState('');
   const act = useMutation({
     mutationFn: (what: 'claim' | 'share') => apiClient.post(`/staff/sales/quotations/${encodeURIComponent(quote.id)}/${what}`, {}),
-    onSuccess: () => { setError(''); onChanged(); },
+    onSuccess: (_res, what) => {
+      const buyer = quote.partner?.companyName ?? 'the buyer';
+      showActionMessage(what === 'claim'
+        ? { id: `quotation:${quote.id}`, title: `Request ${quote.number} is now yours`, detail: `From ${buyer}. Other sellers can no longer take it.`, next: 'check the products, prices and delivery, then share it with the buyer.' }
+        : { id: `quotation:${quote.id}`, title: `Quotation ${quote.number} shared with ${buyer}`, detail: 'They can see this version in their app.', next: 'the buyer accepts it in the app. If you change it, share it again.' });
+      setError(''); onChanged();
+    },
     // No reload here: once another seller has it this page is a 404, and the reason would be lost.
     onError: (e) => setError(errorMessage(e, 'That did not work. Try again.')),
   });

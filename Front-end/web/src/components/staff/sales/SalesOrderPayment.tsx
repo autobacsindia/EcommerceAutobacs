@@ -261,7 +261,7 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
       )}
 
       {canPay && (
-        <HoldControl base={`/staff/sales/orders/${encodeURIComponent(o.id)}`} hold={o.hold} what="order" onDone={refresh} />
+        <HoldControl base={`/staff/sales/orders/${encodeURIComponent(o.id)}`} hold={o.hold} what="order" name={o.orderNumber} onDone={refresh} />
       )}
 
       {/* How to pay: nothing chosen yet → ask; details saved → the card to share; Razorpay link → as before. */}
