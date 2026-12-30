@@ -12,7 +12,8 @@ jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-na
 jest.mock('../../src/ui/OfflineBanner', () => ({ OfflineBanner: () => null }));
 
 const METRICS = { frame: { x: 0, y: 0, width: 320, height: 640 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-const wordsOf = (n: TestInstance | string): string => (typeof n === 'string' ? n : n.children.map((c) => wordsOf(c as TestInstance | string)).join(''));
+/** Icons are letters of an icon font, so they are left out of the words. */
+const wordsOf = (n: TestInstance | string): string => (typeof n === 'string' ? n.replace(/[\uE000-\uF8FF]|[\u{F0000}-\u{10FFFF}]/gu, '') : n.children.map((c) => wordsOf(c as TestInstance | string)).join(''));
 
 /** Screens are taken down after each test, so nothing they started keeps the run open. */
 const open: (() => Promise<void>)[] = [];
