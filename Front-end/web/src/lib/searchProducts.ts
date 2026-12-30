@@ -103,6 +103,10 @@ export interface SearchPageResult<P = SearchCardProduct> {
   relaxed: boolean;
   /** "Did you mean" — computed by the backend on the results path. */
   corrections: { original?: string; suggested: string }[];
+  /** How a misspelled or joined-up search was read, e.g. "foam sell" → "foam cell". */
+  correctedQuery: { original: string; corrected: string } | null;
+  /** Popular products for a search that matched nothing. Never matches — label them. */
+  suggestedProducts: P[];
 }
 
 /** The `/products` response, reshaped. Pagination is at the top level of the body. */
@@ -113,6 +117,8 @@ export function normalizeSearchResponse<P>(body: unknown): SearchPageResult<P> {
     hasNext?: unknown;
     relaxed?: unknown;
     corrections?: unknown;
+    correctedQuery?: SearchPageResult['correctedQuery'];
+    suggestedProducts?: unknown;
   };
   return {
     products: Array.isArray(b.products) ? (b.products as P[]) : [],
@@ -120,6 +126,8 @@ export function normalizeSearchResponse<P>(body: unknown): SearchPageResult<P> {
     hasNext: Boolean(b.hasNext),
     relaxed: Boolean(b.relaxed),
     corrections: Array.isArray(b.corrections) ? (b.corrections as SearchPageResult['corrections']) : [],
+    correctedQuery: b.correctedQuery?.corrected ? b.correctedQuery : null,
+    suggestedProducts: Array.isArray(b.suggestedProducts) ? (b.suggestedProducts as P[]) : [],
   };
 }
 

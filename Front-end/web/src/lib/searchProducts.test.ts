@@ -43,7 +43,7 @@ describe('searchProducts', () => {
   });
 
   it('normalizes a partial or broken body to safe defaults', () => {
-    expect(normalizeSearchResponse(null)).toEqual({ products: [], total: 0, hasNext: false, relaxed: false, corrections: [] });
+    expect(normalizeSearchResponse(null)).toEqual({ products: [], total: 0, hasNext: false, relaxed: false, corrections: [], correctedQuery: null, suggestedProducts: [] });
     expect(normalizeSearchResponse({ products: 'nope', total: '5' }).total).toBe(0);
   });
 

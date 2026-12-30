@@ -187,6 +187,51 @@ describe('SearchClient', () => {
     });
   });
 
+  it('says how a misspelled search was read', async () => {
+    mockSearchParams.set('search', 'foam sell');
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      products: [{ _id: '1', name: 'Foam Cell Kit', price: 100, images: [] }],
+      total: 1,
+      correctedQuery: { original: 'foam sell', corrected: 'foam cell' },
+    });
+
+    render(<SearchPage />);
+
+    const notice = await screen.findByText(/Showing results for/);
+    expect(notice).toHaveTextContent('Showing results for foam cell');
+  });
+
+  it('shows one notice, about the corrected words, when a corrected search was also widened', async () => {
+    mockSearchParams.set('search', 'foam sell widget');
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      products: [{ _id: '1', name: 'Foam Cell Kit', price: 100, images: [] }],
+      total: 1,
+      relaxed: true,
+      correctedQuery: { original: 'foam sell widget', corrected: 'foam cell widget' },
+    });
+
+    render(<SearchPage />);
+
+    expect(await screen.findByText(/No exact matches for/)).toHaveTextContent('“foam cell widget”');
+    expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+  });
+
+  it('offers popular products for an empty search, labelled as not matching', async () => {
+    mockSearchParams.set('search', 'zzqqxv');
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      products: [],
+      total: 0,
+      suggestedProducts: [{ _id: '9', name: 'Best Seller', price: 100, images: [] }],
+    });
+
+    render(<SearchPage />);
+
+    expect(await screen.findByRole('heading', { name: 'Popular products' })).toBeInTheDocument();
+    expect(screen.getByText(/not matches for “zzqqxv”/)).toBeInTheDocument();
+    // Still an empty search: the count must not include them.
+    expect(screen.getByText('No products found')).toBeInTheDocument();
+  });
+
   it('does not display "Did you mean?" when there are results', async () => {
     mockSearchParams.set('search', 'test');
     

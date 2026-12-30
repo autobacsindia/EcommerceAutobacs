@@ -7,6 +7,8 @@ import categoryMappingService from "./categoryMappingService.js";
 import { expand as expandSynonyms, contentTokens } from "../config/searchSynonyms.js";
 import { NON_PURCHASABLE_STOCK } from "../utils/stockStatus.js";
 import { resolveSearchTerm } from "../utils/searchHelpers.js";
+import { getSearchVocabulary } from "./searchVocabularyService.js";
+import { rewriteSearch } from "../utils/searchRewrite.js";
 
 /**
  * Last observed Elasticsearch availability, so an outage is reported on the
@@ -335,6 +337,20 @@ class SearchService {
         query.$or = categoryBranch
           ? [{ $and: perToken }, categoryBranch]
           : [{ $and: perToken }];
+      }
+
+      // The same words spaced differently ("foamcell" / "foam cell"), as the search
+      // engine does. Spelling is NOT corrected here: this also serves the staff list,
+      // whose drafts use words the vocabulary has never seen, so it may only add.
+      const { tokens: spaced, alternatives } = rewriteSearch(search, await getSearchVocabulary(), { spelling: false });
+      for (const entries of [spaced, ...alternatives]) {
+        if (entries.join(' ') === tokens.join(' ')) continue;
+        query.$or.push({
+          $and: entries.map((entry) => {
+            const a = anchor(entry);
+            return { $or: [{ name: a }, { brand: a }, { tags: a }, { sku: a }, { 'variants.label': a }] };
+          }),
+        });
       }
     }
 
