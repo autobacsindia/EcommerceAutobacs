@@ -113,6 +113,18 @@ class ReturnRequestRepository {
   }
 
   /**
+   * Custom order lines coming back as ITEMS on another live return. They are refunded
+   * there, so they may not also be picked as an installation line on this one.
+   */
+  async customLineIdsOnOtherReturns(orderId, excludeReturnId) {
+    const rows = await ReturnRequest.find({
+      order: orderId, _id: { $ne: excludeReturnId }, 'items.custom': true,
+      status: { $in: RETURN_QUANTITY_CONSUMING_STATUSES },
+    }).select('items.custom items.orderItemId').lean();
+    return rows.flatMap((r) => r.items.filter((i) => i.custom === true).map((i) => String(i.orderItemId)));
+  }
+
+  /**
    * Compare-and-set: apply `update` only while the return still matches `expect` (its
    * status, an unset field…). The serialization point for every team-panel step — a
    * double-click or two people at once get one winner; the loser gets null.
@@ -173,7 +185,7 @@ class ReturnRequestRepository {
       // Newest first, so if a list ever outgrows the cap it is the oldest that drop out.
       { $sort: { createdAt: -1, _id: -1 } },
       { $limit: SEARCH_SCAN_CAP },
-      { $project: { order: 1, customerPhone: 1, products: '$items.product', destination: '$destination.supplierName', claims: '$supplierClaims.supplierName' } },
+      { $project: { order: 1, customerPhone: 1, products: '$items.product', customNames: '$items.name', destination: '$destination.supplierName', claims: '$supplierClaims.supplierName' } },
     ]).option({ maxTimeMS: 5000 });
     /*
       The orders and product names in two batched reads, not a $lookup per row: measured
@@ -195,7 +207,10 @@ class ReturnRequestRepository {
       rows: rows.map((r) => ({
         ...r,
         order: orderById.has(String(r.order)) ? [orderById.get(String(r.order))] : [],
-        products: (r.products || []).map((id) => productById.get(String(id))).filter(Boolean),
+        products: [
+          ...(r.products || []).map((id) => productById.get(String(id))),
+          ...(r.customNames || []).map((name) => name && { name }),
+        ].filter(Boolean),
       })),
       capped: rows.length >= SEARCH_SCAN_CAP,
     };
@@ -286,7 +301,8 @@ class ReturnRequestRepository {
       { $match: { order: new mongoose.Types.ObjectId(String(orderId)),
                   status: { $in: RETURN_QUANTITY_CONSUMING_STATUSES } } },
       { $unwind: '$items' },
-      { $group: { _id: '$items.product', qty: { $sum: '$items.quantity' } } },
+      // A custom line has no product: it counts under its order line (orderReturns.returnKeyOf).
+      { $group: { _id: { $ifNull: ['$items.product', '$items.orderItemId'] }, qty: { $sum: '$items.quantity' } } },
     ]);
     return new Map(rows.map((r) => [String(r._id), r.qty || 0]));
   }

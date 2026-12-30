@@ -110,13 +110,30 @@ function pickupChoice(body, rr) {
 }
 
 /**
+ * Custom order lines this order's OTHER returns have used: refunded there as an
+ * installation line, or coming back there as an item. Neither may be paid again here.
+ */
+async function customLinesElsewhere(order, rr) {
+  const [refunded, onReturns] = await Promise.all([
+    returnRequestRepository.refundedServiceLineIds(order._id, rr._id),
+    returnRequestRepository.customLineIdsOnOtherReturns(order._id, rr._id),
+  ]);
+  const refundedAsService = refunded || [];
+  return { refundedAsService, unavailable: [...refundedAsService, ...(onReturns || [])] };
+}
+
+/**
  * The fault-based breakdown for a return, with the installation lines another return
  * already refunded ruled out. Maps the pure function's refusal to an AppError.
  */
 export const breakdownFor = async (order, rr, choices) => {
-  const serviceItemIdsTaken = await returnRequestRepository.refundedServiceLineIds(order._id, rr._id);
+  const { refundedAsService, unavailable } = await customLinesElsewhere(order, rr);
+  // MONEY: the other way round — this return's custom item was refunded as an
+  // installation line on another return after this one was raised.
+  const paid = (rr.items || []).find((i) => i.custom === true && refundedAsService.includes(String(i.orderItemId)));
+  if (paid) throw new AppError(`"${paid.name || 'This item'}" was already refunded with another return.`, 409);
   try {
-    return returnRefundBreakdown(order, rr, { ...choices, serviceItemIdsTaken });
+    return returnRefundBreakdown(order, rr, { ...choices, serviceItemIdsTaken: unavailable });
   } catch (err) {
     if (err instanceof RefundBreakdownError) throw new AppError(err.message, err.status);
     throw err;
@@ -177,7 +194,8 @@ export async function previewRefund(id, body = null) {
   // GET previews the defaults; POST previews the staff's choices (installation lines,
   // deductions) so the screen shows the server's figure for exactly what will be sent.
   const breakdown = await breakdownFor(order, rr, refundChoicesFromBody(body || {}, rr));
-  const taken = new Set(await returnRequestRepository.refundedServiceLineIds(order._id, rr._id));
+  const taken = new Set((await customLinesElsewhere(order, rr)).unavailable);
+  const returnedIds = new Set(rr.items.map((i) => String(i.orderItemId || '')));
 
   // Suggested restocking = the price-threshold limb, over CUSTOMER-REASON lines only:
   // an our-fault return is never charged for restocking.
@@ -214,7 +232,7 @@ export async function previewRefund(id, body = null) {
       hasOurFault: breakdown.hasOurFault,
       hasCustomerFault: breakdown.hasCustomerFault,
       // The order's installation lines staff may pick, each at what the customer paid.
-      serviceLineOptions: serviceLineOptions(order).map((o) => ({
+      serviceLineOptions: serviceLineOptions(order).filter((o) => !returnedIds.has(o.orderItemId)).map((o) => ({
         orderItemId: o.orderItemId,
         name: o.name,
         quantity: o.quantity,
