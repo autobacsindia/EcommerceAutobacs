@@ -19,6 +19,7 @@ import { deletePrivateAsset, putPrivateAsset, readPrivateAsset } from '../storag
 import {
   CHANGED, MAX_NOTE, audit, cleanText, entry, fail, isActive, isFittingDay, isLiveForOperations, loadActive, loadOrder, revOf, textOf, view,
 } from '../orderInstallerService.js';
+import { tellTeams } from './alerts.js';
 import { CHECKLIST, MAX_ROUNDS, STEPS, blocked, journeyOf, newRound, pointsTo, undoable } from './rules.js';
 import { journeyOn } from './switch.js';
 import { mayStep } from './view.js';
@@ -229,5 +230,6 @@ export async function takeStep(actor, orderId, step, input = {}, files = [], req
     throw fail(CHANGED, 409);
   }
   audit(req, order, action, { status: after.status });
+  void tellTeams({ actor, order, before: current, after, live: true });
   return view(actor, order, after);
 }

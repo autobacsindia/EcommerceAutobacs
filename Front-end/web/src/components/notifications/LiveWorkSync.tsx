@@ -27,7 +27,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useChatStream, type ChatStreamEvent } from '@/hooks/useChatStream';
 import { useCanChat } from '@/hooks/queries/useTeamChat';
-import { approvalKeys, chatKeys, notificationKeys, taskKeys } from '@/hooks/queries/keys';
+import { approvalKeys, chatKeys, notificationKeys, staffKeys, taskKeys } from '@/hooks/queries/keys';
 import { soupKeys } from '@/components/hotSoup/keys';
 import { paymentKeys } from '@/components/payments/api';
 import { creditKeys } from '@/components/payments/credit';
@@ -39,6 +39,8 @@ export const WORK_LIST_KEYS: readonly QueryKey[] = [
   approvalKeys.all, // Approvals inbox (supplier changes)
   paymentKeys.all, // payments waiting for approval / to pay
   creditKeys.pending(), // supplier credit waiting for approval
+  staffKeys.installerRequests(), // the installer journey: its list…
+  staffKeys.orderInstallers(), // …and its card on an open order
 ];
 
 /** Collapse a burst (a task given to five people, a chatty channel) into one refresh. */
