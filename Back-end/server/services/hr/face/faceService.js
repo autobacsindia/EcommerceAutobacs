@@ -14,6 +14,7 @@
  */
 import crypto from 'crypto';
 import faceRepository from '../../../repositories/hr/faceRepository.js';
+import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import { encryptField, decryptField } from '../../../utils/fieldEncryption.js';
 import { recordHrAudit } from '../audit.js';
 import { getHrSettings } from '../settings.js';
@@ -23,6 +24,7 @@ import { faceEngineVersion, getFaceEngine, warmFaceEngine } from './engine.js';
 import {
   FACE_CONSENT_VERSION, CHALLENGE_ACTIONS, CHALLENGE_PURPOSES, CHALLENGE_TTL_SECONDS,
   MIN_FRAMES, MAX_FRAMES, MAX_FRAME_BYTES, SCORE_ANCHOR, CONSISTENCY_MARGIN, FRAME_REPLAY_TTL_SECONDS, ENROL_POSES,
+  MATCH_FLOOR, DUPLICATE_FACE_SCORE,
 } from './constants.js';
 import {
   motionMatches, posesMatch, cosine, scoreOf, yawOf, FRONTAL_MAX_YAW,
@@ -45,6 +47,34 @@ export function decodeTemplate(templateEnc) {
   const { v, e } = JSON.parse(decryptField(templateEnc));
   const buf = Buffer.from(e, 'base64');
   return { modelVersion: v, embedding: new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4) };
+}
+
+/**
+ * The current colleague whose saved face is closest to `embedding`, if that
+ * score is above `min`: { employee, score }, else null. People who have left are
+ * passed over, so someone who rejoins is not mistaken for their own old record.
+ * One unreadable template is skipped (and logged): it must not stop everyone
+ * else from clocking in.
+ */
+async function closestColleague(templates, employeeId, embedding, engine, min) {
+  const close = [];
+  for (const row of templates) {
+    if (!row.templateEnc || String(row.employee) === String(employeeId)) continue;
+    try {
+      const saved = decodeTemplate(row.templateEnc);
+      if (saved.modelVersion !== engine.version) continue; // numbers of another model don't compare
+      const score = scoreOf(cosine(saved.embedding, embedding), engine.cosineThreshold, SCORE_ANCHOR);
+      if (score >= min) close.push({ employee: row.employee, score });
+    } catch (err) {
+      console.error(`[hr-face] saved face of employee ${row.employee} could not be read:`, err.message);
+    }
+  }
+  close.sort((a, b) => b.score - a.score);
+  for (const c of close) {
+    const person = await employeeRepository.findById(c.employee);
+    if (person && person.status !== 'exited') return c;
+  }
+  return null;
 }
 
 // ── Status ───────────────────────────────────────────────────────────────────
@@ -219,6 +249,15 @@ export async function enrol(employee, evidence, actor, req = null) {
   const settings = await getHrSettings();
   const { analyses, hashes } = await checkEvidence(employee, evidence, ['enrol'], settings);
   const embedding = analyses[0].face.embedding;
+  // One face, one employee: otherwise a colleague could be set up under this name and pass every punch.
+  const twin = await closestColleague(await faceRepository.listTemplates(), employee._id, embedding, engine, DUPLICATE_FACE_SCORE);
+  if (twin) {
+    await recordHrAudit({
+      action: 'face.enrol_refused', entity: 'FaceProfile', entityId: profile._id, subject: employee._id, actor, req,
+      changes: [{ field: 'matchedEmployee', from: null, to: String(twin.employee) }, { field: 'score', from: null, to: twin.score }],
+    });
+    throw fail('This face is already set up for another employee. Each person must set up their own face. Ask HR if this is wrong.', 409);
+  }
   const row = await faceRepository.updateIfRev(employee._id, profile.rev, {
     status: 'enrolled',
     templateEnc: encodeTemplate(embedding, engine.version),
@@ -269,13 +308,17 @@ export async function allowReenrol(employee, actor, req = null) {
 // ── Verification on a punch ──────────────────────────────────────────────────
 /**
  * Verify a punch's face evidence. Returns
- *   { verdict: 'match'|'no_match', score, livenessPassed, modelVersion, commit() }
+ *   { verdict: 'match'|'no_match', score, livenessPassed, modelVersion, colleague, commit() }
+ * A match needs BOTH: a score at or above the pass mark (never below MATCH_FLOOR),
+ * and no colleague whose saved face is closer. `colleague` ({ employee, score }) is
+ * set when the photo is a confident match for someone else.
  * or throws a refusal (not_enrolled / liveness_failed). `commit()` remembers
  * the frames as used — call it only once the punch is stored.
  */
 export async function verifyForPunch(employee, evidence, settings, { offline = false } = {}) {
   // A template stays usable while re-enrolment is merely ALLOWED (status reenrol_allowed keeps templateEnc).
-  const templateRow = await faceRepository.findTemplate(employee._id);
+  const templates = await faceRepository.listTemplates();
+  const templateRow = templates.find((t) => String(t.employee) === String(employee._id));
   if (!templateRow?.templateEnc) throw refuse('not_enrolled', 'Set up face attendance in the app first.');
   const template = decodeTemplate(templateRow.templateEnc);
 
@@ -284,10 +327,15 @@ export async function verifyForPunch(employee, evidence, settings, { offline = f
   if (template.modelVersion !== engine.version) {
     throw refuse('not_enrolled', 'Face attendance was upgraded. Please enrol your face again in the app.');
   }
-  const score = scoreOf(cosine(template.embedding, analyses[0].face.embedding), engine.cosineThreshold, SCORE_ANCHOR);
+  const passMark = Math.max(MATCH_FLOOR, settings.faceMatchThreshold);
+  const probe = analyses[0].face.embedding;
+  const score = scoreOf(cosine(template.embedding, probe), engine.cosineThreshold, SCORE_ANCHOR);
+  const closest = await closestColleague(templates, employee._id, probe, engine, passMark);
+  const colleague = closest && closest.score > score ? closest : null;
   return {
-    verdict: score >= settings.faceMatchThreshold ? 'match' : 'no_match',
+    verdict: score >= passMark && !colleague ? 'match' : 'no_match',
     score,
+    colleague,
     // Only a movement check shows a live person; a one-look punch is a face match alone.
     livenessPassed: mode === 'motion',
     modelVersion: engine.version,

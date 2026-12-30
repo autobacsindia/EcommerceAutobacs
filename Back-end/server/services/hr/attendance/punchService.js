@@ -16,7 +16,8 @@
  *      or that workday is an approved work-from-home day; impossible jump → HR review
  *   6. sequence (no break without in, no double in…) — pre-checked here, then
  *      re-checked INSIDE the transaction
- *   7. face: liveness evidence + match against the enrolled template
+ *   7. face: liveness evidence + match against the enrolled template, and not a
+ *      closer match to a colleague's
  *
  * A refused punch is answered (422 + reason code) and NOT stored. Accepted and
  * review punches are written in ONE transaction with the phone binding and the
@@ -349,6 +350,20 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   const face = {
     verdict: verification.verdict, score: verification.score, livenessPassed: verification.livenessPassed, modelVersion: verification.modelVersion,
   };
+  if (verification.colleague) {
+    // Someone else's face under this employee's login: refused, and HR's record says whose.
+    await recordHrAudit({
+      action: 'punch.other_face', entity: 'AttendancePunch', subject: employee._id, actor, req,
+      changes: [
+        { field: 'punchType', from: null, to: input.type },
+        { field: 'matchedEmployee', from: null, to: String(verification.colleague.employee) },
+        { field: 'score', from: verification.score, to: verification.colleague.score },
+      ],
+    });
+    if (!reviewReasons.includes('other_face')) reviewReasons.push('other_face');
+    // Never names the colleague: whoever holds the phone would learn whose face it is.
+    return failFace('face_no_match', 'This is not your face. Each person must clock in and out with their own face.', face);
+  }
   if (verification.verdict !== 'match') {
     return failFace('face_no_match', "Your face didn't match. Try again in good light, or ask HR to review.", face);
   }
