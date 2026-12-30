@@ -28,13 +28,9 @@ export function __setSearchVocabulary(vocab = null) {
 async function load() {
   try {
     const [products, vehicles] = await Promise.all([
-      Product.collection.find({ isActive: true }, {
-        projection: { _id: 0, name: 1, brand: 1, sku: 1, tags: 1, 'variants.label': 1 },
-        maxTimeMS: READ_TIMEOUT_MS,
-      }).toArray(),
-      Vehicle.collection.find({}, {
-        projection: { _id: 0, make: 1, model: 1 }, maxTimeMS: READ_TIMEOUT_MS,
-      }).toArray(),
+      Product.find({ isActive: true })
+        .select('-_id name brand sku tags variants.label').maxTimeMS(READ_TIMEOUT_MS).lean(),
+      Vehicle.find({}).select('-_id make model').maxTimeMS(READ_TIMEOUT_MS).lean(),
     ]);
     const vocab = buildVocabulary(products, {
       vehicleWords: [...vehicles.flatMap((v) => [v.make, v.model]), ...KNOWN_VEHICLE_WORDS],
@@ -58,4 +54,13 @@ export async function getSearchVocabulary() {
   if (cache.checkedAt && age < (cache.failed ? RETRY_AFTER_FAILURE_MS : FRESH_MS)) return cache.vocab;
   if (!loading) loading = load().finally(() => { loading = null; });
   return cache.vocab ?? loading;
+}
+
+/**
+ * The vocabulary if a customer search has already loaded it, else null. Never reads
+ * the catalogue: staff lists and duplicate checks must not pay for a scan, and the
+ * MongoDB fallback runs exactly when the database can least afford one.
+ */
+export function peekSearchVocabulary() {
+  return cache.vocab;
 }

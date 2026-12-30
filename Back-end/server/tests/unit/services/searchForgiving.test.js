@@ -18,6 +18,7 @@ const vocab = buildVocabulary([
   ...names(17, 'Foam Cell Suspension Hilux'), ...names(2, 'Foamcell Suspension'), { name: 'Rails', sku: 'WP-21915' },
 ], { vehicleWords: ['Hilux'] });
 
+const query = (docs) => ({ select: () => ({ maxTimeMS: () => ({ lean: async () => docs }) }) });
 const cursor = (docs) => ({ toArray: async () => docs });
 let aggregate;
 beforeEach(() => {
@@ -145,10 +146,17 @@ describe('MongoDB fallback', () => {
 });
 
 describe('the vocabulary', () => {
+  it('is never read by the fallback or a staff list, only reused', async () => {
+    __setSearchVocabulary();
+    const products = jest.spyOn(Product, 'find');
+    await searchService.buildBaseQuery({ search: 'foamcell' });
+    expect(products).not.toHaveBeenCalled();
+  });
+
   it('is read once for many searches at the same time, cars included', async () => {
     __setSearchVocabulary();
-    const products = jest.spyOn(Product.collection, 'find').mockReturnValue(cursor([{ name: 'Foam Cell' }]));
-    jest.spyOn(Vehicle.collection, 'find').mockReturnValue(cursor([{ make: 'Skoda', model: 'Kushaq' }]));
+    const products = jest.spyOn(Product, 'find').mockReturnValue(query([{ name: 'Foam Cell' }]));
+    jest.spyOn(Vehicle, 'find').mockReturnValue(query([{ make: 'Skoda', model: 'Kushaq' }]));
     const [a, b] = await Promise.all([getSearchVocabulary(), getSearchVocabulary()]);
     expect(a).toBe(b);
     expect(products).toHaveBeenCalledTimes(1);
@@ -159,7 +167,7 @@ describe('the vocabulary', () => {
   it('is optional: a failed read means the words are searched as typed', async () => {
     __setSearchVocabulary();
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    jest.spyOn(Product.collection, 'find').mockImplementation(() => { throw new Error('down'); });
+    jest.spyOn(Product, 'find').mockImplementation(() => { throw new Error('down'); });
     expect((await atlas.resolveSearchContext({ q: 'foamcell' })).tokens).toEqual(['foamcell']);
   });
 });
