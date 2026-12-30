@@ -28,7 +28,8 @@ workflow files — merge Release PR #1233 at the slot."* On a normal day nobody 
 (`services/releaseSlots/trigger.js`, needs `RELEASE_TRIGGER_TOKEN` on the production Railway
 service), GitHub's timer is the spare, every run sits on a quiet minute, and each slot has a
 **backup release run** 27 minutes later. If the release already went out the backup does nothing;
-it can never release twice. If a slot never ran at all, the developers get a phone notification.
+it can never release twice. A GitHub timer that starts after its slot is over (45 minutes past the
+slot) does nothing: on 30 Dec 2026 one ran 7.5 hours late and released at 1:22 AM. If a slot never ran at all, the developers get a phone notification.
 
 ## The idea in one picture
 
