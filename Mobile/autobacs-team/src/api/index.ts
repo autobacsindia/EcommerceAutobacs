@@ -10,6 +10,7 @@ import { createMockCalendar } from './calendarMock';
 import { createCareersApi, createMockCareers, type CareersApi } from './careers';
 import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
 import { createMockStaffAdmin } from './staffAdminMock';
+import { createLeaveSetupApi, createMockLeaveSetup, type LeaveSetupApi } from './leaveSetup';
 import { downloadToCache, readFileBytes } from '../punch/storage';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_TEAM_MOCK === '1';
@@ -42,6 +43,12 @@ function realCareers(): CareersApi {
   return createCareersApi((require('./client') as typeof import('./client')).http);
 }
 export const careersApi: CareersApi = IS_MOCK ? createMockCareers() : realCareers();
+
+function realLeaveSetup(): LeaveSetupApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createLeaveSetupApi((require('./client') as typeof import('./client')).http);
+}
+export const leaveSetupApi: LeaveSetupApi = IS_MOCK ? createMockLeaveSetup() : realLeaveSetup();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */
 export function pingApi(): Promise<boolean> {

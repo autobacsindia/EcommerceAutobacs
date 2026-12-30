@@ -1,12 +1,16 @@
-/** Everyone who has comp-off, and how many days (GET /hr/comp-off/balances). To read only. */
+/** Everyone who has comp-off, and how many days; "Check attendance now" runs tonight's check early. */
+import { useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
-import { errorMessage, staffAdminApi } from '../../src/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, leaveSetupApi, staffAdminApi } from '../../src/api';
+import { Note } from '../../src/calendar/ui';
 import { halfDaysToDays } from '../../src/lib/format';
 import { teamLabel } from '../../src/lib/staff';
 import { HrGate } from '../../src/staff/Gate';
-import { Card, EmptyState, ErrorState, LinkRow, Screen, SkeletonList, T } from '../../src/ui';
+import { compOffRunText } from '../../src/staff/leaveSetup';
+import { useSend } from '../../src/staff/useSend';
+import { Button, Card, EmptyState, ErrorState, LinkRow, Screen, SkeletonList, T } from '../../src/ui';
 
 export default function CompOffScreen() {
   return <HrGate><CompOff /></HrGate>;
@@ -15,8 +19,24 @@ export default function CompOffScreen() {
 function CompOff() {
   const q = useQuery({ queryKey: ['comp-off'], queryFn: () => staffAdminApi.compOffBalances() });
   const items = q.data?.items ?? [];
+  const [done, setDone] = useState('');
+  const qc = useQueryClient();
+  const run = useSend(() => leaveSetupApi.runCompOff(), {
+    success: (r) => {
+      setDone(compOffRunText(r));
+      void qc.invalidateQueries({ queryKey: ['comp-off'] });
+      void qc.invalidateQueries({ queryKey: ['staff'] });
+    },
+  });
   return (
     <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
+      {q.data?.enabled ? (
+        <>
+          <T kind="small">Worked weekly offs and holidays are added every night from attendance. Open a person to add or take back by hand.</T>
+          <Button label="Check attendance now" icon="refresh" loading={run.busy} onPress={() => { setDone(''); run.send(); }} />
+          {done ? <Note tone="info">{done}</Note> : run.error ? <Note tone="bad">{errorMessage(run.error)}</Note> : null}
+        </>
+      ) : null}
       {q.isPending ? <SkeletonList rows={5} /> : !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : !q.data.enabled ? (
         <Card><EmptyState icon="time-outline" title="Comp-off is not switched on yet" /></Card>
       ) : items.length ? (
