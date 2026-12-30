@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { reviewMessage, type ReviewAct } from '@/components/admin/adminMessages';
 import { revalidateHome } from '@/lib/revalidateHome';
 import { CheckCircle, XCircle, Trash2, Search, Plus, Star, Quote } from 'lucide-react';
 import { DateField } from '@/components/ui/DateField';
@@ -123,6 +125,11 @@ export default function AdminReviewsPage() {
     }
   };
 
+  const tell = (act: ReviewAct, id: string) => {
+    const r = reviews.find((x) => x._id === id);
+    showActionMessage(reviewMessage(act, { id, by: r?.user?.name, product: r?.product?.name }));
+  };
+
   const handleApprove = async (reviewId: string) => {
     try {
       const endpoint = `/reviews/${reviewId}/approve`;
@@ -137,7 +144,7 @@ export default function AdminReviewsPage() {
 
       // A review shows on the homepage only when testimonial + approved — refresh it.
       revalidateHome('home:testimonials');
-      alert('Review approved successfully');
+      tell('approved', reviewId);
     } catch (err: any) {
       alert('Failed to approve review');
       console.error('Error approving review:', err);
@@ -157,7 +164,7 @@ export default function AdminReviewsPage() {
       ));
 
       revalidateHome('home:testimonials');
-      alert('Review rejected successfully');
+      tell('rejected', reviewId);
     } catch (err: any) {
       alert('Failed to reject review');
       console.error('Error rejecting review:', err);
@@ -177,7 +184,7 @@ export default function AdminReviewsPage() {
       setReviews(reviews.filter(review => review._id !== reviewId));
 
       revalidateHome('home:testimonials');
-      alert('Review deleted successfully');
+      tell('deleted', reviewId);
     } catch (err: any) {
       alert('Failed to delete review');
       console.error('Error deleting review:', err);
@@ -190,6 +197,7 @@ export default function AdminReviewsPage() {
       setReviews(reviews.map(r => r._id === reviewId ? { ...r, isTestimonial: value } : r));
       // Testimonial flag directly drives the homepage testimonials shelf.
       revalidateHome('home:testimonials');
+      tell(value ? 'testimonial-on' : 'testimonial-off', reviewId);
     } catch (err) {
       alert('Failed to update testimonial flag');
       console.error(err);
@@ -252,6 +260,7 @@ export default function AdminReviewsPage() {
         isTestimonial: form.isTestimonial,
         date: form.date || undefined,
       });
+      showActionMessage(reviewMessage('added', { id: 'new', by: form.reviewerName.trim() }));
       setShowAdd(false);
       resetForm();
       fetchReviews();
