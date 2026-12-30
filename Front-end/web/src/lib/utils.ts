@@ -2,6 +2,7 @@
 
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { closeSymbolGap } from '@/lib/closeSymbolGap';
 
 /**
  * Merge Tailwind CSS classes with proper override handling
@@ -40,10 +41,10 @@ export function loginHref(target?: string | null): string {
  * Format currency for display
  */
 export function formatCurrency(amount: number, currency: string = 'INR'): string {
-  return new Intl.NumberFormat('en-IN', {
+  return closeSymbolGap(new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency,
-  }).format(amount);
+  }).format(amount));
 }
 
 /**

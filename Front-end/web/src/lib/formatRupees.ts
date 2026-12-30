@@ -1,3 +1,5 @@
+import { closeSymbolGap } from '@/lib/closeSymbolGap';
+
 /**
  * Indian-rupee display formatting — "₹47,800", or "₹47,800.50" when paise matter.
  *
@@ -13,10 +15,10 @@ export function formatRupees(amount: number | null | undefined, { exact = false 
   const value = Number.isFinite(Number(amount)) ? Number(amount) : 0;
   const hasPaise = Math.round(value * 100) % 100 !== 0;
   const digits = exact && hasPaise ? 2 : 0;
-  return new Intl.NumberFormat('en-IN', {
+  return closeSymbolGap(new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: digits,
     minimumFractionDigits: digits,
-  }).format(value);
+  }).format(value));
 }
