@@ -304,6 +304,95 @@ const OrderSchema = new mongoose.Schema({
     default: undefined,
   },
 
+  /*
+    A pre-order booking (services/preOrderService.js). One product, booked with a 50%
+    token that is the first of `paymentParts`. `confirmedAt` is written ONLY by the
+    verified token payment (razorpayService.processPaymentPart). paymentStatus stays
+    `pending` until the balance is paid too, which is what keeps dispatch blocked.
+    Everything the customer agreed to is a snapshot. Absent on every ordinary order.
+  */
+  preOrder: {
+    type: new mongoose.Schema({
+      bookingId: { type: String, required: true },
+      termsVersion: { type: String, required: true },
+      termsShownAt: { type: Date, required: true }, // shown before paying; there is no tick box
+      ipHash: String,
+      vehicle: {
+        type: new mongoose.Schema({
+          make: { type: String, required: true },
+          model: { type: String, required: true },
+          variant: { type: String, required: true },
+          year: { type: Number, required: true },
+          modifications: { type: String, required: true },
+        }, { _id: false }),
+        required: true,
+      },
+      lockedPrice: { type: Number, required: true, min: 1 }, // rupees, GST included
+      token: { type: Number, required: true, min: 1 },       // rupees
+      tokenPercent: Number,
+      // An on-order booking made by GTM (services/onOrderService.js): the quotation it came
+      // from, when we expect the item, and who approved it.
+      quotation: { type: mongoose.Schema.Types.ObjectId, ref: 'SalesQuotation' },
+      page: String,        // the customer's private booking page, for people with no login
+      expectedBy: Date,    // shown before payment; never changed afterwards
+      refundByExpected: Boolean, // that date is the refund date: utils/preOrder.js isLongDated
+      newExpectedBy: Date, // a later date staff gave; it does not move the refund date
+      approvals: {
+        type: [new mongoose.Schema({
+          step: { type: String, enum: ['accounts'], required: true },
+          by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          byName: { type: String, default: '' },
+          at: { type: Date, required: true },
+          note: { type: String, default: '' },
+        }, { _id: false })],
+        default: undefined,
+      },
+      linkClaimedAt: Date, // one token link is opened at a time
+      confirmedAt: Date,
+      cancelUntil: Date,
+      outerDate: Date,
+      // "Ready to dispatch": staff entered the freight; the balance link is open.
+      readyClaimedAt: Date,
+      readyAt: Date,
+      freight: { type: Number, min: 0 }, // rupees, at actuals (clause 8.2)
+      balanceDueAt: Date,
+      balancePaidAt: Date,
+      // Every staff decision on the booking, oldest first. Never edited.
+      decisions: [new mongoose.Schema({
+        action: { type: String, enum: ['ready', 'more_time', 'token_kept', 'extended', 'cancelled'], required: true },
+        at: { type: Date, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, default: '' },
+        note: { type: String, default: '' },
+      }, { _id: false })],
+      // Why a booking was cancelled WITH a refund: the customer's 2 hours (6.1), the outer
+      // date (9.3), or we could not fulfil it (5.4). Absent when the token was kept.
+      cancelledFor: { type: String, enum: ['two_hours', 'outer_date', 'cannot_fulfil'] },
+      // One per payment received, written in the same save that cancels the booking, each
+      // sent back against its OWN payment (services/preOrderRefundService.js).
+      refunds: {
+        type: [new mongoose.Schema({
+          part: { type: mongoose.Schema.Types.ObjectId, required: true },
+          payment: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
+          gatewayPaymentId: { type: String, required: true },
+          amount: { type: Number, required: true }, // rupees
+          status: { type: String, enum: ['due', 'processing', 'completed', 'failed'], default: 'due' },
+          refundId: String,
+          reference: String, // paid back outside Razorpay: UTR or receipt number
+          failureReason: String,
+          startedAt: Date,
+          completedAt: Date,
+          by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          byName: String,
+        }, { _id: false })],
+        default: undefined,
+      },
+      // Emails and alerts, each at most once: { <key>: { claimedAt, sentAt } }.
+      sent: { type: Map, of: new mongoose.Schema({ claimedAt: Date, sentAt: Date }, { _id: false }) },
+    }, { _id: false }),
+    default: undefined,
+  },
+
   // Unpaid sales order parked as "On hold — customer thinking" (utils/salesHold.js).
   // Changes nothing about price or payment: links stay live, the status stays
   // awaiting_payment. It only hides the order from the active list and the
@@ -702,10 +791,13 @@ const OrderSchema = new mongoose.Schema({
      * consent, which matters most on exactly the orders most likely to be
      * enterprise — where the clause in question is the arbitration one.
      *
+     * `shown` = a pre-order: the terms were on the page before the customer paid, and
+     * paying accepts them (Pre-Order Terms 14.1). Nobody ticked a box.
+     *
      * Absent on legacy orders and on the first orders written before this field
      * existed; treat a missing value as `checkout`.
      */
-    channel: { type: String, enum: ["checkout", "offline_admin"] },
+    channel: { type: String, enum: ["checkout", "offline_admin", "shown"] },
     acceptedAt: Date,
     /** The BUYER's hashed IP. Only ever set on a `checkout` acceptance. */
     ipHash: String,
@@ -1942,6 +2034,12 @@ OrderSchema.index({ listDate: -1, _id: -1 }, { name: 'order_list_date' });
 OrderSchema.index(
   { paymentStatus: 1, 'payLater.approvedAt': -1, _id: -1 },
   { partialFilterExpression: { 'payLater.approvedAt': { $type: 'date' } }, name: 'order_pay_later' }
+);
+// Pre-order bookings (services/preOrderStaffService.js): the staff list and the sweep.
+// Partial, so it holds only confirmed bookings.
+OrderSchema.index(
+  { 'preOrder.confirmedAt': -1, _id: -1 },
+  { partialFilterExpression: { 'preOrder.confirmedAt': { $type: 'date' } }, name: 'order_pre_order' }
 );
 // Accounts' B2B / B2C check (services/salesTypeService.js): both lists, newest
 // first. Partial, so it holds only GTM orders that carry a check — not every order.

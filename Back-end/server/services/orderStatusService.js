@@ -3,6 +3,7 @@
  * Handles order status transitions with validation and tracking
  */
 
+import { isPreOrder, isConfirmedPreOrder, PRE_ORDER_CANCEL_MESSAGE } from '../utils/preOrder.js';
 import mongoose from 'mongoose';
 import { advanceBlockReason, withdrawWaitingSupplierPayments } from './supplierAdvanceGuard.js';
 import { closeExtrasBestEffort } from './extraChargeEffects.js';
@@ -115,7 +116,7 @@ const ADMIN_DEFAULT_REASONS = ['admin_update', 'bulk_admin_update'];
  * Define status transition reasons/categories
  */
 const TRANSITION_REASONS = {
-  'processing': ['payment_verified', 'warehouse_assigned', 'items_picked', 'packing_started', 'manual_confirmation', 'pay_later_approved', 'free_with_coupon'],
+  'processing': ['payment_verified', 'warehouse_assigned', 'items_picked', 'packing_started', 'manual_confirmation', 'pay_later_approved', 'free_with_coupon', 'preorder_token_verified'],
   'shipped': ['handed_to_carrier', 'label_created', 'in_transit'],
   'delivered': ['customer_received', 'left_at_door', 'signed_for'],
   // Owned by config/cancellationReasons.js so the cancel screens and this check agree.
@@ -265,7 +266,15 @@ class OrderStatusService {
       // "Ship before payment" (services/payLaterService.js ONLY): the admin let this
       // UNPAID order go to the teams. Stamped on this same save, and it is the one way
       // an unpaid order reaches `processing`. It never touches paymentStatus.
-      payLater = null
+      payLater = null,
+      // A pre-order's 50% token was verified (razorpayService.processPaymentPart ONLY):
+      // the booking goes to the teams with the balance still owed. Like payLater it
+      // never touches paymentStatus, so dispatch stays blocked until the balance is in.
+      preOrderConfirmed = false,
+      // A confirmed pre-order is closed (preOrderStaffService / preOrderRefundService ONLY).
+      // { decision, refund }: the decision and, when `refund` names a reason, one refund per
+      // payment received are written in the same save. Without it the token is kept.
+      preOrderClosing = null
     } = options;
 
     try {
@@ -284,7 +293,9 @@ class OrderStatusService {
 
       // A made-to-order item with a supplier advance approved or paid cannot be
       // cancelled (owner decision 2026-11-05) — for the customer or an admin.
-      if (newStatus === 'cancelled' && currentStatus !== 'awaiting_payment') {
+      if (newStatus === 'cancelled' && currentStatus !== 'awaiting_payment'
+        // The contract gives these refunds whatever we have already paid the supplier.
+        && !preOrderClosing?.refund) {
         const byCustomer = (cancelledBy || (isAdmin ? 'admin' : 'customer')) === 'customer';
         const blocked = await advanceBlockReason(order._id, [], { customer: byCustomer });
         if (blocked) return { success: false, blocked: 'supplier_advance', message: blocked };
@@ -343,10 +354,25 @@ class OrderStatusService {
         order.paymentStatus = 'pending';
       }
 
+      if (newStatus === 'cancelled' && isConfirmedPreOrder(order) && !preOrderClosing) throw new Error(PRE_ORDER_CANCEL_MESSAGE);
+
+      // The balance landed while staff were closing the booking: the payment wins.
+      if (preOrderClosing && !preOrderClosing.refund && order.paymentStatus === 'paid') throw new Error('The balance has just been paid. Reload the booking.');
+
+      // Pre-Order Terms 5.3: no dispatch until the balance is paid in full. shipmentService
+      // refuses the parcel; this stops the status menu and the bulk bar as well.
+      if (order.preOrder?.bookingId && order.paymentStatus !== 'paid' && ['shipped', 'delivered'].includes(newStatus)) {
+        throw new Error('This pre-order still has a balance to pay, so it cannot be dispatched yet.');
+      }
+
+      if (preOrderConfirmed && (currentStatus !== 'awaiting_payment' || newStatus !== 'processing' || !order.preOrder?.confirmedAt)) {
+        throw new Error('Only a pre-order whose token payment was just verified can start this way.');
+      }
+
       // An unpaid order starts being worked on only once the money is real. The admin
       // menu, the bulk "Process" button and any other caller without a payment in hand
       // stop here — this is what used to turn unpaid orders "paid".
-      if (currentStatus === 'awaiting_payment' && newStatus !== 'cancelled' && order.paymentStatus !== 'paid' && !payLater) {
+      if (currentStatus === 'awaiting_payment' && newStatus !== 'cancelled' && order.paymentStatus !== 'paid' && !payLater && !preOrderConfirmed) {
         throw new Error('This order has not been paid. It moves on by itself when the payment is confirmed (Razorpay, or a bank transfer confirmed by accounts).');
       }
 
@@ -381,9 +407,10 @@ class OrderStatusService {
             the webhook drives it — and never on its own. Once only: an order that
             somehow returns to processing keeps its history.
           */
-          if ((order.paymentStatus === 'paid' || payLater) && !order.workflow?.enteredAt) {
+          if ((order.paymentStatus === 'paid' || payLater || preOrderConfirmed) && !order.workflow?.enteredAt) {
             order.workflow = initialWorkflow(order);
             if (payLater) order.workflow.history[0].note = `${SHIP_BEFORE_PAYMENT_NOTE} approved — waiting for a stock check`;
+            if (preOrderConfirmed) order.workflow.history[0].note = `Pre-order ${order.preOrder.bookingId}: 50% token paid, balance due before dispatch`;
           }
           break;
         case 'cancelled':
@@ -392,6 +419,18 @@ class OrderStatusService {
             order.cancellationReason = reason;
           }
           order.cancelledBy = cancelledBy || (isAdmin ? 'admin' : 'customer');
+          if (preOrderClosing) {
+            order.preOrder.decisions.push(preOrderClosing.decision);
+            for (const part of order.paymentParts || []) {
+              if (part.status === 'pending') Object.assign(part, { status: 'cancelled', cancelledAt: new Date() });
+            }
+            if (preOrderClosing.refund) {
+              order.preOrder.cancelledFor = preOrderClosing.refund;
+              order.preOrder.refunds = order.paymentParts.filter((p) => p.status === 'paid').map((p) => ({
+                part: p._id, payment: p.payment, gatewayPaymentId: p.gatewayPaymentId, amount: p.amount,
+              }));
+            }
+          }
 
           /*
             Money already captured → flag a pending refund for manual processing.
@@ -406,6 +445,7 @@ class OrderStatusService {
             headroom, both would succeed. That is a double refund of real money.
           */
           if (order.paymentStatus === 'paid'
+              && !preOrderClosing // its refunds are per payment, recorded above
               && !order.refundDetails?.requestedAt
               && !(order.cancellations || []).length
               // A ₹0 order (free with a coupon) took no money, so there is nothing to refund.
@@ -455,6 +495,8 @@ class OrderStatusService {
       order.$where = { ...(order.$where || {}), status: currentStatus };
       // Ship before payment: a payment that landed meanwhile wins, never the approval.
       if (payLater) order.$where.paymentStatus = { $ne: 'paid' };
+      // A balance that lands while the booking is closing makes this save miss: never close on stale money.
+      if (preOrderClosing) order.$where.paymentStatus = order.paymentStatus;
       try {
         await orderRepository.save(order, session);
       } catch (error) {
@@ -657,7 +699,9 @@ class OrderStatusService {
     try {
       // `processing` is the first paid fulfillment stage (payment captured), so
       // that's where we stamp the customer's purchase denorm.
-      if (newStatus === 'processing' && order.user) {
+      // A pre-order with only its token paid is not a purchase yet: processPaymentPart
+      // calls this again when the balance is in.
+      if (newStatus === 'processing' && order.user && !(isPreOrder(order) && order.paymentStatus !== 'paid')) {
         // Guard against double-counting: an order can re-enter `processing`
         // (admin backward transition, webhook retry) and markPurchased's $inc is
         // unconditional. Flip a once-only flag atomically first; only the first
@@ -800,6 +844,8 @@ class OrderStatusService {
    * @returns {Object} - { canCancel: boolean, reason: string }
    */
   canCustomerCancel(order) {
+    if (isConfirmedPreOrder(order)) return { canCancel: false, reason: PRE_ORDER_CANCEL_MESSAGE };
+
     const cancellableStatuses = ['awaiting_payment', 'processing'];
 
     if (cancellableStatuses.includes(order.status)) {

@@ -21,7 +21,7 @@ import { STOCK_STATUS } from '../utils/stockStatus.js';
 // tiles so revenue figures stay consistent across the operational dashboard, these
 // historical reports and the admin header, and so the many cancelled/failed
 // historical WooCommerce orders (ADR-005) are excluded everywhere.
-import { SALE_STATUSES } from '../utils/orderStatusGroups.js';
+import { SALE_STATUSES, saleFilter } from '../utils/orderStatusGroups.js';
 
 const CACHE_TTL_SECONDS = 300; // 5 min — analytics tolerate staleness; protects the DB.
 
@@ -67,7 +67,7 @@ class AnalyticsReportService {
   // Sum of realised revenue + order count for a window. Used for KPI totals and deltas.
   async revenueTotals(from, to) {
     const [row] = await this.agg(Order, [
-      { $match: { status: { $in: SALE_STATUSES }, createdAt: { $gte: from, $lt: to } } },
+      { $match: { ...saleFilter(), createdAt: { $gte: from, $lt: to } } },
       { $group: { _id: null, revenue: { $sum: '$totalAmount' }, orders: { $sum: 1 } } },
     ]);
     // Extra charges count on the day they were paid; they are not new orders.
@@ -85,7 +85,7 @@ class AnalyticsReportService {
         this.agg(Order, [
           {
             $match: {
-              status: { $in: SALE_STATUSES },
+              ...saleFilter(),
               createdAt: { $gte: window.from, $lt: window.to },
             },
           },
@@ -133,7 +133,7 @@ class AnalyticsReportService {
   async getRevenueBreakdown(window) {
     return this.cached('breakdown', window, async () => {
       const matchSale = {
-        status: { $in: SALE_STATUSES },
+        ...saleFilter(),
         createdAt: { $gte: window.from, $lt: window.to },
       };
 
@@ -196,7 +196,7 @@ class AnalyticsReportService {
   async getProductPerformance(window) {
     return this.cached('products', window, async () => {
       const matchSale = {
-        status: { $in: SALE_STATUSES },
+        ...saleFilter(),
         createdAt: { $gte: window.from, $lt: window.to },
       };
 
@@ -253,7 +253,7 @@ class AnalyticsReportService {
   async getCustomerInsights(window) {
     return this.cached('customers', window, async () => {
       const matchSale = {
-        status: { $in: SALE_STATUSES },
+        ...saleFilter(),
         createdAt: { $gte: window.from, $lt: window.to },
         user: { $ne: null },
       };
@@ -300,7 +300,7 @@ class AnalyticsReportService {
   async getGeoDistribution(window) {
     return this.cached('geo', window, async () => {
       const matchSale = {
-        status: { $in: SALE_STATUSES },
+        ...saleFilter(),
         createdAt: { $gte: window.from, $lt: window.to },
       };
       const [byState, topCities] = await Promise.all([
@@ -339,7 +339,7 @@ class AnalyticsReportService {
   async getLoyaltyAndCoupons(window) {
     return this.cached('loyalty', window, async () => {
       const inWindow = { createdAt: { $gte: window.from, $lt: window.to } };
-      const matchSale = { status: { $in: SALE_STATUSES }, ...inWindow };
+      const matchSale = { ...saleFilter(), ...inWindow };
 
       const [topCoupons, couponTotals, karmaByType, discountImpact] = await Promise.all([
         this.agg(CouponRedemption, [
@@ -507,7 +507,7 @@ class AnalyticsReportService {
             },
           },
         ]),
-        Order.countDocuments({ status: { $in: SALE_STATUSES }, ...inWindow }),
+        Order.countDocuments({ ...saleFilter(), ...inWindow }),
       ]);
 
       const totalReturns = returnReasons.reduce((s, r) => s + r.count, 0);

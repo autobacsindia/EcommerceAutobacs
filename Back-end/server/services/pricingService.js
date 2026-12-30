@@ -160,7 +160,7 @@ class PricingService {
    * priceItems to read the CATALOGUE list price, and quotations / staff orders must not
    * change, so the default leaves every price exactly as it was before the offer existed.
    */
-  async priceItems(items, session = null, { festivalOffer = false, now = new Date() } = {}) {
+  async priceItems(items, session = null, { festivalOffer = false, preOrder = false, now = new Date() } = {}) {
     if (!Array.isArray(items) || items.length === 0) {
       throw new AppError('No order items provided', 400);
     }
@@ -198,7 +198,8 @@ class PricingService {
         // buyer as "Something went wrong" — an actionable cart problem dressed as an outage.
         if (reason === 'unselected') throw new AppError(`Please select a variant for ${product.name}`, 400, { expose: true });
         if (reason === 'missing') throw new AppError(`Selected variant is no longer available for ${product.name}`, 400, { expose: true });
-        if (reason) throw new AppError(`${product.name} (${variant.label}) is out of stock`, 400, { expose: true });
+        // A pre-order (preOrderService) is the one sale of a model that is on backorder.
+        if (reason && !(preOrder && reason === 'backorder')) throw new AppError(`${product.name} (${variant.label}) is out of stock`, 400, { expose: true });
         priceSource = variant;
         variantId = variant._id;
         variantLabel = variant.label;

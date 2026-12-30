@@ -13,6 +13,7 @@ export const HELPFUL_FAQ_IDS = Object.freeze([
   'refund-time', 'refund-method', 'different-product', 'warranty-cover', 'warranty-claim',
   'genuine', 'fitment', 'installation', 'special-part',
   'create-account', 'forgot-password', 'update-details', 'contact-us',
+  'pre-order-pay', 'pre-order-balance-unpaid', 'pre-order-cancel', 'pre-order-refund',
 ]);
 
 export const HELPFUL_CHAT_IDS = Object.freeze(['chat-rexa', 'chat-brian', 'chat-help-bot']);

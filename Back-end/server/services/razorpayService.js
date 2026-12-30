@@ -27,7 +27,8 @@ import { enqueuePaymentFailedEmail, enqueueRefundStartedEmail, enqueueRefundProc
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { describeGatewayRefundError, gatewayDescription } from '../utils/gatewayRefundErrors.js';
 import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js';
-import { fromPaise } from '../utils/money.js';
+import { fromPaise, toPaise } from '../utils/money.js';
+import { balanceReceived, confirmationDates } from '../utils/preOrder.js';
 import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import { creditSalesCoupon } from '../utils/salesCouponCredit.js';
 import { hasActiveTransfersIn, transfersInPaise } from '../utils/orderTransfer.js';
@@ -202,7 +203,7 @@ class RazorpayService {
    *   `notes.orderId` first, which never changes.
    * @returns {Promise<{id:string, shortUrl:string}>}
    */
-  async createPaymentLink(order, { name, email, phone } = {}, { attempt = 1, part = null, extra = null, ttlSeconds = 48 * 60 * 60 } = {}) {
+  async createPaymentLink(order, { name, email, phone } = {}, { attempt = 1, part = null, extra = null, ttlSeconds = 48 * 60 * 60, notify = true, callbackUrl = null } = {}) {
     // An internal `.invalid` address (phone-only customer, staff account) has no
     // mailbox — never hand it to Razorpay to email. The link then goes by SMS.
     if (isInternalEmail(email)) email = undefined;
@@ -220,6 +221,10 @@ class RazorpayService {
     if (!extra && order.status === 'cancelled') {
       throw new Error('This order is cancelled — a payment link cannot be sent for it');
     }
+    // A pre-order is paid as a token and then a balance, never as one full amount.
+    if (!extra && !part && order.preOrder?.bookingId) {
+      throw new Error('A pre-order is paid in parts: the token first, then the balance');
+    }
     // Part of this order is paid by money moved from another order: a whole-order link
     // would charge the customer that part again. The balance goes in payment parts.
     if (!extra && !part && hasActiveTransfersIn(order)) {
@@ -236,7 +241,9 @@ class RazorpayService {
         description: extra
           ? `Autobacs India — order ${order.orderNumber || order._id} (extra charge ${extra.sequence})`
           : part
-          ? `Autobacs India — order ${order.orderNumber || order._id} (payment ${part.index} of ${part.of})`
+          ? part.label
+            ? `Autobacs India — ${part.label}`
+            : `Autobacs India — order ${order.orderNumber || order._id} (payment ${part.index} of ${part.of})`
           : `Autobacs India — order ${order.orderNumber || order._id}`,
         // Unique per link (Razorpay rejects a repeated reference_id).
         reference_id: extra
@@ -249,8 +256,10 @@ class RazorpayService {
           ...(email ? { email } : {}),
           ...(phone ? { contact: phone } : {}),
         },
-        notify: { sms: !!phone, email: !!email }, // Razorpay sends it
-        reminder_enable: true,
+        notify: { sms: notify && !!phone, email: notify && !!email }, // Razorpay sends it
+        reminder_enable: notify,
+        // Where the browser goes after paying. Display only: nothing is confirmed by it.
+        ...(callbackUrl && { callback_url: callbackUrl, callback_method: 'get' }),
         // How the webhook finds us; a part also carries which part it is.
         notes: {
           orderId: order._id.toString(),
@@ -654,11 +663,15 @@ class RazorpayService {
     const session = await mongoose.startSession();
     let orderNowPaid = false;
     let partNowPaid = false;
+    let preOrderNowConfirmed = false;
+    let isPreOrder = false;
     try {
       await session.withTransaction(async () => {
         orderNowPaid = false;
         partNowPaid = false;
+        preOrderNowConfirmed = false;
         const order = await orderRepository.findById(orderId, [], session);
+        isPreOrder = !!order?.preOrder?.bookingId;
         if (!order) throw new Error('Order not found');
         const part = (order.paymentParts || []).find((p) => p.linkId === linkId);
         if (!part) throw new Error('Payment part not found');
@@ -704,6 +717,17 @@ class RazorpayService {
         part.paidAt = new Date();
         partNowPaid = true;
 
+        // Paid at the very moment the booking was cancelled: this money goes straight on
+        // the refund list and never reopens the booking.
+        if (isPreOrder && order.status === 'cancelled') {
+          if (!order.preOrder.confirmedAt) Object.assign(order.preOrder, confirmationDates(part.paidAt, order.preOrder));
+          order.preOrder.refunds = [...(order.preOrder.refunds || []), {
+            part: part._id, payment: payment._id, gatewayPaymentId: paymentEntity.id, amount: part.amount,
+          }];
+          await orderRepository.save(order, session);
+          return;
+        }
+
         // Money moved here from another order ("Transfer to another order") is paid too.
         const paidPaise = (order.paymentParts || [])
           .filter((p) => p.status === 'paid')
@@ -716,6 +740,7 @@ class RazorpayService {
 
         if (order.paymentStatus !== 'paid' && paidPaise >= totalPaise) {
           order.paymentStatus = 'paid';
+          if (isPreOrder) balanceReceived(order.preOrder, part.paidAt);
           stampRazorpayVerified(order, paymentEntity.id);
           // The first part paid stands as "the" payment for code that reads one.
           const firstPaid = [...order.paymentParts]
@@ -734,9 +759,34 @@ class RazorpayService {
               session,
             });
             if (!result.success) throw new Error(`Failed to update order status: ${result.message}`);
+          } else if (isPreOrder && order.status === 'processing') {
+            // A booking counts as the customer's purchase from here, not from its token.
+            await orderStatusService._syncCrmOnStatus(order, 'processing', session);
           }
           orderNowPaid = true;
+        } else if (order.preOrder?.bookingId && !order.preOrder.confirmedAt
+          && order.status === 'awaiting_payment' && paidPaise >= toPaise(order.preOrder.token)) {
+          // The 50% token: the booking is confirmed and goes to the teams, in this same
+          // transaction. paymentStatus stays `pending`: the balance is still owed.
+          Object.assign(order.preOrder, confirmationDates(part.paidAt, order.preOrder));
+          order.paymentStatus = 'pending'; // a failed or expired attempt before this one
+          order.payment = payment._id;
+          await orderRepository.save(order, session);
+          const result = await orderStatusService.updateOrderStatus(orderId, 'processing', {
+            userId: null,
+            isAdmin: true,
+            reason: 'preorder_token_verified',
+            notes: `Pre-order ${order.preOrder.bookingId} confirmed: token ₹${part.amount} paid (${paymentEntity.id}). Balance due before dispatch.`,
+            metadata: { gatewayId: paymentEntity.id, transactionId: paymentEntity.id },
+            preOrderConfirmed: true,
+            session,
+          });
+          if (!result.success) throw new Error(`Failed to confirm the pre-order: ${result.message}`);
+          preOrderNowConfirmed = true;
         } else {
+          if (order.preOrder?.bookingId && order.status === 'cancelled') {
+            console.error(`[PAYMENT] Pre-order ${order.preOrder.bookingId} (order ${orderId}) was paid after it was cancelled — refund ${paymentEntity.id}`);
+          }
           await orderRepository.save(order, session);
         }
       });
@@ -751,8 +801,20 @@ class RazorpayService {
       await session.endSession();
     }
 
-    if (orderNowPaid) this._afterOrderPaid(orderId);
+    if (orderNowPaid) this._afterOrderPaid(orderId, { preOrder: isPreOrder });
+    // Post-commit and only by the delivery that confirmed it, so a retry never re-sends.
+    if (preOrderNowConfirmed) this._afterPreOrderConfirmed(orderId);
     return { partPaid: partNowPaid, orderPaid: orderNowPaid, alreadyProcessed: !partNowPaid };
+  }
+
+  /** A pre-order's token was verified: the customer's confirmation and the teams' alert. */
+  _afterPreOrderConfirmed(orderId) {
+    if (!process.env.REDIS_URL) return;
+    for (const job of ['send-preorder-confirmation', 'send-staff-preorder-confirmed-alert']) {
+      getNotificationsQueue()
+        .add(job, { orderId: String(orderId) })
+        .catch((err) => console.error(`[Queue] Failed to enqueue ${job} for ${orderId}:`, err.message));
+    }
   }
 
   /**
@@ -882,7 +944,9 @@ class RazorpayService {
    *   be wrong; accounts and the seller get a "payment received" alert instead.
    *   The invoice, affiliate and Meta steps are the same as any paid order.
    */
-  _afterOrderPaid(orderId, { paidLater = false } = {}) {
+  _afterOrderPaid(orderId, { paidLater = false, preOrder = false } = {}) {
+    // The teams have worked on these since before they were paid: "new order" would be wrong.
+    const alreadyKnown = paidLater || preOrder;
     // ── Order confirmation + invoice email (best-effort, post-commit) ─────────
     // Enqueued only after the transaction commits so a rolled-back payment never
     // emails an invoice, and only by the delivery that actually created the payment
@@ -902,12 +966,19 @@ class RazorpayService {
             console.error(`[Queue] Failed to enqueue send-staff-pay-later-paid-alert for ${orderId}:`, err.message)
           );
       }
+      if (preOrder) {
+        queue
+          .add('send-staff-preorder-paid-alert', { orderId })
+          .catch((err) =>
+            console.error(`[Queue] Failed to enqueue send-staff-preorder-paid-alert for ${orderId}:`, err.message)
+          );
+      }
       // WhatsApp "order confirmed" beside the invoice email — same create-once gate.
-      if (!paidLater) enqueueOrderWhatsApp(orderId, 'confirmed');
+      if (!alreadyKnown) enqueueOrderWhatsApp(orderId, 'confirmed');
 
       // Tell the support inbox there is a paid order to fulfil. Same
       // create-once gate as the invoice, so a duplicate webhook can't re-alert.
-      if (!paidLater) queue
+      if (!alreadyKnown) queue
         .add('send-admin-order-placed-alert', { orderId })
         .catch((err) =>
           console.error(`[Queue] Failed to enqueue send-admin-order-placed-alert for ${orderId}:`, err.message)
@@ -916,7 +987,7 @@ class RazorpayService {
       // Every paid order now enters the team workflow (website or sales panel):
       // tell the Accounts, Procurement and Operations heads, and the sales person
       // on their own orders. Same create-once gate, so a webhook retry can't re-alert.
-      if (!paidLater) queue
+      if (!alreadyKnown) queue
         .add('send-staff-sales-paid-alert', { orderId })
         .catch((err) =>
           console.error(`[Queue] Failed to enqueue send-staff-sales-paid-alert for ${orderId}:`, err.message)
@@ -988,7 +1059,7 @@ class RazorpayService {
    *                 and a plain-words message (utils/gatewayRefundErrors.js).
    */
   async refundPayment(paymentId, amountPaise, {
-    orderId, returnId, cancellationId, extraChargeId, reason, speed = 'normal', knownRefundIds,
+    orderId, returnId, cancellationId, extraChargeId, preOrderPartId, reason, speed = 'normal', knownRefundIds,
   } = {}) {
     if (!paymentId || !amountPaise) {
       throw new Error('paymentId and amount are required');
@@ -1020,7 +1091,8 @@ class RazorpayService {
     const recordNote = cancellationId ? ['cancellationId', String(cancellationId)]
       : returnId ? ['returnId', String(returnId)]
         : extraChargeId ? ['extraChargeId', String(extraChargeId)]
-          : null;
+          : preOrderPartId ? ['preOrderPartId', String(preOrderPartId)]
+            : null;
     if (recordNote || knownRefundIds) {
       let refunds;
       try {
@@ -1070,6 +1142,8 @@ class RazorpayService {
           ...(cancellationId ? { cancellationId } : {}),
           // An extra charge has its own refund record and its own payment.
           ...(extraChargeId ? { extraChargeId } : {}),
+          // A pre-order's token and balance are refunded each on its own payment.
+          ...(preOrderPartId ? { preOrderPartId } : {}),
           reason: reason || 'order_cancelled'
         }
       });
@@ -1763,6 +1837,13 @@ class RazorpayService {
     const extraChargeId = refundEntity.notes?.extraChargeId;
     if (extraChargeId) {
       return this.applyExtraRefundWebhook(refundId, extraChargeId, refundEntity, finalStatus);
+    }
+
+    const preOrderPartId = refundEntity.notes?.preOrderPartId;
+    if (preOrderPartId) {
+      const { settlePreOrderRefund } = await import('./preOrderRefundService.js');
+      await settlePreOrderRefund(orderId, preOrderPartId, refundEntity, finalStatus);
+      return;
     }
 
     let order = null;

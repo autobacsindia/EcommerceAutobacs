@@ -52,10 +52,8 @@ const cancellationReasonRules = [
     .withMessage(`Notes cannot exceed ${MAX_CANCELLATION_NOTES} characters`),
 ];
 
-export const validateOrder = [
-  body('items')
-    .isArray({ min: 1 })
-    .withMessage('Order must contain at least one item'),
+/** The delivery address rules, shared by a normal order and a pre-order booking. */
+export const validateOrderAddress = [
   body('shippingAddress')
     .notEmpty()
     .withMessage('Shipping address is required'),
@@ -85,6 +83,13 @@ export const validateOrder = [
     // courier can serve. Every payment method comes through this one rule.
     .custom((value) => isIndianPinCode(value))
     .withMessage('Enter a valid 6-digit PIN code'),
+];
+
+export const validateOrder = [
+  body('items')
+    .isArray({ min: 1 })
+    .withMessage('Order must contain at least one item'),
+  ...validateOrderAddress,
   // Strict boolean: only a deliberate tap on "Apply Black Friday offer" sends true.
   // Re-checked against the live switch in orderService (409 if it has ended).
   body('applyDeliveryFeeOffer')

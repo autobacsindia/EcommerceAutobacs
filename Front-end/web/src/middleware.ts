@@ -45,7 +45,7 @@ import { applyProxyClientIp } from '@/lib/proxyClientIp';
 // (`/api/v1/profile`, `/api/v1/wishlist`, …) is what actually withholds the data, and it
 // fails closed on its own. Keep this list and the client-side `useRequireAuth` pages in
 // agreement; a route gated in one place and not the other is how the two drift.
-const PROTECTED_ROUTES = ['/account', '/orders', '/checkout', '/profile', '/wishlist'];
+const PROTECTED_ROUTES = ['/account', '/orders', '/checkout', '/pre-order/', '/profile', '/wishlist'];
 const ADMIN_ROUTES = ['/admin'];
 // Staff panel. Gated to a signed-in staff/admin token here (UX); the /team layout
 // re-checks with the backend, and the /staff API enforces team scope (security).

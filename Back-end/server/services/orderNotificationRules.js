@@ -87,6 +87,12 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
 };
 
 /**
+ * A pre-order whose balance is not paid is waiting for stock or for its customer, often for
+ * months, and has its own emails. "We are preparing your order" would not be true.
+ */
+export const waitsForBalance = (order) => !!order?.preOrder?.bookingId && order.paymentStatus !== 'paid';
+
+/**
  * The progress messages are only ever about what is happening NOW, so each re-checks
  * the order the worker just loaded. A cancelled or returned order, or one that has
  * moved past the step, gets nothing:
@@ -100,7 +106,7 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
  *   ships_from      — that confirm is still the current one (utils/shipsFrom.js).
  */
 function progressStillRelevant(order, status, shipment, step) {
-  if (order?.status !== 'processing') return false;
+  if (order?.status !== 'processing' || waitsForBalance(order)) return false;
   const journey = customerJourney(order);
   if (!journey) return false;
   switch (status) {

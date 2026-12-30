@@ -1,5 +1,6 @@
 'use client';
 
+import PreOrderNote from './PreOrderNote';
 import { useContext, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -248,6 +249,7 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
 
   return (
     <div className="space-y-5 text-sm">
+      <PreOrderNote preOrder={o.preOrder} />
       {/* Where every product stands, left to right, with who moved it and when. */}
       <OrderJourney order={o} showFacts={false} />
 

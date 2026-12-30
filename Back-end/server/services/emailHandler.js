@@ -596,6 +596,15 @@ class EmailHandler {
     return this.sendEmail({ to, subject, text, html, track });
   }
 
+  /** Every pre-order email — provider-only; the once-only claim is in preOrderEmailService. */
+  async sendPreOrder({ kind, key, to, order, user = null }) {
+    const { PRE_ORDER_EMAILS } = await import('../utils/preOrderEmails.js');
+    const { companyInfo } = await import('../config/company.js');
+    const { subject, text, html } = PRE_ORDER_EMAILS[kind]({ order, user, company: companyInfo });
+    const track = emailTrack('other', { order, user, key: `preorder-${key}:${order._id}` });
+    return this.sendEmail({ to, subject, text, html, track });
+  }
+
   /** "We changed a product in your order" — provider-only; switch and once-only claim: productChangeEmailService. */
   async sendProductChanged({ to, order, user = null, change }) {
     const { productChangeEmail } = await import('../utils/productChangeEmail.js');
