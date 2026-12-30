@@ -64,7 +64,7 @@ export function cancelResultText(res: {
   if (res.refundInitiated && (res.refundAmount ?? 0) > 0) {
     const amount = `₹${Number(res.refundAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     const done = res.partial ? 'The items that had not shipped are cancelled.' : 'Order cancelled.';
-    return `${done} Your refund of ${amount} will reach you in ${res.refundTimeline || '3-5 business days'}.`;
+    return `${done} Your refund of ${amount} will reach you in ${res.refundTimeline || '5-9 business days'}.`;
   }
   // Part of the order had already shipped: say what the server says it did.
   if (res.partial) return res.message || 'The items that had not shipped are cancelled. The rest is still on its way.';

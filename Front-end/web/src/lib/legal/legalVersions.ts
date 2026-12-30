@@ -35,7 +35,14 @@ export const LEGAL_DOCUMENTS = {
     label: 'Affiliate Programme Terms',
     version: '2026-09-09',
   },
+  preOrderTerms: {
+    key: 'preOrderTerms',
+    path: '/pre-order-terms',
+    label: 'Pre-Order Terms',
+    version: '2026-12-30',
+  },
 } as const;
 
 export const CURRENT_TERMS_VERSION = LEGAL_DOCUMENTS.terms.version;
 export const CURRENT_PRIVACY_VERSION = LEGAL_DOCUMENTS.privacy.version;
+export const CURRENT_PREORDER_TERMS_VERSION = LEGAL_DOCUMENTS.preOrderTerms.version;

@@ -980,7 +980,7 @@ export const cancelOrder = async (req, res) => {
         cancelledLines: live.length,
         refundInitiated: result.refund?.status === 'pending',
         refundAmount: result.refund?.amountRupees ?? 0,
-        refundTimeline: result.refund?.status === 'pending' ? '3-5 business days' : null,
+        refundTimeline: result.refund?.status === 'pending' ? '5-9 business days' : null,
       });
     }
   }
@@ -1009,7 +1009,7 @@ export const cancelOrder = async (req, res) => {
     order: isAdmin ? result.order : customerSafeOrder(result.order),
     refundInitiated,
     refundAmount: refundInitiated ? order.totalAmount : 0,
-    refundTimeline: refundInitiated ? '3-5 business days' : null
+    refundTimeline: refundInitiated ? '5-9 business days' : null
   });
 };
 

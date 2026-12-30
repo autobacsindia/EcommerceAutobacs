@@ -287,7 +287,7 @@ export default function CancelOrderModal({
                   {isPartial ? 'the price of the cancelled items' : formatRupees(totalAmount, { exact: true })}
                 </p>
                 <p>• Refund method: Original payment method</p>
-                <p>• Estimated timeline: 3-5 business days</p>
+                <p>• Estimated timeline: 5–9 business days</p>
               </div>
             </div>
           )}

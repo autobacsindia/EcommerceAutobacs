@@ -55,6 +55,10 @@ export const STATIC_PAGES = [
     defaultTitle: 'Terms & Conditions',
     defaultDescription: 'The terms and conditions governing use of the Autobacs India website and services.' },
 
+  { path: '/pre-order-terms', label: 'Pre-Order Terms', group: 'Legal',
+    defaultTitle: 'Pre-Order Terms',
+    defaultDescription: 'The terms for pre-ordering a product from Autobacs India: the 40% token, price lock, balance payment, cancellation and delivery dates.' },
+
   // Catalogue & content
   { path: '/offers', label: 'Offers', group: 'Catalogue',
     defaultTitle: 'Offers & Deals',

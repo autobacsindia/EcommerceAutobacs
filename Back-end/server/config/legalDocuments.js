@@ -62,6 +62,14 @@ export const LEGAL_DOCUMENTS = Object.freeze({
     label: 'Affiliate Programme Terms',
     version: '2026-09-09',
   }),
+  // Pre-Order Terms v1.0. Stamped onto a booking (Order.preOrder) by the server when it
+  // is placed. The page stays a 404 until the `advance-booking` switch is on.
+  preOrderTerms: Object.freeze({
+    key: 'preOrderTerms',
+    path: '/pre-order-terms',
+    label: 'Pre-Order Terms',
+    version: '2026-12-30',
+  }),
 });
 
 /** Version strings the server stamps onto an order at creation. */
@@ -69,6 +77,8 @@ export const CURRENT_TERMS_VERSION = LEGAL_DOCUMENTS.terms.version;
 export const CURRENT_PRIVACY_VERSION = LEGAL_DOCUMENTS.privacy.version;
 /** Stamped onto an Affiliate when they submit an application. */
 export const CURRENT_AFFILIATE_TERMS_VERSION = LEGAL_DOCUMENTS.affiliateTerms.version;
+/** Stamped onto a pre-order booking, beside the main terms version. */
+export const CURRENT_PREORDER_TERMS_VERSION = LEGAL_DOCUMENTS.preOrderTerms.version;
 
 /** How an acceptance came to be recorded. */
 export const ACCEPTANCE_CHANNELS = Object.freeze({

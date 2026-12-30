@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import './store.css';
+import PreOrderFooterLink from '@/components/preorder/PreOrderFooterLink';
 import Img from '../redesign/Img';
 import { brand, footer } from '../redesign/homeContent';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, SUPPORT_EMAIL, whatsappLink } from '@/lib/contactInfo';
@@ -47,6 +48,7 @@ export default function StoreFooter() {
               {col.links.map((l) => (
                 <li key={l.label}><Link href={l.href}>{l.label}</Link></li>
               ))}
+              {col.title === 'Legal' && <PreOrderFooterLink />}
             </ul>
           </div>
         ))}
