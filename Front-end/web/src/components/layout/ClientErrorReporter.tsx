@@ -102,9 +102,10 @@ startSwapWatch();
  *  - `detectorsSeen`  the same links/annotations, counted as they were ADDED since
  *                     load — the counts above are taken after React re-rendered.
  *  - `firstDiff`      the first tag that differed between the server's copy and React's
- *                     (lib/hydrationDiff.ts): tag and class names and child counts.
+ *                     (lib/hydrationDiff.ts): tag and class names and child counts,
+ *                     or the masked pattern of the wording when only that differed.
  *
- * Counts, yes/no and tag shapes only, never page text or the query itself. Keys avoid every
+ * Counts, yes/no, tag shapes and masked patterns only, never page text or the query itself. Keys avoid every
  * word the backend scrubber drops (see BLOCKED_CONTEXT_KEY in clientErrorScrub.js).
  */
 export function hydrationClues(doc: Document = document, win: Window = window): Record<string, string | number> {
