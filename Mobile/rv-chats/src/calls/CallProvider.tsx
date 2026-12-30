@@ -14,20 +14,31 @@
  *    (the "someone is calling" push brings it back);
  *  - where the native call code is missing (Expo Go, web preview) nothing
  *    rings here and the call buttons explain why.
+ *
+ * On Android from 1.9.0 the native pieces (./nativeCalls.ts) ring a closed or
+ * locked phone and keep a call alive in the background; on older installs they
+ * are absent and nothing here changes. A call answered on a locked phone draws
+ * ONLY the call: the app's screens are not even mounted until it is unlocked.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, http } from '../api';
 import type { Channel } from '../api/types';
 import { setInCall } from '../settings/sounds';
-import { onCallEvent, onStreamConnect, setCallKeepAlive } from '../live/callEvents';
+import { onCallEvent, onStreamConnect, setCallKeepAlive, streamReady } from '../live/callEvents';
 import { keys } from '../state/keys';
 import { IDLE, NEVER_CONNECTED_NOTICE, callReducer, phoneDeviceId } from './callState';
 import type { CallMedia, CallPeer, CallUiState, ServerCall } from './callState';
 import { CallEngine, type SignalKind } from './engine';
 import * as media from './media';
 import { CallScreen } from './CallScreen';
+import {
+  beatNativeCall, endNativeCall, hasNativeCalls, leaveLock, onNativeCall, showNativeCall, stopNativeRing, takeNativeAnswer, useOverLock,
+} from './nativeCalls';
+import { colors, font } from '../theme';
+import { Text } from '../ui/selectable';
 import { pendingCallAction } from '../push/callAction';
 import { clearCallNotifications } from '../push/push';
 
@@ -39,6 +50,10 @@ export interface CallApi {
   /** This build can make calls (not Expo Go / web preview). */
   supported: boolean;
   busy: boolean;
+  /** Answer was pressed and the call is being set up (1.9.0 on; always false on older installs). */
+  answering: boolean;
+  /** Showing above the lock screen: nothing but the call may be reachable. */
+  overLock: boolean;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   muted: boolean;
@@ -66,6 +81,8 @@ export function useCalls(): CallApi | null {
 
 const post = <T,>(path: string, body: unknown = {}) => http.post<T>(`/chat${path}`, body);
 
+/** How long an answer from outside the app waits for the live stream before trying anyway. */
+const STREAM_WAIT_MS = 12_000;
 const IN_CALL = new Set(['outgoing', 'connecting', 'connected', 'reconnecting']);
 /** Ringing or in a call: the live stream must stay open, even in the background. */
 const KEEP_ALIVE = new Set(['incoming', 'outgoing', 'connecting', 'connected', 'reconnecting']);
@@ -88,6 +105,8 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [speaker, setSpeakerOn] = useState(false);
+  const [answering, setAnswering] = useState(false);
+  const overLock = useOverLock();
 
   const device = phoneDeviceId();
   const stateRef = useRef(state);
@@ -236,9 +255,18 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     const { call } = stateRef.current;
     if (!call || acting.current || stateRef.current.phase !== 'incoming') return;
     acting.current = true;
+    if (hasNativeCalls) void Promise.resolve().then(() => setAnswering(acting.current));
     media.stopIncomingRing();
     try {
       await takeMedia(call.media);
+      if (hasNativeCalls) {
+        // Answered from a closed app: "answered" goes out only when the caller's offer can reach us.
+        await streamReady(STREAM_WAIT_MS);
+        if (stateRef.current.phase !== 'incoming' || stateRef.current.call?.id !== call.id) {
+          releaseMedia(); // they gave up while we waited
+          return;
+        }
+      }
       const res = await post<StartResponse>(`/calls/${call.id}/answer`, { deviceId: device });
       iceRef.current = res.iceServers || [];
       dispatch({ type: 'answered', call: res.call, meId, deviceId: device });
@@ -250,6 +278,7 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
       scheduleReset();
     } finally {
       acting.current = false;
+      setAnswering(false);
     }
   }, [meId, device, takeMedia, connect, releaseMedia, scheduleReset]);
 
@@ -424,7 +453,8 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
           iceRef.current = res.iceServers || [];
           if (c.status === 'ringing' && c.calleeId === meId) {
             dispatch({ type: 'incoming', call: c, peer });
-            media.startIncomingRing();
+            // Already answered outside the app: go straight to it, without a burst of ringtone.
+            if (!hasNativeCalls || !pendingCallAction.has(c.id, 'answer')) media.startIncomingRing();
           } else {
             dispatch({ type: 'rejoin', call: c, peer });
           }
@@ -480,6 +510,7 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
   useEffect(() => {
     if (!ringingId) return;
     void clearCallNotifications();
+    stopNativeRing(ringingId);
     const pressed = pendingCallAction.take(ringingId);
     if (pressed === 'answer') void answer();
     else if (pressed === 'decline') void decline();
@@ -510,6 +541,24 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     };
   }, [pickUpLiveCall]);
 
+  // The native ring: a call for an app already open, or Answer pressed outside it.
+  useEffect(() => {
+    if (!hasNativeCalls || !meId) return undefined;
+    const answered = () => {
+      const id = takeNativeAnswer();
+      if (!id) return;
+      pendingCallAction.set(id, 'answer');
+      pickUpLiveCall();
+    };
+    answered(); // pressed before this app had started
+    const offs = [
+      onNativeCall('answer', answered),
+      onNativeCall('ring', () => pickUpLiveCall()),
+      onNativeCall('hangup', () => void hangUpRef.current()),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [meId, pickUpLiveCall]);
+
   // Keep the live stream open while ringing or in a call.
   const keepAlive = KEEP_ALIVE.has(state.phase);
   useEffect(() => {
@@ -522,6 +571,7 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
   useEffect(() => {
     if (!inCall || !callId) return undefined;
     const beat = setInterval(() => {
+      beatNativeCall();
       post<{ call: ServerCall }>(`/calls/${callId}/heartbeat`, { deviceId: device })
         .then((res) => {
           if (res.call?.status === 'ended') finish(res.call);
@@ -535,6 +585,45 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     }, 10_000);
     return () => clearInterval(beat);
   }, [inCall, callId, device, finish, releaseMedia]);
+
+  // "Call in progress" on the phone, from the moment the microphone is on until it
+  // is off: this is what lets the call go on with the screen off.
+  const onCall = inCall && !!localStream;
+  const peerName = state.peer?.name ?? '';
+  const isVideo = state.call?.media === 'video';
+  const connected = state.phase === 'connected' || state.phase === 'reconnecting';
+  const connectedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!hasNativeCalls || !onCall) return;
+    if (connected) connectedAt.current ??= Date.now();
+    showNativeCall(peerName, isVideo, connectedAt.current);
+  }, [onCall, connected, peerName, isVideo]);
+  useEffect(() => {
+    if (!hasNativeCalls || !onCall) return undefined;
+    return () => {
+      connectedAt.current = null;
+      endNativeCall();
+    };
+  }, [onCall]);
+
+  // Out of sight, my camera rests (the voice carries on), and comes back with the app.
+  useEffect(() => {
+    if (!hasNativeCalls || !onCall || !isVideo) return undefined;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'inactive') return;
+      localRef.current?.getVideoTracks().forEach((t) => {
+        t.enabled = st === 'active' && !cameraOff;
+      });
+    });
+    return () => sub.remove();
+  }, [onCall, isVideo, cameraOff]);
+
+  // Above the lock screen only for as long as the call: then back behind it.
+  useEffect(() => {
+    if (!overLock || (state.phase !== 'ended' && state.phase !== 'idle')) return undefined;
+    const t = setTimeout(leaveLock, state.phase === 'ended' ? 1500 : 15_000);
+    return () => clearTimeout(t);
+  }, [overLock, state.phase]);
 
   // Signing out / switching account (meId changes) or unmounting ends whatever call this phone was in.
   useEffect(
@@ -565,6 +654,8 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
       state,
       supported,
       busy: state.phase !== 'idle' && state.phase !== 'ended',
+      answering,
+      overLock,
       localStream,
       remoteStream,
       muted,
@@ -582,13 +673,27 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
       flipCamera,
       minimise,
     }),
-    [state, supported, localStream, remoteStream, muted, cameraOff, speaker, start, answer, decline, hangUp, rejoin, dismiss, toggleMute, toggleCamera, toggleSpeaker, flipCamera, minimise],
+    [state, supported, answering, overLock, localStream, remoteStream, muted, cameraOff, speaker, start, answer, decline, hangUp, rejoin, dismiss, toggleMute, toggleCamera, toggleSpeaker, flipCamera, minimise],
   );
 
   return (
     <CallContext.Provider value={meId ? value : null}>
-      {children}
+      {overLock ? <LockCover waiting={state.phase === 'idle'} /> : children}
       {meId && state.phase !== 'idle' ? <CallScreen /> : null}
     </CallContext.Provider>
   );
 }
+
+/** Behind a call answered on a locked phone, in place of the app's screens. */
+function LockCover({ waiting }: { waiting: boolean }) {
+  return (
+    <View style={styles.cover}>
+      {waiting ? <Text style={styles.coverText}>Connecting…</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  coverText: { fontFamily: font.medium, fontSize: 16, color: colors.muted },
+});

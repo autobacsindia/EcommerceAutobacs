@@ -22,13 +22,14 @@ import * as Device from 'expo-device';
 import type { NotificationResponse } from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { router } from 'expo-router';
-import { api } from '../api';
+import { api, API_URL } from '../api';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { getOpenView } from '../state/keys';
 import { isPushOnScreen } from '../lib/openView';
 import { newMessageCue } from '../settings/sounds';
 import { isCallPush, pushChannel, pushTarget, shouldDropOld } from './routes';
 import { createTokenGate } from './tokenGate';
+import { hasNativeCalls, setNativeCallServer } from '../calls/nativeCalls';
 import { actionOf, ANSWER_ACTION, CALL_CATEGORY, DECLINE_ACTION, pendingCallAction } from './callAction';
 
 type NotificationsModule = typeof import('expo-notifications');
@@ -97,6 +98,9 @@ const deviceTokens = createTokenGate();
  * it on means the token is NOT read again, so no further token event fires.
  */
 export async function registerForPush(rotated?: import('expo-notifications').DevicePushToken): Promise<PushResult> {
+  // First, so a push token that cannot be read just now (no signal) does not cost
+  // this phone its full-screen calls.
+  setNativeCallServer(API_URL);
   const Notifications = notifications();
   if (!Notifications || !Device.isDevice) return 'unsupported';
   try {
@@ -148,7 +152,7 @@ export async function registerForPush(rotated?: import('expo-notifications').Dev
     // Reading the token fires the token event: remember it first so the listener ignores that echo.
     deviceTokens.note(device.data);
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id, devicePushToken: device });
-    await api.registerPush(token, Platform.OS === 'ios' ? 'ios' : 'android');
+    await api.registerPush(token, Platform.OS === 'ios' ? 'ios' : 'android', hasNativeCalls);
     // The token changed (reinstall, OS rotation): drop the old one at once, or
     // this phone would buzz twice per message until Expo reports it gone.
     const old = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
@@ -162,6 +166,7 @@ export async function registerForPush(rotated?: import('expo-notifications').Dev
 
 export async function unregisterPush(): Promise<void> {
   if (Platform.OS === 'web') return;
+  setNativeCallServer(null);
   // A shared phone: the next person must not see your chats in the shade or your count on the icon.
   const Notifications = notifications();
   if (Notifications) {
