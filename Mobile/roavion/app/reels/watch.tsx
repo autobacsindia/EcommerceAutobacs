@@ -26,8 +26,8 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLightStatusBar } from '../../src/ui/BrandBackdrop';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import Constants from 'expo-constants';
 import { attributeReel, recordView, reportReel, REELS_MOCK, type Reel } from '../../src/api/reels';
@@ -54,6 +54,7 @@ const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
 const REPORT_REASONS = ['Spam or misleading', 'Wrong product tagged', 'Inappropriate content', 'Something else'];
 
 function ReelsViewerContent() {
+  useLightStatusBar();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { customer, addItem } = useApp();
@@ -463,7 +464,6 @@ function ReelsViewerContent() {
   return (
     <View style={s.screen} onLayout={onLayout}>
       <Stack.Screen options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: colors.void } }} />
-      <StatusBar style={focused ? "light" : "dark"} />
       {body}
 
       {/* Instagram-style header over the video: back, "Reels", camera. */}

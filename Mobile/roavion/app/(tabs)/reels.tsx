@@ -25,9 +25,11 @@ import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } fr
 import { ErrorState, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
 import { Text } from '../../src/ui/selectable';
+import { columnsFor } from '../../src/ui/columns';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const GAP = spacing.sm + 2;
+const REEL_GRID = { min: 2, ideal: 170, gap: GAP, pad: spacing.lg };
 
 function ReelsTabContent() {
   const router = useRouter();
@@ -45,7 +47,7 @@ function ReelsTabContent() {
   }, [start, router]);
 
   const groups = useMemo(() => groupByCreator(feed.reels), [feed.reels]);
-  const tileW = (width - spacing.lg * 2 - GAP) / 2;
+  const { cols, tile: tileW } = columnsFor(width, REEL_GRID);
 
   const watch = useCallback((reel: Reel) => router.push({ pathname: '/reels/watch', params: { start: reel.id } }), [router]);
   const openGroup = useCallback((g: CreatorGroup) => watch(g.reels[0]), [watch]);
@@ -143,7 +145,8 @@ function ReelsTabContent() {
         data={empty || (feed.isError && !feed.reels.length) ? [] : feed.reels}
         keyExtractor={(r) => r.id}
         renderItem={renderTile}
-        numColumns={2}
+        key={`grid-${cols}`}
+        numColumns={cols}
         columnWrapperStyle={{ gap: GAP, paddingHorizontal: spacing.lg }}
         contentContainerStyle={{ gap: GAP, paddingBottom: 96 }}
         ListHeaderComponent={header}

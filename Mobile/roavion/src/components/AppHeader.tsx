@@ -355,13 +355,13 @@ const s = StyleSheet.create({
   searchAction: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 
   brandHeader: { paddingBottom: spacing.xl, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  brandRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   brandSwoosh: { height: 4, width: 56, borderRadius: 2, marginTop: 4, transform: [{ rotate: '-2deg' }] },
   brandTitle: { fontFamily: font.extrabold, fontSize: fs(29), lineHeight: fs(35), letterSpacing: -0.5, color: palette.white },
   brandSub: { fontFamily: font.medium, fontSize: fs(13), color: alpha(palette.white, 0.86), marginTop: spacing.sm },
   brandIconBtn: {
     width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: alpha(palette.void, 0.34), borderWidth: 1, borderColor: alpha(palette.white, 0.26),
+    backgroundColor: alpha(palette.void, 0.5), borderWidth: 1, borderColor: alpha(palette.white, 0.32),
   },
 
   chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg },

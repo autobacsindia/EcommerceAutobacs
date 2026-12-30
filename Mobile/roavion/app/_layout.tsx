@@ -5,7 +5,7 @@
  * system font and then jump when the brand font arrives.
  */
 import { useCallback } from 'react';
-import { StatusBar } from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -41,6 +41,13 @@ installCrashReports('roavion');
 // Coming back to the app refreshes what is on screen (the web has its own signal).
 if (Platform.OS !== 'web') wireAppFocus(focusManager, AppState);
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// White clock and battery: every page starts with the dark green header except the
+// product page, which has black. Android takes it from `statusBarStyle` on each screen;
+// the iPhone from the hooks in ui/BrandBackdrop. A mounted <StatusBar> would outrank
+// both, so pages must never use the component.
+if (Platform.OS !== 'android') setStatusBarStyle('light');
+const clock = (style: 'light' | 'dark') => (Platform.OS === 'android' ? { statusBarStyle: style } : {});
 
 // Catalogue data changes slowly; one minute of freshness keeps screens instant
 // when moving back and forth without serving anything stale enough to mislead.
@@ -82,7 +89,6 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AppProvider>
           <ToastProvider>
-          <StatusBar style={isDark ? 'light' : 'dark'} />
           <View style={{ flex: 1 }}>
           <Stack
             screenOptions={{
@@ -90,10 +96,11 @@ export default function RootLayout() {
               header: (props) => <StackHeader {...props} />,
               contentStyle: { backgroundColor: colors.bg },
               animation: 'slide_from_right',
+              ...clock('light'),
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="product/[slug]" options={{ headerShown: false }} />
+            <Stack.Screen name="product/[slug]" options={{ headerShown: false, ...clock(isDark ? 'light' : 'dark') }} />
             <Stack.Screen name="category/[slug]" options={{ headerShown: false }} />
             <Stack.Screen name="brand/[name]" options={{ headerShown: false }} />
             <Stack.Screen name="search" options={{ headerShown: false }} />

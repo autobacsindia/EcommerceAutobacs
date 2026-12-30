@@ -121,7 +121,9 @@ export function ParcelTracking({ order }: { order: OrderDetail }) {
 
             {p.trackingUrl && p.status !== 'packed' ? (
               <PremiumButton
-                label={p.courier ? `Track with ${p.courier}` : 'Track with the courier'}
+                // A long courier name (shown above) would be cut on the button.
+                label={p.courier && p.courier.length <= 16 ? `Track with ${p.courier}` : 'Track with the courier'}
+                accessibilityLabel={`Track with ${p.courier || 'the courier'}`}
                 icon="navigate-outline"
                 variant="outline"
                 size="sm"

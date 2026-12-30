@@ -250,7 +250,8 @@ const s = StyleSheet.create({
   thumb: { width: 84, height: 84, borderRadius: radius.lg },
   rowBody: { flex: 1, gap: 2 },
   rowFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.xs + 2 },
-  money: { alignItems: 'flex-end' },
+  // Pushed right even when a long status puts it on its own line.
+  money: { alignItems: 'flex-end', marginLeft: 'auto' },
   itemName: { fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
   sub: { ...type.small, color: colors.muted },
   total: { fontFamily: font.extrabold, fontSize: fs(17), letterSpacing: -0.3, color: colors.price },

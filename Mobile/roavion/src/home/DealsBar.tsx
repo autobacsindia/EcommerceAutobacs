@@ -29,7 +29,7 @@ function DealsBar({ style }: { style?: object }) {
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.title} numberOfLines={1}>Today&apos;s Deals</Text>
-        <Text style={s.sub} numberOfLines={1}>Top offers on car parts</Text>
+        <Text style={s.sub} numberOfLines={2}>Top offers on car parts</Text>
       </View>
       <View style={s.btn}>
         <Text style={s.btnText}>View Offers</Text>

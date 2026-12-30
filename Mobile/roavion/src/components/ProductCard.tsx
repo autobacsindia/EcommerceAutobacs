@@ -217,7 +217,10 @@ const s = StyleSheet.create({
   },
   tileImage: { width: '100%' },
   tileBody: { paddingHorizontal: spacing.sm + 2, paddingTop: spacing.sm + 2, gap: 4, minHeight: spacing.sm + 2 + DEAL_LINE_H + 4 + NAME_LINE * 2 },
+  // Sits at the bottom of the card, and keeps its height without a cart button, so prices line up across a row.
   tileFoot: {
+    marginTop: 'auto',
+    minHeight: 38 + spacing.xs + spacing.sm + 2,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',

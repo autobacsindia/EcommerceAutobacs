@@ -80,7 +80,7 @@ export function PageHeader({
   const words = (
     <View style={short ? s.flex : undefined}>
       {overline ? <Text style={s.overline} numberOfLines={1}>{overline}</Text> : null}
-      <Text style={short ? s.titleShort : s.title} numberOfLines={short ? 1 : 2} accessibilityRole="header">{title}</Text>
+      <Text style={short ? s.titleShort : s.title} numberOfLines={short ? 1 : 2} adjustsFontSizeToFit={short} minimumFontScale={0.7} accessibilityRole="header">{title}</Text>
       {short ? null : <Swoosh />}
       {subtitle && !short ? <Text style={s.subtitle} numberOfLines={2}>{subtitle}</Text> : null}
     </View>

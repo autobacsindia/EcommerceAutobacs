@@ -11,6 +11,7 @@
  */
 
 import { parseShipsFrom, type ShipsFromInfo } from '../orders/shipsFromInfo';
+import { pts } from '../account/karmaRules';
 
 /** The server's quote, trimmed to what the app shows. Amounts are rupees. */
 export interface CheckoutQuote {
@@ -97,7 +98,7 @@ export function summaryRows(q: CheckoutQuote): SummaryRow[] {
     rows.push({ key: 'coupon', label: `Coupon (${q.appliedCoupon ?? 'applied'})`, amount: -q.couponDiscount, tone: 'saving' });
   }
   if (q.karmaDiscount > 0) {
-    rows.push({ key: 'karma', label: `Karma Points (${q.karmaPointsUsed} pts)`, amount: -q.karmaDiscount, tone: 'saving' });
+    rows.push({ key: 'karma', label: `Karma Points (${pts(q.karmaPointsUsed)})`, amount: -q.karmaDiscount, tone: 'saving' });
   }
   rows.push({ key: 'gst', label: 'GST (18%)', amount: q.tax, tone: 'muted' });
   if (q.deliveryNeedsPin) {

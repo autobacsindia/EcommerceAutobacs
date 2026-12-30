@@ -178,7 +178,7 @@ const SCENES: Record<MomentKey, (o: SceneOpts) => string> = {
     ${part(161, 92, -70, -60, 1.25, '<rect x="-4" y="-11" width="8" height="7" rx="1.5" fill="#fff" stroke="#8d9391" stroke-width="1.4"/><rect x="-3" y="-4" width="6" height="9" fill="#c4c4c4"/><rect x="-1" y="5" width="2" height="6" fill="#8d9391"/>')}
     ${at(160, 140, A('om-hop .45s 2.2s ease-out both', boxy({ mood: 'happy', open: true, blinkAt: 2.8 }), 'transform-origin:center bottom;'))}
     ${bursts(160, 92, 8, 1.95, [G, '#f6c56c'], 38, 'star')}
-    ${chip(246, 116, 96, 'Quality checked', 2.4)}${chip(74, 116, 90, 'Part matched', 1.7, G)}`;
+    ${chip(251, 116, 106, 'Quality checked', 2.4)}${chip(74, 116, 90, 'Part matched', 1.7, G)}`;
   },
 
   packed: () => {
