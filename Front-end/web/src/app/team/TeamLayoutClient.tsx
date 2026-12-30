@@ -147,6 +147,8 @@ export function navFor(team: string, isHead: boolean, canSell: boolean): NavItem
   if (team === 'accounts' || (team === 'sales' && canSell)) nav.push({ href: '/team/extra-charges', label: 'Extra charges', icon: Coins });
   // Money customers paid outside the website, added by the admin / Marketing head: accounts reads it (marketing has it in its own panel).
   if (team === 'accounts') nav.push({ href: '/team/extra-received', label: 'Extra payments received', icon: Wallet });
+  // Pre-orders: token paid, balance to come. Procurement has them in its own orders queue.
+  if (team === 'accounts' || team === 'operations' || (team === 'sales' && canSell)) nav.push({ href: '/team/pre-orders', label: 'Pre-orders', icon: PackageCheck });
   // Orders the admin let ship before payment: accounts follows the money, the GTM head the customers.
   if (team === 'accounts' || (team === 'sales' && isHead)) nav.push({ href: '/team/pay-later', label: 'B2B / B2C · Pay later', icon: Hourglass });
   // Customer accounts business (B2B) / personal (B2C): accounts only (the API refuses everyone else).
