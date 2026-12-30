@@ -32,6 +32,10 @@ import { supportSubmitRateLimit } from '../middleware/rate-limit/ecommerceLimite
 
 const router = express.Router();
 
+// Same shape check as the consultation form: our reply goes to this address, so a
+// mistyped one ("name@gmail") means the customer never hears from us.
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /**
  * Enqueue a notification job without letting a Redis outage fail the request.
  * The ticket write has already succeeded; the email is best-effort and
@@ -94,6 +98,7 @@ router.post(
     // someone else's address.
     const requesterEmail = req.user?.email || String(email || '').trim();
     if (!requesterEmail) throw new AppError('An email address is required.', 400);
+    if (!EMAIL_SHAPE.test(requesterEmail)) throw new AppError('Please enter a valid email address.', 400);
     if (!String(message || '').trim()) throw new AppError('A message is required.', 400);
 
     const ticket = await ticketService.createTicket({
