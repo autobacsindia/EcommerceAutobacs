@@ -4,9 +4,9 @@
  *   Attendance  GET /hr/employees/:id/attendance?month   (+ /face status)
  *   Leave       GET /hr/employees/:id/leave/balances, /leave
  *   Salary      GET /hr/employees/:id/salary, /payslips, /payslips/:pid/pdf
- *   Profile     GET /hr/employees/:id, /documents
+ *   Profile     GET /hr/employees/:id, /exit, /documents
  * HR also changes their details, adds a clock-in, leave, home days, a balance correction and
- * documents here, sets a new salary, links the app login and approves a phone (src/staff).
+ * documents here, sets a new salary, records someone leaving, links the app login and approves a phone (src/staff).
  * Every figure is the server's; the app adds nothing up. PAN and bank arrive as
  * last-4 only and are shown masked.
  */
@@ -38,6 +38,7 @@ import { Note } from '../../src/calendar/ui';
 import { FaceCard, LoginCard, OnboardingCard, PhonesCard } from '../../src/staff/AccessCards';
 import { CompOffCard } from '../../src/staff/CompOffCard';
 import { canCancel } from '../../src/staff/forms';
+import { LeavingCard } from '../../src/staff/LeavingCard';
 import { ProfileCards } from '../../src/staff/ProfileCards';
 import { SalaryHistory } from '../../src/staff/SalaryHistory';
 import { UploadDocument } from '../../src/staff/UploadDocument';
@@ -352,6 +353,7 @@ function ProfileTab({ id }: { id: string }) {
       <FaceCard employee={e} readOnly={readOnly} />
       <OnboardingCard employee={e} readOnly={readOnly} />
       {readOnly ? null : <Button label="Change details" icon="create-outline" onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} />}
+      <LeavingCard employee={e} />
       <ProfileCards employee={e} />
       <T kind="h2">Documents</T>
       {readOnly ? null : <UploadDocument employeeId={id} />}
