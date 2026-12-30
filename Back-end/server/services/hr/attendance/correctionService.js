@@ -18,7 +18,8 @@ import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { fail } from './errors.js';
 import { withEmployeeNames } from './employeeNames.js';
 import { withTx, isDuplicateKey } from './tx.js';
-import { isValidSequence } from './dayRules.js';
+import { fitHrPunch } from './dayRules.js';
+import { replaceAutoClose } from './replaceAutoClose.js';
 import { recomputeDay, shapeDay } from './dayService.js';
 import {
   istDate, istInstant, addDays, DAY_MS, monthOf,
@@ -135,10 +136,9 @@ export async function decideCorrection(actor, id, { decision, note = '', rev } =
     if (decision === 'approve') {
       await attendanceDayRepository.touch(employee._id, c.date, monthOf(c.date), session);
       const dayPunches = await attendancePunchRepository.listForDay(employee._id, c.date, session);
-      const next = [...dayPunches, { type: c.punchType, at: c.at }].sort((a, b) => new Date(a.at) - new Date(b.at));
-      if (!isValidSequence(next)) {
-        throw fail("This correction doesn't fit the day's other punches. Reject it, or fix the day first.", 409);
-      }
+      const fit = fitHrPunch(dayPunches, { type: c.punchType, at: c.at });
+      if (!fit.ok) throw fail("This correction doesn't fit the day's other punches. Reject it, or fix the day first.", 409);
+      if (fit.replaces) await replaceAutoClose(fit.replaces, { at: c.at, actor, req, session });
       const p = await attendancePunchRepository.create({
         employee: employee._id,
         user: employee.user || null,
