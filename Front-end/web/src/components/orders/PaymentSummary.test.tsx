@@ -13,6 +13,13 @@ describe('PaymentStatusTag', () => {
     render(<PaymentStatusTag paymentStatus={status} />);
     expect(screen.getByTestId('payment-status-tag')).toHaveTextContent(label);
   });
+
+  it('a pre-order whose token is paid does not read "Awaiting payment"; paid in full reads Paid', () => {
+    const { rerender } = render(<PaymentStatusTag paymentStatus="pending" tokenPaid />);
+    expect(screen.getByTestId('payment-status-tag')).toHaveTextContent('Token paid, balance due later');
+    rerender(<PaymentStatusTag paymentStatus="paid" tokenPaid />);
+    expect(screen.getByTestId('payment-status-tag')).toHaveTextContent('Paid');
+  });
 });
 
 describe('GatewayOfferRows', () => {

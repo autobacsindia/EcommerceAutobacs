@@ -173,6 +173,16 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
       });
     }
 
+    // A pre-order is paid through its own token and balance links. A checkout payment
+    // here would charge the whole price at once.
+    if (order.preOrder?.bookingId) {
+      return res.status(409).json({
+        success: false,
+        code: 'PRE_ORDER_PARTS',
+        message: 'This is a pre-order. Please pay using the link on its order page.'
+      });
+    }
+
     // Already paid (another tab, a retry after a slow webhook, a payment link): never
     // open a second Razorpay order for it — that is how a customer gets charged twice.
     if (order.paymentStatus === 'paid') {

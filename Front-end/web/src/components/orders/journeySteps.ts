@@ -46,6 +46,7 @@ const LABEL: Record<StepKey, string> = {
   delivered: 'Delivered',
   customer_decision: 'Out of stock — ask customer',
   customer_payment: 'Product changed — customer to pay first',
+  preorder_wait: 'Pre-order — do not buy yet',
   accounts_approval: 'Refund — waiting for accounts',
   // The server sends the real label ("Cancelled — refund not sent yet" / "Cancelled — refunded"):
   // a line is cancelled when Accounts approves, which is before any money has moved.
@@ -55,6 +56,8 @@ const LABEL: Record<StepKey, string> = {
 };
 
 const SUPPLIER_PATH: StepKey[] = ['paid', 'stock_check', 'to_ship', 'payment_pending', 'with_supplier', 'shipped', 'delivered'];
+/** A pre-order's free-cancel window comes first; after it the line is an ordinary new order. */
+const PRE_ORDER_PATH: StepKey[] = ['paid', 'preorder_wait', ...SUPPLIER_PATH.slice(1)];
 const WAREHOUSE_PATH: StepKey[] = ['paid', 'stock_check', 'own_stock', 'shipped', 'delivered'];
 const BRANCH: StepKey[] = ['customer_decision', 'accounts_approval', 'cancelled'];
 
@@ -72,6 +75,7 @@ const ARRIVES_BY: Record<StepKey, string[]> = {
   delivered: ['delivered'],
   customer_decision: ['stock_out_of_stock', 'refund_rejected', 'product_change_undone'],
   customer_payment: ['product_change_unpaid'],
+  preorder_wait: ['entered'],
   accounts_approval: ['refund_requested'],
   cancelled: ['refund_approved', 'refund_sent'],
   returned: [], // a return is recorded on the order and its return, not in the team workflow history
@@ -146,7 +150,7 @@ function isWarehouseLine(stage: LineStage, stock: string | null | undefined, his
  */
 function paidStep(order: JourneyOrder, s: JourneyStep): JourneyStep {
   if (order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded') {
-    return { ...s, label: 'Not paid yet', state: 'upcoming', at: null, by: null, team: null, note: 'Ship before payment' };
+    return { ...s, label: 'Not paid yet', state: 'upcoming', at: null, by: null, team: null, note: s.note?.startsWith('Pre-order') ? 'Only the pre-order token is paid' : 'Ship before payment' };
   }
   return s.note?.startsWith('Ship before payment')
     ? { ...s, at: order.paidAt ?? null, by: null, team: null, note: 'Shipped before payment' }
@@ -165,7 +169,7 @@ export function buildJourney(order: JourneyOrder): JourneyLine[] {
     // A returned line went the whole way to Delivered, then came back: its journey
     // stays, with Returned as the last step.
     const returned = stage === 'returned';
-    const basePath = viaWarehouse ? WAREHOUSE_PATH : SUPPLIER_PATH;
+    const basePath = stage === 'preorder_wait' ? PRE_ORDER_PATH : viaWarehouse ? WAREHOUSE_PATH : SUPPLIER_PATH;
     const path: StepKey[] = returned ? [...basePath, 'returned'] : basePath;
     // Changed to a dearer product: out of stock, then waiting for the customer's money.
     const branchPath: StepKey[] = stage === 'customer_payment' ? ['customer_decision', 'customer_payment'] : BRANCH;

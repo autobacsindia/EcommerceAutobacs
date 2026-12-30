@@ -28,6 +28,7 @@
 import mongoose from 'mongoose';
 import * as Sentry from '@sentry/node';
 import AppError from '../utils/AppError.js';
+import { isPreOrder } from '../utils/preOrder.js';
 import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
 import razorpayService from './razorpayService.js';
@@ -38,9 +39,11 @@ import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { PAY_LATER, UNPAID_PAYMENT_STATUSES, payLaterDueFilter } from '../config/payLater.js';
 import { publicEmail } from '../utils/customerContact.js';
-import { paise, istDayKey, dueAtFor, dispatchedAtOf, shapePayLater } from '../utils/payLater.js';
+import { inChaseHours, paise, istDayKey, dueAtFor, dispatchedAtOf, shapePayLater } from '../utils/payLater.js';
 import { payLaterTypeProblem, shapeSalesType } from '../utils/salesType.js';
 import { typeChangeOption } from './salesTypeService.js';
+
+export { inChaseHours };
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -57,12 +60,6 @@ const mayApprove = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const SWEEP_LIMIT = 200; // per run; the hourly sweep picks up the rest next time
 const DAY_SECONDS = 24 * 60 * 60;
 const MIN_LINK_AGE_MS = 10 * 60 * 1000; // give the webhook time before asking Razorpay
-/** 10:00–19:00 IST: when a reminder SMS and the overdue email may go out. */
-export const inChaseHours = (now = new Date()) => {
-  const h = new Date(new Date(now).getTime() + 330 * 60 * 1000).getUTCHours();
-  return h >= 10 && h < 19;
-};
-
 // Best-effort, never throws, a no-op without Redis (queue/queues.js).
 const enqueue = (job, data) => enqueueNotification(job, data);
 
@@ -98,6 +95,7 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
   const order = await orderRepository.findById(orderId);
   if (!order) throw fail('Order not found.', 404);
   if (order.payLater?.approvedAt) return { order: shapeRow(order), alreadyApproved: true };
+  if (isPreOrder(order)) throw fail('A pre-order cannot ship before payment. It is dispatched once the balance is paid.', 409);
   if (!order.salesUser) throw fail('Ship before payment is only for orders made in the sales panel.', 409);
   if (order.status !== 'awaiting_payment' || !UNPAID_PAYMENT_STATUSES.includes(order.paymentStatus)) {
     throw fail('This order is already paid or closed.', 409);
@@ -484,6 +482,7 @@ export async function payLaterOptionFor(actor, orderId) {
     return { ...base, canApprove: false, approved: shapeRow(populated, now) };
   }
   const no = (why) => ({ ...base, canApprove: false, why });
+  if (isPreOrder(order)) return { ...base, canApprove: false, why: null };
   if (!order.salesUser) return no('Only for orders made in the sales panel.');
   if (order.status !== 'awaiting_payment' || !UNPAID_PAYMENT_STATUSES.includes(order.paymentStatus)) return { ...base, canApprove: false, why: null };
   const typeProblem = payLaterTypeProblem(order);

@@ -237,6 +237,25 @@ describe('stillRelevant — re-checked at send time', () => {
   });
 });
 
+describe('a pre-order', () => {
+  const booking = (over) => baseOrder({ ...prepared(), paymentStatus: 'pending', preOrder: { bookingId: 'PB-1', confirmedAt: PAID }, ...over });
+
+  it('never promises the 7–15 day stock window; a courier date still shows', () => {
+    expect(customerOrderProgress(booking()).estimate).toBeNull();
+    expect(customerOrderProgress(booking({ paymentStatus: 'paid' })).estimate).toBeNull();
+    const sent = booking({ paymentStatus: 'paid', status: 'shipped', shipments: [parcel({ status: 'shipped', shippedAt: PAID, eta: { day: '2026-12-02' } })] });
+    expect(customerOrderProgress(sent).estimate).toEqual({ kind: 'courier', day: '2026-12-02' });
+  });
+
+  it('gets no "we are preparing it" message until the balance is paid', () => {
+    const at = ist('2026-11-23T11:30:00');
+    expect(dueProgressMessages(booking(prepared(ist('2026-11-23T11:00:00'))), at, CFG)).toEqual([]);
+    expect(dueProgressMessages(booking({ ...prepared(ist('2026-11-23T11:00:00')), paymentStatus: 'paid' }), at, CFG)).toEqual([{ kind: 'preparing' }]);
+    expect(stillRelevant(booking(), 'preparing', null)).toBe(false);
+    expect(stillRelevant(booking({ paymentStatus: 'paid' }), 'preparing', null)).toBe(true);
+  });
+});
+
 describe('customerOrderProgress — the order page timeline', () => {
   it('steps with ISO dates, no staff data, and the 7–10 day window from the placed date', () => {
     const p = customerOrderProgress(baseOrder(prepared()));

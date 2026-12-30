@@ -61,13 +61,13 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
     // so it sits with the leads rather than under the sellers-only "Selling".
     { title: 'Leads', hrefs: ['/team/calendar', '/team/sales-inbox', '/team/follow-ups', '/team/sales-report', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/questions', '/team/calls', '/team/sales/qr-coupons', '/team/sales-playbook'] },
     { title: 'Selling', hrefs: ['/team/sales/new', '/team/sales/quotations', '/team/sales/coupons', '/team/sales/pay-first', '/team/sales', '/team/decisions', '/team/orders', '/team/orders/delivered'] },
-    { title: 'After the sale', hrefs: ['/team/bank-transfers', '/team/extra-charges', '/team/returns', '/team/pay-later'] },
+    { title: 'After the sale', hrefs: ['/team/bank-transfers', '/team/extra-charges', '/team/pre-orders', '/team/returns', '/team/pay-later'] },
     { title: 'Rewards', hrefs: ['/team/roav-points', '/team/order-claims', '/team/google-reviews'] },
   ],
   // Supplier enquiries carry their own hot-soup deadline, so they sit beside Orders.
   procurement: [
     HEAD_ACTION,
-    { title: 'Orders', hrefs: ['/team/procurement', '/team/supplier-enquiries', '/team/deliveries', '/team/returns', '/team/orders/delivered'] },
+    { title: 'Orders', hrefs: ['/team/procurement', '/team/pre-orders', '/team/supplier-enquiries', '/team/deliveries', '/team/returns', '/team/orders/delivered'] },
     { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/partners', '/team/couriers'] },
     { title: 'Tools', hrefs: ['/team/price-calculator', '/team/shipping-calculator'] },
   ],
@@ -76,13 +76,13 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   accounts: [
     { title: 'To do today', hrefs: ['/team/approvals', '/team/bank-transfers', '/team/extra-charges', '/team/refunds', '/team/gst-invoices', '/team/payments'] },
     { title: 'Orders', hrefs: ['/team/orders', '/team/returns', '/team/orders/delivered'] },
-    { title: 'Money to follow', hrefs: ['/team/pay-later', '/team/extra-received', '/team/suppliers', '/team/couriers'] },
+    { title: 'Money to follow', hrefs: ['/team/pre-orders', '/team/pay-later', '/team/extra-received', '/team/suppliers', '/team/couriers'] },
     { title: 'Records', hrefs: ['/team/customers', '/team/roav-points/all'] },
   ],
   // Returns need action; Delivered is a finished list.
   operations: [
     HEAD_ACTION,
-    { title: 'Orders', hrefs: ['/team/deliveries', '/team/orders', '/team/installer-requests', '/team/returns', '/team/orders/delivered'] },
+    { title: 'Orders', hrefs: ['/team/deliveries', '/team/orders', '/team/pre-orders', '/team/installer-requests', '/team/returns', '/team/orders/delivered'] },
     { title: 'Couriers', hrefs: ['/team/couriers'] },
     { title: 'Website', hrefs: ['/team/installers'] },
   ],

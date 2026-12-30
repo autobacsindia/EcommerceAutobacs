@@ -29,6 +29,7 @@ interface Order {
   /** The total with price changes the customer paid after ordering (server figure); null when none. */
   totalNow?: number | null;
   paymentStatus?: string;
+  preOrder?: { bookingId: string; confirmedAt?: string | null } | null;
   gatewayOffer?: { discount: number; amountPaid: number } | null;
   items: Array<{
     product?: { _id: string; name: string };
@@ -383,7 +384,7 @@ export default function OrdersPage() {
                         You paid {formatRupees(order.gatewayOffer.amountPaid, { exact: true })} · {formatRupees(order.gatewayOffer.discount, { exact: true })} Razorpay offer
                       </p>
                     ) : null}
-                    <div className="mt-2"><PaymentStatusTag paymentStatus={order.paymentStatus} /></div>
+                    <div className="mt-2"><PaymentStatusTag paymentStatus={order.paymentStatus} tokenPaid={!!order.preOrder?.confirmedAt} /></div>
                   </div>
                   <Link
                     href={`/orders/${order._id}`}

@@ -13,6 +13,7 @@
  *   window    otherwise the same 7–10 / 10–15 day window the product page promised
  *             (utils/deliveryWindow.js), counted from the day the order was placed.
  *             The frontend turns it into dates (Front-end/web/src/lib/deliveryWindow.ts).
+ *             Never for a pre-order, which has its own dispatch date (utils/preOrder.js).
  */
 import { customerJourney } from './customerJourney.js';
 import { deliveryWindowFor, DELIVERY_WINDOWS } from './deliveryWindow.js';
@@ -61,7 +62,8 @@ export function customerOrderProgress(order) {
   if (!delivered) {
     const day = courierEtaDay(order);
     if (day) estimate = { kind: 'courier', day };
-    else if (placed) estimate = { kind: 'window', from: placed.toISOString(), ...orderWindow(order) };
+    // A pre-order is made to order: the 7–15 day stock window was never promised for it.
+    else if (placed && !order.preOrder?.bookingId) estimate = { kind: 'window', from: placed.toISOString(), ...orderWindow(order) };
   }
 
   return {

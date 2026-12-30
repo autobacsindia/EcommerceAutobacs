@@ -24,6 +24,7 @@ import { hashToken } from '../utils/tokenUtils.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { isInternalEmail } from '../utils/customerContact.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
+import { fromPaise, toPaise } from '../utils/money.js';
 import { whatsappConsentFields } from '../utils/whatsappConsent.js';
 
 /** Payment links expire after this long (matches razorpayService.createPaymentLink). */
@@ -67,6 +68,9 @@ const saveBusinessProfile = (userId, buyer) =>
  * @param {string|null} [p.customerUserId]  the customer the order belongs to, when the
  *   caller already knows it (a Carkart buyer): no lookup by email, nothing backfilled
  * @param {string} [p.updatesEmail]  where order updates go when that customer has no mailbox
+ * @param {{ orderId, acceptedAt, ipHash, details }} [p.preOrder]  an on-order booking the CUSTOMER
+ *   accepted on their own link (services/onOrderService.js): a fixed order id, so a retry can
+ *   never make a second order, and their own acceptance instead of a staff-recorded one
  * @param {boolean} [p.whatsappOptIn]  staff confirmed the customer wants WhatsApp order
  *   updates (defaults to body.whatsappOptIn); not a boolean → nothing stored, no messages
  * @returns {Promise<{order: Object, customer: {id, email, isNewUser}, paymentLink: {id, shortUrl}|null}>}
@@ -98,6 +102,7 @@ export async function createOfflineOrderRecord({
   landmarkOptional = false,
   customerUserId = null,
   updatesEmail = '',
+  preOrder = null,
 }) {
   // The one door every staff order goes through (admin offline, sales panel,
   // quotation accept), so the house-number / street rule is enforced here even
@@ -115,7 +120,10 @@ export async function createOfflineOrderRecord({
     `requireAcceptance: false` because the customer is not at a browser to tick a
     box; the GSTIN is still validated identically.
   */
-  const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(body, {
+  const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(body, preOrder ? {
+    requireAcceptance: false, channel: ACCEPTANCE_CHANNELS.SHOWN,
+    ipHash: preOrder.ipHash, acceptedAt: preOrder.shownAt,
+  } : {
     requireAcceptance: false,
     // The channel keeps this distinguishable from a real acceptance. No ipHash:
     // the only address available is the STAFF member's, not the customer's.
@@ -183,6 +191,12 @@ export async function createOfflineOrderRecord({
   };
 
   let order = await orderRepository.create({
+    ...(preOrder && {
+      _id: preOrder.orderId,
+      preOrder: preOrder.details,
+      // GST is inside the price (clause 4.1); this is its share, for display.
+      tax: fromPaise(Math.round(toPaise(totalAmount) - toPaise(totalAmount) / 1.18)),
+    }),
     user: user._id,
     source: 'offline',
     salesRep: salesRepId,

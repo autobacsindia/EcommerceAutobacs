@@ -14,6 +14,7 @@ import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import SalesTypeBadge from './SalesTypeBadge';
 import DiscountApprovalPanel from './DiscountApprovalPanel';
+import OnOrderPanel from './OnOrderPanel';
 import ProductLink from '@/components/staff/ProductLink';
 import { whatsappNumber } from './PaymentLinkCard';
 import { approvalBlocks, errorMessage, leadHref, percentText, quotationPdfHref, rupees, type Quotation } from './types';
@@ -127,7 +128,7 @@ export default function QuotationDetail({ id }: { id: string }) {
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
               <FileText className="h-4 w-4" /> Quotation PDF
             </a>}
-            {quote.customer.phone && !needsApproval && (
+            {quote.customer.phone && !needsApproval && !quote.onOrder && (
               <a href={`https://wa.me/${whatsappNumber(quote.customer.phone)}?text=${encodeURIComponent(quotationMessage(quote))}`}
                 target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">
@@ -155,7 +156,8 @@ export default function QuotationDetail({ id }: { id: string }) {
             </div>
           )}
 
-          {open && !needsApproval && (
+          <OnOrderPanel quote={quote} onChanged={refreshOne} />
+          {open && !needsApproval && !quote.onOrder && (
             <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-4">
               <p className="text-sm font-semibold text-green-900">Has the client agreed?</p>
               <p className="mb-3 text-sm text-green-800">
