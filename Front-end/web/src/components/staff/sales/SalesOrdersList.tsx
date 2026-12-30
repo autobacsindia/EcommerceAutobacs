@@ -81,13 +81,13 @@ function BuyerTypeTag({ order }: { order: SalesOrder }) {
 }
 
 /**
- * Accounts, the GTM head and the admin follow orders shipped before payment: their
- * paid list can hold unpaid orders too. The server applies the same rule (utils/teamOrderPayment.js).
+ * Orders shipped before payment are on these teams' lists too, marked "not paid":
+ * Accounts and the GTM head follow the money, Procurement and Operations the parcel. The server applies the same rule (utils/teamOrderPayment.js).
  */
 function useSeesPayLater(): boolean {
   const user = useContext(AuthContext)?.user;
   return user?.role === 'admin'
-    || (user?.role === 'staff' && (user.staff?.team === 'accounts' || (user.staff?.team === 'sales' && !!user.staff.isHead)));
+    || (user?.role === 'staff' && (['accounts', 'procurement', 'operations'].includes(user.staff?.team ?? '') || (user.staff?.team === 'sales' && !!user.staff.isHead)));
 }
 
 function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; showSeller: boolean }) {

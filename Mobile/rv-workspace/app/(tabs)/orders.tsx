@@ -106,13 +106,13 @@ export default function OrdersTab() {
 
 function WorkingOrders() {
   const me = useMe();
-  const { orderLists, payLater } = useAccess();
+  const { orderLists } = useAccess();
   const [list, setList] = useState<OrderList>(orderLists[0] ?? 'processing');
   const paidList = list === 'processing' || list === 'delivered';
   const choices = useQuery({ queryKey: ['filter-choices', 'sales'], queryFn: () => filterChoices('sales'), staleTime: 5 * 60_000, enabled: !paidList });
-  const filters = useListFilters(paidList ? listFilters.paidOrders(payLater) : listFilters.salesOrders(choices.data));
-  // Those who follow pay-later orders see them here too, as on RV web; the server leaves them out unless asked.
-  const query: ListQuery = paidList && payLater ? { payment: 'all', ...filters.query } : filters.query;
+  const filters = useListFilters(paidList ? listFilters.paidOrders(true) : listFilters.salesOrders(choices.data));
+  // Every team with this list sees pay-later orders on it, marked not paid, as on RV web; the server leaves them out unless asked.
+  const query: ListQuery = paidList ? { payment: 'all', ...filters.query } : filters.query;
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   return (
