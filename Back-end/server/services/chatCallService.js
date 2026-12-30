@@ -7,7 +7,8 @@ import userRepository from '../repositories/userRepository.js';
 import { canAccess, isChatUser, postCallLine } from './chatService.js';
 import { publishChatEvent } from './chatEvents.js';
 import { sendToUsers } from './pushService.js';
-import { ANDROID_CALL_CHANNEL, sendToPhones } from './chatPhonePush.js';
+import { ANDROID_CALL_CHANNEL, sendToPhones, stopRingOnPhones } from './chatPhonePush.js';
+import { isRingKey, ringKeyFor } from './chatCallRing.js';
 import { cloudflareTurnServers } from './callRelay.js';
 
 /**
@@ -150,6 +151,7 @@ async function endCall(callId, { from = ['ringing', 'active'], reason, by = null
   await emit(ended, 'call.ended');
   // Clear the ringing pop-up on the callee's devices (push-sw.js closes this tag).
   void sendToUsers([{ userId: idOf(ended.callee), url: '/' }], { tag: `call-${idOf(ended)}`, close: true, ttl: 60 });
+  if (!ended.answeredAt) void stopRingOnPhones(ended.callee, ended._id); // it was still ringing
   try {
     const [caller, callee] = await Promise.all([
       userRepository.findChatPrincipal(ended.caller),
@@ -290,7 +292,11 @@ export async function startCall(user, channelId, { media = 'video', deviceId } =
   void sendToPhones(
     [{
       userId: idOf(callee),
-      data: { type: 'call', callId: idOf(call), channelId: idOf(channel), media, callerId: idOf(user), callerName: user.name || '' },
+      data: {
+        type: 'call', callId: idOf(call), channelId: idOf(channel), media, callerId: idOf(user), callerName: user.name || '',
+        // For phones that draw the call themselves (services/chatCallRing.js); older apps ignore both.
+        ringKey: ringKeyFor(idOf(call)), ringMs: RING_MS,
+      },
     }],
     {
       title: `${user.name || 'Someone'} is calling you`,
@@ -345,6 +351,7 @@ export async function answerCall(user, callId, { deviceId } = {}) {
   clearRingTimer(answered._id);
   await emit(answered, 'call.answered');
   void sendToUsers([{ userId: idOf(answered.callee), url: '/' }], { tag: `call-${idOf(answered)}`, close: true, ttl: 60 });
+  void stopRingOnPhones(answered.callee, answered._id); // their other phones
   return { call: shapeCall(answered), iceServers: await callIceServers(user), joined: true };
 }
 
@@ -354,6 +361,28 @@ export async function declineCall(user, callId) {
   if (sideOf(call, user) !== 'callee') throw fail('Only the person called can decline', 403);
   const ended = await endCall(call._id, { from: ['ringing'], reason: 'declined', by: user });
   return { ended: !!ended };
+}
+
+// ── a ringing phone that is not signed in (services/chatCallRing.js) ─────────
+
+/** The same 404 for a wrong key and an unknown call. */
+async function loadByRingKey(callId, key) {
+  const call = isRingKey(callId, key) ? await chatCallRepository.findById(callId) : null;
+  if (!call) throw fail('Call not found', 404);
+  return call;
+}
+
+/** @returns {Promise<{ ringing: boolean, ringMs: number }>} ringMs = how much longer it may ring */
+export async function ringState(callId, key, now = Date.now()) {
+  const call = await loadByRingKey(callId, key);
+  const left = new Date(call.ringUntil).getTime() - now;
+  const ringing = !!call.live && call.status === 'ringing' && left > 0;
+  return { ringing, ringMs: ringing ? left : 0 };
+}
+
+export async function declineByRingKey(callId, key) {
+  const call = await loadByRingKey(callId, key);
+  return declineCall({ _id: call.callee }, idOf(call));
 }
 
 /** Either side hangs up: a ringing call is cancelled (caller) or declined (callee); an active one completes. */

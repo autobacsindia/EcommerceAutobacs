@@ -17,6 +17,7 @@ import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } fr
 import { EmptyState, ErrorState, Overline, PremiumButton, Shimmer, StripeLoader } from '../../src/ui';
 import { FeatureScreen } from '../../src/featureFlags';
 import { Pressable, Text } from '../../src/ui/selectable';
+import { columnsFor } from '../../src/ui/columns';
 
 const STATUS: Record<ReelStatus, { label: string; bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
   processing: { label: 'Preparing video', bg: colors.gold, fg: colors.onAccent, icon: 'sync' },
@@ -27,6 +28,7 @@ const STATUS: Record<ReelStatus, { label: string; bg: string; fg: string; icon: 
 };
 
 const GAP = spacing.md;
+const REEL_GRID = { min: 2, ideal: 170, gap: GAP, pad: spacing.lg };
 
 function StatusPill({ status }: { status: ReelStatus }) {
   const st = STATUS[status] ?? STATUS.pending;
@@ -88,7 +90,7 @@ function MyReelsScreenContent() {
   const { customer } = useApp();
   const q = useMyReels(!!customer);
   const reels = (q.data?.pages ?? []).flatMap((p) => p.reels);
-  const tileWidth = Math.floor((width - spacing.lg * 2 - GAP) / 2);
+  const { cols, tile: tileWidth } = columnsFor(width, REEL_GRID);
 
   if (!customer) {
     return (
@@ -129,7 +131,9 @@ function MyReelsScreenContent() {
       contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl, flexGrow: 1 }}
       data={reels}
       keyExtractor={(r) => r.id}
-      numColumns={2}
+      // FlatList cannot change its column count in place: a new key when the screen turns or unfolds.
+      key={`grid-${cols}`}
+      numColumns={cols}
       columnWrapperStyle={{ gap: GAP }}
       ItemSeparatorComponent={() => <View style={{ height: spacing.xl }} />}
       renderItem={({ item }) => <Tile reel={item} width={tileWidth} />}

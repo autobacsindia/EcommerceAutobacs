@@ -4,6 +4,9 @@
  *   clock_in   "You haven't clocked in"  — shift start + grace + 15 min
  *   clock_out  "Forgot to clock out?"    — shift end + 60 min, only if the day is still open
  *
+ * Someone HR still has as "Joining" gets the clock-out one too: they clocked in,
+ * so they use the app. They get no clock-in one: they may not have started yet.
+ *
  * Only on working days (not weekly off, not a holiday for their sites, not on
  * approved leave), only for active staff who use the app, and only while HR
  * has that reminder switched on. Yesterday is checked too, for overnight shifts.
@@ -47,8 +50,8 @@ export async function sendClockReminders(now = new Date()) {
 
   const today = istDate(now);
   const dates = [addDays(today, -1), today];
-  // Who can be reminded: working staff with a login who punch in the app.
-  const query = { status: { $in: ['active', 'notice'] }, user: { $type: 'objectId' }, manualAttendance: { $ne: true } };
+  // Who can be reminded: current staff with a login who punch in the app.
+  const query = { status: { $in: ['onboarding', 'active', 'notice'] }, user: { $type: 'objectId' }, manualAttendance: { $ne: true } };
 
   const admins = await adminUserIds();
   let afterId = null;
@@ -64,6 +67,7 @@ export async function sendClockReminders(now = new Date()) {
       const holidayDates = holidaysFor(facts.holidays, e.workSites);
       for (const date of dates) {
         for (const kind of kinds) {
+          if (kind === 'in' && e.status === 'onboarding') continue;
           result.checked += 1;
           const r = reminderDue({
             kind,

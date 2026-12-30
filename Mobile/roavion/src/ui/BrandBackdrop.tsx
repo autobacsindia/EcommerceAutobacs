@@ -14,10 +14,15 @@
  * shows the same car just below).
  *
  * `useLightStatusBar()` gives a screen with this band white status-bar icons
- * while it is focused, and puts the app's default back when it loses focus.
+ * while it is focused. White is also the app's default (app/_layout.tsx): the one
+ * page without the band, the product page, asks for black with useDarkStatusBar().
+ *
+ * These hooks are for the iPhone. On Android the colour is a screen option
+ * (`statusBarStyle` in app/_layout.tsx): setting it from code before the window is
+ * ready made Android ignore every later change until the app was restarted.
  */
 import { memo, useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
@@ -69,19 +74,21 @@ export function StatusScrim({ height }: { height: number }) {
   return <View pointerEvents="none" style={[s.scrim, { height }]} />;
 }
 
-/** How many focused screens want white icons: moving between two of them must not end dark. */
-let lightScreens = 0;
+const paint = (style: 'light' | 'dark') => {
+  if (Platform.OS !== 'android') setStatusBarStyle(style);
+};
 
 /** White status-bar icons while this screen is focused (it has the green band at the top). */
 export function useLightStatusBar() {
+  useFocusEffect(useCallback(() => paint('light'), []));
+}
+
+/** Black icons for a screen that starts with a pale picture (the product page); white again when it is left. */
+export function useDarkStatusBar() {
   useFocusEffect(
     useCallback(() => {
-      lightScreens += 1;
-      setStatusBarStyle('light');
-      return () => {
-        lightScreens -= 1;
-        if (lightScreens === 0) setStatusBarStyle(isDark ? 'light' : 'dark');
-      };
+      paint(isDark ? 'light' : 'dark');
+      return () => paint('light');
     }, []),
   );
 }

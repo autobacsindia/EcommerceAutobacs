@@ -7,7 +7,7 @@ import {
   SCHEDULE, SLOTS, OFFSETS, REQUIRED_WORKFLOWS, REQUIRED_CHECKS,
   resolveRun, runLabel, findLateSlots, evaluateGate as rawGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
   snapshotBranch, isReleasePr, planSnapshot, currentReleasePr, alertForSkip, alertForCheck, alertLine, ALERT_MARK,
-  BRANCH_REQUIRED_CHECKS, WAIT_UNTIL_MIN, normalizeContext, requiredNeverStarted, canWait, isChecksRefusal,
+  BRANCH_REQUIRED_CHECKS, WAIT_UNTIL_MIN, staleMinutes, normalizeContext, requiredNeverStarted, canWait, isChecksRefusal,
   runReleaseWindow, releasedThisSlot, releaseDeadline, withSlotFromClock, planAutoPush, startCountedChecks, notCountedAlert, AUTO_CI_PREFIX,
 } from './release-slot.mjs';
 
@@ -97,6 +97,46 @@ test('late: next run finds a whole slot (release AND backup) never ran → slot-
 test('late: the backup run alone is enough for the slot to count as run', () => {
   const prep8 = resolveRun({ event: 'schedule', schedule: '59 1 * * *' });
   assert.deepEqual(findLateSlots({ nowMs: at('01:59', '2026-12-16'), run: prep8, runs: [wr('57 16 * * *', '16:57')], selfId: 1 }), []);
+});
+
+test('stale: a timer GitHub starts after its slot is over does nothing (30 Dec 2026, released at 1:22 AM)', () => {
+  const stale = (schedule, hhmm, day) => staleMinutes({ schedule, nowMs: at(hhmm, day) });
+  // The four 5:30 PM timers, at the times GitHub really started them.
+  assert.equal(stale('29 11 * * *', '18:57', '2026-12-29'), 448); // cut-off
+  assert.ok(stale('46 11 * * *', '19:07', '2026-12-29'));
+  assert.ok(stale('4 12 * * *', '19:52', '2026-12-29'));
+  assert.ok(stale('27 12 * * *', '20:15', '2026-12-29'));
+  // The 2:00 PM cut-off that started during the 10:00 PM slot.
+  assert.ok(stale('59 7 * * *', '16:04', '2026-12-29'));
+  // Past midnight UTC, and almost a full day late: just before the same slot next day.
+  assert.ok(stale('57 16 * * *', '00:30', '2026-12-30'));
+  assert.ok(stale('34 16 * * *', '16:20', '2026-12-30'));
+});
+
+test('stale: every timer on time, or late but inside its slot, still runs', () => {
+  for (const [schedule, { utcMin, offset }] of Object.entries(SCHEDULE)) {
+    const slot = Date.parse('2026-12-29T00:00:00Z') + utcMin * MIN;
+    for (const nowMs of [slot + offset * MIN, slot + (offset + 5) * MIN, slot + (WAIT_UNTIL_MIN + 5) * MIN]) assert.equal(staleMinutes({ schedule, nowMs }), 0, schedule);
+    assert.ok(staleMinutes({ schedule, nowMs: slot + (WAIT_UNTIL_MIN + 6) * MIN }), schedule);
+  }
+});
+
+test('stale: runs by the backend or a person are never stale', () => {
+  assert.equal(staleMinutes({ schedule: '', nowMs: at('19:52') }), 0);
+  assert.equal(staleMinutes({ schedule: undefined, nowMs: at('19:52') }), 0);
+});
+
+test('stale: a timer from an earlier slot does not hide a slot that never ran', () => {
+  const prep8 = resolveRun({ event: 'schedule', schedule: '59 1 * * *' });
+  const late2pm = wr('57 8 * * *', '16:49');
+  assert.deepEqual(findLateSlots({ nowMs: at('01:59', '2026-12-16'), run: prep8, runs: [late2pm], selfId: 1 }).map((l) => [l.slot, l.kind]), [['10:00 PM', 'slot-missed']]);
+});
+
+test('stale: the check sits before anything that changes the repo, and after the post-merge check', () => {
+  const src = readFileSync(fileURLToPath(new URL('./release-slot.mjs', import.meta.url)), 'utf8');
+  const body = src.slice(src.indexOf('export async function main('));
+  const guard = body.indexOf('staleMinutes(');
+  assert.ok(guard > body.indexOf('verifyDeployAndSite(') && guard < body.indexOf("api('PATCH'") && guard < body.indexOf('runReleaseWindow('));
 });
 
 test('late: a run never counts itself', () => {

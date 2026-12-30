@@ -305,6 +305,19 @@ describe('clock reminders', () => {
     expect(await sent()).toEqual([`clock_out_reminder:${p.punched.p._id}`]);
   });
 
+  test('still "Joining": reminded to clock out once clocked in, never to clock in', async () => {
+    const joining = await person('Joining Jaya', 'sales', { status: 'onboarding' });
+    const idle = await person('Joining Idle', 'sales', { status: 'onboarding' });
+    await sendClockReminders(at('10:25'));
+    expect(await sent()).toEqual([`clock_in_reminder:${p.late.p._id}`]);
+    await punch(joining.p, TUE, 'in', '11:00');
+    await sendClockReminders(at('20:00'));
+    await sendClockReminders(at('20:05')); // once only
+    const outs = (await sent()).filter((x) => x.startsWith('clock_out'));
+    expect(outs).toEqual([`clock_out_reminder:${joining.p._id}`, `clock_out_reminder:${p.punched.p._id}`].sort());
+    expect((await sent()).join()).not.toContain(String(idle.p._id));
+  });
+
   test('nothing on a weekly off or a holiday', async () => {
     expect((await sendClockReminders(at('11:00', '2026-12-06'))).queued).toBe(0); // Sunday
     await HrHoliday.create({ date: TUE, year: 2026, name: 'Fest', createdBy: CREATOR });

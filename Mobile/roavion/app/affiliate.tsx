@@ -128,9 +128,11 @@ function Dashboard({ view, refreshing, onRefresh }: { view: AffiliateView; refre
 function Tile({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <View style={s.tile}>
-      <Text style={s.tileLabel}>{label}</Text>
-      <Text style={s.tileValue}>{value}</Text>
-      <Text style={s.tileHint}>{hint}</Text>
+      <View style={s.tileWords}>
+        <Text style={s.tileLabel}>{label}</Text>
+        <Text style={s.tileHint}>{hint}</Text>
+      </View>
+      <Text style={s.tileValue} numberOfLines={1}>{value}</Text>
     </View>
   );
 }
@@ -278,11 +280,13 @@ const s = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   link: { fontFamily: font.semibold, fontSize: fs(15), color: colors.green, marginTop: spacing.sm },
   code: { fontFamily: font.bold, color: colors.ink },
-  tiles: { flexDirection: 'row', gap: spacing.sm },
-  tile: { flex: 1, backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  tileLabel: { ...type.caption, color: colors.muted },
-  tileValue: { fontFamily: font.bold, fontSize: fs(17), color: colors.ink, marginTop: 4 },
-  tileHint: { ...type.tiny, color: colors.muted, marginTop: 4 },
+  // One line each: three side by side broke lakh amounts in the middle of the number.
+  tiles: { gap: spacing.sm },
+  tile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  tileWords: { flex: 1, minWidth: 0 },
+  tileLabel: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
+  tileValue: { fontFamily: font.bold, fontSize: fs(17), color: colors.ink },
+  tileHint: { ...type.caption, color: colors.muted, marginTop: 2 },
   label: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink2, marginBottom: 6 },
   input: {
     minHeight: 100, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,

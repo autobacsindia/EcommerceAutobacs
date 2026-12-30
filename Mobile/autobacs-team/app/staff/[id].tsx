@@ -4,10 +4,9 @@
  *   Attendance  GET /hr/employees/:id/attendance?month   (+ /face status)
  *   Leave       GET /hr/employees/:id/leave/balances, /leave
  *   Salary      GET /hr/employees/:id/salary, /payslips, /payslips/:pid/pdf
- *   Profile     GET /hr/employees/:id, /documents
+ *   Profile     GET /hr/employees/:id, /exit, /documents
  * HR also changes their details, adds a clock-in, leave, home days, a balance correction and
- * documents here, links the app login and approves a phone (src/staff). New salaries, ID and
- * bank numbers and exits stay on the website.
+ * documents here, sets a new salary, records someone leaving, links the app login and approves a phone (src/staff).
  * Every figure is the server's; the app adds nothing up. PAN and bank arrive as
  * last-4 only and are shown masked.
  */
@@ -37,7 +36,9 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, FadeIn, Li, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { Note } from '../../src/calendar/ui';
 import { FaceCard, LoginCard, OnboardingCard, PhonesCard } from '../../src/staff/AccessCards';
+import { CompOffCard } from '../../src/staff/CompOffCard';
 import { canCancel } from '../../src/staff/forms';
+import { LeavingCard } from '../../src/staff/LeavingCard';
 import { ProfileCards } from '../../src/staff/ProfileCards';
 import { SalaryHistory } from '../../src/staff/SalaryHistory';
 import { UploadDocument } from '../../src/staff/UploadDocument';
@@ -88,7 +89,7 @@ export default function StaffMember() {
       <Segmented options={PERSON_TABS} value={tab} onChange={setTab} />
       {tab === 'attendance' ? <AttendanceTab id={id} canAdd={canAdd} manual={!!person.data?.manualAttendance} /> : null}
       {tab === 'leave' ? <LeaveTab id={id} canAdd={canAdd} /> : null}
-      {tab === 'salary' ? <SalaryTab id={id} /> : null}
+      {tab === 'salary' ? <SalaryTab id={id} readOnly={!canAdd} /> : null}
       {tab === 'profile' ? <ProfileTab id={id} /> : null}
     </Screen>
   );
@@ -229,6 +230,8 @@ function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
         </>
       ) : canAdd && types.isError ? <ErrorState message={errorMessage(types.error)} onRetry={() => void types.refetch()} /> : null}
 
+      <CompOffCard id={id} readOnly={!canAdd} />
+
       <T kind="h2">Requests</T>
       {list.isPending ? (
         <SkeletonList rows={3} />
@@ -269,7 +272,7 @@ function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
 
 // ── Salary ───────────────────────────────────────────────────────────────────
 
-function SalaryTab({ id }: { id: string }) {
+function SalaryTab({ id, readOnly }: { id: string; readOnly: boolean }) {
   const slips = useInfiniteQuery({
     queryKey: ['staff', id, 'payslips'],
     queryFn: ({ pageParam }) => api.staffPayslips(id, pageParam),
@@ -296,7 +299,7 @@ function SalaryTab({ id }: { id: string }) {
   return (
     <>
       <T kind="h2">Salary</T>
-      {SALARY_FIGURES_ON_PHONE ? <SalaryHistory id={id} /> : <T kind="caption">Amounts are on the web HR panel and in the payslip PDF.</T>}
+      {SALARY_FIGURES_ON_PHONE ? <SalaryHistory id={id} readOnly={readOnly} /> : <T kind="caption">Amounts are on the web HR panel and in the payslip PDF.</T>}
 
       <T kind="h2">Payslips</T>
       {slips.isPending ? (
@@ -350,6 +353,7 @@ function ProfileTab({ id }: { id: string }) {
       <FaceCard employee={e} readOnly={readOnly} />
       <OnboardingCard employee={e} readOnly={readOnly} />
       {readOnly ? null : <Button label="Change details" icon="create-outline" onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} />}
+      <LeavingCard employee={e} />
       <ProfileCards employee={e} />
       <T kind="h2">Documents</T>
       {readOnly ? null : <UploadDocument employeeId={id} />}

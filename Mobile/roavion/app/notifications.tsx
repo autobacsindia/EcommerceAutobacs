@@ -12,7 +12,7 @@ import { useMemo } from 'react';
 import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, spacing, type, fs } from '../src/theme';
+import { alpha, colors, font, palette, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, StaggerIn, StripeLoader, haptic, useToast } from '../src/ui';
 import { useApp } from '../src/store';
 import { useInbox } from '../src/notifications/useInbox';
@@ -85,7 +85,7 @@ export default function NotificationsScreen() {
         title: 'Updates',
         headerRight: inbox.unread > 0
           ? () => (
-              <Pressable onPress={markAll} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mark all as read">
+              <Pressable onPress={markAll} hitSlop={8} style={s.markAllBtn} accessibilityRole="button" accessibilityLabel="Mark all as read">
                 <Text style={s.markAll}>Mark all read</Text>
               </Pressable>
             )
@@ -166,7 +166,7 @@ export default function NotificationsScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  list: { flex: 1, backgroundColor: colors.card },
+  list: { flex: 1, backgroundColor: colors.bg },
   section: {
     ...type.overline,
     color: colors.muted,
@@ -176,7 +176,7 @@ const s = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   rowPressed: { backgroundColor: colors.greenFaint },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: spacing.lg + 48 + spacing.md },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: spacing.lg + 48 + spacing.md, marginRight: spacing.lg },
   icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   iconOrder: { backgroundColor: colors.greenSoft },
   iconProduct: { backgroundColor: colors.greenFaint, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.greenSoft },
@@ -188,6 +188,11 @@ const s = StyleSheet.create({
   whenUnread: { color: colors.green, fontFamily: font.semibold },
   text: { flex: 1, ...type.small, color: colors.muted },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green },
-  markAll: { fontFamily: font.semibold, fontSize: fs(14), color: colors.green, paddingHorizontal: spacing.xs },
+  // Sits on the green header, so white on glass like the header's round buttons.
+  markAllBtn: {
+    height: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill,
+    backgroundColor: alpha(palette.void, 0.5), borderWidth: 1, borderColor: alpha(palette.white, 0.32),
+  },
+  markAll: { fontFamily: font.semibold, fontSize: fs(13), color: palette.white },
   footer: { alignSelf: 'center', marginVertical: spacing.lg },
 });

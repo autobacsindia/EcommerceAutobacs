@@ -18,6 +18,7 @@ import type { Karma } from '../api/loyalty';
 import { ShipsFrom } from '../orders/ShipsFrom';
 import { normaliseCoupon, rupeesExact, summaryRows, type CheckoutQuote } from './summary';
 import { Pressable, Text } from '../ui/selectable';
+import { pts } from '../account/karmaRules';
 
 /** "Have a promo code?" Type a code, or remove the one on the cart. */
 export function PromoBox({ serverError, note = null }: { serverError: string | null; /** Not an error: shown calmly under the code. */ note?: string | null }) {
@@ -155,7 +156,7 @@ export function KarmaBox({
         <View style={{ flex: 1 }}>
           <Text style={s.blockTitle}>Karma Points</Text>
           <Text style={s.blockSub}>
-            You have {karma.balance} pts{karma.pointValue > 0 ? ` · 1 pt = ${rupeesExact(karma.pointValue)}` : ''}
+            You have {pts(karma.balance)}{karma.pointValue > 0 ? ` · 1 pt = ${rupeesExact(karma.pointValue)}` : ''}
           </Text>
         </View>
         <Switch
@@ -169,10 +170,10 @@ export function KarmaBox({
       </View>
       <Text style={s.blockSub}>
         {!canUse
-          ? `You need at least ${karma.minRedeemPoints} pts, and points can cover up to ${karma.redeemMaxPercent}% of an order.`
+          ? `You need at least ${pts(karma.minRedeemPoints)}, and points can cover up to ${karma.redeemMaxPercent}% of an order.`
           : value && used > 0
-            ? `Using ${used} pts, saving ${rupeesExact(discount)}.`
-            : `Use up to ${maxRedeemable} pts on this order.`}
+            ? `Using ${pts(used)}, saving ${rupeesExact(discount)}.`
+            : `Use up to ${pts(maxRedeemable)} on this order.`}
       </Text>
     </View>
   );
@@ -214,11 +215,11 @@ const s = StyleSheet.create({
   offerCode: { fontFamily: font.bold, fontSize: fs(13), color: colors.green, letterSpacing: 0.5 },
   offerDesc: { ...type.caption, color: colors.ink2, marginTop: 2 },
   promoInput: {
-    flex: 1, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
+    flex: 1, minWidth: 0, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
     paddingHorizontal: spacing.md, fontFamily: font.semibold, fontSize: fs(15), color: colors.ink,
   },
   applyBtn: {
-    height: 46, minWidth: 84, paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.green,
+    height: 46, minWidth: 84, flexShrink: 0, paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.green,
     alignItems: 'center', justifyContent: 'center',
   },
   applyBtnOff: { backgroundColor: colors.line },
@@ -235,7 +236,8 @@ const s = StyleSheet.create({
   rows: { marginTop: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line, gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   rowLabel: { fontFamily: font.regular, fontSize: fs(13.5), color: colors.ink2, flexShrink: 1 },
-  rowValue: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.ink },
+  // Never shrinks: a long promo name used to push "−" and its amount onto two lines.
+  rowValue: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.ink, flexShrink: 0, maxWidth: '60%', textAlign: 'right' },
   totalRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm,
     paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line,

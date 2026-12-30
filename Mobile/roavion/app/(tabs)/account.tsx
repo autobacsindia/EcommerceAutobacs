@@ -246,7 +246,7 @@ export default function AccountScreen() {
             { icon: 'mail-outline', label: 'Email support', onPress: () => open(`mailto:${SUPPORT_EMAIL}`) },
             {
               icon: 'help-buoy-outline',
-              label: customer ? 'Messages and support requests' : 'Send us a message',
+              label: customer ? 'Messages and support' : 'Send us a message',
               onPress: () => router.push(customer ? '/support' : '/support/new'),
             },
             { icon: 'help-circle-outline', label: 'Help centre', onPress: () => open(`${SITE}/help`) },

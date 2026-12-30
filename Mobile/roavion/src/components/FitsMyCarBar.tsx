@@ -35,7 +35,7 @@ export default function FitsMyCarBar({ on, onToggle, style }: { on: boolean; onT
         <View style={s.disc}><Ionicons name="car-sport" size={21} color={colors.white} /></View>
         <View style={s.textCol}>
           <Text style={s.title}>Add your car</Text>
-          <Text style={s.sub} numberOfLines={1}>See which parts fit it perfectly</Text>
+          <Text style={s.sub} numberOfLines={2}>See which parts fit it perfectly</Text>
         </View>
         <View style={s.go}><Ionicons name="chevron-forward" size={17} color={colors.green} /></View>
       </PressScale>

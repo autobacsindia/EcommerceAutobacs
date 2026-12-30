@@ -115,7 +115,8 @@ export function ReferredOrders() {
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 6 }}>
                   <Text style={[s.amount, c.amountPaise < 0 && { color: colors.red }]}>{rupees(c.amountPaise)}</Text>
-                  <Pill text={st.label} tone={st.tone} />
+                  {/* The box keeps the pill at the right edge, under the amount. */}
+                  <View><Pill text={st.label} tone={st.tone} /></View>
                 </View>
               </View>
             );

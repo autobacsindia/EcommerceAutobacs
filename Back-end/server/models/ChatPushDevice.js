@@ -23,6 +23,12 @@ const ChatPushDeviceSchema = new mongoose.Schema(
      * device row (no index of its own: the row is found by token / user).
      */
     pausedUntil: { type: Date, default: null },
+    /**
+     * This install draws its own full-screen incoming call (RV Chat 1.9.0+), so
+     * it must also be told when the ring is over. Older installs must NOT be:
+     * they would beep for a push they do not understand.
+     */
+    callRing: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

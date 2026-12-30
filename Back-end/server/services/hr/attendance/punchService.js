@@ -40,7 +40,8 @@ import { refuse, fail, AttendanceRefusal } from './errors.js';
 import { withTx, isDuplicateKey } from './tx.js';
 import { checkDevice, cleanDevice } from './devices.js';
 import { fenceVerdict, isImpossibleJump } from './geo.js';
-import { isValidSequence, stateAfter, NEXT_TYPES } from './dayRules.js';
+import { isValidSequence, fitHrPunch, stateAfter, NEXT_TYPES } from './dayRules.js';
+import { replaceAutoClose } from './replaceAutoClose.js';
 import { recomputeDay, shapeDay, shiftFor } from './dayService.js';
 import { calendarFacts, isHomeDay } from './calendar.js';
 import {
@@ -191,7 +192,7 @@ async function replayOf(employee, clientPunchId) {
  * one transaction. Returns { punch, day, replay }.
  */
 export async function storePunch(employee, doc, {
-  deviceCommit = null, afterInsert = null, actor = null, breaksPerDay = 0,
+  deviceCommit = null, afterInsert = null, actor = null, breaksPerDay = 0, req = null,
 } = {}) {
   // Outside the transaction and in parallel: rarely-changing inputs of the recompute.
   const [shift, facts] = await Promise.all([
@@ -202,10 +203,17 @@ export async function storePunch(employee, doc, {
     return await withTx(async (session) => {
       // Serialise this employee's punches for this day (see the header).
       const existing = await attendanceDayRepository.touch(employee._id, doc.date, monthOf(doc.date), session);
-      const dayPunches = await attendancePunchRepository.listForDay(employee._id, doc.date, session);
+      let dayPunches = await attendancePunchRepository.listForDay(employee._id, doc.date, session);
       if (doc.source === 'app') {
         assertSequence(dayPunches, doc.type, doc.at);
         assertBreakLimit(dayPunches, doc.type, breaksPerDay);
+      } else if (doc.source === 'hr_manual') {
+        const fit = fitHrPunch(dayPunches, { type: doc.type, at: doc.at });
+        if (!fit.ok) throw fail("That punch doesn't fit the day's other punches.", 409);
+        if (fit.replaces) {
+          await replaceAutoClose(fit.replaces, { at: doc.at, actor, req, session });
+          dayPunches = dayPunches.filter((x) => x !== fit.replaces);
+        }
       }
       const punch = await attendancePunchRepository.create(doc, session);
       if (deviceCommit) await deviceCommit(session, actor);
@@ -419,9 +427,7 @@ export async function hrManualPunch(actor, employee, body = {}, req = null) {
   if (replay) return replay;
   const byDate = await loadDays(employee._id, at);
   const date = body.date && DATE_RE.test(body.date) ? body.date : workdayFor(body.type, at, byDate);
-  const all = await attendancePunchRepository.listForDay(employee._id, date);
-  const next = [...all, { type: body.type, at }].sort(byTime);
-  if (!isValidSequence(next)) throw fail("That punch doesn't fit the day's other punches.", 409);
+  // storePunch checks that it fits the day, inside the transaction.
   return storePunch(employee, {
     employee: employee._id,
     user: employee.user || null,
@@ -436,6 +442,7 @@ export async function hrManualPunch(actor, employee, body = {}, req = null) {
     createdBy: actor._id,
   }, {
     actor,
+    req,
     afterInsert: (p, session) => recordHrAudit({
       action: 'punch.manual', entity: 'AttendancePunch', entityId: p._id, subject: employee._id, actor, req, session,
       reason: String(body.note || ''), changes: [{ field: body.type, from: null, to: at.toISOString() }],

@@ -47,7 +47,7 @@ import { shapePayDetails } from '../utils/salesPayDetails.js';
 import { isPayLaterDue } from '../config/payLater.js';
 import { shapePayLater } from '../utils/payLater.js';
 import { installerMarks } from './orderInstallerMarks.js';
-import { paidOrdersFilter, payLaterOrdersFilter, paymentGroupFor } from '../utils/teamOrderPayment.js';
+import { followsPayLater, paidOrdersFilter, payLaterOrdersFilter, paymentGroupFor, withoutPayLaterDetails } from '../utils/teamOrderPayment.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -490,7 +490,7 @@ export async function salesListFilterOptions(actor) {
  * Every paid order the teams handle: sales-panel orders, plus every order (website
  * included) paid since the team workflow started. Accounts, Procurement, Operations,
  * the sales head — and admin, who can see everything anyway. `payment` (all / paid /
- * pay_later) adds unpaid ship-before-payment orders for the people who follow them.
+ * pay_later) adds unpaid ship-before-payment orders, marked as not paid.
  */
 /**
  * Fulfilment stages the paid-order list can be split by.
@@ -549,7 +549,8 @@ export async function listPaidSalesOrders(actor, params = {}) {
     query,
     { cursor, sortName: f.sort, includePayment: true, actor, hints, summary: () => paymentSummaryOf(group, paidQuery, later) },
   );
-  const rows = await listRows(items, pinned);
+  const all = await listRows(items, pinned);
+  const rows = followsPayLater(actor) ? all : all.map(withoutPayLaterDetails);
   // The GSTIN on this list goes to the people who already see it on the order:
   // Accounts (GST invoices), the GTM head (their team's B2B orders) and the admin.
   const seesGst = actor?.role === 'admin' || onTeam(actor, STAFF_TEAMS.ACCOUNTS) || isSalesHead(actor);

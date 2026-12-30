@@ -7,7 +7,10 @@
  * can be read off the Website errors page instead of guessed at.
  *
  * Reports the SHAPE only: tag names, the first two class names and how many children, for
- * example `div.sp-wrap>nav.flex: 1 -> 16 children`. Never text, links or any other attribute.
+ * example `div.sp-wrap>nav.flex: 1 -> 16 children`. Never links or any other attribute.
+ *
+ * When only the wording differs it reports the PATTERN of that wording, never the words:
+ * every letter becomes `a` and every digit `9`, for example `p.price>span text "₹9,999" -> "$99.99"`.
  */
 
 /** Pieces to keep: enough for one swap, and never a memory leak on a busy page. */
@@ -56,6 +59,50 @@ export function firstDifference(server: Element, client: Element): string {
     if (left.length !== right.length) {
       const extra = left.length > right.length ? left[shared] : right[shared];
       return `${at()}: ${left.length} -> ${right.length} children, first ${left.length > right.length ? 'lost' : 'new'} ${label(extra)}`;
+    }
+    return '';
+  };
+  return walk(server, client, []);
+}
+
+/** The element's own text, without its children's. React's comment markers are not text. */
+const ownText = (el: Element) =>
+  Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.nodeValue ?? '').join('');
+
+/** Room either side of the first changed character: enough to recognise a price or a date. */
+const TEXT_BEFORE = 6;
+const TEXT_KEPT = 24;
+
+/** Letters and digits hidden; invisible characters spelled out, as they are a likely cause. */
+function maskText(text: string): string {
+  return text
+    .replace(/\p{L}|\p{M}/gu, 'a')
+    .replace(/\p{N}/gu, '9')
+    .replace(/[^\S ]|[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, (c) => `<${c.charCodeAt(0).toString(16)}>`);
+}
+
+/**
+ * Where the wording first differs between two copies of the same shape, masked; '' if nowhere.
+ * No colon after the place: the backend scrubber reads `card: "…"` as a secret and removes it.
+ */
+export function firstTextDifference(server: Element, client: Element): string {
+  let budget = MAX_COMPARED;
+  const walk = (a: Element, b: Element, path: string[]): string => {
+    if (budget-- <= 0) return '';
+    const here = [...path, label(a)];
+    const left = ownText(a);
+    const right = ownText(b);
+    if (left !== right) {
+      let i = 0;
+      while (i < left.length && left[i] === right[i]) i += 1;
+      const from = Math.max(0, i - TEXT_BEFORE);
+      const show = (t: string) => `"${maskText(t.slice(from, from + TEXT_KEPT))}"`;
+      return `${here.slice(-2).join('>')} text ${show(left)} -> ${show(right)}`;
+    }
+    const kids = contentChildren(b);
+    for (const [i, child] of contentChildren(a).entries()) {
+      const found = kids[i] && walk(child, kids[i], here);
+      if (found) return found;
     }
     return '';
   };
@@ -113,8 +160,8 @@ function latestSwap(): { out: Element[]; in: Element[] } | null {
 }
 
 /**
- * The first difference in the latest swap; 'same' when both copies have the same shape
- * (so it was text or an attribute); '' when no swap was seen.
+ * The first difference in the latest swap: the shape if that differs, else the wording
+ * (masked). 'same' when neither does; '' when no swap was seen.
  */
 export function describeSwap(): string {
   try {
@@ -127,7 +174,12 @@ export function describeSwap(): string {
       const found = firstDifference(swap.out[i], swap.in[i]);
       if (found) return found.slice(0, MAX_REPORT);
     }
-    return swap.out.length === swap.in.length ? 'same' : `${swap.out.length} -> ${swap.in.length} pieces`;
+    if (swap.out.length !== swap.in.length) return `${swap.out.length} -> ${swap.in.length} pieces`;
+    for (let i = 0; i < shared; i += 1) {
+      const found = firstTextDifference(swap.out[i], swap.in[i]);
+      if (found) return found.slice(0, MAX_REPORT);
+    }
+    return 'same';
   } catch {
     return '';
   }

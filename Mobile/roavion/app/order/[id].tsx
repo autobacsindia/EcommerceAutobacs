@@ -268,7 +268,7 @@ export default function OrderScreen() {
         <RefreshControl refreshing={order.isRefetching} onRefresh={() => { order.refetch(); if (returnsWanted) returns.refetch(); queryClient.invalidateQueries({ queryKey: ['order', o.id, 'parcels'] }); }} tintColor={colors.green} colors={[colors.green]} />
       }
     >
-      <Stack.Screen options={{ title: `Order ${o.code}` }} />
+      <Stack.Screen options={{ title: o.code }} />
 
       {o.moment ? <OrderMoment orderId={o.id} moment={o.moment} shipped={o.shipped} /> : null}
 

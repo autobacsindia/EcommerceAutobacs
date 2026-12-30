@@ -303,7 +303,7 @@ export function Price({
         </Text>
       )}
       <View style={s.priceRow} accessibilityLabel={`Price ${inr(shown)}${was ? `, was ${inr(was)}` : ''}${off > 0 ? `, ${off}% off` : ''}`}>
-        <Text style={[s.price, { fontSize: fs(pt), color: main }, size === 'lg' && { fontFamily: font.heading }, brand && s.priceBrand]}>{inr(shown)}</Text>
+        <Text style={[s.price, { fontSize: fs(pt), color: main }, size === 'lg' && { fontFamily: font.heading }, brand && s.priceBrand]} numberOfLines={1} adjustsFontSizeToFit={brand} minimumFontScale={0.8}>{inr(shown)}</Text>
         {was != null && <Text style={[s.mrp, { color: sub, fontSize: fs(Math.max(11, pt - (brand ? 5 : 4))) }]}>{inr(was)}</Text>}
         {!hideOff && off > 0 && <Text style={[s.off, { fontSize: fs(Math.max(11, pt - 4)) }, onDark && { color: colors.white }]}>{off}% off</Text>}
       </View>
@@ -526,7 +526,7 @@ const s = StyleSheet.create({
 
   priceRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
   priceBrand: { fontFamily: font.extrabold, color: colors.price, letterSpacing: -0.4 },
-  price: { fontFamily: font.bold },
+  price: { fontFamily: font.bold, maxWidth: '100%' },
   mrp: { fontFamily: font.regular, textDecorationLine: 'line-through' },
   off: { fontFamily: font.bold, color: colors.red },
   festive: { fontFamily: font.bold, fontSize: fs(11), letterSpacing: 0.3, marginBottom: 2 },

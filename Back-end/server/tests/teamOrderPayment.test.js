@@ -8,7 +8,7 @@
  *     unpaid / part-paid / cancelled-unpaid orders are in none
  *   - the count, the totals, every page and the export follow the filter, and money
  *     not received is never added into the paid total
- *   - Operations and Procurement never get unpaid orders; not asking for the filter
+ *   - Operations and Procurement see them too, without the payment link or the reason; not asking for the filter
  *     (the mobile app) gives paid orders only, as before
  *   - an unpaid GTM order on accounts' Pay later page opens for them, for nobody new
  */
@@ -140,21 +140,28 @@ it.each(['newest', 'oldest', 'amount_desc'])('pages through all of them once eac
   expect(new Set(seen).size).toBe(46);
 });
 
-it('who gets it: accounts, the GTM head and the admin; other teams still see paid orders only', async () => {
-  for (const who of [await login('accounts', { isHead: true }), await login('sales', { isHead: true }), await login('admin')]) {
+it('who gets it: everyone with the list; nobody else', async () => {
+  for (const who of [await login('accounts', { isHead: true }), await login('sales', { isHead: true }), await login('admin'), await login('operations'), await login('procurement')]) {
     expect(ids(await who.get(`${URL}&payment=pay_later`))).toEqual(idsOf('laterShipped', 'laterNotSent'));
-  }
-  for (const team of ['operations', 'procurement']) {
-    const who = await login(team);
-    for (const payment of ['all', 'pay_later']) {
-      const res = await who.get(`${URL}&payment=${payment}`);
-      expect(ids(res)).toEqual(idsOf('paidAfterDispatch', 'refunded', 'gtm', 'website'));
-      expect(res.body.summary).not.toHaveProperty('notPaid');
-    }
   }
   expect((await (await login('sales', { gtmRole: 'lead' })).get(`${URL}&payment=all`)).status).toBe(403);
   expect((await (await login('marketing')).get(`${URL}&payment=all`)).status).toBe(403);
   expect((await request(app).get(`/api/v1${URL}&payment=all`)).status).toBe(401);
+});
+
+it('Operations and Procurement find a delivered unpaid order, marked not paid, without its payment link or reason', async () => {
+  const link = { paymentLinkId: 'plink_x', paymentLinkUrl: 'https://rzp.io/i/secret', paymentLinkExpiresAt: new Date(Date.now() + 86_400_000) };
+  await Order.collection.updateOne({ _id: o.laterDelivered._id }, { $set: link });
+  const url = '/staff/orders/paid?stage=delivered&payment=all';
+  for (const team of ['operations', 'procurement']) {
+    const res = await (await login(team)).get(url);
+    expect(ids(res)).toEqual(idsOf('laterDelivered'));
+    expect(res.body.orders[0]).toMatchObject({ paymentStatus: 'pending', paymentLinkUrl: null, payLater: { due: true, payUrl: null, reason: '', approvedBy: '' } });
+    expect(res.text).not.toContain('rzp.io');
+    expect(res.body.summary).toMatchObject({ total: 0, notPaid: { count: 1, total: 6400 } });
+  }
+  const [row] = (await (await login('accounts')).get(url)).body.orders;
+  expect(row.payLater).toMatchObject({ payUrl: link.paymentLinkUrl, reason: 'Regular', approvedBy: 'Acc' });
 });
 
 it('not asked for: paid orders only (the mobile app); an unknown value is refused', async () => {
@@ -188,8 +195,8 @@ describe('export of the list', () => {
     expect(refs(await acc.get(EXPORT.replace('12-01', '12-05').replace('12-31', '12-05') + '&payment=all'))).toEqual(ref('laterNotSent'));
   });
 
-  it('Operations never gets unpaid orders; a seller and marketing do not have the list', async () => {
-    expect(refs(await (await login('operations')).get(`${EXPORT}&payment=all`))).toEqual(ref('website', 'gtm', 'refunded', 'paidAfterDispatch'));
+  it('Operations gets the same orders as on screen; a seller and marketing do not have the list', async () => {
+    expect(refs(await (await login('operations')).get(`${EXPORT}&payment=all`))).toEqual(ref('website', 'gtm', 'refunded', 'paidAfterDispatch', 'laterNotSent', 'laterShipped'));
     expect((await (await login('sales', { gtmRole: 'lead' })).get(EXPORT)).status).toBe(403);
     expect((await (await login('marketing')).get(EXPORT)).status).toBe(403);
   });

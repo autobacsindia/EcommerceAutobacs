@@ -69,6 +69,7 @@ import { shippingStatement } from '../../src/product/delivery';
 import { productShareUrl, shareTitle } from '../../src/product/productRules';
 import { useFeatureFlags } from '../../src/featureFlags';
 import { Pressable, Text } from '../../src/ui/selectable';
+import { useDarkStatusBar } from '../../src/ui/BrandBackdrop';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {
@@ -104,13 +105,14 @@ function TrustChip({ icon, label, tone = 'plain', onPress }: { icon: keyof typeo
 const TOP_BAR_H = spacing.sm + 40 + spacing.sm;
 
 export default function ProductScreen() {
+  useDarkStatusBar();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // Square-ish on phones; on a tablet (or a short landscape window) the photo
   // stops at ~55% of the screen so the price and Add to cart stay in view.
-  const galleryH = Math.round(Math.min(width + spacing.xxl, Math.max(320, height * 0.55)));
+  const galleryH = Math.round(Math.min(width, Math.max(320, height * 0.55)));
   const toast = useToast();
   const { addItem, cartBusy, cart, customer, garage } = useApp();
   const [photo, setPhoto] = useState(0);
@@ -336,9 +338,9 @@ export default function ProductScreen() {
                   onPress={() => uri && setZoomOpen(true)}
                   accessibilityRole="imagebutton"
                   accessibilityLabel={`Photo ${i + 1} of ${photos.length}. Tap to zoom`}
-                  style={{ width, height: galleryH + insets.top, paddingTop: insets.top + spacing.xxl }}
+                  style={{ width, height: galleryH + insets.top, paddingTop: insets.top }}
                 >
-                  <Photo uri={uri} style={{ width, height: galleryH - spacing.xxl, backgroundColor: 'transparent' }} />
+                  <Photo uri={uri} style={{ width, height: galleryH, backgroundColor: 'transparent' }} />
                 </Pressable>
               ))}
             </ScrollView>
@@ -645,7 +647,7 @@ export default function ProductScreen() {
             <View style={s.soldOut} accessibilityLiveRegion="polite">
               <View style={{ flex: 1 }}>
                 <Text style={s.soldOutTitle}>On backorder</Text>
-                <Text style={s.soldOutText}>Join the waiting list — our team will call you.</Text>
+                <Text style={s.soldOutText}>Our team will call you.</Text>
               </View>
               <JoinWaitlistButton productId={p.id} variantId={variant?.id ?? null} slug={p.slug} />
             </View>
