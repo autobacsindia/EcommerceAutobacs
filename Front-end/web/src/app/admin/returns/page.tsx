@@ -658,12 +658,12 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                   {request.items.map((item, idx) => (
                     <div key={idx} className="flex gap-3 border p-3 rounded">
                       <div className="w-14 h-14 bg-gray-100 rounded overflow-hidden flex-shrink-0 flex items-center justify-center">
-                        {item.product.images?.[0]
+                        {item.product?.images?.[0]
                           ? <img src={item.product.images[0].url} alt={item.product.name} className="w-full h-full object-cover" />
                           : <Package className="h-6 w-6 text-gray-400" />}
                       </div>
                       <div className="text-sm">
-                        <p className="font-medium"><ProductLink product={item.product}>{item.product.name}</ProductLink></p>
+                        <p className="font-medium"><ProductLink product={item.product}>{item.product?.name || item.name || 'Item'}</ProductLink></p>
                         {/* Snapshotted at request time; absent on pre-snapshot requests. */}
                         {item.variantLabel && (
                           <p className="mt-0.5">

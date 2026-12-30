@@ -357,6 +357,17 @@ describe('raise a return', () => {
     },
   };
 
+  it('says why each item cannot come back, instead of guessing', async () => {
+    get.mockResolvedValue({ ...options, options: { ...options.options, lines: [{
+      ...options.options.lines[0], name: 'Installation', returnableQuantity: 0, blockedReason: 'This is a service.',
+    }] } });
+    wrap(<RaiseReturnButton orderId="o1" />);
+    fireEvent.click(screen.getByRole('button', { name: /Raise return/ }));
+    expect(await screen.findByText(/Nothing on this order can be returned/)).toBeInTheDocument();
+    expect(screen.getByText(/This is a service\./)).toBeInTheDocument();
+    expect(screen.queryByText(/not delivered yet/i)).not.toBeInTheDocument();
+  });
+
   it('needs a photo, the unboxing video (or a Drive/YouTube link), and the unused declaration for a customer reason', async () => {
     get.mockResolvedValue(options);
     upload.mockResolvedValue({ publicId: 'autobacs/returns/f/photo0.jpg', provider: 'r2', resourceType: 'image' });

@@ -365,7 +365,7 @@ const WORKFLOW_EVENTS = {
 export const RETURN_CHAT_JOB = 'post-return-update';
 
 const returnItems = (rr) => (rr.items || [])
-  .map((i) => `${variantDisplayName(i.product?.name, i.variantLabel)}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`)
+  .map((i) => `${variantDisplayName(i.product?.name || i.name, i.variantLabel)}${i.quantity > 1 ? ` ×${i.quantity}` : ''}`)
   .join(', ') || 'items';
 const returnTag = (rr) => `return ${idOf(rr._id).slice(-8).toUpperCase()}`;
 

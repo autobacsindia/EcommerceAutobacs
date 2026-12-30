@@ -34,7 +34,7 @@
  */
 
 import { toPaise, fromPaise } from '../utils/money.js';
-import { effectiveFault } from '../config/returnPolicy.js';
+import { effectiveFault, isServiceLine } from '../config/returnPolicy.js';
 import { cancelledQuantityByItem } from '../utils/orderCancellation.js';
 import { committedCorrectionsPaise, committedFeeCorrectionsPaise, correctionSharePaise } from '../utils/priceCorrection.js';
 import { transferredOutPaise } from '../utils/orderTransfer.js';
@@ -211,8 +211,11 @@ function lineNet(ctx, rl) {
  * behaviour unchanged.
  */
 export function matchOrderLine(orderLines, returnedLine) {
-  if (returnedLine?.itemId) {
-    const wanted = String(returnedLine.itemId);
+  // A return line stores the same handle as `orderItemId`. For a custom line it is the
+  // only one: with no product, the fallback below would take the first product-less line.
+  const lineId = returnedLine?.itemId || returnedLine?.orderItemId;
+  if (lineId) {
+    const wanted = String(lineId);
     const exact = orderLines.find((ol) => String(ol?._id || '') === wanted);
     if (exact) return exact;
   }
@@ -333,7 +336,7 @@ export class RefundBreakdownError extends Error {
 }
 
 const idStr = (v) => (v == null ? '' : String(v._id ?? v));
-/** A sales-panel CUSTOM line (installation, fitting…): no catalogue product behind it. */
+/** A sales-panel CUSTOM line (goods or installation): no catalogue product behind it. */
 const isCustomLine = (line) => line?.custom === true;
 const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
@@ -351,10 +354,10 @@ const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
  * Both deductions are bounded by the customer-reason lines' own goods net, so a
  * deduction can never eat into money owed for an our-fault line.
  *
- * "The line's share of the goods" is taken over the CATALOGUE lines only. Custom lines
- * (installation) were never shipped, and a custom line can never be a return line
- * (ReturnRequest.items.product is required) — so returning every catalogue unit
- * refunds exactly the whole shipping charge and never more.
+ * "The line's share of the goods" is taken over the lines that were SHIPPED: catalogue
+ * products and custom goods. Service lines (installation) were not, and can never be a
+ * return line — so returning every shipped unit refunds exactly the whole shipping charge
+ * and never more.
  *
  * Pure: no I/O. The caller recomputes it from the order at refund time, caps the total
  * with remainingRefundable, and never stores a client figure.
@@ -376,7 +379,7 @@ export function returnRefundBreakdown(order, request, choices = {}) {
   // Less the delivery fees already sent back as a correction: refunding the full
   // shipping share again would pay those fees twice.
   const shippingPaise = Math.max(0, wholePaise(toPaise(order?.shippingCost || 0)) - committedFeeCorrectionsPaise(order));
-  const catalogueGrossPaise = grossLinesPaise(ctx.orderLines.filter((l) => !isCustomLine(l)));
+  const shippedGrossPaise = grossLinesPaise(ctx.orderLines.filter((l) => !isServiceLine(l)));
 
   const lines = [];
   let goodsGrossPaise = 0;
@@ -390,8 +393,8 @@ export function returnRefundBreakdown(order, request, choices = {}) {
     const item = typeof raw?.toObject === 'function' ? raw.toObject() : raw;
     const fault = effectiveFault(item);
     const priced = lineNet(ctx, { ...item, itemId: item.orderItemId });
-    const sharePaise = fault === 'ours' && catalogueGrossPaise > 0
-      ? Math.floor((priced.grossPaise * shippingPaise) / catalogueGrossPaise)
+    const sharePaise = fault === 'ours' && shippedGrossPaise > 0
+      ? Math.floor((priced.grossPaise * shippingPaise) / shippedGrossPaise)
       : 0;
     goodsGrossPaise += priced.grossPaise;
     goodsNetPaise += priced.netPaise;
@@ -422,6 +425,8 @@ export function returnRefundBreakdown(order, request, choices = {}) {
     throw new RefundBreakdownError('Installation is refunded only when the fault is ours.');
   }
   const taken = new Set((choices.serviceItemIdsTaken || []).map(idStr));
+  // MONEY: a custom item coming back on this return is already in the goods figure above.
+  const returnedIds = new Set(lines.map((l) => l.orderItemId));
   const cancelled = cancelledQuantityByItem(order);
   const seen = new Set();
   const serviceLines = [];
@@ -434,6 +439,9 @@ export function returnRefundBreakdown(order, request, choices = {}) {
     const name = orderLine.name || 'Installation';
     if (seen.has(wanted)) throw new RefundBreakdownError(`"${name}" is listed twice.`);
     seen.add(wanted);
+    if (returnedIds.has(wanted)) {
+      throw new RefundBreakdownError(`"${name}" is already one of the items on this return.`);
+    }
     if (taken.has(wanted)) {
       throw new RefundBreakdownError(`"${name}" was already refunded with another return.`, 409);
     }

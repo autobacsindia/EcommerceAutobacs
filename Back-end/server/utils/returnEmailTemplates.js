@@ -32,7 +32,7 @@ const p = (t) => `<p style="margin:0 0 14px;font-size:14px;color:#374151;line-he
 
 /** `Wiper Blade × 2` lines for a return's items. */
 const itemLines = (rr) =>
-  (rr.items || []).map((it) => `${it.product?.name || 'Item'} × ${it.quantity || 1}`);
+  (rr.items || []).map((it) => `${it.product?.name || it.name || 'Item'} × ${it.quantity || 1}`);
 
 /**
  * Build the email for a given lifecycle event.
