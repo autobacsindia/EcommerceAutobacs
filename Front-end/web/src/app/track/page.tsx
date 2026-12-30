@@ -9,6 +9,7 @@ import { TrackingData } from '@/types/tracking';
 import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { getStatusBadgeColor } from '@/utils/trackingHelpers';
 import ShipsFromCard from '@/components/orders/ShipsFromCard';
+import InstallationSteps from '@/components/orders/InstallationSteps';
 import FaqSection from '@/components/faq/FaqSection';
 import OrderMoment from '@/components/orders/OrderMoment';
 import { momentSignature } from '@/components/orders/orderMomentCopy';
@@ -71,6 +72,7 @@ function TrackOrderPageInner() {
           events: response.events || [],
           moment: response.moment ?? null,
           shipsFrom: response.shipsFrom ?? null,
+          installation: response.installation ?? null,
           orderNumber: response.orderNumber || undefined
         });
         
@@ -280,6 +282,8 @@ function TrackOrderPageInner() {
                 </div>
               )}
             </div>
+
+            <InstallationSteps steps={trackingData.installation} className="my-6 rounded-lg bg-obsidian p-6 shadow-md" />
 
             {/* Tracking Timeline */}
             <div className="bg-obsidian rounded-lg shadow-md p-6">

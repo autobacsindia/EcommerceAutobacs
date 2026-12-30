@@ -29,6 +29,7 @@ import { TimelineProgress } from '@/components/tracking/TimelineProgress';
 import CustomerOrderProgress, { type CustomerProgress } from '@/components/orders/CustomerOrderProgress';
 import OrderMoment from '@/components/orders/OrderMoment';
 import ShipsFromCard, { type ShipsFromInfo } from '@/components/orders/ShipsFromCard';
+import InstallationSteps, { type InstallationStep } from '@/components/orders/InstallationSteps';
 import { momentSignature, type OrderMomentData } from '@/components/orders/orderMomentCopy';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import OrderNetSummary, { type OrderNet } from '@/components/orders/OrderNetSummary';
@@ -160,6 +161,8 @@ interface OrderDetail {
   moment?: OrderMomentData | null;
   /** Ships from / to, city only (server's words). Absent while switched off or nothing true to say. */
   shipsFrom?: ShipsFromInfo | null;
+  /** Plain installation steps; null when no installer was asked for. */
+  installation?: InstallationStep[] | null;
   statusHistory?: Array<{
     status: string;
     timestamp: string;
@@ -620,6 +623,7 @@ export default function OrderDetailPage() {
               ? <CustomerOrderProgress progress={order.progress} showHeadline={!order.moment} />
               : <TimelineProgress currentStatus={order.status as OrderStatus} />}
           </div>
+          <InstallationSteps steps={order.installation} className="mt-6 border-t border-hairline pt-5" />
           <ShipsFromCard
             info={order.shipsFrom}
             itemNames={Object.fromEntries(order.items.map((i) => [String(i._id), i.name || i.product?.name || 'Item']))}

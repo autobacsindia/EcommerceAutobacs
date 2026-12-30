@@ -149,3 +149,16 @@ describe('/track — dates and the empty state', () => {
     expect(document.body.textContent).not.toMatch(/Invalid Date/);
   });
 });
+
+describe('/track — installation', () => {
+  it('shows the plain steps the server sends, and nothing without them', async () => {
+    trackByNumber.mockResolvedValue(response({ installation: [{ key: 'found', label: 'Installer found', state: 'done' }] }));
+    const { unmount } = render(<TrackOrderPage />);
+    expect(await screen.findByTestId('installation-steps')).toHaveTextContent('Installer found');
+    unmount();
+    trackByNumber.mockResolvedValue(response());
+    render(<TrackOrderPage />);
+    await screen.findByRole('heading', { name: 'Order Details' });
+    expect(screen.queryByTestId('installation-steps')).toBeNull();
+  });
+});
