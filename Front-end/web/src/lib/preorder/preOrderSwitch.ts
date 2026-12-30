@@ -1,6 +1,12 @@
 import { getServerApiBase } from '@/lib/server-api';
 
 export const PREORDER_TERMS_PATH = '/pre-order-terms';
+/**
+ * Booking from a product page takes the 50% at once, before anyone approves it, so it stays
+ * closed even with the switch on. Mirror of WEBSITE_BOOKING in Back-end config/preOrder.js.
+ * An object only so that tests can open it.
+ */
+export const WEBSITE_BOOKING = { open: false };
 /** The switch's key in Back-end/server/config/featureFlags.js (storefront). */
 export const PREORDER_FLAG = 'advance-booking';
 

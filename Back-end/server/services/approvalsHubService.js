@@ -34,6 +34,7 @@ import { workflowCan } from './teamWorkflowService.js';
 import { QUEUES as RETURN_QUEUES } from './returnService.js';
 import { mayReview as mayReviewGoogleReview } from './googleReviewService.js';
 import { mayDecide as mayDecideOrderClaim } from './orderClaimService.js';
+import { stepsFor } from '../utils/onOrder.js';
 import { approvalsOr as taskDateApprovalsOr } from './staffTaskService.js';
 
 import approvalsHubRepository from '../repositories/approvalsHubRepository.js';
@@ -92,6 +93,13 @@ export const SECTIONS = Object.freeze([
     model: 'salesQuotation', may: mayDecideDiscount,
     filter: () => ({ status: 'open', 'discountApproval.status': 'pending' }),
     href: (u) => (isAdmin(u) ? '/admin/discount-approvals' : '/team/sales/quotations?status=approval'),
+  },
+  {
+    key: 'on_order', group: 'orders', label: 'On-order bookings',
+    hint: 'Items coming later that GTM wants to sell as a pre-order. Procurement approves first, then Accounts. The customer cannot pay before both.',
+    model: 'salesQuotation', may: (u) => stepsFor(u).length > 0,
+    filter: (u) => ({ status: 'open', 'onOrder.status': { $in: stepsFor(u) } }),
+    href: (u) => panel(u, 'pre-orders?view=approve'),
   },
   {
     key: 'customer_decisions', group: 'orders', label: 'Customer decisions',

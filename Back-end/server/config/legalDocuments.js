@@ -62,7 +62,7 @@ export const LEGAL_DOCUMENTS = Object.freeze({
     label: 'Affiliate Programme Terms',
     version: '2026-09-09',
   }),
-  // Pre-Order Terms v1.0. Stamped onto a booking (Order.preOrder) by the server when it
+  // Pre-Order Terms v1.1. Stamped onto a booking (Order.preOrder) by the server when it
   // is placed. The page stays a 404 until the `advance-booking` switch is on.
   preOrderTerms: Object.freeze({
     key: 'preOrderTerms',

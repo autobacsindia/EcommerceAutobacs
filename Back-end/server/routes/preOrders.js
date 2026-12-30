@@ -11,6 +11,7 @@ import { validateRequest } from '../middleware/validateRequest.js';
 import { claimOrderKey, completeOrderKey, parseIdempotencyKey, releaseOrderKey } from '../services/orderIdempotency.js';
 import orderRepository from '../repositories/orderRepository.js';
 import { cancelByCustomer } from '../services/preOrderRefundService.js';
+import { acceptByCustomer, cancelByKey, getForCustomer } from '../services/onOrderService.js';
 import { createBooking, getPreOrderQuote, shapeBooking } from '../services/preOrderService.js';
 import { extractMetaTracking } from '../utils/metaTracking.js';
 
@@ -59,6 +60,26 @@ router.post('/', protect, ids(body), validateOrderAddress, validateRequest, asyn
     if (key) await releaseOrderKey(userId, key);
     throw err;
   }
+}));
+
+// ── On-order bookings: the customer's private link (services/onOrderService.js) ──
+// The key in the address is the permission: these customers often have no password.
+
+// @route   GET /pre-orders/on-order/:key
+router.get('/on-order/:key', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, booking: await getForCustomer(req.params.key) });
+}));
+
+// @route   POST /pre-orders/on-order/:key { vehicle, acceptPreOrderTerms, termsVersion, shownPrice }
+// Safe to repeat: one order, and one payable link at a time.
+router.post('/on-order/:key', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await acceptByCustomer(req.params.key, req.body || {}, { ipHash: ipHash(req), req })) });
+}));
+
+// @route   POST /pre-orders/on-order/:key/cancel { note? } — only while the terms allow it
+router.post('/on-order/:key/cancel', asyncHandler(async (req, res) => {
+  res.json({ success: true, preOrder: await cancelByKey(req.params.key, req.body || {}, req) });
 }));
 
 // @route   POST /pre-orders/:orderId/cancel { note? }

@@ -9,9 +9,13 @@ import { useListParams } from '@/lib/hooks/useListParams';
 import apiClient from '@/lib/api-client';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { rupees } from '@/components/staff/sales/types';
+import OnOrderApprovals from './OnOrderApprovals';
 import StaffBookingActions from './StaffBookingActions';
 import { preOrderKeys, type PreOrderStage, type StaffBooking } from './staffApi';
 
+/** Whose approvals and bookings this person sees. The server checks every call. */
+export type PreOrderAccess = 'bookings' | 'approvals' | 'both';
+const APPROVE = { value: 'approve', label: 'To approve' };
 const TABS = [
   { value: 'waiting', label: 'Waiting for stock' },
   { value: 'balance', label: 'Balance to pay' },
@@ -33,14 +37,16 @@ const REFUND = { due: 'Refund to send', processing: 'Refund on its way', failed:
 type Page = { bookings: StaffBooking[]; nextCursor: string | null };
 
 /** Every confirmed pre-order, for accounts, operations, GTM and the admin. Keyset-paged by the server. */
-export default function StaffPreOrders() {
-  return <Suspense fallback={null}><Bookings /></Suspense>;
+export default function StaffPreOrders({ access = 'bookings' }: { access?: PreOrderAccess }) {
+  if (access === 'approvals') return <OnOrderApprovals />;
+  return <Suspense fallback={null}><Bookings tabs={access === 'both' ? [APPROVE, ...TABS] : TABS} /></Suspense>;
 }
 
-function Bookings() {
+function Bookings({ tabs }: { tabs: typeof TABS }) {
   const { values, set } = useListParams({ view: 'waiting' });
-  const view = TABS.some((t) => t.value === values.view) ? values.view : 'waiting';
+  const view = tabs.some((t) => t.value === values.view) ? values.view : 'waiting';
   const list = useInfiniteQuery({
+    enabled: view !== APPROVE.value,
     queryKey: preOrderKeys.list(view),
     initialPageParam: '',
     queryFn: async ({ pageParam }) => (await apiClient.get(`/staff/pre-orders?view=${view}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`)) as unknown as Page,
@@ -51,14 +57,15 @@ function Bookings() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2" role="tablist">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.value} type="button" role="tab" aria-selected={t.value === view} onClick={() => set({ view: t.value })}
             className={`rounded-full px-3 py-1.5 text-xs font-semibold ${t.value === view ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700'}`}>{t.label}</button>
         ))}
       </div>
+      {view === APPROVE.value && <OnOrderApprovals />}
       {list.isLoading && <p className="text-sm text-gray-500">Loading…</p>}
       {list.isError && <p role="alert" className="text-sm text-red-700">Could not load the list.</p>}
-      {!list.isLoading && !list.isError && !rows.length && <p className="text-sm text-gray-500">No pre-orders here.</p>}
+      {list.isSuccess && view !== APPROVE.value && !rows.length && <p className="text-sm text-gray-500">No pre-orders here.</p>}
       <ul className="space-y-3">{rows.map((b) => <Booking key={b.id} b={b} />)}</ul>
       {list.hasNextPage && <button type="button" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold">Load more</button>}
     </div>
@@ -93,6 +100,7 @@ function Booking({ b }: { b: StaffBooking }) {
       <p className="text-xs text-gray-600">
         {b.stage === 'can_cancel' && `The customer can cancel until ${formatDateTimeIST(b.cancelUntil)}.`}
         {['waiting_stock', 'paid'].includes(b.stage) && !b.lateCancel && `Dispatch by ${formatDateIST(b.outerDate)}.`}
+        {b.expectedBy && ['can_cancel', 'waiting_stock'].includes(b.stage) && ` Expected by ${formatDateIST(b.expectedBy)}.`}
         {b.lateCancel && `Past the dispatch date of ${formatDateIST(b.outerDate)}: the customer may cancel for a full refund.`}
         {['balance_due', 'overdue'].includes(b.stage) && b.balanceDueAt && `Balance due by ${formatDateTimeIST(b.balanceDueAt)}.`}
       </p>

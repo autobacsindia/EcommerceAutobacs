@@ -342,7 +342,7 @@ const ProductSchema = new mongoose.Schema({
     },
   },
 
-  // Can this backorder product be pre-ordered with a 40% token (utils/preOrderProduct.js)?
+  // Can this backorder product be pre-ordered with a 50% token (utils/preOrderProduct.js)?
   // Switched on by hand per product; being on backorder never does it. Absent = no.
   preOrder: {
     type: new mongoose.Schema({ enabled: { type: Boolean, default: false } }, { _id: false }),

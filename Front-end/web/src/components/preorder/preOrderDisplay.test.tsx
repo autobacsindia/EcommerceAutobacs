@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import PreOrderButton from './PreOrderButton';
+import { WEBSITE_BOOKING } from '@/lib/preorder/preOrderSwitch';
 import PreOrderCard, { type CustomerPreOrder } from './PreOrderCard';
 
 let mockOn = true;
@@ -10,7 +11,8 @@ jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { post: (...a:
 jest.mock('@/lib/features/useFeature', () => ({ useFeature: () => mockOn }));
 
 const product = { slug: 'apex', preOrder: { enabled: true } };
-afterEach(() => { mockOn = true; });
+beforeEach(() => { WEBSITE_BOOKING.open = true; });
+afterEach(() => { mockOn = true; WEBSITE_BOOKING.open = false; });
 
 it('the button needs both the switch and the product setting', () => {
   const { rerender, container } = render(<PreOrderButton product={product} variantId="v1" />);
@@ -22,10 +24,16 @@ it('the button needs both the switch and the product setting', () => {
   expect(container).toBeEmptyDOMElement();
 });
 
+it('stays hidden while product-page booking is closed, whatever the switch says', () => {
+  WEBSITE_BOOKING.open = false;
+  const { container } = render(<PreOrderButton product={product} />);
+  expect(container).toBeEmptyDOMElement();
+});
+
 const booking: CustomerPreOrder = {
-  bookingId: 'PB-ABCD1234', termsVersion: '2026-12-30', price: 185000, token: 74000, balance: 111000,
+  bookingId: 'PB-ABCD1234', termsVersion: '2026-12-30', price: 185000, token: 92500, balance: 92500,
   vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' },
-  stage: 'unpaid', freight: null, balanceDueAt: null, confirmedAt: null, cancelUntil: null, canCancel: false, lateCancelUntil: null, refund: null, outerDate: null, payUrl: 'https://rzp.io/i/x', payAmount: 74000,
+  stage: 'unpaid', freight: null, balanceDueAt: null, confirmedAt: null, cancelUntil: null, canCancel: false, lateCancelUntil: null, refund: null, outerDate: null, payUrl: 'https://rzp.io/i/x', payAmount: 92500,
 };
 
 it('an unpaid booking says so and links to the token payment', () => {
@@ -42,11 +50,11 @@ it('a confirmed one shows the Booking ID and no pay button', () => {
 });
 
 it('asks for the balance with the freight in it, and stops asking once it is paid', () => {
-  const ready: CustomerPreOrder = { ...booking, stage: 'balance_due', confirmedAt: '2026-12-30T08:00:00Z', freight: 4500, balance: 115500, balanceDueAt: '2027-03-01T08:00:00Z', payAmount: 115500 };
+  const ready: CustomerPreOrder = { ...booking, stage: 'balance_due', confirmedAt: '2026-12-30T08:00:00Z', freight: 4500, balance: 97000, balanceDueAt: '2027-03-01T08:00:00Z', payAmount: 97000 };
   const { rerender } = render(<PreOrderCard orderId="o1" preOrder={ready} />);
   expect(screen.getByText('Your product is ready to dispatch')).toBeInTheDocument();
-  expect(screen.getByRole('link')).toHaveTextContent('1,15,500');
-  expect(screen.queryByText(/plus freight/)).not.toBeInTheDocument();
+  expect(screen.getByRole('link')).toHaveTextContent('97,000');
+  expect(screen.queryByText(/[\d] plus freight/)).not.toBeInTheDocument();
   rerender(<PreOrderCard orderId="o1" preOrder={{ ...ready, stage: 'paid', balance: 0, payUrl: null, payAmount: null }} />);
   expect(screen.getByText('Your pre-order is paid in full')).toBeInTheDocument();
   expect(screen.queryByText('Balance before dispatch')).not.toBeInTheDocument();
@@ -67,7 +75,7 @@ it('cancelling asks first, sends once, and shows a refusal', async () => {
 });
 
 it('a cancelled booking says what is refunded, and offers no buttons', () => {
-  render(<PreOrderCard orderId="o1" preOrder={{ ...booking, stage: 'closed', payUrl: null, payAmount: null, refund: { amount: 74000, done: false } }} />);
-  expect(screen.getByText(/We are refunding ₹74,000/)).toBeInTheDocument();
+  render(<PreOrderCard orderId="o1" preOrder={{ ...booking, stage: 'closed', payUrl: null, payAmount: null, refund: { amount: 92500, done: false } }} />);
+  expect(screen.getByText(/We are refunding ₹92,500/)).toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });

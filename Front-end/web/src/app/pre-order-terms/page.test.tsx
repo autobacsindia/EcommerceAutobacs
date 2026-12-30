@@ -25,6 +25,6 @@ it('shows the terms when switched on', async () => {
   render(await PreOrderTermsPage())
   expect(screen.getByRole('heading', { level: 1, name: /pre-order terms/i })).toBeInTheDocument()
   expect(screen.getByText('5. Token Amount — Non-Refundable')).toBeInTheDocument()
-  expect(screen.getByText(/40% \(forty per cent\) of the order value/)).toBeInTheDocument()
-  expect(screen.getByText(/Version 1\.0/)).toBeInTheDocument()
+  expect(screen.getByText(/50% \(fifty per cent\) of the order value/)).toBeInTheDocument()
+  expect(screen.getByText(/Version 1\.1/)).toBeInTheDocument()
 })

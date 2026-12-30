@@ -21,7 +21,7 @@ it('says not to buy yet, then only that the balance is due, then neither', () =>
 it('the order journey shows the wait first and never calls the order paid', () => {
   const [line] = buildJourney({
     inWorkflow: true, paymentStatus: 'pending', paidAt: null,
-    history: [{ at: '2026-12-30T08:00:00Z', by: 'System', team: '', action: '', code: 'entered', itemId: null, item: '', note: 'Pre-order PB-1: 40% token paid, balance due before dispatch' }],
+    history: [{ at: '2026-12-30T08:00:00Z', by: 'System', team: '', action: '', code: 'entered', itemId: null, item: '', note: 'Pre-order PB-1: 50% token paid, balance due before dispatch' }],
     lines: [{ itemId: 'i1', stage: 'preorder_wait', stock: 'pending' }],
   } as unknown as Parameters<typeof buildJourney>[0]);
   expect(line.steps[0]).toMatchObject({ label: 'Not paid yet', note: 'Only the pre-order token is paid' });

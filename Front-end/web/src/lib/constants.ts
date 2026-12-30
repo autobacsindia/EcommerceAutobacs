@@ -24,6 +24,8 @@ export const API_ENDPOINTS = {
   PRE_ORDERS: '/pre-orders',
   PRE_ORDER_QUOTE: '/pre-orders/quote',
   PRE_ORDER_CANCEL: (orderId: string) => `/pre-orders/${encodeURIComponent(orderId)}/cancel`,
+  ON_ORDER: (key: string) => `/pre-orders/on-order/${encodeURIComponent(key)}`,
+  ON_ORDER_CANCEL: (key: string) => `/pre-orders/on-order/${encodeURIComponent(key)}/cancel`,
   STOCK_NOTIFICATIONS_MINE: '/stock-notifications/mine',
   STOCK_NOTIFICATION_CANCEL: (id: string) => `/stock-notifications/${id}`,
   ADMIN_STOCK_REQUESTS: '/stock-notifications/admin',

@@ -56,13 +56,13 @@ async function booking({ agoMs = 0 } = {}) {
     items: [{ product: new mongoose.Types.ObjectId(), quantity: 1, price: 185000, name: 'Profender APEX kit' }],
     shippingAddress: { fullName: 'Asha Menon', phone: '9876543210', addressLine1: 'MG Road', city: 'Kochi', state: 'Kerala', postalCode: '682024', country: 'India' },
     subtotal: 185000, totalAmount: 185000, shippingCost: 0, status: 'awaiting_payment', paymentStatus: 'pending',
-    paymentParts: [{ amount: 74000, linkId, linkUrl: 'https://rzp.io/i/t', expiresAt: new Date(Date.now() + HOUR) }],
+    paymentParts: [{ amount: 92500, linkId, linkUrl: 'https://rzp.io/i/t', expiresAt: new Date(Date.now() + HOUR) }],
     preOrder: {
       bookingId: `PB-${String(id).slice(-8).toUpperCase()}`, termsVersion: '1.0', acceptedAt: new Date(),
-      vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' }, lockedPrice: 185000, token: 74000,
+      vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' }, lockedPrice: 185000, token: 92500,
     },
   });
-  await razorpayService.processPaymentPart(String(id), linkId, capture(74000));
+  await razorpayService.processPaymentPart(String(id), linkId, capture(92500));
   const p = (await again(o)).preOrder;
   if (agoMs) {
     await shift(o, Object.fromEntries(['confirmedAt', 'cancelUntil', 'outerDate'].map((k) => [`preOrder.${k}`, new Date(p[k] - agoMs)])));
@@ -73,7 +73,7 @@ async function booking({ agoMs = 0 } = {}) {
 const payBalance = async (o) => {
   await staff.markReady(OPS, o._id, { freight: 4500 });
   const part = (await again(o)).paymentParts.find((x) => x.status === 'pending');
-  await razorpayService.processPaymentPart(String(o._id), part.linkId, capture(115500));
+  await razorpayService.processPaymentPart(String(o._id), part.linkId, capture(97000));
   return again(o);
 };
 const owner = (o) => ({ id: String(o.user) });
@@ -83,12 +83,12 @@ describe('the 2 hours', () => {
   it('the customer cancels: closed, the full token is due back, everyone is told, and asking twice changes nothing', async () => {
     const o = await booking();
     const first = await svc.cancelByCustomer(owner(o), o._id);
-    expect(first).toMatchObject({ stage: 'closed', canCancel: false, refund: { amount: 74000, done: false } });
+    expect(first).toMatchObject({ stage: 'closed', canCancel: false, refund: { amount: 92500, done: false } });
     const c = await again(o);
     expect(c).toMatchObject({ status: 'cancelled', cancelledBy: 'customer' });
     expect(c.refundDetails?.requestedAt).toBeUndefined();
     expect(c.preOrder.cancelledFor).toBe('two_hours');
-    expect(c.preOrder.refunds.map((r) => [r.amount, r.status, r.gatewayPaymentId])).toEqual([[74000, 'due', o.paymentParts[0].gatewayPaymentId]]);
+    expect(c.preOrder.refunds.map((r) => [r.amount, r.status, r.gatewayPaymentId])).toEqual([[92500, 'due', o.paymentParts[0].gatewayPaymentId]]);
     expect(kinds()).toEqual(['cancelled', 'send-staff-preorder-cancelled-alert']);
     expect(await svc.cancelByCustomer(owner(o), o._id)).toMatchObject({ stage: 'closed' });
     expect(jobs).toHaveLength(2);
@@ -118,13 +118,13 @@ describe('sending the refund', () => {
   it('goes to the token\'s own payment; the webhook finishes it once', async () => {
     const o = await cancelled();
     await svc.sendRefunds(ACCOUNTS, o._id);
-    expect(refund).toHaveBeenCalledWith(o.paymentParts[0].gatewayPaymentId, 7400000, expect.objectContaining({ preOrderPartId: part(o) }));
+    expect(refund).toHaveBeenCalledWith(o.paymentParts[0].gatewayPaymentId, 9250000, expect.objectContaining({ preOrderPartId: part(o) }));
     await expect(svc.sendRefunds(ACCOUNTS, o._id)).rejects.toMatchObject({ statusCode: 409 });
-    const entity = { id: `rfnd_${o.paymentParts[0].gatewayPaymentId}`, amount: 7400000, notes: { orderId: String(o._id), preOrderPartId: part(o) } };
+    const entity = { id: `rfnd_${o.paymentParts[0].gatewayPaymentId}`, amount: 9250000, notes: { orderId: String(o._id), preOrderPartId: part(o) } };
     await razorpayService.applyRefundWebhook(entity, 'completed');
     await razorpayService.applyRefundWebhook(entity, 'completed');
     expect(await again(o)).toMatchObject({ status: 'cancelled', paymentStatus: 'refunded' });
-    expect(await Payment.findOne({ order: o._id })).toMatchObject({ refundAmount: 74000, status: 'refunded' });
+    expect(await Payment.findOne({ order: o._id })).toMatchObject({ refundAmount: 92500, status: 'refunded' });
     expect(kinds()).toEqual(['refunded']);
     expect(refund).toHaveBeenCalledTimes(1);
   });
@@ -184,10 +184,10 @@ describe('the outer date', () => {
     await svc.cancelByCustomer(owner(o), o._id, { note: 'Too late for me' });
     const c = await again(o);
     expect(c.preOrder.cancelledFor).toBe('outer_date');
-    expect(c.preOrder.refunds.map((r) => r.amount)).toEqual([74000, 115500]);
+    expect(c.preOrder.refunds.map((r) => r.amount)).toEqual([92500, 97000]);
     expect(c.refundDetails?.requestedAt).toBeUndefined();
     await svc.sendRefunds(ACCOUNTS, o._id);
-    expect(refund.mock.calls.map((x) => x[1])).toEqual([7400000, 11550000]);
+    expect(refund.mock.calls.map((x) => x[1])).toEqual([9250000, 9700000]);
     // One of two done: the order is not "refunded" yet.
     await svc.settlePreOrderRefund(o._id, c.preOrder.refunds[0].part, { id: 'rfnd_a' }, 'completed');
     expect((await again(o)).paymentStatus).toBe('paid');
@@ -214,7 +214,7 @@ describe('the outer date', () => {
     await staff.markReady(OPS, o._id, { freight: 4500 });
     await shift(o, { 'preOrder.readyAt': new Date(Date.now() - 4 * DAY) });
     const part = (await again(o)).paymentParts[1];
-    await razorpayService.processPaymentPart(String(o._id), part.linkId, capture(115500));
+    await razorpayService.processPaymentPart(String(o._id), part.linkId, capture(97000));
     expect(Math.round(((await again(o)).preOrder.outerDate - o.preOrder.outerDate) / DAY)).toBe(4);
   });
 
@@ -251,7 +251,7 @@ describe('when we cannot fulfil it', () => {
     for (const who of [OPS, GTM]) await expect(svc.cancelByStaff(who, o._id, { note: 'Discontinued' })).rejects.toMatchObject({ statusCode: 403 });
     await expect(svc.cancelByStaff(ACCOUNTS, o._id, {})).rejects.toMatchObject({ statusCode: 400 });
     const row = await svc.cancelByStaff(ACCOUNTS, o._id, { note: 'Discontinued by the maker' });
-    expect(row).toMatchObject({ stage: 'closed', refund: { state: 'due', amount: 74000 } });
+    expect(row).toMatchObject({ stage: 'closed', refund: { state: 'due', amount: 92500 } });
     expect((await again(o)).preOrder.cancelledFor).toBe('cannot_fulfil');
     const sent = await payBalance(await booking({ agoMs: 30 * DAY }));
     await shift(sent, { status: 'shipped' });
@@ -263,12 +263,12 @@ describe('when we cannot fulfil it', () => {
     await staff.markReady(OPS, o._id, { freight: 4500 });
     const { linkId } = (await again(o)).paymentParts[1];
     await svc.cancelByStaff(ACCOUNTS, o._id, { note: 'Discontinued' });
-    const pay = capture(115500);
+    const pay = capture(97000);
     await razorpayService.processPaymentPart(String(o._id), linkId, pay);
     await razorpayService.processPaymentPart(String(o._id), linkId, pay);
     const c = await again(o);
     expect(c.status).toBe('cancelled');
-    expect(c.preOrder.refunds.map((r) => [r.amount, r.status])).toEqual([[74000, 'due'], [115500, 'due']]);
+    expect(c.preOrder.refunds.map((r) => [r.amount, r.status])).toEqual([[92500, 'due'], [97000, 'due']]);
     expect(razorpayService._afterOrderPaid).not.toHaveBeenCalled();
   });
 });
@@ -295,7 +295,7 @@ it('every email states the refund or the date in plain words', async () => {
   expect(send('outer_date', await again(o)).text).toMatch(/full refund/);
   await svc.cancelByStaff(ACCOUNTS, o._id, { note: 'Discontinued' });
   const mail = send('cancelled', await again(o));
-  expect(mail.text).toContain('74,000');
+  expect(mail.text).toContain('92,500');
   expect(mail.text).toContain('5 to 9 business days');
   await svc.sendRefunds(ADMIN, o._id, { reference: 'UTR98765' });
   expect(send('refunded', await again(o)).text).toContain('UTR98765');

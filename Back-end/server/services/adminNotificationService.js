@@ -1047,7 +1047,7 @@ export const emailStaffPayLaterApprovedAlert = async (orderId) => {
   }, `Pay-later approved alert (order ${orderId})`);
 };
 
-/** A pre-order's 40% token was verified: Procurement, Operations and Accounts heads. */
+/** A pre-order's 50% token was verified: Procurement, Operations and Accounts heads. */
 export const emailStaffPreOrderConfirmedAlert = async (orderId) => {
   const order = await teamOrder(orderId);
   const p = order?.preOrder;

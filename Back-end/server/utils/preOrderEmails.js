@@ -2,7 +2,7 @@
 import { storefrontOrigin } from './storefrontUrl.js';
 import { EMAIL_BRAND, supportLinkHtml, greetingName } from './emailBrand.js';
 import { formatDateTimeIST, formatLongDateIST } from './datetime.js';
-import { balanceOf, refundTotal, vehicleLabel } from './preOrder.js';
+import { balanceOf, expectedNow, isLongDated, refundTotal, vehicleLabel } from './preOrder.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 import { fromPaise, toPaise } from './money.js';
 
@@ -72,14 +72,15 @@ function preOrderConfirmationEmail({ order, user = null, company }) {
       ['Locked price (GST included)', inr(p.lockedPrice)],
       ['Token paid', inr(p.token)],
       ['Balance to pay before dispatch', `${inr(fromPaise(toPaise(p.lockedPrice) - toPaise(p.token)))} plus freight`],
+      ...(p.expectedBy ? [['Expected by', formatLongDateIST(p.expectedBy)]] : []),
       ['Vehicle', vehicleLabel(p.vehicle)],
       ['Modifications', p.vehicle.modifications],
       ['Pre-Order Terms accepted', `version ${p.termsVersion}`],
     ],
     paragraphs: [
       `You can cancel for a full refund until ${formatDateTimeIST(p.cancelUntil)}. After that the booking cannot be cancelled and the token is not refundable, except as the Pre-Order Terms say.`,
-      'We will write to you when your product is ready to dispatch. The balance and freight are then due within 7 days.',
-      `If it has not been dispatched by ${formatLongDateIST(p.outerDate)}, you may cancel for a full refund. The Pre-Order Terms explain when this date can move.`,
+      'We will write to you when your product is ready to dispatch. The balance and freight are then due within 7 days. If you do not pay the balance on time, you lose the token you already paid.',
+      `If it has not been dispatched by ${formatLongDateIST(p.outerDate)}, you may cancel for a full refund.${isLongDated(p) ? '' : ' The Pre-Order Terms explain when this date can move.'}`,
       ...(origin ? [`Pre-Order Terms: ${origin}/pre-order-terms`] : []),
     ],
     button: orderButton(order),
@@ -100,7 +101,7 @@ const payButton = (order) => {
   return part ? { label: `Pay ${inr(part.amount)}`, url: part.linkUrl } : orderButton(order);
 };
 const DISPATCH = 'We dispatch your product as soon as the balance is received in full.';
-const CONSEQUENCE = 'If it is not paid by then, the Pre-Order Terms let us close the booking and keep the token. Please write to us before that date if you need help.';
+const CONSEQUENCE = 'If you do not pay the balance by then, you lose the token you already paid, as the Pre-Order Terms say. Please write to us before that date if you need help.';
 
 function preOrderReadyEmail({ order, user = null, company }) {
   return preOrderFrame({
@@ -148,7 +149,19 @@ function preOrderTokenKeptEmail({ order, user = null, company }) {
 const lastNote = (order, action) => [...(order.preOrder.decisions || [])].reverse().find((d) => d.action === action)?.note || '';
 
 function preOrderExtendedEmail({ order, user = null, company }) {
-  const until = formatDateTimeIST(order.preOrder.outerDate);
+  const p = order.preOrder;
+  if (isLongDated(p)) {
+    return preOrderFrame({
+      order, user, company,
+      subject: `New expected date for ${p.bookingId}`,
+      heading: 'Your product will arrive later than we said',
+      intro: 'We are sorry for the wait.',
+      rows: [['What happened', lastNote(order, 'extended')], ['Product', itemName(order)], ['New expected date', formatLongDateIST(expectedNow(p))]],
+      paragraphs: [`Your booking and your locked price stay the same. Your right to a full refund has not moved: if we have not dispatched your product by ${formatLongDateIST(p.outerDate)}, you may cancel for a full refund (clause 9.3 of the Pre-Order Terms).`],
+      button: orderButton(order),
+    });
+  }
+  const until = formatDateTimeIST(p.outerDate);
   return preOrderFrame({
     order, user, company,
     subject: `New outer delivery date for ${order.preOrder.bookingId}`,

@@ -1,4 +1,6 @@
 import CancelPreOrder from './CancelPreOrder';
+import { API_ENDPOINTS } from '@/lib/constants';
+import { PREORDER_PLAIN_RULE } from '@/lib/legal/preOrderTerms';
 import { formatCurrency } from '@/lib/utils';
 import { formatDateTimeIST, formatLongDateIST } from '@/lib/datetime';
 
@@ -20,6 +22,8 @@ export interface CustomerPreOrder {
   /** Set while the customer may cancel because we did not dispatch in time. */
   lateCancelUntil: string | null;
   refund: { amount: number; done: boolean } | null;
+  /** When we expect the item now; null on a product-page booking. */
+  expectedBy?: string | null;
   outerDate: string | null;
   payUrl: string | null;
   payAmount: number | null;
@@ -40,7 +44,7 @@ function message(p: CustomerPreOrder): string {
   if (p.lateCancelUntil) return `We have not dispatched your product in time, and we are sorry. You can cancel for a full refund until ${formatDateTimeIST(p.lateCancelUntil)}, or keep your booking.`;
   const by = p.balanceDueAt ? formatDateTimeIST(p.balanceDueAt) : '';
   switch (p.stage) {
-    case 'unpaid': return p.payUrl ? 'It is confirmed once we receive the token.' : 'The payment link has ended. To book, please start again from the product page.';
+    case 'unpaid': return p.payUrl ? 'It is confirmed once we receive the token.' : 'The payment link has ended. To book, please open your booking link or the product page again.';
     case 'can_cancel': return p.cancelUntil ? `You can cancel for a full refund until ${formatDateTimeIST(p.cancelUntil)}.` : '';
     case 'waiting_stock': return 'We will write to you when your product is ready to dispatch.';
     case 'balance_due': return `Please pay the balance by ${by}. We dispatch as soon as it is received in full.`;
@@ -50,8 +54,9 @@ function message(p: CustomerPreOrder): string {
   }
 }
 
-export default function PreOrderCard({ preOrder: p, orderId, onChanged, className = '' }: {
-  preOrder: CustomerPreOrder; orderId: string; onChanged?: () => void; className?: string;
+export default function PreOrderCard({ preOrder: p, orderId = '', cancelUrl = API_ENDPOINTS.PRE_ORDER_CANCEL(orderId), onChanged, className = '' }: {
+  /** `cancelUrl` instead of `orderId` on a customer's private on-order link. */
+  preOrder: CustomerPreOrder; orderId?: string; cancelUrl?: string; onChanged?: () => void; className?: string;
 }) {
   const { vehicle: v } = p;
   const rows: [string, string][] = [
@@ -64,13 +69,15 @@ export default function PreOrderCard({ preOrder: p, orderId, onChanged, classNam
     ] as [string, string]]),
     ['Vehicle', `${v.make} ${v.model} ${v.variant}, ${v.year}`],
     ['Changes to the vehicle', v.modifications],
-    ...(p.outerDate ? [['Dispatch by', formatLongDateIST(p.outerDate)] as [string, string]] : []),
+    ...(p.expectedBy ? [['Expected by', formatLongDateIST(p.expectedBy)] as [string, string]] : []),
+    ...(p.outerDate ? [['Full refund if not dispatched by', formatLongDateIST(p.outerDate)] as [string, string]] : []),
     ['Terms accepted', `version ${p.termsVersion}`],
   ];
   return (
     <section className={className} aria-label="Pre-order">
       <h2 className="mb-1 font-display text-lg text-ink">{TITLE[p.stage]}</h2>
       <p className="mb-4 font-display text-sm text-ink/70">{message(p)}</p>
+      {!['paid', 'closed'].includes(p.stage) && <p className="mb-4 font-display text-sm font-bold text-ink">{PREORDER_PLAIN_RULE}</p>}
       <dl className="grid gap-x-6 gap-y-2 font-display text-sm sm:grid-cols-2">
         {rows.map(([k, value]) => (
           <div key={k} className="flex justify-between gap-4"><dt className="text-ink-muted">{k}</dt><dd className="text-right text-ink">{value}</dd></div>
@@ -81,7 +88,7 @@ export default function PreOrderCard({ preOrder: p, orderId, onChanged, classNam
           Pay {formatCurrency(p.payAmount)}
         </a>
       )}
-      {p.canCancel && <CancelPreOrder orderId={orderId} onDone={onChanged} />}
+      {p.canCancel && <CancelPreOrder url={cancelUrl} onDone={onChanged} />}
     </section>
   );
 }

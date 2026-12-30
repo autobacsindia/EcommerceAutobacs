@@ -19,7 +19,7 @@ export const SALE_STATUSES = Object.freeze(['confirmed', 'processing', 'shipped'
 
 /**
  * The match for a sale whose money counts. A confirmed pre-order is `processing` with
- * only its 40% token paid, so its full price is not a sale until the balance arrives.
+ * only its 50% token paid, so its full price is not a sale until the balance arrives.
  * Spread it into a $match: `{ ...saleFilter(), createdAt: … }`.
  */
 export const saleFilter = () => ({

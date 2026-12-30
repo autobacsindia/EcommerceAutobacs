@@ -95,13 +95,24 @@ export const teamClockStart = (order) => new Date(Math.max(
   isConfirmedPreOrder(order) ? new Date(order.preOrder.cancelUntil).getTime() : 0,
 ));
 
+/**
+ * Clause 9.3: an expected date more than 120 days away is itself the refund date. Decided
+ * when the customer books and saved on the booking, so it is the promise they were shown
+ * even if they pay days later, and nothing staff do later may move it.
+ */
+export const refundByExpected = (expectedBy, bookedAt) =>
+  new Date(expectedBy).getTime() > new Date(bookedAt).getTime() + PRE_ORDER.OUTER_DAYS * PRE_ORDER.DAY_MS;
+export const isLongDated = (p) => p?.refundByExpected === true;
+/** When we now expect the item. `expectedBy` itself is the date shown at booking and never changes. */
+export const expectedNow = (p) => p?.newExpectedBy || p?.expectedBy || null;
+
 /** What a confirmed booking gets, from the moment the token is verified. */
-export function confirmationDates(now) {
+export function confirmationDates(now, booking = null) {
   const at = new Date(now).getTime();
   return {
     confirmedAt: new Date(at),
     cancelUntil: new Date(at + PRE_ORDER.CANCEL_WINDOW_MS),
-    outerDate: new Date(at + PRE_ORDER.OUTER_DAYS * PRE_ORDER.DAY_MS),
+    outerDate: isLongDated(booking) ? new Date(booking.expectedBy) : new Date(at + PRE_ORDER.OUTER_DAYS * PRE_ORDER.DAY_MS),
   };
 }
 
@@ -167,6 +178,7 @@ export function customerPreOrder(order, now = new Date()) {
     lateCancelUntil: lateCancelOpen(order, now) ? lateCancelUntil(p) : null,
     // A failed attempt is ours to fix: to the customer the refund is still being made.
     refund: refundState(p) && { amount: refundTotal(p), done: refundState(p) === 'completed' },
+    expectedBy: expectedNow(p),
     outerDate: p.outerDate || null,
     payUrl: waiting?.linkUrl || null,
     payAmount: waiting?.amount || null,

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { fetchEntityOrNull, getServerApiBase, internalApiHeaders } from '@/lib/server-api';
-import { isPreOrderOn } from '@/lib/preorder/preOrderSwitch';
+import { isPreOrderOn, WEBSITE_BOOKING } from '@/lib/preorder/preOrderSwitch';
 import BookingForm from './BookingForm';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ interface Props {
 }
 
 export default async function PreOrderPage({ params, searchParams }: Props) {
-  if (!(await isPreOrderOn())) notFound();
+  if (!WEBSITE_BOOKING.open || !(await isPreOrderOn())) notFound();
   const [{ slug }, { variant }] = await Promise.all([params, searchParams]);
   const product = await fetchEntityOrNull<{ _id: string }>(
     `${getServerApiBase()}/products/slug/${encodeURIComponent(slug)}`,

@@ -6,6 +6,7 @@
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import * as preOrders from '../services/preOrderStaffService.js';
+import { decideOnOrder, listOnOrderApprovals } from '../services/onOrderService.js';
 import * as refunds from '../services/preOrderRefundService.js';
 
 const router = express.Router();
@@ -14,6 +15,16 @@ const router = express.Router();
 router.get('/', asyncHandler(async (req, res) => {
   const { view, cursor } = req.query;
   res.json({ success: true, ...(await preOrders.listPreOrders(req.user, { view, cursor })) });
+}));
+
+// @route  GET /staff/pre-orders/approvals?cursor= — on-order bookings waiting for the viewer's team
+router.get('/approvals', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listOnOrderApprovals(req.user, { cursor: req.query.cursor })) });
+}));
+
+// @route  POST /staff/pre-orders/approvals/:id { step, version, decision: approve|reject, note? }
+router.post('/approvals/:id', asyncHandler(async (req, res) => {
+  res.json({ success: true, booking: await decideOnOrder(req.user, req.params.id, req.body || {}, req) });
 }));
 
 // @route  POST /staff/pre-orders/:id/ready { freight, note? } — operations, accounts, admin

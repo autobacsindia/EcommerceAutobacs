@@ -720,7 +720,7 @@ class RazorpayService {
         // Paid at the very moment the booking was cancelled: this money goes straight on
         // the refund list and never reopens the booking.
         if (isPreOrder && order.status === 'cancelled') {
-          if (!order.preOrder.confirmedAt) Object.assign(order.preOrder, confirmationDates(part.paidAt));
+          if (!order.preOrder.confirmedAt) Object.assign(order.preOrder, confirmationDates(part.paidAt, order.preOrder));
           order.preOrder.refunds = [...(order.preOrder.refunds || []), {
             part: part._id, payment: payment._id, gatewayPaymentId: paymentEntity.id, amount: part.amount,
           }];
@@ -766,9 +766,9 @@ class RazorpayService {
           orderNowPaid = true;
         } else if (order.preOrder?.bookingId && !order.preOrder.confirmedAt
           && order.status === 'awaiting_payment' && paidPaise >= toPaise(order.preOrder.token)) {
-          // The 40% token: the booking is confirmed and goes to the teams, in this same
+          // The 50% token: the booking is confirmed and goes to the teams, in this same
           // transaction. paymentStatus stays `pending`: the balance is still owed.
-          Object.assign(order.preOrder, confirmationDates(part.paidAt));
+          Object.assign(order.preOrder, confirmationDates(part.paidAt, order.preOrder));
           order.paymentStatus = 'pending'; // a failed or expired attempt before this one
           order.payment = payment._id;
           await orderRepository.save(order, session);

@@ -3,7 +3,7 @@
  * Razorpay's own HTTP calls and the email queue are stubbed.
  *
  * The money rules proved here:
- *   - the token is 40% of OUR price; nothing the browser sends can change it
+ *   - the token is 50% of OUR price; nothing the browser sends can change it
  *   - only the verified token payment confirms a booking, and only once
  *   - a token-only booking reaches the teams but stays unpaid and cannot be dispatched
  */
@@ -32,6 +32,8 @@ const { default: emailHandler } = await import('../services/emailHandler.js');
 const { emailPreOrder } = await import('../services/preOrderEmailService.js');
 const { CURRENT_PREORDER_TERMS_VERSION } = await import('../config/legalDocuments.js');
 
+const { WEBSITE_BOOKING } = await import('../config/preOrder.js');
+WEBSITE_BOOKING.open = true; // shut in production until it has the approval step
 const { default: cacheService } = await import('../services/cacheService.js');
 const { featureCacheKey } = await import('../config/featureFlags.js');
 
@@ -108,14 +110,14 @@ async function booked(over = {}) {
 }
 
 describe('the quote', () => {
-  it('404 while pre-orders are switched off, then 40% of our price', async () => {
+  it('404 while pre-orders are switched off, then 50% of our price', async () => {
     const product = await kit();
     const url = `${BASE}/pre-orders/quote?productId=${product._id}`;
     expect((await request(app).get(url)).status).toBe(404);
     await switchOn();
     const res = await request(app).get(url);
     expect(res.status).toBe(200);
-    expect(res.body.quote).toMatchObject({ price: 185000, token: 74000, balance: 111000, termsVersion: CURRENT_PREORDER_TERMS_VERSION });
+    expect(res.body.quote).toMatchObject({ price: 185000, token: 92500, balance: 92500, termsVersion: CURRENT_PREORDER_TERMS_VERSION });
   });
 
   it('refuses a backorder product nobody marked for pre-order, and one in stock', async () => {
@@ -131,7 +133,7 @@ describe('the quote', () => {
     const p = await kit({ productType: 'variable', variants: [{ label: 'APEX', price: 185000, stock: 'backorder' }, { label: 'TITAN', price: 165000, stock: 'in' }] });
     const [apex, titan] = p.variants;
     const quote = (v) => request(app).get(`${BASE}/pre-orders/quote?productId=${p._id}${v ? `&variantId=${v._id}` : ''}`);
-    expect((await quote(apex)).body.quote).toMatchObject({ token: 74000, variant: { label: 'APEX' } });
+    expect((await quote(apex)).body.quote).toMatchObject({ token: 92500, variant: { label: 'APEX' } });
     expect((await quote(titan)).status).toBe(409);
     expect((await quote()).status).toBe(400);
   });
@@ -146,31 +148,31 @@ describe('booking', () => {
     expect(await Order.countDocuments()).toBe(0);
   });
 
-  it('snapshots what was agreed and asks Razorpay for exactly 40%', async () => {
+  it('snapshots what was agreed and asks Razorpay for exactly 50%', async () => {
     const { order, res } = await booked();
     expect(order).toMatchObject({ totalAmount: 185000, shippingCost: 0, status: 'awaiting_payment', paymentStatus: 'pending' });
     expect(order.preOrder).toMatchObject({
       bookingId: `PB-${String(order._id).slice(-8).toUpperCase()}`, termsVersion: CURRENT_PREORDER_TERMS_VERSION,
-      lockedPrice: 185000, token: 74000, vehicle: { make: 'Toyota', year: 2025, modifications: 'None' },
+      lockedPrice: 185000, token: 92500, vehicle: { make: 'Toyota', year: 2025, modifications: 'None' },
     });
     expect(order.preOrder.confirmedAt).toBeUndefined();
     expect(order.preOrder.ipHash).toMatch(/^[a-f0-9]{64}$/);
     expect(order.legalAcceptance).toMatchObject({ channel: 'checkout', track: 'consumer' });
-    expect(order.paymentParts.map((p) => p.amount)).toEqual([74000]);
-    expect(link.mock.calls[0][2]).toMatchObject({ part: { amount: 74000 }, notify: false });
+    expect(order.paymentParts.map((p) => p.amount)).toEqual([92500]);
+    expect(link.mock.calls[0][2]).toMatchObject({ part: { amount: 92500 }, notify: false });
     expect(res.body.booking.payUrl).toBe('https://rzp.io/i/1');
   });
 
   it('ignores a token, total or price in the request, and stops when the price shown is not ours', async () => {
     const { order } = await booked({ token: 1, totalAmount: 1, price: 1, preOrder: { token: 1, confirmedAt: new Date() } });
-    expect(order.preOrder).toMatchObject({ token: 74000, lockedPrice: 185000 });
+    expect(order.preOrder).toMatchObject({ token: 92500, lockedPrice: 185000 });
     expect(order.preOrder.confirmedAt).toBeUndefined();
 
     const who = await customer();
     const product = await kit();
     const res = await who.post('/pre-orders', bookingFor(product, { shownPrice: 1000 }));
     expect(res.status).toBe(409);
-    expect(res.body.message).toMatch(/₹1,85,000.*₹74,000/);
+    expect(res.body.message).toMatch(/₹1,85,000.*₹92,500/);
     expect(await Order.countDocuments()).toBe(1);
   });
 
@@ -300,7 +302,7 @@ describe('the token payment', () => {
     await razorpayService.handlePaymentLinkPaid(paid(order));
     const { body } = await who.get(`/orders/${order._id}`);
     const seen = (body.order || body.data).preOrder;
-    expect(seen).toMatchObject({ price: 185000, token: 74000, balance: 111000, canCancel: true, payUrl: null });
+    expect(seen).toMatchObject({ price: 185000, token: 92500, balance: 92500, canCancel: true, payUrl: null });
     expect(seen.ipHash).toBeUndefined();
   });
 });
@@ -358,7 +360,7 @@ describe('the Pre-Order Confirmation email', () => {
     expect(send).toHaveBeenCalledTimes(2);
 
     const { text, html } = send.mock.calls[1][0];
-    for (const part of [order.preOrder.bookingId, '₹1,85,000', '₹74,000', '₹1,11,000', 'Toyota Hilux High 4x4 AT, 2025', CURRENT_PREORDER_TERMS_VERSION]) {
+    for (const part of [order.preOrder.bookingId, '₹1,85,000', '₹92,500', '₹92,500', 'Toyota Hilux High 4x4 AT, 2025', CURRENT_PREORDER_TERMS_VERSION]) {
       expect(text).toContain(part);
       expect(html).toContain(part);
     }

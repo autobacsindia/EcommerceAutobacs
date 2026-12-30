@@ -18,6 +18,8 @@ const DISALLOW = [
   '/checkout',
   // Booking a pre-order. The slash matters: /pre-order-terms is public.
   '/pre-order/',
+  // A customer's private on-order booking link.
+  '/on-order/',
   '/profile',
   // Signed-in customer area. Listed in middleware.ts PROTECTED_ROUTES but, unlike
   // /profile and /orders, it was never disallowed here — a pre-existing gap, closed

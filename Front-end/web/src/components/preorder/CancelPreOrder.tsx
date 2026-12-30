@@ -2,10 +2,9 @@
 
 import { useState } from 'react';
 import apiClient from '@/lib/api-client';
-import { API_ENDPOINTS } from '@/lib/constants';
 
 /** The customer's own cancel. Shown only while the server says it is allowed, and checked there again. */
-export default function CancelPreOrder({ orderId, onDone }: { orderId: string; onDone?: () => void }) {
+export default function CancelPreOrder({ url, onDone }: { url: string; onDone?: () => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -14,7 +13,7 @@ export default function CancelPreOrder({ orderId, onDone }: { orderId: string; o
     setBusy(true);
     setError('');
     try {
-      await apiClient.post(API_ENDPOINTS.PRE_ORDER_CANCEL(orderId), {});
+      await apiClient.post(url, {});
       onDone?.();
     } catch (e) {
       setError((e as Error).message || 'We could not cancel it. Please try again.');

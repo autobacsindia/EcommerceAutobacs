@@ -48,7 +48,7 @@ import { customerOwesUs } from './customerBalance.js';
 import { istDay } from '../utils/parcelEta.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
-import { notificationKey, stillRelevant, PROGRESS_EVENTS } from './orderNotificationRules.js';
+import { notificationKey, stillRelevant, waitsForBalance, PROGRESS_EVENTS } from './orderNotificationRules.js';
 import { customerJourney, reassuranceStage, createdTimeOf, STEP } from '../utils/customerJourney.js';
 import { officeMinutesBetween, isOfficeTime } from './followUp/officeClock.js';
 import { loadCustomerProgressConfig } from '../config/customerProgress.js';
@@ -282,7 +282,7 @@ export function onParcelPacked(orderId, shipment) {
  */
 export function dueProgressMessages(order, now, cfg) {
   const journey = customerJourney(order);
-  if (!journey || order.status !== 'processing') return [];
+  if (!journey || order.status !== 'processing' || waitsForBalance(order)) return [];
   const sent = new Set(order.notifiedStatuses || []);
   const t = now.getTime();
   const out = [];

@@ -13,7 +13,7 @@ jest.mock('next/navigation', () => jest.requireActual('@/test-utils/addressBarMo
 const NONE = { ready: false, moreTime: false, keepToken: false, extend: false, cancel: false, refund: false, recordRefund: false };
 const ROW = (over: Partial<StaffBooking> = {}): StaffBooking => ({
   id: 'o1', bookingId: 'PB-ABCD1234', stage: 'waiting_stock', customer: { name: 'Asha', phone: '98765', city: 'Kochi' },
-  product: 'Profender APEX kit', vehicle: 'Toyota Hilux High, 2025', modifications: 'None', price: 185000, token: 74000, freight: null, balance: 111000,
+  product: 'Profender APEX kit', vehicle: 'Toyota Hilux High, 2025', modifications: 'None', price: 185000, token: 92500, freight: null, balance: 92500,
   confirmedAt: '2026-12-30T08:00:00Z', cancelUntil: '2026-12-30T10:00:00Z', outerDate: '2027-04-29T08:00:00Z', readyAt: null, balanceDueAt: null, payUrl: null, lateCancel: false, refund: null,
   decisions: [], can: { ...NONE, ready: true }, ...over,
 });
@@ -34,7 +34,7 @@ it('ready to dispatch needs the freight typed, even when it is 0', async () => {
 });
 
 it('keeping a token needs a reason and the tick, and shows the server\'s refusal', async () => {
-  show(ROW({ stage: 'overdue', freight: 4500, balance: 115500, can: { ...NONE, moreTime: true, keepToken: true } }));
+  show(ROW({ stage: 'overdue', freight: 4500, balance: 97000, can: { ...NONE, moreTime: true, keepToken: true } }));
   fireEvent.click(await screen.findByRole('button', { name: 'Close and keep token' }));
   const go = screen.getByRole('button', { name: 'Close and keep token' });
   fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'No answer' } });
@@ -53,10 +53,10 @@ it('shows no buttons to someone who may only look', async () => {
 });
 
 it('sending a refund shows the amount first, and reloads the list even when it fails', async () => {
-  show(ROW({ stage: 'closed', refund: { state: 'due', amount: 74000, problem: '' }, can: { ...NONE, refund: true } }));
-  expect(await screen.findByText(/Refund to send: ₹74,000/)).toBeInTheDocument();
+  show(ROW({ stage: 'closed', refund: { state: 'due', amount: 92500, problem: '' }, can: { ...NONE, refund: true } }));
+  expect(await screen.findByText(/Refund to send: ₹92,500/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Send refund' }));
-  expect(screen.getByText(/Razorpay sends ₹74,000/)).toBeInTheDocument();
+  expect(screen.getByText(/Razorpay sends ₹92,500/)).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   post.mockRejectedValue(new Error('Not enough balance'));
   fireEvent.click(screen.getByRole('button', { name: 'Send refund' }));

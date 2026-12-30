@@ -16,6 +16,7 @@ import { runSalesNudges } from './gtmSales/nudges.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
 import { sweepPreOrders } from './preOrderStaffService.js';
+import { closeUnpaidOnOrders } from './onOrderService.js';
 import { recheckRefunds as recheckPreOrderRefunds } from './preOrderRefundService.js';
 import { sweepOpenRefunds } from './refundSweepService.js';
 import { recomputeSalesScores } from './salesScoreService.js';
@@ -1083,6 +1084,7 @@ class CronService {
           .catch(err => console.error('[CronService] Pay-later sweep failed:', err.message))
           // Pre-orders: lost emails, balance reminders, overdue balances waiting for a decision.
           .then(() => sweepPreOrders())
+          .then(() => closeUnpaidOnOrders())
           .catch(err => console.error('[CronService] Pre-order sweep failed:', err.message))
           .then(() => recheckPreOrderRefunds())
           .catch(err => console.error('[CronService] Pre-order refund check failed:', err.message))

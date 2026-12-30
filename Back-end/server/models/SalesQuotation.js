@@ -120,6 +120,38 @@ const BuyerSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/**
+ * "On-order": an item that is coming later, sold as a pre-order (services/onOrderService.js).
+ * Procurement and then Accounts approve THIS version; any edit removes the whole block, so
+ * an approval can never cover other prices. `token` is the secret in the customer's link and
+ * exists only once both have approved.
+ */
+const OnOrderStepSchema = new mongoose.Schema(
+  {
+    decision: { type: String, enum: ['approved', 'rejected'], required: true },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    byName: { type: String, default: '' },
+    at: { type: Date, required: true },
+    note: { type: String, default: '' },
+  },
+  { _id: false }
+);
+const OnOrderSchema = new mongoose.Schema(
+  {
+    status: { type: String, enum: ['procurement', 'accounts', 'approved', 'rejected'], required: true },
+    version: { type: Number, required: true },
+    expectedBy: { type: Date, required: true },
+    note: { type: String, default: '' },
+    sentAt: { type: Date, required: true },
+    sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    sentByName: { type: String, default: '' },
+    procurement: { type: OnOrderStepSchema, default: undefined },
+    accounts: { type: OnOrderStepSchema, default: undefined },
+    token: { type: String, default: undefined },
+  },
+  { _id: false }
+);
+
 const SalesQuotationSchema = new mongoose.Schema(
   {
     number: { type: String, required: true },
@@ -143,6 +175,7 @@ const SalesQuotationSchema = new mongoose.Schema(
     totalAmount: { type: Number, required: true }, // subtotal − discount.amount
     // Absent when the discount is 10% or less (nothing to approve) or never asked.
     discountApproval: { type: DiscountApprovalSchema, default: undefined },
+    onOrder: { type: OnOrderSchema, default: undefined },
     buyer: { type: BuyerSchema, default: undefined },
     notes: { type: String, default: '' },
 

@@ -25,6 +25,7 @@ import { STAFF_TEAMS } from '../config/staff.js';
 import { PRE_ORDER } from '../config/preOrder.js';
 import {
   balanceOf, isConfirmedPreOrder, lateCancelOpen, preOrderStage, refundState, refundTotal, vehicleLabel,
+  expectedNow, isLongDated,
 } from '../utils/preOrder.js';
 import { inChaseHours, istDayKey } from '../utils/payLater.js';
 import { publicEmail } from '../utils/customerContact.js';
@@ -292,6 +293,9 @@ export function shapeRow(o, actor, now = new Date()) {
     confirmedAt: p.confirmedAt,
     cancelUntil: p.cancelUntil,
     outerDate: p.outerDate,
+    expectedBy: expectedNow(p),
+    /** The refund date is fixed: a new date only tells the customer when to expect it. */
+    refundDateFixed: isLongDated(p),
     readyAt: p.readyAt || null,
     balanceDueAt: p.balanceDueAt || null,
     payUrl: waiting?.linkUrl || null,

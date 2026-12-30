@@ -599,7 +599,7 @@ export default function OrderDetailPage() {
                 {getStatusIcon(order.status)}
                 {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
               </div>
-              <PaymentStatusTag paymentStatus={order.paymentStatus} />
+              <PaymentStatusTag paymentStatus={order.paymentStatus} tokenPaid={!!order.preOrder?.confirmedAt} />
             </div>
           </div>
           {/* One picture + words for where the order is now. Keyed by the update, so a
@@ -925,7 +925,8 @@ export default function OrderDetailPage() {
               <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="text-ink/70">{formatRupees((order.priceUpdate?.tax ?? order.tax ?? 0), { exact: true })}</span></div>
               {/* Itemised delivery fees from the order's own snapshot (older orders: one
                   Shipping row, "₹0 (no delivery fee)" when nothing was charged). */}
-              <OrderDeliveryFees fees={order.deliveryFees} shippingCost={order.shippingCost} savings={order.savings ?? null} />
+              <OrderDeliveryFees fees={order.deliveryFees} shippingCost={order.shippingCost} savings={order.savings ?? null}
+                legacyNoChargeLabel={order.preOrder && order.preOrder.freight == null ? 'Billed with the balance' : undefined} />
               {(order.discount || 0) > 0 && (
                 <div className="flex justify-between"><span className="text-ink-muted">{order.salesDiscount?.percent ? `Discount (${order.salesDiscount.percent}%)` : 'Discount'}</span><span className="text-green-700">-{formatRupees((order.discount || 0), { exact: true })}</span></div>
               )}
@@ -1153,7 +1154,7 @@ export default function OrderDetailPage() {
                   </div>
                   <div className="text-right flex flex-col items-end gap-2 shrink-0">
                     <p className="font-display font-bold text-gold">{formatRupees(((item.price || 0) * (item.quantity || 0)), { exact: true })}</p>
-                    {product?._id && (
+                    {product?._id && !order.preOrder && (
                       <button onClick={() => handleBuyAgain(item)} disabled={addingToCart === item._id} className="flex items-center gap-1 text-[15px] text-gold hover:text-obsidian hover:bg-gold border border-gold/30 px-2 py-1 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-display font-bold">
                         {addingToCart === item._id ? <div className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" /> : <ShoppingCart className="h-3 w-3" />}
                         Buy Again

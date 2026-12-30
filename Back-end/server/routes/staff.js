@@ -178,6 +178,7 @@ import {
   createQuotation, updateQuotation, cancelQuotation, acceptQuotation, holdQuotation, resumeQuotation,
   getQuotation, listQuotations, getQuotationDocument, listQuotesToChase,
 } from '../services/salesQuotationService.js';
+import { sendOnOrder } from '../services/onOrderService.js';
 import { requestApproval, decideApproval, canDecide } from '../services/quotationApprovalService.js';
 import { loadReadable, mayRead as mayReadQuotation } from '../services/salesQuotationService.js';
 import { claimQuotation, shareQuotation } from '../services/partnerQuotationService.js';
@@ -428,6 +429,11 @@ router.post('/sales/quotations/:id/share', validateQuotationIdParam, validateReq
 
 router.post('/sales/quotations/:id/cancel', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, quotation: await cancelQuotation(req.user, req.params.id, req) });
+}));
+
+// @route  POST /staff/sales/quotations/:id/on-order { expectedBy: YYYY-MM-DD, note? } — send for Procurement's and Accounts' approval
+router.post('/sales/quotations/:id/on-order', validateQuotationIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, quotation: await sendOnOrder(req.user, req.params.id, req.body || {}, req) });
 }));
 
 // @route  POST /staff/sales/quotations/:id/hold { until?, note? } — "On hold — customer thinking"

@@ -67,7 +67,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   // Supplier enquiries carry their own hot-soup deadline, so they sit beside Orders.
   procurement: [
     HEAD_ACTION,
-    { title: 'Orders', hrefs: ['/team/procurement', '/team/supplier-enquiries', '/team/deliveries', '/team/returns', '/team/orders/delivered'] },
+    { title: 'Orders', hrefs: ['/team/procurement', '/team/pre-orders', '/team/supplier-enquiries', '/team/deliveries', '/team/returns', '/team/orders/delivered'] },
     { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/partners', '/team/couriers'] },
     { title: 'Tools', hrefs: ['/team/price-calculator', '/team/shipping-calculator'] },
   ],

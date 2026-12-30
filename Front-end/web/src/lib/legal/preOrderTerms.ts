@@ -15,11 +15,21 @@
  *   5.4, 6.1, 9.3, 10.3  refunds take 5 to 9 business days, as on /returns (was 3 to 5)
  *   6.1                  the 2-hour cancellation refund is full (was less gateway charges)
  *   10.2                 damage is reported within 7 days, as on /returns (was 4)
+ *   5.1, 5.3             token 50%, balance 50% (were 40% and 60%)
+ *   9.3, 9.4             an expected date beyond 120 days is itself the refund date, and fixed
  *   12.1                 enterprise = a valid GSTIN only, as in /terms section 21
  */
 
 /** The number customers see. The ISO date in legalVersions.ts is what orders record. */
-export const PREORDER_TERMS_LABEL = '1.0';
+export const PREORDER_TERMS_LABEL = '1.1';
+
+/** Mirror of Back-end/server/config/preOrder.js TOKEN_PERCENT; preOrderTerms.test.ts compares them. */
+export const PREORDER_TOKEN_PERCENT = 50;
+
+/** The rule in plain words, shown wherever a customer is about to pay or owes the balance. */
+export const PREORDER_PLAIN_RULE =
+  'You pay 50% now and the other 50%, plus freight, when your product is ready to dispatch. '
+  + 'If you do not pay the balance on time, you lose the 50% you already paid.';
 
 export interface PreOrderClause { n: string; text: string }
 export interface PreOrderSection { heading: string; clauses: PreOrderClause[] }
@@ -62,9 +72,9 @@ export const PREORDER_TERMS: readonly PreOrderSection[] = [
   {
     heading: '5. Token Amount — Non-Refundable',
     clauses: [
-      { n: '5.1', text: 'The Token Amount is **40% (forty per cent) of the order value**, payable at the time of booking and **adjusted in full against the final invoice**.' },
+      { n: '5.1', text: 'The Token Amount is **50% (fifty per cent) of the order value**, payable at the time of booking and **adjusted in full against the final invoice**.' },
       { n: '5.2', text: 'Save as provided in clauses 5.4, 6.1 and 9, the **Token Amount is non-refundable, non-transferable and non-negotiable.**' },
-      { n: '5.3', text: 'The balance (60% of the order value, together with any charges under clause 8) is payable within **7 days** of the dispatch-ready intimation. **Dispatch commences only on receipt of the balance in full.** If the balance is not received within that period, the booking lapses, the Token Amount stands forfeited, and the allocated unit is released to the next customer in queue.' },
+      { n: '5.3', text: 'The balance (the remaining 50% of the order value, together with any charges under clause 8) is payable within **7 days** of the dispatch-ready intimation. **Dispatch commences only on receipt of the balance in full.** If the balance is not received within that period, the booking lapses, the Token Amount stands forfeited, and the allocated unit is released to the next customer in queue.' },
       { n: '5.4', text: 'The Token Amount is refunded in full, to the original payment method within **5 to 9 business days**, only where **Autobacs India is unable to fulfil the booking** — including manufacturer discontinuation, import restriction, allocation failure, or withdrawal of the campaign before your unit is allocated.' },
     ],
   },
@@ -97,9 +107,9 @@ export const PREORDER_TERMS: readonly PreOrderSection[] = [
     clauses: [
       { n: '9.1', text: 'Consistent with Section 8 of the Main Terms, delivery times are **estimates and not guaranteed**. Pre-order timelines depend on the manufacturer\'s production schedule, international freight, port handling and customs clearance.' },
       { n: '9.2', text: 'Autobacs India is not liable for delay or non-delivery caused by events beyond its reasonable control, including manufacturer shutdown, shipping or port disruption, customs delay, change in import policy, strike, natural disaster, epidemic, war or governmental action. Delivery timelines stand extended by the duration of the event, and such delay does not entitle you to cancellation, refund of the Token Amount, or compensation.' },
-      { n: '9.3', text: '**Outer Delivery Date.** If the product has not been dispatched within **120 days**† of the Pre-Order Confirmation, you may cancel your booking and receive a full refund of all amounts paid, to the original payment method, within **5 to 9 business days**. This is your sole remedy for delay.' },
-      { n: '9.4', text: '† **The 120-day period stands extended by the duration of any event described in clause 9.2.** Where such an event occurs, Autobacs India will notify you of the event and the revised Outer Delivery Date. The refund right at clause 9.3 arises only on expiry of the Outer Delivery Date as so extended.' },
-      { n: '9.5', text: 'The 120-day period further excludes any period of delay attributable to you, including any period between the dispatch-ready intimation and receipt of the balance under clause 5.3.' },
+      { n: '9.3', text: '**Outer Delivery Date.** If the product has not been dispatched within **120 days**† of the Pre-Order Confirmation, you may cancel your booking and receive a full refund of all amounts paid, to the original payment method, within **5 to 9 business days**. Where the expected date shown to you before you paid is more than 120 days after the Pre-Order Confirmation, **that expected date is the Outer Delivery Date instead**, and it does not move if we later give you a new expected date. This is your sole remedy for delay.' },
+      { n: '9.4', text: '† **The 120-day period stands extended by the duration of any event described in clause 9.2.** Where such an event occurs, Autobacs India will notify you of the event and the revised Outer Delivery Date. The refund right at clause 9.3 arises only on expiry of the Outer Delivery Date as so extended. This clause and clause 9.2 do not extend an Outer Delivery Date that is the expected date shown to you before you paid.' },
+      { n: '9.5', text: 'The time allowed under clause 9.3 further excludes any period of delay attributable to you, including any period between the dispatch-ready intimation and receipt of the balance under clause 5.3.' },
       { n: '9.6', text: 'The right at clause 9.3 must be exercised in writing within 15 days of the Outer Delivery Date. If not exercised within that period, the booking continues on these Pre-Order Terms and the Token Amount remains non-refundable under clause 5.2.' },
     ],
   },
@@ -154,13 +164,13 @@ export const PREORDER_CONSENT =
   'By placing this pre-order I confirm that I have read and accept the Pre-Order Terms, which apply in addition to the Autobacs India Terms and Conditions. '
   + 'I understand this is an advance booking against future stock and that my unit is procured to order and allocated against my booking with the manufacturer. '
   + 'The price in my Pre-Order Confirmation is locked and inclusive of GST, and will not be revised for foreign exchange, freight or manufacturer price movement; only statutory changes in customs duty, GST or other government levies notified after my booking date will be passed on at actuals. '
-  + 'The Token Amount is 40% of the order value and is adjusted in full against my final invoice. '
+  + 'The Token Amount is 50% of the order value and is adjusted in full against my final invoice. '
   + 'I may cancel within 2 hours of placing my pre-order for a full refund, processed in 5 to 9 business days; **after that window my pre-order cannot be cancelled and the Token Amount is non-refundable, non-transferable and non-negotiable**. '
   + 'The balance is payable within 7 days of the dispatch-ready intimation and dispatch begins only on receipt of the balance in full; if it is not paid within that period, my booking lapses and the Token Amount stands forfeited. '
   + 'Freight, insurance, handling and door-delivery charges are billed separately at actuals and payable before dispatch. '
   + 'I confirm the vehicle make, model, variant and year declared by me are correct, and accept that incorrect fitment arising from incorrect details supplied by me is not refundable. '
   + 'Delivery timelines are estimates and stand extended by events outside Autobacs India\'s reasonable control, including manufacturer delay, shipping or port disruption, customs clearance or change in import policy, and such delay does not entitle me to cancellation, refund or compensation. '
-  + 'If my product is not dispatched within 120 days of confirmation — that period extending for any such event, and excluding any delay caused by me — I may cancel in writing within the following 15 days for a full refund. '
+  + 'If my product is not dispatched within 120 days of confirmation — that period extending for any such event, and excluding any delay caused by me — or by a later expected date shown to me before I paid, I may cancel in writing within the following 15 days for a full refund. '
   + 'Any damage, shortage or wrong item must be reported within 7 days of delivery with an unedited unboxing video.';
 
 export const PREORDER_CHECKBOX_LABEL = 'I have read and accept the Pre-Order Terms and Conditions.';

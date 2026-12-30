@@ -305,7 +305,7 @@ const OrderSchema = new mongoose.Schema({
   },
 
   /*
-    A pre-order booking (services/preOrderService.js). One product, booked with a 40%
+    A pre-order booking (services/preOrderService.js). One product, booked with a 50%
     token that is the first of `paymentParts`. `confirmedAt` is written ONLY by the
     verified token payment (razorpayService.processPaymentPart). paymentStatus stays
     `pending` until the balance is paid too, which is what keeps dispatch blocked.
@@ -329,6 +329,24 @@ const OrderSchema = new mongoose.Schema({
       },
       lockedPrice: { type: Number, required: true, min: 1 }, // rupees, GST included
       token: { type: Number, required: true, min: 1 },       // rupees
+      tokenPercent: Number,
+      // An on-order booking made by GTM (services/onOrderService.js): the quotation it came
+      // from, when we expect the item, and who approved it.
+      quotation: { type: mongoose.Schema.Types.ObjectId, ref: 'SalesQuotation' },
+      expectedBy: Date,    // shown before payment; never changed afterwards
+      refundByExpected: Boolean, // that date is the refund date: utils/preOrder.js isLongDated
+      newExpectedBy: Date, // a later date staff gave; it does not move the refund date
+      approvals: {
+        type: [new mongoose.Schema({
+          step: { type: String, enum: ['procurement', 'accounts'], required: true },
+          by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          byName: { type: String, default: '' },
+          at: { type: Date, required: true },
+          note: { type: String, default: '' },
+        }, { _id: false })],
+        default: undefined,
+      },
+      linkClaimedAt: Date, // one token link is opened at a time
       confirmedAt: Date,
       cancelUntil: Date,
       outerDate: Date,

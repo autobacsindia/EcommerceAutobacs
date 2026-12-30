@@ -5,7 +5,7 @@
  *   1. The customer picks a product whose editor says it can be pre-ordered, gives the
  *      vehicle and address, and ticks the consent box.
  *   2. createBooking prices it HERE from the catalogue, snapshots everything they agreed
- *      to on a new order, and opens a Razorpay link for exactly 40%.
+ *      to on a new order, and opens a Razorpay link for exactly 50%.
  *   3. The VERIFIED payment_link.paid webhook (or the reconciliation sweep replaying it)
  *      confirms the booking inside razorpayService.processPaymentPart. Nothing here, and
  *      nothing the browser says, ever confirms one.
@@ -24,7 +24,7 @@ import { isFeatureOn } from './featureFlagService.js';
 import { buyerInputForAccount, isBusinessAccount } from './customerTypeService.js';
 import { resolveBuyerAndAcceptance } from './buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
-import { PRE_ORDER, PRE_ORDER_FLAG } from '../config/preOrder.js';
+import { PRE_ORDER, PRE_ORDER_FLAG, WEBSITE_BOOKING } from '../config/preOrder.js';
 import { CURRENT_PREORDER_TERMS_VERSION } from '../config/legalDocuments.js';
 import { bookingIdFor, cleanVehicle, customerPreOrder, splitPrice } from '../utils/preOrder.js';
 import { isPreOrderable } from '../utils/preOrderProduct.js';
@@ -41,7 +41,7 @@ const inr = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigi
 export const isPreOrderOpen = () => isFeatureOn(PRE_ORDER_FLAG.app, PRE_ORDER_FLAG.key);
 
 async function assertOpen() {
-  if (!(await isPreOrderOpen())) throw fail('Pre-orders are not open right now.', 404);
+  if (!WEBSITE_BOOKING.open || !(await isPreOrderOpen())) throw fail('Pre-orders are not open right now.', 404);
 }
 
 /** Price one unit from the catalogue, exactly as the product page shows it to this buyer. */
@@ -179,6 +179,7 @@ export async function createBooking(user, body = {}, ctx = {}) {
     vehicle,
     lockedPrice: money.price,
     token: money.token,
+    tokenPercent: PRE_ORDER.TOKEN_PERCENT,
   };
   await draft.save();
 

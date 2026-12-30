@@ -16,13 +16,13 @@ const get = apiClient.get as jest.Mock;
 const post = apiClient.post as jest.Mock;
 const quote = {
   product: { id: 'p1', name: 'Profender APEX kit', image: null }, variant: null,
-  price: 185000, token: 74000, balance: 111000, tokenPercent: 40, termsVersion: CURRENT_PREORDER_TERMS_VERSION,
+  price: 185000, token: 92500, balance: 92500, tokenPercent: 50, termsVersion: CURRENT_PREORDER_TERMS_VERSION,
 };
 const type = (name: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
 async function filled() {
   render(<BookingForm productId="p1" variantId={null} slug="apex" />);
-  await screen.findByRole('button', { name: /74,000.*token/ });
+  await screen.findByRole('button', { name: /92,500.*token/ });
   type('Make', 'Toyota'); type('Model', 'Hilux'); type('Variant', 'High 4x4 AT'); type('Year', '2025');
   type('Changes made to the vehicle', 'None');
   type(/House/, 'Rose Villa'); type(/Street/, 'MG Road, Edappally'); type(/Landmark/, 'Opp. Lulu Mall');
@@ -38,7 +38,7 @@ beforeEach(() => {
 
 it('shows the server\'s token and balance, and the consent box starts unticked', async () => {
   await filled();
-  expect(screen.getByText(/1,11,000/)).toBeInTheDocument();
+  expect(screen.getByText(/92,500.*plus freight/)).toBeInTheDocument();
   expect(box()).not.toBeChecked();
   pay();
   expect(await screen.findByRole('alert')).toHaveTextContent('accept the Pre-Order Terms');

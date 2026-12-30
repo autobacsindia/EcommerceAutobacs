@@ -8,7 +8,7 @@ export default function PreOrderNote({ preOrder: p }: { preOrder: WorkRow['preOr
     <div role="note" className="space-y-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
       <p className="font-semibold">Pre-order {p.bookingId}</p>
       {p.doNotBuyUntil && <p>Do not buy before {formatDateTimeIST(p.doNotBuyUntil)}. The customer can still cancel for a full refund.</p>}
-      {!p.balancePaid && <p>Only the 40% token is paid. It cannot be dispatched until the balance is paid.</p>}
+      {!p.balancePaid && <p>Only the 50% token is paid. It cannot be dispatched until the balance is paid.</p>}
       <p>Vehicle: {p.vehicle}. Changes: {p.modifications}</p>
       {p.dispatchBy && <p>Dispatch by {formatLongDateIST(p.dispatchBy)}.</p>}
     </div>

@@ -48,8 +48,10 @@ const ACTIONS: readonly Action[] = [
     note: { label: 'Reason' },
   },
   {
-    path: 'extend', can: 'extend', label: 'Move dispatch date', tone: 'plain',
-    text: () => 'Only for something outside our control, such as a port strike or a customs delay.',
+    path: 'extend', can: 'extend', label: 'Give a later date', tone: 'plain',
+    text: (b) => (b.refundDateFixed
+      ? 'Tells the customer the new expected date. Their full-refund date does not move.'
+      : 'Only for something outside our control, such as a port strike or a customs delay.'),
     value: { field: 'days', label: 'How many more days? (1 to 120)', mode: 'numeric' },
     note: { label: 'What happened? The customer reads this.' },
   },

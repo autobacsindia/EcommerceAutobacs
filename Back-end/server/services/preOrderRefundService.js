@@ -24,7 +24,7 @@ import orderStatusService from './orderStatusService.js';
 import { cleanNote, decision, loadBooking, mayDecide, shapeRow, stopLink } from './preOrderStaffService.js';
 import { enqueueNotification } from '../queue/queues.js';
 import { PRE_ORDER } from '../config/preOrder.js';
-import { customerCancelReason, customerPreOrder, refundState } from '../utils/preOrder.js';
+import { customerCancelReason, customerPreOrder, expectedNow, isLongDated, refundState } from '../utils/preOrder.js';
 import { istDayKey } from '../utils/payLater.js';
 import { toPaise } from '../utils/money.js';
 
@@ -184,6 +184,21 @@ export async function recheckRefunds({ limit = 50 } = {}) {
 
 // ── The outer date ─────────────────────────────────────────────────────────────
 
+/** A later expected date for a long-dated booking. The refund date does not move (clause 9.3). */
+async function giveNewExpectedDate(actor, order, { days, note, now }, req) {
+  const old = order.preOrder.newExpectedBy || null;
+  const newExpectedBy = new Date(new Date(expectedNow(order.preOrder)).getTime() + days * PRE_ORDER.DAY_MS);
+  const saved = await Order().findOneAndUpdate(
+    { _id: order._id, status: 'processing', 'preOrder.newExpectedBy': old },
+    { $set: { 'preOrder.newExpectedBy': newExpectedBy }, $push: { 'preOrder.decisions': decision(actor, 'extended', note, now) } },
+    { new: true, runValidators: true },
+  );
+  if (!saved) throw fail('This booking changed just now. Please reload.', 409);
+  auditLogger.logAction(req, 'UPDATE', 'Order', order._id, { change: 'preorder_new_expected_date', days, newExpectedBy, note });
+  enqueueNotification('send-preorder-email', { orderId: String(order._id), kind: 'extended', key: `extended_${istDayKey(newExpectedBy)}` });
+  return shapeRow(await loadBooking(String(order._id)), actor);
+}
+
 /** Clause 9.4: an event outside our control moves the outer date. The customer is told what and until when. */
 export async function extendOuterDate(actor, orderId, input = {}, req) {
   if (!mayDecide(actor)) throw fail('Only accounts or the admin can move the outer date.', 403);
@@ -193,6 +208,8 @@ export async function extendOuterDate(actor, orderId, input = {}, req) {
   const now = new Date();
   const order = await loadBooking(orderId);
   if (order.status !== 'processing') throw fail('This booking is closed or already dispatched.', 409);
+  // Its refund date is the expected date the customer saw before paying: that stays.
+  if (isLongDated(order.preOrder)) return giveNewExpectedDate(actor, order, { days, note, now }, req);
   const old = order.preOrder.outerDate;
   // The customer's right to a refund has already started: we may not take it back.
   if (new Date(old) <= now) throw fail('The outer date has already passed, so it cannot be moved. The customer may cancel for a refund.', 409);

@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata('/pre-order-terms', {
     title: 'Pre-Order Terms',
     description:
-      'The terms for pre-ordering a product from Autobacs India: the 40% token, price lock, balance payment, cancellation and delivery dates.',
+      'The terms for pre-ordering a product from Autobacs India: the 50% token, price lock, balance payment, cancellation and delivery dates.',
   });
 }
 

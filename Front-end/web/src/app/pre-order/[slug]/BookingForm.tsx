@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Book a pre-order: vehicle, address, consent, then Razorpay for the 40% token.
+ * Book a pre-order: vehicle, address, consent, then Razorpay for the 50% token.
  *
  * Every amount here comes from GET /pre-orders/quote. The price shown is sent back only
  * so the server can refuse (409) if it has changed; the server charges its own number.
@@ -16,14 +16,12 @@ import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatCurrency } from '@/lib/utils';
 import StreetFields from '@/components/address/StreetFields';
-import BoldText from '@/components/preorder/BoldText';
+import { card, ConsentSection, EMPTY_VEHICLE, input, label, PriceSection, title, VehicleSection, vehicleProblem } from '@/components/preorder/bookingUi';
 import { firstAddressError, validateCheckoutAddress, type CheckoutAddressInput } from '@/lib/checkout/addressValidation';
 import { randomKey } from '@/lib/checkout/orderAttemptKey';
 import { enterpriseBlockError } from '@/lib/legal/checkoutBuyer';
 import { BUYER_TYPES, checkGstin, normalizeGstin } from '@/lib/legal/buyerTypes';
 import { CURRENT_PREORDER_TERMS_VERSION } from '@/lib/legal/legalVersions';
-import { PREORDER_CHECKBOX_LABEL, PREORDER_CONSENT } from '@/lib/legal/preOrderTerms';
-import { PREORDER_TERMS_PATH } from '@/lib/preorder/preOrderSwitch';
 
 export interface PreOrderQuote {
   product: { id: string; name: string; image: string | null };
@@ -35,13 +33,6 @@ export interface PreOrderQuote {
   termsVersion: string;
 }
 
-const VEHICLE_FIELDS = [
-  ['make', 'Make', 'Toyota'],
-  ['model', 'Model', 'Hilux'],
-  ['variant', 'Variant', 'High 4x4 AT'],
-  ['year', 'Year', '2025'],
-] as const;
-
 const PLACE_FIELDS = [
   ['fullName', 'Full name', 'name'],
   ['phone', 'Mobile number', 'tel'],
@@ -50,10 +41,6 @@ const PLACE_FIELDS = [
   ['postalCode', 'PIN code', 'postal-code'],
 ] as const;
 
-const input = 'w-full bg-obsidian-raised border border-hairline text-ink placeholder:text-ink-muted rounded-lg px-4 py-2.5 focus:outline-none focus:border-gold font-display text-sm';
-const label = 'mb-1 block text-sm text-ink/70 font-display';
-const card = 'bg-obsidian border border-hairline rounded-lg p-6';
-const title = 'font-display text-ink text-lg mb-4';
 
 export default function BookingForm({ productId, variantId, slug }: { productId: string; variantId: string | null; slug: string }) {
   useRequireAuth();
@@ -64,7 +51,7 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const [vehicle, setVehicle] = useState({ make: '', model: '', variant: '', year: '', modifications: '' });
+  const [vehicle, setVehicle] = useState(EMPTY_VEHICLE);
   const [address, setAddress] = useState<CheckoutAddressInput>({
     fullName: '', houseNumber: '', street: '', landmark: '', city: '', state: '', postalCode: '', phone: '',
   });
@@ -96,9 +83,8 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
   }, [user]);
 
   const problem = (): string | null => {
-    for (const [field, name] of VEHICLE_FIELDS) if (!vehicle[field].trim()) return `Enter your vehicle's ${name.toLowerCase()}.`;
-    if (!/^\d{4}$/.test(vehicle.year.trim())) return 'Enter the year your vehicle was made, e.g. 2025.';
-    if (!vehicle.modifications.trim()) return 'Tell us about any changes made to your vehicle, or write "None".';
+    const wrongVehicle = vehicleProblem(vehicle);
+    if (wrongVehicle) return wrongVehicle;
     const wrongAddress = firstAddressError(validateCheckoutAddress(address));
     if (wrongAddress) return wrongAddress;
     const wrongBusiness = enterpriseBlockError({
@@ -182,38 +168,9 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
           {quote.variant && <p className="font-display text-ink-muted">{quote.variant.label}</p>}
         </div>
 
-        <section className={card} aria-label="Price">
-          <dl className="space-y-2 font-display text-sm text-ink/80">
-            <div className="flex justify-between"><dt>Price, GST included</dt><dd>{formatCurrency(quote.price)}</dd></div>
-            <div className="flex justify-between text-base font-bold text-ink"><dt>Token to pay now ({quote.tokenPercent}%)</dt><dd>{formatCurrency(quote.token)}</dd></div>
-            <div className="flex justify-between"><dt>Balance before dispatch</dt><dd>{formatCurrency(quote.balance)}</dd></div>
-          </dl>
-          <p className="mt-3 font-display text-xs text-ink-muted">Freight, insurance and handling are billed at actual cost with the balance. Coupons do not apply to pre-orders.</p>
-        </section>
+        <PriceSection {...quote} note="Coupons do not apply to pre-orders." />
 
-        <section className={card}>
-          <h2 className={title}>Your vehicle</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {VEHICLE_FIELDS.map(([field, name, example]) => (
-              <div key={field}>
-                <label htmlFor={`v-${field}`} className={label}>{name}</label>
-                <input
-                  id={`v-${field}`} className={input} value={vehicle[field]} placeholder={`e.g. ${example}`}
-                  maxLength={field === 'year' ? 4 : 60} inputMode={field === 'year' ? 'numeric' : undefined}
-                  onChange={(e) => setVehicle({ ...vehicle, [field]: e.target.value })}
-                />
-              </div>
-            ))}
-            <div className="sm:col-span-2">
-              <label htmlFor="v-mods" className={label}>Changes made to the vehicle</label>
-              <textarea
-                id="v-mods" rows={2} maxLength={500} className={input} value={vehicle.modifications}
-                placeholder={'Lift kit, larger tyres, bumper… or write "None"'}
-                onChange={(e) => setVehicle({ ...vehicle, modifications: e.target.value })}
-              />
-            </div>
-          </div>
-        </section>
+        <VehicleSection vehicle={vehicle} onChange={setVehicle} />
 
         <section className={card}>
           <h2 className={title}>Delivery address</h2>
@@ -269,17 +226,7 @@ export default function BookingForm({ productId, variantId, slug }: { productId:
           )}
         </section>
 
-        <section className={card}>
-          <h2 className={title}>Please read before you book</h2>
-          <p className="font-display text-sm leading-relaxed text-ink/70"><BoldText text={PREORDER_CONSENT} /></p>
-          <p className="mt-3 font-display text-sm">
-            <Link href={PREORDER_TERMS_PATH} target="_blank" className="text-ink underline">Read the full Pre-Order Terms</Link>
-          </p>
-          <label className="mt-4 flex items-start gap-3 font-display text-sm font-bold text-ink">
-            <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
-            {PREORDER_CHECKBOX_LABEL}
-          </label>
-        </section>
+        <ConsentSection accepted={accepted} onChange={setAccepted} />
 
         {error && <p role="alert" className="font-display text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={sending} className="w-full rounded-full bg-gold px-6 py-4 font-display font-bold text-white disabled:opacity-50">

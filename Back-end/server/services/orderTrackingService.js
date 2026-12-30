@@ -536,7 +536,7 @@ class OrderTrackingService {
       const order = await Order.findOne({ trackingNumber })
         .select([
           'trackingNumber carrier trackingEvents status estimatedDelivery deliveredAt shippingAddress',
-          'paymentStatus paidAt createdAt items.product returnRequest.status returnRequest.requestedAt',
+          'preOrder.bookingId paymentStatus paidAt createdAt items.product returnRequest.status returnRequest.requestedAt',
           // Parcel fields the journey and delivery updates read — not who recorded them
           // (byName / setByName) nor the staff-only overdue reasons.
           'shipments._id shipments.status shipments.shippedAt shipments.deliveredAt shipments.estimatedDelivery',

@@ -56,11 +56,11 @@ async function booking({ agoMs = 10 * DAY, ...over } = {}) {
     items: [{ product: new mongoose.Types.ObjectId(), quantity: 1, price: 185000, name: 'Profender APEX kit' }],
     shippingAddress: { fullName: 'Asha Menon', phone: '9876543210', addressLine1: 'MG Road', city: 'Kochi', state: 'Kerala', postalCode: '682024', country: 'India' },
     subtotal: 185000, totalAmount: 185000, shippingCost: 0, status: 'processing', paymentStatus: 'pending',
-    paymentParts: [{ amount: 74000, linkId: `plink_t${++n}`, linkUrl: 'https://rzp.io/i/t', expiresAt: at, status: 'paid', gatewayPaymentId: `pay_t${n}`, paidAt: at, createdAt: at }],
+    paymentParts: [{ amount: 92500, linkId: `plink_t${++n}`, linkUrl: 'https://rzp.io/i/t', expiresAt: at, status: 'paid', gatewayPaymentId: `pay_t${n}`, paidAt: at, createdAt: at }],
     preOrder: {
       bookingId: `PB-${String(id).slice(-8).toUpperCase()}`, termsVersion: '1.0', acceptedAt: at,
       vehicle: { make: 'Toyota', model: 'Hilux', variant: 'High', year: 2025, modifications: 'None' },
-      lockedPrice: 185000, token: 74000, confirmedAt: at, cancelUntil: new Date(at.getTime() + 2 * HOUR), outerDate: new Date(at.getTime() + 120 * DAY),
+      lockedPrice: 185000, token: 92500, confirmedAt: at, cancelUntil: new Date(at.getTime() + 2 * HOUR), outerDate: new Date(at.getTime() + 120 * DAY),
       sent: { confirmation: { claimedAt: at, sentAt: at } },
       ...over,
     },
@@ -75,13 +75,13 @@ describe('ready to dispatch', () => {
   it('asks for exactly price − token + freight, due in 7 days, and tells the customer once', async () => {
     const o = await ready();
     expect(o).toMatchObject({ totalAmount: 189500, shippingCost: 4500, paymentStatus: 'pending', status: 'processing' });
-    expect(o.paymentParts.map((p) => [p.amount, p.status])).toEqual([[74000, 'paid'], [115500, 'pending']]);
+    expect(o.paymentParts.map((p) => [p.amount, p.status])).toEqual([[92500, 'paid'], [97000, 'pending']]);
     expect(o.preOrder).toMatchObject({ lockedPrice: 185000, freight: 4500 });
     expect(o.preOrder.balanceDueAt - o.preOrder.readyAt).toBe(7 * DAY);
     expect(o.preOrder.decisions[0]).toMatchObject({ action: 'ready', byName: 'operations person' });
-    expect(makeLink.mock.calls[0][2].part).toMatchObject({ amount: 115500, ref: 2 });
+    expect(makeLink.mock.calls[0][2].part).toMatchObject({ amount: 97000, ref: 2 });
     expect(jobs).toEqual([{ name: 'send-preorder-email', orderId: String(o._id), kind: 'ready', key: 'ready' }]);
-    expect(customerPreOrder(o)).toMatchObject({ stage: 'balance_due', balance: 115500, freight: 4500, payAmount: 115500 });
+    expect(customerPreOrder(o)).toMatchObject({ stage: 'balance_due', balance: 97000, freight: 4500, payAmount: 97000 });
   });
 
   it('two people at once make one link', async () => {
@@ -113,7 +113,7 @@ describe('ready to dispatch', () => {
     await expect(svc.markReady(OPS, fresh._id, { freight: 0 })).rejects.toMatchObject({ statusCode: 409 });
     const o = await booking();
     await svc.markReady(OPS, o._id, { freight: 0 });
-    expect((await again(o)).paymentParts[1].amount).toBe(111000);
+    expect((await again(o)).paymentParts[1].amount).toBe(92500);
     await expect(svc.markReady(OPS, o._id, { freight: 0 })).rejects.toMatchObject({ statusCode: 409 });
   });
 });
@@ -122,7 +122,7 @@ describe('the balance', () => {
   it('the same webhook twice pays it once, and only then can it be dispatched', async () => {
     const o = await ready();
     expect((await orderStatusService.updateOrderStatus(String(o._id), 'shipped', { isAdmin: true })).success).toBe(false);
-    const pay = capture(115500);
+    const pay = capture(97000);
     const link = o.paymentParts[1].linkId;
     await razorpayService.processPaymentPart(String(o._id), link, pay);
     await razorpayService.processPaymentPart(String(o._id), link, pay);
@@ -143,7 +143,7 @@ describe('the balance', () => {
 
   it('a missed webhook is recovered by the reconciliation sweep', async () => {
     const o = await ready();
-    jest.spyOn(razorpayService, 'fetchPaymentLinkCaptures').mockResolvedValue({ status: 'paid', payments: [capture(115500)] });
+    jest.spyOn(razorpayService, 'fetchPaymentLinkCaptures').mockResolvedValue({ status: 'paid', payments: [capture(97000)] });
     expect((await reconcileSalesLinks({ now: Date.now() + HOUR })).recovered).toBe(1);
     expect((await again(o)).paymentStatus).toBe('paid');
   });
@@ -170,7 +170,7 @@ describe('more time', () => {
     await svc.giveMoreTime(ACCOUNTS, o._id, { days: 5, note: 'Loan delay' });
     const after = await again(o);
     expect(cancelLink).toHaveBeenCalledWith(o.paymentParts[1].linkId);
-    expect(after.paymentParts.map((p) => [p.amount, p.status])).toEqual([[74000, 'paid'], [115500, 'cancelled'], [115500, 'pending']]);
+    expect(after.paymentParts.map((p) => [p.amount, p.status])).toEqual([[92500, 'paid'], [97000, 'cancelled'], [97000, 'pending']]);
   });
 
   it('stops when Razorpay will not cancel the old link: it was probably just paid', async () => {
@@ -217,7 +217,7 @@ describe('closing a booking and keeping the token', () => {
 
   it('a balance that lands while it is being closed wins', async () => {
     const o = await overdue();
-    cancelLink.mockImplementation(async (linkId) => { await razorpayService.processPaymentPart(String(o._id), linkId, capture(115500)); });
+    cancelLink.mockImplementation(async (linkId) => { await razorpayService.processPaymentPart(String(o._id), linkId, capture(97000)); });
     await expect(svc.keepToken(ACCOUNTS, o._id, YES)).rejects.toMatchObject({ statusCode: 409 });
     expect(await again(o)).toMatchObject({ status: 'processing', paymentStatus: 'paid' });
   });
@@ -327,7 +327,7 @@ describe('emails', () => {
     expect(await emailPreOrder(o._id, 'ready')).toEqual({ status: 'sent' });
     expect(await emailPreOrder(o._id, 'ready')).toEqual({ status: 'already-sent' });
     expect(send).toHaveBeenCalledTimes(2);
-    await razorpayService.processPaymentPart(String(o._id), o.paymentParts[1].linkId, capture(115500));
+    await razorpayService.processPaymentPart(String(o._id), o.paymentParts[1].linkId, capture(97000));
     expect(await emailPreOrder(o._id, 'reminder', 'reminder_1_x')).toEqual({ status: 'not-current' });
   });
 
@@ -337,7 +337,7 @@ describe('emails', () => {
     const o = (await ready()).toObject();
     const { subject, text, html } = PRE_ORDER_EMAILS.ready({ order: o, company: companyInfo });
     expect(subject).toContain(o.preOrder.bookingId);
-    for (const s of ['1,15,500', '4,500', '74,000', '1,85,000']) { expect(text).toContain(s); expect(html).toContain(s); }
+    for (const s of ['97,000', '4,500', '92,500', '1,85,000']) { expect(text).toContain(s); expect(html).toContain(s); }
     expect(html).toContain(o.paymentParts[1].linkUrl);
     const kept = PRE_ORDER_EMAILS.token_kept({ order: o, company: companyInfo });
     expect(kept.text).toMatch(/not refunded/);

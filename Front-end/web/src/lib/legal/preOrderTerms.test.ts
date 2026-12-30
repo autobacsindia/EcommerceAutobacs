@@ -5,7 +5,9 @@
 import fs from 'fs'
 import path from 'path'
 import { CURRENT_PREORDER_TERMS_VERSION } from './legalVersions'
-import { PREORDER_CHECKBOX_LABEL, PREORDER_CONSENT, PREORDER_TERMS, PREORDER_TERMS_INTRO } from './preOrderTerms'
+import {
+  PREORDER_CHECKBOX_LABEL, PREORDER_CONSENT, PREORDER_PLAIN_RULE, PREORDER_TERMS, PREORDER_TERMS_INTRO, PREORDER_TOKEN_PERCENT,
+} from './preOrderTerms'
 
 const REPO = path.join(process.cwd(), '..', '..')
 const snapshot = fs.readFileSync(path.join(REPO, 'docs', 'legal', `preOrderTerms-${CURRENT_PREORDER_TERMS_VERSION}.md`), 'utf8')
@@ -40,5 +42,12 @@ it('keeps the owner-approved numbers in the terms AND in the consent text', () =
   expect(clause('12.1')).toContain('GSTIN')
   expect(PREORDER_CONSENT).toContain('5 to 9 business days')
   expect(PREORDER_CONSENT).toContain('within 7 days of delivery')
-  expect(PREORDER_CONSENT).toContain('40% of the order value')
+  expect(PREORDER_CONSENT).toContain('50% of the order value')
+})
+
+it('the percentage is the one the server charges, in every place it is written', () => {
+  const src = fs.readFileSync(path.join(REPO, 'Back-end', 'server', 'config', 'preOrder.js'), 'utf8')
+  expect(Number(src.match(/TOKEN_PERCENT: (\d+)/)![1])).toBe(PREORDER_TOKEN_PERCENT)
+  for (const t of [clause('5.1'), PREORDER_CONSENT, PREORDER_PLAIN_RULE]) expect(t).toContain(`${PREORDER_TOKEN_PERCENT}%`)
+  expect(clause('5.3')).toContain(`remaining ${100 - PREORDER_TOKEN_PERCENT}%`)
 })

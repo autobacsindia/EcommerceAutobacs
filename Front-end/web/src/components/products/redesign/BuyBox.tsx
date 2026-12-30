@@ -32,7 +32,7 @@ import SaleCountdown, { useSaleCountdown } from '@/components/products/SaleCount
 import EmiOptions from '@/components/products/redesign/EmiOptions';
 import NotifyMeButton from '@/components/products/redesign/NotifyMeButton';
 import JoinWaitlistButton from '@/components/products/redesign/JoinWaitlistButton';
-import PreOrderButton from '@/components/preorder/PreOrderButton';
+import PreOrderButton, { usePreOrderOpen } from '@/components/preorder/PreOrderButton';
 import { useKeepFloatingButtonsClear } from '@/lib/floatingClearance';
 
 const TRUST_ICONS: Record<TrustIcon, typeof Shield> = { CreditCard, Shield, Truck, RotateCcw };
@@ -114,7 +114,7 @@ export default function BuyBox({
   const { chargeAtCheckout, offerLive: deliveryOfferLive, offerCode: deliveryOfferCode } = useDeliveryFeesPublic();
   // Delivery window ("Delivered by …"): the server's, from this product's size class.
   const delivery = useDeliveryEstimates([product._id]);
-  const badges = trustBadges(chargeAtCheckout);
+  const preOrderOpen = usePreOrderOpen(product);
   // For the add-to-cart congratulation. A cached read the badge below already needs,
   // so this costs nothing extra.
   const { data: campaignRates } = useCampaignProductRates([product._id]);
@@ -171,6 +171,10 @@ export default function BuyBox({
   const rangeMax = festivalRange?.max ?? priceMax;
   const outOfStock = activeStock === 'out';
   const backorder = activeStock === 'backorder';
+  // Pre-orders have their own dispatch date and bill freight with the balance, so the
+  // usual delivery window and delivery-fee words would be wrong.
+  const preOrder = backorder && preOrderOpen;
+  const badges = trustBadges(chargeAtCheckout, preOrder);
   const wished = isInWishlist(product._id);
 
   // Ad-platform AddToCart is fired centrally by CartContext.addToCart (from the
@@ -306,9 +310,9 @@ export default function BuyBox({
         )}
       </div>
       <p className="mt-2 text-[13px] text-ink-muted">
-        {needsSelection ? 'Select a model to see its price · ' : ''}Inclusive of all taxes · {shippingStatement(chargeAtCheckout).toLowerCase()}
+        {needsSelection ? 'Select a model to see its price · ' : ''}Inclusive of all taxes · {shippingStatement(chargeAtCheckout, preOrder).toLowerCase()}
         {/* Not on a sold-out item: an offer you cannot use reads as a broken promise. */}
-        {deliveryOfferLive && !outOfStock && (
+        {deliveryOfferLive && !outOfStock && !preOrder && (
           <span className="ml-1 font-semibold text-[#E3132C]">· {saleEventName(deliveryOfferCode)}: apply the offer at checkout for ₹0 delivery fees</span>
         )}
       </p>
@@ -316,7 +320,7 @@ export default function BuyBox({
           stock is known when the page is rendered, so dropping the line here
           never shifts the page; for a model picked later the shift follows the
           shopper's own tap. */}
-      {!outOfStock && (
+      {!outOfStock && !preOrder && (
         <DeliveryEstimate
           variant="page"
           window={delivery.estimates?.[product._id] ?? null}
@@ -400,7 +404,7 @@ export default function BuyBox({
           <span className="rounded-full bg-amber-100 px-3 py-1 text-[13px] font-semibold text-amber-800">Only a few left</span>
         )}
         {backorder && (
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-[13px] font-semibold text-amber-800">On backorder — join the waiting list</span>
+          <span className="rounded-full bg-amber-100 px-3 py-1 text-[13px] font-semibold text-amber-800">{preOrder ? 'Not in stock — pre-order or join the waiting list' : 'On backorder — join the waiting list'}</span>
         )}
         {outOfStock && (
           <span className="rounded-full bg-ink/10 px-3 py-1 text-[13px] font-semibold text-ink">Sold out</span>

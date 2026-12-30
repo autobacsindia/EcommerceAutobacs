@@ -267,7 +267,7 @@ class OrderStatusService {
       // UNPAID order go to the teams. Stamped on this same save, and it is the one way
       // an unpaid order reaches `processing`. It never touches paymentStatus.
       payLater = null,
-      // A pre-order's 40% token was verified (razorpayService.processPaymentPart ONLY):
+      // A pre-order's 50% token was verified (razorpayService.processPaymentPart ONLY):
       // the booking goes to the teams with the balance still owed. Like payLater it
       // never touches paymentStatus, so dispatch stays blocked until the balance is in.
       preOrderConfirmed = false,
@@ -410,7 +410,7 @@ class OrderStatusService {
           if ((order.paymentStatus === 'paid' || payLater || preOrderConfirmed) && !order.workflow?.enteredAt) {
             order.workflow = initialWorkflow(order);
             if (payLater) order.workflow.history[0].note = `${SHIP_BEFORE_PAYMENT_NOTE} approved — waiting for a stock check`;
-            if (preOrderConfirmed) order.workflow.history[0].note = `Pre-order ${order.preOrder.bookingId}: 40% token paid, balance due before dispatch`;
+            if (preOrderConfirmed) order.workflow.history[0].note = `Pre-order ${order.preOrder.bookingId}: 50% token paid, balance due before dispatch`;
           }
           break;
         case 'cancelled':
