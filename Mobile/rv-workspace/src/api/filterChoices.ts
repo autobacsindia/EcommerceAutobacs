@@ -14,19 +14,28 @@ const PATHS: Record<ChoiceList, string> = {
   problems: '/staff/problems/meta',
 };
 
-type Person = { id: string; name: string };
+type Person = { id: string; name: string; team?: string };
 type Answer = { sellers?: Person[]; people?: Person[] } & Pick<FilterChoices, 'categories' | 'statuses' | 'teams'>;
-const named = (list?: Person[]) => (list ?? []).map((p) => ({ value: p.id, label: p.name }));
+/** The company's teams, as RV web lists them (Front-end/web/src/lib/staffTeams.ts). */
+const TEAMS = [
+  { value: 'sales', label: 'GTM' }, { value: 'procurement', label: 'Procurement' }, { value: 'accounts', label: 'Accounts' }, { value: 'marketing', label: 'Marketing' },
+  { value: 'operations', label: 'Operations' }, { value: 'developer', label: 'Developer' }, { value: 'hr', label: 'HR' },
+];
+const teamName = (team: string) => TEAMS.find((t) => t.value === team)?.label ?? team;
+const named = (list?: Person[]) => (list ?? []).map((p) => ({ value: p.id, label: p.team ? `${p.name} (${teamName(p.team)})` : p.name }));
 
 export const createFilterChoices = (http: Http) => async (list: ChoiceList): Promise<FilterChoices> => {
   const a = await http.get<Answer>(PATHS[list]);
-  return { sellers: named(a.sellers), people: named(a.people), categories: a.categories ?? [], statuses: a.statuses ?? [], teams: a.teams ?? [] };
+  // The server names people only to those who see every team's payments: they may filter by team too.
+  const payments = list === 'payments' || list === 'allPayments';
+  const teams = payments && a.people?.length ? TEAMS : a.teams ?? [];
+  return { sellers: named(a.sellers), people: named(a.people), categories: a.categories ?? [], statuses: a.statuses ?? [], teams };
 };
 
 /** Demo data: made-up names only. */
 export const createMockFilterChoices = () => async (list: ChoiceList): Promise<FilterChoices> => {
   const people = [{ value: 'u-me', label: 'Demo Staff' }, { value: 'u-2', label: 'Demo Seller' }];
   if (list === 'problems') return { statuses: [{ value: 'open', label: 'Open' }], teams: [{ value: 'sales', label: 'GTM' }] };
-  if (list === 'payments' || list === 'allPayments') return { people, categories: [{ value: 'courier', label: 'Courier' }] };
+  if (list === 'payments' || list === 'allPayments') return { people, teams: TEAMS, categories: [{ value: 'courier', label: 'Courier' }] };
   return { sellers: people };
 };

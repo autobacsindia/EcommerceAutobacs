@@ -19,6 +19,9 @@
  *     PUT   /campaigns/:id                                only the changed fields, as RV web
  *     POST  /campaigns/:id/simulate { cartValues }        what a cart saves — the server's sums
  *     GET   /campaigns/:id/product-tiers/simulate?query=&quantity=
+ *     GET   /campaigns/:id/product-tiers?tierCode=&cursor=   which products are in a tier, keyset
+ *     GET   …/product-tiers/preview?tierCode=&query=  ·  POST …/product-tiers { tierCode, query, productIds, confirm }  ·  GET …/product-tiers/drift
+ *     GET   /campaigns/:id/members?status=&q=&cursor=  keyset  ·  POST same { members }   the invited list
  *   Spin to win
  *     GET   /spin/admin/campaigns?before=                 keyset by createdAt
  *     POST  /spin/admin/campaigns                         always created as a draft
@@ -64,7 +67,23 @@ export type CampaignRow = {
   maxRedemptions: number | null; redeemedCount: number; discountGivenRupees: number;
 };
 export type CampaignTier = { id: string; label?: string | null; minCartValue: number; maxCartValue?: number | null; percent: number; maxDiscount?: number | null };
-export type CampaignProductTier = { code: string; label?: string | null; percent: number; isDefault?: boolean };
+export type CampaignProductTier = { code: string; label?: string | null; percent: number; isDefault?: boolean; matchQueries?: string[] };
+export type TierPreview = {
+  query: string; tierCode: string; matched: number; catalogueTotal: number; ratio: number; truncated: boolean; requiresConfirmation: boolean; warning: string | null;
+  products: { id: string; name: string; brand: string | null; price: number; onSale: boolean; currentTier: string | null; resultingTier: string | null }[];
+  onSaleCount: number; movedByOverlap: number;
+};
+export type TierAssignment = { _id: string; tierCode: string; matchedCodes: string[]; matchedQueries: string[]; product: { _id: string; name: string } | null };
+export type TierAssignmentPage = { rows: TierAssignment[]; nextCursor: string | null; counts: Record<string, number> | null };
+export type TierDrift = { unassigned: number; byTier: { tierCode: string; label: string; query: string; missing: { id: string; name: string }[] }[] };
+export type MemberStatus = 'invited' | 'claimed' | 'redeemed';
+export type CampaignMember = {
+  _id: string; email: string; name: string | null; status: MemberStatus; claimedAt: string | null; redeemedAt: string | null; discountRupees: number;
+  reviewNote: string | null; phone: string | null; address: string | null; pincode: string | null; state: string | null;
+};
+export type MemberPage = { members: CampaignMember[]; nextCursor: string | null; counts: { invited: number; claimed: number; redeemed: number; total: number } | null };
+export type MemberFilter = { status: MemberStatus | ''; q: string; cursor: string | null; limit?: number };
+export type ImportResult = { inserted: number; updated: number; rejected: { email: string; reason: string }[] };
 export type CampaignDetail = CampaignRow & {
   description?: string;
   requireVerifiedEmail: boolean; requireActivation: boolean; allowKarmaStacking: boolean;
@@ -145,6 +164,13 @@ export const offerPaths = {
   campaign: (id: string) => `/campaigns/${enc(id)}`,
   campaignSimulate: (id: string) => `/campaigns/${enc(id)}/simulate`,
   productSimulate: (id: string, query: string, quantity: number) => `/campaigns/${enc(id)}/product-tiers/simulate?query=${enc(query.trim().slice(0, 120))}&quantity=${quantity}`,
+  tierAssignments: (id: string, tierCode: string, cursor: string | null) => `/campaigns/${enc(id)}/product-tiers?limit=50${tierCode ? `&tierCode=${enc(tierCode)}` : ''}${cursor ? `&cursor=${enc(cursor)}` : ''}`,
+  tierAssign: (id: string) => `/campaigns/${enc(id)}/product-tiers`,
+  tierPreview: (id: string, tierCode: string, query: string) => `/campaigns/${enc(id)}/product-tiers/preview?tierCode=${enc(tierCode)}&query=${enc(query.trim().slice(0, 120))}`,
+  tierDrift: (id: string) => `/campaigns/${enc(id)}/product-tiers/drift`,
+  members: (id: string, f: MemberFilter) =>
+    `/campaigns/${enc(id)}/members?limit=${f.limit ?? 50}${f.status ? `&status=${f.status}` : ''}${f.q.trim() ? `&q=${enc(f.q.trim().slice(0, 120))}` : ''}${f.cursor ? `&cursor=${enc(f.cursor)}` : ''}`,
+  membersRoot: (id: string) => `/campaigns/${enc(id)}/members`,
   spinCampaigns: (before: string | null) => `/spin/admin/campaigns${before ? `?before=${enc(before)}` : ''}`,
   spinCampaignsRoot: '/spin/admin/campaigns',
   spinCampaign: (id: string) => `/spin/admin/campaigns/${enc(id)}`,
@@ -181,6 +207,13 @@ export interface OffersApi {
   updateCampaign(id: string, patch: Partial<CampaignDetail>): Promise<void>;
   simulateCampaign(id: string, cartValues: number[]): Promise<CartSimulation[]>;
   simulateProducts(id: string, query: string, quantity: number): Promise<ProductSimulation>;
+  tierAssignments(id: string, tierCode: string, cursor: string | null): Promise<TierAssignmentPage>;
+  previewTier(id: string, tierCode: string, query: string): Promise<TierPreview>;
+  /** The reviewed products, never the raw search. `confirm` = the person agreed to the server's warning. */
+  assignTier(id: string, input: { tierCode: string; query: string; productIds: string[]; confirm: boolean }): Promise<void>;
+  tierDrift(id: string): Promise<TierDrift>;
+  campaignMembers(id: string, filter: MemberFilter): Promise<MemberPage>;
+  importMembers(id: string, members: { email: string; name: string | null }[]): Promise<ImportResult>;
   spinCampaigns(before: string | null): Promise<SpinCampaignPage>;
   createSpinCampaign(body: SpinCampaignBody): Promise<SpinCampaign>;
   updateSpinCampaign(id: string, body: SpinCampaignBody): Promise<void>;
@@ -222,6 +255,24 @@ export function createOffersApi(http: Http): OffersApi {
     async simulateProducts(id, query, quantity) {
       const r = await http.get<Partial<ProductSimulation>>(offerPaths.productSimulate(id, query, quantity));
       return { matched: r.matched ?? 0, unassignedCount: r.unassignedCount ?? 0, orderCapRupees: r.orderCapRupees ?? null, truncated: !!r.truncated, products: r.products ?? [] };
+    },
+    async tierAssignments(id, tierCode, cursor) {
+      const r = await http.get<Partial<TierAssignmentPage>>(offerPaths.tierAssignments(id, tierCode, cursor));
+      return { rows: r.rows ?? [], nextCursor: r.nextCursor ?? null, counts: r.counts ?? null };
+    },
+    previewTier: (id, tierCode, query) => http.get<TierPreview>(offerPaths.tierPreview(id, tierCode, query)),
+    async assignTier(id, input) { await http.post(offerPaths.tierAssign(id), input); },
+    async tierDrift(id) {
+      const r = await http.get<Partial<TierDrift>>(offerPaths.tierDrift(id));
+      return { unassigned: r.unassigned ?? 0, byTier: r.byTier ?? [] };
+    },
+    async campaignMembers(id, filter) {
+      const r = await http.get<Partial<MemberPage>>(offerPaths.members(id, filter));
+      return { members: r.members ?? [], nextCursor: r.nextCursor ?? null, counts: r.counts ?? null };
+    },
+    async importMembers(id, members) {
+      const r = await http.post<Partial<ImportResult>>(offerPaths.membersRoot(id), { members });
+      return { inserted: r.inserted ?? 0, updated: r.updated ?? 0, rejected: r.rejected ?? [] };
     },
     async spinCampaigns(before) {
       const r = await http.get<Partial<SpinCampaignPage>>(offerPaths.spinCampaigns(before));

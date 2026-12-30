@@ -4,6 +4,7 @@
  * previousDate) so a stale one is refused, and that nothing sends a figure.
  */
 import { clientId, createWorkApi, paths, reasonProblem } from '../src/api/work';
+import { createMockWorkApi } from '../src/api/workMock';
 import { paymentAmount } from '../src/work/format';
 import type { Http } from '../src/api/http';
 
@@ -143,21 +144,47 @@ test('paymentAmount prints the server figure; a foreign bill shows its own curre
   expect(paymentAmount({ amount: 500, rupeesPending: false, currency: 'USD', foreignAmount: 6 })).toBe('₹500');
 });
 
-describe('problem photos', () => {
-  test('one photo goes to /files as the multipart `files` field, id encoded', async () => {
-    const { api, calls } = fakeHttp();
-    // Node's FormData stringifies React Native's { uri } file part, so read what was appended.
+describe('problem photos and files', () => {
+  // Node's FormData stringifies React Native's { uri } file part, so read what was appended.
+  const parts = async (run: () => Promise<unknown>) => {
     const append = jest.spyOn(FormData.prototype, 'append');
-    const p = await api.addProblemPhoto('p/1', { uri: 'file:///shot.jpg', mimeType: 'image/jpeg' });
-    expect(p).toEqual({ id: 'p1' });
-    expect(calls).toHaveLength(1);
-    expect(calls[0].method).toBe('UPLOAD');
-    expect(calls[0].path).toBe('/staff/problems/p%2F1/files');
-    expect(append).toHaveBeenCalledTimes(1);
-    const [field, part] = append.mock.calls[0] as unknown as [string, { bytes: unknown; type: string; name: string }];
+    await run();
+    const out = append.mock.calls.map((c) => [...c]) as unknown as [string, { type: string; name: string } | string][];
     append.mockRestore();
-    expect(field).toBe('files');
-    expect(part).toMatchObject({ type: 'image/jpeg', bytes: expect.any(Function) });
-    expect(part.name).toMatch(/^photo-\d+\.jpg$/);
+    return out;
+  };
+  const photo = { uri: 'file:///shot.jpg', mimeType: 'image/jpeg' };
+  const pdf = { uri: 'file:///bill.pdf', mimeType: 'application/pdf', name: 'bill.pdf' };
+
+  test('files go to /files as the multipart `files` field, id encoded', async () => {
+    const { api, calls } = fakeHttp();
+    const sent = await parts(() => api.addProblemFiles('p/1', [photo, pdf]));
+    expect(calls.map((c) => [c.method, c.path])).toEqual([['UPLOAD', '/staff/problems/p%2F1/files']]);
+    expect(sent.map(([field]) => field)).toEqual(['files', 'files']);
+    expect(sent[1][1]).toMatchObject({ type: 'application/pdf', name: 'bill.pdf' });
+  });
+
+  test('a new problem with files is one multipart save with its client id', async () => {
+    const { api, calls } = fakeHttp();
+    const sent = await parts(() => api.createProblem({ title: ' Late ', description: '', clientId: 'form-1', files: [photo] }));
+    expect(calls.map((c) => [c.method, c.path])).toEqual([['UPLOAD', '/staff/problems']]);
+    expect(sent.slice(0, 3)).toEqual([['title', 'Late'], ['description', ''], ['clientId', 'form-1']]);
+    expect(sent[3][0]).toBe('files');
+  });
+
+  test('editing sends the trimmed words; removing names the stored file', async () => {
+    const { api, calls } = fakeHttp();
+    await api.updateProblem('p1', { title: ' New ', description: ' text ' });
+    await api.removeProblemFile('p1', '/api/v1/staff/problems/p1/files/ab%20c.pdf?x=1');
+    expect(calls.map((c) => [c.method, c.path])).toEqual([['PATCH', '/staff/problems/p1'], ['DELETE', '/staff/problems/p1/files/ab%20c.pdf']]);
+    expect(calls[0].body).toEqual({ title: 'New', description: 'text' });
+  });
+
+  test('demo: a file more than the limit is refused and nothing changes', async () => {
+    const api = createMockWorkApi();
+    const p = await api.createProblem({ title: 'Demo', description: '', clientId: 'form-2', files: [photo] });
+    await expect(api.addProblemFiles(p.id, Array.from({ length: 20 }, () => pdf))).rejects.toMatchObject({ status: 400 });
+    expect((await api.problem(p.id)).files).toHaveLength(1);
+    expect((await api.removeProblemFile(p.id, photo.uri)).files).toHaveLength(0);
   });
 });

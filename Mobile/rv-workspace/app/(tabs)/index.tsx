@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, notifyApi, soupApi, tasksApi, workApi } from '../../src/api';
+import { errorMessage, notifyApi, opsApi, soupApi, tasksApi, workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
 import { openTeamChat } from '../../src/lib/chatLink';
 import { formatDay, formatWhen, greeting, istDate } from '../../src/lib/dates';
@@ -22,9 +22,11 @@ import { useUnread } from '../../src/push/useUnread';
 import { routeFor } from '../../src/push/routes';
 import { MyLevel } from '../../src/sales/MyLevel';
 import { SalesMonthCard } from '../../src/sales/SalesMonthCard';
+import { ProjectReminder } from '../../src/tasks/ProjectReminder';
 import { TaskCard } from '../../src/tasks/TaskCard';
-import { TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
-import { HOME_KEY, ROAV_KEY, SALES_ACTIVITY_KEY, SUMMARY_KEY } from '../../src/work/keys';
+import { REMINDER_KEY, TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
+import { WaitingCard } from '../../src/work/WaitingCard';
+import { APPROVALS_KEY, HOME_KEY, ROAV_KEY, SALES_ACTIVITY_KEY, SUMMARY_KEY } from '../../src/work/keys';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, gradients, radius, shadow, spacing } from '../../src/theme';
 import { Card, ErrorState, Screen, T, type IconName } from '../../src/ui';
@@ -118,6 +120,10 @@ export default function Home() {
   const payments = useQuery({ queryKey: [...HOME_KEY, 'payments'], queryFn: () => workApi.payments(null), enabled: access.approvals });
   const transfers = useQuery({ queryKey: [...HOME_KEY, 'transfers'], queryFn: () => workApi.bankTransfers(null), enabled: access.approvals });
 
+  // A team head: how many approvals wait (accounts and the admin see theirs as payments and transfers).
+  const headApprovals = access.approvalsTab && !access.approvals;
+  const hub = useQuery({ queryKey: [...APPROVALS_KEY, 'summary'], queryFn: () => opsApi.approvalSummary(), enabled: headApprovals });
+
   const s = summary.data;
   const today = istDate();
   const first = me.name.split(/\s+/)[0] || me.name;
@@ -138,7 +144,10 @@ export default function Home() {
   const transferCount = transfers.data ? (transfers.data.summary?.count ?? transfers.data.transfers.length) : 0;
 
   // What is waiting, by section id (lib/sections.ts) — only numbers Home already loads.
-  const counts = { approvals: payCount + transferCount || undefined };
+  const hubCount = headApprovals ? hub.data?.total ?? 0 : 0;
+  const counts = { approvals: payCount + transferCount + hubCount || undefined };
+  // Queues with their own row or list above "What is waiting".
+  const shown = [...(access.approvals ? ['payments_to_approve', 'bank_transfers_to_verify'] : []), ...(showTasks ? ['tasks_due'] : [])];
 
   return (
     <View style={{ flex: 1 }}>
@@ -149,9 +158,9 @@ export default function Home() {
           setRefreshing(true);
           try {
             await Promise.all([
-              qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY }),
+              qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY }), qc.invalidateQueries({ queryKey: APPROVALS_KEY }),
               qc.invalidateQueries({ queryKey: SALES_ACTIVITY_KEY }), qc.invalidateQueries({ queryKey: ROAV_KEY }),
-              qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: NOTICES_KEY }),
+              qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: REMINDER_KEY }), qc.invalidateQueries({ queryKey: NOTICES_KEY }),
             ]);
           } finally {
             setRefreshing(false);
@@ -207,15 +216,21 @@ export default function Home() {
           </PressScale>
         ) : null}
 
-        {accept.length || dueDates || payCount || transferCount ? (
+        {accept.length || dueDates || payCount || transferCount || hubCount ? (
           <View style={{ gap: spacing.sm }}>
             <SectionTitle title="Needs you" />
             {accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
-            {dueDates ? <NeedsRow icon="calendar-outline" text={`${dueDates} due date${dueDates > 1 ? 's' : ''} to decide`} onPress={go('/tasks')} /> : null}
+            {hubCount ? <NeedsRow icon="shield-checkmark-outline" text={`${hubCount} approval${hubCount > 1 ? 's' : ''} waiting for you`} onPress={go('/approvals')} /> : null}
+            {/* The head's count above already has the due dates in it. */}
+            {dueDates && !hubCount ? <NeedsRow icon="calendar-outline" text={`${dueDates} due date${dueDates > 1 ? 's' : ''} to decide`} onPress={() => router.push({ pathname: '/tasks', params: { view: 'approvals' } })} /> : null}
             {payCount ? <NeedsRow icon="wallet-outline" text={`${payCount}${payments.data?.nextCursor && !payments.data.summary ? '+' : ''} payment${payCount === 1 ? '' : 's'} to approve`} onPress={go('/approvals')} /> : null}
             {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfer${transferCount === 1 ? '' : 's'} to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}
           </View>
         ) : null}
+
+        <WaitingCard shown={shown} />
+
+        {showTasks ? <ProjectReminder /> : null}
 
         {late.length ? (
           <View style={{ gap: spacing.sm }}>

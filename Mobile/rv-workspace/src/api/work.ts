@@ -14,9 +14,11 @@
  * shows the server's message and re-reads. Nothing here is optimistic.
  */
 import type { ListQuery } from '../lib/listFilters';
+import { overdueBody, overdueFields, type OverdueInput } from '../lib/overdue';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
-import { withPhoto } from './tasks';
+import { storedName, uploadTimeout } from '../lib/taskFiles';
+import { withPhoto, type TaskFile } from './tasks';
 
 const enc = encodeURIComponent;
 
@@ -68,7 +70,7 @@ export type Problem = ProblemRow & {
   description: string;
   resolution: string;
   attempts: { id: string; text: string; outcome: ProblemOutcome; outcomeLabel: string; by: string; at: string }[];
-  files: { url: string; name: string; mime: string; size: number }[];
+  files: TaskFile[];
 };
 export type ProblemPage = { problems: ProblemRow[]; nextCursor: string | null };
 
@@ -188,7 +190,7 @@ export type BankTransfer = {
 };
 /** A transfer's screenshot, served with the app's login. */
 export const transferFile = (id: string, fileId: string) => `/api/v1/staff/bank-transfers/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`;
-export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'all';
+export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'withdrawn' | 'all';
 export type BankTransferPage = { transfers: BankTransfer[]; nextCursor: string | null; summary?: { count: number } };
 
 // ── parcels (operations / procurement) ───────────────────────────────────────
@@ -246,12 +248,15 @@ export interface WorkApi {
 
   problems(o: { tab: ProblemTab; cursor?: string | null; q?: string; filters?: ListQuery }): Promise<ProblemPage>;
   problem(id: string): Promise<Problem>;
-  createProblem(input: { title: string; description: string; clientId: string }): Promise<Problem>;
+  /** With its photos and files; a retry with the same clientId is stored once. */
+  createProblem(input: { title: string; description: string; clientId: string; files?: Frame[] }): Promise<Problem>;
+  updateProblem(id: string, input: { title: string; description: string }): Promise<Problem>;
   addAttempt(id: string, input: { text: string; outcome: ProblemOutcome }): Promise<Problem>;
   resolveProblem(id: string, resolution: string): Promise<Problem>;
   reopenProblem(id: string): Promise<Problem>;
-  /** Attach one photo (multipart `files`, same limits as tasks); returns the updated problem. */
-  addProblemPhoto(id: string, photo: Frame): Promise<Problem>;
+  /** Attach photos or files (multipart `files`, the types and sizes tasks take); returns the updated problem. */
+  addProblemFiles(id: string, files: Frame[]): Promise<Problem>;
+  removeProblemFile(id: string, url: string): Promise<Problem>;
 
   /** No `tab` = every status (the app-wide search). */
   quotations(o: { tab?: QuotationTab; cursor?: string | null; q?: string; filters?: ListQuery }): Promise<QuotationPage>;
@@ -270,6 +275,8 @@ export interface WorkApi {
   addParcelStep(orderId: string, shipmentId: string, input: { status: ParcelStepStatus; note: string; expectedSteps: number }): Promise<WorkOrder>;
   setParcelEta(orderId: string, shipmentId: string, input: { date: string; previousDate: string | null }): Promise<WorkOrder>;
   markDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
+  /** Why an overdue parcel is late. The same requestId twice adds one entry. */
+  giveOverdueReason(orderId: string, shipmentId: string, input: OverdueInput): Promise<WorkOrder>;
   /** Operations: a parcel marked delivered by mistake goes back in transit. */
   undoDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
 }
@@ -285,6 +292,10 @@ export type WorkDeps = {
 
 export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: WorkDeps): WorkApi {
   const P = '/staff/problems';
+  const sendFiles = async (path: string, form: FormData, files: Frame[]) => {
+    for (const [i, f] of files.entries()) await withPhoto(form, f, isWeb, 'files', i + 1);
+    return (await http.upload<{ problem: Problem }>(path, form, 'POST', uploadTimeout(files))).problem;
+  };
   const Q = '/staff/sales/quotations';
   return {
     taskSummary: () => http.get<TaskSummary>('/staff/tasks/summary'),
@@ -300,18 +311,22 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
 
     problems: (o) => http.get<ProblemPage>(paths.problems(o)),
     problem: async (id) => (await http.get<{ problem: Problem }>(`${P}/${enc(id)}`)).problem,
-    createProblem: async ({ title, description, clientId: cid }) =>
-      (await http.post<{ problem: Problem }>(P, { title: title.trim(), description: description.trim(), clientId: cid })).problem,
+    async createProblem({ title, description, clientId: cid, files = [] }) {
+      const body = { title: title.trim(), description: description.trim(), clientId: cid };
+      if (!files.length) return (await http.post<{ problem: Problem }>(P, body)).problem;
+      const form = new FormData();
+      for (const [k, v] of Object.entries(body)) form.append(k, v);
+      return sendFiles(P, form, files);
+    },
+    updateProblem: async (id, { title, description }) =>
+      (await http.patch<{ problem: Problem }>(`${P}/${enc(id)}`, { title: title.trim(), description: description.trim() })).problem,
     addAttempt: async (id, { text, outcome }) =>
       (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/attempts`, { text: text.trim(), outcome })).problem,
     resolveProblem: async (id, resolution) =>
       (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/resolve`, { resolution: resolution.trim() })).problem,
     reopenProblem: async (id) => (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/reopen`, {})).problem,
-    async addProblemPhoto(id, photo) {
-      const form = new FormData();
-      await withPhoto(form, photo, isWeb);
-      return (await http.upload<{ problem: Problem }>(`${P}/${enc(id)}/files`, form)).problem;
-    },
+    addProblemFiles: (id, files) => sendFiles(`${P}/${enc(id)}/files`, new FormData(), files),
+    removeProblemFile: async (id, url) => (await http.del<{ problem: Problem }>(`${P}/${enc(id)}/files/${enc(storedName(url))}`)).problem,
 
     quotations: (o) => http.get<QuotationPage>(paths.quotations(o)),
     quotation: async (id) => (await http.get<{ quotation: Quotation }>(`${Q}/${enc(id)}`)).quotation,
@@ -348,6 +363,14 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
       })).order,
     setParcelEta: async (orderId, shipmentId, { date, previousDate }) =>
       (await http.put<{ order: WorkOrder }>(`${paths.parcel(orderId, shipmentId)}/eta`, { date, previousDate })).order,
+    async giveOverdueReason(orderId, shipmentId, input) {
+      const path = `${paths.parcel(orderId, shipmentId)}/overdue-reason`;
+      if (!input.file) return (await http.put<{ order: WorkOrder }>(path, overdueBody(input))).order;
+      const form = new FormData();
+      for (const [k, v] of overdueFields(input)) form.append(k, v);
+      await withPhoto(form, input.file, isWeb, 'file');
+      return (await http.upload<{ order: WorkOrder }>(path, form, 'PUT')).order;
+    },
     markDelivered: async (orderId, shipmentId) =>
       (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/delivered`, { shipmentId })).order,
     undoDelivered: async (orderId, shipmentId) =>

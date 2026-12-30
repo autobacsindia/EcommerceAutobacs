@@ -12,17 +12,20 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useAccess } from '../src/auth/session';
 import { canOpenOrders } from '../src/lib/roles';
 import { customerMessagesApi, type CustomerMessage } from '../src/api';
-import { MESSAGE_STATE, NO_MESSAGE_FILTERS, type MessageFilters } from '../src/api/customerMessages';
+import { istToday, MESSAGE_PERIODS, MESSAGE_STATE, messageMonths, NO_MESSAGE_FILTERS, type MessageFilters, type MessagePeriod, type MessageState } from '../src/api/customerMessages';
 import { formatWhen } from '../src/lib/dates';
 import { colors, spacing } from '../src/theme';
 import { Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
-import { SearchBar } from '../src/ui/premium';
+import { DateField } from '../src/ui/DateField';
+import { ChipRow, FilterChip, SearchBar } from '../src/ui/premium';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 import { FilterRow, FilterSelect } from '../src/ui/FilterSelect';
 import { useDebounced } from '../src/ui/useDebounced';
 import { Pressable } from '../src/ui/selectable';
 
+/** In RV web's order: what needs a look first. */
+const STATES: MessageState[] = ['failed', 'skipped', 'retrying', 'sent', 'test'];
 const KEY = ['customer-messages'] as const;
 
 function Row({ m, canOpenOrder }: { m: CustomerMessage; canOpenOrder: boolean }) {
@@ -73,6 +76,7 @@ export default function CustomerMessages() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
+  const today = istToday();
   const { refreshing, onRefresh } = usePullRefresh(() => query.refetch());
   const c = query.data?.pages[0]?.counts;
   const types = query.data?.pages[0]?.types ?? [];
@@ -80,7 +84,18 @@ export default function CustomerMessages() {
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
       <Stack.Screen options={{ title: 'Messages to customers' }} />
       <T kind="caption">Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day. Kept for 90 days. Nothing here sends a message.</T>
-      <Segmented value={f.period} onChange={(period) => set({ period })} options={[{ value: 'today', label: 'Today' }, { value: 'month', label: 'This month' }, { value: '', label: '90 days' }]} />
+      <FilterRow>
+        <FilterSelect label="Period" allLabel="All 90 days" value={f.period} onChange={(p) => set({ period: p as MessagePeriod })} options={MESSAGE_PERIODS} />
+        {f.period === 'oneMonth' ? <FilterSelect label="Month" allLabel="Choose a month" value={f.month ?? ''} onChange={(month) => set({ month })} options={messageMonths(today)} /> : null}
+      </FilterRow>
+      {f.period === 'day' ? <DateField label="Day" value={f.day ?? ''} max={today} onChange={(day) => set({ day })} /> : null}
+      {f.period === 'between' ? (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <View style={{ flex: 1 }}><DateField label="From" value={f.from ?? ''} max={today} onChange={(from) => set({ from })} /></View>
+          <View style={{ flex: 1 }}><DateField label="To" value={f.to ?? ''} max={today} onChange={(to) => set({ to })} /></View>
+        </View>
+      ) : null}
+      {f.from && f.to && f.period === 'between' && f.from > f.to ? <T kind="small" style={{ color: colors.bad }}>The From date is after the To date.</T> : null}
       <Segmented value={f.channel} onChange={(channel) => set({ channel })} options={[{ value: '', label: 'Email + WhatsApp' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }]} />
       <SearchBar value={typed} onChange={setTyped} placeholder="Customer email, phone or name" />
       <SearchBar value={order} onChange={setOrder} placeholder="Order number" />
@@ -88,16 +103,10 @@ export default function CustomerMessages() {
         <FilterSelect label="Message type" allLabel="Every message type" value={f.type ?? ''} onChange={(type) => set({ type })} options={types} />
         <FilterSelect label="Sort" allLabel="Newest first" value={f.sort ?? ''} onChange={(x) => set({ sort: x as MessageFilters['sort'] })} options={[{ value: 'oldest', label: 'Oldest first' }]} />
       </FilterRow>
-      <Segmented
-        value={f.status}
-        onChange={(status) => set({ status })}
-        options={[
-          { value: '', label: c ? `All ${c.total}` : 'All' },
-          { value: 'failed', label: c ? `Failed ${c.failed}` : 'Failed' },
-          { value: 'skipped', label: c ? `Not sent ${c.skipped}` : 'Not sent' },
-          { value: 'sent', label: c ? `Sent ${c.sent}` : 'Sent' },
-        ]}
-      />
+      <ChipRow>
+        <FilterChip label={c ? `All ${c.total}` : 'All'} on={!f.status} onPress={() => set({ status: '' })} />
+        {STATES.map((st) => <FilterChip key={st} label={c ? `${MESSAGE_STATE[st].label} ${c[st]}` : MESSAGE_STATE[st].label} on={f.status === st} onPress={() => set({ status: st })} />)}
+      </ChipRow>
       <PagedList
         query={query}
         what="Messages sent to customers"

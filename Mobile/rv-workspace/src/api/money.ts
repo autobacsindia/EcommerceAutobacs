@@ -33,6 +33,7 @@
  * (`expectedAmount`, `rev`, `formKey`, `clientId`) so the server can refuse a
  * stale or repeated request — the same fields RV web sends, no more.
  */
+import { payeePayload, type PayeeDraft } from '../lib/payee';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
 import { withPhoto } from './tasks';
@@ -204,10 +205,31 @@ export type SupplierDeal = {
   balanceDue: number;
   fullyPaid: boolean;
   completionDate?: string;
-  payments: { id: string; number: string; partLabel: string; amount: number; statusLabel: string }[];
+  /** What can still be asked for. */
+  leftToAsk?: number;
+  /** The day the advance was paid (recorded with the payment, never typed). */
+  startDate?: string;
+  /** Not INR: what the bank took so far. */
+  rupeesPaid?: number;
+  payments: {
+    id: string; number: string; partLabel: string; amount: number; statusLabel: string;
+    status?: string; rupees?: number | null; createdAt?: string; paidAt?: string | null; balanceAfter?: number | null;
+  }[];
+  history?: { at: string; byName: string; action: string; note: string }[];
+  /** What the server lets this person do to it now. */
+  can?: { raise: boolean; edit: boolean; remove: boolean };
 };
 
-export type OrderPayments = { requests: OrderPayment[]; deals: SupplierDeal[] };
+/** A supplier bill we pay later, linked to the order. Read only; every figure is the server's. */
+export type OrderBill = {
+  id: string; number: string; supplier: { name: string }; billNumber: string;
+  /** null until the bill's amount is known. */
+  amount: number | null;
+  paid: number; owed: number | null; waiting: number;
+  state: 'unpaid' | 'part_paid' | 'paid' | 'cancelled'; stateLabel: string;
+  payments: { id: string; number: string; statusLabel: string }[];
+};
+export type OrderPayments = { requests: OrderPayment[]; deals: SupplierDeal[]; bills: OrderBill[] };
 
 export type CreditBalance = { currency: string; owed: number; owedText: string; pending?: number; pendingText?: string };
 
@@ -225,7 +247,15 @@ export type SupplierPaymentInput = {
   amount: string;
   description: string;
   reference: string;
-  supplierId: string;
+  /** The saved supplier. Absent: `payee` is a new one. */
+  supplierId?: string;
+  payee?: PayeeDraft;
+  /** Keep the new one in the directory (needed when it is not for an order). */
+  saveSupplier?: boolean;
+  /** Not INR: `amount` is what was billed; the rupees are recorded when it is paid. */
+  currency?: string;
+  /** Their payment QR (one photo). */
+  qr?: Frame[];
   useCredit: boolean;
   /** For an order's item (procurement). Absent: goods bought from a supplier, not for one order. */
   order?: { orderId: string; itemIds: string[]; partId?: string };
@@ -237,11 +267,14 @@ export type SupplierPaymentInput = {
 };
 
 /** The multipart fields RV web's PaymentRequestForm sends for a saved supplier, in rupees. Pure, tested. */
-export function supplierPaymentFields(i: Omit<SupplierPaymentInput, 'bills'>): [string, string][] {
-  const f: [string, string][] = [['currency', 'INR'], ['amount', i.amount.trim()], ['description', i.description.trim()]];
+export function supplierPaymentFields(i: Omit<SupplierPaymentInput, 'bills' | 'qr'>): [string, string][] {
+  const currency = i.currency || 'INR';
+  const f: [string, string][] = [['currency', currency], [currency === 'INR' ? 'amount' : 'foreignAmount', i.amount.trim()], ['description', i.description.trim()]];
   if (i.reference.trim()) f.push(['reference', i.reference.trim()]);
   if (!i.order) f.push(['clientId', i.clientId]);
-  f.push(['supplierId', i.supplierId]);
+  if (i.supplierId) f.push(['supplierId', i.supplierId]);
+  else if (i.payee) f.push(['payee', JSON.stringify(payeePayload(i.payee))]);
+  if (!i.supplierId && i.saveSupplier) f.push(['saveSupplier', 'true']);
   if (i.useCredit) f.push(['useCredit', 'true']);
   if (i.order) {
     f.push(['orderId', i.order.orderId], ['itemIds', JSON.stringify(i.order.itemIds)]);
@@ -317,6 +350,8 @@ export const moneyPaths = {
   pickSuppliers: (prefix: string) => `/suppliers?status=active&prefix=${enc(prefix.trim().slice(0, 60))}`,
   payment: (id: string) => `/payment-requests/${enc(id)}`,
   creditPending: (after?: string | null) => withAfter('/suppliers/credit/pending', after),
+  orderCredit: (orderId: string, after?: string | null) => withAfter(`/suppliers/credit/by-order/${enc(orderId)}`, after),
+  supplierCredit: (supplierId: string, after?: string | null) => withAfter(`/suppliers/${enc(supplierId)}/credit`, after),
   creditEntry: (entryId: string) => `/suppliers/credit/${enc(entryId)}`,
   parts: (orderId: string, itemId: string) => `${line(orderId, itemId)}/parts`,
   part: (orderId: string, itemId: string, partId: string) => `${line(orderId, itemId)}/parts/${enc(partId)}`,
@@ -356,6 +391,10 @@ export interface MoneyApi {
   setPaymentCredit(r: { id: string; rev?: number }, body: { useCredit: true } | { creditToUse: 0 }): Promise<void>;
 
   creditOwing(): Promise<{ suppliers: OwingRow[]; capped: boolean }>;
+  /** One supplier's entries, newest first; what they owe comes with the first page. */
+  supplierCredit(supplierId: string, after?: string | null): Promise<CreditPage & { balances?: CreditBalance[] }>;
+  /** Supplier credit about one order, newest first. */
+  orderCredit(orderId: string, after?: string | null): Promise<CreditPage>;
   creditPending(after?: string | null): Promise<CreditPage>;
   decideCredit(e: Pick<CreditEntry, 'id' | 'rev'>, action: 'approve' | 'decline', note: string): Promise<void>;
 
@@ -387,13 +426,14 @@ export function createMoneyApi({ http, isWeb = false }: { http: Http; isWeb?: bo
 
     orderPayments: async (orderId) => {
       const r = await http.get<Partial<OrderPayments>>(moneyPaths.orderPayments(orderId));
-      return { requests: r.requests ?? [], deals: r.deals ?? [] };
+      return { requests: r.requests ?? [], deals: r.deals ?? [], bills: r.bills ?? [] };
     },
     pickSuppliers: async (prefix) => (await http.get<{ suppliers?: PickedSupplier[] }>(moneyPaths.pickSuppliers(prefix))).suppliers ?? [],
     async raiseSupplierPayment(input) {
       const form = new FormData();
       for (const [k, v] of supplierPaymentFields(input)) form.append(k, v);
       for (let i = 0; i < input.bills.length; i++) await withPhoto(form, input.bills[i], isWeb, 'bill', i + 1);
+      for (const q of input.qr ?? []) await withPhoto(form, q, isWeb, 'qr');
       const r = (await http.upload<{ request: RaisedPayment }>('/payment-requests/supplier', form)).request;
       return { id: r.id, number: r.number, status: r.status, paidByCredit: r.paidByCredit };
     },
@@ -405,6 +445,8 @@ export function createMoneyApi({ http, isWeb = false }: { http: Http; isWeb?: bo
       const r = await http.get<{ suppliers?: OwingRow[]; capped?: boolean }>('/suppliers/credit/owing');
       return { suppliers: r.suppliers ?? [], capped: r.capped === true };
     },
+    supplierCredit: (id, after) => http.get<CreditPage & { balances?: CreditBalance[] }>(moneyPaths.supplierCredit(id, after)),
+    orderCredit: (orderId, after) => http.get<CreditPage>(moneyPaths.orderCredit(orderId, after)),
     creditPending: (after) => http.get<CreditPage>(moneyPaths.creditPending(after)),
     decideCredit: async (e, action, note) => { await http.post(`${moneyPaths.creditEntry(e.id)}/${action}`, { note: note.trim(), rev: e.rev }); },
 

@@ -41,7 +41,7 @@ describe('approvalTarget', () => {
     expect(approvalTarget('ship_before_payment', accounts)).toEqual({ kind: 'screen', href: { pathname: '/pay-later', params: { view: 'b2b_unpaid' } } });
     expect(approvalTarget('return_refunds', accounts)).toEqual({ kind: 'screen', href: '/refunds' });
     expect(approvalTarget('out_of_stock_refunds', accounts)).toEqual({ kind: 'screen', href: { pathname: '/work-queue', params: { queue: 'refunds' } } });
-    expect(approvalTarget('price_corrections', accounts)).toEqual({ kind: 'web' });
+    expect(approvalTarget('price_corrections', accounts)).toEqual({ kind: 'screen', href: '/price-corrections' });
     const kinds = ['payments', 'bank_transfers', 'extra_charges', 'price_corrections'].map((k) => section(k));
     expect(otherSections(kinds, accounts).map((s) => s.key)).toEqual(['extra_charges', 'price_corrections']);
   });
@@ -54,7 +54,8 @@ describe('approvalTarget', () => {
   });
 
   test('admin-only and unknown kinds go to RV web', () => {
-    for (const k of ['reels', 'affiliates', 'attendance_punches', 'something_new']) expect(approvalTarget(k, admin)).toEqual({ kind: 'web' });
+    expect(approvalTarget('reels', admin)).toEqual({ kind: 'screen', href: '/reels' });
+    for (const k of ['affiliates', 'attendance_punches', 'something_new']) expect(approvalTarget(k, admin)).toEqual({ kind: 'web' });
   });
 });
 

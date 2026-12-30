@@ -7,6 +7,7 @@
  */
 import type { CallRow } from '../lib/calls';
 import type { LeadCoupon } from '../lib/couponFollowUp';
+import type { OverdueCode } from '../lib/overdue';
 import type { Resolved } from './resolve';
 
 // ── who is signed in ─────────────────────────────────────────────────────────
@@ -73,11 +74,20 @@ export type OrderRow = {
   linkState?: 'active' | 'expired' | null;
   bankTransferPending?: boolean;
   hold?: { until: string | null; note: string } | null;
+  /** "Ship before payment": `due` while the customer has still to pay. null on an ordinary order. */
+  payLater?: { due?: boolean } | null;
+  /** B2B / B2C: accounts' check on a sales-panel order, else what the order was bought as. */
+  salesType?: { type: 'b2b' | 'b2c'; label?: string } | null;
+  buyerType?: 'b2b' | 'b2c' | null;
   /** The customer needs an installer: where Operations' search is up to. */
   installer?: 'needed' | 'found' | 'done' | null;
 };
 
-export type ListSummary = { count: number; total: number | null; capped: boolean };
+export type ListSummary = {
+  count: number; total: number | null; capped: boolean;
+  /** Pay-later orders in the count; what they owe is never part of `total`. */
+  notPaid?: { count: number; total: number | null };
+};
 export type OrderPage = { orders: OrderRow[]; nextCursor: string | null; scope?: 'mine' | 'team'; summary?: ListSummary };
 
 /** One dispatch proof of a parcel (photo or PDF). */
@@ -95,6 +105,58 @@ export type WorkShipsFrom = {
   lines: { itemId: string; settable: boolean; places: { own: boolean; supplierName: string; confirmedCity: string; suggestedCity: string }[] }[];
 };
 export type ShipsFromBody = { rev: number | null; places: { itemId: string; city: string; own?: true; supplierName?: string }[] };
+
+/** One item's saved price. Accounts and the admin only. */
+export type WorkMoneyLine = {
+  itemId: string; quantity: number; price: number | null; listPrice: number | null; lineTotal: number | null;
+  discountShare?: number | null; paid?: number | null;
+  /** GST inside the price. */
+  gst?: number | null;
+  priceChange?: { added: number; total: number; gst: number } | null;
+};
+/** The order's own saved totals (server moneyOf). null amounts: an older order that saved no price. */
+export type WorkMoney = {
+  lines: WorkMoneyLine[];
+  itemsTotal: number | null; itemsPaid?: number | null; rounding?: number | null;
+  subtotal: number | null; discount: number; couponCode: string; shipping: number; tax: number; total: number | null;
+  priceChange?: { priceChange: number; total: number; tax: number } | null;
+  gatewayOffer?: { name: string; discount: number; amountPaid: number | null } | null;
+};
+export type NetCorrection = { id: string; amount: number; reasonLabel: string; paid: boolean; paidAt: string | null };
+/** What the order came to after money was sent back. null on an ordinary order. */
+export type OrderNet = {
+  corrections: number; correctionsOwed: number; refunded: number; sentBack: number; finalAmount: number; fullyRefunded: boolean;
+  lines: { lineId: string; name: string; corrections: NetCorrection[] }[];
+  feeCorrections?: NetCorrection[];
+};
+/** Order + extra charges = total to collect, and what is still due. */
+export type WorkCollection = OrderCollection & { priceChange?: number; orderTotalNow?: number; otherExtrasAdded?: number };
+export type StaffFile = { id: string; name: string; contentType: string };
+/** Who was credited with the sale, and each change. Accounts and the admin only. */
+export type SaleHistory = {
+  startedAs: string;
+  changes: { at: string; by: string; from: string | null; to: string | null; note: string; proofRequired: boolean; files: StaffFile[] }[];
+};
+export type OverdueFile = { name: string; mime: string; size: number; url: string };
+type ProductSide = { name: string; quantity: number };
+/** GET /staff/orders/:id/product-changes. */
+export type ProductChange = {
+  id: string; lineId?: string; from: ProductSide; to: ProductSide; by: string; at: string;
+  agreement: { howLabel: string; at: string; note: string; proof: StaffFile[] };
+  /** null for teams that see no selling prices. */
+  money: { old: number; new: number; difference: number; settlement: string } | null;
+  moneyStatus: string; absorbReason: string; waitingForPayment: boolean;
+  undone: { by: string; at: string; reason: string } | null;
+  /** The customer has not paid the difference: give it at the old price, or take the change back. */
+  canSettle?: boolean;
+};
+export type ChangeableLine = { lineId: string; name: string; quantity: number };
+export type ProductChanges = {
+  changes: ProductChange[]; invoiceNeedsReplacing: boolean;
+  /** Out-of-stock lines this person may change to another product now (the server's list). */
+  changeable: ChangeableLine[];
+  agreementChannels: { value: string; label: string }[];
+};
 
 /** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
 export type WorkOrder = {
@@ -151,6 +213,10 @@ export type WorkOrder = {
     etaState?: 'none' | 'upcoming' | 'due_today' | 'overdue' | null;
     /** How many tracking steps the server holds — sent back with a new step so a stale screen is refused. */
     stepCount?: number;
+    /** Why it is past its date (the server's words), and every reason given, newest first. */
+    overdueReason?: { code: OverdueCode; label: string; note: string; text: string; by: string; at: string | null; attachment?: OverdueFile | null } | null;
+    overdueReasonHistory?: { label: string; note: string; by: string; at: string; forDate?: string | null; attachment?: OverdueFile | null }[];
+    canExplainOverdue?: boolean;
     /** What the server lets this person do to the parcel right now (operations / procurement). */
     canAddStep?: boolean;
     canSetEta?: boolean;
@@ -177,8 +243,18 @@ export type WorkOrder = {
   /** A free gift is owed on this order (it rides in our own warehouse box). */
   owesGoodie?: boolean;
   history: { at: string; by: string; team: string; action: string; item: string; note: string }[];
+  /** Money, to look at: absent or null for teams that do not see it. */
+  money?: WorkMoney | null;
+  net?: OrderNet | null;
+  collection?: WorkCollection | null;
+  payment?: { razorpayPaymentId: string | null } | null;
+  saleHistory?: SaleHistory | null;
   /** Out-of-stock cancellations and their refunds (the server's amounts; `canSendRefund`: accounts / admin may send or retry). */
   cancellations?: OrderCancellation[];
+  /** Accounts / admin, while a refund is still open: ask Razorpay what it already sent back. */
+  canCheckRazorpay?: boolean;
+  /** Accounts / admin: the customer's saved bank account, for refunds and NEFT. */
+  canSeeCustomerBank?: boolean;
 };
 
 /** One supplier part of an order line (backend utils/supplierParts.js partsView). A line never split has at most one. */
@@ -214,6 +290,11 @@ export type OrderCancellation = {
   /** Why the last send failed (the server's words). */
   refundFailure: string;
   canSendRefund: boolean;
+  /** Admin, accounts, marketing head: set the status by hand while the money is still owed. */
+  canMarkRefunded?: boolean;
+  canMarkNotRefunded?: boolean;
+  /** Recorded as paid outside the website. */
+  refundPaidBy?: { method: string; reference: string } | null;
 };
 
 /** GET /staff/sales/orders/:id — an order still being sold (unpaid, on hold). */

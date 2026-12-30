@@ -10,6 +10,7 @@
  * the total the screen showed; the server works the total out itself and
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
+import { payeePayload, type PayeeDraft } from '../lib/payee';
 import type { ListQuery } from '../lib/listFilters';
 import type { Http } from './http';
 import { reviewFields, type ReviewForm } from '../lib/reviewSubmit';
@@ -29,6 +30,7 @@ function withQuery(base: string, params: Record<string, string | null | undefine
 // ── My delays ────────────────────────────────────────────────────────────────
 
 export type DelayBucket = 'late' | 'today' | 'pending';
+export type DelayControl = 'inside' | 'outside';
 export type DelayItem = {
   key: string;
   kind: 'order_step' | 'parcel' | 'task' | 'project';
@@ -38,13 +40,24 @@ export type DelayItem = {
   stageLabel?: string | null;
   dueAt?: string | null;
   minutesLate?: number | null;
-  reason?: { label: string; note?: string } | null;
+  reason?: { code?: string; label: string; note?: string; control?: DelayControl } | null;
+  /** The day of the next planned follow-up. */
+  nextFollowUp?: string | null;
+  flags?: { noEta?: boolean };
+  shipmentId?: string | null;
+  /** A parcel's expected delivery day. */
+  etaDay?: string | null;
   order?: { id: string; number: string } | null;
-  task?: { id: string; number?: number | string } | null;
+  task?: { id: string; number?: number | string; rev?: number } | null;
   project?: { id: string; code?: string } | null;
 };
 export type DelaySummary = { late: number; today: number; pending: number; noReason?: number; noEta?: number };
-export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; asOf?: string };
+export type DelayPerson = {
+  key: string; id: string | null; name: string; teamLabel: string; late: number; today: number; pending: number; noReason: number; minutesLate: number;
+};
+/** Who holds the most late work: a head sees their own team, the admin everyone. */
+export type DelayPeoplePage = { totals: DelaySummary & { outside?: number }; people: DelayPerson[]; nextCursor: string | null; truncated?: boolean; asOf?: string };
+export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; truncated?: boolean; asOf?: string };
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
@@ -77,7 +90,9 @@ export type MyPayment = {
   /** What this person may do now — the server's answer (paymentRequestService shape). */
   can?: { cancel?: boolean; hold?: boolean; release?: boolean; approve?: boolean; decline?: boolean; pay?: boolean };
 };
-export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
+/** The count and rupee total. `pending` foreign bills have no rupees yet: they are not in `total`. */
+export type PaymentSummaryLine = { count: number; total?: number | null; capped?: boolean; pending?: number; foreign?: { currency: string; amount: number }[] | null };
+export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: PaymentSummaryLine };
 
 export type ExpenseCategory = { value: string; label: string; noteRequired?: boolean };
 export type CustomOptions = { modes: { value: string; label: string }[]; maxRows: number; maxRoundOff: number; gstRates: number[]; labels: string[] };
@@ -85,6 +100,8 @@ export type ExpenseOptions = {
   team?: string;
   categories: ExpenseCategory[];
   baseCurrency?: string;
+  /** What a bill may be in. More than one: the form offers the choice. */
+  currencies?: { code: string; label: string }[];
   /** Present when a fuel / travel claim is allowed: its kinds, today's per-km fuel rate and the limits. */
   reimbursement?: ReimbursementOptions | null;
   custom?: CustomOptions | null;
@@ -106,7 +123,19 @@ export type PayeeInput = { name: string; method: '' | 'upi'; upiId?: string; pho
 export type ExpenseInput = {
   category: string;
   description: string;
-  payee: PayeeInput;
+  /** A name with UPI, or the full pay details (lib/payee: UPI, bank, card). Not sent when a saved supplier is picked. */
+  payee: PayeeInput | PayeeDraft;
+  supplierId?: string;
+  /** Not INR: `amount` is what was billed; the rupees are recorded when it is paid. */
+  currency?: string;
+  /** "PRJ-0007"; the server checks it exists. */
+  project?: string;
+  taskId?: string;
+  /** Any other number it belongs to. */
+  reference?: string;
+  orderId?: string;
+  /** Their payment QR (one photo). */
+  qr?: Frame[];
   /** Rupees as typed (plain expense). */
   amount?: string;
   /** customPayload() of lib/customPayment (custom category). */
@@ -210,6 +239,8 @@ export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; p
 
 export const teamPaths = {
   delays: (cursor?: string | null, bucket?: DelayBucket) => withQuery('/staff/delays/me', { bucket, cursor }),
+  delayPeople: (cursor?: string | null, filters?: ListQuery) => withQuery('/staff/delays', { ...filters, cursor }),
+  personDelays: (id: string, cursor?: string | null, filters?: ListQuery) => withQuery(`/staff/delays/people/${enc(id)}`, { ...filters, cursor }),
   expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
   payments: (tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery) => withQuery('/payment-requests', { ...filters, status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
@@ -221,21 +252,28 @@ export const teamPaths = {
 };
 
 /** The form fields POST /payment-requests/expenses takes (same as RV web's form). Pure, tested. */
-export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, string][] {
-  const f: [string, string][] = [['currency', 'INR']];
+export function expenseFields(input: Omit<ExpenseInput, 'bills' | 'qr'>): [string, string][] {
+  const f: [string, string][] = [['currency', input.currency || 'INR']];
   if (input.reimbursement) {
     // Fuel sends km only: the server works out the amount. The others send what was typed.
     f.push(['reimbursement', JSON.stringify(input.reimbursement)]);
     if (input.reimbursement.type !== 'fuel') f.push(['amount', (input.amount ?? '').trim()]);
   } else if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
-  else f.push(['amount', (input.amount ?? '').trim()]);
+  else f.push([input.currency && input.currency !== 'INR' ? 'foreignAmount' : 'amount', (input.amount ?? '').trim()]);
   f.push(['description', input.description.trim()]);
+  if (input.project?.trim()) f.push(['project', input.project.trim()]);
+  if (input.taskId) f.push(['task', input.taskId]);
+  if (input.reference?.trim()) f.push(['reference', input.reference.trim()]);
   f.push(['clientId', input.clientId]);
   const p = input.payee;
-  f.push(['payee', JSON.stringify(p.method === 'upi'
+  // A saved supplier is sent by id: the server copies its bank details itself.
+  if (input.supplierId) f.push(['supplierId', input.supplierId]);
+  else if ('card' in p) f.push(['payee', JSON.stringify(payeePayload(p))]);
+  else f.push(['payee', JSON.stringify(p.method === 'upi'
     ? { name: p.name.trim(), method: 'upi', upiId: (p.upiId ?? '').trim(), phone: (p.phone ?? '').trim() }
     : { name: p.name.trim(), method: '' })]);
   f.push(['category', input.category]);
+  if (input.orderId) f.push(['orderId', input.orderId]);
   if (input.team) f.push(['team', input.team]);
   return f;
 }
@@ -244,6 +282,10 @@ export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, stri
 
 export interface TeamsApi {
   delays(cursor?: string | null, bucket?: DelayBucket): Promise<DelayPage>;
+  delayPeople(cursor?: string | null, filters?: ListQuery): Promise<DelayPeoplePage>;
+  personDelays(id: string, cursor?: string | null, filters?: ListQuery): Promise<DelayPage>;
+  /** "Mark done" on a late task, with the version on screen. */
+  finishTask(task: { id: string; rev?: number }): Promise<void>;
 
   myPayments(tab: MyPaymentTab, cursor?: string | null, filters?: ListQuery): Promise<MyPaymentPage>;
   cancelPayment(id: string): Promise<void>;
@@ -270,6 +312,9 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
   const PR = '/payment-requests';
   return {
     delays: (cursor, bucket) => http.get<DelayPage>(teamPaths.delays(cursor, bucket)),
+    delayPeople: (cursor, filters) => http.get<DelayPeoplePage>(teamPaths.delayPeople(cursor, filters)),
+    personDelays: (id, cursor, filters) => http.get<DelayPage>(teamPaths.personDelays(id, cursor, filters)),
+    finishTask: async (t) => { await http.patch(`/staff/tasks/${enc(t.id)}`, { rev: t.rev, status: 'done' }); },
 
     myPayments: (tab, cursor, filters) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor, filters)),
     cancelPayment: async (id) => {
@@ -280,6 +325,7 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
       const form = new FormData();
       for (const [k, v] of expenseFields(input)) form.append(k, v);
       for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
+      for (const q of input.qr ?? []) await withPhoto(form, q, isWeb, 'qr');
       const r = await http.upload<{ request: { id: string; number: string } }>(`${PR}/expenses`, form);
       return { id: r.request.id, number: r.request.number };
     },

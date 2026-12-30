@@ -16,14 +16,15 @@ import { errorMessage, filterChoices, ordersApi, type OrderList, type OrderRow }
 import { useAccess, useMe } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
-import { itemCount, paymentChip, stageTone } from '../../src/lib/orders';
+import { buyerTag, itemCount, paymentChip, stageTone } from '../../src/lib/orders';
 import { orderListLabel } from '../../src/lib/roles';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, Screen, Segmented, T } from '../../src/ui';
 import { ListSkeleton } from '../../src/ui/kit';
 import { listFilters, type ListQuery } from '../../src/lib/listFilters';
-import { ListFilters, useListFilters } from '../../src/ui/ListFilters';
+import { ListFilters, ResultLine, useListFilters } from '../../src/ui/ListFilters';
 import { InstallerChip } from '../../src/orders/OrderInstaller';
+import { PinButton } from '../../src/orders/PinButton';
 import { MarketingOrdersList } from '../marketing/orders';
 import { loaded } from '../../src/lib/queryState';
 import { Pressable } from '../../src/ui/selectable';
@@ -32,6 +33,7 @@ const ordersKey = (list: OrderList, filters: ListQuery) => ['orders', list, filt
 
 function OrderLine({ o, list, last }: { o: OrderRow; list: OrderList; last: boolean }) {
   const pay = paymentChip(o);
+  const buyer = buyerTag(o);
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/orders/[id]', params: { id: o.id, list } })}
@@ -52,9 +54,10 @@ function OrderLine({ o, list, last }: { o: OrderRow; list: OrderList; last: bool
             {o.workflowSummary ? <Chip label={o.workflowSummary} tone={stageTone(o.workflowStage)} /> : null}
             <InstallerChip status={o.installer} />
             {o.source === 'website' ? <Chip label="Website" tone="grey" /> : null}
-            {o.pinned ? <Chip label="Pinned" icon="pin" tone="info" /> : null}
+            {buyer ? <Chip label={buyer} tone="grey" /> : null}
           </View>
         </View>
+        <PinButton orderId={o.id} pinned={!!o.pinned} />
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </Li>
     </Pressable>
@@ -79,11 +82,13 @@ function OrderListView({ list, filters, narrowed }: { list: OrderList; filters: 
     );
   }
   const rows = v.data.pages.flatMap((p) => p.orders);
+  const found = <ResultLine summary={v.data.pages[0]?.summary} noun={['order', 'orders']} owedOnly={filters.payment === 'pay_later'} />;
   if (!rows.length) {
     return <Card><T kind="small">{narrowed ? 'No orders match. Try fewer words or clear the filters.' : 'Nothing here right now.'}</T></Card>;
   }
   return (
     <>
+      {found}
       <Card style={{ paddingVertical: 4 }}>
         {rows.map((o, i) => <OrderLine key={o.id} o={o} list={list} last={i === rows.length - 1} />)}
       </Card>
@@ -101,11 +106,13 @@ export default function OrdersTab() {
 
 function WorkingOrders() {
   const me = useMe();
-  const { orderLists } = useAccess();
+  const { orderLists, payLater } = useAccess();
   const [list, setList] = useState<OrderList>(orderLists[0] ?? 'processing');
   const paidList = list === 'processing' || list === 'delivered';
   const choices = useQuery({ queryKey: ['filter-choices', 'sales'], queryFn: () => filterChoices('sales'), staleTime: 5 * 60_000, enabled: !paidList });
-  const filters = useListFilters(paidList ? listFilters.paidOrders() : listFilters.salesOrders(choices.data));
+  const filters = useListFilters(paidList ? listFilters.paidOrders(payLater) : listFilters.salesOrders(choices.data));
+  // Those who follow pay-later orders see them here too, as on RV web; the server leaves them out unless asked.
+  const query: ListQuery = paidList && payLater ? { payment: 'all', ...filters.query } : filters.query;
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   return (
@@ -125,7 +132,7 @@ function WorkingOrders() {
         <Segmented value={list} onChange={setList} options={orderLists.map((l) => ({ value: l, label: orderListLabel(l, me) }))} />
       ) : null}
       <ListFilters list={filters} placeholder="Order number, name or phone" />
-      <OrderListView list={list} filters={filters.query} narrowed={filters.narrowed} />
+      <OrderListView list={list} filters={query} narrowed={filters.narrowed} />
     </Screen>
   );
 }

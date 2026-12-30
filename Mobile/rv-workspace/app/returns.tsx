@@ -19,7 +19,8 @@ import { RETURNS_KEY } from '../src/work/keys';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { listFilters } from '../src/lib/listFilters';
-import { ListFilters, useListFilters } from '../src/ui/ListFilters';
+import { ListFilters, ResultLine, useListFilters } from '../src/ui/ListFilters';
+import { SuppliersOwe } from '../src/work/SuppliersOwe';
 import { PressScale } from '../src/ui/premium';
 
 function Row({ r, last, toRefund }: { r: ReturnRow; last: boolean; toRefund: boolean }) {
@@ -47,8 +48,10 @@ export default function Returns() {
   const access = useAccess();
   const qc = useQueryClient();
   const queues = access.returnQueues;
-  const [picked, setPicked] = useState<ReturnQueue | null>(null);
-  const queue = picked && queues.includes(picked) ? picked : queues[0];
+  const [picked, setPicked] = useState<ReturnQueue | 'owed' | null>(null);
+  // Accounts, procurement and the admin: the same people who see supplier credit.
+  const owed = access.supplierCredit && picked === 'owed';
+  const queue = picked && picked !== 'owed' && queues.includes(picked) ? picked : queues[0];
   const list = useListFilters(listFilters.returns());
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
@@ -56,9 +59,13 @@ export default function Returns() {
     queryFn: ({ pageParam }) => queuesApi.returns(queue!, pageParam, list.query),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
-    enabled: !!queue,
+    enabled: !!queue && !owed,
   });
   if (!queue) return <Screen><Empty title="No returns for your team" /></Screen>;
+  const tabs: { value: ReturnQueue | 'owed'; label: string }[] = [
+    ...queues.map((v) => ({ value: v, label: RETURN_QUEUE_LABELS[v] })),
+    ...(access.supplierCredit ? [{ value: 'owed' as const, label: 'Suppliers owe us' }] : []),
+  ];
   return (
     <Screen
       refreshing={refreshing}
@@ -68,10 +75,10 @@ export default function Returns() {
       }}
     >
       <Stack.Screen options={{ title: 'Returns' }} />
-      {queues.length > 1 ? (
-        <Segmented value={queue} onChange={setPicked} options={queues.map((v) => ({ value: v, label: RETURN_QUEUE_LABELS[v] }))} />
-      ) : null}
+      {tabs.length > 1 ? <Segmented<ReturnQueue | 'owed'> value={owed ? 'owed' : queue} onChange={setPicked} options={tabs} /> : null}
+      {owed ? <SuppliersOwe /> : <>
       <ListFilters list={list} placeholder="Return no., order no., customer or product" />
+      <ResultLine summary={query.data?.pages[0]?.summary} noun={['return', 'returns']} money={false} />
       <PagedList
         query={query}
         what="Returns"
@@ -79,6 +86,7 @@ export default function Returns() {
         empty={<Empty icon="return-down-back-outline" title={list.narrowed ? 'No returns match' : 'No returns here'} />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((r, i) => <Row key={r.id} r={r} last={i === rows.length - 1} toRefund={queue === 'refund' && access.refunds} />)}</Card>}
       />
+      </>}
     </Screen>
   );
 }

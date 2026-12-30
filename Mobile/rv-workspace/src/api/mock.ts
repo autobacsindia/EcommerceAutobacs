@@ -11,12 +11,12 @@ import type { FollowUpInput, LeadsApi } from './leads';
 import type { OrderList, OrdersApi } from './orders';
 import type { StaffApi } from './staff';
 import type {
+  ProductChanges,
   LeadWrite, Me, MetaLead, MetaLeadDetail, OrderRow, StaffProfile, WebsiteLeadDetail, WorkOrder,
 } from './types';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-const ahead = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
 
 const PROFILES: Record<string, StaffProfile> = {
   sales: { team: 'sales', teamLabel: 'GTM', isHead: true, gtmRole: 'head', roleLabel: 'GTM head', canSell: true },
@@ -82,7 +82,7 @@ const ORDERS: OrderRow[] = [
     items: [{ name: 'Pioneer SPH-10BT stereo', variantLabel: null, quantity: 1, price: 18400 }],
     customer: { name: 'Arjun Menon', email: 'arjun@example.test', phone: '9800000001' },
     shippingAddress: { city: 'Kochi', state: 'Kerala', postalCode: '682001', addressLine1: '12 Marine Drive' },
-    salesPerson: 'Demo Staff', source: 'sales', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
+    salesPerson: 'Demo Staff', source: 'sales', buyerType: 'b2b', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
   },
   {
     id: 'o2', orderNumber: 'AB-24112', createdAt: ago(28), paidAt: ago(27), status: 'shipped', paymentStatus: 'paid', totalAmount: 6250,
@@ -110,6 +110,11 @@ const WORK: WorkOrder = {
     { itemId: 'l2', name: 'Reverse camera', sku: 'CAM-R1', variantLabel: null, quantity: 1, price: 0, stage: 'own_stock', stageLabel: 'Our warehouse', actions: ['dispatch_own'], unshipped: 1 },
   ],
   parcels: [],
+  payment: { razorpayPaymentId: 'pay_DEMO0000000001' },
+  money: {
+    lines: [{ itemId: 'l1', quantity: 1, price: 18400, listPrice: null, lineTotal: 18400, gst: 2806.78 }, { itemId: 'l2', quantity: 1, price: 0, listPrice: null, lineTotal: 0 }],
+    itemsTotal: 18400, subtotal: 18400, discount: 0, couponCode: '', shipping: 0, tax: 2806.78, total: 18400,
+  },
   shipsFrom: {
     rev: null, canConfirm: process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'procurement', confirmedAt: null, confirmedBy: '', customer: null,
     lines: [
@@ -148,12 +153,31 @@ export function mockWorkOrder(id: string): WorkOrder {
       id: 'p1', sequence: 1, status: 'shipped', courier: 'DTDC', courierCode: 'DTDC', trackingNumber: 'D12345678', shippedAt: ago(20), deliveredAt: null,
       items: o.items.map((it) => ({ name: it.name, quantity: it.quantity })),
       steps: [{ status: 'in_transit', label: 'In transit', note: '', at: ago(10), by: 'Operations' }],
-      eta: { date: ahead(48).slice(0, 10), setBy: 'Operations', setAt: ago(10) }, etaState: 'upcoming',
+      eta: { date: ago(48).slice(0, 10), setBy: 'Operations', setAt: ago(60) }, etaState: 'overdue', canExplainOverdue: true,
       canEdit: true, canUndoDelivered: process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'operations',
       photos: [{ id: 'ph1', url: 'https://placehold.co/400x400/png?text=Parcel', contentType: 'image/png', name: 'parcel.jpg' }],
     }],
   };
 }
+
+const changeStore = new Map<string, ProductChanges>();
+export function setMockProductChanges(id: string, c: ProductChanges): void { changeStore.set(id, c); }
+export function mockProductChanges(id: string): ProductChanges {
+  const kept = changeStore.get(id);
+  if (kept) return kept;
+  const agreementChannels = [{ value: 'phone', label: 'Phone call' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'email', label: 'Email' }];
+  if (id !== 'o2') return { changes: [], invoiceNeedsReplacing: false, changeable: id === 'o1' ? [{ lineId: 'l2', name: 'Reverse camera', quantity: 1 }] : [], agreementChannels };
+  return {
+    invoiceNeedsReplacing: false, changeable: [], agreementChannels,
+    changes: [{
+      id: 'pc1', from: { name: 'Seat cover set, tan', quantity: 1 }, to: { name: 'Seat cover set, black', quantity: 1 }, by: 'Demo Marketing head', at: ago(24),
+      agreement: { howLabel: 'Phone call', at: ago(25), note: 'Black is fine', proof: [] }, money: { old: 6250, new: 6250, difference: 0, settlement: 'none' },
+      moneyStatus: '', absorbReason: '', waitingForPayment: false, undone: null,
+    }],
+  };
+}
+
+const pins = new Set<string>();
 
 export function createMockOrdersApi(): OrdersApi {
   const pick = (list: OrderList) =>
@@ -162,8 +186,23 @@ export function createMockOrdersApi(): OrdersApi {
     async list(list, { q, filters }) {
       await wait();
       const word = (q ?? filters?.q ?? '').trim().toLowerCase();
-      const orders = pick(list).filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word));
-      return { orders, nextCursor: null };
+      const seller = list === 'mine' || list === 'on_hold';
+      const orders = pick(list)
+        .filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word))
+        .filter((o) => seller || filters?.payment !== 'pay_later' || o.payLater?.due)
+        .filter((o) => !filters?.source || o.source === filters.source)
+        .map((o) => ({ ...o, pinned: pins.has(o.id) }))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+      return { orders, nextCursor: null, summary: { count: orders.length, total: null, capped: false } };
+    },
+    async productChanges(id) {
+      await wait();
+      return mockProductChanges(id);
+    },
+    async setPinned(id, pinned) {
+      await wait();
+      if (pinned && !pins.has(id) && pins.size >= 5) throw new ApiError('You can pin up to 5 orders. Unpin one first.', 409);
+      if (pinned) pins.add(id); else pins.delete(id);
     },
     async workOrder(id) {
       await wait();

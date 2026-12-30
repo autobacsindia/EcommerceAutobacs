@@ -1,38 +1,42 @@
 /**
- * One task (Linear / ClickUp style): title and facts, accept, status, edit
- * (due date, priority, who does it — when the server says `can.edit`), who
- * follows it (followers hear about its updates and comments without doing it), steps
- * with a progress bar (tick + add), sub-tasks, photos, updates with
- * @mentions and a photo, and the activity timeline.
+ * One task: title and facts, accept, status, dates, people, notes and details,
+ * steps, sub-tasks, linked tasks, time, files, updates and the full activity.
+ * The parts live in src/tasks; what each person may do is the server's `can`.
  *
  * Every change goes to the server first and the screen shows the server's
- * answer — nothing optimistic. A change someone else made first comes back
- * 409; the screen reloads and says so. `?edit=people` (from a swipe's
- * Reassign) opens the people editor straight away.
+ * answer. A change someone else made first comes back 409; the screen reloads
+ * and says so. `?edit=people` (from a swipe's Reassign) opens the people editor.
  */
-import { useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
-import { ApiError, errorMessage, tasksApi, type Assignee, type Frame, type Task } from '../../src/api';
+import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import { ApiError, errorMessage, tasksApi, type Assignee, type Frame, type Task, type TaskFile } from '../../src/api';
 import { PICKABLE_STATUSES } from '../../src/api/tasks';
-import { newClientId } from '../../src/lib/device';
 import { addDays, formatDay, formatWhen, istDate } from '../../src/lib/dates';
 import { historyIcon, historyText } from '../../src/lib/history';
-import { insertMention, mentionIds, mentionQuery, type Picked } from '../../src/lib/mentions';
-import { followerCandidates, followerChange, followersLine, isImage } from '../../src/lib/tasks';
+import { richTextToPlain } from '../../src/lib/richText';
+import { minutesText, openSubtasksQuestion, repeatText, stageOf } from '../../src/lib/taskDetails';
+import { TASK_FILES_MAX } from '../../src/lib/taskFiles';
+import { followerCandidates, followerChange, followersLine } from '../../src/lib/tasks';
 import { DEFAULT_TASK_RULES, dueCheck, dueRequired } from '../../src/lib/taskDueRules';
 import { useMe } from '../../src/auth/session';
-import { AuthImage } from '../../src/tasks/AuthImage';
-import { PhotoTaker } from '../../src/tasks/PhotoTaker';
-import { ChoosePhotoButton } from '../../src/ui/Attachments';
 import { DatePanel } from '../../src/tasks/DatePanel';
+import { DetailsEditor } from '../../src/tasks/DetailsEditor';
+import { Links, useLinks, waitingCount } from '../../src/tasks/Links';
+import { Steps } from '../../src/tasks/Steps';
+import { Subtasks } from '../../src/tasks/Subtasks';
 import { dueWords } from '../../src/tasks/TaskCard';
-import { commentsKey, PEOPLE_KEY, subtasksKey, TASK_RULES_KEY, TASKS_ROOT, taskKey } from '../../src/tasks/keys';
-import { SUMMARY_KEY } from '../../src/work/keys';
-import { colors, font, radius, spacing } from '../../src/theme';
+import { FileList, PickTaskFiles, PickedList } from '../../src/tasks/TaskFiles';
+import { TaskMenu } from '../../src/tasks/TaskMenu';
+import { LinkedMoney } from '../../src/tasks/LinkedMoney';
+import { TimeCard } from '../../src/tasks/TimeCard';
+import { Updates } from '../../src/tasks/Updates';
+import { useRefreshTask } from '../../src/tasks/useRefreshTask';
+import { jobKey, PEOPLE_KEY, TASK_RULES_KEY, TASKS_ROOT, taskKey } from '../../src/tasks/keys';
+import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 import { DetailSkeleton } from '../../src/ui/kit';
@@ -42,12 +46,6 @@ import { loaded } from '../../src/lib/queryState';
 import { FeatureScreen } from '../../src/featureFlags';
 import { Pressable } from '../../src/ui/selectable';
 
-/** HTML notes from the panel's editor → plain lines for the phone. */
-const plain = (html: string) =>
-  html.replace(/<\/(p|li|h\d)>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n{3,}/g, '\n\n').trim();
-
-const when = (iso: string) => formatWhen(iso);
 const STATUS_TONE: Record<Task['status'], Tone> = { todo: 'grey', in_progress: 'info', waiting: 'warn', done: 'ok' };
 const PRIORITIES: { value: Task['priority']; label: string }[] = [
   { value: 'urgent', label: 'Urgent' }, { value: 'high', label: 'High' }, { value: 'normal', label: 'Normal' }, { value: 'low', label: 'Low' },
@@ -57,111 +55,31 @@ function usePeople(enabled: boolean) {
   return useQuery({ queryKey: PEOPLE_KEY, queryFn: () => tasksApi.people(), enabled, staleTime: 10 * 60_000 });
 }
 
-// ── updates (comments) with @mentions ───────────────────────────────────────
+// ── files on the task ────────────────────────────────────────────────────────
 
-function Updates({ taskId, canComment }: { taskId: string; canComment: boolean }) {
-  const qc = useQueryClient();
-  const [text, setText] = useState('');
-  const [photo, setPhoto] = useState<Frame | null>(null);
-  const [camera, setCamera] = useState(false);
-  const [pickProblem, setPickProblem] = useState('');
-  const [picked, setPicked] = useState<Picked[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  // One id per update being written: a retry after a lost reply is the same update.
-  const clientId = useRef(newClientId());
-  const asking = mentionQuery(text);
-  const people = usePeople(canComment && asking !== null);
-  const suggestions = asking === null ? [] : (people.data ?? []).filter((p) => p.name.toLowerCase().includes(asking.toLowerCase())).slice(0, 5);
-
-  const q = useInfiniteQuery({
-    queryKey: commentsKey(taskId),
-    queryFn: ({ pageParam }) => tasksApi.comments(taskId, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
-  });
-  const send = useMutation({
-    mutationFn: () => tasksApi.addComment(taskId, { text, clientId: clientId.current, photo, mentions: mentionIds(text, picked) }),
+function Files({ t, onSaved, onFail }: { t: Task; onSaved: (n: Task) => Promise<void>; onFail: (e: unknown) => void }) {
+  const [picked, setPicked] = useState<Frame[]>([]);
+  const add = useMutation({
+    mutationFn: () => tasksApi.addFiles(t.id, picked),
     meta: { haptic: true },
-    onSuccess: async () => {
-      setText(''); setPhoto(null); setPicked([]); setError(null);
-      clientId.current = newClientId();
-      await qc.invalidateQueries({ queryKey: commentsKey(taskId) });
-    },
-    onError: (e) => setError(errorMessage(e)),
+    onSuccess: async (n) => { setPicked([]); await onSaved(n); },
+    onError: onFail,
   });
-
-  const rows = q.data?.pages.flatMap((p) => p.comments) ?? [];
+  const remove = useMutation({ mutationFn: (f: TaskFile) => tasksApi.removeFile(t.id, f.url), meta: { haptic: true }, onSuccess: onSaved, onError: onFail });
+  const can = !!t.can.files;
+  if (!t.files.length && !can) return null;
+  const busy = add.isPending || remove.isPending;
   return (
     <View style={{ gap: spacing.sm }}>
-      <SectionTitle title="Updates" count={rows.length || undefined} />
-      {canComment ? (
+      <SectionTitle title="Files" count={t.files.length || undefined} />
+      <FileList files={t.files} busy={busy} onRemove={(f) => (f.canRemove ? () => remove.mutate(f as TaskFile) : undefined)} />
+      {can ? (
         <Card style={{ gap: spacing.sm }}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Write an update — type @ to mention someone"
-            placeholderTextColor={colors.muted}
-            multiline
-            maxLength={4000}
-            style={{ minHeight: 56, fontFamily: font.regular, fontSize: 15, color: colors.ink, textAlignVertical: 'top' }}
-            accessibilityLabel="Update text"
-          />
-          {suggestions.length ? (
-            <Animated.View entering={FadeInDown.duration(150)} style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 4 }}>
-              {suggestions.map((p) => (
-                <Pressable key={p.id} onPress={() => { setText(insertMention(text, p.name)); setPicked([...picked, { id: p.id, name: p.name }]); }}
-                  accessibilityRole="button" accessibilityLabel={`Mention ${p.name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
-                  <Avatar name={p.name} size={26} /><T kind="bodyBold">{p.name}</T><T kind="caption">{p.teamLabel}</T>
-                </Pressable>
-              ))}
-            </Animated.View>
-          ) : null}
-          {photo ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <AuthImage url={photo.uri} style={{ width: 64, height: 64 }} />
-              <Button label="Remove photo" variant="ghost" onPress={() => setPhoto(null)} />
-            </View>
-          ) : null}
-          {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
-          {pickProblem ? <T kind="small" style={{ color: colors.bad }}>{pickProblem}</T> : null}
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <Button label={photo ? 'Retake' : 'Photo'} icon="camera-outline" onPress={() => setCamera(true)} style={{ flex: 1 }} />
-            <ChoosePhotoButton label="Gallery" onPhoto={setPhoto} onProblem={setPickProblem} style={{ flex: 1 }} />
-            <Button label="Send" icon="send" variant="primary" loading={send.isPending} disabled={!text.trim() && !photo} onPress={() => send.mutate()} style={{ flex: 1 }} />
-          </View>
-          <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={setPhoto} />
+          <PickedList files={picked} onChange={setPicked} disabled={busy} />
+          <PickTaskFiles files={picked} onChange={setPicked} max={Math.max(0, Math.min(10, TASK_FILES_MAX - t.files.length))} disabled={busy} />
+          {picked.length ? <Button label={`Add ${picked.length === 1 ? 'this file' : `these ${picked.length} files`}`} icon="cloud-upload-outline" variant="primary" loading={add.isPending} disabled={busy} onPress={() => add.mutate()} /> : null}
         </Card>
       ) : null}
-
-      {q.data === undefined && !q.error ? <Card><T kind="small">Loading updates…</T></Card> : q.data === undefined ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : rows.length ? (
-        <View style={{ gap: spacing.sm }}>
-          {rows.map((c) => (
-            <Animated.View key={c.id} entering={FadeIn} style={{ flexDirection: 'row', gap: 10 }}>
-              <Avatar name={c.by.name || '?'} size={32} />
-              <View style={{ flex: 1, backgroundColor: c.mine ? colors.greenSoft : colors.card, borderWidth: 1, borderColor: c.mine ? colors.greenSoft : colors.line, borderRadius: radius.md, borderTopLeftRadius: 4, padding: 10, gap: 4 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                  <T kind="label">{c.by.name || 'Someone'}</T>
-                  <T kind="caption">{when(c.createdAt)}</T>
-                </View>
-                {c.deleted ? <T kind="small">Deleted</T> : c.text ? <T>{c.text}</T> : null}
-                {c.files.filter(isImage).length ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                    {c.files.filter(isImage).map((f) => <AuthImage key={f.url} url={f.url} />)}
-                  </View>
-                ) : null}
-                {c.files.filter((f) => !isImage(f)).map((f) => (
-                  <View key={f.url} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Ionicons name="document-attach-outline" size={15} color={colors.muted} /><T kind="small">{f.name}</T>
-                  </View>
-                ))}
-              </View>
-            </Animated.View>
-          ))}
-          {q.hasNextPage ? <Button label="Older updates" variant="ghost" onPress={() => void q.fetchNextPage()} loading={q.isFetchingNextPage} /> : null}
-        </View>
-      ) : (
-        <T kind="small">No updates yet. Be the first to post one.</T>
-      )}
     </View>
   );
 }
@@ -174,6 +92,7 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
   const today = istDate();
   const [tab, setTab] = useState<EditTab>(start);
   const [day, setDay] = useState(t.dueOn ?? '');
+  const [time, setTime] = useState(t.dueTime ?? '');
   // Offer only what the server accepts: "No date" where a date may come off, and a day within the priority's limit.
   const needsDate = dueRequired(t);
   const rules = useQuery({ queryKey: TASK_RULES_KEY, queryFn: () => tasksApi.rules(), staleTime: 10 * 60_000, enabled: tab === 'date' });
@@ -202,7 +121,8 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
     onError: onFail,
   });
   const tabs: { value: EditTab; label: string }[] = [
-    { value: 'date', label: 'Due date' }, { value: 'priority', label: 'Priority' }, { value: 'people', label: 'People' },
+    { value: 'date', label: 'Due date' }, { value: 'priority', label: 'Priority' },
+    ...(t.personal ? [] : [{ value: 'people' as const, label: 'People' }]),
     ...(t.can.followers ? [{ value: 'followers' as const, label: 'Followers' }] : []),
   ];
 
@@ -219,10 +139,12 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
               {needsDate ? null : <FilterChip label="No date" on={!day} onPress={() => setDay('')} />}
             </View>
             <DateField label="Or pick a day" value={day} onChange={setDay} min={today} max={latest} />
+            {day ? <DateField label="Time (optional)" mode="time" value={time} onChange={setTime} /> : null}
+            {day && time ? <FilterChip label="No time" on={false} onPress={() => setTime('')} /> : null}
             {tooLate ? <T kind="small" style={{ color: colors.bad }}>{tooLate}</T> : null}
             {needsDate ? <T kind="caption">{t.repeat ? 'A repeating task' : 'A task that has started'} must keep a due date, so it can be moved but not removed.</T> : null}
             <T kind="caption">A date far away may need your head’s OK — the server will say.</T>
-            <Button label={day ? `Set due ${formatDay(day)}` : 'Remove the due date'} variant="primary" loading={save.isPending} disabled={(day || null) === t.dueOn || !!tooLate || (needsDate && !day)} onPress={() => save.mutate({ dueOn: day || null, ...(day ? {} : { dueTime: null }) })} />
+            <Button label={day ? `Set due ${formatDay(day)}${time ? `, ${time}` : ''}` : 'Remove the due date'} variant="primary" loading={save.isPending} disabled={((day || null) === t.dueOn && (time || null) === (t.dueTime ?? null)) || !!tooLate || (needsDate && !day)} onPress={() => save.mutate({ dueOn: day || null, dueTime: day && time ? time : null })} />
           </View>
         ) : tab === 'priority' ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -290,20 +212,26 @@ function TaskScreenContent() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: taskKey(id), queryFn: () => tasksApi.task(id), enabled: !!id });
-  const subs = useQuery({ queryKey: subtasksKey(id), queryFn: () => tasksApi.subtasks(id), enabled: !!id, retry: 0 });
+  const refresh = useRefreshTask();
+  const links = useLinks(id);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Exclude<EditTab, 'priority'> | null>(edit === 'people' ? 'people' : edit === 'followers' ? 'followers' : null);
   const me = useMe();
-  const [step, setStep] = useState('');
+  const [panel, setPanel] = useState<'' | 'details' | 'menu'>('');
+  const [asking, setAsking] = useState(false);
+  const [more, setMore] = useState(20);
+  const projectId = q.data?.project ?? null;
+  const project = useQuery({ queryKey: jobKey(projectId ?? ''), queryFn: () => tasksApi.job(projectId!), enabled: !!projectId, retry: 0 });
   const [celebrate, setCelebrate] = useState(false);
 
   async function afterChange(next: Task) {
-    qc.setQueryData(taskKey(id), next);
     setError(null);
-    await Promise.all([qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: SUMMARY_KEY })]);
+    await refresh(next);
   }
   async function onFail(e: unknown) {
     setError(errorMessage(e));
+    // The card above may be off screen when the change was made lower down.
+    showToast({ text: errorMessage(e), tone: 'bad' });
     // Someone changed it first (409): show them what it is now.
     if (e instanceof ApiError && e.status === 409) await q.refetch();
   }
@@ -316,12 +244,8 @@ function TaskScreenContent() {
     },
     onError: onFail,
   });
+  const stage = useMutation({ mutationFn: (stageId: string) => tasksApi.update(q.data!, { stageId }), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
   const accept = useMutation({ mutationFn: () => tasksApi.accept(q.data!), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
-  const tick = useMutation({
-    mutationFn: ({ itemId, done }: { itemId: string; done: boolean }) => tasksApi.tickStep(id, itemId, done),
-    onSuccess: afterChange,
-    onError: onFail,
-  });
   const followMe = useMutation({
     mutationFn: (on: boolean) => tasksApi.setFollowers(id, on ? { add: [me.id] } : { remove: [me.id] }),
     meta: { haptic: true },
@@ -332,41 +256,65 @@ function TaskScreenContent() {
     },
     onError: onFail,
   });
-  const addStep = useMutation({
-    mutationFn: (text: string) => tasksApi.addStep(id, text),
-    meta: { haptic: true },
-    onSuccess: async (next) => { setStep(''); await afterChange(next); },
-    onError: onFail,
-  });
-
   // A failed refetch keeps the task and any comment being typed.
   const v = loaded(q);
   if (v.kind === 'loading') return <DetailSkeleton />;
   if (v.kind === 'failed') return <Screen><ErrorState message={errorMessage(v.error)} onRetry={() => void q.refetch()} /></Screen>;
   const t = v.data;
-  const notes = plain(t.description || '');
-  const busy = status.isPending || accept.isPending;
+  const notes = richTextToPlain(t.description);
+  const busy = status.isPending || stage.isPending || accept.isPending;
   const due = dueWords(t);
   const history = t.history ?? [];
+  const live = t.bucket !== 'archived';
+  const stages = project.data?.statuses ?? [];
+  const shownStage = stageOf(stages, t);
+  const openSubs = openSubtasksQuestion(t);
+  const waiting = links.data && t.bucket === 'open' ? waitingCount(links.data) : 0;
+  const finish = () => { setAsking(false); status.mutate('done'); };
+  const facts: [string, string][] = ([
+    ['Starts', t.startOn ? formatDay(t.startOn) : ''],
+    ['Estimate', t.estimateMinutes ? minutesText(t.estimateMinutes) : ''],
+    ['Repeats', t.repeat ? t.repeat.label ?? repeatText(t.repeat as never) : ''],
+    ['Order', t.order?.code ?? ''],
+    ['Tags', (t.tags ?? []).join(', ')],
+    ['Project list', project.data?.lists?.find((l) => l.id === t.projectList)?.name ?? ''],
+  ] as [string, string][]).filter(([, value]) => value);
 
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => void Promise.all([q.refetch(), subs.refetch(), qc.invalidateQueries({ queryKey: commentsKey(id) })])}>
+    <Screen refreshing={q.isRefetching} onRefresh={() => void qc.invalidateQueries({ queryKey: taskKey(id) })}>
       <Stack.Screen
         options={{
           title: t.code,
-          headerRight: t.can.edit && t.bucket === 'open' ? () => (
-            <Pressable onPress={() => setEditing(editing ? null : 'date')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit date, priority or people">
-              <Ionicons name={editing ? 'close' : 'create-outline'} size={22} color={colors.ink} />
-            </Pressable>
-          ) : undefined,
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', gap: 18 }}>
+              {t.can.edit ? (
+                <Pressable onPress={() => { setEditing(null); setPanel(panel === 'details' ? '' : 'details'); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit the title, notes and details">
+                  <Ionicons name={panel === 'details' ? 'close' : 'create-outline'} size={22} color={colors.ink} />
+                </Pressable>
+              ) : null}
+              <Pressable onPress={() => setPanel(panel === 'menu' ? '' : 'menu')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Share, copy or delete">
+                <Ionicons name={panel === 'menu' ? 'close' : 'ellipsis-horizontal'} size={22} color={colors.ink} />
+              </Pressable>
+            </View>
+          ),
         }}
       />
 
+      {panel === 'menu' ? <TaskMenu t={t} onDone={() => setPanel('')} /> : null}
+      {panel === 'details' ? <DetailsEditor t={t} onClose={() => setPanel('')} onSaved={async (n) => { setPanel(''); showToast({ text: 'Saved' }); await afterChange(n); }} reload={async () => (await q.refetch()).data} /> : null}
+
       <View style={{ gap: 8 }}>
+        {t.parent ? (
+          <Pressable onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: t.parent!.id } })} accessibilityRole="button">
+            <T kind="caption">{`Sub-task of ${t.parent.code} ${t.parent.title}`}</T>
+          </Pressable>
+        ) : null}
         <T kind="h1" style={{ fontSize: 22, lineHeight: 28 }}>{t.title}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           <Chip label={t.statusLabel} tone={STATUS_TONE[t.status]} />
           {t.priority !== 'normal' ? <Chip label={t.priorityLabel} tone={t.priority === 'low' ? 'grey' : 'bad'} icon="flag" /> : null}
+          {t.personal ? <Chip label="Personal" icon="lock-closed-outline" /> : null}
+          {!live ? <Chip label="In Trash" tone="bad" icon="trash-outline" /> : null}
           {due ? <Chip label={due.text} tone={due.tone === 'bad' ? 'bad' : due.tone === 'warn' ? 'warn' : 'grey'} icon="calendar-outline" /> : null}
         </View>
       </View>
@@ -377,7 +325,7 @@ function TaskScreenContent() {
           <Avatar name={t.createdBy.name || '?'} size={24} />
           <T kind="bodyBold">{t.createdBy.name || 'Your team'}</T>
         </View>
-        <Pressable disabled={!t.can.edit} onPress={() => setEditing('people')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole={t.can.edit ? 'button' : undefined}>
+        <Pressable disabled={!t.can.edit || !!t.personal} onPress={() => setEditing('people')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole={t.can.edit ? 'button' : undefined}>
           <T kind="caption" style={{ width: 64 }}>For</T>
           <AvatarStack names={t.assignees.map((a) => a.name)} max={4} size={24} />
           <T kind="small" style={{ flex: 1 }} numberOfLines={1}>{t.assignees.map((a) => a.name).join(', ')}</T>
@@ -389,7 +337,19 @@ function TaskScreenContent() {
           <T kind="small" style={{ flex: 1 }}>{t.dueOn ? `${formatDay(t.dueOn)}${t.dueTime ? `, ${t.dueTime}` : ''}` : 'No date'}</T>
           {t.can.edit ? <Ionicons name="chevron-forward" size={16} color={colors.muted} /> : null}
         </Pressable>
-        {t.followers !== undefined ? (() => {
+        {t.project ? (
+          <Pressable disabled={!project.data} onPress={() => router.push({ pathname: '/jobs/[id]', params: { id: t.project! } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole="button">
+            <T kind="caption" style={{ width: 64 }}>Project</T>
+            <T kind="small" style={{ flex: 1 }} numberOfLines={1}>{project.data?.name ?? 'In a project'}</T>
+            {project.data ? <Ionicons name="chevron-forward" size={16} color={colors.muted} /> : null}
+          </Pressable>
+        ) : null}
+        {facts.map(([label, value]) => (
+          <View key={label} style={{ flexDirection: 'row', gap: 10 }}>
+            <T kind="caption" style={{ width: 64 }}>{label}</T><T kind="small" style={{ flex: 1 }}>{value}</T>
+          </View>
+        ))}
+        {t.followers !== undefined && !t.personal ? (() => {
           const iFollow = (t.followers ?? []).some((f) => f.id === me.id);
           const iDo = t.assignees.some((a) => a.id === me.id);
           const canPick = !!t.can.followers && t.bucket !== 'archived';
@@ -437,101 +397,61 @@ function TaskScreenContent() {
         </Card>
       ) : null}
 
-      <DatePanel key={t.rev} t={t} onFail={onFail} onSaved={(next, said) => { showToast({ text: said }); void afterChange(next); }} />
+      <DatePanel key={t.id} t={t} onFail={onFail} onSaved={(next, said) => { showToast({ text: said }); void afterChange(next); }} />
 
-      {t.can.status && t.bucket !== 'archived' ? (
+      {waiting ? (
+        <Card style={{ backgroundColor: colors.warnSoft, borderColor: colors.warnSoft }}>
+          <T kind="small">{`Waiting on ${waiting === 1 ? '1 task that is' : `${waiting} tasks that are`} not finished yet. See Linked tasks below.`}</T>
+        </Card>
+      ) : null}
+
+      {t.can.status && live ? (
         <View style={{ gap: spacing.sm }}>
           <T kind="label">Status</T>
           <Segmented
             value={t.status === 'waiting' ? null : (t.status as 'todo' | 'in_progress' | 'done')}
-            onChange={(s) => { if (!busy && s !== t.status) status.mutate(s); }}
+            onChange={(s) => { if (busy || s === t.status) return; if (s === 'done' && openSubs) setAsking(true); else { setAsking(false); status.mutate(s); } }}
             options={PICKABLE_STATUSES.map((s) => ({ ...s, disabled: busy }))}
           />
+          {asking && openSubs ? (
+            <Card style={{ gap: spacing.sm }}>
+              <T kind="small">{openSubs}</T>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button label="Not yet" onPress={() => setAsking(false)} style={{ flex: 1 }} />
+                <Button label="Yes, complete it" variant="primary" disabled={busy} onPress={finish} style={{ flex: 1 }} />
+              </View>
+            </Card>
+          ) : null}
+          {stages.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {stages.map((x) => (
+                <FilterChip key={x.id} label={x.name} on={shownStage?.id === x.id} onPress={() => {
+                  if (busy || shownStage?.id === x.id) return;
+                  if (x.type === 'done' && t.status !== 'done' && openSubs) setAsking(true); else stage.mutate(x.id);
+                }} />
+              ))}
+            </View>
+          ) : null}
           {t.status === 'waiting' ? <T kind="small">Waiting on another task to finish first.</T> : null}
         </View>
       ) : null}
 
       {notes ? <Card><T>{notes}</T></Card> : null}
 
-      {t.checklistItems.length || t.can.checklist ? (
-        <View style={{ gap: spacing.sm }}>
-          <SectionTitle title="Steps" count={t.checklist.total || undefined} />
-          <Card style={{ gap: 4 }}>
-            {t.checklist.total ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                <ProgressBar value={t.checklist.done / t.checklist.total} />
-                <T kind="caption">{`${t.checklist.done}/${t.checklist.total}`}</T>
-              </View>
-            ) : null}
-            {t.checklistItems.map((c) => (
-              <Pressable
-                key={c.id}
-                disabled={!t.can.checklist || tick.isPending}
-                onPress={() => tick.mutate({ itemId: c.id, done: !c.done })}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: c.done, disabled: !t.can.checklist }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 8, opacity: tick.isPending && tick.variables?.itemId === c.id ? 0.5 : 1 }}
-              >
-                <Ionicons name={c.done ? 'checkbox' : 'square-outline'} size={22} color={c.done ? colors.green : colors.muted} />
-                <T style={[{ flex: 1 }, c.done && { textDecorationLine: 'line-through', color: colors.muted }]}>{c.text}</T>
-              </Pressable>
-            ))}
-            {t.can.checklist && t.bucket === 'open' ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: 4 }}>
-                <Ionicons name="add" size={22} color={colors.green} />
-                <TextInput
-                  value={step}
-                  onChangeText={setStep}
-                  placeholder="Add a step"
-                  placeholderTextColor={colors.muted}
-                  maxLength={200}
-                  editable={!addStep.isPending}
-                  onSubmitEditing={() => { if (step.trim()) addStep.mutate(step.trim()); }}
-                  returnKeyType="done"
-                  style={{ flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink, paddingVertical: 6 }}
-                  accessibilityLabel="Add a step"
-                />
-              </View>
-            ) : null}
-          </Card>
-        </View>
-      ) : null}
+      <Steps t={t} onSaved={afterChange} onFail={onFail} />
+      <Subtasks t={t} />
+      <Files t={t} onSaved={afterChange} onFail={onFail} />
+      <Links t={t} />
+      <TimeCard t={t} />
+      <LinkedMoney kind="task" id={t.id} code={t.code} people={[t.createdBy.id, ...t.assignees.map((a) => a.id)]} />
 
-      {subs.data?.subtasks.length ? (
-        <View style={{ gap: spacing.sm }}>
-          <SectionTitle title="Sub-tasks" count={subs.data.total} right={<T kind="caption">{`${subs.data.done} done`}</T>} />
-          <Card style={{ gap: 2, paddingVertical: 6 }}>
-            {subs.data.subtasks.map((s) => (
-              <Pressable key={s.id} disabled={!s.canOpen} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: s.id } })}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }} accessibilityRole={s.canOpen ? 'button' : undefined}>
-                <Ionicons name={s.status === 'done' ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={s.status === 'done' ? colors.green : colors.muted} />
-                <View style={{ flex: 1 }}>
-                  <T style={s.status === 'done' ? { textDecorationLine: 'line-through', color: colors.muted } : undefined} numberOfLines={2}>{s.title}</T>
-                  <T kind="caption">{`${s.code}${s.assignees.length ? ` · ${s.assignees.map((a) => a.name).join(', ')}` : ''}${s.canOpen ? '' : ' · not yours to open'}`}</T>
-                </View>
-                {s.canOpen ? <Ionicons name="chevron-forward" size={16} color={colors.muted} /> : null}
-              </Pressable>
-            ))}
-          </Card>
-        </View>
-      ) : null}
-
-      {t.files.filter(isImage).length ? (
-        <View style={{ gap: spacing.sm }}>
-          <SectionTitle title="Photos" count={t.files.filter(isImage).length} />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {t.files.filter(isImage).map((f) => <AuthImage key={f.url} url={f.url} style={{ borderRadius: radius.md }} />)}
-          </View>
-        </View>
-      ) : null}
-
-      <Updates taskId={t.id} canComment={t.can.comment} />
+      <Updates task={t} />
 
       {history.length ? (
         <View style={{ gap: spacing.sm }}>
-          <SectionTitle title="Activity" />
+          <SectionTitle title="Activity" count={history.length} />
           <Card style={{ paddingVertical: 10 }}>
-            {history.slice(0, 20).map((h, i, a) => (
+            {history.slice(0, more).map((h, i, a) => (
               <View key={`${h.at}-${i}`} style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={{ alignItems: 'center', width: 22 }}>
                   <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: i === 0 ? colors.greenSoft : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -545,7 +465,7 @@ function TaskScreenContent() {
                 </View>
               </View>
             ))}
-            {history.length > 20 ? <T kind="caption" style={{ textAlign: 'center', marginTop: 6 }}>{`Older activity is on RV web (${history.length - 20} more).`}</T> : null}
+            {history.length > more ? <Button label={`Show older activity (${history.length - more} more)`} variant="ghost" onPress={() => setMore(more + 40)} /> : null}
           </Card>
         </View>
       ) : null}

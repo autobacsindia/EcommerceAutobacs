@@ -130,3 +130,7 @@ export function notesForEditing(body: string | null | undefined): EditableNotes 
   if (text === null || linesToRich(text) !== saved.trim()) return { text: '', editable: false };
   return { text, editable: true };
 }
+
+/** What to save after an edit: formatted text stays formatted, plain text stays plain. */
+export const textForSaving = (saved: string | null | undefined, edited: string): string =>
+  (isRichText(saved ?? '') ? linesToRich(edited) : edited.trim());

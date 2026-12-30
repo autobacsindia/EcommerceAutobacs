@@ -64,6 +64,8 @@ export type Access = {
   featureSwitches: boolean;
   /** Website errors: the developer team (fix + mark resolved) and the marketing team (read only; the server scopes the list and decides canResolve). */
   siteErrors: boolean;
+  /** Support tickets, product reviews, stock requests, and the company pages (overview, team activity, revenue, staff, reels, press, trade price): the admin only, as on RV web. */
+  adminDesk: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
   hotSoup: boolean;
   /** Handover (someone leaving: last day, note, open work — /staff/departures): every team; the server scopes the list. */
@@ -84,7 +86,7 @@ export type Access = {
   paymentsDesk: boolean;
   /** My profile (photo, name, phone…) — everyone who uses the panel. Change password is hidden for a company login (Me tab). */
   profile: boolean;
-  /** My team + Past members (navFor: every team). The admin's Staff screen (any team, change team / head) stays on RV web. */
+  /** My team + Past members (navFor: every team). The admin changes a team or role on Staff and teams (`adminDesk`). */
   myTeam: boolean;
   /** Lessons and Training (navFor: every team). The admin's own library is /admin on RV web. */
   learning: boolean;
@@ -113,7 +115,7 @@ export type Access = {
   installerDelete: boolean;
   /** Set up training (RV web /team/training/paths): team heads (server canManageTeam). The admin's own library is on RV web. */
   trainingPaths: boolean;
-  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, the marketing head, the admin. The server picks the kinds. */
+  /** The Approvals tab (RV web /team/approvals, GET /approvals/summary): accounts, every team head, the admin. The server picks the kinds. */
   approvalsTab: boolean;
   /** Follow-ups (RV web /team/follow-ups): every lead source in one place + today's target + checkout rescue. navFor: GTM only (no admin page). */
   followUps: boolean;
@@ -152,7 +154,7 @@ export const NO_ACCESS: Access = {
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
   couriers: false, courierAdd: false, installers: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
   followUps: false, calls: false, salesReport: false, salesCoupons: false, orderClaims: false,
-  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false,
+  salesInbox: false, whatsappChats: false, whatsappHide: false, calendar: false, qrCoupons: false, qrEdit: false, productQuestions: false, allPayments: false, adminDesk: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -177,7 +179,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // RV web admin has Calls and Sales team report (adminNav), no Follow-ups page, and does not sell (no sales coupons).
       followUps: false, calls: true, salesReport: true, salesCoupons: false, orderClaims: true,
       // RV web admin has WhatsApp chats (/admin/whatsapp-chats) and may hide chats; the Sales inbox is a /team page only.
-      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false,
+      salesInbox: false, whatsappChats: true, whatsappHide: true, calendar: true, qrCoupons: true, qrEdit: true, productQuestions: true, allPayments: false, adminDesk: true,
     };
   }
   const s = me.staff;
@@ -235,6 +237,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     enquiries: team === 'procurement',
     // Developer: every website error, to fix. Marketing: its panel's read-only list (payments / checkout / careers — the server scopes it and sends canResolve: false).
     siteErrors: team === 'developer' || team === 'marketing',
+    adminDesk: false,
     featureSwitches: team === 'developer' && s.isHead === true,
     hotSoup: true,
     handover: true,
@@ -270,7 +273,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     installers: team === 'operations',
     installerDelete: false,
     trainingPaths: s.isHead === true,
-    approvalsTab: team === 'accounts' || (team === 'marketing' && s.isHead === true),
+    approvalsTab: team === 'accounts' || s.isHead === true,
     followUps: sales,
     calls: sales,
     salesReport: salesHead === true,
