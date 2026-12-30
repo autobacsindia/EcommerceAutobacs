@@ -4,6 +4,8 @@ import EntityLink from '@/components/ui/EntityLink';
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { supplierPartMessage } from './workMessages';
 import { ArrowRight, Banknote, History, Pencil, Plus, Replace, Split, Trash2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { formatDateIST } from '@/lib/datetime';
@@ -160,7 +162,10 @@ export default function SupplierParts({ order, line, requests, onDone }: {
   const send = useMutation({
     mutationFn: async ({ path, body, method = 'post' }: { path: string; body: unknown; method?: 'post' | 'patch' }) =>
       (method === 'patch' ? apiClient.patch<OrderResponse>(`${base}${path}`, body) : apiClient.post<OrderResponse>(`${base}${path}`, body)),
-    onSuccess: (res) => { setError(''); setMode(null); onDone(res); refreshPayments(); },
+    onSuccess: (res, { path, body }) => {
+      showActionMessage(supplierPartMessage(path, body as Record<string, unknown>, order, line.itemId, line.name));
+      setError(''); setMode(null); onDone(res); refreshPayments();
+    },
     onError: (e) => setError(errorMessage(e, 'That did not work. Please try again.')),
   });
 

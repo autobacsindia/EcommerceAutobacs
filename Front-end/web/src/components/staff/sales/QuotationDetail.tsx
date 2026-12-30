@@ -166,7 +166,7 @@ export default function QuotationDetail({ id }: { id: string }) {
 
           {editable && (
             <div className="mt-4">
-              <HoldControl base={`/staff/sales/quotations/${encodeURIComponent(quote.id)}`} hold={quote.hold} what="quotation" onDone={refresh} />
+              <HoldControl base={`/staff/sales/quotations/${encodeURIComponent(quote.id)}`} hold={quote.hold} what="quotation" name={quote.number} onDone={refresh} />
             </div>
           )}
 

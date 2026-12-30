@@ -28,6 +28,14 @@ it('keeps only the newest few, so a phone screen is never covered', async () => 
   expect(visible().map((n) => n.textContent).join()).not.toMatch(/PR-1 |PR-2 /);
 });
 
+it('something that did not fully work gets the amber triangle, never the green tick', () => {
+  const icon = () => screen.getByRole('status').querySelector('svg')?.getAttribute('class');
+  act(() => showActionMessage({ id: 'p:1', title: 'Refund approved, but the money has not gone out', tone: 'warning' }));
+  expect(icon()).toContain('text-amber-600');
+  say('p:1', 'Refund sent');
+  expect(icon()).toContain('text-emerald-600');
+});
+
 it('can be closed', async () => {
   say('p:1', 'PR-1 approved');
   fireEvent.click(screen.getByRole('button', { name: 'Close message' }));

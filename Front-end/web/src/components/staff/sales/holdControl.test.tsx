@@ -29,7 +29,7 @@ describe('HoldControl', () => {
   it('puts a record on hold with a follow-up date (3 days ahead by default) and a note', async () => {
     post.mockResolvedValue({});
     const onDone = jest.fn();
-    wrap(<HoldControl base="/staff/sales/quotations/q1" hold={null} what="quotation" onDone={onDone} />);
+    wrap(<HoldControl base="/staff/sales/quotations/q1" name="N-1" hold={null} what="quotation" onDone={onDone} />);
 
     fireEvent.click(screen.getByRole('button', { name: /On hold – customer thinking/ }));
     expect(screen.getByLabelText('Follow up on')).toHaveValue(formatDayFirst(dayFromToday(3)));
@@ -43,7 +43,7 @@ describe('HoldControl', () => {
   it('a held record shows its follow-up and can be resumed', async () => {
     post.mockResolvedValue({});
     const onDone = jest.fn();
-    wrap(<HoldControl base="/staff/sales/orders/o1" what="order" onDone={onDone}
+    wrap(<HoldControl base="/staff/sales/orders/o1" name="N-1" what="order" onDone={onDone}
       hold={{ since: null, until: '2026-10-24T18:30:00.000Z', note: 'Thinking', by: 'Asha', due: false }} />);
     expect(screen.getByRole('status')).toHaveTextContent(/On hold — customer thinking\. Follow up on/);
     expect(screen.getByRole('status')).toHaveTextContent('Thinking · by Asha');
@@ -52,14 +52,14 @@ describe('HoldControl', () => {
   });
 
   it('a due hold asks for the follow-up now', () => {
-    wrap(<HoldControl base="/x" what="order" onDone={jest.fn()}
+    wrap(<HoldControl base="/x" name="N-1" what="order" onDone={jest.fn()}
       hold={{ since: null, until: '2026-10-20T18:30:00.000Z', note: '', by: '', due: true }} />);
     expect(screen.getByRole('status')).toHaveTextContent(/Follow up now/);
   });
 
   it('shows the server\'s reason when it refuses', async () => {
     post.mockRejectedValue(Object.assign(new Error('x'), { rawData: { message: 'This order was paid or changed just now — reload it.' } }));
-    wrap(<HoldControl base="/staff/sales/orders/o1" hold={null} what="order" onDone={jest.fn()} />);
+    wrap(<HoldControl base="/staff/sales/orders/o1" name="N-1" hold={null} what="order" onDone={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /On hold – customer thinking/ }));
     fireEvent.click(screen.getByRole('button', { name: /Put on hold/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('paid or changed just now');
