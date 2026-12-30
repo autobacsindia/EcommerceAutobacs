@@ -15,7 +15,7 @@ const orderInstallerRepository = {
     { returnDocument: 'after', runValidators: true },
   ).lean(),
   /** One bounded page, without the history. */
-  page: (query, { sort, limit }) => OrderInstallerRequest.find(query).sort(sort).limit(limit).select('-history').lean(),
+  page: (query, { sort, limit }) => OrderInstallerRequest.find(query).sort(sort).limit(limit).select('-history -journey.rounds').lean(),
   /** The markers for one page of an order list: a single read by _id. */
   statusForOrders: (orderIds) => (orderIds.length
     ? OrderInstallerRequest.find({ _id: { $in: orderIds }, status: { $ne: INSTALLER_STATUS.REMOVED } })
