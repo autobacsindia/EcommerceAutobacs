@@ -2,7 +2,7 @@ import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
-import { authenticatedUserRateLimit, callStartRateLimit, callSignalRateLimit, chatSendRateLimit } from '../middleware/rateLimitMiddleware.js';
+import { authenticatedUserRateLimit, callStartRateLimit, callSignalRateLimit, callRingRateLimit, chatSendRateLimit } from '../middleware/rateLimitMiddleware.js';
 import userRepository from '../repositories/userRepository.js';
 import {
   validateChannelIdParam,
@@ -41,6 +41,8 @@ import {
   startCall,
   answerCall,
   declineCall,
+  declineByRingKey,
+  ringState,
   hangUpCall,
   relaySignal,
   heartbeatCall,
@@ -190,10 +192,25 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
 
 // ── REST ─────────────────────────────────────────────────────────────────────
 
+// A ringing phone, before the app is open or signed in: the ring key from the call's
+// own push (`Authorization: Bearer <key>`) stands in for a login, for that call only.
+const ringKeyOf = (req) => /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '')?.[1];
+
+// POST /chat/calls/:id/ring/state — is this call still ringing for me?
+router.post('/calls/:id/ring/state', callRingRateLimit, validateCallIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, ...(await ringState(req.params.id, ringKeyOf(req))) });
+}));
+
+// POST /chat/calls/:id/ring/decline — "Decline" on the lock screen
+router.post('/calls/:id/ring/decline', callRingRateLimit, validateCallIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await declineByRingKey(req.params.id, ringKeyOf(req))) });
+}));
+
 router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
 
 // GET /chat/me — what this person may do in chat
-// PUT /chat/push-token { token, platform } — this RV Chats phone's Expo token (every launch)
+// PUT /chat/push-token { token, platform, callRing? } — this RV Chats phone's Expo token (every launch)
 router.put('/push-token', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await registerDevice(req.user, req.body || {})) });
 }));

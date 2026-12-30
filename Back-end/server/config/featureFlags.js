@@ -57,6 +57,10 @@ export const FEATURE_FLAGS = Object.freeze({
     // Off until procurement and Sachin sign off. The backend alone reads it, so the website,
     // the app, emails and WhatsApp all follow this one switch (services/shipsFromView.js).
     f('ships-from', 'Ships-from information', 'Tells customers that orders ship through our nationwide warehouse network, then the city once procurement confirms it ("Partner warehouse, Delhi"). Covers the website, customer app, emails, WhatsApp and app alerts. Turning it on messages nobody by itself.', { defaultEnabled: false }),
+    // Off until a lawyer has approved the Pre-Order Terms (owner 2026-12-30). Off = no terms
+    // page, no "pre-order" on any product and no NEW booking. Bookings already placed carry
+    // on: the payment webhook, balance requests and refunds never read this switch.
+    f('advance-booking', 'Pre-orders', 'Customers can book a product you marked "pre-order" by paying 40% now. Also shows the Pre-Order Terms page and its footer link. Turn on only after the lawyer approves the terms. Turning it off stops new bookings only.', { defaultEnabled: false }),
     f('product-change-email', 'Product changed email', 'Emails the customer when the Marketing head changes a product in their order. Turning it back on sends nothing for changes already made.'),
   ],
   'team-panel': [

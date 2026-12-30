@@ -41,6 +41,7 @@ function mockApi(overrides: Record<string, { ok?: boolean; body?: unknown }> = {
       if (match('/brands/sitemap')) return overrides.brands ?? { body: BRANDS }
       if (match('/vehicles/sitemap')) return overrides.vehicles ?? { body: VEHICLES }
       if (match('/media/articles/sitemap')) return overrides.articles ?? { body: ARTICLES }
+      if (match('/features/storefront')) return overrides.features ?? { body: { flags: {} } }
       return { body: {} }
     }
 
@@ -192,8 +193,15 @@ describe('sitemap contents', () => {
     const entries = await sitemap()
     const staticUrls = new Set(STATIC_ROUTES.map(([p]) => (p === '/' ? BASE : `${BASE}${p}`)))
     const statics = entries.filter((e) => staticUrls.has(e.url))
-    expect(statics.length).toBe(STATIC_ROUTES.length)
+    // Minus the Pre-Order Terms, a 404 until pre-orders are switched on.
+    expect(statics.length).toBe(STATIC_ROUTES.length - 1)
+    expect(statics.map((e) => e.url)).not.toContain(`${BASE}/pre-order-terms`)
     for (const entry of statics) expect(entry.lastModified).toBeUndefined()
+  })
+
+  it('submits the Pre-Order Terms once pre-orders are switched on', async () => {
+    mockApi({ features: { body: { flags: { 'advance-booking': true } } } })
+    expect(await urls()).toContain(`${BASE}/pre-order-terms`)
   })
 
   it('omits lastModified when the source has no valid date, never falls back to now', async () => {

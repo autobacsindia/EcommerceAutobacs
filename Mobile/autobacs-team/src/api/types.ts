@@ -53,7 +53,7 @@ export type Employee = {
   permanentAddress?: string;
   education?: string;
   experience?: string;
-  taxRegime?: string;
+  taxRegime?: 'new' | 'old';
 };
 
 /** One row of GET /hr/employees (HR/admin; keyset by name). */
@@ -661,7 +661,16 @@ export type SalaryStructure = {
   esiApplicable: boolean;
   /** Older servers omit these. */
   punctualityBonusEligible?: boolean;
+  pfCapAtCeiling?: boolean;
+  ptState?: string;
+  tdsMonthlyPaise?: number;
   reason?: string;
+};
+
+/** A new salary from a month (POST /hr/employees/:id/salary). Totals, PF, ESI and PT are never sent. */
+export type SalaryInput = {
+  effectiveFrom: string; components: SalaryComponent[]; pfApplicable: boolean; pfCapAtCeiling: boolean; esiApplicable: boolean;
+  ptState: string; punctualityBonusEligible: boolean; tdsMonthlyPaise: number; reason: string;
 };
 
 // ── HR: clock-ins the face/location check doubted (GET /hr/punches/review) ───
@@ -685,7 +694,10 @@ export type ReviewPunch = {
 
 // ── HR: records of other people (src/api/staffAdmin.ts) ──────────────────────
 
-/** What HR may send for a profile. ID, PF and bank numbers are entered on the website only. */
+/**
+ * What HR may send for a profile. PAN, Aadhaar, the account number and the UPI ID go one way:
+ * the server keeps them encrypted (Aadhaar: last 4 only) and never sends them back.
+ */
 export type EmployeeInput = Partial<{
   /** Create only: the staff login this person signs in with. */
   user: string;
@@ -696,6 +708,8 @@ export type EmployeeInput = Partial<{
   gender: string; bloodGroup: string; maritalStatus: string; guardianName: string;
   address: string; permanentAddress: string; education: string; experience: string;
   emergencyContact: { name: string; relation: string; phone: string };
+  pan: string; aadhaar: string; uan: string; esicNumber: string; taxRegime: 'new' | 'old';
+  bank: { holderName?: string; accountNumber?: string; ifsc?: string; upi?: string };
 }>;
 
 /** A staff login HR can link to a profile (GET /hr/logins). Never carries secrets. */

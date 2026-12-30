@@ -398,7 +398,7 @@ Autobacs Team
 Refund Information:
 - Refund Amount: ₹${refundDetails.amount?.toFixed(2) || order.totalAmount.toFixed(2)}
 - Refund Method: ${this._formatRefundMethod(refundDetails.refundMethod || 'original_payment')}
-- Expected Timeline: ${refundDetails.timeline || '3-5 business days'}
+- Expected Timeline: ${refundDetails.timeline || '5-9 business days'}
 
 Your refund will be processed shortly and you'll receive confirmation once completed.
     ` : '';

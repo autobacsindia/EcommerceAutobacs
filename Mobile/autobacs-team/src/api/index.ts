@@ -10,6 +10,11 @@ import { createMockCalendar } from './calendarMock';
 import { createCareersApi, createMockCareers, type CareersApi } from './careers';
 import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
 import { createMockStaffAdmin } from './staffAdminMock';
+import { createExitsApi, createMockExits, type ExitsApi } from './exits';
+import { createHrSetupApi, createMockHrSetup, type HrSetupApi } from './hrSetup';
+import { createLeaveSetupApi, createMockLeaveSetup, type LeaveSetupApi } from './leaveSetup';
+import { createMockPayroll, createPayrollApi, type PayrollApi } from './payroll';
+import type { EmployeeInput } from './types';
 import { downloadToCache, readFileBytes } from '../punch/storage';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_TEAM_MOCK === '1';
@@ -42,6 +47,30 @@ function realCareers(): CareersApi {
   return createCareersApi((require('./client') as typeof import('./client')).http);
 }
 export const careersApi: CareersApi = IS_MOCK ? createMockCareers() : realCareers();
+
+function realLeaveSetup(): LeaveSetupApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createLeaveSetupApi((require('./client') as typeof import('./client')).http);
+}
+export const leaveSetupApi: LeaveSetupApi = IS_MOCK ? createMockLeaveSetup() : realLeaveSetup();
+
+function realExits(): ExitsApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createExitsApi((require('./client') as typeof import('./client')).http);
+}
+export const exitsApi: ExitsApi = IS_MOCK ? createMockExits((id, change) => staffAdminApi.updateEmployee(id, 1, change as EmployeeInput)) : realExits();
+
+function realPayroll(): PayrollApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createPayrollApi((require('./client') as typeof import('./client')).http);
+}
+export const payrollApi: PayrollApi = IS_MOCK ? createMockPayroll() : realPayroll();
+
+function realHrSetup(): HrSetupApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createHrSetupApi((require('./client') as typeof import('./client')).http);
+}
+export const hrSetupApi: HrSetupApi = IS_MOCK ? createMockHrSetup() : realHrSetup();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */
 export function pingApi(): Promise<boolean> {

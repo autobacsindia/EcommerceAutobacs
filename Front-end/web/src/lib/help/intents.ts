@@ -237,8 +237,30 @@ export function matchIntent(question: string): Intent | null {
   return bestScore >= 1 ? best : null;
 }
 
-/** The reply for a question — an intent's answer, or a product search. */
-export function answerFor(question: string): Answer {
+const ABOUT_PRE_ORDERS = /\bpre[\s-]?(order|book)/i;
+const words = (text: string) => new Set(text.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+
+/** The pre-order question sharing the most words with this one, or null when it is not about pre-orders. */
+function preOrderAnswer(question: string, faqs: Faq[]): Answer | null {
+  if (!faqs.length || !ABOUT_PRE_ORDERS.test(question)) return null;
+  const asked = words(question);
+  const score = (f: Faq) => [...words(f.question)].filter((w) => asked.has(w)).length;
+  const best = faqs.reduce((a, b) => (score(b) > score(a) ? b : a));
+  return {
+    text: best.answer,
+    actions: best.links,
+    followUps: faqs.filter((f) => f !== best).slice(0, 3).map((f) => f.question),
+  };
+}
+
+/**
+ * The reply for a question — an intent's answer, or a product search. `preOrderFaqs`
+ * (usePreOrderFaqs) is empty until pre-orders are on; they go first, because the normal
+ * refund and cancellation answers are not true for a pre-order.
+ */
+export function answerFor(question: string, preOrderFaqs: Faq[] = []): Answer {
+  const preOrder = preOrderAnswer(question, preOrderFaqs);
+  if (preOrder) return preOrder;
   const intent = matchIntent(question);
   if (!intent) {
     return {
