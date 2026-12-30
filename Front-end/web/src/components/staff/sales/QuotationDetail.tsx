@@ -10,6 +10,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import CarkartRequestPanel from './CarkartRequestPanel';
 import CustomerBankCard from './CustomerBankCard';
+import { showActionMessage } from '@/components/ui/ActionMessage';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import SalesTypeBadge from './SalesTypeBadge';
@@ -63,6 +64,12 @@ export default function QuotationDetail({ id }: { id: string }) {
   const accept = useMutation({
     mutationFn: () => apiClient.post<{ orderId: string }>(`/staff/sales/quotations/${encodeURIComponent(id)}/accept`, {}),
     onSuccess: (res) => {
+      const made = q.data?.quotation;
+      showActionMessage({
+        id: `quotation:${id}`, title: `Order created from ${made?.number ?? 'the quotation'}`,
+        detail: made ? `${rupees(made.totalAmount)} for ${made.customer.name}. It is not paid yet.` : 'It is not paid yet.',
+        next: 'choose how the customer will pay, and share it with them.',
+      });
       refresh();
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
       router.push(`/team/sales/orders/${res.orderId}`);
@@ -71,7 +78,14 @@ export default function QuotationDetail({ id }: { id: string }) {
   });
   const cancel = useMutation({
     mutationFn: () => apiClient.post(`/staff/sales/quotations/${encodeURIComponent(id)}/cancel`, {}),
-    onSuccess: () => { setError(''); refresh(); },
+    onSuccess: () => {
+      const gone = q.data?.quotation;
+      showActionMessage({
+        id: `quotation:${id}`, title: `Quotation ${gone?.number ?? ''} cancelled`.replace('  ', ' '),
+        detail: gone ? `${rupees(gone.totalAmount)} for ${gone.customer.name}. It can no longer be accepted.` : 'It can no longer be accepted.',
+      });
+      setError(''); refresh();
+    },
     onError: (e) => setError(errorMessage(e, 'Could not cancel the quotation.')),
   });
 
