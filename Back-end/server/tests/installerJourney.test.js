@@ -46,6 +46,9 @@ const { istDay } = await import('../utils/parcelEta.js');
 const { default: WorkspaceNotification } = await import('../models/WorkspaceNotification.js');
 const { orderInstallerSource } = await import('../services/hotSoup/sources.js');
 const { loadHotSoupConfig } = await import('../config/hotSoup.js');
+const { default: emailHandler } = await import('../services/emailHandler.js');
+const { INSTALLER_EMAIL_JOB, emailInstallerDate } = await import('../services/installerJourney/customerMessage.js');
+const { DEFAULT_WORDING } = await import('../utils/installerMessage.js');
 const { stagesOf, pointsTo } = await import('../services/installerJourney/rules.js');
 
 const BASE = '/api/v1';
@@ -91,8 +94,8 @@ const makeOrder = (extra = {}, itemId = new mongoose.Types.ObjectId()) => Order.
 const at = (o, rest = '') => `/staff/order-installers/${o._id}${rest}`;
 const LIST = '/staff/order-installers';
 const INSTALLER = { status: 'found', name: 'Ravi', phone: '9847012345', workshop: 'Ravi Auto Works', address: '4 Made Up Lane, Edappally', place: 'Workshop gate', note: '' };
-const switchOn = async (enabled = true) => {
-  await FeatureFlag.findOneAndUpdate({ app: 'team-panel', key: 'installer-journey' }, { enabled }, { upsert: true });
+const switchOn = async (enabled = true, key = 'installer-journey') => {
+  await FeatureFlag.findOneAndUpdate({ app: 'team-panel', key }, { enabled }, { upsert: true });
   await cacheService.delete(featureCacheKey('team-panel')); // as the switch page does
 };
 
@@ -179,6 +182,16 @@ describe('Installer journey', () => {
     expect(i.history[0]).toMatchObject({ action: 'Vehicle delivered to the customer', by: ops.user.name, team: 'operations' });
     expect(await Order.collection.findOne({ _id: order._id })).toEqual(before);
     expect(mockQueue.add).not.toHaveBeenCalled();
+  });
+
+  it('no date is agreed until the customer has somewhere to go', async () => {
+    await mark();
+    await find({ workshop: '', address: '', place: '' });
+    await ok(gtm, 'customer', { date: day(2) });
+    expect((await read()).journey.waiting[0]).toMatchObject({ key: 'find', text: 'Add the workshop’s address' });
+    await refused(409, /address first/, ops, 'agree', { date: day(2) });
+    await find();
+    await ok(ops, 'agree', { date: day(2) });
   });
 
   it('no step can be skipped, whoever tries', async () => {
@@ -463,7 +476,7 @@ describe('Installer journey', () => {
       await settle();
       expect(await told(ops)).toEqual(['Confirm the date with the installer']); // three sends, one alert
       await ok(ops, 'agree', { date: day(2) }); await settle();
-      expect((await told(gtm)).at(-1)).toMatch(/^Installation date confirmed for /);
+      expect((await told(gtm)).at(-1)).toMatch(/^Installation date confirmed for .*Tell the customer where to bring the vehicle$/);
       const lines = await WorkspaceNotification.find({ kind: 'installer_step' }).lean();
       expect(JSON.stringify(lines)).not.toMatch(/Made Up|Ravi|9847|9000000001|Lane/); // nothing private on a locked phone
     });
@@ -523,6 +536,116 @@ describe('Installer journey', () => {
       await switchOn(true);
       const late = (await soup()).filter((s) => s.dueAt < new Date()).map((s) => s.stage);
       expect(late).toEqual(['order_installer.find']); // that one was already late before
+    });
+  });
+
+  describe('the customer\'s date email', () => {
+    const MAIL = 'installer-customer-messages';
+    let sent; let answer;
+    const realSend = emailHandler.sendEmail;
+    const realRedis = process.env.REDIS_URL;
+    beforeEach(() => {
+      sent = []; answer = { success: true };
+      emailHandler.sendEmail = async (m) => { sent.push(m); return answer; };
+      process.env.REDIS_URL = 'redis://fake';
+      mockQueue.add.mockClear();
+      return switchOn(true, MAIL);
+    });
+    afterEach(() => {
+      emailHandler.sendEmail = realSend;
+      if (realRedis === undefined) delete process.env.REDIS_URL; else process.env.REDIS_URL = realRedis;
+    });
+    const job = (now) => emailInstallerDate(String(order._id), now ? { now } : {});
+    const queued = async () => {
+      await new Promise((r) => { setTimeout(r, 200); }); // queued after the answer
+      return mockQueue.add.mock.calls.filter(([name]) => name === INSTALLER_EMAIL_JOB).length;
+    };
+
+    it('goes out once both have said yes, with every detail filled in, and never twice', async () => {
+      await upTo('customer');
+      expect([await queued(), await job()]).toEqual([0, { status: 'not-current' }]);
+      await ok(ops, 'agree', { date: day(2) });
+      expect(await queued()).toBe(1);
+      expect((await read()).journey.message).toEqual({ auto: true, at: null, upToDate: false });
+      const { rev } = await read();
+      const both = await Promise.all([job(), job()]); // two workers at once
+      expect(both.map((x) => x.status).sort()).toEqual([expect.stringMatching(/already-sent|busy/), 'sent']);
+      expect(await job()).toEqual({ status: 'already-sent' });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].to).toBe(customer.email);
+      expect(sent[0].text).toMatch(/Roof rack|AB-/);
+      expect(sent[0].text).toContain('Workshop gate');
+      expect(sent[0].text).toContain('Ravi, 98470 12345');
+      expect(sent[0].text).toContain('We are arranging delivery of your product to the installer.');
+      expect(`${sent[0].subject}${sent[0].text}${sent[0].html}`).not.toMatch(/\{[a-z_]+\}|undefined|null/);
+      const i = await read();
+      expect(i.rev).toBe(rev); // sending never makes an open screen out of date
+      expect(i.journey.message).toMatchObject({ auto: true, upToDate: true });
+    });
+
+    it('a new date sends one "changed" email after it is agreed again; other steps send none', async () => {
+      await upTo('agree'); await job();
+      await ok(proc, 'before', { answers: GOOD, note: 'ok' });
+      await ok(ops, 'arrived');
+      expect(await queued()).toBe(1); // still only the first
+      await ok(gtm, 'customer', { date: day(5) });
+      expect(await job()).toEqual({ status: 'not-current' });
+      await ok(ops, 'agree', { date: day(5) });
+      expect(await queued()).toBe(2);
+      expect(await job()).toEqual({ status: 'sent' });
+      expect(sent).toHaveLength(2);
+      expect(sent[1].subject).toMatch(/have changed/);
+      expect(sent[1].text).toContain('Your product is already with the installer.');
+    });
+
+    it('nothing goes out while it is off, held, cancelled, past or unwanted; a failure is tried again', async () => {
+      await upTo('agree');
+      await switchOn(false, MAIL);
+      expect(await job()).toEqual({ status: 'off' });
+      await switchOn(true, MAIL);
+      expect(await job(new Date(Date.now() + 9 * 86_400_000))).toEqual({ status: 'not-current' });
+      await Order.updateOne({ _id: order._id }, { emailUpdatesOptIn: false });
+      expect(await job()).toEqual({ status: 'opted-out' });
+      await Order.updateOne({ _id: order._id }, { emailUpdatesOptIn: true });
+      answer = { success: false, error: 'busy' };
+      await expect(job()).rejects.toThrow(/busy/);
+      await ok(proc, 'before', { answers: BAD, note: 'Dent' }, { photos: [PNG] });
+      expect(await job()).toEqual({ status: 'not-current' });
+      const already = await queued();
+      await ok(proc, 'resolve', { how: 'fine', note: 'Repaired' });
+      expect(await queued()).toBe(already + 1);
+      answer = { success: true };
+      await Order.updateOne({ _id: order._id }, { status: 'cancelled' });
+      expect(await job()).toEqual({ status: 'not-current' });
+      await Order.updateOne({ _id: order._id }, { status: 'processing' });
+      expect(await job()).toEqual({ status: 'sent' });
+    });
+
+    it('switched on later: earlier orders are not messaged', async () => {
+      await switchOn(false, MAIL);
+      await upTo('agree');
+      await switchOn(true, MAIL);
+      await ok(proc, 'before', { answers: GOOD, note: 'ok' });
+      expect(await queued()).toBe(0);
+    });
+
+    it('the admin edits the wording; mistakes and other people are refused; typed HTML stays text', async () => {
+      const url = `${LIST}/message`;
+      expect((await ops.get(url)).status).toBe(403);
+      const { message } = (await admin.get(url)).body;
+      expect(message).toMatchObject({ on: true, rev: 0, wording: DEFAULT_WORDING });
+      const first = { subject: 'See you on {date}', body: 'Hi {customer} <b>bold</b>\n\n{date} at {place}' };
+      const save = (w, rev = 0) => admin.send('put', url, { rev, wording: { ...DEFAULT_WORDING, first: w } });
+      for (const [bad, words] of [[{ ...first, body: 'Come on {date}' }, /\{place\}/], [{ ...first, body: `${first.body} {pin}` }, /\{pin\}/], [{ ...first, subject: '' }, /both/]]) {
+        const res = await save(bad); // eslint-disable-line no-await-in-loop
+        expect([res.status, res.body.message]).toEqual([400, expect.stringMatching(words)]);
+      }
+      expect((await save(first)).status).toBe(200);
+      expect((await save(first)).status).toBe(409); // an old screen
+      expect((await ops.send('put', url, { rev: 1, wording: DEFAULT_WORDING })).status).toBe(403);
+      await upTo('agree'); await job();
+      expect(sent[0].subject).toMatch(/^See you on /);
+      expect(sent[0].html).toContain('&lt;b&gt;bold');
     });
   });
 

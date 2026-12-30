@@ -605,6 +605,15 @@ class EmailHandler {
     return this.sendEmail({ to, subject, text, html, track });
   }
 
+  /** The installation-date email — provider-only; switch, wording and once-only claim: installerJourney/customerMessage. */
+  async sendInstallerDate({ to, order, user = null, record, wording, kind, key }) {
+    const { installerDateEmail } = await import('../utils/installerMessage.js');
+    const { companyInfo } = await import('../config/company.js');
+    const { subject, text, html } = installerDateEmail({ order, user, record, wording, kind, company: companyInfo });
+    const track = emailTrack('other', { order, user, key: `installer-date:${order._id}:${key}` });
+    return this.sendEmail({ to, subject, text, html, track });
+  }
+
   /** "We changed a product in your order" — provider-only; switch and once-only claim: productChangeEmailService. */
   async sendProductChanged({ to, order, user = null, change }) {
     const { productChangeEmail } = await import('../utils/productChangeEmail.js');

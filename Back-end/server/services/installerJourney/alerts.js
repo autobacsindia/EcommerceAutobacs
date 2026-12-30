@@ -18,6 +18,7 @@ import { holdersOf, loadPeople, resolveOwner } from '../followUp/people.js';
 import { publishWork } from '../liveWork.js';
 import { sendToUsers } from '../pushService.js';
 import { notifyWorkspace } from '../workspacePush/index.js';
+import { customerMessagesOn } from './customerMessage.js';
 import { journeyOf, openProblem, waiting } from './rules.js';
 import { journeyOn } from './switch.js';
 
@@ -27,12 +28,12 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const dayText = (ymd) => formatDateIST(new Date(`${ymd}T12:00:00+05:30`));
 
 /** Pure: what `after` tells people that `before` did not: [{ key, team, text }]. */
-export function newsOf(before, after) {
+export function newsOf(before, after, { emailed = false } = {}) {
   const [was, is] = [journeyOf(before), journeyOf(after)];
   const had = new Set(before ? waiting(before).map((w) => `${w.key}|${w.text}`) : []);
   const news = waiting(after).filter((w) => !had.has(`${w.key}|${w.text}`)).map(({ key, team, text }) => ({ key, team, text }));
   if (is.agreed && String(is.agreed.at) !== String(was.agreed?.at)) {
-    news.push({ key: 'date', team: T.SALES, text: `Installation date confirmed for ${dayText(is.agreed.date)}` });
+    news.push({ key: 'date', team: T.SALES, text: `Installation date confirmed for ${dayText(is.agreed.date)}.${emailed ? ' We are emailing the customer' : ' Tell the customer where to bring the vehicle'}` });
   }
   if (openProblem(is) && !openProblem(was)) {
     for (const team of [T.OPERATIONS, T.SALES]) news.push({ key: 'held', team, text: 'Product problem reported. The installation is on hold' });
@@ -53,7 +54,7 @@ export async function tellTeams({ actor, order, before, after, live }) {
     publishWork(watching, 'installer');
 
     const title = `Installer · order ${order.orderNumber || idOf(order).slice(-6).toUpperCase()}`;
-    const rows = newsOf(before, after).flatMap(({ key, team, text }) => {
+    const rows = newsOf(before, after, { emailed: await customerMessagesOn() }).flatMap(({ key, team, text }) => {
       const owner = resolveOwner({
         team, acceptTeams: [team], ownerSource: 'holder', candidate: team === T.SALES && order.salesUser ? { user: idOf(order.salesUser) } : null,
       }, people);

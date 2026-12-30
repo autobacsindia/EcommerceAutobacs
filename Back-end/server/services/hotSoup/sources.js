@@ -392,7 +392,7 @@ export const orderInstallerSource = source({
       candidate: w.team === 'sales' && seller ? person(seller) : null,
       enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since]),
       dueAt: w.date ? new Date(`${w.date}T18:00:00+05:30`) : null,
-      title: w.key === 'find' ? 'Customer needs an installer' : w.text,
+      title: w.key === 'find' && !r.installer ? 'Customer needs an installer' : w.text,
       hrefTeam: w.key === 'find' ? `/team/orders/${idOf(r._id)}` : '/team/installer-requests',
     }));
   },

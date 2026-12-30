@@ -33,6 +33,7 @@ import { canViewWorkflowOrder } from './teamWorkflowService.js';
 import { normalizePhone } from './installerService.js';
 import { journeyOn } from './installerJourney/switch.js';
 import { tellTeams } from './installerJourney/alerts.js';
+import { customerMessagesOn, customerToldView, queueCustomerMessage } from './installerJourney/customerMessage.js';
 import { journeyView, JOURNEY_ACTION } from './installerJourney/view.js';
 import { afterInstallerChange, journeyOf, newRound, currentStage, waiting, MAX_ROUNDS } from './installerJourney/rules.js';
 import { afterClause, and, decodeCursor, encodeCursor, istDayStart, plainQuery, searchWords } from '../utils/listQuery.js';
@@ -131,7 +132,10 @@ const requestView = (r) => ({
 /** What one person sees on one order, and what they may do there. */
 export async function view(actor, order, r) {
   const active = isActive(r);
-  const journey = active && await journeyOn(r) ? journeyView(actor, r, { live: isLiveForOperations(order), closed: CLOSED.has(order.status) }) : null;
+  const journey = active && await journeyOn(r) ? {
+    ...journeyView(actor, r, { live: isLiveForOperations(order), closed: CLOSED.has(order.status) }),
+    message: { auto: await customerMessagesOn(), ...customerToldView(r) },
+  } : null;
   const closed = CLOSED.has(order.status);
   return {
     orderId: idOf(order),
@@ -315,6 +319,7 @@ async function change(actor, order, current, rev, set, action, note, req) {
   }
   audit(req, order, action, { status: saved.status });
   void tellTeams({ actor, order, before: current, after: saved, live: isLiveForOperations(order) });
+  void queueCustomerMessage(order._id, current, saved);
   return view(actor, order, saved);
 }
 
