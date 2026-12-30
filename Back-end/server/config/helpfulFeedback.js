@@ -8,9 +8,9 @@
  */
 export const HELPFUL_FAQ_IDS = Object.freeze([
   'place-order', 'payment-methods', 'card-safety', 'emi', 'cancel-order', 'cancel-after-dispatch', 'cancel-part-shipped',
-  'delivery-times', 'shipping-cost', 'international', 'track-order',
+  'delivery-times', 'shipping-cost', 'international', 'track-order', 'missed-delivery',
   'return-policy', 'return-item', 'return-our-fault', 'return-own-reason', 'unboxing-video',
-  'refund-time', 'refund-method', 'warranty-cover', 'warranty-claim',
+  'refund-time', 'refund-method', 'different-product', 'warranty-cover', 'warranty-claim',
   'genuine', 'fitment', 'installation', 'special-part',
   'create-account', 'forgot-password', 'update-details', 'contact-us',
 ]);

@@ -1,14 +1,17 @@
 'use client';
 
 /** "Was this helpful?" answers from the website's FAQs and chat, for GTM and admins. Read only. */
-import { ALL_FAQS } from '@/lib/help/faq';
+import { ALL_FAQS, type Faq } from '@/lib/help/faq';
+import { usePreOrderFaqs } from '@/lib/help/usePreOrderFaqs';
 import { CHAT_ITEMS, type ChatItem } from '@/lib/help/helpful';
 import { useHelpfulComments, useHelpfulSummary } from '@/hooks/queries/useHelpfulFeedback';
 
-const nameOf = (item: string) =>
-  ALL_FAQS.find((f) => f.id === item)?.question ?? CHAT_ITEMS[item as ChatItem] ?? 'A question no longer on the website';
+const nameIn = (faqs: Faq[], item: string) =>
+  faqs.find((f) => f.id === item)?.question ?? CHAT_ITEMS[item as ChatItem] ?? 'A question no longer on the website';
 
 export default function HelpfulResults() {
+  const preOrderFaqs = usePreOrderFaqs();
+  const nameOf = (item: string) => nameIn([...ALL_FAQS, ...preOrderFaqs], item);
   const summary = useHelpfulSummary();
   const comments = useHelpfulComments();
   const totals = summary.data ?? [];
