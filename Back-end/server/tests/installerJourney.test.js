@@ -141,10 +141,11 @@ describe('Installer journey', () => {
   };
   const states = (i) => i.journey.stages.map((s) => s.state).join(' ');
   const jobs = (i) => i.journey.waiting.map((w) => `${w.team}:${w.key}`);
-  const upTo = async (last) => {
+  const upToFrom = (last) => upTo(last, true);
+  const upTo = async (last, marked = false) => {
     const DATE = day(2);
     const path = {
-      mark: () => mark(), find: () => find(), customer: () => ok(gtm, 'customer', { date: DATE }), agree: () => ok(ops, 'agree', { date: DATE }),
+      mark: () => (marked ? null : mark()), find: () => find(), customer: () => ok(gtm, 'customer', { date: DATE }), agree: () => ok(ops, 'agree', { date: DATE }),
       before: () => ok(proc, 'before', { answers: GOOD }, { photos: [PNG] }), arrived: () => ok(ops, 'arrived', { date: day(0) }),
       after: () => ok(proc, 'after', { answers: GOOD }, { photos: [PNG] }), fitted: () => ok(ops, 'fitted', { date: day(0) }), handover: () => ok(ops, 'handover', { date: day(0) }),
     };
@@ -681,6 +682,93 @@ describe('Installer journey', () => {
       const finished = await read(old);
       expect(jobs(finished)).toEqual([]);
       expect(states(finished)).toBe(`${Array(9).fill('done').join(' ')} later`);
+    });
+  });
+
+  describe('what the customer sees (plain stages only)', () => {
+    let mine; let tracking;
+    beforeEach(async () => {
+      customer = (mine = await make('customer')).user;
+      tracking = `AWB${100000 + (++n)}`;
+      order = await makeOrder({ trackingNumber: tracking });
+    });
+    const page = async (who = mine) => {
+      const res = await who.get(`/orders/${order._id}`);
+      expect(res.status).toBe(200);
+      return res.body.order;
+    };
+    const track = async () => {
+      const res = await request(app).get(`${BASE}/orders/track/${tracking}`); // no sign-in, as the public page
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    const lines = (list) => list.map((l) => `${l.label}: ${l.state}`);
+
+    it('nothing at all until an installer is asked for, on both pages', async () => {
+      expect((await page()).installation).toBeNull();
+      expect(await track()).not.toHaveProperty('installation');
+    });
+
+    it('seven plain lines that move as the teams work, the same on both pages', async () => {
+      await mark();
+      expect(lines((await page()).installation)).toEqual([
+        'Finding an installer for you: now', 'Agreeing a date with you: now', 'Getting the product to the installer: later',
+        'Checking the product: later', 'Scheduling the installation: later', 'Installing your product: later', 'Returning your vehicle: later',
+      ]);
+      await upToFrom('handover');
+      const done = (await page()).installation;
+      expect(lines(done)).toEqual([
+        'Installer found: done', 'Your available date is noted: done', 'Product delivered to the installer: done',
+        'Product checked: done', 'Installation scheduled: done', 'Installation completed: done', 'Vehicle returned to you: done',
+      ]);
+      expect((await track()).installation).toEqual(done);
+    });
+
+    it('damage, notes, photos, names, places and dates never leave, to the customer or in public', async () => {
+      await upTo('arrived');
+      await ok(proc, 'after', { answers: BAD, note: 'Secret dent words' }, { photos: [PNG] });
+      expect((await read()).journey.problem).not.toBeNull();
+      for (const list of [(await page()).installation, (await track()).installation]) {
+        expect(list.map((l) => Object.keys(l).sort().join())).toEqual(Array(7).fill('key,label,state'));
+        expect(list.map((l) => l.state)).toEqual(['done', 'done', 'done', 'now', 'later', 'later', 'later']);
+        expect(JSON.stringify(list)).not.toMatch(/Secret|dent|Ravi|Edappally|98470|problem|damage|hold|20\d\d-|Fit at/i);
+      }
+    });
+
+    it('gone when the order is cancelled, the mark is taken off, or the switch is off', async () => {
+      await mark();
+      await Order.updateOne({ _id: order._id }, { status: 'cancelled' });
+      expect((await page()).installation).toBeNull();
+      expect(await track()).not.toHaveProperty('installation');
+      await Order.updateOne({ _id: order._id }, { status: 'processing' });
+      await switchOn(false);
+      expect((await page()).installation).toBeNull();
+      await switchOn(true);
+      expect((await page()).installation).toHaveLength(7);
+      expect((await ops.send('post', at(order, '/remove'), { rev: (await read()).rev })).status).toBe(200);
+      expect((await page()).installation).toBeNull();
+    });
+
+    it('not shown on an order marked before anyone paid, nor on fittings finished the old way', async () => {
+      const unpaid = await makeOrder({ status: 'awaiting_payment', paymentStatus: 'pending', paidAt: undefined, workflow: undefined });
+      await OrderInstallerRequest.create({ _id: unpaid._id, status: 'needed', neededAt: new Date(), neededBy: ops.user._id, neededByName: 'x' });
+      expect((await mine.get(`/orders/${unpaid._id}`)).body.order.installation).toBeNull();
+      await switchOn(false);
+      await mark();
+      await find({ status: 'done' });
+      await switchOn(true);
+      expect((await page()).installation).toBeNull();
+    });
+
+    it('staff get the real journey from their own route, not these lines; a failed read never costs the page', async () => {
+      await mark();
+      expect(await page(admin)).not.toHaveProperty('installation');
+      const spy = jest.spyOn(OrderInstallerRequest, 'findById').mockImplementation(() => { throw new Error('down'); });
+      const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        expect((await page()).installation).toBeNull();
+        expect(await track()).not.toHaveProperty('installation');
+      } finally { spy.mockRestore(); quiet.mockRestore(); }
     });
   });
 
