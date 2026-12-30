@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { salesRepMessage, userDeletedMessage } from '@/components/admin/adminMessages';
 import { adminKeys } from '@/hooks/queries/keys';
 import { Plus, Trash2, Search, Eye, X, BadgeCheck } from 'lucide-react';
 import { displayEmail } from '@/lib/internalEmail';
@@ -91,6 +93,7 @@ export default function AdminUsersPage() {
     const next = !user.isSalesRep;
     try {
       await apiClient.put(`/users/${user._id}`, { isSalesRep: next });
+      showActionMessage(salesRepMessage(user, next));
       // Optimistically update the current page's cache (no pagination change).
       queryClient.setQueryData<UsersResponse>(listKey, (old) =>
         old ? { ...old, users: old.users.map((u) => (u._id === user._id ? { ...u, isSalesRep: next } : u)) } : old
@@ -100,7 +103,7 @@ export default function AdminUsersPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (!confirm('Are you sure you want to delete this user? This action cannot be undone.')) return;
 
     try {
@@ -110,7 +113,7 @@ export default function AdminUsersPage() {
       queryClient.setQueryData<UsersResponse>(listKey, (old) =>
         old ? { ...old, users: old.users.filter((u) => u._id !== id) } : old
       );
-      alert('User deleted successfully');
+      showActionMessage(userDeletedMessage(id, name));
     } catch (err: any) {
       alert(err.message || 'Failed to delete user');
     }
@@ -255,7 +258,7 @@ export default function AdminUsersPage() {
                       <BadgeCheck className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => handleDelete(user._id)}
+                      onClick={() => handleDelete(user._id, user.name)}
                       className="text-red-600 hover:text-red-900"
                       title="Delete User"
                     >

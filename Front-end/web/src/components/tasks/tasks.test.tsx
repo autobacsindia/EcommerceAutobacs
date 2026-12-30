@@ -733,7 +733,7 @@ describe('one task', () => {
     fireEvent.change(input, { target: { value: 'Call Bosch today' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', { rev: 3, title: 'Call Bosch today' }));
-    expect(toastSuccess).toHaveBeenCalledWith('Saved', expect.anything());
+    expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/^T-\d+: name is now “/), expect.anything());
   });
 
   it('Escape abandons an edit; nothing is sent', async () => {

@@ -38,6 +38,7 @@ import {
   type Assignee, type ChecklistItem, type CommentPage, type Person, type RepeatInput, type Task, type TaskComment, type TaskPriority, type TaskStatus,
 } from './types';
 import { DatePickerButton } from '@/components/ui/DateField';
+import { savedText } from './savedText';
 
 type Patch = Partial<{
   title: string; description: string; priority: TaskPriority; dueOn: string | null; dueTime: string | null; startOn: string | null; tags: string[];
@@ -570,7 +571,7 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
   };
   const save = useMutation({
     mutationFn: (patch: Patch) => apiClient.patch<{ task: Task }>(`/staff/tasks/${encodeURIComponent(id)}`, { rev: task!.rev, ...patch }),
-    onSuccess: (res) => {
+    onSuccess: (res, patch) => {
       setError('');
       // The answer IS the task now; only the lists need reloading.
       queryClient.setQueryData(taskKeys.one(id), { task: res.task });
@@ -584,7 +585,7 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
         queryClient.invalidateQueries({ queryKey: taskKeys.one(res.task.parent.id) });
         queryClient.invalidateQueries({ queryKey: taskKeys.subtasks(res.task.parent.id) });
       }
-      toast.success('Saved', { id: `task-saved-${id}`, duration: 1500 });
+      toast.success(savedText(patch, res.task), { id: `task-saved-${id}`, duration: 3000 });
     },
     onError: (e) => {
       setError(errorMessage(e, 'Could not save the change.'));

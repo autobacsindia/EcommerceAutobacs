@@ -3,10 +3,14 @@
  * marketing panel its links stay inside /team/marketing and the delete button
  * is gone (the API refuses it too — staff never delete company records).
  */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import CouponsPage from './page';
+import apiClient from '@/lib/api';
 
 let pathname = '/admin/coupons';
+const mockTold = jest.fn();
+jest.mock('@/components/ui/ActionMessage', () => ({ ...jest.requireActual('@/components/ui/ActionMessage'), showActionMessage: (m: unknown) => mockTold(m) }));
+beforeEach(() => mockTold.mockReset());
 jest.mock('next/navigation', () => ({ usePathname: () => pathname }));
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => <a href={href} className={className}>{children}</a> }));
 jest.mock('@/lib/api', () => ({
@@ -40,4 +44,20 @@ it('marketing: links stay in the marketing panel and there is no delete', async 
   expect(document.querySelector('a[href="/team/marketing/coupons/edit/c1"]')).not.toBeNull();
   expect(document.querySelector('a[href^="/admin"]')).toBeNull();
   expect(deleteButtons()).toHaveLength(0);
+});
+
+it('deleting says so only after the server did it', async () => {
+  pathname = '/admin/coupons';
+  window.confirm = () => true;
+  window.alert = jest.fn();
+  const del = apiClient.delete as jest.Mock;
+  del.mockRejectedValueOnce(new Error('No')).mockResolvedValue({ success: true });
+  render(<CouponsPage />);
+  await screen.findByText('DIWALI10');
+  fireEvent.click(deleteButtons()[0]);
+  await waitFor(() => expect(window.alert).toHaveBeenCalledWith('No'));
+  expect(mockTold).not.toHaveBeenCalled();
+  fireEvent.click(deleteButtons()[0]);
+  await waitFor(() => expect(mockTold).toHaveBeenCalledWith(expect.objectContaining({ title: 'Coupon DIWALI10 deleted' })));
+  expect(mockTold).toHaveBeenCalledTimes(1);
 });

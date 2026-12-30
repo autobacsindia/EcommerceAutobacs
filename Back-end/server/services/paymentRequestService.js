@@ -1621,7 +1621,7 @@ export async function approve(actor, id, { note, rev, acceptBelowMargin } = {}, 
   await followOnSubscription(r);
   await tellChat(r, 'approved', settled
     ? `✅ ${isAdmin(actor) ? 'Admin' : 'Accounts'} approved ${what(r)} — already paid, closed as paid.`
-    : `✅ ${isAdmin(actor) ? 'Admin' : 'Accounts'} approved ${what(r)}. Admin: please pay and record the payment.`, settled ? { mentionRequester: true } : { mentionAdmins: true });
+    : `✅ ${isAdmin(actor) ? 'Admin' : 'Accounts'} approved ${what(r)}. Admin: please pay and record the payment.`, { mentionAdmins: !settled, mentionRequester: idOf(r.requestedBy) !== idOf(actor._id) });
   return shape(r, actor);
 }
 

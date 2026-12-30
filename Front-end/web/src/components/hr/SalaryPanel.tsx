@@ -11,6 +11,8 @@ import type { SalaryComponent, SalaryInput, SalaryStructure } from '@/lib/hr/typ
 import StatusChip from './StatusChip';
 import { useHrList } from './useHrList';
 import { HrEmpty, HrErrorState, HrLoadMore, HrLoading, hrBtnGhost, hrBtnPrimary, hrCard, hrField, hrInput } from './HrStates';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { nameOf, salaryMessage } from './hrMessages';
 
 type Draft = { code: string; label: string; kind: 'earning' | 'deduction'; rupees: string; prorate: boolean };
 
@@ -44,7 +46,11 @@ function SalaryForm({ employeeId, latest, onDone }: { employeeId: string; latest
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: (input: SalaryInput) => hrApi.addSalary(employeeId, input),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: hrKeys.salary(employeeId) }); onDone(); },
+    onSuccess: (_res, input) => {
+      qc.invalidateQueries({ queryKey: hrKeys.salary(employeeId) });
+      showActionMessage(salaryMessage(employeeId, nameOf(qc, employeeId), input.effectiveFrom));
+      onDone();
+    },
     onError: (err) => setError(describeHrError(err).message),
   });
 

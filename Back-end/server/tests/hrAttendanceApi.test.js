@@ -41,6 +41,7 @@ const { default: FaceProfile } = await import('../models/hr/FaceProfile.js');
 const { default: FaceReviewPhoto } = await import('../models/hr/FaceReviewPhoto.js');
 const { default: EmployeeDevice } = await import('../models/hr/EmployeeDevice.js');
 const { default: HrAuditLog } = await import('../models/hr/HrAuditLog.js');
+const { default: HrNotification } = await import('../models/hr/HrNotification.js');
 const { default: HrShift } = await import('../models/hr/HrShift.js');
 const { default: HrSettings } = await import('../models/hr/HrSettings.js');
 const { loadHrModels } = await import('../scripts/create-hr-indexes.js');
@@ -728,6 +729,8 @@ describe('punch', () => {
     expect(ok.body.punch.status).toBe('accepted');
     expect(['present', 'holiday_worked']).toContain(ok.body.day.status);
     expect((await hr.agent.post(`${API}/punches/${inbox.body.items[0].id}/decide`).send({ decision: 'reject' })).status).toBe(409);
+    // Accepted needs nothing from her, and the refused second answer never happened.
+    expect(await HrNotification.countDocuments({ type: 'punch_rejected' })).toBe(0);
   });
 
   test('a review with no failed attempt behind it is refused', async () => {
@@ -862,6 +865,12 @@ describe('corrections', () => {
     expect(await AttendancePunch.countDocuments({ employee: aliceP._id, source: 'correction' })).toBe(1);
     expect((await hr.agent.post(`${API}/corrections/${a.body.correction.id}/decide`).send({ decision: 'approve', rev: 1 })).status).toBe(409);
     expect(await HrAuditLog.countDocuments({ action: 'correction.approved' })).toBe(1);
+    // Alice hears the answer once: the refused stale and repeat decisions told her nothing.
+    const told = await HrNotification.find({ type: 'correction_decided' }).lean();
+    expect(told).toHaveLength(1);
+    expect(String(told[0].employee)).toBe(String(aliceP._id));
+    expect(told[0]).toMatchObject({ title: 'Attendance fix approved', path: '/history' });
+    expect(told[0].body).toMatch(/^Your missed clock-in on .* is added\.$/);
 
     // Bob can't see Alice's corrections.
     const bobs = await bob.agent.get(`${API}/me/corrections`);
@@ -1048,6 +1057,7 @@ describe('month view, payroll exports, auto-close', () => {
       const id = await ask('14:00');
       expect((await hr.agent.post(`${API}/corrections/${id}/decide`).send({ decision: 'reject', rev: 0 })).status).toBe(200);
       expect(await day()).toMatchObject({ autoClosed: true });
+      expect((await HrNotification.findOne({ type: 'correction_decided', key: new RegExp(id) }).lean()).title).toBe('Attendance fix not approved');
     });
 
     test('a clock-out a person made is never replaced; two approvals at once leave one', async () => {

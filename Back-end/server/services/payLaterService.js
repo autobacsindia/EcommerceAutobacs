@@ -35,6 +35,7 @@ import razorpayService from './razorpayService.js';
 import orderStatusService from './orderStatusService.js';
 import { retireCurrentLink } from './salesOrderService.js';
 import { enqueueNotification } from '../queue/queues.js';
+import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
 import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { PAY_LATER, UNPAID_PAYMENT_STATUSES, payLaterDueFilter } from '../config/payLater.js';
@@ -165,6 +166,7 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
 
   auditLogger.logAction(req, 'UPDATE', 'Order', order._id, { change: 'pay_later_approved', amount: order.totalAmount, reason });
   enqueue('send-staff-pay-later-approved-alert', { orderId: String(order._id) });
+  enqueue(WORKFLOW_CHAT_JOB, { event: 'pay_later_approved', orderId: String(order._id), by: actor.name });
   const fresh = await orderRepository.findById(order._id, [
     { path: 'user', select: 'name email phone' },
     { path: 'salesUser', select: 'name' },

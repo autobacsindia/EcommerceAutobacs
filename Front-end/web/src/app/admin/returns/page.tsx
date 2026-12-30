@@ -3,6 +3,8 @@
 import ProductLink from '@/components/staff/ProductLink';
 import { Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import apiClient from '@/lib/api';
+import { showActionMessage } from '@/components/ui/ActionMessage';
+import { adminReturnMessage, type ReturnAnswer, type ReturnStep } from '@/components/admin/adminMessages';
 import { API_ENDPOINTS, RETURN_REASON_OPTIONS, RETURN_FAULT_LABELS, returnReasonLabel } from '@/lib/constants';
 import { Eye, RefreshCw, Package, Video, FileText, ExternalLink, X, Truck, ClipboardCheck, Store, Plus } from 'lucide-react';
 import Link from 'next/link';
@@ -349,6 +351,7 @@ function OfflineReturnModal({ onClose, onCreated }: { onClose: () => void; onCre
         markReturned,
         notifyCustomer,
       });
+      showActionMessage(adminReturnMessage('recorded', { ...res.request, order: { orderNumber: order.orderNumber } }, res, note.trim()));
       onCreated(res.request._id);
     } catch (e) {
       setError((e as Error).message || 'Could not record the return');
@@ -529,9 +532,12 @@ function DetailModal({ request, loading, onClose, onActioned }: {
   // and method being confirmed, so any change to either drops back to the first step.
   const [confirmRefund, setConfirmRefund] = useState<{ amount: number; offline: boolean } | null>(null);
 
-  const call = async (fn: () => Promise<unknown>) => {
+  const call = async (step: ReturnStep, fn: () => Promise<unknown>, reason = '') => {
     setBusy(true);
-    try { await fn(); if (request) onActioned(request._id); }
+    try {
+      const res = await fn();
+      if (request) { showActionMessage(adminReturnMessage(step, request, res as ReturnAnswer, reason)); onActioned(request._id); }
+    }
     catch (e) { alert((e as Error).message || 'Action failed'); }
     finally { setBusy(false); }
   };
@@ -761,7 +767,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                         onClick={() => {
                           const reason = promptRevertReason(`return ${request._id.slice(-8).toUpperCase()}`);
                           if (!reason) return;
-                          call(() => apiClient.post(API_ENDPOINTS.RETURN_REFUND_REVERT(request._id), { reason }));
+                          call('revert', () => apiClient.post(API_ENDPOINTS.RETURN_REFUND_REVERT(request._id), { reason }), reason);
                         }}
                         className="mt-2 w-full rounded border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                       >
@@ -778,10 +784,10 @@ function DetailModal({ request, loading, onClose, onActioned }: {
               {request.status === 'pending' && (
                 <div className="space-y-3">
                   <div className="flex gap-3">
-                    <button disabled={busy} onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_REVIEW(request._id), { decision: 'approve' }))}
+                    <button disabled={busy} onClick={() => call('approve', () => apiClient.patch(API_ENDPOINTS.RETURN_REVIEW(request._id), { decision: 'approve' }))}
                       className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50">Approve</button>
                     <input placeholder="Rejection reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} className="flex-1 border rounded px-3 py-2 text-sm" />
-                    <button disabled={busy || !rejectReason.trim()} onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_REVIEW(request._id), { decision: 'reject', rejectionReason: rejectReason.trim() }))}
+                    <button disabled={busy || !rejectReason.trim()} onClick={() => call('reject', () => apiClient.patch(API_ENDPOINTS.RETURN_REVIEW(request._id), { decision: 'reject', rejectionReason: rejectReason.trim() }), rejectReason.trim())}
                       className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50">Reject</button>
                   </div>
                 </div>
@@ -800,7 +806,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                     <input required placeholder="Tracking / AWB" value={courier.trackingNumber} onChange={(e) => setCourier({ ...courier, trackingNumber: e.target.value })} className="border rounded px-3 py-2 text-sm" />
                     <button
                       disabled={busy || !courier.provider.trim() || !courier.trackingNumber.trim()}
-                      onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_COURIER(request._id), {
+                      onClick={() => call('courier', () => apiClient.patch(API_ENDPOINTS.RETURN_COURIER(request._id), {
                         provider: courier.provider.trim(),
                         trackingNumber: courier.trackingNumber.trim(),
                       }))}
@@ -818,7 +824,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
               )}
 
               {request.status === 'courier_booked' && (
-                <button disabled={busy} onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_RECEIVED(request._id), {}))} className="mt-3 px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700 disabled:opacity-50">Mark received at warehouse</button>
+                <button disabled={busy} onClick={() => call('received', () => apiClient.patch(API_ENDPOINTS.RETURN_RECEIVED(request._id), {}))} className="mt-3 px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700 disabled:opacity-50">Mark received at warehouse</button>
               )}
 
               {request.status === 'received' && request.inspection?.passed !== true && (
@@ -826,8 +832,8 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                   <p className="font-semibold flex items-center gap-2"><ClipboardCheck className="h-5 w-5" /> Inspection</p>
                   <textarea placeholder="Inspection notes" value={inspectionNotes} onChange={(e) => setInspectionNotes(e.target.value)} className="w-full border rounded px-3 py-2 text-sm" rows={2} />
                   <div className="flex gap-3">
-                    <button disabled={busy} onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_INSPECTION(request._id), { passed: true, notes: inspectionNotes }))} className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50">Pass</button>
-                    <button disabled={busy || !inspectionNotes.trim()} onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_INSPECTION(request._id), { passed: false, notes: inspectionNotes }))} className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50">Fail (reject)</button>
+                    <button disabled={busy} onClick={() => call('pass', () => apiClient.patch(API_ENDPOINTS.RETURN_INSPECTION(request._id), { passed: true, notes: inspectionNotes }))} className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50">Pass</button>
+                    <button disabled={busy || !inspectionNotes.trim()} onClick={() => call('fail', () => apiClient.patch(API_ENDPOINTS.RETURN_INSPECTION(request._id), { passed: false, notes: inspectionNotes }), inspectionNotes)} className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50">Fail (reject)</button>
                   </div>
                 </div>
               )}
@@ -853,7 +859,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                     />
                     <button
                       disabled={busy || !offlineNote.trim()}
-                      onClick={() => call(() => apiClient.patch(API_ENDPOINTS.RETURN_OFFLINE_RECEIVED(request._id), { note: offlineNote.trim() }))}
+                      onClick={() => call('offline-received', () => apiClient.patch(API_ENDPOINTS.RETURN_OFFLINE_RECEIVED(request._id), { note: offlineNote.trim() }), offlineNote.trim())}
                       className="px-4 py-2 bg-gray-900 text-white rounded hover:bg-gray-800 disabled:opacity-50"
                     >
                       Mark returned (offline)
@@ -1080,9 +1086,9 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                         <div className="flex gap-2">
                           <button
                             disabled={sendDisabled}
-                            onClick={() => call(async () => {
+                            onClick={() => call('refund', async () => {
                               setConfirmRefund(null);
-                              await apiClient.post(API_ENDPOINTS.RETURN_REFUND(request._id), {
+                              return apiClient.post(API_ENDPOINTS.RETURN_REFUND(request._id), {
                                 ...refundChoices(),
                                 ...(isOffline
                                   ? { method: 'offline', offlineMethod: offlinePay.method, reference: offlinePay.reference.trim() }
