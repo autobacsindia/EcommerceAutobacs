@@ -11,7 +11,7 @@ import { Appearance, AppState, useColorScheme, View } from 'react-native';
 import { router, Stack, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
@@ -23,7 +23,7 @@ import { PunchProvider } from '../src/punch/PunchProvider';
 import { AlarmProvider } from '../src/alarms/AlarmProvider';
 import { registerForPush, retryPushIfAllowed, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useMarkRead } from '../src/notifications/useInbox';
-import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { useOtaUpdateCheck } from '../src/updates/useOtaUpdate';
 import { wireAppFocus } from '../src/lib/freshness';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
@@ -59,6 +59,7 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
+  useOtaUpdateCheck();
   const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, Montserrat_700Bold, Montserrat_800ExtraBold });
   // Saved settings first, so the first screen is already in the chosen theme.
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -78,7 +79,6 @@ export default function RootLayout() {
               <StatusBar style={currentTheme().scheme === 'dark' ? 'light' : 'dark'} />
               <Gate />
               <OfflineBanner />
-              <UpdateBanner />
               {IS_MOCK ? <DemoRibbon /> : null}
             </View>
             {/* Outside the keyed View: changing the theme must not lock the app again. */}
@@ -247,27 +247,6 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         </T>
         <Button label="Try again" variant="primary" icon="refresh" onPress={() => void retry()} style={{ alignSelf: 'stretch' }} />
       </Card>
-    </View>
-  );
-}
-
-/** A new version was downloaded over the air: one tap to use it now. */
-function UpdateBanner() {
-  const { ready, restart } = useOtaUpdate();
-  const insets = useSafeAreaInsets();
-  if (!ready) return null;
-  return (
-    <View
-      style={{
-        // Just above the tab bar (49pt) on every phone, notch or not.
-        position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 60, backgroundColor: colors.toast, borderRadius: 14,
-        padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-      }}
-    >
-      <Text style={{ fontFamily: font.medium, fontSize: 14, color: colors.white, flex: 1 }}>A new version of the app is ready.</Text>
-      <Text onPress={restart} accessibilityRole="button" style={{ fontFamily: font.bold, fontSize: 14, color: colors.greenOnDark }}>
-        Restart now
-      </Text>
     </View>
   );
 }

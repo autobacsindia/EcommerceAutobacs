@@ -11,6 +11,7 @@ import { haptic, Logo, type IconName } from '../../src/ui';
 import { badgeLabel } from '../../src/notifications/inbox';
 import { useUnreadCount } from '../../src/notifications/useInbox';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { UpdateBanner } from '../../src/updates/UpdateBanner';
 import { api } from '../../src/api';
 import { useCalendarOpen } from '../../src/calendar/hooks';
 import { Pressable, Text } from '../../src/ui/selectable';
@@ -151,7 +152,12 @@ export default function TabsLayout() {
     <Tabs
       screenListeners={{ tabPress: () => haptic.light() }}
       screenOptions={{
-        header: () => <Header />,
+        header: ({ route }) => (
+          <View style={{ backgroundColor: colors.bg }}>
+            <Header />
+            {route.name === 'index' ? <UpdateBanner /> : null}
+          </View>
+        ),
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
