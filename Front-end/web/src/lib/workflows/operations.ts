@@ -44,7 +44,7 @@ export const OPERATIONS_WORKFLOWS: Workflow[] = [
     summary: 'All paid orders, with the step each one is at.',
     keywords: 'order processing list download export split parcels',
     steps: [
-      { title: 'Open Order processing', icon: 'list', link: ORD, do: ['You see every paid order, who sold it and its step.'] },
+      { title: 'Open Order processing', icon: 'list', link: ORD, do: ['You see every paid order, who sold it and its step.', 'An order marked **Pay later · not paid** was allowed to ship first. Accounts follows the money.'] },
       { title: 'Open one', icon: 'cart', link: ORD, do: ['An order can have several parcels. Each one has its own date and steps.'] },
       { title: 'Ask the right team', icon: 'chat', link: { href: '/team/chat', label: 'Team chat' }, do: ['Stock or supplier: Procurement. Payment: Accounts. The customer’s wish: GTM.'], notes: [{ kind: 'stop', text: 'You can only look at stock and supplier details here.' }] },
       { title: 'See finished orders', icon: 'check', link: DONE, do: ['Open **Delivered** for orders where every parcel arrived.'] },
