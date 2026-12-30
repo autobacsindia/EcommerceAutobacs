@@ -21,7 +21,9 @@ import { MessageCircle, Send, X, Search, ExternalLink, ArrowRight } from 'lucide
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from './helpBotVisibility';
 import apiClient from '@/lib/api';
 import { capture } from '@/lib/analytics';
+import { usePreOrderFaqs } from '@/lib/help/usePreOrderFaqs';
 import { trackContact } from '@/lib/contactTracking';
+import HelpfulVote from '@/components/faq/HelpfulVote';
 import { useFloatingClearance } from '@/lib/floatingClearance';
 import { whatsappLink } from '@/lib/contactInfo';
 import { STARTERS, answerFor, type Action } from '@/lib/help/intents';
@@ -58,6 +60,7 @@ export default function HelpBot() {
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const { buyBarHeight } = useFloatingClearance();
+  const preOrderFaqs = usePreOrderFaqs();
 
   const push = useCallback((turn: Omit<Turn, 'id'>) => {
     const id = nextId.current++;
@@ -74,7 +77,7 @@ export default function HelpBot() {
       setDraft('');
       capture('help_bot_question', { question: q });
 
-      const answer = answerFor(q);
+      const answer = answerFor(q, preOrderFaqs);
       const id = push({
         from: 'bot',
         text: answer.text,
@@ -124,7 +127,7 @@ export default function HelpBot() {
         );
       }
     },
-    [push],
+    [push, preOrderFaqs],
   );
 
   // Greet once, the first time it is opened.
@@ -310,6 +313,11 @@ export default function HelpBot() {
                   </button>
                 ))}
               </div>
+            )}
+
+            {/* After two answers (the greeting is not one). */}
+            {turns.filter((t) => t.from === 'bot' && !t.searching).length > 2 && (
+              <HelpfulVote item="chat-help-bot" question="Was this conversation helpful?" newTab className="rounded-2xl border border-hairline bg-white px-4 py-3" />
             )}
 
             <div ref={endRef} />

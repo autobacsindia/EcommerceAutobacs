@@ -33,8 +33,9 @@ export interface FaqLink {
 
 export interface Faq {
   /**
-   * Stable name for this question, used by FAQ_PLACES. Reword the question freely, but
-   * never rename or reuse an id.
+   * Stable name for this question, used by FAQ_PLACES and to count "Was this helpful?"
+   * votes. Reword the question freely, but never rename or reuse an id. A new id must
+   * also go in Back-end/server/config/helpfulFeedback.js (a test compares the two).
    */
   id: string;
   question: string;
@@ -122,6 +123,12 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: 'When your order is dispatched you receive the courier name and tracking number. You can follow every update — picked up, in transit, out for delivery — under "My Orders", or on our Track Order page without signing in.',
         links: [{ label: 'My orders', href: '/orders' }, { label: 'Track an order', href: '/track' }],
       },
+      {
+        id: 'missed-delivery',
+        question: 'What happens if I miss the delivery?',
+        answer: 'The courier tries again within 2 business days. If that also fails, your parcel is held at the courier\'s local facility for 7 days. After that it comes back to us, and we refund you minus the return shipping cost.',
+        links: [{ label: 'Shipping & delivery', href: '/shipping' }, { label: 'Track an order', href: '/track' }],
+      },
     ],
   },
   {
@@ -169,6 +176,12 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: 'Where will my refund go?',
         answer: 'To the payment method you used: card, UPI or net banking. Orders paid by bank transfer or cash are refunded by bank transfer. We do not offer store credit or a wallet.',
         links: [{ label: 'Return policy', href: '/returns' }],
+      },
+      {
+        id: 'different-product',
+        question: 'Can I swap my item for a different product?',
+        answer: 'There is no direct swap. Return the item under our return policy, and our team will help you choose the other product, which you place as a new order.',
+        links: [{ label: 'Return policy', href: '/returns' }, { label: 'Contact us', href: '/contact' }],
       },
       {
         id: 'warranty-cover',
@@ -258,12 +271,12 @@ export const ALL_FAQS: Faq[] = FAQ_CATEGORIES.flatMap((c) => c.faqs);
  */
 export const FAQ_PLACES = {
   cancel: ['cancel-after-dispatch', 'cancel-part-shipped', 'refund-method'],
-  returns: ['return-our-fault', 'return-own-reason', 'unboxing-video', 'refund-method'],
+  returns: ['return-our-fault', 'return-own-reason', 'unboxing-video', 'refund-method', 'different-product'],
   'return-form': ['unboxing-video', 'return-our-fault', 'return-own-reason'],
   order: ['track-order', 'return-item', 'refund-method'],
-  track: ['track-order', 'delivery-times', 'contact-us'],
+  track: ['track-order', 'delivery-times', 'contact-us', 'missed-delivery'],
   cart: ['payment-methods', 'card-safety', 'shipping-cost'],
-  shipping: ['delivery-times', 'shipping-cost', 'track-order', 'international'],
+  shipping: ['delivery-times', 'shipping-cost', 'track-order', 'international', 'missed-delivery'],
   warranty: ['warranty-cover', 'warranty-claim'],
   product: ['fitment', 'genuine', 'return-policy'],
   contact: ['delivery-times', 'track-order', 'return-policy', 'international'],

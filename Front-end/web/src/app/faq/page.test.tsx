@@ -25,45 +25,45 @@ const routeExists = (href: string) => {
   return hasPage(dir) || fs.readdirSync(dir).some((e) => /^\(.+\)$/.test(e) && hasPage(path.join(dir, e)));
 };
 
-it('has at least ten questions, each with an answer', () => {
+it('has at least ten questions, each with an answer', async () => {
   expect(ALL_FAQS.length).toBeGreaterThanOrEqual(10);
-  render(<FAQPage />);
+  render(await FAQPage());
   for (const f of ALL_FAQS) expect(screen.getByText(f.question)).toBeInTheDocument();
 });
 
-it('every link on the FAQ goes somewhere real', () => {
-  render(<FAQPage />);
+it('every link on the FAQ goes somewhere real', async () => {
+  render(await FAQPage());
   const internal = screen.getAllByRole('link').map((a) => a.getAttribute('href') || '').filter((h) => h.startsWith('/'));
   expect(internal.length).toBeGreaterThan(10);
   for (const href of internal) expect([href, routeExists(href)]).toEqual([href, true]);
 });
 
-it('answers point to the page that does the thing', () => {
-  render(<FAQPage />);
+it('answers point to the page that does the thing', async () => {
+  render(await FAQPage());
   const answerOf = (q: string) => screen.getByText(q).closest('details')!;
   expect(within(answerOf('How can I track my order?')).getByRole('link', { name: /Track an order/ })).toHaveAttribute('href', '/track');
   expect(within(answerOf('How do I return an item?')).getByRole('link', { name: /My orders/ })).toHaveAttribute('href', '/orders');
   expect(within(answerOf('I forgot my password. How can I reset it?')).getByRole('link', { name: /Reset my password/ })).toHaveAttribute('href', '/forgot-password');
 });
 
-it('the section shortcuts jump to sections that exist', () => {
-  const { container } = render(<FAQPage />);
+it('the section shortcuts jump to sections that exist', async () => {
+  const { container } = render(await FAQPage());
   const nav = screen.getByRole('navigation', { name: 'FAQ sections' });
   const anchors = within(nav).getAllByRole('link');
   expect(anchors).toHaveLength(FAQ_CATEGORIES.length);
   for (const a of anchors) expect(container.querySelector(a.getAttribute('href')!)).not.toBeNull();
 });
 
-it('tells Google exactly the questions on the page', () => {
-  const { container } = render(<FAQPage />);
+it('tells Google exactly the questions on the page', async () => {
+  const { container } = render(await FAQPage());
   const ld = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.textContent!);
   expect(ld['@type']).toBe('FAQPage');
   expect(ld.mainEntity.map((q: { name: string }) => q.name)).toEqual(ALL_FAQS.map((f) => f.question));
   expect(ld.mainEntity[0].acceptedAnswer.text).toBe(ALL_FAQS[0].answer);
 });
 
-it('the chat button opens WhatsApp in a new tab', () => {
-  render(<FAQPage />);
+it('the chat button opens WhatsApp in a new tab', async () => {
+  render(await FAQPage());
   const chat = screen.getByRole('link', { name: /Chat on WhatsApp/ });
   expect(chat.getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
   expect(chat).toHaveAttribute('target', '_blank');

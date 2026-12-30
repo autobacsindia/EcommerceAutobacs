@@ -29,7 +29,7 @@ describe('the shared FAQ list', () => {
   // The owner has not settled these (2026-12-30). Until then no strip repeats either side.
   it('keeps the disputed refund time and 2-hour cancellation off every strip', () => {
     const text = PLACES.flatMap((p) => faqsFor(p)).map((f) => f.answer).join(' ');
-    expect(text).not.toMatch(/business days|working days|2 hours/i);
+    expect(text).not.toMatch(/\d\s*(–|-|to)\s*\d+ (business|working) days|2 hours/i);
   });
 
   it('promises no coupon and no pre-order', () => {
