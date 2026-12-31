@@ -24,7 +24,7 @@ import { capture } from '@/lib/analytics';
 import { usePreOrderFaqs } from '@/lib/help/usePreOrderFaqs';
 import { trackContact } from '@/lib/contactTracking';
 import HelpfulVote from '@/components/faq/HelpfulVote';
-import { useFloatingClearance } from '@/lib/floatingClearance';
+import { ASIDE, useFloatingClearance, useStepAside } from '@/lib/floatingClearance';
 import { whatsappLink } from '@/lib/contactInfo';
 import { STARTERS, answerFor, type Action } from '@/lib/help/intents';
 
@@ -52,6 +52,8 @@ const GREETING =
 
 export default function HelpBot() {
   const pathname = usePathname();
+  const launcher = useRef<HTMLButtonElement>(null);
+  const onForm = useStepAside(launcher, pathname);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -174,6 +176,7 @@ export default function HelpBot() {
     <>
       {/* Launcher */}
       <button
+        ref={launcher}
         type="button"
         onClick={() => {
           setOpen((v) => !v);
@@ -186,7 +189,7 @@ export default function HelpBot() {
         aria-controls="help-bot-panel"
         aria-label={open ? 'Close help' : 'Open help'}
         // Desktop only: on phones ContactFab's Chat button opens the chat.
-        className={`fixed bottom-6 right-4 z-[60] hidden md:flex h-14 w-14 items-center justify-center rounded-full bg-[#0a5c33] text-[#fff] shadow-lg ring-[3px] ring-white shadow-xl shadow-black/30 transition hover:bg-[#084a29] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0a5c33]/40`}
+        className={`fixed bottom-6 right-4 z-[60] hidden md:flex h-14 w-14 items-center justify-center rounded-full bg-[#0a5c33] text-[#fff] shadow-lg ring-[3px] ring-white shadow-xl shadow-black/30 transition hover:bg-[#084a29] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#6fdc9c] ${onForm && !open ? ASIDE : ''}`}
       >
         {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
       </button>

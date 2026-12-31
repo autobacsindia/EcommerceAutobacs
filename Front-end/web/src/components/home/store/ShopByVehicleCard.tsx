@@ -23,7 +23,7 @@ export default function ShopByVehicleCard() {
   };
 
   return (
-    <div className="st-card sh-quad sh-vcard">
+    <div className="st-card sh-quad sh-vcard" data-keep-clear="">
       <div className="sh-vcard-head">
         <span className="sh-vcard-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

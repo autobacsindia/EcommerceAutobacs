@@ -15,7 +15,7 @@
  * the other's parents. Server snapshot is "nothing to avoid", so SSR and the
  * first client render agree and the button paints where it always did.
  */
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 export interface FloatingClearance {
   /** Height in px of the sticky buy bar while it is showing, else 0. */
@@ -104,3 +104,75 @@ export function useReportBuyBarHeight<T extends HTMLElement>(shown: boolean): Re
   }, [shown]);
   return ref;
 }
+
+/** What a floating control must never sit on: form fields, their submit button, and anything marked. */
+export const KEEP_CLEAR = [
+  'main form input:not([type="hidden"])',
+  'main form select',
+  'main form textarea',
+  'main form button[type="submit"]',
+  '[data-keep-clear]',
+].join(',');
+
+/**
+ * Put on a floating control: true while it would sit on a form, so it can fade
+ * out and let the shopper reach the field, then come back when the form has
+ * scrolled past. The control keeps its place in the layout while faded, so its
+ * own position stays measurable and nothing shifts.
+ *
+ * An IntersectionObserver whose root is cut down to the control's own rectangle
+ * does the work: no scroll listener. Forms that appear later (a step, a popup, a
+ * client navigation) are picked up by a debounced MutationObserver.
+ * `moveKey` is anything that moves the control: its zone is measured again.
+ */
+export function useStepAside<T extends HTMLElement>(ref: RefObject<T | null>, moveKey: unknown): boolean {
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
+    let io: IntersectionObserver | undefined;
+    let watched: Element[] = [];
+    let watchedFrom: T | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let remeasure = false;
+
+    const watch = () => {
+      const el = ref.current;
+      const force = remeasure || el !== watchedFrom;
+      remeasure = false;
+      watchedFrom = el;
+      const targets = [...document.querySelectorAll(KEEP_CLEAR)].filter((t) => !el?.contains(t));
+      if (!force && targets.length === watched.length && targets.every((t, i) => t === watched[i])) return;
+      io?.disconnect();
+      watched = targets;
+      const zone = el?.getBoundingClientRect();
+      // Nothing to avoid, or the control is not drawn at this width (display: none).
+      if (!zone || !zone.width || !targets.length) { setAside(false); return; }
+      const { clientWidth: w, clientHeight: h } = document.documentElement;
+      const inset = [zone.top, w - zone.right, h - zone.bottom, zone.left].map((px) => `${-Math.max(0, Math.floor(px))}px`).join(' ');
+      const covered = new Set<Element>();
+      io = new IntersectionObserver((entries) => {
+        entries.forEach((e) => (e.isIntersecting ? covered.add(e.target) : covered.delete(e.target)));
+        setAside(covered.size > 0);
+      }, { rootMargin: inset });
+      targets.forEach((t) => io!.observe(t));
+    };
+    const later = (moved: boolean) => { remeasure ||= moved; clearTimeout(timer); timer = setTimeout(watch, 250); };
+
+    watch();
+    later(true); // once more when a lift or slide has finished moving it
+    const mo = new MutationObserver(() => later(false));
+    mo.observe(document.body, { childList: true, subtree: true });
+    const onResize = () => later(true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(timer);
+      io?.disconnect();
+      mo.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [ref, moveKey]);
+  return aside;
+}
+
+/** Classes for a control that is stepping aside: invisible, untappable, out of the tab order. */
+export const ASIDE = 'pointer-events-none invisible opacity-0';

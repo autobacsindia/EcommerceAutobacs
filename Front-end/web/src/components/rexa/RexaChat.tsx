@@ -30,6 +30,7 @@ import { whatsappLink } from '@/lib/contactInfo';
 import { formatRupees } from '@/lib/formatRupees';
 import { capture } from '@/lib/analytics';
 import { trackContact } from '@/lib/contactTracking';
+import { ASIDE, useStepAside } from '@/lib/floatingClearance';
 import HelpfulVote from '@/components/faq/HelpfulVote';
 import { forgetChatAnswer } from '@/lib/help/helpful';
 import RexaText from './RexaText';
@@ -226,6 +227,8 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const [phase, setPhase] = useState<'online' | 'thinking' | 'looking'>('online');
   const [status, setStatus] = useState<RexaStatus | null>(initialStatus ?? null);
   const [hovered, setHovered] = useState(false);
+  const launcher = useRef<HTMLSpanElement>(null); // the round face, not its hidden label
+  const onForm = useStepAside(launcher, persona);
   const [soundOn, setSoundOnState] = useState(true);
   const nextId = useRef(1);
   const abortRef = useRef<AbortController | null>(null);
@@ -443,7 +446,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
         aria-controls="rexa-panel"
         aria-label={open ? `Close ${picking ? 'assistant' : name} chat` : picking ? 'Chat with Rexa or Brian, our shopping assistants' : `Chat with ${name}, our shopping assistant`}
         data-testid="rexa-launcher"
-        className="group fixed bottom-6 right-4 z-[60] hidden md:flex items-center gap-3 focus:outline-none"
+        className={`group fixed bottom-6 right-4 z-[60] hidden md:flex items-center gap-3 focus:outline-none transition-[opacity,visibility] duration-200 ${onForm && !open ? ASIDE : ''}`}
       >
         <span
           className={`pointer-events-none rounded-full bg-[#0f1111]/90 px-4 py-2 text-sm font-semibold text-[#fff] shadow-xl backdrop-blur transition-all duration-300 motion-reduce:transition-none ${
@@ -452,7 +455,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
         >
           {picking ? 'Ask Rexa or Brian' : `Ask ${name}`} <span aria-hidden="true">✨</span>
         </span>
-        <span className="relative flex h-16 w-16 items-center justify-center">
+        <span ref={launcher} className="relative flex h-16 w-16 items-center justify-center">
           <span aria-hidden="true" className="absolute inset-0 rounded-full bg-[conic-gradient(from_180deg,#d8232a,#ff7a59,#0f1111,#d8232a)] motion-safe:animate-[spin_6s_linear_infinite] opacity-90" />
           <span className="relative h-[58px] w-[58px] overflow-hidden rounded-full bg-white ring-2 ring-white shadow-xl shadow-black/30 transition motion-safe:group-hover:scale-105">
             {open
