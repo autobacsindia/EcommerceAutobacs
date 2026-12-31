@@ -3,8 +3,8 @@
  * services/pricingService.js prices them).
  *
  * A customer scans a campaign QR, gives name + phone + email, and gets a personal code
- * (VYSH14128). It works once, until the campaign's end, on the account whose VERIFIED
- * email is the one typed on the form.
+ * (VYSH14128). It works once, until the campaign's end and never for less than 24 hours,
+ * on the account whose VERIFIED email is the one typed on the form.
  *
  * ⚠️ The percentages are never sent to a customer: no public endpoint, quote, message or
  * browser bundle carries them (owner, 2026-12-22). Staff read them from the staff API.
@@ -35,6 +35,8 @@ export const QR_RULES = Object.freeze({
   topOrder: 500000,
   // Like every other campaign percentage: not combined with ROAV points on one order.
   allowPoints: false,
+  // A coupon made in the campaign's last hours still works this long (owner, 2026-12-31).
+  minValidHours: 24,
   defaultMaxCoupons: 1000,
   highestMaxCoupons: 10000,
   codeAttempts: 8,
