@@ -22,7 +22,7 @@ describe('accessFor mirrors the RV web menu', () => {
       delays: true, payments: true, roavPoints: true, bankTransfers: true, googleReviews: true,
       workQueues: ['decisions'], returnQueues: ['mine', 'all'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, featureSwitches: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
-      refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
+      refunds: false, paySupplier: true, supplierCredit: false, supplierRatings: false, supplierRate: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
       profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: true,
       couriers: false, courierAdd: false, installers: false, installerSteps: true, installerDelete: false, trainingPaths: true, approvalsTab: true,
@@ -78,7 +78,7 @@ describe('accessFor mirrors the RV web menu', () => {
         delays: true, payments: true, roavPoints: false, bankTransfers: false, googleReviews: false,
         workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer' || team === 'marketing', featureSwitches: false, hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
-        refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
+        refunds: false, paySupplier: true, supplierCredit: false, supplierRatings: false, supplierRate: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
         profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false, roavPointsAll: false, salesPlaybook: false,
         couriers: false, courierAdd: false, installers: false, installerSteps: false, installerDelete: false, trainingPaths: false, approvalsTab: false,
@@ -96,7 +96,7 @@ describe('accessFor mirrors the RV web menu', () => {
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, featureSwitches: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
-      refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
+      refunds: true, paySupplier: true, supplierCredit: true, supplierRatings: true, supplierRate: false, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
       couriers: true, courierAdd: true, installers: true, installerSteps: true, installerDelete: true, trainingPaths: false, approvalsTab: true,
@@ -360,6 +360,15 @@ describe('panel parity batch 8 (marketing, supplier partners)', () => {
     for (const team of teams) {
       expect(accessFor(staff({ team })).siteErrors).toBe(team === 'developer' || team === 'marketing');
     }
+  });
+
+  test('Supplier ratings: procurement gives them, the admin reads, nobody else sees them', () => {
+    for (const team of ['sales', 'accounts', 'operations', 'marketing', 'developer', 'hr', 'procurement'] as const) {
+      const mine = team === 'procurement';
+      expect(accessFor(staff({ team, isHead: true, canSell: true }))).toMatchObject({ supplierRatings: mine, supplierRate: mine });
+    }
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ supplierRatings: true, supplierRate: false });
+    expect(accessFor({ role: 'customer', staff: null })).toMatchObject({ supplierRatings: false, supplierRate: false });
   });
 
   test('Supplier partners: procurement and the admin — accounts read suppliers but not partners', () => {

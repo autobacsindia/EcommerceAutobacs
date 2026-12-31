@@ -82,6 +82,10 @@ export type Access = {
   paySupplier: boolean;
   /** Supplier credit — what suppliers owe us (Payments → Supplier credit): accounts and procurement (server maySeeCredit). */
   supplierCredit: boolean;
+  /** Supplier ratings from past orders: procurement and the admin (server supplierFeedbackService). */
+  supplierRatings: boolean;
+  /** Giving that feedback: procurement only. The admin reads. */
+  supplierRate: boolean;
   /** Accounts' wider Payments list (To approve / With admin to pay / On hold…): accounts and the admin. */
   paymentsDesk: boolean;
   /** My profile (photo, name, phone…) — everyone who uses the panel. Change password is hidden for a company login (Me tab). */
@@ -150,7 +154,7 @@ export const NO_ACCESS: Access = {
   delays: false, payments: false, roavPoints: false, bankTransfers: false, googleReviews: false,
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, featureSwitches: false, hotSoup: false,
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
-  refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
+  refunds: false, paySupplier: false, supplierCredit: false, supplierRatings: false, supplierRate: false, paymentsDesk: false,
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
   sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
@@ -171,7 +175,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // Owner's rule (2026-12): admin oversees and never holds hot soup.
       hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
-      refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
+      refunds: true, paySupplier: true, supplierCredit: true, supplierRatings: true, supplierRate: false, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       // The admin has no team of their own: My team, Past members, Lessons and Training are /admin pages on RV web.
       profile: true, myTeam: false, learning: false, priceTools: true, help: true,
@@ -253,6 +257,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     paySupplier: true,
     // team/payments: seesCredit.
     supplierCredit: team === 'accounts' || team === 'procurement',
+    supplierRatings: team === 'procurement',
+    supplierRate: team === 'procurement',
     paymentsDesk: team === 'accounts',
     newQuotation: seller,
     customers: team === 'accounts',

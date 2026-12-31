@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { View } from 'react-native';
 import { errorMessage, moneyApi, type PickedSupplier } from '../api';
+import { RatingChip } from '../suppliers/RatingChip';
 import { colors, radius, spacing } from '../theme';
 import { Button, Field, T } from '../ui';
 import { Pressable } from '../ui/selectable';
@@ -21,6 +22,7 @@ export function PickedSupplierRow({ s, onChange, disabled }: { s: { name: string
       <View style={{ flex: 1, gap: 2 }}>
         <T kind="bodyBold">{s.name}</T>
         {'payment' in s ? <T kind="small">{payLine(s as PickedSupplier)}</T> : null}
+        {'rating' in s ? <RatingChip rating={(s as PickedSupplier).rating} /> : null}
       </View>
       <Button label="Change" variant="ghost" onPress={onChange} disabled={disabled} />
     </View>
@@ -43,6 +45,7 @@ export function SupplierPick({ name, onName, onPick, label }: { name: string; on
           style={{ borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: 10, gap: 2 }}>
           <T kind="bodyBold">{s.name}</T>
           <T kind="caption">{payLine(s)}</T>
+          <RatingChip rating={s.rating} />
         </Pressable>
       )) : null}
     </View>

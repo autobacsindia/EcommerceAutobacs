@@ -16,7 +16,7 @@ export type HelpTarget =
   | { kind: 'web' };
 
 export type HelpRoute =
-  | '/payments' | '/quotations' | '/quotations/new' | '/work-queue' | '/approvals' | '/training' | '/tasks' | '/suppliers' | '/orders'
+  | '/payments' | '/quotations' | '/quotations/new' | '/work-queue' | '/approvals' | '/training' | '/tasks' | '/suppliers' | '/supplier-ratings' | '/orders'
   | '/refunds' | '/bank-transfers' | '/past-members' | '/password' | '/lessons' | '/leads' | '/handover' | '/extra-charges'
   | '/quotations/pay-first' | '/sales-inbox' | '/follow-ups' | '/whatsapp-chats' | '/calls' | '/sales-coupons' | '/returns' | '/google-reviews'
   | '/roav-points' | '/';
@@ -37,6 +37,7 @@ const RULES: Record<string, Rule> = {
   '/team/lessons': { route: '/lessons', show: (a) => a.learning },
   '/team/tasks': { route: '/tasks', show: (a) => a.tasks },
   '/team/suppliers': { route: '/suppliers', show: (a) => a.suppliers },
+  '/team/supplier-ratings': { route: '/supplier-ratings', show: (a) => a.supplierRatings },
   '/team/sales': { route: '/orders', show: (a) => a.orderLists.includes('mine') },
   '/team/orders': { route: '/orders', show: (a) => a.orderLists.includes('processing') },
   '/team/refunds': { route: '/refunds', show: (a) => a.refunds },
