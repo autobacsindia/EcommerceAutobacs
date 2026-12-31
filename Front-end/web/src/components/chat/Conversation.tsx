@@ -549,10 +549,10 @@ export default function Conversation({
               >
                 {key === 'messages' ? 'Chat' : key === 'updates' ? 'Order updates' : key === 'files' ? 'Files' : 'Group info'}
                 {(() => {
-                  const n = key === 'messages' ? unreadChatOf(channel) : key === 'updates' ? unreadUpdatesOf(channel) : 0;
+                  const n = key === 'messages' ? unreadChatOf(channel) : key === 'updates' ? unreadUpdatesOf(channel) : key === 'members' ? channel.joinRequests ?? 0 : 0;
                   return n > 0 && (
                     // A quiet count: blue for people's messages, grey for automatic updates.
-                    <span className={`ml-1.5 text-xs font-bold ${key === 'updates' ? 'text-gray-500' : 'text-blue-700'}`} aria-label={`${n} unread`}>
+                    <span className={`ml-1.5 text-xs font-bold ${key === 'updates' ? 'text-gray-500' : 'text-blue-700'}`} aria-label={key === 'members' ? `${n} waiting to join` : `${n} unread`}>
                       {n > 99 ? '99+' : n}
                     </span>
                   );

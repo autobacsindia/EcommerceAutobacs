@@ -34,8 +34,10 @@ import {
   useCreateSpace,
   useOpenDm,
 } from '@/hooks/queries/useTeamChat';
-import type { ChatChannel, ChatMessage, ChatPerson, ChatPoll, ChatReaction, MessagePage, ThreadData } from '@/hooks/queries/useTeamChat';
+import type { ChatChannel, ChatMessage, ChatPerson, JoinRule, ChatPoll, ChatReaction, MessagePage, ThreadData } from '@/hooks/queries/useTeamChat';
+import CompanyGroupsDialog from './CompanyGroupsDialog';
 import DeletedGroupsDialog from './DeletedGroupsDialog';
+import { JoinRulePicker } from './GroupSettings';
 import { chatErrorText } from './chatErrors';
 import { Avatar, ChannelIcon, Dialog, OnlineDot, shortWhen } from './chatUi';
 import QuickSwitcher, { channelTitle } from './QuickSwitcher';
@@ -178,13 +180,14 @@ function NewSpaceDialog({ meId, onClose, onCreated }: { meId: string; onClose: (
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [members, setMembers] = useState<Set<string>>(new Set());
+  const [whoJoins, setWhoJoins] = useState<JoinRule>('invite');
   const [error, setError] = useState('');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     try {
-      const res = await create.mutateAsync({ name, description, memberIds: [...members] });
+      const res = await create.mutateAsync({ name, description, memberIds: [...members], whoJoins });
       onCreated(res.channel.id);
     } catch (err) {
       setError((err as { message?: string })?.message || 'Could not create the space');
@@ -233,6 +236,7 @@ function NewSpaceDialog({ meId, onClose, onCreated }: { meId: string; onClose: (
             {members.size ? `${members.size} picked. ` : ''}Add as many people as you like — scroll for the full list of {Math.max(0, people.length - 1)}. Admins can always see every space.
           </p>
         </div>
+        <JoinRulePicker value={whoJoins} onChange={setWhoJoins} />
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button
           type="submit"
@@ -267,7 +271,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
   const { data: people = [] } = useChatPeople();
   const online = usePresence(canChat);
   const [editingStatus, setEditingStatus] = useState(false);
-  const [dialog, setDialog] = useState<'space' | 'dm' | 'deleted' | null>(null);
+  const [dialog, setDialog] = useState<'space' | 'dm' | 'deleted' | 'company' | null>(null);
   // The list: everything, or only conversations with something unread.
   const [show, setShow] = useState<'all' | 'unread'>('all');
   const [switcher, setSwitcher] = useState(false);
@@ -662,6 +666,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
           onHome={() => { setSmallPane('home'); select(null); }}
           onNewChat={() => setDialog('dm')}
           onNewSpace={() => setDialog('space')}
+          onCompanyGroups={() => setDialog('company')}
           onDeletedGroups={isAdmin ? () => setDialog('deleted') : undefined}
           onSearch={() => setSearching('all')}
           onMentions={() => setShowMentions(true)}
@@ -884,6 +889,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
         <NewMessageDialog meId={meId} onClose={() => setDialog(null)} onOpened={(id) => { setDialog(null); select(id); }}
           onNewSpace={me?.canCreateSpace ? () => setDialog('space') : undefined} />
       )}
+      {dialog === 'company' && <CompanyGroupsDialog canOpenAll={isAdmin} onClose={() => setDialog(null)} onOpen={(id) => { setDialog(null); select(id); }} />}
       {dialog === 'deleted' && <DeletedGroupsDialog onClose={() => setDialog(null)} onRestored={(id) => { setDialog(null); select(id); }} />}
       {dialog === 'space' && (
         <NewSpaceDialog meId={meId} onClose={() => setDialog(null)} onCreated={(id) => { setDialog(null); select(id); }} />

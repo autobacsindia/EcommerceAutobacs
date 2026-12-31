@@ -71,6 +71,7 @@ export function describeAction(a) {
       members_added: 'Added people to a chat group', member_removed: 'Removed someone from a chat group',
       admin_added: 'Made someone a chat group admin', admin_removed: 'Removed a chat group admin',
       moderator_added: 'Made someone a chat group moderator', moderator_removed: 'Removed a chat group moderator',
+      joined: 'Joined a chat group', asked_to_join: 'Asked to join a chat group', request_accepted: 'Let someone into a chat group', request_declined: 'Turned down a request to join a chat group',
       opened_by_admin: 'Opened a private chat group they are not in',
     };
     return { text: words[d.change] || 'Changed a chat group', area: 'Team Chat' };

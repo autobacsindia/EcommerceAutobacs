@@ -21,7 +21,7 @@ import {
   validatePollVote,
   validateNotify,
   validateMute,
-  validateGroupAdmin, validateHandOver, validateUpdateSpace,
+  validateGroupAdmin, validateHandOver, validateJoinAnswer, validateUpdateSpace,
   validateStar,
   validateStarredPage,
   validateMentionsPage,
@@ -100,6 +100,7 @@ import {
   canCreateSpace,
   isChatUser,
 } from '../services/chatService.js';
+import { answerJoin, joinGroup, listCompanyGroups, withdrawJoin } from '../services/chatGroupJoin.js';
 import auditLogger from '../services/auditLogger.js';
 import { hasLeftWork, LEFT_MESSAGE, noteOutsideLook } from '../services/chatAdminAccess.js';
 import { onChatEvent } from '../services/chatEvents.js';
@@ -270,7 +271,7 @@ router.get('/channels', asyncHandler(async (req, res) => {
   res.json({ success: true, channels: await listChannels(req.user) });
 }));
 
-// POST /chat/channels { name, description?, memberIds? } — admins & team heads
+// POST /chat/channels { name, description?, memberIds?, whoJoins? } — admins & team heads
 router.post('/channels', validateCreateSpace, validateRequest, asyncHandler(async (req, res) => {
   const channel = await createSpace(req.user, req.body);
   auditGroup(req, 'created', channel.id, {}, 'CREATE');
@@ -285,6 +286,24 @@ router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHan
 }));
 
 // GET /chat/groups/deleted, POST /chat/groups/:id/restore — bring a deleted group back. Company admin only.
+// ── company groups: find one, join it (or ask to), answer a request ──
+router.get('/groups/company', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listCompanyGroups(req.user)) });
+}));
+router.post('/channels/:id/join', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  const { joined, asked, ...result } = await joinGroup(req.user, req.params.id);
+  if (joined || asked) auditGroup(req, joined ? 'joined' : 'asked_to_join', req.params.id);
+  res.json({ success: true, ...result });
+}));
+router.delete('/channels/:id/join', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await withdrawJoin(req.user, req.params.id)) });
+}));
+router.put('/channels/:id/requests/:userId', validateJoinAnswer, validateRequest, asyncHandler(async (req, res) => {
+  const result = await answerJoin(req.user, req.params.id, req.params.userId, req.body.accept);
+  auditGroup(req, req.body.accept ? 'request_accepted' : 'request_declined', req.params.id, { userId: req.params.userId });
+  res.json({ success: true, ...result });
+}));
+
 router.get('/groups/deleted', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listDeletedGroups(req.user)) });
 }));
@@ -317,8 +336,9 @@ router.post('/channels/:id/handover', validateHandOver, validateRequest, asyncHa
 router.patch('/channels/:id', validateUpdateSpace, validateRequest, asyncHandler(async (req, res) => {
   const result = await updateSpace(req.user, req.params.id, req.body);
   auditGroup(req, 'settings', req.params.id, {
-    fields: ['name', 'description', 'whoPosts', 'whoEdits'].filter((f) => req.body[f] !== undefined),
+    fields: ['name', 'description', 'whoPosts', 'whoEdits', 'whoJoins'].filter((f) => req.body[f] !== undefined),
     ...(req.body.whoPosts && { whoPosts: req.body.whoPosts }), ...(req.body.whoEdits && { whoEdits: req.body.whoEdits }),
+    ...(req.body.whoJoins && { whoJoins: req.body.whoJoins }),
   });
   res.json({ success: true, ...result });
 }));

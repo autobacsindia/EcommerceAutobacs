@@ -67,6 +67,8 @@ export interface ChatChannel {
   /** May I write here? False only where just the group admins may. */
   canPost?: boolean;
   canLeave?: boolean;
+  /** People waiting to be let in, if I can let them in. */
+  joinRequests?: number;
   /** The group's own photo. */
   photoUrl?: string | null;
   lastMessageSeq: number;
@@ -1024,17 +1026,20 @@ export function useSetMeet() {
 export function useCreateSpace() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; description?: string; memberIds?: string[] }) =>
+    mutationFn: (body: { name: string; description?: string; memberIds?: string[]; whoJoins?: JoinRule }) =>
       apiClient.post<{ channel: { id: string } }>('/chat/channels', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: chatKeys.channels() }),
   });
 }
 
 /** Rename or describe a custom group. */
+/** Who may find a group and get in: only people added, anyone who asks and is let in, or anyone. */
+export type JoinRule = 'invite' | 'ask' | 'open';
+
 export function useUpdateGroup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string; whoPosts?: GroupRule; whoEdits?: GroupRule }) =>
+    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string; whoPosts?: GroupRule; whoEdits?: GroupRule; whoJoins?: JoinRule }) =>
       apiClient.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${channelId}`, fields),
     // The server tidies the name ("Team Leads" → "team-leads"), so show what it saved.
     onSuccess: ({ channel }) => {

@@ -8,9 +8,10 @@ import { chatKeys } from '@/hooks/queries/keys';
 import { channelTitle } from './chatUi';
 import { STAFF_TEAM_LABELS, type StaffTeam } from '@/lib/staffTeams';
 import GroupDetails from './GroupDetails';
-import { GroupRules, LeaveGroup } from './GroupSettings';
+import { GroupRules, JoinSetting, LeaveGroup } from './GroupSettings';
+import JoinRequests, { type JoinRequest } from './JoinRequests';
 import { chatErrorText as errorText } from './chatErrors';
-import { useChatMe, useChatPeople, type ChatChannel, type ChatPerson, type GroupRule } from '@/hooks/queries/useTeamChat';
+import { useChatMe, useChatPeople, type ChatChannel, type ChatPerson, type GroupRule, type JoinRule } from '@/hooks/queries/useTeamChat';
 
 /** `added`: in an automatic chat, put there by the admin rather than by their team. */
 type Member = ChatPerson & { groupAdmin?: boolean; moderator?: boolean; added?: boolean };
@@ -20,6 +21,8 @@ type Members = {
   canRun?: boolean; whoPosts?: GroupRule; whoEdits?: GroupRule;
   /** A chat the app made: its people come from their team. `takenOut` (admin only): those the admin removed. */
   automatic?: boolean; takenOut?: ChatPerson[];
+  /** Who else may get in, may I change that, and who is waiting (for those who can let them in). */
+  whoJoins?: JoinRule; canOpenUp?: boolean; requests?: JoinRequest[];
 };
 
 /** Where the people of an automatic chat come from, in one line. */
@@ -91,7 +94,7 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
 
   if (q.isPending) return <p className="flex items-center gap-2 p-4 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading members…</p>;
   if (q.isError) return <p role="alert" className="m-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorText(q.error, 'Could not load the members.')}</p>;
-  const { members, canManage, canDelete, canRun, createdBy, whoPosts = 'everyone', whoEdits = 'admins', automatic, takenOut = [] } = q.data;
+  const { members, canManage, canDelete, canRun, createdBy, whoPosts = 'everyone', whoEdits = 'admins', automatic, takenOut = [], whoJoins = 'invite', canOpenUp, requests = [] } = q.data;
   const iRunIt = !!members.find((m) => m.id === meId)?.groupAdmin;
   const removeText = (m: Member) => (automatic
     ? `Take ${m.name} out of ${channelTitle(channel)}? They can no longer open it, and they stop getting its order updates and announcements. You can put them back at any time.`
@@ -102,6 +105,7 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
       <GroupDetails channel={channel} />
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <JoinRequests channelId={channelId} requests={requests} />
       <section>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{members.length} member{members.length === 1 ? '' : 's'}</h3>
         {automatic && <p className="mb-2 text-sm text-gray-600">{sourceLine(channel)}{canManage ? '' : ' Only the admin can add or take out people.'}</p>}
@@ -198,6 +202,7 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
         </section>
       )}
 
+      {canOpenUp && <JoinSetting channel={channel} whoJoins={whoJoins} />}
       {canRun && <GroupRules channelId={channelId} whoPosts={whoPosts} whoEdits={whoEdits} />}
 
       {automatic && canRun && (

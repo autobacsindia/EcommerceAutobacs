@@ -36,7 +36,7 @@ const chatRepository = {
   /** Add / remove members of a custom space; returns the updated channel (null if not one). */
   addMembers: (id, userIds) => ChatChannel.findOneAndUpdate(
     { _id: id, kind: 'space', audience: 'members', archived: false },
-    { $addToSet: { members: { $each: userIds } } },
+    { $addToSet: { members: { $each: userIds } }, $pull: { joinRequests: { user: { $in: userIds } } } },
     { new: true },
   ).lean(),
   /**
@@ -50,12 +50,32 @@ const chatRepository = {
       ...(put.length || out.length ? { $addToSet: {
         ...(put.length ? { members: { $each: put } } : {}), ...(out.length ? { removed: { $each: out } } : {}),
       } } : {}),
-      ...(back.length || drop.length ? { $pull: {
+      ...(back.length || drop.length || put.length ? { $pull: {
+        ...(put.length ? { joinRequests: { user: { $in: put } } } : {}),
         ...(back.length ? { removed: { $in: back } } : {}),
         ...(drop.length ? { members: { $in: drop }, groupAdmins: { $in: drop } } : {}),
       } } : {}),
     },
     { new: true },
+  ).lean(),
+  /** Groups listed for the whole company (whoJoins 'ask' or 'open'), newest talk first. */
+  findListedGroups: (limit) => ChatChannel.find({ ...LIVE_SPACE, whoJoins: { $in: ['ask', 'open'] } })
+    .sort({ lastMessageAt: -1, _id: 1 }).limit(limit)
+    .select('kind key name customName description customDescription audience team teams members removed system whoJoins joinRequests').lean(),
+  /** Let someone in: only while the group still lets anyone join, or (`asked`) while their request is still there. */
+  joinGroup: (id, userId, { asked = false } = {}) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, removed: { $ne: userId }, ...(asked ? { 'joinRequests.user': userId } : { whoJoins: 'open' }) },
+    { $addToSet: { members: userId }, $pull: { joinRequests: { user: userId } } },
+    { new: true },
+  ).lean(),
+  /** Ask to be let in. Null = it no longer takes requests, too many wait, or this person already asked. */
+  askToJoin: (id, userId, { at, max }) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, whoJoins: 'ask', removed: { $ne: userId }, 'joinRequests.user': { $ne: userId }, [`joinRequests.${max - 1}`]: { $exists: false } },
+    { $push: { joinRequests: { user: userId, at } } },
+    { new: true },
+  ).lean(),
+  dropJoinRequest: (id, userId) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE }, { $pull: { joinRequests: { user: userId } } }, { new: true },
   ).lean(),
   /** Delete (archive) a custom group: hidden from everyone, its messages kept as a record. */
   archiveGroup: (id, by) => ChatChannel.findOneAndUpdate(

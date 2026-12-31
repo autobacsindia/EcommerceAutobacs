@@ -15,7 +15,7 @@
  * storage can be missing, so every read and write is guarded).
  */
 import { useEffect, useState } from 'react';
-import { AtSign, ChevronsUpDown, Menu, Play, House, Keyboard, MessageSquarePlus, MessagesSquare, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { AtSign, ChevronsUpDown, Menu, Play, House, Keyboard, MessageSquarePlus, MessagesSquare, Plus, UsersRound, Search, Star, Trash2 } from 'lucide-react';
 import { notifyOf, type ChatChannel, type ChatPerson } from '@/hooks/queries/useTeamChat';
 import { Avatar, ChannelIcon, OnlineDot } from './chatUi';
 import { channelTitle } from './QuickSwitcher';
@@ -53,6 +53,7 @@ export default function ChatSidebar({
   onHome,
   onNewChat,
   onNewSpace,
+  onCompanyGroups,
   onDeletedGroups,
   onSearch,
   onMentions,
@@ -78,6 +79,8 @@ export default function ChatSidebar({
   onNewChat: () => void;
   onNewSpace: () => void;
   /** Company admin only: see and restore deleted groups. */
+  /** Browse the groups open to the whole company. */
+  onCompanyGroups?: () => void;
   onDeletedGroups?: () => void;
   onSearch: () => void;
   onMentions: () => void;
@@ -309,6 +312,11 @@ export default function ChatSidebar({
                   </li>
                 )}
               </ul>
+              {key === 'spaces' && onCompanyGroups && (
+                <button type="button" onClick={onCompanyGroups} className="gc-nav-item flex h-8 w-full items-center gap-3 rounded-full pl-4 pr-3 text-left text-sm text-gray-700">
+                  <UsersRound className="h-4 w-6 shrink-0 text-gray-600" aria-hidden="true" /> Company groups
+                </button>
+              )}
               {key === 'spaces' && onDeletedGroups && (
                 <button type="button" onClick={onDeletedGroups} className="gc-nav-item flex h-8 w-full items-center gap-3 rounded-full pl-4 pr-3 text-left text-sm text-gray-700">
                   <Trash2 className="h-4 w-6 shrink-0 text-gray-600" aria-hidden="true" /> Deleted groups

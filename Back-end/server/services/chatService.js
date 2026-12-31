@@ -40,7 +40,7 @@ import { orderNumber } from './invoiceService.js';
 import { normalizeEmoji } from '../utils/reactions.js';
 import { MESSAGE_MAX_LENGTH, SPACE_DESCRIPTION_MAX, messageTooLong } from '../config/chatLimits.js';
 
-const fail = (message, status) => new AppError(message, status, { expose: true });
+export const fail = (message, status) => new AppError(message, status, { expose: true });
 
 // Typed text limits live in config/chatLimits.js (shared with the route validators).
 export { MESSAGE_MAX_LENGTH, SPACE_DESCRIPTION_MAX };
@@ -131,13 +131,13 @@ export function pairName(teams = [], first = null) {
  * Procurement". Naming only the other side ("Accounts") read as the Accounts
  * team's own space. Team labels as written ("GTM"), not #lowercase.
  */
-function channelNameFor(c, user) {
+export function channelNameFor(c, user) {
   if (c.audience !== 'teams' || c.customName) return spaceDisplayName(c);
   return pairName(c.teams || [], teamOf(user)) || c.name;
 }
 
 /** The line under a space's name: the admin's own, or for a team's space the automatic one. */
-function descriptionFor(c, user) {
+export function descriptionFor(c, user) {
   if (c.customDescription !== undefined) return c.customDescription;
   if (c.audience === 'teams') return `Private chat between the ${pairName(c.teams || [], teamOf(user))} teams`;
   return c.system && c.team ? `${STAFF_TEAM_LABELS[c.team] || c.team} team` : c.description || '';
@@ -167,7 +167,7 @@ function inByTeam(user, channel) {
  * Is `user` one of the people of this space — the member list? Admins read every
  * space without being in it, so this is narrower than canAccess for them.
  */
-const isListed = (user, channel) => {
+export const isListed = (user, channel) => {
   const uid = idOf(user);
   return has(channel.members, uid) || (!has(channel.removed, uid) && inByTeam(user, channel));
 };
@@ -366,7 +366,7 @@ function threadFieldsOf(m) {
 }
 
 /** Routing info the SSE layer needs to decide who receives an event. */
-const audienceOf = (c) => ({
+export const audienceOf = (c) => ({
   kind: c.kind,
   audience: c.audience,
   team: c.team ?? null,
@@ -404,7 +404,7 @@ export async function listChannels(user) {
   const [channels, everyone] = await Promise.all([
     chatRepository.findChannels(
       accessFilter(user),
-      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins moderators whoPosts whoEdits'
+      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins moderators whoPosts whoEdits joinRequests'
     ),
     userRepository.findChatUsers(), // who is in each automatic space, for its member count
   ]);
@@ -512,6 +512,8 @@ export async function listChannels(user) {
         ...(isGroupDm ? { group: true, memberIds: c.members.map(idOf) } : {}),
         // May this person add / remove members?
         canManageMembers: mayManageMembers(user, c),
+        // People waiting to be let in, for those who can let them in.
+        joinRequests: mayManageMembers(user, c) ? (c.joinRequests || []).length : 0,
         canLeave: mayLeave(user, c),
         // May I change its name/description/photo, and may I write in it?
         canEditDetails: mayEditDetails(user, c),
@@ -1567,7 +1569,7 @@ export async function hideMessage(user, messageId, { on = true } = {}) {
 /** A group people made: its members are exactly its list, and it can be deleted. */
 const isCustomGroup = (channel) => channel.kind === 'space' && channel.audience === 'members' && !channel.system;
 /** A space the app made: its people come from their team, adjusted by the admin (see models/ChatChannel.js). */
-const isAutomatic = (channel) => channel.kind === 'space' && !isCustomGroup(channel);
+export const isAutomatic = (channel) => channel.kind === 'space' && !isCustomGroup(channel);
 
 /** A group's own admins (ids), always people in it. Custom groups from before `groupAdmins` are run by their creator. */
 export function groupAdminsOf(channel) {
@@ -1598,6 +1600,13 @@ export const mayManageMembers = (user, channel) => (isCustomGroup(channel)
   ? mayRunGroup(user, channel) || (canAccess(user, channel) && (user?.staff?.isHead === true || moderatorsOf(channel).includes(idOf(user))))
   : channel.kind === 'space' && isAdmin(user));
 
+/**
+ * Who opens a group to people outside it. Whoever joins can read what was already
+ * written, so it takes both: running the group and choosing its people. In an
+ * automatic space that is the company admin alone.
+ */
+export const mayOpenUp = (user, channel) => channel.audience !== 'all' && mayRunGroup(user, channel) && mayManageMembers(user, channel);
+
 /** Name, description and photo: whoever runs it, a team head in it, or every member where the group allows it. */
 export const mayEditDetails = (user, channel) => mayRunGroup(user, channel)
   || (isCustomGroup(channel) && user?.staff?.isHead === true && canAccess(user, channel))
@@ -1613,7 +1622,7 @@ function assertMayPost(user, channel) {
   if (!mayPost(user, channel)) throw fail('Only group admins can send messages in this group', 403);
 }
 
-async function loadManageable(user, channelId, may = mayManageMembers) {
+export async function loadManageable(user, channelId, may = mayManageMembers) {
   const channel = await loadAccessible(user, channelId);
   if (channel.kind !== 'space') throw fail('A direct message has no group settings', 400);
   if (!may(user, channel)) {
@@ -1625,10 +1634,11 @@ const REFUSED = new Map([
   [mayManageMembers, 'Only a group admin, a moderator or a team head in this group can change who is in it'],
   [mayEditDetails, 'Only a group admin or a team head in this group can change it'],
   [mayRunGroup, 'Only a group admin can do that'],
+  [mayOpenUp, 'Only the admin, or a group admin of a group people made, can change who may join'],
 ]);
 
 /** The people of a group. In an automatic space, `added`: put in by the admin, not by their team. */
-async function memberList(channel) {
+export async function memberList(channel) {
   const admins = new Set(groupAdminsOf(channel));
   const mods = new Set(moderatorsOf(channel));
   const row = (u) => ({ ...personOf(u), groupAdmin: admins.has(idOf(u)), ...(mods.has(idOf(u)) ? { moderator: true } : {}) });
@@ -1637,6 +1647,15 @@ async function memberList(channel) {
       .map((u) => ({ ...row(u), ...(inByTeam(u, channel) ? {} : { added: true }) }));
   }
   return (await userRepository.findDisplayByIds((channel.members || []).map(idOf))).map(row);
+}
+
+/** Who asked to join, longest waiting first. Someone who has left since is dropped. */
+async function waitingToJoin(channel) {
+  const asked = new Map((channel.joinRequests || []).map((r) => [idOf(r.user), r.at]));
+  if (!asked.size) return [];
+  return (await userRepository.findChatUsersByIds([...asked.keys()]))
+    .map((u) => ({ ...personOf(u), askedAt: asked.get(idOf(u)) }))
+    .sort((a, b) => new Date(a.askedAt) - new Date(b.askedAt));
 }
 
 /**
@@ -1661,6 +1680,9 @@ export async function listSpaceMembers(user, channelId) {
     canRun: mayRunGroup(user, channel),
     whoPosts: channel.whoPosts ?? 'everyone',
     whoEdits: channel.whoEdits ?? 'admins',
+    whoJoins: channel.whoJoins ?? 'invite',
+    canOpenUp: mayOpenUp(user, channel),
+    ...(canManage ? { requests: await waitingToJoin(channel) } : {}),
     createdBy: channel.createdBy ? idOf(channel.createdBy) : null,
   };
 }
@@ -1848,9 +1870,9 @@ export async function restoreGroup(user, channelId) {
  * keeps its stored name (automatic posts and old links use it) and shows the
  * admin's instead; typing the automatic one again goes back to it.
  */
-export async function updateSpace(user, channelId, { name, description, whoPosts, whoEdits } = {}) {
+export async function updateSpace(user, channelId, { name, description, whoPosts, whoEdits, whoJoins } = {}) {
   const settings = whoPosts !== undefined || whoEdits !== undefined;
-  const channel = await loadManageable(user, channelId, settings ? mayRunGroup : mayEditDetails);
+  const channel = await loadManageable(user, channelId, whoJoins !== undefined ? mayOpenUp : settings ? mayRunGroup : mayEditDetails);
   const fields = {};
   if (name !== undefined) {
     const clean = spaceName(name);
@@ -1872,6 +1894,7 @@ export async function updateSpace(user, channelId, { name, description, whoPosts
   }
   if (whoPosts !== undefined) fields.whoPosts = whoPosts;
   if (whoEdits !== undefined) fields.whoEdits = whoEdits;
+  if (whoJoins !== undefined) fields.whoJoins = whoJoins;
   const updated = Object.keys(fields).length ? await chatRepository.updateGroup(channel._id, fields) : channel;
   if (!updated) throw fail('Channel not found', 404);
   await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(updated) });
@@ -1923,7 +1946,7 @@ function cleanSpaceDescription(raw) {
   return text;
 }
 
-export async function createSpace(user, { name, description, memberIds } = {}) {
+export async function createSpace(user, { name, description, memberIds, whoJoins } = {}) {
   if (!canCreateSpace(user)) throw fail('Only admins and team heads can create spaces', 403);
   const cleanName = spaceName(name);
   await assertSpaceNameFree(cleanName);
@@ -1940,6 +1963,7 @@ export async function createSpace(user, { name, description, memberIds } = {}) {
     members,
     createdBy: user._id,
     groupAdmins: [user._id],
+    ...(whoJoins ? { whoJoins } : {}),
   });
   await publishChatEvent({ type: 'channel', channelId: idOf(channel), route: audienceOf(channel) });
   return { id: idOf(channel), name: channel.name };

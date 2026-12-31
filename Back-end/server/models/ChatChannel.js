@@ -58,6 +58,15 @@ const ChatChannelSchema = new mongoose.Schema(
     // Custom groups: who may write messages, and who may change the name, description and photo.
     whoPosts: { type: String, enum: ['everyone', 'admins'], default: undefined }, // absent = everyone
     whoEdits: { type: String, enum: ['everyone', 'admins'], default: undefined }, // absent = admins
+    // Who else may find this group in the company list and get in. Absent = 'invite':
+    // it is private, not listed, and people are only ever added. 'ask' = listed, and
+    // someone who looks after its members lets them in. 'open' = listed, anyone joins.
+    whoJoins: { type: String, enum: ['invite', 'ask', 'open'], default: undefined },
+    // 'ask' only: who is waiting to be let in.
+    joinRequests: {
+      type: [new mongoose.Schema({ user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }, at: { type: Date, required: true } }, { _id: false })],
+      default: undefined,
+    },
     system: { type: Boolean, default: false }, // created by the app, cannot be archived
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     // A standing Google Meet link for this conversation ("📞 Call" posts it).
