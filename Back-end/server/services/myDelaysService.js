@@ -15,7 +15,7 @@
  *   When that person is a System entry, inactive or gone, the step falls to the
  *   head of the team whose queue the stage sits in; with no head, to the admins.
  *
- * How late is counted in OFFICE minutes (Mon–Sat 10:00–18:00 IST, holidays off),
+ * How late is counted in OFFICE minutes (Mon–Sat, the company's hours of each day, holidays off),
  * against the per-stage SLA below. Bounded: the open workflow is walked with the
  * keyset index `team_workflow_open` (MAX_ORDERS), tasks and projects through
  * their (bucket|archivedAt, rank) indexes, each with a hard cap and `.lean()`
@@ -31,15 +31,16 @@ import { istDay, addDays, currentOverdueReason, OVERDUE_REASONS } from '../utils
 import { orderNumber } from './invoiceService.js';
 import { staffHolidays } from '../config/projectTemplates.js';
 import { DEFAULT_OFFICE, OFFICE_DAY_MIN } from '../config/followUp.js';
+import { officeHoursAt } from '../config/officeHours.js';
 import { STAFF_TEAM_LABELS } from '../config/staff.js';
 import AppError from '../utils/AppError.js';
 import { NON_MOVING_ACTIONS } from './followUp/steps.js';
 
-// Office hours come from config/followUp.js (one source for every office clock),
-// reshaped to this page's startMin/endMin. The SLA numbers stay a small copy of
+// Working days come from config/followUp.js and hours from config/officeHours.js, by the day
+// (one source for every office clock). The SLA numbers stay a small copy of
 // followup-design.md, counted in that same office day.
 export const DELAY_DEFAULTS = Object.freeze({
-  office: Object.freeze({ startMin: DEFAULT_OFFICE.startMinute, endMin: DEFAULT_OFFICE.endMinute, days: DEFAULT_OFFICE.days }),
+  office: Object.freeze({ days: DEFAULT_OFFICE.days }),
   /** SLA per stage in OFFICE minutes. SHIPPED is date based (see parcelDueAt). */
   slaMinutes: Object.freeze({
     [STAGE.STOCK_CHECK]: 120,
@@ -97,6 +98,10 @@ const isWorkDay = (midnight, office) => {
   return !(office.holidays?.size && office.holidays.has(istDay(midnight)));
 };
 
+/** Opening and closing moment of the day starting at `midnight` (an office with its own startMin/endMin keeps them). */
+const openAt = (midnight, office) => midnight + (office.startMin ?? officeHoursAt(midnight).startMinute) * MIN_MS;
+const closeAt = (midnight, office) => midnight + (office.endMin ?? officeHoursAt(midnight).endMinute) * MIN_MS;
+
 /** Office minutes between two moments (0 when `to` is not after `from`). Bounded to ~2 years of days. */
 export function officeMinutesBetween(from, to, office = officeCalendar()) {
   const a = new Date(from).getTime();
@@ -106,8 +111,8 @@ export function officeMinutesBetween(from, to, office = officeCalendar()) {
   let midnight = istMidnight(a);
   for (let guard = 0; midnight < b && guard < 800; guard += 1, midnight += DAY_MS) {
     if (!isWorkDay(midnight, office)) continue;
-    const open = midnight + office.startMin * MIN_MS;
-    const close = midnight + office.endMin * MIN_MS;
+    const open = openAt(midnight, office);
+    const close = closeAt(midnight, office);
     const lo = Math.max(a, open);
     const hi = Math.min(b, close);
     if (hi > lo) total += (hi - lo) / MIN_MS;
@@ -122,8 +127,8 @@ export function addOfficeMinutes(from, minutes, office = officeCalendar()) {
   let midnight = istMidnight(a);
   for (let guard = 0; guard < 800; guard += 1, midnight += DAY_MS) {
     if (!isWorkDay(midnight, office)) continue;
-    const open = Math.max(a, midnight + office.startMin * MIN_MS);
-    const close = midnight + office.endMin * MIN_MS;
+    const open = Math.max(a, openAt(midnight, office));
+    const close = closeAt(midnight, office);
     if (close <= open) continue;
     const room = (close - open) / MIN_MS;
     if (left <= room) return new Date(open + left * MIN_MS);
@@ -288,7 +293,7 @@ export function orderSteps(order, { now, office }) {
 /** Due moment of a task: its time on the due day, else the close of office that day. */
 const taskDueMs = (t, office) => (t.dueTime
   ? Date.parse(`${t.dueOn}T${t.dueTime}:00+05:30`)
-  : Date.parse(`${t.dueOn}T00:00:00+05:30`) + office.endMin * MIN_MS);
+  : closeAt(Date.parse(`${t.dueOn}T00:00:00+05:30`), office));
 
 /** One item per person a task is given to. */
 export function taskItems(task, { now, office }) {
@@ -327,7 +332,7 @@ export function taskItems(task, { now, office }) {
 export function projectItem(project, { now, office }) {
   const nowMs = new Date(now).getTime();
   const today = istDay(nowMs);
-  const dueMs = Date.parse(`${project.dueOn}T00:00:00+05:30`) + office.endMin * MIN_MS;
+  const dueMs = closeAt(Date.parse(`${project.dueOn}T00:00:00+05:30`), office);
   const late = project.dueOn < today;
   return {
     key: `project:${idOf(project._id)}`,

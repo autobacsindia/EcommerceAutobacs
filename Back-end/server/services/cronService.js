@@ -37,11 +37,12 @@ import { closePreviousMonth as closeIncentiveMonth } from './incentives/monthSer
 import { runFollowUpSweep } from './followUp/sweep.js';
 import { runSoupSweep } from './hotSoup/sweep.js';
 import { runSoupSummary } from './hotSoup/summary.js';
-import { loadHotSoupConfig } from '../config/hotSoup.js';
+import { loadHotSoupConfig, summaryMinute } from '../config/hotSoup.js';
 import { runCustomerProgressSweep } from './orderProgressService.js';
 import { loadCustomerProgressConfig } from '../config/customerProgress.js';
-import { loadFollowUpConfig } from '../config/followUp.js';
+import { loadFollowUpConfig, DEFAULT_OFFICE } from '../config/followUp.js';
 import { isOfficeTime } from './followUp/officeClock.js';
+import { isStepAfterOpening } from '../config/officeHours.js';
 import { runTaskAlertSweep } from './taskAlertService.js';
 import { loadTaskAlertConfig } from '../config/taskAlerts.js';
 
@@ -423,12 +424,12 @@ class CronService {
     this.scheduledTasks.push({ name: 'leadAutoAssign', task: autoAssign, schedule: '* * * * *', description: 'Hand new Website and Meta leads to the next salesperson' });
 
     // GTM: no sale for 3 workdays, and the month-end countdown (services/gtmSales/nudges.js).
-    // Every 15 minutes in office hours, lock-guarded; each reminder is claimed, so it goes out once.
-    const nudges = cron.schedule('*/15 10-17 * * 1-6', () =>
-      this.withDistributedLock('cron:lock:salesNudges', 600, () => runSalesNudges()),
+    // Every 15 minutes, in that day's office hours only, lock-guarded; each reminder is claimed, so it goes out once.
+    const nudges = cron.schedule('*/15 * * * 1-6', () => (isOfficeTime(new Date(), DEFAULT_OFFICE)
+      ? this.withDistributedLock('cron:lock:salesNudges', 600, () => runSalesNudges()) : undefined),
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
-    this.scheduledTasks.push({ name: 'salesNudges', task: nudges, schedule: '*/15 10-17 * * 1-6', description: 'GTM: no-sale and month-end reminders' });
+    this.scheduledTasks.push({ name: 'salesNudges', task: nudges, schedule: '*/15 * * * 1-6', description: 'GTM: no-sale and month-end reminders' });
   }
 
   /**
@@ -546,23 +547,24 @@ class CronService {
   }
 
   /**
-   * "We owe suppliers": one team-chat message a day (10:00 IST, or
+   * "We owe suppliers": one team-chat message a day (at office opening, or
    * SUPPLIER_BILL_REMINDER_CRON) listing supplier bills past due and not fully
    * paid. Posted once per day by construction (the chat key is the day), so the
    * lock only saves a second replica the work.
    */
   scheduleSupplierBillReminders() {
-    const schedule = process.env.SUPPLIER_BILL_REMINDER_CRON || '0 10 * * 1-6';
+    const fixed = process.env.SUPPLIER_BILL_REMINDER_CRON;
+    const schedule = fixed || '*/5 * * * 1-6';
     if (!cron.validate(schedule)) {
       console.error(`[CronService] Invalid SUPPLIER_BILL_REMINDER_CRON "${schedule}" — supplier bill reminders NOT scheduled`);
       return;
     }
-    const task = cron.schedule(schedule, () =>
+    const task = cron.schedule(schedule, () => (!fixed && !isStepAfterOpening(new Date(), 0) ? undefined :
       this.withDistributedLock('cron:lock:supplierBillReminders', 10 * 60, () =>
         remindOverdueSupplierBills()
           .then((r) => console.log(`[CronService] Supplier bills ${r.day}: ${r.overdue} overdue${r.posted ? ', reminder posted' : ''}`))
           .catch((err) => console.error('[CronService] Supplier bill reminders failed:', err.message))
-      ),
+      )),
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'supplierBillReminders', task, schedule, description: 'Team chat: supplier bills past due and not fully paid' });
@@ -614,7 +616,7 @@ class CronService {
    *            sweep's time budget. HOTSOUP_MODE off | shadow | live (unset →
    *            FOLLOWUP_MODE).
    *   summary  checked every minute; runs once per office day at HOTSOUP_SUMMARY_AT
-   *            (default 17:30 IST). Holidays and days off are skipped inside
+   *            (default half an hour before closing). Holidays and days off are skipped inside
    *            runSoupSummary; one line per person per day (unique Inbox key),
    *            so a replica or a retry sends nothing twice.
    */
@@ -635,13 +637,14 @@ class CronService {
     const summary = cron.schedule('* * * * *', () => {
       const cfg = loadHotSoupConfig();
       if (cfg.mode === 'off' || !cfg.summaryEnabled) return undefined;
-      const ist = new Date(Date.now() + 330 * 60000);
-      if (ist.getUTCHours() * 60 + ist.getUTCMinutes() !== cfg.summaryAt) return undefined;
+      const now = Date.now();
+      const ist = new Date(now + 330 * 60000);
+      if (ist.getUTCHours() * 60 + ist.getUTCMinutes() !== summaryMinute(cfg, now)) return undefined;
       return this.withDistributedLock('cron:lock:hotSoupSummary', 10 * 60, () =>
         runSoupSummary().catch(err => console.error('[CronService] Hot soup summary failed:', err.message))
       );
     }, { scheduled: true, timezone: 'Asia/Kolkata' });
-    this.scheduledTasks.push({ name: 'hotSoupSummary', task: summary, schedule: '* * * * *', description: 'Hot soup: one end-of-day summary per person who holds anything (17:30 IST, office days)' });
+    this.scheduledTasks.push({ name: 'hotSoupSummary', task: summary, schedule: '* * * * *', description: 'Hot soup: one end-of-day summary per person who holds anything (half an hour before closing, office days)' });
   }
 
   /**

@@ -3,7 +3,7 @@
  * touched twice (to the GTM head), a WhatsApp customer waiting, a missed call.
  *
  *   no storms    one alert per person per sweep, however many leads it carries: the
- *                ~20 leads that arrive overnight reach each person at 10 am as ONE
+ *                ~20 leads that arrive overnight reach each person at opening time as ONE
  *                "6 new leads for you", not six pop-ups
  *   once         every alert follows a compare-and-set that only one sweep wins (the
  *                hand-out, the move, the claim on the chat / call), and the phone line

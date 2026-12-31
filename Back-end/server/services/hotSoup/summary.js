@@ -1,5 +1,5 @@
 /**
- * The end-of-day hot-soup summary: at 17:30 IST (HOTSOUP_SUMMARY_AT) on office
+ * The end-of-day hot-soup summary: half an hour before closing (HOTSOUP_SUMMARY_AT) on office
  * days, everyone holding anything gets ONE pop-up + push — "Your hot soup:
  * 3 items — 1 burning, 2 warm" — that opens their summary page, where each item
  * shows how hot it is, links to it, and (when late) takes a reason and the next

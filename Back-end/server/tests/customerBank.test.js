@@ -23,6 +23,7 @@ import Order from '../models/Order.js';
 import SalesQuotation from '../models/SalesQuotation.js';
 import CustomerBankAccount from '../models/CustomerBankAccount.js';
 import AuditLog from '../models/AuditLog.js';
+import { auditRows } from './helpers/auditRows.js';
 import { isEncrypted, decryptField } from '../utils/fieldEncryption.js';
 
 const BASE = '/api/v1';
@@ -119,8 +120,7 @@ describe('Customer bank details', () => {
     // Without asking, even accounts sees it masked.
     expect((await accounts.get(`/staff/customer-bank/order/${o._id}`)).body.account.accountNumber).toBe('XXXXXXXX9012');
 
-    await new Promise((r) => setTimeout(r, 50)); // audit writes are fire-and-forget
-    const reveals = await AuditLog.find({ action: 'READ_SENSITIVE', resource: 'CustomerBankAccount' }).lean();
+    const reveals = await auditRows({ action: 'READ_SENSITIVE', resource: 'CustomerBankAccount' }, 2);
     expect(reveals).toHaveLength(2);
     expect(JSON.stringify(await AuditLog.find({}).lean())).not.toContain('123456789012');
   });
@@ -155,9 +155,16 @@ describe('Customer bank details', () => {
 
     const res = await seller.put(url, { ...BANK, cardNumber: '4111111111111111', cvv: '123', expiry: '12/30' });
     expect(res.status).toBe(200);
-    const raw = await CustomerBankAccount.findOne({}).select('+accountNumber').lean();
-    expect(Object.keys(raw)).not.toEqual(expect.arrayContaining(['cardNumber']));
+    // Straight from the collection, so a field missing from the schema would show too.
+    const { accountNumber, _id, savedBy, ...raw } = await CustomerBankAccount.collection.findOne({});
+    expect(Object.keys(raw).sort()).toEqual(['__v', 'accountLast4', 'accountName', 'bankName', 'createdAt', 'ifsc', 'phone', 'savedByName', 'updatedAt']);
     expect(JSON.stringify(raw)).not.toMatch(/4111|cvv|expiry/);
+    // The number is random-looking text once encrypted (it can spell "cvv" by chance),
+    // so it is checked by what it decrypts to. The two ids are random too.
+    expect(isEncrypted(accountNumber)).toBe(true);
+    expect(decryptField(accountNumber)).toBe('123456789012');
+    expect(_id).toBeInstanceOf(mongoose.Types.ObjectId);
+    expect(String(savedBy)).toBe(String(seller.user._id));
   });
 
   it('saving again replaces the account; removing forgets it', async () => {

@@ -2,7 +2,7 @@
  * GTM metrics (owner 2026-12-16): two separate numbers per GTM member. Only the admin
  * and the GTM head may see them; everyone else gets 403 (tests/gtmMetrics.test.js).
  *
- * 1. Average reply time — OFFICE minutes (Mon–Sat 10:00–18:00 IST, the one office
+ * 1. Average reply time — OFFICE minutes (Mon–Sat, the one office
  *    clock in config/followUp.js) from the first customer WhatsApp message no person
  *    had answered yet, to this person's reply from the panel. The AI answering in
  *    between does not stop the clock: it replies at any hour by design; this
@@ -24,6 +24,7 @@ import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import { DEFAULT_OFFICE } from '../config/followUp.js';
+import { officeHoursText } from '../config/officeHours.js';
 import { istDayKey, istMidnight, officeMinutesBetween } from './followUp/officeClock.js';
 
 export const GTM_METRIC_DAYS = Object.freeze([7, 30, 90]);
@@ -116,7 +117,7 @@ export async function gtmMetrics(actor, params = {}, now = new Date()) {
   return {
     days, from, to,
     definitions: {
-      replyTime: 'Office minutes (Mon–Sat 10:00–18:00 IST) from the first customer WhatsApp message no person had answered, to the reply from the panel. AI replies do not stop the clock. Replies typed in the Waplify app are not counted.',
+      replyTime: `Office minutes (Mon–Sat ${officeHoursText()} IST) from the first customer WhatsApp message no person had answered, to the reply from the panel. AI replies do not stop the clock. Replies typed in the Waplify app are not counted.`,
       closing: 'Paid orders credited to the person, created in the period, divided by the customers they responded to (WhatsApp chats they messaged + leads and Meta leads they recorded a follow-up on).',
     },
     people: rows,

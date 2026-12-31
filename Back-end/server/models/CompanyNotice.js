@@ -4,10 +4,10 @@ import mongoose from 'mongoose';
  * A calendar notice waiting to go out. One row per thing that changed, so several edits in a
  * few minutes are one message about where it ended up (services/companyCalendar/notices.js).
  *
- *   _id     'event:<id>' | 'holidays' | 'salary:<YYYY-MM>'
+ *   _id     'event:<id>' | 'replies:<id>' | 'holidays' | 'salary:<YYYY-MM>'
  *   sendAt  when it is due; pushed on while it is being sent, so a crash retries it
  *   was     how it stood when people last heard about it; null = they never did
- *   items   holiday changes, in order
+ *   items   holiday changes or answers, in order
  *   seq     goes up with every change; a row is only removed at the seq that was sent
  *
  * Removed once sent: a handful of rows at any time, so it needs no index of its own.

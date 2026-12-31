@@ -1,7 +1,7 @@
 /** Who an event is for: reading the form's choice, and the list to pick from. */
 import mongoose from 'mongoose';
 import userRepository from '../../repositories/userRepository.js';
-import { AUDIENCES, PEOPLE_MAX } from '../../config/companyCalendar.js';
+import { AUDIENCES, PEOPLE_MAX, PERSONAL } from '../../config/companyCalendar.js';
 import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../../config/staff.js';
 import { isAdminUser, isHrUser } from '../../middleware/hrAuth.js';
 import { fail, idOf, kindsFor, mayReachEveryone, same, teamOf } from './access.js';
@@ -11,6 +11,8 @@ import { fail, idOf, kindsFor, mayReachEveryone, same, teamOf } from './access.j
  * stay without a check (they may have left or moved since); anyone new must be active staff.
  */
 export async function readAudience(actor, kind, raw, current = null) {
+  // Theirs alone, whatever the form says.
+  if (kind === PERSONAL) return { mode: 'people', teams: [], people: [{ user: actor._id, name: actor.name || 'Someone' }] };
   if (!raw || typeof raw !== 'object' || !AUDIENCES.includes(raw.mode)) throw fail('Pick who it is for.');
   const everyone = mayReachEveryone(actor, kind);
   const own = teamOf(actor);

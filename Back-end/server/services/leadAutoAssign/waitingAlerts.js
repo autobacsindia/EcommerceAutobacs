@@ -5,7 +5,7 @@
  * counted, so overlapping sweeps or replicas tell each person once.
  *
  * Office hours only, like the rest of the sweep: what came in at night is told at
- * 10 am, bundled. A chat whose customer keeps writing is told at most every 30 min.
+ * opening time, bundled. A chat whose customer keeps writing is told at most every 30 min.
  */
 import * as Sentry from '@sentry/node';
 import conversations from '../../repositories/whatsappConversationRepository.js';
