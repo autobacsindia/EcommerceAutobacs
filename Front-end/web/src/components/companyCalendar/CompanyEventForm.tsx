@@ -49,13 +49,16 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const everyone = you.role === 'admin' || you.role === 'hr';
   const only = scope === 'one' ? on : undefined;
   const base = existing ?? copyOf;
+  const [openedAt] = useState(() => new Date());
+  // From this date on: the series as it stands, starting here.
+  const [startDay] = useState(copyOf ? day : scope === 'following' && on ? on.onDay : (only ?? base)?.day ?? day);
+  const usual = firstTime(startDay, openedAt, hoursOn(hours, startDay)?.start);
+  const [offered, setOffered] = useState(usual);
   const [f, setF] = useState(() => {
-    // From this date on: the series as it stands, starting here.
-    const startDay = copyOf ? day : scope === 'following' && on ? on.onDay : (only ?? base)?.day ?? day;
     const from = only ?? base;
     const own = only && existing?.exceptions.find((x) => x.day === only.onDay);
     const kind = base && (existing || you.canAdd.includes(base.category)) ? base.category : draft?.kind ?? you.canAdd[0];
-    const startTime = from?.time ?? time ?? firstTime(startDay, new Date(), hoursOn(hours, startDay)?.start);
+    const startTime = from?.time ?? time ?? usual;
     const span = from && from.day !== from.endDay ? Math.round((Date.parse(from.endDay) - Date.parse(from.day)) / 86_400_000) : 0;
     return {
       kind,
@@ -82,6 +85,11 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const set = (change: Partial<typeof f>) => { setF((was) => ({ ...was, ...change })); onDirty(); };
   // The end keeps its distance when the start moves, as people expect of a one-hour meeting.
   const opens = hoursOn(hours, f.day)?.start;
+  // The office hours can arrive after the form: a time nobody has touched follows them.
+  if (offered !== usual) {
+    setOffered(usual);
+    if (!base && !time && f.startTime === offered) setF({ ...f, startTime: usual, endTime: f.endTime === addMinutes(offered, NEW_EVENT_MIN) ? addMinutes(usual, NEW_EVENT_MIN) : f.endTime });
+  }
   const length = useRef(minutesBetween(f.startTime, f.endTime));
   const setStart = (startTime: string) => set({ startTime, ...(startTime && length.current > 0 && !f.several ? { endTime: addMinutes(startTime, length.current) } : {}) });
   const setEnd = (endTime: string) => { length.current = minutesBetween(f.startTime, endTime); set({ endTime }); };

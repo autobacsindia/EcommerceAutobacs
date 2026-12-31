@@ -1,5 +1,5 @@
 /** The event form and window: repeats, scopes, personal events, reminders, undo. */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -214,6 +214,18 @@ describe('office hours by date', () => {
     unmount();
     return [start, said];
   };
+  it('hours that arrive after the form move a time nobody has touched, and no other', async () => {
+    for (const touched of [false, true]) {
+      let answer: (v: unknown) => void = () => undefined;
+      api.get.mockImplementation((url: string) => (url.endsWith('/people') ? Promise.resolve({ teams: [], people: [] }) : new Promise((done) => { answer = done; })));
+      const { unmount } = render(<QueryClientProvider client={new QueryClient()}><CompanyEventForm you={ADMIN} calendars={[]} day="2027-01-04" onSaved={jest.fn()} onDirty={jest.fn()} onCancel={jest.fn()} /></QueryClientProvider>);
+      expect(screen.getByLabelText('Start time')).toHaveValue('10:00');
+      if (touched) type('Start time', '15:00');
+      await act(async () => answer({ officeHours: HOURS }));
+      await waitFor(() => expect([screen.getByLabelText('Start time'), screen.getByLabelText('End time (optional)')].map((x) => (x as HTMLInputElement).value)).toEqual(touched ? ['15:00', '16:00'] : ['09:00', '10:00']));
+      unmount();
+    }
+  });
   it('a new event starts at 10 up to 31 December and at 9 from 1 January', async () => {
     expect(await formOn('2026-12-31')).toEqual(['10:00', 'An all-day event counts from 10 am.']);
     expect(await formOn('2027-01-01')).toEqual(['09:00', 'An all-day event counts from 9 am.']);
