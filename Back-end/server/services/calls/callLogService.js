@@ -9,6 +9,7 @@
  *     row, and reports arriving out of order never move a call backwards.
  *   • A missed call is "to call back" until someone does: the "Called back" button, or
  *     a later answered call from the same number. A replay never reopens it.
+ *   • Our own people and our own number are never "the customer": see callerOf.
  *   • Who may see what: the GTM (sales) team and the admin only. A salesperson sees
  *     their own calls and the missed calls that are theirs or nobody's; the GTM head
  *     and the admin see everything. Recordings: the salesperson who took the call, the
@@ -24,6 +25,7 @@ import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { OPEN_LEAD_STATUSES } from '../../config/leadConstants.js';
 import { orderRefOf } from '../customerMessageLog.js';
 import { canSeeChats } from '../rexa/chatPanelService.js';
+import { companyInfo, SUPPORT_PHONE_DISPLAY } from '../../config/company.js';
 
 const PAGE = 30;
 const MAX_PAGE = 50;
@@ -63,6 +65,23 @@ async function staffByPhone(now = Date.now()) {
   return map;
 }
 
+/**
+ * Whose number the provider reported as the caller.
+ *   internal  one of our salespeople or admins: they redialled the business number from
+ *             their call history. Logged, but not a customer call.
+ *   phone     the customer's number, or null when the report shows our OWN number (a
+ *             forwarded call whose real caller was lost). Treating that as a customer
+ *             would make every forwarded caller the same person.
+ */
+function callerOf(event, staff) {
+  const phone = normalizePhone(event.callerRaw);
+  if (!phone) return { phone: null, internal: false, name: '' };
+  const own = [companyInfo.phone, SUPPORT_PHONE_DISPLAY, event.businessNumber].map(normalizePhone);
+  if (own.includes(phone)) return { phone: null, internal: false, name: '' };
+  if (staff.has(phone)) return { phone, internal: true, name: staff.get(phone)?.name || '' };
+  return { phone, internal: false, name: '' };
+}
+
 /** Who the caller is to us: their open lead's name, else the name on their latest order. */
 async function callerIdentity(callerPhone) {
   if (!callerPhone) return { lead: null, customerName: '' };
@@ -85,14 +104,13 @@ async function callerIdentity(callerPhone) {
  */
 export async function recordCallEvent(event, { now = new Date() } = {}) {
   const id = `${event.provider}:${event.callId}`;
-  const callerPhone = normalizePhone(event.callerRaw);
   const startedAt = event.startedAt || now;
+  const staff = await staffByPhone(now.getTime());
+  const { phone: callerPhone, internal, name: staffName } = callerOf(event, staff);
 
-  const [staff, usual, who] = await Promise.all([
-    staffByPhone(now.getTime()),
-    phoneCalls.lastAnsweredBefore(callerPhone, startedAt),
-    callerIdentity(callerPhone),
-  ]);
+  const [usual, who] = internal
+    ? [null, { lead: null, customerName: `Staff: ${staffName || 'our own number'}`.slice(0, 120) }]
+    : await Promise.all([phoneCalls.lastAnsweredBefore(callerPhone, startedAt), callerIdentity(callerPhone)]);
 
   const insert = {
     provider: event.provider,
@@ -107,10 +125,11 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
     usualAgentName: usual?.agentName || '',
     lead: who.lead,
     customerName: who.customerName,
+    internal,
     // Until the final report says otherwise, a started call is one to call back: if
     // the caller hangs up during the greeting, no final report ever comes.
     callback: {
-      needed: true, owner: usual?.agent || null, ownerName: usual?.agentName || '',
+      needed: !internal, owner: usual?.agent || null, ownerName: usual?.agentName || '',
       doneAt: null, doneBy: null, doneByName: '', how: null,
     },
   };
@@ -123,27 +142,33 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
   const agentPhone = normalizePhone(event.agentPhoneRaw);
   const agent = agentPhone ? staff.get(agentPhone) || null : null;
   const answered = !!event.answered;
-  await phoneCalls.upsert(id, {
-    insert,
-    set: {
-      status: answered ? CALL_STATUSES.ANSWERED : CALL_STATUSES.MISSED,
-      providerStatus: event.providerStatus || '',
-      durationSec: event.durationSec || 0,
-      endedAt: event.endedAt || now,
-      finalAt: now,
-      agent: agent?._id || null,
-      agentName: agent?.name || '',
-      agentPhone,
-      ...(event.recordingUrl ? { recordingUrl: event.recordingUrl } : {}),
-    },
-  });
+  const final = {
+    status: answered ? CALL_STATUSES.ANSWERED : CALL_STATUSES.MISSED,
+    providerStatus: event.providerStatus || '',
+    durationSec: event.durationSec || 0,
+    endedAt: event.endedAt || now,
+    finalAt: now,
+    agent: agent?._id || null,
+    agentName: agent?.name || '',
+    agentPhone,
+    rungCount: event.rungCount || 0,
+    ...(event.recordingUrl ? { recordingUrl: event.recordingUrl } : {}),
+  };
 
   if (answered) {
+    await phoneCalls.upsert(id, { insert, set: final });
     await phoneCalls.clearCallback(id);
-    await phoneCalls.closeCallbacksAnswered(callerPhone, startedAt, {
-      by: agent?._id || null, byName: agent?.name || '', at: now,
-    });
-  } else {
+    if (!internal) {
+      await phoneCalls.closeCallbacksAnswered(callerPhone, startedAt, {
+        by: agent?._id || null, byName: agent?.name || '', at: now,
+      });
+    }
+    return id;
+  }
+
+  await phoneCalls.upsert(id, { insert });
+  const missed = await phoneCalls.settleMissed(id, final);
+  if (missed && !internal) {
     // The salesperson who was rung calls back; else the caller's usual one; else anyone.
     const owner = agent || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
     await phoneCalls.openCallback(id, { owner: owner?._id || null, ownerName: owner?.name || '' });
@@ -174,6 +199,7 @@ export function rowOf(row, user, now = new Date()) {
     id: row._id,
     phone: toE164India(row.callerPhone) || row.callerPhone || '',
     customerName: row.customerName || '',
+    internal: !!row.internal,
     leadId: row.lead ? String(row.lead) : null,
     status: shownStatus(row, now),
     durationSec: row.durationSec || 0,
@@ -181,6 +207,7 @@ export function rowOf(row, user, now = new Date()) {
     agent: row.agent ? { id: idOf(row.agent), name: row.agentName || '' } : null,
     // A number Exotel rang that matches nobody's panel login: show it, so it can be fixed.
     agentPhone: row.agent ? null : (row.agentPhone || null),
+    rungCount: row.rungCount || 0,
     usualAgent: row.usualAgent ? { id: idOf(row.usualAgent), name: row.usualAgentName || '' } : null,
     callback: {
       needed: !!cb.needed,
@@ -253,7 +280,7 @@ export async function callsSummary(user, { now = new Date() } = {}) {
   assertView(user);
   const all = canSeeAllCalls(user);
   const mineOnly = all ? {} : { agent: user._id };
-  const today = { startedAt: { $gte: startOfTodayIST(now) } };
+  const today = { startedAt: { $gte: startOfTodayIST(now) }, internal: { $ne: true } };
   const [toCallBack, missedToday, answeredToday] = await Promise.all([
     phoneCalls.count({ ...openCallbackClause(now), ...(all ? {} : { 'callback.owner': { $in: [user._id, null] } }) }),
     phoneCalls.count({ $and: [today, mineOnly, statusClause(CALL_STATUSES.MISSED, now)] }),

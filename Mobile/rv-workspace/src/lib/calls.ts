@@ -20,6 +20,8 @@ export type CallRow = {
   agent: CallPerson | null;
   /** The number Exotel rang when it matches nobody's panel login. */
   agentPhone: string | null;
+  /** How many phones were rung. Absent from an older server. */
+  rungCount?: number;
   usualAgent: CallPerson | null;
   callback: {
     needed: boolean;
@@ -73,10 +75,13 @@ export function talkTime(sec: number): string {
 }
 
 /** Who took / was rung for the call, in words. */
-export function whoLine(c: Pick<CallRow, 'agent' | 'agentPhone' | 'status'>): string {
+export function whoLine(c: Pick<CallRow, 'agent' | 'agentPhone' | 'rungCount' | 'status'>): string {
   if (c.agent) return c.status === 'answered' ? `Answered by ${c.agent.name}` : `Rang ${c.agent.name}`;
   if (c.agentPhone) return `Rang ${c.agentPhone} (no panel login has this number)`;
-  if (c.status === 'missed') return 'Hung up before anyone was rung';
+  if (c.status === 'answered') return 'Answered, but Exotel did not say by whom';
+  if (c.status === 'missed') {
+    return c.rungCount && c.rungCount > 1 ? `Rang ${c.rungCount} people, nobody answered` : 'Hung up before anyone was rung';
+  }
   return '';
 }
 

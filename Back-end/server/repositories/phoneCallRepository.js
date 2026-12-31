@@ -14,8 +14,8 @@ export { CALL_STATUSES };
 export const RINGING_STALE_MS = 10 * 60 * 1000;
 
 const LIST_FIELDS = {
-  callerPhone: 1, customerName: 1, lead: 1, status: 1, durationSec: 1, startedAt: 1, finalAt: 1,
-  agent: 1, agentName: 1, agentPhone: 1, usualAgent: 1, usualAgentName: 1, callback: 1,
+  callerPhone: 1, customerName: 1, internal: 1, lead: 1, status: 1, durationSec: 1, startedAt: 1, finalAt: 1,
+  agent: 1, agentName: 1, agentPhone: 1, rungCount: 1, usualAgent: 1, usualAgentName: 1, callback: 1,
   // Only whether there is one — the link itself never leaves the server.
   recordingUrl: 1,
 };
@@ -69,10 +69,20 @@ class PhoneCallRepository {
     }
   }
 
-  /** Mark a missed call "to call back" — unless someone already did. */
+  /**
+   * Settle a call as missed — unless a report already said it was answered: a call that
+   * was answered never becomes a missed one, in whatever order the reports arrive.
+   * @returns {Promise<boolean>} whether the call is (now) missed
+   */
+  async settleMissed(id, set) {
+    const res = await PhoneCall.updateOne({ _id: id, status: { $ne: CALL_STATUSES.ANSWERED } }, { $set: set });
+    return res.matchedCount === 1;
+  }
+
+  /** Mark a missed call "to call back" — unless someone already did, or it was answered. */
   async openCallback(id, { owner, ownerName }) {
     await PhoneCall.updateOne(
-      { _id: id, 'callback.doneAt': null },
+      { _id: id, 'callback.doneAt': null, status: { $ne: CALL_STATUSES.ANSWERED } },
       { $set: { 'callback.needed': true, 'callback.owner': owner, 'callback.ownerName': ownerName } },
     );
   }
@@ -124,10 +134,13 @@ class PhoneCallRepository {
       .lean();
   }
 
-  /** Missed calls still to call back that nobody was told about, since `since`. Rides phone_call_status. */
-  async findMissedToAlert(since, limit) {
+  /**
+   * Missed calls still to call back that nobody was told about, since `since` — with the
+   * callers who hung up before anyone was rung (no final report). Rides phone_call_status.
+   */
+  async findMissedToAlert(since, limit, now = new Date()) {
     return PhoneCall.find({
-      status: CALL_STATUSES.MISSED, startedAt: { $gte: since },
+      ...statusClause(CALL_STATUSES.MISSED, now), startedAt: { $gte: since },
       'callback.needed': true, 'callback.doneAt': null, 'callback.alertedAt': null,
     })
       .sort({ startedAt: -1 })

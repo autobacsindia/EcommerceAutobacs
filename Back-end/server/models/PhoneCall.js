@@ -50,10 +50,17 @@ const PhoneCallSchema = new mongoose.Schema(
     // The final report arrived (answered / missed are settled, not guessed).
     finalAt: { type: Date, default: null },
 
-    // The salesperson the provider rang last (matched by their phone to a panel login).
+    // One of our own people rang the business number (e.g. redialled it from their call
+    // history). Kept in the log, but never a customer: no lead, no call back, not counted.
+    internal: { type: Boolean, default: false },
+
+    // The salesperson who answered, or the one phone rung on a missed call (matched by
+    // their phone to a panel login). Null on an answered call = the report did not say.
     agent: personSnapshot,
     agentName: { type: String, default: '', maxlength: 100 },
     agentPhone: { type: String, default: null, maxlength: 20 },
+    // How many different phones were rung (0 = the caller hung up before anyone was).
+    rungCount: { type: Number, default: 0, min: 0 },
     // Who answered this caller's most recent earlier answered call — "their usual
     // salesperson", the same idea as the provider's sticky agent. Snapshot at write.
     usualAgent: personSnapshot,

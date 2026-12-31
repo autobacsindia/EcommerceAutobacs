@@ -76,5 +76,7 @@ it('describes calls in plain words', () => {
   expect(talkTime(120)).toBe('2 min');
   expect(whoLine(call({ agent: null, status: 'missed' }))).toBe('Hung up before anyone was rung');
   expect(whoLine(call({ agent: null, agentPhone: '9895000000' }))).toMatch(/no panel login/);
+  expect(whoLine(call({ agent: null, rungCount: 4, status: 'missed' }))).toBe('Rang 4 people, nobody answered');
+  expect(whoLine(call({ agent: null, rungCount: 4, status: 'answered' }))).toBe('Answered, but Exotel did not say by whom');
   expect(callbackDoneLine(call({ callback: { needed: false, owner: null, doneAt: 'x', doneByName: 'Akash', how: 'answered_later' } }))).toBe('They got through later by Akash');
 });
