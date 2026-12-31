@@ -92,13 +92,25 @@ describe('replyToApplication', () => {
 
   test('concurrent submits of the same draft send ONE email', async () => {
     const app = await seed();
+    // The provider answers only once we say so.
     let release;
-    sendCareersReply.mockImplementation(() => new Promise((r) => { release = () => r({ success: true, messageId: 'm' }); }));
+    const answer = new Promise((r) => { release = () => r({ success: true, messageId: 'm' }); });
+    let secondSend;
+    const sentTwice = new Promise((r) => { secondSend = r; });
+    const firstSend = new Promise((reached) => {
+      sendCareersReply.mockImplementation(() => {
+        if (sendCareersReply.mock.calls.length > 1) secondSend();
+        reached();
+        return answer;
+      });
+    });
 
     const a = reply(app._id, draft());
     const b = reply(app._id, draft());
-    // Let both requests reach the claim before the provider answers.
-    await new Promise((r) => setTimeout(r, 100));
+    // One send is held at the provider; the other request must end (or wrongly send too)
+    // while it is held. Waiting for that, not for a fixed time, keeps this true on a slow machine.
+    await firstSend;
+    await Promise.race([a, b, sentTwice]);
     release();
     const results = await Promise.all([a, b]);
 
