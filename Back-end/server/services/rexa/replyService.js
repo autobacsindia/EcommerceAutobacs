@@ -10,7 +10,7 @@ import {
   assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
   SOFT_HANDOFF_REASONS, MODEL_HANDOFF_REASONS, CUSTOMER_WINDOW_MS,
 } from '../../config/whatsappAssistant.js';
-import { isSmallTalk, isNudge, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
+import { isSmallTalk, isNudge, isReactionOnly, stillWaiting, SIGN_OFF_MAX_AGE_MS, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
 import { personaFor, storeFacts, FIXED_REPLIES } from '../../config/rexaPersona.js';
 import { backText, teamDayLines } from '../../config/teamDays.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
@@ -395,6 +395,17 @@ export async function runReply(channel, phone, { finalAttempt = false, now = new
 
 
 /**
+ * Did the salesperson have this chat before the customer wrote? Waplify gives a reopened
+ * chat to whoever is next, often for a few minutes only: that name is not promised.
+ */
+const OWNER_SETTLED_MS = 60 * 1000;
+function ownerSettled(conv, pending) {
+  if (!conv.ownerAssignedAt) return true;
+  const first = Math.min(...pending.map((m) => new Date(m.at).getTime()));
+  return new Date(conv.ownerAssignedAt).getTime() <= first - OWNER_SETTLED_MS;
+}
+
+/**
  * A chat the AI handed to the team, still waiting for them: "thanks bro", "Bro?",
  * "Bruh!!" get one short fixed line (services/rexa/smallTalk.js), not silence.
  * Only after the AI's OWN hand-over, only before any team reply, only when every new
@@ -406,13 +417,17 @@ async function smallTalkWhileWaiting(channel, phone, conv, pending, ids, config,
   const handoff = conv.handoff || {};
   if (!channel.waitingReasons.includes(handoff.reason) || !handoff.at) return null;
   if (!pending.every((m) => m.type === 'text' && isSmallTalk(m.text))) return null;
+  // Closed since, a bare 👍, or a "thanks" long after the hand-over: nobody is waiting.
+  if (!stillWaiting(conv, handoff.at) || pending.every((m) => isReactionOnly(m.text))) return null;
+  const nudge = pending.some((m) => isNudge(m.text));
+  if (!nudge && now.getTime() - new Date(handoff.at).getTime() > SIGN_OFF_MAX_AGE_MS) return null;
   const plan = channel.deliveryPlan(config, phone, conv);
   if (!plan.send) return null;
   if (!(await conversations.commitWaitingNote(phone, ids, { handoffAt: handoff.at, gapMs: WAITING_NOTE_GAP_MS, note: WAITING_NOTE }, now))) return null;
 
   const text = waitingNote({
-    nudge: pending.some((m) => isNudge(m.text)),
-    name: firstNameOf(conv.ownerName || conv.waplifyOwnerName),
+    nudge,
+    name: ownerSettled(conv, pending) ? firstNameOf(conv.ownerName || conv.waplifyOwnerName) : '',
     teamOpen: isWithinSupportHours(now),
     hours: backText(now),
   });

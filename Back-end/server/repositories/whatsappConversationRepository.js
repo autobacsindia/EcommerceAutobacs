@@ -192,6 +192,9 @@ const buildRepository = (Conversation, { listFields, searchFields }) => ({
     return res.modifiedCount === 1;
   },
 
+  /** The chat was closed in Waplify. Only moves forward, so a late retry is harmless. */
+  noteClosed: (phone, at) => Conversation.updateOne({ _id: phone }, { $max: { closedAt: at } }),
+
   /** Append what we sent, drafted or blocked. */
   appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
     const message = {
