@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, CalendarDays, BarChart3, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageCircleQuestion, MessageSquareQuote, ThumbsUp, HandCoins, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight, QrCode, Workflow, Wrench } from 'lucide-react';
+import { AlarmClock, CalendarDays, BarChart3, ChartLine, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, PhoneIncoming, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageCircleQuestion, MessageSquareQuote, ThumbsUp, HandCoins, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent, Inbox, MessageSquareText, ToggleRight, QrCode, Workflow, Wrench } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -124,6 +124,8 @@ export function navFor(team: string, isHead: boolean, canSell: boolean, installe
   if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.
   if (team === 'developer') nav.push({ href: '/team/site-errors', label: 'Website errors', icon: Bug });
+  // Developer head only (the API enforces it): how visitors use the website, totals only.
+  if (team === 'developer' && isHead) nav.push({ href: '/team/customer-behaviour', label: 'Customer behaviour', icon: ChartLine });
   // Developer head only: turn app features on/off without a deploy (the API enforces it).
   if (team === 'developer' && isHead) nav.push({ href: '/team/features', label: 'Feature switches', icon: ToggleRight });
   /*
