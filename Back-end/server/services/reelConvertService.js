@@ -172,12 +172,20 @@ export async function convertReel(reelId, { run = runFfmpeg, storage = r2, now =
   const output = path.join(dir, 'out.mp4');
 
   try {
-    const head = await storage.headObject({ key: originalKey, scope: SCOPE });
-    // Checked at upload, so a missing original means it was deleted since: nothing to convert.
-    if (!head) throw new ReelConvertError('the original video is no longer in storage', { retry: false });
-    if (head.bytes > REEL_MAX_BYTES) throw new ReelConvertError('the original video is over the size limit', { retry: false });
+    try {
+      const head = await storage.headObject({ key: originalKey, scope: SCOPE });
+      // Checked at upload, so a missing original means it was deleted since: nothing to convert.
+      if (!head) throw new ReelConvertError('the original video is no longer in storage', { retry: false });
+      if (head.bytes > REEL_MAX_BYTES) throw new ReelConvertError('the original video is over the size limit', { retry: false });
 
-    await storage.downloadToFile({ key: originalKey, scope: SCOPE, filePath: input });
+      await storage.downloadToFile({ key: originalKey, scope: SCOPE, filePath: input });
+    } catch (err) {
+      // Another run may have finished and deleted the original after we read the reel.
+      // That is a lost race, not a failed conversion: no error, no alert, no retry.
+      const current = await reelRepository.findForConversion(reelId);
+      if (!waiting(current) || current.media.publicId !== originalKey) return { skipped: 'changed-meanwhile' };
+      throw err;
+    }
     await run(ffmpegArgs(input, output));
     const checked = await checkConverted(output);
     await storage.putFile({ filePath: output, key: outKey, scope: SCOPE, contentType: REEL_PLAYBACK_CONTENT_TYPE });
