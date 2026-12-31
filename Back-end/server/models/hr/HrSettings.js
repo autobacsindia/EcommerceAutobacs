@@ -72,6 +72,16 @@ const HrSettingsSchema = new mongoose.Schema({
   // days after the worked day; then the unused part lapses (nightly HR leave job).
   compOffExpiryDays: { type: Number, default: 60, min: 1, max: 365 },
 
+  // Changes of the company's hours, by first day. Checked in services/hr/officeHours.js.
+  officeHours: {
+    type: [new mongoose.Schema({
+      from: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+      start: { type: String, required: true, match: /^\d{2}:\d{2}$/ },
+      end: { type: String, required: true, match: /^\d{2}:\d{2}$/ },
+    }, { _id: false })],
+    default: [],
+  },
+
   // Payroll
   monthDayBasis: { type: String, enum: MONTH_DAY_BASES, default: 'calendar' },
   payday: { type: Number, default: 7, min: 1, max: 28 },

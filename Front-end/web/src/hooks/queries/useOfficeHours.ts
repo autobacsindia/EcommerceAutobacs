@@ -2,10 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
+import type { OfficeHoursLine } from '@/lib/hr/types';
 import { staffKeys } from './keys';
 
-/** Hours in force from an India day on, 'HH:MM' in 24-hour form. */
-export type OfficeHoursLine = { from: string; start: string; end: string };
 
 const EMPTY: OfficeHoursLine[] = [];
 
