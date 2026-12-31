@@ -10,6 +10,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
+import AvailabilityPanel from './AvailabilityPanel';
 import {
   STATUS_TEXT, STATUS_TONE, callbackDoneLine, recordingHref, talkTime, urgencyLine, whoLine,
   type CallPage, type CallRow, type CallSummary,
@@ -158,6 +159,8 @@ export default function CallsPage() {
           Customers&apos; calls to the business number, from Exotel. {seesAll ? 'You see everyone’s calls.' : 'You see your own calls and missed calls waiting on you.'}
         </p>
       </div>
+
+      <AvailabilityPanel />
 
       {s && (
         <div className="grid grid-cols-3 gap-2">

@@ -7,6 +7,10 @@ import {
   canSeeCalls, canSeeAllCalls, listCalls, callsSummary, markCalledBack, recordingUrlFor,
 } from '../services/calls/callLogService.js';
 import { fetchRecording, RecordingUnavailable } from '../services/calls/exotelProvider.js';
+import { availabilityBoard, setAvailability } from '../services/calls/availability.js';
+import { syncExotelAgents } from '../services/calls/exotelAgents.js';
+import { liveCalls } from '../services/calls/ringAlert.js';
+import auditLogger from '../services/auditLogger.js';
 import { chatPeople } from '../services/rexa/chatOwnerService.js';
 
 /**
@@ -40,6 +44,25 @@ router.get('/people', asyncHandler(async (req, res) => {
   }
   res.json({ success: true, ...(await chatPeople(req.user).then((people) => ({ people }))) });
   return undefined;
+}));
+
+// GET /staff/calls/live — calls ringing right now, for the "who is calling" card
+router.get('/live', asyncHandler(async (req, res) => {
+  res.json({ success: true, calls: await liveCalls(req.user) });
+}));
+
+// GET /staff/calls/availability — who in sales can take a call now
+router.get('/availability', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await availabilityBoard(req.user)) });
+}));
+
+// PUT /staff/calls/availability { status, minutes?, userId? } — mine; the head / admin: anyone's
+router.put('/availability', asyncHandler(async (req, res) => {
+  const { userId, status, minutes } = req.body || {};
+  const { person, before } = await setAvailability(req.user, { userId, status, minutes });
+  void auditLogger.logAction(req, 'UPDATE', 'SalesAvailability', person.userId, { from: before, to: status, until: person.until });
+  void syncExotelAgents(); // never throws; the minute sweep repeats it
+  res.json({ success: true, person });
 }));
 
 // GET /staff/calls?view=calls|callback&status=answered|missed&agent=<userId>&cursor=…
