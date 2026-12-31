@@ -25,7 +25,7 @@ export type Undo = () => Promise<Pick<EventWrite, 'outcome'>>;
 /** Typed text, with its web links working. Only http(s), so nothing typed can run as a script. */
 export function WithLinks({ text }: { text: string }) {
   return <>{text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((part, n) => (n % 2
-    ? <a key={n} href={part} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-[#0a6b3b] underline">{part}</a> : part))}</>;
+    ? <a key={n} href={part} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-green-800 underline">{part}</a> : part))}</>;
 }
 const isLink = (text: string) => /https?:\/\//.test(text);
 
@@ -93,7 +93,7 @@ export default function CompanyEventPopup({ id, on, you, calendars = [], onChang
         <Row label="When">{whenText(on ?? e)}{here && <span className="block text-xs text-gray-600">{here}</span>}{on?.moved && <span className="block text-xs text-gray-600">Moved from {dayLabel(on.onDay)}</span>}</Row>
         {e.repeat && <Row label="Repeats">{repeatText(e)}</Row>}
         {cal && <Row label="Calendar">{cal.name}</Row>}
-        {location && <Row label="Where"><WithLinks text={location} />{!isLink(location) && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-[#0a6b3b] underline">Map <ExternalLink aria-hidden className="h-3 w-3" /></a>}</Row>}
+        {location && <Row label="Where"><WithLinks text={location} />{!isLink(location) && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-green-800 underline">Map <ExternalLink aria-hidden className="h-3 w-3" /></a>}</Row>}
         <Row label="For">{personal ? 'Only you' : e.audience.people.length ? e.audience.people.map((p) => p.name).join(', ') : e.audience.mode === 'people' && !e.can.edit ? 'You' : e.audience.label}</Row>
         <Row label="Reminder">{remindersOf(e).map(reminderText).join(', ') || 'No reminder'}</Row>
         {e.free && <Row label="Shows as">Free</Row>}

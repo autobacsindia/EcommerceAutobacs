@@ -250,7 +250,7 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
           </fieldset>}
           {canFind && (
             <div className="space-y-2">
-              <button type="button" aria-expanded={finding} onClick={() => setFinding(!finding)} className="text-sm font-semibold text-[#0a6b3b] hover:underline">{finding ? 'Hide who is free' : 'Find a time that suits them'}</button>
+              <button type="button" aria-expanded={finding} onClick={() => setFinding(!finding)} className="text-sm font-semibold text-green-800 hover:underline">{finding ? 'Hide who is free' : 'Find a time that suits them'}</button>
               {finding && <FindTime ask={{ kind: f.kind, audience, ...(existing ? { ignore: existing.id } : {}) }} day={f.day} today={todayIST()} startTime={f.allDay ? '' : f.startTime} endTime={f.allDay ? '' : f.endTime}
                 onPick={(t) => { length.current = minutesBetween(t.startTime, t.endTime); set({ ...t, allDay: false, repeat: repeatForDay(f.repeat, f.day, t.day), endDay: t.day }); }} />}
             </div>
@@ -272,7 +272,7 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
             ))}
           </ul>
           {!f.reminders.length && <p className="text-sm text-gray-600">No reminder.</p>}
-          {f.reminders.length < REMINDERS_MAX && <button type="button" onClick={() => set({ reminders: [...f.reminders, REMINDER_CHOICES.find((c) => c.value >= 10 && !f.reminders.includes(c.value))!.value] })} className="mt-1 inline-flex items-center gap-1 rounded-lg py-1.5 text-sm font-semibold text-[#0a6b3b] hover:underline"><Plus aria-hidden className="h-4 w-4" /> Add a reminder</button>}
+          {f.reminders.length < REMINDERS_MAX && <button type="button" onClick={() => set({ reminders: [...f.reminders, REMINDER_CHOICES.find((c) => c.value >= 10 && !f.reminders.includes(c.value))!.value] })} className="mt-1 inline-flex items-center gap-1 rounded-lg py-1.5 text-sm font-semibold text-green-800 hover:underline"><Plus aria-hidden className="h-4 w-4" /> Add a reminder</button>}
           {f.allDay && f.reminders.length > 0 && <p className="mt-1 text-xs text-gray-600">An all-day event counts from 10 am.</p>}
         </fieldset>
       )}

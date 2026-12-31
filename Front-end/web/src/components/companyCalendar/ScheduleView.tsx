@@ -14,7 +14,7 @@ export default function ScheduleView({ days, today, byDay, onItem, onDay }: { da
           <section key={d} aria-label={longDayLabel(d)} className="flex gap-2 py-2 sm:gap-4">
             <button type="button" onClick={() => onDay(d)} aria-label={`${d === today ? 'Today, ' : ''}open ${longDayLabel(d)}`} className="flex w-14 shrink-0 flex-col items-center self-start rounded-lg py-1 hover:bg-gray-100 sm:w-32 sm:flex-row sm:gap-2 sm:px-1">
               <span className={`grid h-8 w-8 place-items-center rounded-full text-lg ${d === today ? 'bg-[#0a6b3b] text-[#ffffff]' : 'text-gray-900'}`}>{date}</span>
-              <span className={`text-[11px] font-medium uppercase ${d === today ? 'text-[#0a6b3b]' : 'text-gray-600'}`}>{month}, {weekday}</span>
+              <span className={`text-[11px] font-medium uppercase ${d === today ? 'text-green-800' : 'text-gray-600'}`}>{month}, {weekday}</span>
             </button>
             <div className="min-w-0 flex-1"><ItemList items={byDay.get(d) ?? []} onOpen={onItem} empty="Nothing today." /></div>
           </section>

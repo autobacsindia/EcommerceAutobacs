@@ -41,7 +41,7 @@ export default function FindTime({ ask, day, today, startTime, endTime, onPick }
         <div>
           <p className="text-sm font-medium text-gray-900">Free for all of them</p>
           <div className="mt-1.5 flex flex-wrap gap-2">
-            {suggest.map((s) => <button key={s.day + s.start} type="button" onClick={() => onPick({ day: s.day, startTime: s.start, endTime: s.end })} className="rounded-full border border-[#0a6b3b] bg-white px-3 py-1.5 text-sm font-medium text-[#0a6b3b] hover:bg-[#e2f3e9]">{dayLabel(s.day)}, {formatDueTime(s.start)}</button>)}
+            {suggest.map((s) => <button key={s.day + s.start} type="button" onClick={() => onPick({ day: s.day, startTime: s.start, endTime: s.end })} className="rounded-full border border-green-800 bg-white px-3 py-1.5 text-sm font-medium text-green-800 hover:bg-green-50">{dayLabel(s.day)}, {formatDueTime(s.start)}</button>)}
           </div>
         </div>
       ) : <p className="text-sm text-gray-700">No time in office hours suits all of them in these two weeks.</p>}

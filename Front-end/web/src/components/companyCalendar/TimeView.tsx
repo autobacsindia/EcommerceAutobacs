@@ -86,7 +86,7 @@ export default function TimeView({ days, today, items, byDay, closed, canAdd, on
             <span className="self-end pb-1 pr-1.5 text-right text-[10px] text-gray-600">{abroad && <span className="mr-2">You</span>}India</span>
             {days.map((d) => (
               <button key={d} type="button" onClick={() => onDay(d)} aria-label={`${d === today ? 'Today, ' : ''}open ${longDayLabel(d)}`} className="group border-l border-gray-200 py-1 text-center">
-                <span className={`block text-[11px] font-medium uppercase ${d === today ? 'text-[#0a6b3b]' : 'text-gray-600'}`}>{dayLabel(d).slice(0, 3)}</span>
+                <span className={`block text-[11px] font-medium uppercase ${d === today ? 'text-green-800' : 'text-gray-600'}`}>{dayLabel(d).slice(0, 3)}</span>
                 <span className={`mx-auto grid h-8 w-8 place-items-center rounded-full text-lg sm:h-9 sm:w-9 sm:text-xl ${d === today ? 'bg-[#0a6b3b] text-[#ffffff]' : 'text-gray-900 group-hover:bg-gray-200'}`}>{Number(d.slice(8))}</span>
               </button>
             ))}
