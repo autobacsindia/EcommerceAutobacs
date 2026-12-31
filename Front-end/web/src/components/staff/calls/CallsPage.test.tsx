@@ -30,6 +30,7 @@ beforeEach(() => {
   post.mockReset();
   get.mockImplementation((path: string) => {
     if (path === '/staff/calls/summary') return Promise.resolve({ toCallBack: 1, missedToday: 2, answeredToday: 5, seesAll });
+    if (path === '/staff/calls/availability') return Promise.resolve({ people: [], mine: null, canSetOthers: false });
     if (path === '/staff/calls/people') return Promise.resolve({ people: [{ userId: 'u1', name: 'Nevin', head: false }] });
     if (path.includes('view=callback')) return Promise.resolve({ calls: [call()], nextCursor: null, seesAll });
     return Promise.resolve({

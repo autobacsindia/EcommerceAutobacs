@@ -15,6 +15,7 @@ import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, gtmApi, type CallRow } from '../src/api';
+import { LiveCalls, MyAvailability } from '../src/calls/LiveCalls';
 import { RecordingPlayer } from '../src/calls/RecordingPlayer';
 import {
   callbackDoneLine, callbackOwnerLine, STATUS_TEXT, STATUS_TONE, talkTime, urgencyLine, whoLine, type CallStatusFilter, type CallView,
@@ -107,6 +108,8 @@ export default function Calls() {
       <T kind="small">
         Customers’ calls to the business number, from Exotel. {s ? (seesAll ? 'You see everyone’s calls.' : 'You see your own calls and missed calls waiting on you.') : ''}
       </T>
+      <LiveCalls />
+      <MyAvailability />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <StatTile label="To call back" value={s?.toCallBack} tone="bad" icon="call-outline" loading={summary.isPending} />
         <StatTile label="Missed today" value={s?.missedToday} icon="close-circle-outline" loading={summary.isPending} />

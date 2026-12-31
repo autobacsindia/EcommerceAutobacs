@@ -27,6 +27,7 @@ import { orderRefOf } from '../customerMessageLog.js';
 import { canSeeChats } from '../rexa/chatPanelService.js';
 import { addOfficeMinutes } from '../../utils/officeHours.js';
 import { callOwnershipOn, settleCallOwnership } from './callOwnership.js';
+import { alertRinging } from './ringAlert.js';
 import { companyInfo, SUPPORT_PHONE_DISPLAY } from '../../config/company.js';
 
 const PAGE = 30;
@@ -147,6 +148,7 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
 
   if (event.stage !== 'end') {
     await phoneCalls.upsert(id, { insert });
+    await alertRinging(id, { now });
     return id;
   }
 

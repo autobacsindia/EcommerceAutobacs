@@ -33,6 +33,7 @@ export const GROUPS = Object.freeze([
   { key: 'soup', label: 'Hot soup summary', hint: 'The 5:30 pm list of what you still hold', channel: 'reminders' },
   // Sales (services/leadAutoAssign/alerts.js): bundled, at most one per person per minute.
   { key: 'leads', label: 'Leads and customers waiting', hint: 'A lead given to you, a WhatsApp customer waiting, a missed call', channel: 'reminders' },
+  { key: 'ringing', label: 'Who is calling', hint: 'A customer is calling right now, and who it is', channel: 'reminders' },
   // Developer team only (services/releaseSlots/alertWatcher.js): a website release needs a person.
   { key: 'releases', label: 'Website releases', hint: 'A release slot needs a person (developer team)', channel: 'reminders' },
 ]);
@@ -83,6 +84,7 @@ const KINDS = Object.freeze({
   sales_none: { group: 'leads', title: (r) => clip(r.title, 100) || 'No sale closed lately', body: (r) => clip(r.text, 300) },
   sales_month: { group: 'leads', title: (r) => clip(r.title, 100) || 'The month is ending', body: (r) => clip(r.text, 300) },
   call_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'Missed call', body: (r) => clip(r.text, 300) },
+  call_ringing: { group: 'ringing', title: (r) => clip(r.title, 100) || 'A customer is calling', body: (r) => clip(r.text, 300) },
   call_answered: { group: 'leads', title: (r) => clip(r.title, 100) || 'Your customer called', body: (r) => clip(r.text, 300) },
   call_overdue: { group: 'leads', title: (r) => clip(r.title, 100) || 'A call back is late', body: (r) => clip(r.text, 300) },
   calendar_reminder: { group: 'calendar', title: (r) => clip(r.title, 100) || 'Calendar reminder', body: (r) => clip(r.text, 200) },
@@ -93,7 +95,7 @@ const KINDS = Object.freeze({
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
 const QUOTATION_KINDS = new Set(['discount_requested', 'discount_decided', 'carkart_request']);
-const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'call_answered', 'call_overdue', 'sales_none', 'sales_month']);
+const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'call_ringing', 'call_answered', 'call_overdue', 'sales_none', 'sales_month']);
 const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|calls|whatsapp-chats|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
 
 /** The app screen a line opens. Unknown or unsafe → home. */

@@ -128,6 +128,22 @@ class PhoneCallRepository {
     return res.modifiedCount === 1;
   }
 
+  /** The ringing call to announce, or null: already announced, over, too old, or one of us. */
+  async claimRingAlert(id, since, at) {
+    return PhoneCall.findOneAndUpdate(
+      { _id: id, status: CALL_STATUSES.RINGING, internal: { $ne: true }, ringAlertAt: null, startedAt: { $gte: since } },
+      { $set: { ringAlertAt: at } },
+      { returnDocument: 'after' },
+    ).lean();
+  }
+
+  /** Calls ringing now. Rides phone_call_status. */
+  async findRinging(since, limit) {
+    return PhoneCall.find({ status: CALL_STATUSES.RINGING, startedAt: { $gte: since }, internal: { $ne: true } })
+      .sort({ startedAt: -1 }).limit(limit)
+      .select({ callerPhone: 1, customerName: 1, startedAt: 1, usualAgentName: 1 }).lean();
+  }
+
   /**
    * Take an answered call whose customer's owner is not settled yet. Compare-and-set: one
    * worker gets the row, everyone else null. A claim older than `holdMs` was abandoned.

@@ -100,6 +100,8 @@ const PhoneCallSchema = new mongoose.Schema(
       how: { type: String, enum: ['button', 'answered_later', 'called_again', null], default: null },
     },
 
+    // When the team was told this call is ringing (services/calls/ringAlert.js): once.
+    ringAlertAt: { type: Date, default: null },
     // Who has the customer after an answered call (services/calls/callOwnership.js).
     ownership: {
       claimedAt: { type: Date, default: null }, // a server is working on it

@@ -10,6 +10,7 @@
  *                  GET  /staff/gtm-metrics?days=7|30|90             reply time + closing rate (admin + GTM head)
  *   Calls          GET  /staff/calls/summary · /staff/calls/people · /staff/calls?view=&status=&agent=&cursor=
  *                  POST /staff/calls/:id/called-back
+ *                  GET  /staff/calls/live  ·  GET / PUT /staff/calls/availability { status, minutes? }
  *   Rescue         GET  /staff/checkout-rescue?cursor=
  *                  GET  /staff/checkout-rescue/:leadId/quote        today's price (the server's)
  *                  POST /staff/checkout-rescue/:leadId/send { expectedTotal }   refused if the price moved
@@ -45,6 +46,7 @@ import {
   inboxListPath, reviewAskedPath, reviewListPath,
   type InboxCounts, type InboxPage, type InboxTab, type InboxView, type LastAsk, type ReviewPage,
 } from '../lib/salesInbox';
+import type { AvailabilityBoard, AvailabilityStatus, LiveCall } from '../lib/callAvailability';
 import type { CallListOpts, CallPage, CallPersonChoice, CallRow, CallSummary } from '../lib/calls';
 import { callListPath } from '../lib/calls';
 import { recordingPath } from '../lib/recording';
@@ -76,6 +78,10 @@ export interface GtmApi {
 
   callSummary(): Promise<CallSummary>;
   callPeople(): Promise<CallPersonChoice[]>;
+  /** Calls ringing now, and who in sales can take one. */
+  liveCalls(): Promise<LiveCall[]>;
+  availability(): Promise<AvailabilityBoard>;
+  setAvailability(status: AvailabilityStatus, minutes?: number): Promise<void>;
   calls(opts: CallListOpts, seesAll: boolean): Promise<CallPage>;
   calledBack(id: string): Promise<CallRow>;
   /** The recording's address and the sign-in header (never in the address). */
@@ -147,6 +153,9 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
 
     callSummary: () => http.get<CallSummary>('/staff/calls/summary'),
     callPeople: async () => (await http.get<{ people: CallPersonChoice[] }>('/staff/calls/people')).people,
+    liveCalls: async () => (await http.get<{ calls: LiveCall[] }>('/staff/calls/live')).calls,
+    availability: () => http.get<AvailabilityBoard>('/staff/calls/availability'),
+    setAvailability: async (status, minutes) => { await http.put('/staff/calls/availability', { status, ...(minutes ? { minutes } : {}) }); },
     calls: (opts, seesAll) => http.get<CallPage>(callListPath(opts, seesAll)),
     calledBack: async (id) => (await http.post<{ call: CallRow }>(`/staff/calls/${enc(id)}/called-back`, {})).call,
     recordingSource: async (id) => ({ uri: fileUrl(baseUrl, recordingPath(id)), headers: await http.authHeader() }),

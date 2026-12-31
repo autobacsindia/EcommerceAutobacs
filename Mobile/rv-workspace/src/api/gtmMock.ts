@@ -208,6 +208,13 @@ export function createMockGtmApi(): GtmApi {
 
     async callSummary() { await wait(); return { toCallBack: 2, missedToday: 2, answeredToday: 1, seesAll: true }; },
     async callPeople() { await wait(); return [{ userId: 'u1', name: 'Anoop', head: true }, { userId: 'u2', name: 'Divya', head: false }]; },
+    async liveCalls() { await wait(); return []; },
+    async availability() {
+      await wait();
+      const me = { userId: 'u1', name: 'Anoop', head: true, me: true, status: 'available' as const, why: '' as const, until: null, setByName: '' };
+      return { people: [me], mine: me, canSetOthers: true };
+    },
+    async setAvailability() { await wait(); },
     async calls(opts) {
       await wait();
       let rows = opts.view === 'callback' ? calls.filter((c) => c.callback.needed) : calls;
