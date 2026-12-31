@@ -101,6 +101,7 @@ import {
   isChatUser,
 } from '../services/chatService.js';
 import { answerJoin, joinGroup, listCompanyGroups, withdrawJoin } from '../services/chatGroupJoin.js';
+import { groupHistory } from '../services/chatGroupHistory.js';
 import auditLogger from '../services/auditLogger.js';
 import { hasLeftWork, LEFT_MESSAGE, noteOutsideLook } from '../services/chatAdminAccess.js';
 import { onChatEvent } from '../services/chatEvents.js';
@@ -286,6 +287,11 @@ router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHan
 }));
 
 // GET /chat/groups/deleted, POST /chat/groups/:id/restore — bring a deleted group back. Company admin only.
+// GET /chat/channels/:id/history?before= — who changed this group's people and settings, for whoever runs it
+router.get('/channels/:id/history', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await groupHistory(req.user, req.params.id, req.query)) });
+}));
+
 // ── company groups: find one, join it (or ask to), answer a request ──
 router.get('/groups/company', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listCompanyGroups(req.user)) });
@@ -385,7 +391,7 @@ router.post('/dm', validateOpenDm, validateRequest, asyncHandler(async (req, res
 }));
 
 /*
-  GET /chat/search?q=&channelId=&before=&limit=
+  GET /chat/search?q=&channelId=&before=&limit=&from=&since=&until=&files=
 
   Above the per-channel routes because it spans channels: the service resolves
   which ones the caller may see, so there is no channel id in the path to check

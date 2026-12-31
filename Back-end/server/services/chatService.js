@@ -712,7 +712,15 @@ async function loadThreadRoot(channel, rootId) {
  * @param {string} [opts.before]  ISO date cursor — results older than this
  * @param {number} [opts.limit]
  */
-export async function searchMessages(user, { q, channelId, before, limit } = {}) {
+/** The start of a calendar day in India, `plusDays` later. Null when it is not a real date. */
+function dayStart(day, plusDays = 0) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) return null;
+  const at = new Date(`${day}T00:00:00+05:30`);
+  return Number.isNaN(at.getTime()) ? null : new Date(at.getTime() + plusDays * 24 * 60 * 60 * 1000);
+}
+
+/** `from` = only this person's messages; `since` / `until` = days, both included; `files` = only messages with a file. */
+export async function searchMessages(user, { q, channelId, before, limit, from, since, until, files } = {}) {
   const term = String(q || '').trim();
   // Two characters matches most of the history and helps nobody; the client
   // should not fire until then either, but the server does not rely on that.
@@ -732,13 +740,20 @@ export async function searchMessages(user, { q, channelId, before, limit } = {})
   }
   if (!channelIds.length) return { messages: [], nextBefore: null };
 
-  const cursor = before ? new Date(before) : null;
+  if (from && !mongoose.isValidObjectId(from)) throw fail('Choose a person from the list', 400);
+  const firstDay = since ? dayStart(since) : null;
+  const afterLastDay = until ? dayStart(until, 1) : null;
+  if ((since && !firstDay) || (until && !afterLastDay)) throw fail('That date is not valid', 400);
+
+  // The page cursor and the last day both cap the time: whichever is earlier.
+  const cursor = [before ? new Date(before) : null, afterLastDay]
+    .filter((d) => d && !Number.isNaN(d.getTime())).sort((a, b) => a - b)[0] ?? null;
   let docs;
   try {
     docs = await chatRepository.searchMessages(
       channelIds,
       term,
-      { before: cursor && !Number.isNaN(cursor.getTime()) ? cursor : null, limit: size, user: user._id },
+      { before: cursor, limit: size, user: user._id, from: from || null, since: firstDay, files: files === 'true' || files === true },
     );
   } catch (err) {
     // Production runs autoIndex: false, so between a deploy and the index-drift

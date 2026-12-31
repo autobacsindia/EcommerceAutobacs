@@ -97,3 +97,14 @@ describe('Group info', () => {
     expect(screen.queryByRole('combobox', { name: /find and join/ })).not.toBeInTheDocument();
   });
 });
+
+it('change history is read only when opened, and says who changed what', async () => {
+  api.get.mockImplementation((url: string) => Promise.resolve(url === '/chat/people' ? { people: [] }
+    : url.endsWith('/history') ? { entries: [{ id: 'h1', at: '2026-12-31T05:00:00Z', by: 'Boss', text: 'removed Mona' }], nextBefore: null }
+      : { members: [P('u1', 'Hari')], canManage: true, canRun: true, createdBy: 'u1' }));
+  wrap(<MembersPanel channel={{ id: 'c1', kind: 'space', audience: 'members', name: 'Launch' } as ChatChannel} />);
+  const show = await screen.findByRole('button', { name: 'Show who changed what' });
+  expect(api.get.mock.calls.some(([u]) => String(u).endsWith('/history'))).toBe(false);
+  fireEvent.click(show);
+  expect(await screen.findByText(/removed Mona/)).toHaveTextContent('Boss removed Mona');
+});

@@ -218,13 +218,15 @@ const chatRepository = {
    * text is withheld by the API, so a hit the reader cannot be shown is a hit
    * that should never have been counted toward the page.
    */
-  searchMessages: (channels, q, { before, limit, user }) =>
+  searchMessages: (channels, q, { before, limit, user, from = null, since = null, files = false }) =>
     ChatMessage.find({
       channel: { $in: channels },
       deletedAt: null,
       ...notHidden(user),
       $text: { $search: q },
-      ...(before ? { createdAt: { $lt: before } } : {}),
+      ...(from ? { sender: from } : {}),
+      ...(files ? { 'attachments.0': { $exists: true } } : {}),
+      ...(before || since ? { createdAt: { ...(before ? { $lt: before } : {}), ...(since ? { $gte: since } : {}) } } : {}),
     })
       .sort({ createdAt: -1 })
       .limit(limit)

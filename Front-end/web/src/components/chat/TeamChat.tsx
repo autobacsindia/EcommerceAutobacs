@@ -833,6 +833,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
       {searching && (
         <MessageSearch
           channels={channels}
+          people={people}
           scopeTo={searching === 'all' ? null : channels.find((c) => c.id === searching) ?? null}
           onPick={(id) => { setSearching(null); select(id); }}
           onClose={() => setSearching(null)}

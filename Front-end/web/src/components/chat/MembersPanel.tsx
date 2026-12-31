@@ -9,6 +9,7 @@ import { channelTitle } from './chatUi';
 import { STAFF_TEAM_LABELS, type StaffTeam } from '@/lib/staffTeams';
 import GroupDetails from './GroupDetails';
 import { GroupRules, JoinSetting, LeaveGroup } from './GroupSettings';
+import GroupHistory from './GroupHistory';
 import JoinRequests, { type JoinRequest } from './JoinRequests';
 import { chatErrorText as errorText } from './chatErrors';
 import { useChatMe, useChatPeople, type ChatChannel, type ChatPerson, type GroupRule, type JoinRule } from '@/hooks/queries/useTeamChat';
@@ -204,6 +205,8 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
 
       {canOpenUp && <JoinSetting channel={channel} whoJoins={whoJoins} />}
       {canRun && <GroupRules channelId={channelId} whoPosts={whoPosts} whoEdits={whoEdits} />}
+
+      {canRun && <GroupHistory channelId={channelId} />}
 
       {automatic && canRun && (
         <p className="border-t border-gray-100 pt-4 text-sm text-gray-600">

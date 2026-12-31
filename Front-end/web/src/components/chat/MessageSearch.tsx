@@ -20,20 +20,24 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
-import { useChatSearch } from '@/hooks/queries/useTeamChat';
-import type { ChatChannel } from '@/hooks/queries/useTeamChat';
+import { useChatSearch, type SearchFilters } from '@/hooks/queries/useTeamChat';
+import type { ChatChannel, ChatPerson } from '@/hooks/queries/useTeamChat';
 import { Avatar, ChannelIcon, dayLabel, timeOf } from './chatUi';
 
 /** Long enough that a fast typist sends one request per word, not per letter. */
 const DEBOUNCE_MS = 300;
+const field = 'h-9 rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-900 outline-none focus:border-blue-600';
 
 export default function MessageSearch({
   channels,
+  people = [],
   scopeTo,
   onPick,
   onClose,
 }: {
   channels: ChatChannel[];
+  /** Everyone who can chat, to narrow by who wrote it. */
+  people?: ChatPerson[];
   /** When set, search only this channel — "search in this conversation". */
   scopeTo?: ChatChannel | null;
   onPick: (channelId: string) => void;
@@ -41,6 +45,9 @@ export default function MessageSearch({
 }) {
   const [typed, setTyped] = useState('');
   const [term, setTerm] = useState('');
+  const [filters, setFilters] = useState<SearchFilters>({});
+  const narrowed = Object.values(filters).some(Boolean);
+  const set = (part: SearchFilters) => setFilters((f) => ({ ...f, ...part }));
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
@@ -65,7 +72,7 @@ export default function MessageSearch({
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useChatSearch(term, scopeTo?.id ?? null);
+  } = useChatSearch(term, scopeTo?.id ?? null, filters);
 
   const hits = useMemo(() => data?.pages.flatMap((p) => p.messages) ?? [], [data]);
   const asked = term.trim().length >= 2;
@@ -98,11 +105,27 @@ export default function MessageSearch({
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2 text-xs text-gray-700" role="group" aria-label="Narrow the search">
+        <select value={filters.from ?? ''} onChange={(e) => set({ from: e.target.value })} aria-label="Sent by" className={`${field} max-w-[11rem]`}>
+          <option value="">Sent by anyone</option>
+          {[...people].sort((a, b) => a.name.localeCompare(b.name)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <label className="flex items-center gap-1.5">From
+          <input type="date" value={filters.since ?? ''} max={filters.until || undefined} onChange={(e) => set({ since: e.target.value })} className={field} />
+        </label>
+        <label className="flex items-center gap-1.5">To
+          <input type="date" value={filters.until ?? ''} min={filters.since || undefined} onChange={(e) => set({ until: e.target.value })} className={field} />
+        </label>
+        <label className="flex h-9 cursor-pointer items-center gap-1.5">
+          <input type="checkbox" checked={!!filters.files} onChange={(e) => set({ files: e.target.checked })} /> With a file
+        </label>
+        {narrowed && <button type="button" onClick={() => setFilters({})} className="font-semibold text-blue-700 underline">Clear</button>}
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {!asked && (
           <p className="px-1 py-6 text-sm text-gray-500">
-            Type at least two letters. You&apos;ll only see messages from spaces and
-            conversations you&apos;re already part of.
+            Type at least two letters. You&apos;ll only see messages from chats you can open.
           </p>
         )}
 
@@ -125,7 +148,7 @@ export default function MessageSearch({
 
         {asked && !isError && !isFetching && hits.length === 0 && (
           <p className="px-1 py-6 text-sm text-gray-500">
-            Nothing matched <span className="font-medium text-gray-700">{term.trim()}</span>.
+            Nothing matched <span className="font-medium text-gray-700">{term.trim()}</span>{narrowed ? ' with these filters' : ''}.
           </p>
         )}
 

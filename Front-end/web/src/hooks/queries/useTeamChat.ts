@@ -1089,13 +1089,18 @@ interface SearchPage {
  * createdAt — chat history only grows, and `skip` over it both slows down and
  * duplicates rows when someone posts mid-scroll.
  */
-export function useChatSearch(term: string, channelId?: string | null) {
+/** Narrow a search: one person's messages, a span of days (yyyy-mm-dd, both included), only those with a file. */
+export interface SearchFilters { from?: string; since?: string; until?: string; files?: boolean }
+
+export function useChatSearch(term: string, channelId?: string | null, filters: SearchFilters = {}) {
   const q = term.trim();
+  const narrow = Object.entries(filters).filter(([, v]) => v).map(([k, v]) => [k, String(v)] as [string, string]);
   return useInfiniteQuery({
-    queryKey: chatKeys.search(q, channelId),
+    queryKey: [...chatKeys.search(q, channelId), Object.fromEntries(narrow)],
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ q, limit: '25' });
       if (channelId) params.set('channelId', channelId);
+      narrow.forEach(([k, v]) => params.set(k, v));
       if (pageParam) params.set('before', String(pageParam));
       const res = await apiClient.get<SearchPage>(`/chat/search?${params}`);
       return { messages: res.messages ?? [], nextBefore: res.nextBefore ?? null };
