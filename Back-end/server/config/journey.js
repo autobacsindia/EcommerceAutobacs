@@ -39,6 +39,11 @@ export const MAX_NEW_VISITS_PER_10_MIN_PER_IP = 150;
 /** Visits closed per run of the job, and how often it runs. */
 export const CLOSE_BATCH = 500;
 
+/** The page's figures are worked out at most this often per choice of dates and filters. */
+export const REPORT_CACHE_SECONDS = 5 * 60;
+/** Longest range of daily totals in one go. */
+export const MAX_RANGE_DAYS = 400;
+
 /** The funnel, in order. A visit's `stage` is the index of the furthest one it reached. */
 export const STAGES = Object.freeze(['visit', 'product', 'cart', 'login', 'checkout', 'payment', 'order']);
 export const STAGE = Object.freeze(Object.fromEntries(STAGES.map((key, i) => [key, i])));
