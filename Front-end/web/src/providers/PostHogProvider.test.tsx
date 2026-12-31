@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react';
 import posthog from 'posthog-js';
 import { PostHogProvider } from './PostHogProvider';
+import { cleanEvent } from '@/lib/trackingPrivacy';
 import * as loader from '@/lib/posthogLoader';
 
 jest.mock('posthog-js', () => ({
@@ -51,6 +52,7 @@ describe('PostHogProvider start-up timing', () => {
     act(() => { jest.advanceTimersByTime(4000); });
     await settle();
     expect(init).toHaveBeenCalledTimes(1);
+    expect(init.mock.calls[0][1]).toMatchObject({ before_send: cleanEvent, mask_all_text: true });
   });
 
   it('starts soon after load when the page loads quickly', async () => {

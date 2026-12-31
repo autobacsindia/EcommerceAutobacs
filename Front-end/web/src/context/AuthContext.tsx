@@ -312,7 +312,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(userData);
         setSessionExpired(false);
         writeCache(userData, userData.sessionVersion);
-        identifyUser({ id: userData._id, email: userData.email, name: userData.name });
+        identifyUser({ id: userData._id });
         trackLogin('email');
         // Merge any guest (session) cart into this account. Fire-and-forget:
         // CartContext handles the merge + refresh so auth stays decoupled from cart.
@@ -350,7 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         setUser(userData);
         writeCache(userData, userData.sessionVersion);
-        identifyUser({ id: userData._id, email: userData.email, name: userData.name });
+        identifyUser({ id: userData._id });
         trackSignUp('email');
         emitAuthLogin();
       } else {
@@ -410,7 +410,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpired(false);
     writeCache(userData, userData.sessionVersion);
     // Social (Google) auth completed — tie events to the user and record the login.
-    identifyUser({ id: userData._id, email: userData.email, name: userData.name });
+    identifyUser({ id: userData._id });
     trackLogin('google');
     emitAuthLogin();
   }, []);
