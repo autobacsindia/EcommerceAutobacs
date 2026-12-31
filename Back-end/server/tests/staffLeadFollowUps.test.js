@@ -11,6 +11,7 @@
  *     does to the lead's status, double clicks, and the lead moving meanwhile.
  */
 
+import { officeHoursAt } from '../config/officeHours.js';
 import { jest } from '@jest/globals';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -224,7 +225,8 @@ describe('2. follow-up statuses', () => {
     await record(nevin, other, { status: 'no_response' }).expect(200);
     const next = (await Lead.findById(other._id).lean()).nextFollowUpAt;
     expect(next.getTime()).toBeGreaterThan(Date.now());
-    expect(new Date(next.getTime() + 5.5 * 3_600_000).getUTCHours()).toBeGreaterThanOrEqual(10);
+    // Never before that day's opening (on a Saturday it is Monday's opening itself).
+    expect(next.getTime()).toBeGreaterThanOrEqual(new Date(next).setUTCHours(0, 0, 0, 0) - 330 * 60_000 + officeHoursAt(next).startMinute * 60_000);
   });
 
   it('rejects "Others" without text, an unknown status and an over-long note — nothing is saved', async () => {
