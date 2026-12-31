@@ -69,6 +69,7 @@ export function MessageList({
   meId,
   names,
   groupChat,
+  runsGroup = false,
   onEndReached,
   onOpenThread,
   onReact,
@@ -87,6 +88,8 @@ export function MessageList({
   meId: string;
   names: string[];
   groupChat: boolean;
+  /** I run this group: I may delete anyone's message in it for everyone. */
+  runsGroup?: boolean;
   onEndReached?: () => void;
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
@@ -268,11 +271,11 @@ export function MessageList({
   }, [picking]);
   /**
    * Delete, as on WhatsApp: "for me" always, "for everyone" while every chosen
-   * message is mine and still inside the server's time limit.
+   * message is mine and still inside the server's time limit, or I run the group.
    */
   const hide = useHide();
   const askDelete = (list: Message[]) => {
-    const forAll = canDeleteAll(list, meId);
+    const forAll = canDeleteAll(list, meId, runsGroup);
     const run = (how: () => Promise<unknown>) => {
       setPicked(null);
       void how();

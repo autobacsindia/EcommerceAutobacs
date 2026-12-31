@@ -235,6 +235,7 @@ export default function ChatScreen() {
             meId={me.userId}
             names={names}
             groupChat={groupChat}
+            runsGroup={!!channel?.canRunGroup}
             // Offline: the next scroll to the top tries again.
             onEndReached={() => void timeline.loadOlder().catch(() => {})}
             onOpenThread={openThread}

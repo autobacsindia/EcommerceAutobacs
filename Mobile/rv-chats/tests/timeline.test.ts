@@ -44,6 +44,8 @@ describe('timeline', () => {
     const a = msg({ text: 'secret', attachments: [{ url: '/x', kind: 'file', name: 'x.pdf', mime: 'application/pdf', size: 1 }] });
     const del = applyToTimeline([a], { type: 'message_deleted', channelId: 'c1', messageId: a.id });
     expect(del[0]).toMatchObject({ deleted: true, text: '', attachments: [] });
+    expect(del[0].deletedByAdmin).toBeUndefined();
+    expect(applyToTimeline([a], { type: 'message_deleted', channelId: 'c1', messageId: a.id, byAdmin: true })[0]).toMatchObject({ deletedByAdmin: true, text: '' });
     const r = applyToTimeline([a], { type: 'message_reactions', channelId: 'c1', messageId: a.id, threadRoot: null, reactions: [{ emoji: '👍', count: 1, userIds: ['u1'] }] });
     expect(r[0].reactions).toHaveLength(1);
     const list = [a];

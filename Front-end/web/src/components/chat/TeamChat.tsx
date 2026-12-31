@@ -379,7 +379,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
     enabled: canChat,
     onMessage: (event) => {
       const e = event as unknown as {
-        type: string; channelId?: string; message?: ChatMessage; messageId?: string; thread?: ChatMessage;
+        type: string; channelId?: string; message?: ChatMessage; messageId?: string; byAdmin?: boolean; thread?: ChatMessage;
         reactions?: ChatReaction[];
         poll?: ChatPoll;
         pinned?: ChatMessage['pinned'];
@@ -439,7 +439,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
                 pages: d.pages.map((p) => ({
                   ...p,
                   messages: p.messages.map((m) =>
-                    m.id === e.messageId ? { ...m, deleted: true, text: '', attachments: [], refs: [], quote: null, editableUntil: null } : m,
+                    m.id === e.messageId ? { ...m, deleted: true, deletedByAdmin: e.byAdmin, text: '', attachments: [], refs: [], quote: null, editableUntil: null } : m,
                   ),
                 })),
               }
@@ -449,7 +449,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
         qc.setQueriesData<ThreadData>({ queryKey: [...chatKeys.all, 'thread'] }, (d) => {
           if (!d) return d;
           const hide = (m: ChatMessage) =>
-            m.id === e.messageId ? { ...m, deleted: true, text: '', attachments: [], refs: [], quote: null, editableUntil: null } : m;
+            m.id === e.messageId ? { ...m, deleted: true, deletedByAdmin: e.byAdmin, text: '', attachments: [], refs: [], quote: null, editableUntil: null } : m;
           return { ...d, root: hide(d.root), replies: d.replies.map(hide) };
         });
         qc.invalidateQueries({ queryKey: chatKeys.files(e.channelId) });

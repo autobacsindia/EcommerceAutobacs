@@ -239,6 +239,9 @@ const personOf = (u) =>
       }
     : null;
 
+/** Deleted by someone other than its sender. */
+const wasRemovedByAdmin = (m) => !!m.deletedAt && !!m.deletedBy && idOf(m.deletedBy) !== idOf(m.sender);
+
 /**
  * A message as `viewer` may see it.
  *
@@ -262,6 +265,8 @@ function shapeMessage(m, sender, viewer = null) {
     kind: m.kind,
     text: hide ? '' : m.text,
     deleted,
+    // Removed by whoever runs the group, not taken back by its sender. Never says who to non-admins.
+    ...(deleted && wasRemovedByAdmin(m) ? { deletedByAdmin: true } : {}),
     sender: m.kind === 'system' ? null : personOf(sender ?? m.sender),
     clientId: m.clientId ?? null,
     // A deleted message takes its attachments and references with it — for
@@ -289,7 +294,7 @@ function shapeMessage(m, sender, viewer = null) {
     editableUntil: m.kind === 'user' && !deleted
       ? new Date(new Date(m.createdAt).getTime() + CHAT_EDIT_WINDOW_MS)
       : null,
-    ...(admin && deleted ? { deletedAt: m.deletedAt } : {}),
+    ...(admin && deleted ? { deletedAt: m.deletedAt, deletedBy: m.deletedBy ? idOf(m.deletedBy) : null } : {}),
     ...(admin && m.editHistory?.length
       ? { editHistory: m.editHistory.map((h) => ({ text: h.text, editedAt: h.editedAt })) }
       : {}),
@@ -1393,8 +1398,10 @@ export async function seenBy(user, messageId) {
 // ── editing and deleting your own message ────────────────────────────────────
 /*
   The author may edit or delete their own message for CHAT_EDIT_WINDOW_MS after
-  sending it. Nobody may change anyone else's — not a head, not an admin: one
-  person erasing another's words is not what this is for.
+  sending it. Nobody may EDIT anyone else's — not a head, not an admin. Whoever
+  runs a group (company admin, group admin) may DELETE any person's message in
+  it, at any time (owner, 2026-12-31): everyone sees it was a group admin, and
+  the group's change history says who.
 
   Chat stays part of the company record (the reason deleting was switched off
   in the first place): both actions are SOFT. The row and its earlier text stay,
@@ -1449,6 +1456,24 @@ async function loadOwnMessage(user, messageId) {
     throw fail('You can only change your own messages', 403);
   }
   return { m, channel };
+}
+
+/**
+ * A message `user` may delete: their own, or — for whoever runs the group (the
+ * company admin or a group admin, never a moderator) — any person's message in
+ * it, however old. Direct messages have nobody who runs them, and an automatic
+ * post is nobody's to delete.
+ */
+async function loadDeletable(user, messageId) {
+  if (!mongoose.isValidObjectId(messageId)) throw fail('Message not found', 404);
+  const m = await chatRepository.findMessageWithSender(messageId);
+  if (!m) throw fail('Message not found', 404);
+  const channel = await loadAccessible(user, m.channel);
+  const runs = mayRunGroup(user, channel);
+  if (m.kind !== 'user' || (!runs && idOf(m.sender) !== idOf(user._id))) {
+    throw fail(m.kind === 'user' ? 'You can only delete your own messages' : 'Automatic updates cannot be deleted', 403);
+  }
+  return { m, channel, runs };
 }
 
 function assertWithinWindow(m) {
@@ -1533,11 +1558,13 @@ export async function editMessage(user, messageId, { text } = {}) {
  * retried request should not show them a failure.
  */
 export async function deleteMessage(user, messageId) {
-  const { m, channel } = await loadOwnMessage(user, messageId);
+  const { m, channel, runs } = await loadDeletable(user, messageId);
   if (m.deletedAt) return { deleted: true, messageId: idOf(m), thread: null };
-  assertWithinWindow(m);
+  if (!runs) assertWithinWindow(m);
 
-  const updated = await chatRepository.deleteOwnMessage(m._id, user._id, { notBefore: windowStart() });
+  const updated = runs
+    ? await chatRepository.deleteAnyMessage(m._id, user._id)
+    : await chatRepository.deleteOwnMessage(m._id, user._id, { notBefore: windowStart() });
   if (!updated) {
     const now = await chatRepository.findMessageById(m._id);
     if (now?.deletedAt) return { deleted: true, messageId: idOf(m), thread: null };
@@ -1556,9 +1583,14 @@ export async function deleteMessage(user, messageId) {
     channelId: idOf(channel),
     route: audienceOf(channel),
     messageId: idOf(updated),
+    ...(wasRemovedByAdmin(updated) ? { byAdmin: true } : {}),
     ...(thread ? { thread } : {}),
   });
-  return { deleted: true, messageId: idOf(updated), thread };
+  return {
+    deleted: true, messageId: idOf(updated), thread,
+    // For the group's change history: whose message it was, never what it said.
+    ...(wasRemovedByAdmin(updated) ? { removed: { channelId: idOf(channel), userId: idOf(updated.sender) } } : {}),
+  };
 }
 
 /** Did `user` delete this message for themselves? */

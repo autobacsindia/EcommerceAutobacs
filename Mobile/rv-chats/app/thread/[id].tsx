@@ -63,6 +63,7 @@ export default function ThreadScreen() {
           meId={me.userId}
           names={names}
           groupChat
+          runsGroup={!!chat?.canRunGroup}
           onReact={react}
           onRetry={retry}
           onDiscard={discard}

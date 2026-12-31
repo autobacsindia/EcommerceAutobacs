@@ -59,7 +59,7 @@ export function MessageActions({
     onReact(message, e, !mine(e));
   };
   const preview = message.deleted
-    ? 'This message was deleted'
+    ? message.deletedByAdmin ? 'Deleted by a group admin' : 'This message was deleted'
     : plainText(message.text) || (message.attachments.length ? `📎 ${message.attachments[0].name}` : '');
 
   return (

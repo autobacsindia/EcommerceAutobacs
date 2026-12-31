@@ -48,10 +48,14 @@ describe('choosing several messages', () => {
     expect(lines[1]).toMatch(/Devi: two$/);
   });
   test('delete only when all are mine and in time', () => {
-    expect(canDeleteAll([mine], 'me', now)).toBe(true);
-    expect(canDeleteAll([mine, late], 'me', now)).toBe(false);
-    expect(canDeleteAll([mine, msg()], 'me', now)).toBe(false);
-    expect(canDeleteAll([], 'me', now)).toBe(false);
+    expect(canDeleteAll([mine], 'me', false, now)).toBe(true);
+    expect(canDeleteAll([mine, late], 'me', false, now)).toBe(false);
+    expect(canDeleteAll([mine, msg()], 'me', false, now)).toBe(false);
+    expect(canDeleteAll([], 'me', false, now)).toBe(false);
+  });
+  test('whoever runs the group may delete anyone’s, however old — but nothing deleted, unsent or automatic', () => {
+    expect(canDeleteAll([mine, late, msg()], 'me', true, now)).toBe(true);
+    for (const m of [msg({ deleted: true }), msg({ pending: 'failed' }), msg({ kind: 'system' })]) expect(canDeleteAll([msg(), m], 'me', true, now)).toBe(false);
   });
   test('deleted, unsent and automatic posts cannot be chosen', () => {
     expect([msg(), msg({ deleted: true }), msg({ pending: 'failed' }), msg({ kind: 'system' })].map(canPick)).toEqual([true, false, false, false]);

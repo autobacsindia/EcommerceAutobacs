@@ -582,7 +582,7 @@ function EditHistory({ history }: { history: NonNullable<ChatMessage['editHistor
  * One message, Google Chat style: round avatar, name + team + time, the text
  * below, emoji reactions under it, and a small action bar on hover (react,
  * quote it, reply in a thread — and, on your own message for 30 minutes, edit
- * or delete it).
+ * or delete it; whoever runs the group can delete anyone's).
  *
  * A deleted message reads "This message was deleted" for everyone except an
  * admin, who is sent its words and sees them marked as deleted. Which version
@@ -602,6 +602,7 @@ export default function MessageItem({
   onJumpTo,
   onEdit,
   onDelete,
+  canDeleteAny = false,
   onReact,
   onVote,
   onMarkUnread,
@@ -628,8 +629,10 @@ export default function MessageItem({
   onJumpTo?: (id: string) => void;
   /** Save new text for your own message. Rejects with a message to show. */
   onEdit?: (m: ChatMessage, text: string) => Promise<unknown>;
-  /** Delete your own message. Rejects with a message to show. */
+  /** Delete this message for everyone. Rejects with a message to show. */
   onDelete?: (m: ChatMessage) => Promise<unknown>;
+  /** I run this group: I may delete any person's message in it, at any time. */
+  canDeleteAny?: boolean;
   /** Put your emoji on this message (`on`) or take it off. */
   onReact?: (m: ChatMessage, emoji: string, on: boolean) => void;
   /** Set my whole choice on this message's poll ([] = take my vote back). */
@@ -733,6 +736,7 @@ export default function MessageItem({
   // Your own message, still inside the window. The server checks all of this
   // again — the buttons are only a convenience.
   const canChange = live && mine && m.kind === 'user' && editable;
+  const canDelete = canChange || (live && m.kind === 'user' && canDeleteAny);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -741,8 +745,9 @@ export default function MessageItem({
   const editorRef = useRef<HTMLTextAreaElement>(null);
   // The window can close while you are typing; drop out of edit mode with it.
   useEffect(() => {
-    if (!canChange) { setEditing(false); setConfirmDelete(false); }
+    if (!canChange) setEditing(false);
   }, [canChange]);
+  useEffect(() => { if (!canDelete) setConfirmDelete(false); }, [canDelete]);
   useEffect(() => { if (editing) editorRef.current?.focus(); }, [editing]);
 
   const startEdit = () => { setDraft(m.text); setChangeError(''); setConfirmDelete(false); setEditing(true); };
@@ -851,13 +856,13 @@ export default function MessageItem({
           )}
 
           {m.deleted && !(m.text || m.attachments.length) ? (
-            <p className="text-sm italic text-gray-400">This message was deleted</p>
+            <p className="text-sm italic text-gray-400">{m.deletedByAdmin ? 'Deleted by a group admin' : 'This message was deleted'}</p>
           ) : m.deleted ? (
             // Admin view: the server sent the words of a deleted message. Shown
             // muted and labelled, so it is never mistaken for a live message.
             <div className="rounded-lg border border-dashed border-red-200 bg-red-50/40 px-3 py-2">
               <p className="mb-1 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-red-700">
-                <Trash2 className="h-3 w-3" /> Deleted by sender{m.deletedAt ? ` · ${timeOf(m.deletedAt)}` : ''}
+                <Trash2 className="h-3 w-3" /> Deleted by {m.deletedByAdmin ? (m.deletedBy && peopleById.get(m.deletedBy)?.name) || 'a group admin' : 'sender'}{m.deletedAt ? ` · ${timeOf(m.deletedAt)}` : ''}
               </p>
               <div className="opacity-70">
                 {m.text && <MessageText text={m.text} mentionNames={mentionNames} meName={meName} />}
@@ -942,7 +947,7 @@ export default function MessageItem({
           {m.editHistory && m.editHistory.length > 0 && <EditHistory history={m.editHistory} />}
           {confirmDelete && (
             <div role="alertdialog" aria-label="Delete this message?" className="mt-1 flex flex-wrap items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
-              Delete this message for everyone?
+              {mine ? 'Delete this message for everyone?' : `Delete ${m.sender?.name ? `${m.sender.name}’s` : 'this'} message for everyone?`}
               <button
                 type="button"
                 onClick={() => void doDelete()}
@@ -995,7 +1000,7 @@ export default function MessageItem({
           </span>
         )}
         {moreOpen && more.length > 0 && <MoreMenu actions={more} onClose={() => setMoreOpen(false)} />}
-        {(canQuote || canReply || canReact || more.length > 0 || (canChange && !editing && (onEdit || onDelete))) && (
+        {(canQuote || canReply || canReact || more.length > 0 || (canChange && !editing && onEdit) || (canDelete && !editing && onDelete)) && (
           <div
             data-testid="message-actions"
             // A pick closes the bar on a touch screen; what it opened (picker, menu) stays.
@@ -1048,13 +1053,13 @@ export default function MessageItem({
                 <Pencil className="h-4 w-4" />
               </button>
             )}
-            {canChange && !editing && onDelete && (
+            {canDelete && !editing && onDelete && (
               <button
                 type="button"
                 onClick={() => { setChangeError(''); setConfirmDelete(true); }}
                 className={`${ACTION_BTN} hover:bg-red-50 hover:text-red-700`}
                 aria-label="Delete message"
-                title="Delete (within 30 minutes of sending)"
+                title={canDeleteAny ? 'Delete for everyone' : 'Delete (within 30 minutes of sending)'}
               >
                 <Trash2 className="h-4 w-4" />
               </button>

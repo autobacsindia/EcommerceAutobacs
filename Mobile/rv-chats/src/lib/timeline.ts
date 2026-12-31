@@ -52,8 +52,8 @@ export const setReactions = (list: Message[], id: string, reactions: Reaction[])
 
 export const setPoll = (list: Message[], id: string, poll: Poll) => patch(list, id, (m) => ({ ...m, poll }));
 
-export const markDeleted = (list: Message[], id: string) =>
-  patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], refs: [], reactions: [], poll: null, editableUntil: null }));
+export const markDeleted = (list: Message[], id: string, byAdmin?: boolean) =>
+  patch(list, id, (m) => ({ ...m, deleted: true, ...(byAdmin ? { deletedByAdmin: true } : {}), text: '', attachments: [], refs: [], reactions: [], poll: null, editableUntil: null }));
 
 /**
  * Messages I deleted for myself while the app is running. Live events go to
@@ -80,7 +80,7 @@ export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
       if (ev.message.threadRoot) return upsertRoot(list, ev.thread);
       return list.some((m) => m.id === ev.message.id) ? upsert(list, ev.message) : list;
     case 'message_deleted': {
-      const next = markDeleted(list, ev.messageId);
+      const next = markDeleted(list, ev.messageId, ev.byAdmin);
       return upsertRoot(next, ev.thread);
     }
     case 'message_reactions':
@@ -131,7 +131,7 @@ export function applyToThread(rootId: string, replies: Message[], ev: ChatEvent)
     case 'message_edited':
       return ev.message.threadRoot === rootId && replies.some((m) => m.id === ev.message.id) ? upsertBySeq(replies, ev.message) : replies;
     case 'message_deleted':
-      return markDeleted(replies, ev.messageId);
+      return markDeleted(replies, ev.messageId, ev.byAdmin);
     case 'message_reactions':
       return ev.threadRoot === rootId ? setReactions(replies, ev.messageId, ev.reactions) : replies;
     case 'message_poll':
