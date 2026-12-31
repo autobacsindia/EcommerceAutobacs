@@ -2,7 +2,7 @@ import Link from 'next/link';
 import './store.css';
 import PreOrderFooterLink from '@/components/preorder/PreOrderFooterLink';
 import Img from '../redesign/Img';
-import { brand, footer } from '../redesign/homeContent';
+import { brand, footer, footerCopyright } from '../redesign/homeContent';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, SUPPORT_EMAIL, whatsappLink } from '@/lib/contactInfo';
 
 /**
@@ -54,7 +54,7 @@ export default function StoreFooter() {
         ))}
       </div>
       <div className="sf-bottom">
-        <p><span>{footer.copyright}</span> <span>{footer.ownership}</span></p>
+        <p><span suppressHydrationWarning>{footerCopyright()}</span> <span>{footer.ownership}</span></p>
         <p>Secure payments by Razorpay · UPI · Cards · Net Banking · EMI</p>
       </div>
     </footer>

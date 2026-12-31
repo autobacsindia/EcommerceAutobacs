@@ -5,7 +5,7 @@
  */
 import { render, screen, within } from '@testing-library/react';
 import RedesignFooter from './RedesignFooter';
-import { footer } from './homeContent';
+import { footer, footerCopyright } from './homeContent';
 import { SUPPORT_PHONE_TEL, SUPPORT_EMAIL } from '@/lib/contactInfo';
 
 jest.mock('./Img', () => ({ __esModule: true, default: (p: { alt?: string }) => <img alt={p.alt} /> }));
@@ -28,7 +28,7 @@ it('keeps the social profiles, newsletter box and copyright', () => {
   }
   expect(screen.getByRole('textbox', { name: 'Email address' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Subscribe' })).toBeInTheDocument();
-  expect(screen.getByText(footer.copyright)).toBeInTheDocument();
+  expect(screen.getByText(footerCopyright())).toBeInTheDocument();
   expect(screen.getByText(footer.ownership)).toBeInTheDocument();
 });
 
