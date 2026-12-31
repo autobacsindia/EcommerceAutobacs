@@ -103,6 +103,8 @@ const PhoneCallSchema = new mongoose.Schema(
       attempts: { type: Number, default: 1, min: 0 },
       // When the person who should call back was told (services/leadAutoAssign/waitingAlerts.js).
       alertedAt: { type: Date, default: null },
+      // The "we will call you back" WhatsApp message (services/calls/callBackText.js).
+      text: { type: String, enum: ['due', 'sending', 'sent', 'shadow', 'skipped', 'failed', null], default: null },
       doneBy: personSnapshot,
       doneByName: { type: String, default: '', maxlength: 100 },
       // 'called_again': they rang again and missed us again; the newer call carries on.

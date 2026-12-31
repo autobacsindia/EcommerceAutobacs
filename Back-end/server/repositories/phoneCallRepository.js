@@ -87,6 +87,32 @@ class PhoneCallRepository {
     );
   }
 
+  /** Queue the "we will call you back" message, once per call however often it is reported. */
+  async queueText(id) {
+    await PhoneCall.updateOne({ _id: id, 'callback.needed': true, 'callback.text': null }, { $set: { 'callback.text': 'due' } });
+  }
+
+  /** Messages to send for calls still to call back. Rides phone_call_status. */
+  async findTextsDue(since, limit) {
+    return PhoneCall.find({
+      status: CALL_STATUSES.MISSED, startedAt: { $gte: since }, 'callback.needed': true, 'callback.text': 'due',
+    }).sort({ startedAt: -1 }).limit(limit).select({ _id: 1 }).lean();
+  }
+
+  /** Compare-and-set on the message's state: the call, or null when another server has it. */
+  async moveText(id, from, to) {
+    return PhoneCall.findOneAndUpdate(
+      { _id: id, 'callback.text': from }, { $set: { 'callback.text': to } }, { returnDocument: 'after' },
+    ).select({ callerPhone: 1, customerName: 1, 'callback.ownerName': 1 }).lean();
+  }
+
+  /** Whether this customer already got the message for another call. Rides phone_call_caller. */
+  async textedSince(callerPhone, since, exceptId) {
+    return !!(await PhoneCall.exists({
+      callerPhone, startedAt: { $gte: since }, _id: { $ne: exceptId }, 'callback.text': { $in: ['sending', 'sent'] },
+    }));
+  }
+
   /**
    * One open call back per customer: of their open missed calls only the newest stays
    * open, with how many times they have tried. Computed from the rows, not counted up,

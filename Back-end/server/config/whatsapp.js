@@ -91,6 +91,9 @@ export const OPTIONAL_TEMPLATE_ENV = {
   // The Google one is used only while GOOGLE_REVIEW_URL is set (config/googleReview.js).
   review_request: 'WHATSAPP_TEMPLATE_REVIEW_REQUEST',
   review_request_google: 'WHATSAPP_TEMPLATE_REVIEW_REQUEST_GOOGLE',
+  // A customer rang and their salesperson could not pick up (services/calls/callBackText.js).
+  //   {{1}} name, {{2}} salesperson's first name
+  missed_call: 'WHATSAPP_TEMPLATE_MISSED_CALL',
 };
 
 const DEFAULT_GRAPH_VERSION = 'v23.0';

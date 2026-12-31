@@ -27,6 +27,8 @@ import { orderRefOf } from '../customerMessageLog.js';
 import { canSeeChats } from '../rexa/chatPanelService.js';
 import { addOfficeMinutes } from '../../utils/officeHours.js';
 import { callOwnershipOn, settleCallOwnership } from './callOwnership.js';
+import { callRoutingOn, customerOwner } from './callRouting.js';
+import { callBackTextOn } from './callBackText.js';
 import { alertRinging } from './ringAlert.js';
 import { companyInfo, SUPPORT_PHONE_DISPLAY } from '../../config/company.js';
 
@@ -126,7 +128,11 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
     : await Promise.all([phoneCalls.lastAnsweredBefore(callerPhone, startedAt), callerIdentity(callerPhone)]);
 
   // Who should call back if this is missed, before anyone is known to have been rung.
-  const theirs = (callOwnershipOn() && who.leadOwner) || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
+  // With our routing on, the call back goes to exactly whose phone it was for; an empty
+  // position's customer is anyone's to call back.
+  const routed = !internal && callRoutingOn() ? await customerOwner(callerPhone, { now: startedAt }) : null;
+  const holder = routed?.person ? { _id: routed.person.user._id, name: nameOf(routed.person.user) } : null;
+  const theirs = routed ? holder : (callOwnershipOn() && who.leadOwner) || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
   const insert = {
     provider: event.provider,
     callId: event.callId,
@@ -189,11 +195,12 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
   if (missed && !internal) {
     // Whoever has the customer calls back; else the one salesperson rung; else the
     // caller's usual one; else anyone.
-    const owner = (callOwnershipOn() && who.leadOwner) || agent || theirs;
+    const owner = routed ? holder : (callOwnershipOn() && who.leadOwner) || agent || theirs;
     await phoneCalls.openCallback(id, {
       owner: owner?._id || null, ownerName: owner?.name || '', dueAt: addOfficeMinutes(startedAt, CALLBACK_DUE_MIN),
     });
     await phoneCalls.mergeCallbacks(callerPhone, now);
+    if (holder && callBackTextOn()) await phoneCalls.queueText(id);
   }
   return id;
 }
