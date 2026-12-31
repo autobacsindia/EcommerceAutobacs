@@ -18,7 +18,9 @@ import { repeatChoices, repeatForDay } from '../../src/calendar/repeat';
 import { FreeTimes } from '../../src/calendar/FreeTimes';
 import { Note, Pick, Picks } from '../../src/calendar/ui';
 import { DateField } from '../../src/ui/DateField';
+import { useOfficeHours } from '../../src/hooks/useOfficeHours';
 import { newClientId } from '../../src/lib/device';
+import { clockText, hoursOn } from '../../src/lib/officeHours';
 import { formatDay, isRealDate, istDate } from '../../src/lib/dates';
 import { spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, SkeletonList, T } from '../../src/ui';
@@ -48,7 +50,12 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
   const [clientId] = useState(newClientId);
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<CompanyEvent | null>(null);
-  const [f, setF] = useState<EventForm>(() => (existing ? formOf(existing, later ?? only, !!later) : newForm(you, day, firstTime(day, today, new Date(Date.now() + 330 * 60_000).getUTCHours()))));
+  const hours = useOfficeHours();
+  const [f, setF] = useState<EventForm>(() => {
+    const open = hoursOn(hours, (later ?? only ?? existing)?.day ?? day)?.start;
+    return existing ? formOf(existing, later ?? only, !!later, open) : newForm(you, day, firstTime(day, today, new Date(Date.now() + 330 * 60_000).getUTCHours(), open));
+  });
+  const opens = hoursOn(hours, f.day)?.start;
   const [tried, setTried] = useState(false);
   const [find, setFind] = useState('');
   const set = (change: Partial<EventForm>) => setF((was) => ({ ...was, ...change }));
@@ -164,7 +171,7 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
           )}
           <Field label="Place or meeting link (optional)" value={f.location} onChangeText={(location) => set({ location })} maxLength={200} />
           <OptionField label="Reminder" value={f.reminderMin} options={REMINDERS} onChange={(reminderMin) => set({ reminderMin })} />
-          {f.allDay && f.reminderMin !== null ? <T kind="small">An all-day event counts from 10 am.</T> : null}
+          {f.allDay && f.reminderMin !== null && opens ? <T kind="small">An all-day event counts from {clockText(opens)}.</T> : null}
           <Field label="Details (optional)" value={f.description} onChangeText={(description) => set({ description })} multiline maxLength={2000} />
         </Card>
       )}

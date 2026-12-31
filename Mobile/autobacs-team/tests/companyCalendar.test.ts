@@ -103,6 +103,9 @@ describe('the form', () => {
     expect(firstTime('2026-12-26', '2026-12-26', 14)).toBe('15:00');
     expect(firstTime('2026-12-26', '2026-12-26', 23)).toBe('10:00');
     expect(firstTime('2026-12-28', '2026-12-26', 14)).toBe('10:00');
+    // The office opens at 9 from 1 January 2027.
+    expect(firstTime('2027-01-04', '2026-12-31', 14, '09:00')).toBe('09:00');
+    expect([7, 8, 9, 14].map((h) => firstTime('2027-01-04', '2027-01-04', h, '09:00'))).toEqual(['09:00', '09:00', '10:00', '15:00']);
   });
 });
 

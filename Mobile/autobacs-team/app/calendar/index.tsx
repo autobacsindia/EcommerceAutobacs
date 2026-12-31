@@ -13,6 +13,7 @@ import { useCalendarPrefs } from '../../src/calendar/prefs';
 import { ItemRow, Note, Pick } from '../../src/calendar/ui';
 import { ItemSheet } from '../../src/calendar/ItemSheet';
 import { FeatureOff } from '../../src/featureFlags';
+import { useOfficeHours } from '../../src/hooks/useOfficeHours';
 import { formatDay, formatMonth, istDate } from '../../src/lib/dates';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, EmptyState, ErrorState, haptic, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
@@ -22,6 +23,7 @@ const LETTERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function CompanyCalendarScreen() {
   const open = useCalendarOpen();
+  useOfficeHours(); // ready before the add form opens
   const today = istDate();
   const [day, setDay] = useState(today);
   const [{ view, hidden }, savePrefs] = useCalendarPrefs();

@@ -231,9 +231,11 @@ export type EventForm = {
 /** May this person reach past their own team with this type? */
 export const reachesAll = (you: You, kind: CompanyKind) => you.role === 'admin' || (you.role === 'hr' && kind === 'hr_event');
 
-/** The next full hour for today, 10 am for any other day. */
-export function firstTime(day: string, today: string, hourNow: number): string {
-  return day === today && hourNow >= 9 && hourNow < 20 ? `${String(hourNow + 1).padStart(2, '0')}:00` : '10:00';
+/** Until the server has said when the office opens. */
+export const USUAL_OPENING = '10:00';
+/** The next full hour for today, that day's opening time (`open`) for any other day. */
+export function firstTime(day: string, today: string, hourNow: number, open = USUAL_OPENING): string {
+  return day === today && hourNow >= Number(open.slice(0, 2)) && hourNow < 20 ? `${String(hourNow + 1).padStart(2, '0')}:00` : open;
 }
 export function newForm(you: You, day: string, time: string): EventForm {
   const kind = you.canAdd[0];
@@ -244,10 +246,10 @@ export function newForm(you: You, day: string, time: string): EventForm {
   };
 }
 /** `one` = the date being changed: on its own, or (`following`) with every later one. */
-export function formOf(e: CompanyEvent, one?: Timed & { onDay?: string }, following = false): EventForm {
+export function formOf(e: CompanyEvent, one?: Timed & { onDay?: string }, following = false, open = USUAL_OPENING): EventForm {
   const t = following && one ? { ...e, day: one.onDay ?? one.day, endDay: one.onDay ?? one.day } : one ?? e;
   return {
-    kind: e.category, title: e.title, day: t.day, endDay: t.endDay, several: t.day !== t.endDay, allDay: !t.time, startTime: t.time ?? '10:00', endTime: t.endTime ?? '',
+    kind: e.category, title: e.title, day: t.day, endDay: t.endDay, several: t.day !== t.endDay, allDay: !t.time, startTime: t.time ?? open, endTime: t.endTime ?? '',
     repeat: repeatKeyOf(e, t.day), repeatUntil: e.repeatUntil ?? '', calendar: e.calendar ?? '', location: e.location ?? '', mode: e.audience.mode, teams: e.audience.teams, people: e.audience.people.map((p) => p.id), reminderMin: e.reminderMin, description: e.description,
   };
 }
