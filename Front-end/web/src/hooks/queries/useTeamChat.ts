@@ -67,6 +67,8 @@ export interface ChatChannel {
   /** May I write here? False only where just the group admins may. */
   canPost?: boolean;
   canLeave?: boolean;
+  /** Who may find and join it. Absent from an older server = private. */
+  whoJoins?: JoinRule | null;
   /** People waiting to be let in, if I can let them in. */
   joinRequests?: number;
   /** The group's own photo. */

@@ -404,7 +404,7 @@ export async function listChannels(user) {
   const [channels, everyone] = await Promise.all([
     chatRepository.findChannels(
       accessFilter(user),
-      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins moderators whoPosts whoEdits joinRequests'
+      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins moderators whoPosts whoEdits whoJoins joinRequests'
     ),
     userRepository.findChatUsers(), // who is in each automatic space, for its member count
   ]);
@@ -512,6 +512,7 @@ export async function listChannels(user) {
         ...(isGroupDm ? { group: true, memberIds: c.members.map(idOf) } : {}),
         // May this person add / remove members?
         canManageMembers: mayManageMembers(user, c),
+        whoJoins: c.kind === 'space' ? c.whoJoins ?? 'invite' : null,
         // People waiting to be let in, for those who can let them in.
         joinRequests: mayManageMembers(user, c) ? (c.joinRequests || []).length : 0,
         canLeave: mayLeave(user, c),

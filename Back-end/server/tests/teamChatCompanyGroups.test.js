@@ -72,7 +72,7 @@ describe('Team chat — company groups', () => {
     expect(await read(olu)).toBe(404); // finding it is not being in it
     const res = await Promise.all([join(olu), join(olu)]);
     res.forEach((r) => expect(r.body.state).toBe('in'));
-    expect(await mine(olu)).toMatchObject({ name: 'Launch', memberCount: 3, canManageMembers: false });
+    expect(await mine(olu)).toMatchObject({ name: 'Launch', whoJoins: 'open', memberCount: 3, canManageMembers: false });
     expect(await read(olu)).toBe(200);
     expect((await olu.post(`/channels/${group}/messages`, { text: 'hello' })).status).toBe(201);
     expect((await list(olu))[0].state).toBe('in');

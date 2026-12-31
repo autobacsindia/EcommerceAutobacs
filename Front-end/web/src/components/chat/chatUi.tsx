@@ -201,7 +201,8 @@ export function ChannelIcon({ channel, size = 'sm' }: { channel: ChatChannel; si
   const [kind, a, b] = (channel.key ?? '').split(':');
   if (channel.audience === 'teams') return tile(teamHue(kind === 'pair' ? a : undefined), ArrowLeftRight, teamHue(kind === 'pair' ? b : undefined));
   if (channel.audience === 'all') return tile('blue', Building2);
-  if (channel.audience === 'members') return tile(hueOfName(channel.name), Lock);
+  // A padlock only while the group is private; one anyone at work can find shows people.
+  if (channel.audience === 'members') return tile(hueOfName(channel.name), channel.whoJoins && channel.whoJoins !== 'invite' ? Users : Lock);
   if (kind === 'team') return tile(teamHue(a), Hash);
   return tile(hueOfName(channel.name), Hash);
 }
