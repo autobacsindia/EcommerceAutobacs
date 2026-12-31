@@ -43,7 +43,7 @@ it('HR approves one that waits for the head; Approved shows only after the serve
 
 it('a rejection needs a reason, and a refusal is shown', async () => {
   api.earlyLeaveInbox.mockResolvedValue({ items: [req()], nextCursor: null });
-  api.decideEarlyLeave.mockRejectedValue(new ApiError('Already decided', 409));
+  api.decideEarlyLeave.mockRejectedValue(new ApiError(409, 'Already decided', '/x'));
   wrap(<EarlyLeaveInbox />);
   fireEvent.click(await screen.findByRole('button', { name: /reject/i }));
   fireEvent.click(screen.getByRole('button', { name: 'Reject request' }));
