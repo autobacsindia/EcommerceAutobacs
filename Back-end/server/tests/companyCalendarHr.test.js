@@ -262,3 +262,13 @@ describe('the clash note', () => {
     expect((await ask(await h.admin(), { audience: { mode: 'all' } }).expect(200)).body.away).toEqual([]);
   });
 });
+
+it('the year view: everyone on the staff reads the holidays of a year, and nothing else', async () => {
+  const { joe, ashaP } = await office();
+  await HrHoliday.create([{ date: MON, year: 2028, name: 'Holi', createdBy: CREATOR }, { date: '2028-05-01', year: 2028, name: 'Home day', kind: 'work_from_home', createdBy: CREATOR }, { date: '2029-01-26', year: 2029, name: 'Republic Day', createdBy: CREATOR }]);
+  await away(ashaP, [MON], 'work_from_home');
+  const get = (who, year) => h.call(who, 'get', `${CAL}/holidays?year=${year}`);
+  expect((await get(joe, '2028').expect(200)).body.holidays).toEqual([{ day: MON, name: 'Holi', optional: false }]);
+  await get(joe, 'x').expect(400);
+  await get(null, '2028').expect(401);
+});

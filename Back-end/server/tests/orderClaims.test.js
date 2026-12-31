@@ -240,6 +240,55 @@ describe('Order claims', () => {
       expect(!!o.salesUser).toBe(claim.status === 'approved'); // the two never disagree
     });
 
+    // Found by a red CI run: the second click read the claim as waiting, then read the
+    // order after the first click had credited it, and was told "already credited".
+    test('the second click of a double click gets the same answer even when it reads in between', async () => {
+      const order = await makeOrder();
+      const c = await claimed(nevin, { orderRef: tail(order) });
+
+      // Hold the second click right after it has read the claim as still waiting.
+      const real = OrderClaim.findById.bind(OrderClaim);
+      let sawWaiting; let release;
+      const read = new Promise((resolve) => { sawWaiting = resolve; });
+      const firstDone = new Promise((resolve) => { release = resolve; });
+      const spy = jest.spyOn(OrderClaim, 'findById').mockImplementationOnce((claimId) => ({
+        session: () => ({
+          lean: async () => {
+            const claim = await real(claimId).lean();
+            sawWaiting(claim.status);
+            await firstDone;
+            return claim;
+          },
+        }),
+      }));
+      try {
+        const second = head.post(`/${c.id}/approve`, { orderId: id(order) }).then((r) => r);
+        expect(await read).toBe('waiting');
+        const first = await head.post(`/${c.id}/approve`, { orderId: id(order) }).expect(200);
+        const points = await rows(order);
+        release();
+        const late = await second;
+        expect(late.status).toBe(200);
+        expect([first.body.changed, late.body.changed]).toEqual([true, false]);
+        expect(late.body.claim).toMatchObject({ status: 'approved', points: first.body.claim.points });
+        expect((await Order.findById(order._id).lean()).salesAttribution).toHaveLength(1);
+        expect(points.length).toBeGreaterThan(0);
+        expect(await rows(order)).toHaveLength(points.length); // credited once
+      } finally {
+        release();
+        spy.mockRestore();
+      }
+    });
+
+    test('an order credited to the same salesperson another way still refuses the waiting claim', async () => {
+      const order = await makeOrder();
+      const c = await claimed(nevin, { orderRef: tail(order) });
+      await Order.updateOne({ _id: order._id }, { salesUser: nevin.user._id });
+      const res = await head.post(`/${c.id}/approve`, { orderId: id(order) }).expect(409);
+      expect(res.body.message).toMatch(/already credited to this salesperson/);
+      expect((await OrderClaim.findById(c.id).lean()).status).toBe('waiting');
+    });
+
     test('two salespeople, one order: both shown, only one credited', async () => {
       const order = await makeOrder();
       const a = await claimed(nevin, { orderRef: tail(order) });

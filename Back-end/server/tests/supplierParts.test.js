@@ -47,7 +47,7 @@ const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
-const { default: AuditLog } = await import('../models/AuditLog.js');
+const { auditRows } = await import('./helpers/auditRows.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
 const wf = await import('../services/teamWorkflowService.js');
 const { default: orderRepository } = await import('../repositories/orderRepository.js');
@@ -338,7 +338,7 @@ describe('Supplier parts', () => {
     expect(h.note).toContain('G S Enterprises → Trek N Trade');
     expect(h.note).toContain('Supplier refunded — out of stock');
     expect(h.note).toContain(`${pr.body.request.number} paid — refund due from G S Enterprises`);
-    const audit = await AuditLog.findOne({ 'details.change': 'supplier_changed' }).lean();
+    const [audit] = await auditRows({ 'details.change': 'supplier_changed' });
     expect(audit?.details).toMatchObject({ from: 'G S Enterprises', to: 'Trek N Trade', reasonCode: 'supplier_refunded', paid: [pr.body.request.number] });
 
     // The money trail: the PR stays paid, linked, and now offers "Supplier must refund".

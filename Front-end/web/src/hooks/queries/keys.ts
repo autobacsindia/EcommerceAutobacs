@@ -325,11 +325,14 @@ export const staffKeys = {
   calendarItem: (key: string) => [...staffKeys.calendar(), 'item', key] as const,
   calendarLeadSearch: (q: string) => [...staffKeys.calendar(), 'lead-search', q] as const,
   /** The company calendar sits under `calendar()`: a sales change made from it refreshes both. */
+  companyDays: () => [...staffKeys.calendar(), 'company', 'days'] as const,
+  companySearch: (q: string) => [...staffKeys.calendar(), 'company', 'search', q] as const,
   companyCalendar: (from: string, to: string) => [...staffKeys.calendar(), 'company', 'days', from, to] as const,
   companyEvent: (id: string) => [...staffKeys.calendar(), 'company', 'event', id] as const,
   companyEventHistory: (id: string) => [...staffKeys.calendar(), 'company', 'history', id] as const,
   companyHistory: () => [...staffKeys.calendar(), 'company', 'history-all'] as const,
   companyClashes: (ask: string) => [...staffKeys.calendar(), 'company-clashes', ask] as const,
+  companyHolidays: (year: string) => [...staffKeys.calendar(), 'company', 'holidays', year] as const,
   companyPeople: () => [...staffKeys.all, 'company-calendar-people'] as const,
   /** GTM activity + the daily follow-up target — invalidate after a follow-up, message or call tap. */
   salesActivity: () => [...staffKeys.all, 'sales-activity'] as const,
