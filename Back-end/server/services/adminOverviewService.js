@@ -65,6 +65,14 @@ export function describeAction(a) {
     };
     return { text: words[d.change] || 'Updated a staff account', area: 'Staff' };
   }
+  if (a.resource === 'ChatGroup') {
+    const words = {
+      created: 'Created a chat group', deleted: 'Deleted a chat group', left: 'Left a chat group', handed_over: 'Handed over a chat group',
+      members_added: 'Added people to a chat group', member_removed: 'Removed someone from a chat group',
+      admin_added: 'Made someone a chat group admin', admin_removed: 'Removed a chat group admin',
+    };
+    return { text: words[d.change] || 'Changed a chat group', area: 'Team Chat' };
+  }
   if (a.resource === 'StaffInvite') return { text: 'Invited someone to a team', area: 'Staff' };
   if (a.resource === 'BankTransfer') {
     const words = { edited: 'Corrected a bank transfer', withdrawn: 'Withdrew a bank transfer', confirmed: 'Confirmed a bank transfer', rejected: 'Rejected a bank transfer' };

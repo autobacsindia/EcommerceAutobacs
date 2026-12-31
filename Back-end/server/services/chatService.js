@@ -100,7 +100,8 @@ export const SPACE_DISPLAY_NAMES = Object.freeze({ company: 'Team Report' });
  * label, so the 'sales' team's space reads #gtm — without renaming the stored
  * channel, which existing links and history point at.
  */
-export const spaceDisplayName = (c) => {
+export const spaceDisplayName = (c) => c.customName || automaticName(c);
+const automaticName = (c) => {
   if (!c.system || typeof c.key !== 'string') return c.name;
   if (SPACE_DISPLAY_NAMES[c.key]) return SPACE_DISPLAY_NAMES[c.key];
   return c.key.startsWith('team:') ? (STAFF_TEAM_LABELS[c.team] || c.name).toLowerCase() : c.name;
@@ -131,8 +132,15 @@ export function pairName(teams = [], first = null) {
  * team's own space. Team labels as written ("GTM"), not #lowercase.
  */
 function channelNameFor(c, user) {
-  if (c.audience !== 'teams') return spaceDisplayName(c);
+  if (c.audience !== 'teams' || c.customName) return spaceDisplayName(c);
   return pairName(c.teams || [], teamOf(user)) || c.name;
+}
+
+/** The line under a space's name: the admin's own, or for a team's space the automatic one. */
+function descriptionFor(c, user) {
+  if (c.customDescription !== undefined) return c.customDescription;
+  if (c.audience === 'teams') return `Private chat between the ${pairName(c.teams || [], teamOf(user))} teams`;
+  return c.system && c.team ? `${STAFF_TEAM_LABELS[c.team] || c.team} team` : c.description || '';
 }
 
 // ── who is who ───────────────────────────────────────────────────────────────
@@ -144,18 +152,32 @@ const isAdmin = (user) => user?.role === 'admin';
 const teamOf = (user) => (user?.role === 'staff' ? user.staff?.team : null);
 export const canCreateSpace = (user) => isAdmin(user) || (isChatUser(user) && user.staff?.isHead === true);
 
-/** May `user` read and post in `channel`? */
+const has = (ids, uid) => (ids || []).some((m) => idOf(m) === uid);
+
+/** Does `user`'s team (or, for the whole-company space, simply working here) put them in this space? */
+function inByTeam(user, channel) {
+  if (channel.audience === 'all') return true;
+  if (channel.audience === 'team') return !!channel.team && teamOf(user) === channel.team;
+  // Team-to-team: both whole teams.
+  if (channel.audience === 'teams') return Array.isArray(channel.teams) && channel.teams.includes(teamOf(user));
+  return false;
+}
+
+/**
+ * Is `user` one of the people of this space — the member list? Admins read every
+ * space without being in it, so this is narrower than canAccess for them.
+ */
+const isListed = (user, channel) => {
+  const uid = idOf(user);
+  return has(channel.members, uid) || (!has(channel.removed, uid) && inByTeam(user, channel));
+};
+
+/** May `user` read `channel`? (Writing in it: mayPost.) */
 export function canAccess(user, channel) {
   if (!isChatUser(user) || !channel || channel.archived) return false;
-  const uid = idOf(user);
-  const isMember = (channel.members || []).some((m) => idOf(m) === uid);
-  if (channel.kind === 'dm') return isMember;
-  if (channel.audience === 'all') return true;
-  if (isAdmin(user)) return true;
-  if (channel.audience === 'team') return !!channel.team && teamOf(user) === channel.team;
-  // Team-to-team: both whole teams, nobody else (admins are handled above).
-  if (channel.audience === 'teams') return Array.isArray(channel.teams) && channel.teams.includes(teamOf(user));
-  return isMember;
+  // A direct message is only ever its participants: admins are not implicitly in one.
+  if (channel.kind === 'dm') return has(channel.members, idOf(user));
+  return isAdmin(user) || isListed(user, channel);
 }
 
 /** Mongo filter for every channel `user` may see. Mirrors canAccess(). */
@@ -164,13 +186,14 @@ function accessFilter(user) {
   if (isAdmin(user)) {
     return { archived: false, $or: [{ kind: 'space' }, { kind: 'dm', members: uid }] };
   }
+  const notRemoved = { removed: { $ne: uid } };
   return {
     archived: false,
     $or: [
-      { audience: 'all' },
-      { audience: 'team', team: teamOf(user) },
-      { audience: 'teams', teams: teamOf(user) },
-      { audience: 'members', members: uid },
+      { audience: 'all', ...notRemoved },
+      { audience: 'team', team: teamOf(user), ...notRemoved },
+      { audience: 'teams', teams: teamOf(user), ...notRemoved },
+      { members: uid }, // direct messages, groups, and automatic spaces the admin added them to
     ],
   };
 }
@@ -339,6 +362,7 @@ const audienceOf = (c) => ({
   team: c.team ?? null,
   teams: c.teams ?? [],
   members: (c.members || []).map(idOf),
+  removed: (c.removed || []).map(idOf),
   archived: !!c.archived,
 });
 
@@ -367,10 +391,13 @@ export async function listPeople() {
 /** Channels visible to `user`, with unread counts and DM partner names. */
 export async function listChannels(user) {
   await ensureDefaultSpaces();
-  const channels = await chatRepository.findChannels(
-    accessFilter(user),
-    'kind key name description audience team teams members system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins whoPosts whoEdits'
-  );
+  const [channels, everyone] = await Promise.all([
+    chatRepository.findChannels(
+      accessFilter(user),
+      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins whoPosts whoEdits'
+    ),
+    userRepository.findChatUsers(), // who is in each automatic space, for its member count
+  ]);
 
   const ids = channels.map((c) => c._id);
   const reads = await chatRepository.findReadStates(user._id, ids);
@@ -461,9 +488,7 @@ export async function listChannels(user) {
         name: isGroupDm
           ? groupNameFor(c, uid, partnerById)
           : c.kind === 'dm' ? partner?.name ?? 'Former member' : channelNameFor(c, user),
-        description: c.audience === 'teams'
-          ? `Private chat between the ${pairName(c.teams || [], teamOf(user))} teams`
-          : c.system && c.team ? `${STAFF_TEAM_LABELS[c.team] || c.team} team` : c.description || '',
+        description: descriptionFor(c, user),
         audience: c.audience,
         team: c.team ?? null,
         // The OTHER team, from where this person sits (null for admins and non-pair channels).
@@ -472,13 +497,13 @@ export async function listChannels(user) {
           : null,
         system: !!c.system,
         partner: c.kind === 'dm' && !isGroupDm ? personOf(partner) : null,
-        memberCount: c.audience === 'members' ? c.members.length : null,
+        memberCount: c.kind === 'dm' || !isAutomatic(c) ? c.members.length : everyone.filter((u) => isListed(u, c)).length,
         // Group conversation: who is in it (ids — names come from the people list).
         ...(isGroupDm ? { group: true, memberIds: c.members.map(idOf) } : {}),
-        // Custom group: may this person add / remove members? (the admin, or whoever created it)
-        canManageMembers: isCustomGroup(c) && mayManageMembers(user, c),
+        // May this person add / remove members?
+        canManageMembers: mayManageMembers(user, c),
         canLeave: mayLeave(user, c),
-        // Custom group: may I change its name/description/photo, and may I write in it?
+        // May I change its name/description/photo, and may I write in it?
         canEditDetails: mayEditDetails(user, c),
         canRunGroup: mayRunGroup(user, c),
         canPost: mayPost(user, c),
@@ -722,26 +747,11 @@ export async function searchMessages(user, { q, channelId, before, limit } = {})
   const hitChannels = new Set(docs.map((m) => String(m.channel)));
   const found = (await chatRepository.findChannels(
     { _id: { $in: channelIds.filter((id) => hitChannels.has(String(id))) } },
-    '_id name kind members',
+    CHANNEL_NAME_FIELDS,
   ));
 
-  const uid = idOf(user);
-  const partnerIds = new Set();
-  for (const c of found) {
-    if (c.kind === 'dm') for (const m of c.members || []) if (idOf(m) !== uid) partnerIds.add(idOf(m));
-  }
-  const partnerById = new Map(
-    (await userRepository.findDisplayByIds([...partnerIds])).map((p) => [idOf(p), p]),
-  );
-
-  const names = new Map(
-    found.map((c) => {
-      if (c.kind !== 'dm') return [String(c._id), { name: spaceDisplayName(c), kind: c.kind }];
-      if ((c.members || []).length > 2) return [String(c._id), { name: groupNameFor(c, uid, partnerById), kind: 'dm' }];
-      const partner = partnerById.get((c.members || []).map(idOf).find((m) => m !== uid) ?? '');
-      return [String(c._id), { name: partner?.name ?? 'Former member', kind: 'dm' }];
-    }),
-  );
+  const nameOf = await channelNamer(user, found);
+  const names = new Map(found.map((c) => [String(c._id), { name: nameOf(c), kind: c.kind }]));
 
   return {
     messages: (await withStars(user, docs.map((m) => shapeMessage(m, null, user)))).map((m, i) => ({
@@ -934,7 +944,8 @@ function notifyMentions(channel, sender, message, people, teams, all = false) {
     const direct = people.map(String);
     const fromTeams = teams.length || all
       ? (await userRepository.findChatUsers())
-          .filter((u) => (all ? canAccess(u, channel) : u.role === 'staff' && teams.includes(u.staff?.team)))
+          // canAccess either way: the email quotes the message, so only someone who can read it gets one.
+          .filter((u) => canAccess(u, channel) && (all || teams.includes(teamOf(u))))
           .map((u) => idOf(u))
       : [];
     const addressed = [...new Set([...direct, ...fromTeams])].filter((id) => id !== idOf(sender));
@@ -1165,8 +1176,9 @@ async function pushForMessage(channel, {
     if (!recipients.length) return;
     const where = channel.kind === 'dm'
       ? ((channel.members || []).length > 2 ? 'Group' : '')
-      : channel.audience === 'teams' ? pairName(channel.teams || [])
-        : (channel.team ? STAFF_TEAM_LABELS[channel.team] || channel.team : spaceLabel(channel));
+      : channel.customName ? channel.customName
+        : channel.audience === 'teams' ? pairName(channel.teams || [])
+          : (channel.team ? STAFF_TEAM_LABELS[channel.team] || channel.team : spaceLabel(channel));
     const body = (plainMessageText(text) || attachmentLine(attachments)).replace(/\s+/g, ' ').slice(0, 200);
     const title = kind === 'system' ? `Autobacs update${where ? ` · ${where}` : ''}` : `${sender?.name || 'Message'}${where ? ` · ${where}` : ''}`;
     // The phone app opens the same conversation (thread, message) on tap, and
@@ -1542,31 +1554,41 @@ export async function hideMessage(user, messageId, { on = true } = {}) {
   return { messageId: idOf(m), channelId: idOf(channel), hidden: hide };
 }
 
-/** Rename, describe, add/remove, delete: only for groups people made — never a DM or an automatic space. */
+/** A group people made: its members are exactly its list, and it can be deleted. */
 const isCustomGroup = (channel) => channel.kind === 'space' && channel.audience === 'members' && !channel.system;
-const inGroup = (user, channel) => (channel.members || []).some((m) => idOf(m) === idOf(user));
+/** A space the app made: its people come from their team, adjusted by the admin (see models/ChatChannel.js). */
+const isAutomatic = (channel) => channel.kind === 'space' && !isCustomGroup(channel);
 
-/** A custom group's own admins (ids), always members. Groups from before `groupAdmins` are run by their creator. */
+/** A group's own admins (ids), always people in it. Custom groups from before `groupAdmins` are run by their creator. */
 export function groupAdminsOf(channel) {
+  const ids = channel.groupAdmins ?? (isCustomGroup(channel) && channel.createdBy ? [channel.createdBy] : []);
+  if (isAutomatic(channel)) return ids.map(idOf).filter((id) => !has(channel.removed, id));
   const members = new Set((channel.members || []).map(idOf));
-  const ids = channel.groupAdmins ?? (channel.createdBy ? [channel.createdBy] : []);
   return ids.map(idOf).filter((id) => members.has(id));
 }
 
-/** Who runs a custom group — its admins, settings and deletion: the company admin and the group's admins. */
-export const mayRunGroup = (user, channel) => isCustomGroup(channel)
-  && (isAdmin(user) || (isChatUser(user) && groupAdminsOf(channel).includes(idOf(user))));
+/** Who runs a group — its admins and settings: the company admin and the group's admins (while they can read it). */
+export const mayRunGroup = (user, channel) => channel.kind === 'space'
+  && (isAdmin(user) || (canAccess(user, channel) && groupAdminsOf(channel).includes(idOf(user))));
 
-/** Who changes its name, details and people: whoever runs it, and any team head who is in it. */
-export const mayManageMembers = (user, channel) => mayRunGroup(user, channel)
-  || (isCustomGroup(channel) && isChatUser(user) && user.staff?.isHead === true && inGroup(user, channel));
+/**
+ * Who adds and removes people. A custom group: whoever runs it, and any team head
+ * who is in it. An automatic space: only the company admin — it holds a whole
+ * team's private talk and order updates.
+ */
+export const mayManageMembers = (user, channel) => (isCustomGroup(channel)
+  ? mayRunGroup(user, channel) || (user?.staff?.isHead === true && canAccess(user, channel))
+  : channel.kind === 'space' && isAdmin(user));
 
 /** Name, description and photo: the same people, or every member where the group allows it. */
-export const mayEditDetails = (user, channel) => mayManageMembers(user, channel)
-  || (isCustomGroup(channel) && channel.whoEdits === 'everyone' && isChatUser(user) && inGroup(user, channel));
+export const mayEditDetails = (user, channel) => mayRunGroup(user, channel) || mayManageMembers(user, channel)
+  || (channel.kind === 'space' && channel.whoEdits === 'everyone' && canAccess(user, channel));
 
 /** May this person write here? Everyone who can read — unless the group lets only its admins post. */
-export const mayPost = (user, channel) => !isCustomGroup(channel) || channel.whoPosts !== 'admins' || mayRunGroup(user, channel);
+export const mayPost = (user, channel) => channel.kind !== 'space' || channel.whoPosts !== 'admins' || mayRunGroup(user, channel);
+
+/** Only groups people made: automatic posts (orders, payments, refunds) go to the others. */
+const mayDelete = (user, channel) => isCustomGroup(channel) && mayRunGroup(user, channel);
 
 function assertMayPost(user, channel) {
   if (!mayPost(user, channel)) throw fail('Only group admins can send messages in this group', 403);
@@ -1574,10 +1596,10 @@ function assertMayPost(user, channel) {
 
 async function loadManageable(user, channelId, may = mayManageMembers) {
   const channel = await loadAccessible(user, channelId);
-  if (!isCustomGroup(channel)) {
-    throw fail('This space is automatic: its name and members are set by the system. Only groups people create can be changed.', 400);
+  if (channel.kind !== 'space') throw fail('A direct message has no group settings', 400);
+  if (!may(user, channel)) {
+    throw fail(isAutomatic(channel) && may === mayManageMembers ? 'Only the admin can change who is in this chat' : REFUSED.get(may), 403);
   }
-  if (!may(user, channel)) throw fail(REFUSED.get(may), 403);
   return channel;
 }
 const REFUSED = new Map([
@@ -1586,20 +1608,35 @@ const REFUSED = new Map([
   [mayRunGroup, 'Only a group admin can do that'],
 ]);
 
+/** The people of a group. In an automatic space, `added`: put in by the admin, not by their team. */
 async function memberList(channel) {
   const admins = new Set(groupAdminsOf(channel));
-  return (await userRepository.findDisplayByIds((channel.members || []).map(idOf)))
-    .map((u) => ({ ...personOf(u), groupAdmin: admins.has(idOf(u)) }));
+  const row = (u) => ({ ...personOf(u), groupAdmin: admins.has(idOf(u)) });
+  if (isAutomatic(channel)) {
+    return (await userRepository.findChatUsers()).filter((u) => isListed(u, channel))
+      .map((u) => ({ ...row(u), ...(inByTeam(u, channel) ? {} : { added: true }) }));
+  }
+  return (await userRepository.findDisplayByIds((channel.members || []).map(idOf))).map(row);
 }
 
-/** The members of a custom group, for its member panel. Anyone in the group may look. */
+/**
+ * The people in a group or space, for its Group info panel. Anyone who can read
+ * it may look; what they may change is in the flags.
+ */
 export async function listSpaceMembers(user, channelId) {
   const channel = await loadAccessible(user, channelId);
-  if (channel.kind !== 'space' || channel.audience !== 'members') throw fail('This space has no member list', 400);
+  if (channel.kind !== 'space') throw fail('This chat has no member list', 400);
+  const canManage = mayManageMembers(user, channel);
+  const automatic = isAutomatic(channel);
+  // Taken out of an automatic space, so the admin can see it and put them back.
+  const takenOut = automatic && canManage
+    ? (await userRepository.findChatUsersByIds((channel.removed || []).map(idOf))).filter((u) => inByTeam(u, channel)).map(personOf)
+    : [];
   return {
     members: await memberList(channel),
-    canManage: mayManageMembers(user, channel),
-    canDelete: mayRunGroup(user, channel),
+    ...(automatic ? { automatic: true, takenOut } : {}),
+    canManage,
+    canDelete: mayDelete(user, channel),
     // May I choose the group's admins and settings?
     canRun: mayRunGroup(user, channel),
     whoPosts: channel.whoPosts ?? 'everyone',
@@ -1614,8 +1651,9 @@ export async function listSpaceMembers(user, channelId) {
  */
 export async function deleteSpace(user, channelId) {
   const channel = await loadAccessible(user, channelId);
-  if (!isCustomGroup(channel)) throw fail('Automatic spaces and direct messages cannot be deleted', 400);
-  if (!mayRunGroup(user, channel)) throw fail('Only a group admin can delete this group', 403);
+  if (channel.kind !== 'space') throw fail('A direct message cannot be deleted', 400);
+  if (isAutomatic(channel)) throw fail('This chat is built in: automatic updates are posted here, so it cannot be deleted. You can take people out, or let only group admins send messages.', 400);
+  if (!mayDelete(user, channel)) throw fail('Only a group admin can delete this group', 403);
   const before = audienceOf(channel);
   const archived = await chatRepository.archiveGroup(channel._id, user._id);
   if (!archived) throw fail('Channel not found', 404);
@@ -1624,21 +1662,26 @@ export async function deleteSpace(user, channelId) {
   return { deleted: true };
 }
 
-/** Add people to a custom group. Only active staff and admins can be added. */
+/** Add people to a group or space. Only active staff and admins can be added. */
 export async function addSpaceMembers(user, channelId, userIds) {
   const channel = await loadManageable(user, channelId);
   const requested = [...new Set((Array.isArray(userIds) ? userIds : []).map(String).filter((id) => mongoose.isValidObjectId(id)))];
   if (!requested.length) throw fail('Choose who to add', 400);
   const valid = await userRepository.findChatUsersByIds(requested);
   if (!valid.length) throw fail('Those people cannot use team chat', 400);
-  const updated = await chatRepository.addMembers(channel._id, valid.map((u) => u._id));
+  const updated = isAutomatic(channel)
+    // Someone of the team who had been taken out is simply put back; anyone else is an extra member.
+    ? await chatRepository.adjustAutoMembers(channel._id, {
+      back: valid.map((u) => u._id), put: valid.filter((u) => !inByTeam(u, channel)).map((u) => u._id),
+    })
+    : await chatRepository.addMembers(channel._id, valid.map((u) => u._id));
   if (!updated) throw fail('Channel not found', 404);
   // The new members' channel lists refresh; the stream reaches them by membership.
   await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(updated) });
   return { members: await memberList(updated), added: valid.length };
 }
 
-/** Remove someone from a custom group. A group admin is stepped down first, so a group never loses its last one by accident. */
+/** Remove someone from a group or space. A group admin is stepped down first, so a group never loses its last one by accident. */
 export async function removeSpaceMember(user, channelId, memberId) {
   const channel = await loadManageable(user, channelId);
   if (!mongoose.isValidObjectId(memberId)) throw fail('Person not found', 404);
@@ -1646,7 +1689,17 @@ export async function removeSpaceMember(user, channelId, memberId) {
     throw fail('This person is a group admin. Remove them as group admin first.', 400);
   }
   const before = audienceOf(channel);
-  const updated = await chatRepository.removeMember(channel._id, memberId);
+  let updated;
+  if (isAutomatic(channel)) {
+    const [person] = await userRepository.findDisplayByIds([memberId]);
+    if (!person) throw fail('Person not found', 404);
+    if (isAdmin(person)) throw fail('Admins can see every group, so they cannot be taken out of one', 400);
+    updated = await chatRepository.adjustAutoMembers(channel._id, {
+      drop: [person._id], out: inByTeam(person, channel) ? [person._id] : [],
+    });
+  } else {
+    updated = await chatRepository.removeMember(channel._id, memberId);
+  }
   if (!updated) throw fail('Channel not found', 404);
   // Tell the removed person's list too (route computed before the removal).
   await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: before });
@@ -1687,7 +1740,7 @@ const CHANGED_MEANWHILE = 'This group was changed at the same moment. Please try
 export async function setGroupAdmin(user, channelId, memberId, { on = true } = {}) {
   const channel = await loadManageable(user, channelId, mayRunGroup);
   const id = String(memberId);
-  if (!(channel.members || []).some((m) => idOf(m) === id)) throw fail('This person is not in the group', 404);
+  if (!(await memberList(channel)).some((m) => m.id === id)) throw fail('This person is not in the group', 404);
   const admins = groupAdminsOf(channel);
   if (admins.includes(id) === on) return { members: await memberList(channel) }; // already so
   if (on) {
@@ -1696,7 +1749,8 @@ export async function setGroupAdmin(user, channelId, memberId, { on = true } = {
     if (channel.createdBy && idOf(channel.createdBy) === id && id !== idOf(user) && !isAdmin(user)) {
       throw fail('Only the person who created the group can step down as its admin', 403);
     }
-    if (admins.length === 1) throw fail('A group needs at least one admin. Make someone else a group admin first.', 409);
+    // The company admin runs an automatic space, so that one may have none.
+    if (admins.length === 1 && isCustomGroup(channel)) throw fail('A group needs at least one admin. Make someone else a group admin first.', 409);
   }
   return saveGroupAdmins(channel, on ? [...admins, id] : admins.filter((a) => a !== id), id);
 }
@@ -1704,6 +1758,7 @@ export async function setGroupAdmin(user, channelId, memberId, { on = true } = {
 /** Hand the group to someone else in it: they become a group admin and the caller stops being one, in one step. */
 export async function handOverGroup(user, channelId, memberId) {
   const channel = await loadManageable(user, channelId, mayRunGroup);
+  if (isAutomatic(channel)) throw fail('This chat is run by the admin. Make someone a group admin instead.', 400);
   const id = String(memberId);
   if (id === idOf(user)) throw fail('Choose someone else to hand over to', 400);
   if (!(channel.members || []).some((m) => idOf(m) === id)) throw fail('This person is not in the group', 404);
@@ -1713,7 +1768,9 @@ export async function handOverGroup(user, channelId, memberId) {
 }
 
 async function saveGroupAdmins(channel, admins, mustBeMember) {
-  const updated = await chatRepository.setGroupAdmins(channel._id, { seen: channel.groupAdmins, admins, mustBeMember });
+  const updated = await chatRepository.setGroupAdmins(channel._id, {
+    seen: channel.groupAdmins, admins, ...(isCustomGroup(channel) ? { mustBeMember } : {}),
+  });
   if (!updated) throw fail(CHANGED_MEANWHILE, 409);
   await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(updated) });
   return { members: await memberList(updated) };
@@ -1746,26 +1803,39 @@ export async function restoreGroup(user, channelId) {
   return { channel: { id: idOf(restored), name: restored.name } };
 }
 
-/** Change a custom group's name, description, or who may post / edit. */
+/**
+ * Change a group's name, description, or who may post / edit. An automatic space
+ * keeps its stored name (automatic posts and old links use it) and shows the
+ * admin's instead; typing the automatic one again goes back to it.
+ */
 export async function updateSpace(user, channelId, { name, description, whoPosts, whoEdits } = {}) {
   const settings = whoPosts !== undefined || whoEdits !== undefined;
   const channel = await loadManageable(user, channelId, settings ? mayRunGroup : mayEditDetails);
   const fields = {};
   if (name !== undefined) {
     const clean = spaceName(name);
-    if (clean !== channel.name) {
+    if (isAutomatic(channel)) {
+      const back = clean === channelNameFor({ ...channel, customName: undefined }, user);
+      if (!back) await assertSpaceNameFree(clean, channel._id);
+      fields.customName = back ? undefined : clean;
+    } else if (clean !== channel.name) {
       // Its own name in another style ('team-leads' → 'Team Leads') is not a clash.
       await assertSpaceNameFree(clean, channel._id);
       fields.name = clean;
     }
   }
-  if (description !== undefined) fields.description = cleanSpaceDescription(description);
+  if (description !== undefined) {
+    const clean = cleanSpaceDescription(description);
+    if (isAutomatic(channel)) {
+      fields.customDescription = clean === descriptionFor({ ...channel, customDescription: undefined }, user) ? undefined : clean;
+    } else fields.description = clean;
+  }
   if (whoPosts !== undefined) fields.whoPosts = whoPosts;
   if (whoEdits !== undefined) fields.whoEdits = whoEdits;
   const updated = Object.keys(fields).length ? await chatRepository.updateGroup(channel._id, fields) : channel;
   if (!updated) throw fail('Channel not found', 404);
   await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(updated) });
-  return { channel: { id: idOf(updated), name: updated.name, description: updated.description || '' } };
+  return { channel: { id: idOf(updated), name: channelNameFor(updated, user), description: descriptionFor(updated, user) } };
 }
 
 /**
@@ -2026,7 +2096,7 @@ async function channelNamer(user, channels) {
   };
 }
 
-const CHANNEL_NAME_FIELDS = 'kind key name audience team teams members system archived';
+const CHANNEL_NAME_FIELDS = 'kind key name customName audience team teams members removed system archived';
 
 export async function listStarred(user, { before, limit } = {}) {
   const size = Math.min(Math.max(parseInt(limit, 10) || 25, 1), STARRED_PAGE_MAX);

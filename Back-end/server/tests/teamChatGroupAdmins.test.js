@@ -2,7 +2,7 @@
  * Running a custom group, as in WhatsApp: group admins, handing over, who may
  * post and edit, leaving, and bringing a deleted group back. The server decides
  * all of it, for the company admin, the creator, group admins, ordinary members,
- * people who were removed, and the automatic spaces nobody may change.
+ * people who were removed, and what an automatic space refuses.
  */
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
@@ -198,13 +198,13 @@ describe('Team chat — running a group', () => {
     });
   });
 
-  it('automatic spaces have no admins, settings, hand over or delete — not even for the company admin', async () => {
+  it('automatic spaces cannot be deleted, handed over or left, and only the company admin may change them', async () => {
     const team = (await boss.get('/channels')).body.channels.find((c) => c.key === 'team:sales');
-    expect(team).toMatchObject({ canEditDetails: false, canManageMembers: false, canLeave: false, canPost: true });
-    for (const res of [
-      await boss.patch(`/channels/${team.id}`, { whoPosts: 'admins' }), await boss.put(`/channels/${team.id}/admins/${hari.id}`, {}),
-      await boss.post(`/channels/${team.id}/handover`, { userId: hari.id }), await boss.del(`/channels/${team.id}`),
-    ]) expect(res.status).toBe(400);
+    expect(team).toMatchObject({ canEditDetails: true, canManageMembers: true, canRunGroup: true, canLeave: false, canPost: true });
+    expect((await hari.get('/channels')).body.channels.find((c) => c.key === 'team:sales'))
+      .toMatchObject({ canEditDetails: false, canManageMembers: false, canRunGroup: false, canLeave: false, canPost: true });
+    expect((await boss.post(`/channels/${team.id}/handover`, { userId: hari.id })).status).toBe(400);
+    expect((await boss.del(`/channels/${team.id}`)).status).toBe(400);
   });
 
   describe('names', () => {

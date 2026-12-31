@@ -99,6 +99,7 @@ import {
   canCreateSpace,
   isChatUser,
 } from '../services/chatService.js';
+import auditLogger from '../services/auditLogger.js';
 import { onChatEvent } from '../services/chatEvents.js';
 import { workEventFor } from '../services/liveWork.js';
 import { FEATURE_EVENT } from '../config/featureFlags.js';
@@ -115,6 +116,10 @@ import { getDevicePause, registerDevice, setDevicePause, unregisterDevice } from
  * chatService on every call.
  */
 const router = express.Router();
+
+/** Who changed a group, what and when — ids and setting names only, never message text or typed words. */
+const auditGroup = (req, change, id, details = {}, action = 'UPDATE') =>
+  void auditLogger.logAction(req, action, 'ChatGroup', id, { change, ...details });
 
 // ── live stream ──────────────────────────────────────────────────────────────
 
@@ -259,12 +264,15 @@ router.get('/channels', asyncHandler(async (req, res) => {
 // POST /chat/channels { name, description?, memberIds? } — admins & team heads
 router.post('/channels', validateCreateSpace, validateRequest, asyncHandler(async (req, res) => {
   const channel = await createSpace(req.user, req.body);
+  auditGroup(req, 'created', channel.id, {}, 'CREATE');
   res.status(201).json({ success: true, channel });
 }));
 
 // DELETE /chat/channels/:id — delete (archive) a custom group. A group admin or the company admin.
 router.delete('/channels/:id', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await deleteSpace(req.user, req.params.id)) });
+  const result = await deleteSpace(req.user, req.params.id);
+  auditGroup(req, 'deleted', req.params.id, {}, 'DELETE');
+  res.json({ success: true, ...result });
 }));
 
 // GET /chat/groups/deleted, POST /chat/groups/:id/restore — bring a deleted group back. Company admin only.
@@ -272,34 +280,51 @@ router.get('/groups/deleted', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listDeletedGroups(req.user)) });
 }));
 router.post('/groups/:id/restore', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await restoreGroup(req.user, req.params.id)) });
+  const result = await restoreGroup(req.user, req.params.id);
+  auditGroup(req, 'restored', req.params.id);
+  res.json({ success: true, ...result });
 }));
 
 // PUT /chat/channels/:id/admins/:userId { on? } — make a member a group admin, or step them down
 router.put('/channels/:id/admins/:userId', validateGroupAdmin, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await setGroupAdmin(req.user, req.params.id, req.params.userId, { on: req.body.on })) });
+  const result = await setGroupAdmin(req.user, req.params.id, req.params.userId, { on: req.body.on });
+  auditGroup(req, req.body.on === false ? 'admin_removed' : 'admin_added', req.params.id, { userId: req.params.userId });
+  res.json({ success: true, ...result });
 }));
 // POST /chat/channels/:id/handover { userId } — they become a group admin, I stop being one
 router.post('/channels/:id/handover', validateHandOver, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await handOverGroup(req.user, req.params.id, req.body.userId)) });
+  const result = await handOverGroup(req.user, req.params.id, req.body.userId);
+  auditGroup(req, 'handed_over', req.params.id, { userId: req.body.userId });
+  res.json({ success: true, ...result });
 }));
 
 // PATCH /chat/channels/:id { name?, description?, whoPosts?, whoEdits? } — change a custom group
 router.patch('/channels/:id', validateUpdateSpace, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await updateSpace(req.user, req.params.id, req.body)) });
+  const result = await updateSpace(req.user, req.params.id, req.body);
+  auditGroup(req, 'settings', req.params.id, {
+    fields: ['name', 'description', 'whoPosts', 'whoEdits'].filter((f) => req.body[f] !== undefined),
+    ...(req.body.whoPosts && { whoPosts: req.body.whoPosts }), ...(req.body.whoEdits && { whoEdits: req.body.whoEdits }),
+  });
+  res.json({ success: true, ...result });
 }));
 // POST /chat/channels/:id/photo (multipart, one photo in `files`) — the group's photo; DELETE removes it
 router.post('/channels/:id/photo', chatSendRateLimit, attachmentSizeGuard, uploadChatFiles, handleChatUploadError,
   validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
     if (req.files?.length !== 1) return res.status(400).json({ success: false, message: 'Choose one photo' });
-    res.json({ success: true, ...(await setSpacePhoto(req.user, req.params.id, req.files[0])) });
+    const result = await setSpacePhoto(req.user, req.params.id, req.files[0]);
+    auditGroup(req, 'photo_changed', req.params.id);
+    res.json({ success: true, ...result });
   }));
 router.delete('/channels/:id/photo', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await setSpacePhoto(req.user, req.params.id, null)) });
+  const result = await setSpacePhoto(req.user, req.params.id, null);
+  auditGroup(req, 'photo_removed', req.params.id);
+  res.json({ success: true, ...result });
 }));
 // POST /chat/channels/:id/leave — leave a custom group
 router.post('/channels/:id/leave', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await leaveSpace(req.user, req.params.id)) });
+  const result = await leaveSpace(req.user, req.params.id);
+  auditGroup(req, 'left', req.params.id);
+  res.json({ success: true, ...result });
 }));
 
 // Custom groups: GET members (anyone in it), POST { userIds } to add, DELETE /:userId to remove
@@ -308,10 +333,14 @@ router.get('/channels/:id/members', validateChannelIdParam, validateRequest, asy
   res.json({ success: true, ...(await listSpaceMembers(req.user, req.params.id)) });
 }));
 router.post('/channels/:id/members', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await addSpaceMembers(req.user, req.params.id, req.body?.userIds)) });
+  const result = await addSpaceMembers(req.user, req.params.id, req.body?.userIds);
+  auditGroup(req, 'members_added', req.params.id, { userIds: req.body.userIds.slice(0, 200).map(String) });
+  res.json({ success: true, ...result });
 }));
 router.delete('/channels/:id/members/:userId', validateChannelIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await removeSpaceMember(req.user, req.params.id, req.params.userId)) });
+  const result = await removeSpaceMember(req.user, req.params.id, req.params.userId);
+  auditGroup(req, 'member_removed', req.params.id, { userId: req.params.userId });
+  res.json({ success: true, ...result });
 }));
 
 // POST /chat/dm { userId } or { userIds: [..] } — open (or reuse) a direct message or a group conversation

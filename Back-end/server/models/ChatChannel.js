@@ -17,7 +17,9 @@ import mongoose from 'mongoose';
  * Team spaces derive membership from the user's `staff.team` at read time, so a
  * new hire sees their team's space the moment their invite is accepted and a
  * deactivated member loses it the moment they are removed — no membership list
- * to keep in sync.
+ * to keep in sync. The company admin can still adjust one: `members` then holds
+ * the extra people they added, `removed` the team's people they took out. Both
+ * are applied on top of the team at read time, so nothing can undo them.
  */
 const ChatChannelSchema = new mongoose.Schema(
   {
@@ -39,8 +41,15 @@ const ChatChannelSchema = new mongoose.Schema(
       default: undefined,
     },
     members: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // Automatic spaces only: people of the team(s) whom the admin took out (see above).
+    removed: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+    // Automatic spaces only: the name / description the admin gave it. Absent = the
+    // automatic one. `name` and `key` stay as they are: automatic posts go by the key.
+    customName: { type: String, trim: true, maxlength: 60, default: undefined },
+    customDescription: { type: String, trim: true, maxlength: 1000, default: undefined },
     /*
-      Custom groups: who runs the group (always people who are in it). Absent on
+      Who runs the group (always people who are in it). An automatic space has none
+      until the admin picks some. Absent on custom
       groups made before this field — their creator runs them (chatService.groupAdminsOf).
     */
     groupAdmins: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },

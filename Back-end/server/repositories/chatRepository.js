@@ -15,7 +15,7 @@ const SENDER_FIELDS = 'name role staff avatar.url';
 
 /** Leaves out what `user` deleted for themselves. Every per-person read uses it. */
 const notHidden = (user) => ({ hiddenFor: { $ne: user } });
-const CUSTOM_GROUP = { kind: 'space', audience: 'members', archived: false, system: { $ne: true } };
+const LIVE_SPACE = { kind: 'space', archived: false };
 
 const chatRepository = {
   // ── channels ──
@@ -29,7 +29,7 @@ const chatRepository = {
   spaceNameTaken: (key, exceptId = null) => ChatChannel.exists({
     kind: 'space',
     archived: false,
-    name: { $regex: `^[\\s_-]*${Array.from(key, escapeRegex).join('[\\s_-]*')}[\\s_-]*$`, $options: 'i' },
+    $or: ['name', 'customName'].map((f) => ({ [f]: { $regex: `^[\\s_-]*${Array.from(key, escapeRegex).join('[\\s_-]*')}[\\s_-]*$`, $options: 'i' } })),
     ...(exceptId ? { _id: { $ne: exceptId } } : {}),
   }),
   createChannel: async (doc) => (await ChatChannel.create(doc)).toObject(),
@@ -37,6 +37,24 @@ const chatRepository = {
   addMembers: (id, userIds) => ChatChannel.findOneAndUpdate(
     { _id: id, kind: 'space', audience: 'members', archived: false },
     { $addToSet: { members: { $each: userIds } } },
+    { new: true },
+  ).lean(),
+  /**
+   * Automatic spaces: apply the admin's changes on top of the team (models/ChatChannel.js).
+   * `put` = extra people, `back` = no longer taken out, `drop` = no longer extra or
+   * group admin, `out` = taken out. One write, so a retry lands in the same state.
+   */
+  adjustAutoMembers: (id, { put = [], back = [], drop = [], out = [] }) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, system: true },
+    {
+      ...(put.length || out.length ? { $addToSet: {
+        ...(put.length ? { members: { $each: put } } : {}), ...(out.length ? { removed: { $each: out } } : {}),
+      } } : {}),
+      ...(back.length || drop.length ? { $pull: {
+        ...(back.length ? { removed: { $in: back } } : {}),
+        ...(drop.length ? { members: { $in: drop }, groupAdmins: { $in: drop } } : {}),
+      } } : {}),
+    },
     { new: true },
   ).lean(),
   /** Delete (archive) a custom group: hidden from everyone, its messages kept as a record. */
@@ -51,12 +69,12 @@ const chatRepository = {
     { new: true },
   ).lean(),
   /**
-   * Set who runs a custom group (and optionally take someone out of it), only if
+   * Set who runs a group (and optionally take someone out of it), only if
    * the list is still the one the decision was made on: two admins stepping down
    * at the same moment must not leave the group with nobody. Null = it changed.
    */
   setGroupAdmins: (id, { seen, admins, mustBeMember, leaving }) => ChatChannel.findOneAndUpdate(
-    { _id: id, ...CUSTOM_GROUP, groupAdmins: seen ?? { $exists: false }, ...(mustBeMember ? { members: mustBeMember } : {}) },
+    { _id: id, ...LIVE_SPACE, groupAdmins: seen ?? { $exists: false }, ...(mustBeMember ? { members: mustBeMember } : {}) },
     { $set: { groupAdmins: admins }, ...(leaving ? { $pull: { members: leaving } } : {}) },
     { new: true },
   ).lean(),
@@ -68,11 +86,19 @@ const chatRepository = {
     { $set: { archived: false, name }, $unset: { archivedAt: 1, archivedBy: 1 } },
     { new: true },
   ).lean(),
-  /** Rename / describe a custom group, or change its settings. */
-  updateGroup: (id, fields) => ChatChannel.findOneAndUpdate({ _id: id, ...CUSTOM_GROUP }, { $set: fields }, { new: true }).lean(),
+  /** Rename / describe a group, or change its settings. A field given as undefined is cleared. */
+  updateGroup: (id, fields) => {
+    const entries = Object.entries(fields);
+    const set = entries.filter(([, v]) => v !== undefined);
+    const unset = entries.filter(([, v]) => v === undefined);
+    return ChatChannel.findOneAndUpdate({ _id: id, ...LIVE_SPACE }, {
+      ...(set.length ? { $set: Object.fromEntries(set) } : {}),
+      ...(unset.length ? { $unset: Object.fromEntries(unset.map(([k]) => [k, 1])) } : {}),
+    }, { new: true }).lean();
+  },
   /** Set (or with null, remove) the group's photo. Returns the channel as it WAS, so the old file can be removed. */
   setGroupPhoto: (id, photo) => ChatChannel.findOneAndUpdate(
-    { _id: id, ...CUSTOM_GROUP },
+    { _id: id, ...LIVE_SPACE },
     photo ? { $set: { photo } } : { $unset: { photo: 1 } },
     { new: false },
   ).lean(),

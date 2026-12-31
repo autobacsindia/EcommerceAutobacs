@@ -208,13 +208,11 @@ describe('Team chat — own storage and group members', () => {
       expect((await admin.s.patch(`/chat/channels/${id}`, { name: 'admin-named' })).status).toBe(200);
     });
 
-    it('an ordinary member cannot rename; nobody renames an automatic space, not even the admin', async () => {
-      const { admin, member, id } = await group();
+    it('an ordinary member cannot rename; a team head cannot rename an automatic space either', async () => {
+      const { admin, head, member, id } = await group();
       expect((await member.s.patch(`/chat/channels/${id}`, { name: 'nope' })).status).toBe(403);
       const team = (await channelsOf(admin.s)).find((c) => c.key === 'team:procurement');
-      const res = await admin.s.patch(`/chat/channels/${team.id}`, { name: 'nope' });
-      expect(res.status).toBe(400);
-      expect(res.body.message).toMatch(/automatic/);
+      expect((await head.s.patch(`/chat/channels/${team.id}`, { name: 'nope' })).status).toBe(403);
     });
 
     it('a group has no small cap: 30 people are added in one go', async () => {
@@ -234,10 +232,10 @@ describe('Team chat — own storage and group members', () => {
       expect((await channelsOf(head.s)).some((c) => c.id === team.id)).toBe(true);
     });
 
-    it('team spaces have no member list to edit, and a customer account cannot be added', async () => {
-      const { admin, head, id } = await group();
+    it('a team head cannot change who is in an automatic space, and a customer account cannot be added', async () => {
+      const { head, id } = await group();
       const team = (await channelsOf(head.s)).find((c) => c.key === 'team:procurement');
-      expect((await admin.s.post(`/chat/channels/${team.id}/members`, { userIds: [String(head.user._id)] })).status).toBe(400);
+      expect((await head.s.post(`/chat/channels/${team.id}/members`, { userIds: [String(head.user._id)] })).status).toBe(403);
       const customer = await User.create({ name: 'Cust', email: 'cust@example.com', role: 'customer', phone: '9876543210', passwordHash: 'x' });
       expect((await head.s.post(`/chat/channels/${id}/members`, { userIds: [String(customer._id)] })).status).toBe(400);
     });
