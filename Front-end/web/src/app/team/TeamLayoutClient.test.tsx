@@ -24,6 +24,7 @@ jest.mock('@/hooks/queries/useNotifications', () => ({ useWaitingWork: () => ({ 
 jest.mock('@/components/tasks/ProjectReminderPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/NewWorkPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/LiveWorkSync', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/staff/calls/IncomingCallCard', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/tasks/lateDates', () => ({ LateTasksPrompt: () => null }));
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
@@ -202,7 +203,7 @@ it('accounts gets one "Refunds" item plus "Returns", and no "Return refunds" or 
 
 const TOP = ['Hot soup', 'Tasks', 'My delays', 'Weekly scorecard', 'Team chat', 'Sprocket', 'Workflows'];
 const MORE = ['Lessons', 'Training', 'Handover', 'Past members', 'My team', 'Help'];
-const MARKETING = ['Sales calendar', 'Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Instagram auto-DM', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'QR coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
+const MARKETING = ['Sales calendar', 'Orders', 'Messages sent to customers', 'Customer behaviour', 'Website errors', 'Leads', 'Consultations', 'Instagram auto-DM', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'QR coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
 // The flat menu before this change (Dashboard aside): nobody may gain or lose a page.
 // + 'Weekly scorecard' (item 11, 2026-12-20): a new page for every team, added on purpose.
 // + 'Approvals' for every head (2026-12-27): they could use the page but had no link to it.
@@ -210,7 +211,7 @@ const MARKETING = ['Sales calendar', 'Orders', 'Messages sent to customers', 'We
 // + 'Pre-orders' (2026-12-30): a new page for GTM sellers, Accounts and Operations, added on purpose.
 // + 'Sales calendar' (2026-12-21): a new page for GTM and Marketing, added on purpose.
 const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Weekly scorecard', 'Workflows'];
-const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'QR coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Instagram auto-DM'];
+const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'QR coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Customer behaviour', 'Website errors', 'Instagram auto-DM'];
 
 type Role = { name: string; args: [team: string, isHead?: boolean, canSell?: boolean]; visible: string[]; more: string[]; before: string[] };
 const ROLES: Role[] = [

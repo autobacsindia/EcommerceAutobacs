@@ -43,6 +43,8 @@ import { loadCustomerProgressConfig } from '../config/customerProgress.js';
 import { loadFollowUpConfig, DEFAULT_OFFICE } from '../config/followUp.js';
 import { isOfficeTime } from './followUp/officeClock.js';
 import { isStepAfterOpening } from '../config/officeHours.js';
+import { closeVisits } from './journey/closeVisits.js';
+import { saveDays } from './journey/reportService.js';
 import { runTaskAlertSweep } from './taskAlertService.js';
 import { loadTaskAlertConfig } from '../config/taskAlerts.js';
 
@@ -125,10 +127,12 @@ class CronService {
     this.schedulePushCleanup();
     this.scheduleIncentives();
     this.scheduleCallSweep();
+    this.scheduleJourney();
     this.scheduleFollowUpSweep();
     this.scheduleHotSoup();
     this.scheduleTaskAlerts();
     this.scheduleLeaverTasks();
+    this.scheduleLeaverAccess();
     this.scheduleCustomerProgress();
     import('./hr/attendance/cronJobs.js').then((m) => m.scheduleHrAttendanceJobs(this)).catch((err) => console.error('[CronService] HR attendance jobs NOT scheduled:', err.message));
     import('./hr/leave/cronJobs.js').then((m) => m.scheduleHrLeaveJobs(this)).catch((err) => console.error('[CronService] HR leave grants NOT scheduled:', err.message));
@@ -512,6 +516,28 @@ class CronService {
   }
 
   /**
+   * Customer behaviour: visits quiet for 30 minutes become one record each
+   * (services/journey/closeVisits.js). Runs with the switch off too, so visits already
+   * under way are finished; with none waiting it is one small Redis read.
+   */
+  scheduleJourney() {
+    const task = cron.schedule('* * * * *', () =>
+      this.withDistributedLock('cron:lock:journeyClose', 55, () =>
+        closeVisits().catch(err => console.error('[CronService] Closing visits failed:', err.message))
+      ),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    const daily = cron.schedule('40 3 * * *', () =>
+      this.withDistributedLock('cron:lock:journeyDays', 1800, () =>
+        saveDays().catch(err => console.error('[CronService] Saving daily behaviour totals failed:', err.message))
+      ),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'journeyDays', task: daily, schedule: '40 3 * * *', description: 'Customer behaviour: save the totals of the last three days' });
+    this.scheduledTasks.push({ name: 'journeyClose', task, schedule: '* * * * *', description: 'Customer behaviour: save finished website visits' });
+  }
+
+  /**
    * The morning project reminder (services/projectReminderService.js) for
    * everyone on a project: 09:30 IST (PROJECT_REMINDER_HOUR/_MINUTE, or a full
    * PROJECT_REMINDER_CRON). Sundays and holidays are skipped inside the run.
@@ -662,6 +688,24 @@ class CronService {
       );
     }, { scheduled: true, timezone: 'Asia/Kolkata' });
     this.scheduledTasks.push({ name: 'leaverTasks', task, schedule, description: 'Open tasks of people who have left go to their replacement, team head or team' });
+  }
+
+  /**
+   * Just after midnight, every day: staff access of people whose last day was yesterday
+   * ends (services/staffLeaverAccess.js). The later runs only retry. A last day typed
+   * wrongly can so be corrected until midnight. LEAVER_ACCESS=off stops it.
+   */
+  scheduleLeaverAccess() {
+    const schedule = '5 0-5 * * *';
+    const task = cron.schedule(schedule, () => {
+      if (process.env.LEAVER_ACCESS === 'off') return undefined;
+      return this.withDistributedLock('cron:lock:leaverAccess', 10 * 60, () =>
+        import('./staffLeaverAccess.js').then((m) => m.endLeaversAccess())
+          .then((r) => { if (r.removed || r.failed) console.log(`[CronService] Leavers' access: ${r.removed} removed, ${r.failed} failed`); })
+          .catch((err) => console.error('[CronService] Leavers\' access failed:', err.message))
+      );
+    }, { scheduled: true, timezone: 'Asia/Kolkata' });
+    this.scheduledTasks.push({ name: 'leaverAccess', task, schedule, description: 'Staff access ends the day after someone\'s last day' });
   }
 
   /**

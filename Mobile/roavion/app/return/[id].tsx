@@ -512,7 +512,7 @@ const s = StyleSheet.create({
   error: { fontFamily: font.medium, fontSize: fs(13), color: colors.red, lineHeight: fs(19), flex: 1 },
 
   footer: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card,
+    flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card,
     paddingHorizontal: spacing.lg, paddingTop: spacing.md, ...elevation.e3,
   },
 });

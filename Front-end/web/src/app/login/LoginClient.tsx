@@ -13,6 +13,7 @@ import Image from 'next/image';
 import { brand } from '@/components/home/redesign/homeContent';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
+import { note } from '@/lib/journey/notes';
 import { FaFacebook } from 'react-icons/fa';
 import OfferStrip from '@/components/offer/OfferStrip';
 import { getOffer } from '@/lib/offers';
@@ -118,6 +119,7 @@ export default function LoginClient({ reason, redirect, offer, error: errorCode 
   };
 
   const handleSocialLogin = (provider: 'google' | 'facebook') => {
+    note('login_away');
     // Carry the post-login destination through the OAuth round-trip (backend
     // packs it into the OAuth `state` param and echoes it back at the callback).
     const suffix = redirectTo !== '/' ? `?redirect=${encodeURIComponent(redirectTo)}` : '';

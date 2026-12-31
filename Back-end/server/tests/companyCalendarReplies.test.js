@@ -173,7 +173,7 @@ describe('find a time', () => {
     expect(of(joe)).toEqual({ id: joe.id, name: 'Joe', busy: [{ day, start: '11:00', end: '12:30' }, { day, start: '15:00', end: '16:00' }, { day, start: '16:30', end: '17:00' }], away: [{ day: addDays(day, 1), half: false }] });
     expect(of(pia)).toMatchObject({ busy: [], away: [] });
     expect(JSON.stringify(res.body)).not.toMatch(/Secret|Dentist|Hospital|Visit/);
-    expect(res.body.suggest.slice(0, 2)).toEqual([{ day, start: '10:00', end: '11:00' }, { day, start: '12:30', end: '13:30' }]);
+    expect(res.body.suggest.slice(0, 2)).toEqual([{ day, start: '09:00', end: '10:00' }, { day, start: '10:00', end: '11:00' }]);
     // The event being edited does not stand in its own way.
     const again = await free(owner, { audience: people(joe), ignore: off.id }).expect(200);
     expect(again.body.people).toHaveLength(1);
@@ -200,5 +200,11 @@ describe('find a time', () => {
     expect(at(one({ busy: [{ day: '2026-12-28', start: 750, end: 1050 }] }), ['2026-12-28'])).toEqual([]);
     expect(at(one({ away: [{ day: '2026-12-28', half: true }] }), ['2026-12-28', '2026-12-29'], 90)).toEqual(['29 10:00', '29 11:30']);
     expect(at(one(), ['2026-12-29'], 60, new Set(['2026-12-29']))).toEqual([]);
+    // 10 to 6 up to 31 December, 9 to 5 from 1 January.
+    expect(at(one(), ['2026-12-31', '2027-01-01'])).toEqual(['31 10:00', '31 11:00', '01 09:00', '01 10:00']);
+    const till = (day, from) => one({ busy: [{ day, start: 0, end: from }] });
+    expect(at(till('2026-12-31', 1020), ['2026-12-31'])).toEqual(['31 17:00']);
+    expect(at(till('2027-01-01', 960), ['2027-01-01'])).toEqual(['01 16:00']);
+    expect(at(till('2027-01-01', 990), ['2027-01-01'])).toEqual([]);
   });
 });

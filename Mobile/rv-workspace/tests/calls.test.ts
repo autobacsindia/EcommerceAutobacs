@@ -1,4 +1,4 @@
-import { callbackDoneLine, callbackOwnerLine, callListPath, talkTime, whoLine, type CallRow } from '../src/lib/calls';
+import { callbackDoneLine, callbackOwnerLine, callListPath, talkTime, urgencyLine, whoLine, type CallRow } from '../src/lib/calls';
 
 const cb = (over: Partial<CallRow['callback']> = {}): Pick<CallRow, 'callback'> => ({
   callback: { needed: false, owner: null, doneAt: null, doneByName: '', how: null, ...over },
@@ -25,6 +25,8 @@ describe('call wording (same as RV web)', () => {
     expect(whoLine({ agent: { id: '1', name: 'Anu' }, agentPhone: null, status: 'missed' })).toBe('Rang Anu');
     expect(whoLine({ agent: null, agentPhone: '+9198', status: 'missed' })).toMatch(/no panel login/);
     expect(whoLine({ agent: null, agentPhone: null, status: 'missed' })).toBe('Hung up before anyone was rung');
+    expect(whoLine({ agent: null, agentPhone: null, rungCount: 4, status: 'missed' })).toBe('Rang 4 people, nobody answered');
+    expect(whoLine({ agent: null, agentPhone: null, rungCount: 4, status: 'answered' })).toBe('Answered, but Exotel did not say by whom');
     expect(whoLine({ agent: null, agentPhone: null, status: 'ringing' })).toBe('');
   });
   test('call-back lines', () => {
@@ -34,5 +36,9 @@ describe('call wording (same as RV web)', () => {
     expect(callbackDoneLine(cb({ how: 'button', doneByName: 'Anu' }))).toBe('Called back by Anu');
     expect(callbackDoneLine(cb({ how: 'answered_later' }))).toBe('They got through later');
     expect(callbackDoneLine(cb({ needed: true, how: 'button' }))).toBe('');
+    expect(callbackDoneLine(cb({ how: 'called_again' }))).toMatch(/rang again/);
+    expect(urgencyLine(cb({ needed: true, attempts: 3, late: true }))).toBe('They tried 3 times · Call back is late');
+    expect(urgencyLine(cb({ needed: true }))).toBe('');
+    expect(urgencyLine(cb({ attempts: 3, late: true }))).toBe('');
   });
 });

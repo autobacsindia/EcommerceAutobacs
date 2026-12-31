@@ -14,10 +14,11 @@ export interface FestivalThemeTokens {
    * Which artwork set draws the decoration. 'diwali' = toran, lanterns and diyas;
    * 'neon' = the Black Friday night stage (neon ticker strip, red light beams,
    * neon price tag); 'christmas' = the Christmas Drive (snowy night, pine
-   * garland, Santa presenting the deals, snow cursor). Colours and words still
+   * garland, Santa presenting the deals, snow cursor); 'newyear' = midnight highway,
+   * light trails and a sparkler "2027". Colours and words still
    * come from the tokens below.
    */
-  style: 'diwali' | 'neon' | 'christmas';
+  style: 'diwali' | 'neon' | 'christmas' | 'newyear';
   /**
    * This theme runs the ₹0-delivery-fee SALE EVENT and its layout (perks strip,
    * hero deal cards, offer tiles, "Save ₹X+" badges). Must match the backend's
@@ -250,6 +251,60 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
       wishSubtitle: 'Wishing you safe roads, warm nights and a happy new year.',
     },
   },
+  /**
+   * New Year 2027 (owner, 2026-12-31): takes over from Christmas at midnight and keeps
+   * the SAME ₹0-delivery-fee sale event running to 10 January. Midnight blue and
+   * champagne gold; the scene is a long-exposure highway whose light writes "2027".
+   */
+  newyear: {
+    key: 'newyear',
+    name: 'New Year',
+    style: 'newyear',
+    saleEvent: true,
+    perksLead: ['New Year', 'benefits'],
+    colors: {
+      primary: '#141f56',
+      onPrimary: '#ffffff',
+      accent: '#e9c77b',
+      glow: 'rgba(255, 206, 130, 0.8)',
+    },
+    particles: ['#fff6e0', '#ffe2a8', '#e9c77b', '#ffffff', '#ffb454', '#ff6b5e'],
+    icons: {
+      lamp: '✨',
+      garland: ['✨'],
+    },
+    copy: {
+      dealBadge: 'New Year Deal',
+      orderConfirmed: 'Happy New Year! Your order is confirmed ✨',
+      countdownLabel: 'New Year offers end in',
+      offerName: 'New Year offer',
+      offerBefore: 'Before New Year',
+    },
+    ticker: ['Happy New Year 2027', 'New Year offers on premium car upgrades', 'Start the year with a better drive'],
+    freeDeliverySeal: { top: 'New Year special', middle: '₹0 shipping & packing', bottom: 'No delivery charges' },
+    // Same real fee lines as Black Friday and Christmas (word for word with checkout).
+    perks: [
+      { strong: '₹0', text: 'Remote area fee' },
+      { strong: '₹0', text: 'GST on fees' },
+      { strong: '₹0', text: 'Shipping fee' },
+      { strong: '₹0', text: 'Packing fee' },
+      { strong: '₹0', text: 'Handling fee' },
+    ],
+    home: {
+      navLabel: 'New Year Deals',
+      heroEyebrow: 'New Year Sale 2027',
+      heroTitle: ['New year.', 'New drive.', ''],
+      heroSubtitle: 'Begin 2027 with the upgrade your car has been waiting for. New Year offers on premium parts and accessories.',
+      heroCta: 'Shop New Year deals',
+      dealsTitle: 'New Year Deals',
+      dealsSubtitle: 'Real savings on genuine parts — M.R.P. shown on every deal',
+      giftTitle: 'New Year upgrades for every car',
+      giftSubtitle: 'A fresh start at every budget',
+      giftTiers: ['Quick refresh', 'Weekend upgrade', 'The big build'],
+      wishTitle: 'Happy New Year from Team Autobacs',
+      wishSubtitle: 'Wishing you safe roads and great drives all through 2027.',
+    },
+  },
 };
 
 export function getThemeTokens(themeKey: string | null | undefined): FestivalThemeTokens | null {
@@ -257,9 +312,14 @@ export function getThemeTokens(themeKey: string | null | undefined): FestivalThe
   return FESTIVAL_THEMES[themeKey] ?? null;
 }
 
-/** Runs the ₹0-fee sale-event layout (Black Friday, Christmas). Layout only — never money. */
+/** Runs the ₹0-fee sale-event layout (Black Friday, Christmas, New Year). Layout only — never money. */
 export function isSaleEventTheme(tokens: FestivalThemeTokens | null | undefined): boolean {
   return !!tokens?.saleEvent;
+}
+
+/** Themes that also dress the checkout header (colours only, no motion). */
+export function hasCalmChrome(tokens: FestivalThemeTokens): boolean {
+  return tokens.style === 'christmas' || tokens.style === 'newyear';
 }
 
 /**

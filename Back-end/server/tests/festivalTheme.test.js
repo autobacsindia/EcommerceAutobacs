@@ -13,6 +13,7 @@ import cacheService from '../services/cacheService.js';
 import {
   isFestivalThemeLive,
   toPublicTheme,
+  themeAt,
   toPublicEvents,
   isBlackFridayActive,
   activeSaleEventKey,
@@ -99,7 +100,7 @@ describe('toPublicEvents (the Black Friday flag)', () => {
   // Christmas 2026 keeps Black Friday's offers (owner, 2026-12-01): the same event flag.
   it('Christmas is an allowed key and runs the same sale event; Diwali does not', () => {
     expect(FESTIVAL_THEME_KEYS).toContain('christmas');
-    expect(SALE_EVENT_THEME_KEYS).toEqual(['blackfriday', 'christmas']);
+    expect(SALE_EVENT_THEME_KEYS).toEqual(['blackfriday', 'christmas', 'newyear']);
     const xmas = { themeKey: 'christmas', startsAt: null, endsAt: null, live: true };
     expect(toPublicEvents(xmas, NOW).blackFriday).toEqual({ active: true, key: 'christmas', startsAt: null, endsAt: null });
     expect(toPublicEvents({ ...xmas, endsAt: NOW.toISOString() }, NOW).blackFriday.active).toBe(false);
@@ -107,8 +108,58 @@ describe('toPublicEvents (the Black Friday flag)', () => {
   it('names the event from the order snapshot code', () => {
     expect(saleEventName('blackfriday')).toBe('Black Friday');
     expect(saleEventName('christmas')).toBe('Christmas');
+    expect(saleEventName('newyear')).toBe('New Year');
     expect(saleEventName(undefined)).toBe('Festive');
     expect(saleEventName('diwali')).toBe('Festive');
+  });
+});
+
+// Christmas hands over to New Year at midnight by itself (owner, 2026-12-31).
+describe('queued next theme', () => {
+  const MIDNIGHT = at(HOUR);
+  const JAN10 = at(240 * HOUR);
+  const cfg = {
+    enabled: true, themeKey: 'christmas', startsAt: at(-HOUR), endsAt: MIDNIGHT,
+    next: { themeKey: 'newyear', startsAt: MIDNIGHT, endsAt: JAN10 },
+  };
+  const justBefore = new Date(MIDNIGHT.getTime() - 1);
+
+  it('before midnight Christmas is live and carries New Year along', () => {
+    expect(toPublicTheme(cfg, justBefore)).toEqual({
+      themeKey: 'christmas', startsAt: at(-HOUR).toISOString(), endsAt: MIDNIGHT.toISOString(), live: true,
+      next: { themeKey: 'newyear', startsAt: MIDNIGHT.toISOString(), endsAt: JAN10.toISOString() },
+    });
+  });
+  it('exactly at midnight New Year is live, with nothing queued', () => {
+    expect(toPublicTheme(cfg, MIDNIGHT)).toEqual({
+      themeKey: 'newyear', startsAt: MIDNIGHT.toISOString(), endsAt: JAN10.toISOString(), live: true,
+    });
+  });
+  it('the ₹0 offer never drops: an answer cached before midnight still says active after it', () => {
+    const cached = JSON.parse(JSON.stringify(toPublicTheme(cfg, justBefore)));
+    expect(toPublicEvents(cached, justBefore).blackFriday).toMatchObject({ active: true, key: 'christmas' });
+    expect(toPublicEvents(cached, MIDNIGHT).blackFriday).toMatchObject({ active: true, key: 'newyear', endsAt: JAN10.toISOString() });
+    expect(toPublicEvents(cached, JAN10).blackFriday.active).toBe(false);
+  });
+  it('ends on 10 January and does not fall back to Christmas', () => {
+    expect(toPublicTheme(cfg, JAN10)).toBeNull();
+    expect(toPublicTheme({ ...cfg, endsAt: null }, JAN10)).toBeNull();
+  });
+  it('takes over even if the first theme has a later end date', () => {
+    expect(toPublicTheme({ ...cfg, endsAt: JAN10 }, MIDNIGHT).themeKey).toBe('newyear');
+  });
+  it('a gap between the two: the storefront waits for the queued theme, nothing is live', () => {
+    const gap = { ...cfg, endsAt: at(-1) };
+    expect(toPublicTheme(gap, NOW)).toMatchObject({ themeKey: 'newyear', live: false });
+    expect(toPublicEvents(toPublicTheme(gap, NOW), NOW).blackFriday.active).toBe(false);
+  });
+  it('one switch turns both off', () => {
+    expect(toPublicTheme({ ...cfg, enabled: false }, MIDNIGHT)).toBeNull();
+  });
+  it('themeAt leaves a config with no queue alone', () => {
+    const plain = { themeKey: 'diwali', next: null };
+    expect(themeAt(plain, NOW)).toBe(plain);
+    expect(themeAt(null, NOW)).toBeNull();
   });
 });
 
@@ -202,6 +253,41 @@ describe('Festival theme API', () => {
     });
     expect(res.status).toBe(400);
     expect(await FestivalTheme.countDocuments({ enabled: true })).toBe(0);
+  });
+
+  it('queues a next theme, keeps it across an unrelated save, and clears it on null', async () => {
+    const midnight = new Date(Date.now() + HOUR).toISOString();
+    const end = new Date(Date.now() + 9 * HOUR).toISOString();
+    const next = { themeKey: 'newyear', startsAt: midnight, endsAt: end };
+    const res = await put({ enabled: true, themeKey: 'christmas', endsAt: midnight, next });
+    expect(res.status).toBe(200);
+    expect(res.body.theme.next).toEqual(next);
+    expect((await put({ enabled: true })).body.theme.next).toEqual(next);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await getActive()).body.theme).toMatchObject({ themeKey: 'christmas', live: true, next });
+    expect((await put({ enabled: true, next: null })).body.theme.next).toBeNull();
+  });
+
+  it('after the hand-over the admin sees and edits the new theme', async () => {
+    const endsAt = new Date(Date.now() + HOUR);
+    await FestivalTheme.create({
+      key: 'default', enabled: true, themeKey: 'christmas', endsAt: new Date(Date.now() - HOUR),
+      next: { themeKey: 'newyear', startsAt: new Date(Date.now() - HOUR), endsAt },
+    });
+    expect(await activeSaleEventKey()).toBe('newyear');
+    const read = await agent.get(`${BASE}/festival-theme/admin`);
+    expect(read.body.theme).toMatchObject({ themeKey: 'newyear', live: true, next: null, endsAt: endsAt.toISOString() });
+    // A save that sends only the switch keeps New Year, and does not bring Christmas back.
+    const saved = await put({ enabled: true });
+    expect(saved.body.theme).toMatchObject({ themeKey: 'newyear', live: true, next: null, endsAt: endsAt.toISOString() });
+    expect((await FestivalTheme.findOne().lean()).themeKey).toBe('newyear');
+  });
+
+  it('rejects a bad next theme', async () => {
+    const startsAt = new Date(Date.now() + HOUR).toISOString();
+    expect((await put({ enabled: true, next: { themeKey: 'halloween', startsAt } })).status).toBe(400);
+    expect((await put({ enabled: true, next: { themeKey: 'newyear' } })).status).toBe(400);
+    expect((await put({ enabled: true, next: { themeKey: 'newyear', startsAt, endsAt: new Date().toISOString() } })).status).toBe(400);
   });
 
   it('rejects an unknown theme key and a bad date', async () => {

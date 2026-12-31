@@ -2,6 +2,7 @@
  * QR coupons: scan → short form → a personal one-use code.
  *
  *   Vyshnav, 98470 12314, vyshnav@example.com → VYSH14128, valid until the campaign ends
+ *   (at least 24 hours)
  *   Logs in with that same (verified) email, cart of ₹31,000 → the server takes the
  *   discount off; the customer sees rupees, never a percentage.
  *
@@ -162,6 +163,15 @@ const EMAIL_USED = 'This email has already been used to get a coupon. Each email
 const PHONE_USED = 'This phone number has already been used to get a coupon. Each number can get only one. If it is yours, log in with the email you used to see your coupon.';
 
 /**
+ * A coupon runs out when the campaign does (owner, 2026-12-23), but always works for at
+ * least 24 hours (owner, 2026-12-31): made at 11:59 PM on the last day, it works until
+ * 11:59 PM the next day. Pure.
+ */
+export const couponExpiry = (endsAt, now) => new Date(
+  Math.max(new Date(endsAt).getTime(), now.getTime() + QR_RULES.minValidHours * 60 * 60 * 1000),
+);
+
+/**
  * Make this person's coupon. The coupon and the registration are written together, so
  * neither exists without the other, and the unique indexes decide every race.
  */
@@ -182,9 +192,8 @@ export async function register(slug, body, now = new Date()) {
     throw fail('All coupons for this offer have been given out.', 409);
   }
 
-  // Every coupon runs out when the campaign does (owner, 2026-12-23: 31 Dec, 11:59 PM). It
-  // keeps this time: moving the campaign's end later does not change coupons already given.
-  const expiresAt = campaign.endsAt;
+  // Fixed now: moving the campaign's end later does not change coupons already given.
+  const expiresAt = couponExpiry(campaign.endsAt, now);
   const prefix = codePrefix(form.name, form.phone);
   let registration = null;
   for (let attempt = 0; attempt <= QR_RULES.codeAttempts && !registration; attempt += 1) {

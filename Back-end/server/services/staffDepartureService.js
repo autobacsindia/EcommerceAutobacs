@@ -20,8 +20,9 @@
  * first record; a different one for the same person is a 409.
  * Who recorded and who cancelled are kept on the record and in the audit log.
  *
- * This never changes access or moves work. Removing access stays the existing
- * button (staffService.deactivateMember). A record notices that happened when it
+ * Recording changes nothing at once. The day after the last day, access ends by
+ * itself (staffLeaverAccess.js) and open tasks move (staffLeaverTasks.js); an admin
+ * can remove access sooner (staffService.deactivateMember). A record notices that when it
  * is next read and closes itself, so that code needs no change here.
  */
 import mongoose from 'mongoose';

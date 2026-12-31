@@ -1,6 +1,7 @@
-/** Keeps config/companyHolidays.js in step with HR's holiday list. */
+/** Keeps config/companyHolidays.js in step with HR's holiday list, and config/officeHours.js with HR's planned hours. */
 import holidayRepository from '../../repositories/hr/holidayRepository.js';
 import { setCompanyDays } from '../../config/companyHolidays.js';
+import { refreshOfficeHours } from './officeHours.js';
 import { addDays, todayIST } from '../salesCalendar/when.js';
 
 /** Far enough back for late items still being counted, far enough ahead for any deadline. */
@@ -26,7 +27,7 @@ export async function refreshCompanyDays(now = new Date()) {
 let timer = null;
 export async function startCompanyDays() {
   if (timer) return;
-  timer = setInterval(() => { refreshCompanyDays(); }, REFRESH_MS);
+  timer = setInterval(() => { refreshCompanyDays(); refreshOfficeHours(); }, REFRESH_MS);
   timer.unref?.();
-  await refreshCompanyDays();
+  await Promise.all([refreshCompanyDays(), refreshOfficeHours()]);
 }

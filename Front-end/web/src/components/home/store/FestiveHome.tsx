@@ -98,7 +98,6 @@ export function FestiveHero({
     return (
       <BlackFridayHero
         tokens={tokens}
-        theme={festival.theme}
         photos={photos}
         maxOff={maxOff}
         dealsTotal={dealsTotal}
@@ -195,11 +194,12 @@ export function FestiveOffers({
   const { tokens } = festival;
   const seal = freeDelivery ? tokens.freeDeliverySeal : undefined;
   const xmas = tokens.style === 'christmas';
+  const icons = xmas || tokens.style === 'newyear';
   return (
     <section className="bfo" data-fx-style={tokens.style} style={festivalVars(tokens)} aria-label={`${tokens.name} offers`} data-testid="festive-offers">
       {maxOff > 0 && (
         <Link href="/offers" className="bfo-card bfo-card-red" data-festive-tap>
-          {xmas && <GiftIcon className="bfo-ico" />}
+          {icons && <GiftIcon className="bfo-ico" />}
           <span className="bfo-kicker">{tokens.name} deals</span>
           <span className="bfo-big">Up to {maxOff}% off</span>
           <span className="bfo-text">
@@ -210,7 +210,7 @@ export function FestiveOffers({
       )}
       {seal && (
         <Link href="/offers" className="bfo-card bfo-card-gold">
-          {xmas && <TruckIcon className="bfo-ico" />}
+          {icons && <TruckIcon className="bfo-ico" />}
           <span className="bfo-kicker">{seal.top}</span>
           <span className="bfo-big">{seal.middle}</span>
           <span className="bfo-text">{seal.bottom} on {tokens.name} orders</span>
@@ -218,8 +218,8 @@ export function FestiveOffers({
         </Link>
       )}
       <Link href="/vehicles" className="bfo-card bfo-card-dark">
-        {xmas && <CarIcon className="bfo-ico" />}
-        <span className="bfo-kicker">{xmas ? 'Make it Christmas-ready' : 'Made for your car'}</span>
+        {icons && <CarIcon className="bfo-ico" />}
+        <span className="bfo-kicker">{xmas ? 'Make it Christmas-ready' : tokens.style === 'newyear' ? 'Start 2027 right' : 'Made for your car'}</span>
         <span className="bfo-big">Shop by vehicle</span>
         <span className="bfo-text">Pick your car — see only parts that fit →</span>
         {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
@@ -258,10 +258,10 @@ export function GiftSection({ tiers }: { tiers: GiftTier[] }) {
     <section className="fxg" data-fx-style={festival.tokens.style} style={festivalVars(festival.tokens)} aria-labelledby="fxg-title" data-testid="festive-gifts">
       <div className="fxg-head">
         <div>
-          <h2 id="fxg-title" className="fxg-title">{festival.tokens.style === 'neon' ? null : <span aria-hidden="true">🎁 </span>}{copy.giftTitle}</h2>
+          <h2 id="fxg-title" className="fxg-title">{festival.tokens.style === 'neon' || festival.tokens.style === 'newyear' ? null : <span aria-hidden="true">🎁 </span>}{copy.giftTitle}</h2>
           <p className="fxg-sub">{copy.giftSubtitle}</p>
         </div>
-        <Link href="/offers" className="fxg-link">{festival.tokens.style === 'neon' ? 'Explore all deals →' : 'Explore gifts →'}</Link>
+        <Link href="/offers" className="fxg-link">{festival.tokens.style === 'neon' || festival.tokens.style === 'newyear' ? 'Explore all deals →' : 'Explore gifts →'}</Link>
       </div>
       <div className={`fxg-tiers fxg-tiers-${tiers.length}`}>
         {tiers.map((t) => (
@@ -293,7 +293,7 @@ export function FestiveWish() {
   return (
     <section className="fxw" data-fx-style={tokens.style} style={festivalVars(tokens)} data-testid="festive-wish">
       <p className="fxw-title">
-        {tokens.style === 'neon' ? (
+        {tokens.style === 'neon' || tokens.style === 'newyear' ? (
           tokens.home.wishTitle
         ) : (
           <>

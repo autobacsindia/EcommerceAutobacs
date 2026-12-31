@@ -30,7 +30,7 @@ import { elevation, colors, font, inr, radius, spacing, fs } from '../theme';
 import { PremiumButton, PressScale, Sheet, StripeLoader } from '../ui';
 import { Pressable, Text } from '../ui/selectable';
 import {
-  SORTS, activeFilterCount, hubIsOn, pickMake, pickModel, toggle, toggleChild, toggleHub, toggleMyCar,
+  SORTS, activeFilterCount, hubIsOn, pickMake, pickModel, showResultsLabel, toggle, toggleChild, toggleHub, toggleMyCar,
   type CategoryOption, type Filters,
 } from './listingRules';
 
@@ -220,7 +220,7 @@ export function FilterSheet({
             <Text style={[s.clearText, !count && { color: colors.chrome }]}>Clear all</Text>
           </PressScale>
           <PremiumButton
-            label={facets ? `Show ${facets.total} ${facets.total === 1 ? 'result' : 'results'}` : 'Show results'}
+            label={showResultsLabel(facets?.total)}
             onPress={onClose}
             style={{ flex: 1 }}
             full

@@ -7,6 +7,11 @@ import {
   canSeeCalls, canSeeAllCalls, listCalls, callsSummary, markCalledBack, recordingUrlFor,
 } from '../services/calls/callLogService.js';
 import { fetchRecording, RecordingUnavailable } from '../services/calls/exotelProvider.js';
+import { availabilityBoard, setAvailability } from '../services/calls/availability.js';
+import { syncExotelAgents } from '../services/calls/exotelAgents.js';
+import { callReport } from '../services/calls/callReport.js';
+import { liveCalls } from '../services/calls/ringAlert.js';
+import auditLogger from '../services/auditLogger.js';
 import { chatPeople } from '../services/rexa/chatOwnerService.js';
 
 /**
@@ -42,6 +47,31 @@ router.get('/people', asyncHandler(async (req, res) => {
   return undefined;
 }));
 
+// GET /staff/calls/report?from=&to= — the team's calls (GTM head / admin only)
+router.get('/report', asyncHandler(async (req, res) => {
+  const q = (k) => (typeof req.query[k] === 'string' ? req.query[k] : undefined);
+  res.json({ success: true, ...(await callReport(req.user, { from: q('from'), to: q('to') })) });
+}));
+
+// GET /staff/calls/live — calls ringing right now, for the "who is calling" card
+router.get('/live', asyncHandler(async (req, res) => {
+  res.json({ success: true, calls: await liveCalls(req.user) });
+}));
+
+// GET /staff/calls/availability — who in sales can take a call now
+router.get('/availability', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await availabilityBoard(req.user)) });
+}));
+
+// PUT /staff/calls/availability { status, minutes?, userId? } — mine; the head / admin: anyone's
+router.put('/availability', asyncHandler(async (req, res) => {
+  const { userId, status, minutes } = req.body || {};
+  const { person, before } = await setAvailability(req.user, { userId, status, minutes });
+  void auditLogger.logAction(req, 'UPDATE', 'SalesAvailability', person.userId, { from: before, to: status, until: person.until });
+  void syncExotelAgents(); // never throws; the minute sweep repeats it
+  res.json({ success: true, person });
+}));
+
 // GET /staff/calls?view=calls|callback&status=answered|missed&agent=<userId>&cursor=…
 router.get('/', asyncHandler(async (req, res) => {
   const q = (k) => (typeof req.query[k] === 'string' ? req.query[k] : undefined);
@@ -50,9 +80,9 @@ router.get('/', asyncHandler(async (req, res) => {
   })) });
 }));
 
-// POST /staff/calls/:id/called-back — close a missed call
+// POST /staff/calls/:id/called-back { result?: 'answered' | 'no_answer' } — closes a missed call, or notes the try
 router.post('/:id/called-back', asyncHandler(async (req, res) => {
-  res.json({ success: true, call: await markCalledBack(req.user, req.params.id) });
+  res.json({ success: true, call: await markCalledBack(req.user, req.params.id, { result: req.body?.result }) });
 }));
 
 // GET /staff/calls/:id/recording — the audio, fetched from Exotel with the API key on

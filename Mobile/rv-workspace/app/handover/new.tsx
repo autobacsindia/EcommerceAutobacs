@@ -42,7 +42,7 @@ export default function RecordResignation() {
   return (
     <Screen>
       {title}
-      <T kind="small">Their team will see the handover. This does not remove their access or move any work.</T>
+      <T kind="small">Their team will see the handover. Their staff login switches off by itself the day after the last day.</T>
       <T kind="label">Who is leaving</T>
       <FilterSelect label="Who is leaving" allLabel="Choose a person" value={userId} options={people.data.map((p) => ({ value: p.id, label: `${p.name} (${p.teamLabel})` }))}
         onChange={(id) => { save.reset(); setUserId(id); if (id === f.successorId) setF({ ...f, successorId: '' }); }} />

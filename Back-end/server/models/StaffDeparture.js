@@ -8,7 +8,7 @@ export const DEPARTURE_STATUSES = ['open', 'left', 'cancelled'];
  * head ever receive it (admin only when the person leaving is a head).
  * `lastDay` and `resignedOn` are IST calendar dates, YYYY-MM-DD, like a task's due date.
  * `resignedOn` is '' on records made before it existed.
- * Recording this changes nothing about the person's access or their work.
+ * Recording it changes nothing at once; access ends the day after lastDay (services/staffLeaverAccess.js).
  */
 const StaffDepartureSchema = new mongoose.Schema(
   {

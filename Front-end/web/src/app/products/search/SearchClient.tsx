@@ -119,6 +119,7 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
         trackViewItemList({
           listType: 'search',
           listName: resolved.q || resolved.search || resolved.brand || resolved.category,
+          searched: resolved.q || resolved.search,
           itemCount: initial?.result.products.length ?? 0,
         });
         if (shown <= 1 || !initial?.result.hasNext) return;
@@ -179,6 +180,7 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
           trackViewItemList({
             listType: 'search',
             listName: resolved.q || resolved.search || resolved.brand || resolved.category,
+            searched: resolved.q || resolved.search,
             itemCount: fetched.length,
           });
         }

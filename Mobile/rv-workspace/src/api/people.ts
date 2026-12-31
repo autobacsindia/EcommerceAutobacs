@@ -51,6 +51,8 @@ export type Member = {
   subRole?: string | null;
   roleLabel?: string | null;
   canViewPassword?: boolean;
+  /** Their last day (YYYY-MM-DD) once it has passed and access is still on. */
+  leftOn?: string | null;
 };
 export type Invite = { id: string; name: string; email: string; phone: string; isHead: boolean; expiresAt: string; expired: boolean };
 export type TeamList = { team: StaffTeam; teamLabel: string; canManage: boolean; members: Member[]; invites: Invite[] };

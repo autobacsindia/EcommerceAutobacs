@@ -5,7 +5,7 @@ import * as salesType from '../services/salesTypeService.js';
 import * as supplierParts from '../services/supplierPartsService.js';
 import { confirmShipsFrom } from '../services/shipsFromService.js';
 import express from 'express';
-import { OFFICE_HOURS } from '../config/officeHours.js';
+import { officeHoursLines } from '../config/officeHours.js';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import * as productChanges from '../services/productChangeService.js';
@@ -279,7 +279,7 @@ router.get('/me', (req, res) => {
 // @route  GET /staff/office-hours — every dated line of the company's hours, oldest first,
 // so a screen can show the hours of any day without a copy of its own.
 router.get('/office-hours', (req, res) => {
-  res.json({ success: true, officeHours: OFFICE_HOURS.map(({ from, start, end }) => ({ from, start, end })) });
+  res.json({ success: true, officeHours: officeHoursLines() });
 });
 
 // @route  GET /staff/photos — { userId: photoUrl } for everyone in the panels who has one.
@@ -771,6 +771,11 @@ router.get('/orders/:id/pay-later', validateOrderIdParam, validateRequest, async
 // @route  POST /staff/orders/:id/pay-later { reason } — admin / accounts: ship an order before payment
 router.post('/orders/:id/pay-later', validatePayLaterApprove, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await payLater.approvePayLater(req.user, req.params.id, { reason: req.body.reason }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/pay-later/link — make a Razorpay link by hand (nothing is sent to the customer)
+router.post('/orders/:id/pay-later/link', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await payLater.createPayLaterLink(req.user, req.params.id, req)) });
 }));
 
 // @route  GET /staff/pay-later?view=due|paid&cursor= — accounts, admin, GTM head

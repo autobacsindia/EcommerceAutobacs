@@ -30,6 +30,7 @@ beforeEach(() => {
   post.mockReset();
   get.mockImplementation((path: string) => {
     if (path === '/staff/calls/summary') return Promise.resolve({ toCallBack: 1, missedToday: 2, answeredToday: 5, seesAll });
+    if (path === '/staff/calls/availability') return Promise.resolve({ people: [], mine: null, canSetOthers: false });
     if (path === '/staff/calls/people') return Promise.resolve({ people: [{ userId: 'u1', name: 'Nevin', head: false }] });
     if (path.includes('view=callback')) return Promise.resolve({ calls: [call()], nextCursor: null, seesAll });
     return Promise.resolve({
@@ -53,8 +54,11 @@ it('opens on "To call back" with the badges, and Called back tells the server', 
   expect(screen.getByText('To call back — Nevin')).toBeInTheDocument();
   expect(screen.getByText('Missed today').previousSibling).toHaveTextContent('2');
   expect(screen.getByRole('link', { name: /Call \+919876543210/ })).toHaveAttribute('href', 'tel:+919876543210');
-  fireEvent.click(screen.getByRole('button', { name: /Called back/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/calls/exotel%3Asid1/called-back', {}));
+  fireEvent.click(screen.getByRole('button', { name: 'Called back, we spoke' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/calls/exotel%3Asid1/called-back', { result: 'answered' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Called, no answer' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Called, no answer' }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith('/staff/calls/exotel%3Asid1/called-back', { result: 'no_answer' }));
   // A salesperson has no "everyone" filter.
   expect(screen.queryByLabelText('Salesperson')).not.toBeInTheDocument();
 });
@@ -76,5 +80,7 @@ it('describes calls in plain words', () => {
   expect(talkTime(120)).toBe('2 min');
   expect(whoLine(call({ agent: null, status: 'missed' }))).toBe('Hung up before anyone was rung');
   expect(whoLine(call({ agent: null, agentPhone: '9895000000' }))).toMatch(/no panel login/);
+  expect(whoLine(call({ agent: null, rungCount: 4, status: 'missed' }))).toBe('Rang 4 people, nobody answered');
+  expect(whoLine(call({ agent: null, rungCount: 4, status: 'answered' }))).toBe('Answered, but Exotel did not say by whom');
   expect(callbackDoneLine(call({ callback: { needed: false, owner: null, doneAt: 'x', doneByName: 'Akash', how: 'answered_later' } }))).toBe('They got through later by Akash');
 });

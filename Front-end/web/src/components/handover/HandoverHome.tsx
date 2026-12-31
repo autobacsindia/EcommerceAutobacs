@@ -47,7 +47,7 @@ function RecordForm({ base, onClose }: { base: string; onClose: () => void }) {
   return (
     <form onSubmit={submit} className="mb-5 max-w-3xl space-y-3 rounded-xl border border-gray-200 bg-white p-4">
       <h2 className="font-semibold text-gray-900">Record a resignation</h2>
-      <p className="text-sm text-gray-600">Their team will see the handover. This does not remove their access or move any work.</p>
+      <p className="text-sm text-gray-600">Their team will see the handover. Their staff login switches off by itself the day after the last day.</p>
       {peopleQuery.isError && <p className="text-sm text-red-700">The staff list could not be loaded. Close and try again.</p>}
       <div>
         <label htmlFor="d-user" className="mb-1 block text-sm font-medium text-gray-800">Who is leaving</label>

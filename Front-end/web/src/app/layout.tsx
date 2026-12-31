@@ -12,6 +12,7 @@ import { QueryProvider } from "@/providers/QueryProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalLoadingBar from "@/components/layout/GlobalLoadingBar";
 import LiveVisitorsLoader from "@/components/live/LiveVisitorsLoader";
+import JourneyLoader from "@/components/journey/JourneyLoader";
 import ConditionalHeader from "@/components/layout/ConditionalHeader";
 import StorefrontFeatureGate from "@/components/features/StorefrontFeatureGate";
 import CampaignBanner from "@/components/campaign/CampaignBanner";
@@ -20,6 +21,8 @@ import { getNavCategories } from "@/lib/navCategories";
 import { getActivePromoBanner } from "@/lib/promoBanner";
 import { getFestivalTheme, isFestivalLive } from "@/lib/festival/festivalTheme";
 import { FestivalThemeProvider } from "@/components/festival/FestivalThemeContext";
+import { getFreeDeliveryOffer } from "@/lib/festival/freeDelivery";
+import { pickCountdownOffer } from "@/lib/festival/offerCountdown";
 import { getFestivalOffer, isOfferLive } from "@/lib/festival/festivalOffer";
 import { FestivalOfferProvider, HideOffersForBusiness } from "@/components/festival/FestivalOfferContext";
 import AccountTypePrompt from "@/components/account/AccountTypePrompt";
@@ -162,8 +165,8 @@ export default async function RootLayout({
   // decoration adds no latency to the layout. Null all year when switched off.
   // The Diwali PRICE offer switch rides along too (display only; the server prices the
   // cart). Revalidated under `promo:festival-offer` the moment the admin saves.
-  const [promoBanner, festivalTheme, festivalOffer] = await Promise.all([
-    getActivePromoBanner(), getFestivalTheme(), getFestivalOffer(),
+  const [promoBanner, festivalTheme, festivalOffer, deliveryOffer] = await Promise.all([
+    getActivePromoBanner(), getFestivalTheme(), getFestivalOffer(), getFreeDeliveryOffer(),
   ]);
 
   /*
@@ -354,7 +357,7 @@ export default async function RootLayout({
         <LogRocketProvider>
           <PostHogProvider>
           <QueryProvider>
-          <FestivalThemeProvider theme={festivalTheme} initialLive={isFestivalLive(festivalTheme)}>
+          <FestivalThemeProvider theme={festivalTheme} initialLive={isFestivalLive(festivalTheme)} countdownOffer={pickCountdownOffer(deliveryOffer, festivalOffer)}>
           <FestivalOfferProvider offer={festivalOffer} initialLive={isOfferLive(festivalOffer)}>
           <AuthProvider>
           <HideOffersForBusiness>
@@ -386,6 +389,8 @@ export default async function RootLayout({
                       <ContactFab />
                       {/* Live visitor count (switch "Live visitor count"): loads after idle, only when on. */}
                       <LiveVisitorsLoader />
+                      {/* Customer behaviour (switch "Customer behaviour"): off = nothing loads. */}
+                      <JourneyLoader />
                       {/* Festival sparks/fireworks: loads its code only after the page is
                           idle, and only while a festival is live. Renders nothing. */}
                       <FestivalEffectsLoader />

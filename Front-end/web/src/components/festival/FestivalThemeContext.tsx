@@ -8,9 +8,11 @@ import {
   isFestiveRoute,
   isStaffPanelRoute,
   msUntilNextBoundary,
+  themeAt,
   type PublicFestivalTheme,
 } from '@/lib/festival/festivalTheme';
-import { FESTIVAL_THEMES, getThemeTokens, type FestivalThemeTokens } from '@/lib/festival/themes';
+import { offerCountdownEnd, type CountdownOffer } from '@/lib/festival/offerCountdown';
+import { FESTIVAL_THEMES, getThemeTokens, hasCalmChrome, type FestivalThemeTokens } from '@/lib/festival/themes';
 
 interface FestivalState {
   theme: PublicFestivalTheme | null;
@@ -23,9 +25,11 @@ interface FestivalState {
   windowLive: boolean;
   /** Header/page colours: every decorated route, plus checkout for Christmas (calm: no motion). */
   chromeLive: boolean;
+  /** When the running OFFER ends (ms), or null: what the countdowns count to. */
+  countdownEnd: number | null;
 }
 
-const FestivalContext = createContext<FestivalState>({ theme: null, tokens: null, live: false, trailLive: false, windowLive: false, chromeLive: false });
+const FestivalContext = createContext<FestivalState>({ theme: null, tokens: null, live: false, trailLive: false, windowLive: false, chromeLive: false, countdownEnd: null });
 
 /** setTimeout's ceiling (~24.8 days); longer waits just re-arm. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -37,18 +41,23 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * the HTML (no hydration mismatch, and the toran's space is already in the SSR
  * markup). After mount it is re-checked on the visitor's clock and a timer flips
  * it at the start/end time — so a page cached before the end date still switches
- * itself off on time, with no deploy.
+ * itself off on time, with no deploy. A queued theme (Christmas → New Year) is
+ * swapped in the same way, on an open page, the moment it starts.
  */
 export function FestivalThemeProvider({
-  theme,
+  theme: served,
   initialLive,
+  countdownOffer = null,
   children,
 }: {
   theme: PublicFestivalTheme | null;
   initialLive: boolean;
+  /** The offer running right now (server), for the countdown; none = no countdown. */
+  countdownOffer?: CountdownOffer | null;
   children: ReactNode;
 }) {
   const [live, setLive] = useState(initialLive);
+  const [theme, setTheme] = useState(served);
   // Read once here rather than in every consumer: a badge on every product
   // tile then costs a context read, not a router subscription each.
   const pathname = usePathname();
@@ -56,18 +65,20 @@ export function FestivalThemeProvider({
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
-      setLive(isFestivalLive(theme));
-      const wait = msUntilNextBoundary(theme);
+      const current = themeAt(served);
+      setTheme(current);
+      setLive(isFestivalLive(current));
+      const wait = msUntilNextBoundary(current);
       if (wait !== null) timer = setTimeout(tick, Math.min(wait + 50, MAX_TIMER_MS));
     };
     tick();
     return () => clearTimeout(timer);
-  }, [theme]);
+  }, [served]);
 
   const tokens = getThemeTokens(theme?.themeKey);
   const active = live && !!tokens && isFestiveRoute(pathname);
   const trailActive = active || (live && !!tokens && isStaffPanelRoute(pathname));
-  const chromeActive = active || (live && tokens?.style === 'christmas' && isCalmFestiveRoute(pathname));
+  const chromeActive = active || (live && !!tokens && hasCalmChrome(tokens) && isCalmFestiveRoute(pathname));
 
   // Page-wide accents (rangoli behind headings) hang off <html data-festival>.
   // Set after hydration and purely decorative: it adds a background, never size.
@@ -89,7 +100,7 @@ export function FestivalThemeProvider({
   }, [active, chromeActive, tokens]);
 
   return (
-    <FestivalContext.Provider value={{ theme, tokens, live: active, trailLive: trailActive, windowLive: live && !!tokens, chromeLive: chromeActive }}>
+    <FestivalContext.Provider value={{ theme, tokens, live: active, trailLive: trailActive, windowLive: live && !!tokens, chromeLive: chromeActive, countdownEnd: offerCountdownEnd(countdownOffer, theme) }}>
       {children}
     </FestivalContext.Provider>
   );
@@ -103,6 +114,21 @@ export function useFestival(): { theme: PublicFestivalTheme; tokens: FestivalThe
   const { theme, tokens, live } = useContext(FestivalContext);
   if (!live || !theme || !tokens) return null;
   return { theme, tokens };
+}
+
+/** Milliseconds left on the running offer (null before mount), or `end: null` for no countdown. */
+export function useOfferCountdown(): { end: number | null; left: number | null } {
+  const { countdownEnd: end } = useContext(FestivalContext);
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (end === null) return;
+    const tick = () => setLeft(end - Date.now());
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [end]);
+  // The offer is over: nothing left to count, whatever the theme is doing.
+  return { end: left !== null && left <= 0 ? null : end, left };
 }
 
 /**
@@ -135,7 +161,7 @@ export function useFestivalTrail(): FestivalThemeTokens | null {
 
 /**
  * The theme tokens for the page CHROME (header colours, garland), or null: every
- * decorated route, plus checkout while Christmas runs. Looks only — no offers,
+ * decorated route, plus checkout while Christmas or New Year runs. Looks only — no offers,
  * no motion, never money.
  */
 export function useFestivalChrome(): FestivalThemeTokens | null {

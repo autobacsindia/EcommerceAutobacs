@@ -7,7 +7,7 @@ import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limi
 import { checkReply, amountsIn, numbersIn } from '../rexa/guard.js';
 import { REXA_WEB_TOOL_DEFS, runRexaWebTool, newWebToolContext } from './tools.js';
 import { webSystemBlocks, resolvePersona } from './persona.js';
-import { resolvePublicFestivalTheme, isFestivalThemeLive } from '../festivalThemeService.js';
+import { resolvePublicFestivalTheme, isFestivalThemeLive, themeAt } from '../festivalThemeService.js';
 import { isFeatureOn } from '../featureFlagService.js';
 
 /**
@@ -16,7 +16,7 @@ import { isFeatureOn } from '../featureFlagService.js';
  */
 export async function isChristmasLive(now = new Date()) {
   try {
-    const theme = await resolvePublicFestivalTheme();
+    const theme = themeAt(await resolvePublicFestivalTheme(), now);
     return Boolean(theme && theme.themeKey === 'christmas' && isFestivalThemeLive({ ...theme, enabled: true }, now));
   } catch {
     return false;

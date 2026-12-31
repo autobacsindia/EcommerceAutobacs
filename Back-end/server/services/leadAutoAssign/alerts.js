@@ -39,6 +39,7 @@ const SOURCE_LABEL = {
   payment_cancelled: 'payment cancelled', order_cancelled: 'cancelled order', cart_abandoned: 'cart left',
   backorder_waitlist: 'waiting list', partner_application: 'partner application', instagram_comment: 'Instagram comment',
   instagram_dm: 'Instagram message',
+  phone_call: 'phone call',
   qr_coupon: 'QR coupon',
   gift_coupon: 'Gift coupon',
 };
@@ -168,12 +169,12 @@ export async function sendLeadAlerts({ assigned = [], moved = [], missed = [] },
 }
 
 /** "Customer is waiting" / "Missed call" bundles, one per person. Never throws. */
-export async function sendWaitingAlerts({ chats = [], calls = [] }, now, deps = {}) {
+export async function sendWaitingAlerts({ chats = [], calls = [], late = [] }, now, deps = {}) {
   const d = { send: sendToUsers, notify: notifyWorkspace, heads: () => userRepository.findTeamHeads([STAFF_TEAMS.SALES]), ...deps };
-  const out = { chats: 0, calls: 0 };
+  const out = { chats: 0, calls: 0, late: 0 };
   const minute = Math.floor(now.getTime() / 60_000);
   try {
-    const heads = (chats.some((c) => !c.owner) || calls.some((c) => !c.callback?.owner)) ? await d.heads() : [];
+    const heads = (chats.some((c) => !c.owner) || calls.some((c) => !c.callback?.owner) || late.length) ? await d.heads() : [];
     const route = (ownerId) => (ownerId ? [idOf(ownerId)] : heads.map(idOf));
 
     const chatsFor = new Map();
@@ -198,6 +199,20 @@ export async function sendWaitingAlerts({ chats = [], calls = [] }, now, deps = 
       };
       await deliver(userId, b, { kind: 'call_missed', key: `call-missed:${minute}` }, d);
       out.calls += 1;
+    }
+
+    // Nobody called back in time: the GTM head, as one line.
+    if (late.length) {
+      const names = [...new Set(late.map((c) => c.callback?.ownerName).filter(Boolean))].slice(0, 4);
+      const b = {
+        title: `${plural(late.length, 'missed call was', 'missed calls were')} not called back in time`,
+        text: `${names.length ? `Waiting on ${names.join(', ')}. ` : 'Nobody has taken them yet. '}Open "To call back" on the Calls page.`,
+        url: '/team/calls?view=callback', path: '/calls', tag: `call-late-${now.getTime()}`,
+      };
+      for (const h of heads) {
+        await deliver(idOf(h), b, { kind: 'call_overdue', key: `call-late:${minute}` }, d);
+        out.late += 1;
+      }
     }
   } catch (err) {
     console.error('[LeadAutoAssign] waiting alerts failed (ignored):', err.message);

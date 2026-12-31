@@ -21,6 +21,8 @@ import { DateTimeField } from '@/components/ui/DateField';
  */
 
 interface ThemeSettings {
+  /** The theme that takes over by itself at its start time. */
+  next?: { themeKey: string; startsAt: string; endsAt: string | null } | null;
   enabled: boolean;
   themeKey: string;
   startsAt: string | null;
@@ -37,6 +39,7 @@ const hint = 'mt-1 text-xs text-gray-500';
 const THEME_HELP: Record<string, string> = {
   diwali: 'Toran along the top, diya mouse pointer and sparkles, gold "Diwali Deal" badges, lantern home page, fireworks when an order is confirmed.',
   blackfriday: 'Black-and-red neon look: moving "Black Friday" strip on top, red price-tag mouse pointer with sparks, big countdown, "Up to X% off" tag (the real top saving), red "Black Friday Deal" badges and offer cards. The gold "Without shipping, packing, delivery charges" seal appears only while the price offer below waives delivery fees, so it never promises what checkout does not do. Suggested dates: 23 Nov 00:00 to 30 Nov 23:59.',
+  newyear: 'New Year look with the SAME offers as Christmas (the ₹0 delivery-fees offer keeps running): midnight-blue and gold, a night highway whose lights write 2027, a "New Year benefits" ₹0 strip, big countdown and gold fireworks when an order is confirmed. No Santa, snow or scratch card.',
   christmas: 'Christmas Drive look with the SAME offers as Black Friday (the ₹0 delivery-fees offer works exactly as it did): red "Christmas Drive Sale" strip on top, snowy hero with Santa driving our red Hilux, a "Christmas benefits" ₹0 strip, big countdown, and festive red-green-gold colours, garland and snow on every page (header, listings, product pages, cart, checkout, account, footer). Snowflakes follow the mouse (computers only), and "Santa gave you a gift!" plays when an offer or coupon is applied. To end it, switch this off or let the end date pass. Suggested dates: 1 Dec 00:00 to 31 Dec 23:59.',
 };
 
@@ -55,6 +58,9 @@ export default function AdminFestivalThemePage() {
   const [themeKey, setThemeKey] = useState('diwali');
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
+  const [nextKey, setNextKey] = useState('');
+  const [nextStart, setNextStart] = useState('');
+  const [nextEnd, setNextEnd] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +71,9 @@ export default function AdminFestivalThemePage() {
     setThemeKey(t.themeKey || 'diwali');
     setStartsAt(isoToIstInput(t.startsAt));
     setEndsAt(isoToIstInput(t.endsAt));
+    setNextKey(t.next?.themeKey ?? '');
+    setNextStart(isoToIstInput(t.next?.startsAt ?? null));
+    setNextEnd(isoToIstInput(t.next?.endsAt ?? null));
   };
 
   const load = useCallback(async () => {
@@ -88,10 +97,21 @@ export default function AdminFestivalThemePage() {
       setError('The end must be after the start.');
       return;
     }
+    const nStart = istInputToIso(nextStart);
+    const nEnd = istInputToIso(nextEnd);
+    if (nextKey && !nStart) {
+      setError('Choose when the next theme starts.');
+      return;
+    }
+    if (nextKey && nStart && nEnd && Date.parse(nEnd) <= Date.parse(nStart)) {
+      setError('The next theme must end after it starts.');
+      return;
+    }
     setSaving(true);
     try {
       const res = await apiClient.put<{ success: boolean; theme: ThemeSettings }>(API_ENDPOINTS.FESTIVAL_THEME_ADMIN, {
         enabled, themeKey, startsAt: start, endsAt: end,
+        next: nextKey ? { themeKey: nextKey, startsAt: nStart, endsAt: nEnd } : null,
       });
       apply(res.theme);
       setMsg('Saved. The website updates within a minute.');
@@ -106,9 +126,9 @@ export default function AdminFestivalThemePage() {
     <div className="p-8 max-w-2xl">
       <h1 className="text-3xl font-bold mb-2">Festival theme</h1>
       <p className="text-gray-600 mb-6">
-        Festive look for the shop — Diwali, Black Friday or Christmas. Pick one, set the dates and switch it
+        Festive look for the shop — Diwali, Black Friday, Christmas or New Year. Pick one, set the dates and switch it
         on. It switches itself off at the end time, and the normal site comes back by itself.
-        It never shows in the admin or staff panels, and checkout only gets the colours (Christmas).
+        It never shows in the admin or staff panels, and checkout only gets the colours (Christmas and New Year).
       </p>
 
       {saved && (
@@ -140,9 +160,35 @@ export default function AdminFestivalThemePage() {
           <div>
             <label className={label} htmlFor="fx-end">Ends (IST)</label>
             <DateTimeField id="fx-end" className={input} value={endsAt} onChange={(v) => setEndsAt(v)} />
-            <p className={hint}>The countdown counts to this time. Leave empty for no end (no countdown).</p>
+            <p className={hint}>When the festive design comes off. The countdown follows the offer&apos;s end date below. ₹0 delivery also needs a sale theme on, so keep one running until the offer ends.</p>
           </div>
         </div>
+
+        <fieldset className="rounded-lg border border-gray-200 p-4">
+          <legend className="px-1 text-sm font-medium text-gray-700">Then switch to (optional)</legend>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className={label} htmlFor="fx-next">Next festival</label>
+              <select id="fx-next" className={input} value={nextKey} onChange={(e) => setNextKey(e.target.value)}>
+                <option value="">None</option>
+                {Object.values(FESTIVAL_THEMES).map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+              </select>
+            </div>
+            {nextKey && (
+              <>
+                <div>
+                  <label className={label} htmlFor="fx-next-start">Starts (IST)</label>
+                  <DateTimeField id="fx-next-start" className={input} value={nextStart} onChange={(v) => setNextStart(v)} />
+                </div>
+                <div>
+                  <label className={label} htmlFor="fx-next-end">Ends (IST)</label>
+                  <DateTimeField id="fx-next-end" className={input} value={nextEnd} onChange={(v) => setNextEnd(v)} />
+                </div>
+              </>
+            )}
+          </div>
+          <p className={hint}>The website changes over by itself at the start time, with no need to come back.</p>
+        </fieldset>
 
         {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
         {msg && <p className="text-sm text-green-700">{msg}</p>}

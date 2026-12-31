@@ -63,6 +63,7 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   partner_application: 'Partner application',
   instagram_comment: 'Instagram comment',
   instagram_dm: 'Instagram message',
+  phone_call: 'Phone call',
   qr_coupon: 'QR coupon',
   gift_coupon: 'Gift coupon',
   dormant_user: 'Never purchased',

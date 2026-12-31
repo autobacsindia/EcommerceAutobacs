@@ -109,7 +109,12 @@ export type EmployeeInput = {
 };
 
 // ── Settings (foundation, built) ─────────────────────────────────────────────
+/** Office hours from an India day on, 'HH:MM'. */
+export type OfficeHoursLine = { from: string; start: string; end: string };
+
 export type HrSettings = {
+  /** Changes of the office hours HR has planned, by first day. Older servers send nothing. */
+  officeHours?: OfficeHoursLine[];
   faceMatchThreshold: number;
   /** Off = clock-in is one look at the camera. On = the app also asks for a head movement. */
   punchMovementCheck?: boolean;
@@ -160,7 +165,7 @@ export type HrSettingsInput = Partial<Pick<HrSettings,
   'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives' | 'compOffExpiryDays'
   | 'punchMovementCheck' | 'clockInReminder' | 'clockOutReminder'
   | 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver' | 'alarmRepeatMinutes' | 'alarmRepeatTimes'
-  | 'breaksPerDay' | 'breakMinutes'>>;
+  | 'breaksPerDay' | 'breakMinutes' | 'officeHours'>>;
 
 // ── Attendance alarm answers (GET /hr/attendance-reasons) ────────────────────
 export type AlarmKind = 'clock_in' | 'clock_out' | 'left_area';

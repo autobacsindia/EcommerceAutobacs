@@ -7,6 +7,7 @@ import hrSettingsRepository from '../../repositories/hr/hrSettingsRepository.js'
 import { DEFAULT_ONBOARDING_ITEMS } from '../../config/hr.js';
 import AppError from '../../utils/AppError.js';
 import { recordHrAudit, diffFields } from './audit.js';
+import { plannedOfficeHours, refreshOfficeHours } from './officeHours.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -19,7 +20,7 @@ const EDITABLE = [
   'marksPerHalfDayLop', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',
   'clockInReminder', 'clockOutReminder',
   'alarmClockIn', 'alarmClockOut', 'alarmLeftArea', 'alarmBreakOver', 'alarmRepeatMinutes', 'alarmRepeatTimes',
-  'breaksPerDay', 'breakMinutes',
+  'breaksPerDay', 'breakMinutes', 'officeHours',
 ];
 
 const plain = (doc) => {
@@ -44,6 +45,7 @@ export async function updateHrSettings(actor, input, { rev, reason = '', req = n
   if (rev !== undefined && Number(rev) !== (before.rev || 0)) {
     throw fail('Settings were changed by someone else since you opened them. Reload and try again.', 409);
   }
+  if (set.officeHours) set.officeHours = plannedOfficeHours(set.officeHours, before.officeHours);
   // Validate against the schema before writing (findOneAndUpdate runValidators misses Map/array subtleties).
   await hrSettingsRepository.validate({ ...before, ...set });
 
@@ -57,6 +59,8 @@ export async function updateHrSettings(actor, input, { rev, reason = '', req = n
     throw err;
   });
   if (!updated) throw fail('Settings were changed by someone else since you opened them. Reload and try again.', 409);
+
+  if (set.officeHours) await refreshOfficeHours();
 
   await recordHrAudit({
     action: 'settings.updated', entity: 'HrSettings', entityId: updated._id, actor, reason, req,

@@ -293,3 +293,12 @@ describe('finding someone in the list', () => {
     expect(screen.queryByLabelText('Search team members')).toBeNull();
   });
 });
+
+it('marks someone whose last day has passed, and still lets the admin remove them', async () => {
+  get.mockResolvedValue(team([{ ...sam, leftOn: '2026-11-23' }, { ...ravi, leftOn: null }]));
+  render(<TeamMembersPanel team="sales" allowHeadInvite />);
+  const row = (await screen.findByText(/Left 23 Nov/)).closest('tr') as HTMLElement;
+  expect(within(row).getByText('Sam Kumar')).toBeInTheDocument();
+  expect(within(row).getByRole('button', { name: /Delete/ })).toBeEnabled();
+  expect(screen.getAllByText(/^Left /)).toHaveLength(1);
+});

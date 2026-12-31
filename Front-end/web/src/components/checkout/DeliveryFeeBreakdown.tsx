@@ -253,7 +253,11 @@ function FeeOfferCelebration({
 }: { applied: boolean; saving: number; rows: SavingsRow[]; format: (n: number) => string; eventName: string; reducedMotionOverride?: boolean }) {
   // Christmas: Santa hands over the gift instead of the party popper. Look only —
   // it still fires only on the server-confirmed transition below.
-  const christmas = useFestivalWindowTokens()?.style === 'christmas';
+  const style = useFestivalWindowTokens()?.style;
+  const christmas = style === 'christmas';
+  // New Year: midnight blue and gold instead of the Black Friday red.
+  const ny = style === 'newyear';
+  const accent = ny ? '#e9c77b' : '#E3132C';
   const [shown, setShown] = useState(false);
   const [frozenRows, setFrozenRows] = useState<SavingsRow[]>([]);
   // "Worth celebrating" = applied with a real saving. A tap before the PIN is known
@@ -299,7 +303,8 @@ function FeeOfferCelebration({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="fee-offer-title">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="fee-offer-title"
+      style={{ '--cel': accent, '--cel-bg': ny ? '#0a1030' : '#0b0b0b', '--cel-name': ny ? accent : '#ff6b7e', '--cel-on': ny ? '#141a3a' : '#fff' } as React.CSSProperties}>
       <style>{`
         @keyframes abFeePop { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: none; } }
         @keyframes abFeeConfetti { 0% { transform: translateY(-10vh) rotate(0); opacity: 1; } 100% { transform: translateY(70vh) rotate(540deg); opacity: 0; } }
@@ -313,7 +318,7 @@ function FeeOfferCelebration({
               className="absolute top-0 block h-2.5 w-1.5 rounded-sm"
               style={{
                 left: `${(i * 37) % 100}%`,
-                background: ['#E3132C', '#111111', '#FFFFFF', '#F5B54A'][i % 4],
+                background: [accent, ny ? '#ff6b5e' : '#111111', '#FFFFFF', '#F5B54A'][i % 4],
                 animation: `abFeeConfetti ${1.6 + (i % 5) * 0.25}s ease-in ${(i % 7) * 0.08}s forwards`,
               }}
             />
@@ -321,14 +326,14 @@ function FeeOfferCelebration({
         </div>
       )}
       <div
-        className="relative w-full max-w-sm rounded-xl border-2 border-[#E3132C] bg-[#0b0b0b] p-6 text-center text-[#fff] shadow-2xl"
+        className="relative w-full max-w-sm rounded-xl border-2 border-[var(--cel)] bg-[var(--cel-bg)] p-6 text-center text-[#fff] shadow-2xl"
         style={reduced ? undefined : { animation: 'abFeePop 360ms cubic-bezier(0.16,1,0.3,1)' }}
       >
         <button type="button" onClick={() => setShown(false)} aria-label="Close" className="absolute right-3 top-3 text-white/60 hover:text-white">
           <X size={18} />
         </button>
-        <PartyPopper size={34} className={`mx-auto mb-3 text-[#E3132C] ${reduced ? '' : 'animate-bounce'}`} />
-        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[#E3132C]">{eventName}</p>
+        <PartyPopper size={34} className={`mx-auto mb-3 text-[var(--cel)] ${reduced ? '' : 'animate-bounce'}`} />
+        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[var(--cel-name)]">{eventName}</p>
         <h2 id="fee-offer-title" className="mt-1 text-xl font-display font-extrabold">Congratulations!</h2>
         <dl className="mt-3 space-y-1 text-left text-sm font-display">
           {frozenRows.map((r) => (
@@ -342,7 +347,7 @@ function FeeOfferCelebration({
         <button
           type="button"
           onClick={() => setShown(false)}
-          className="mt-5 w-full rounded-lg bg-[#E3132C] py-2.5 text-sm font-display font-bold uppercase tracking-wide hover:bg-[#c40f25]"
+          className="mt-5 w-full rounded-lg bg-[var(--cel)] text-[var(--cel-on)] py-2.5 text-sm font-display font-bold uppercase tracking-wide hover:brightness-90"
         >
           Continue
         </button>

@@ -98,7 +98,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Approve the type', icon: 'shield', link: LATER, do: ['Open **Pay later · B2B / B2C** and approve it as B2B or B2C.'] },
       { title: 'Allow it', icon: 'decide', link: LATER, do: ['Press **Ship before payment…** and write the reason.'], notes: [{ kind: 'tip', text: 'The system has no limit on the amount. The limit is your decision.' }] },
-      { title: 'It ships, then they pay', icon: 'clock', by: 'The system', do: ['After shipping, the customer gets a link and reminders.'], notes: [{ kind: 'time', text: 'They have 3 days. With an overdue order they cannot get this again.' }] },
+      { title: 'It ships, then they pay', icon: 'clock', do: ['After shipping, GTM or Accounts asks the customer for the money. No link or reminder is sent by itself.'], notes: [{ kind: 'time', text: 'They have 3 days. With an overdue order they cannot get this again.' }] },
       { title: 'Watch the unpaid ones', icon: 'eye', link: LATER, do: ['Look at the list each week, and ask GTM to call.'] },
     ],
   },
@@ -191,7 +191,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
       { title: 'Record it', icon: 'edit', link: HAND, do: ['You or HR press **Record a resignation** and type the last day.'] },
       { title: 'Choose who takes over', icon: 'move', link: HAND, do: ['Ask the team head who it should be. Name the person and press **Start handover**. Tasks, leads and quotations move together.'] },
       { title: 'Check that nothing is left', icon: 'list', link: HAND, do: ['Open the person’s handover again and look for work that is still open.'] },
-      { title: 'Remove access on the last day', icon: 'lock', link: STAFF, do: ['Remove the login. HR marking them as left does not do this.'] },
+      { title: 'Access ends by itself', icon: 'lock', link: STAFF, do: ['Their login switches off the day after the last day. To end it sooner, remove it here.'] },
       { title: 'Look back later', icon: 'clock', link: a('past-members', 'Past members'), do: ['Their history stays under **Past members**.'] },
     ],
   },

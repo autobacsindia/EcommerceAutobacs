@@ -12,6 +12,7 @@ import { navigateTo } from '@/lib/utils/navigation';
 import BrandLogo from '@/components/layout/BrandLogo';
 import { Loader2, AlertCircle, CheckCircle } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
+import { note } from '@/lib/journey/notes';
 import { FaFacebook } from 'react-icons/fa';
 import OfferStrip from '@/components/offer/OfferStrip';
 import { getOffer } from '@/lib/offers';
@@ -118,6 +119,7 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
   };
 
   const handleSocialLogin = (provider: 'google' | 'facebook') => {
+    note('login_away');
     navigateTo(`/api/v1/auth/${provider}`);
   };
 

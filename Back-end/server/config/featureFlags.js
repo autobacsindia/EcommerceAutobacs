@@ -54,6 +54,8 @@ export const FEATURE_FLAGS = Object.freeze({
     f('blog', 'Blog', 'Blog articles and links to them.'),
     // Off unless switched on. Smallest numbers shown: config/livePresence.js.
     f('live-visitors', 'Live visitor count', 'How many people are on the website now, and viewing each product now. Real numbers only, shown from 1 person. Signed-in staff are not counted and do not see it.', { defaultEnabled: false }),
+    // Off until the owner says to go live. Off = nothing is collected and nobody is asked.
+    f('customer-behaviour', 'Customer behaviour', 'Records how visitors use the website (pages, searches, cart, checkout steps) for the Customer behaviour page, and asks each visitor whether we may remember their visit. Off = nothing is recorded and the question is not shown.', { defaultEnabled: false }),
     // Off until procurement and Sachin sign off. The backend alone reads it, so the website,
     // the app, emails and WhatsApp all follow this one switch (services/shipsFromView.js).
     f('ships-from', 'Ships-from information', 'Tells customers that orders ship through our nationwide warehouse network, then the city once procurement confirms it ("Partner warehouse, Delhi"). Covers the website, customer app, emails, WhatsApp and app alerts. Turning it on messages nobody by itself.', { defaultEnabled: false }),

@@ -12,6 +12,7 @@ import {
 } from '@/lib/authStorage';
 import { API_ENDPOINTS, AUTH_ERROR_MESSAGES } from '@/lib/constants';
 import { identifyUser, resetAnalytics, trackSignUp, trackLogin } from '@/lib/analytics';
+import { loginFailCode, note } from '@/lib/journey/notes';
 import type { StaffTeam } from '@/lib/staffTeams';
 import { disablePush } from '@/lib/push';
 
@@ -312,7 +313,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(userData);
         setSessionExpired(false);
         writeCache(userData, userData.sessionVersion);
-        identifyUser({ id: userData._id, email: userData.email, name: userData.name });
+        identifyUser({ id: userData._id });
         trackLogin('email');
         // Merge any guest (session) cart into this account. Fire-and-forget:
         // CartContext handles the merge + refresh so auth stays decoupled from cart.
@@ -323,6 +324,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err: any) {
       let errorMessage = err.message || AUTH_ERROR_MESSAGES.GENERIC_AUTH_ERROR;
+      note('login_fail', { r: loginFailCode(err) });
 
       if (err.status === 429 || errorMessage.includes('authentication attempts')) {
         const retryAfter = err.rateLimitInfo?.retryAfter || 900;
@@ -350,7 +352,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         setUser(userData);
         writeCache(userData, userData.sessionVersion);
-        identifyUser({ id: userData._id, email: userData.email, name: userData.name });
+        identifyUser({ id: userData._id });
         trackSignUp('email');
         emitAuthLogin();
       } else {
@@ -358,6 +360,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err: any) {
       let errorMessage = err.message || AUTH_ERROR_MESSAGES.GENERIC_AUTH_ERROR;
+      note('signup_fail', { r: loginFailCode(err) });
 
       if (err.status === 429 || errorMessage.includes('authentication attempts')) {
         const retryAfter = err.rateLimitInfo?.retryAfter || 900;
@@ -410,7 +413,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpired(false);
     writeCache(userData, userData.sessionVersion);
     // Social (Google) auth completed — tie events to the user and record the login.
-    identifyUser({ id: userData._id, email: userData.email, name: userData.name });
+    identifyUser({ id: userData._id });
     trackLogin('google');
     emitAuthLogin();
   }, []);
