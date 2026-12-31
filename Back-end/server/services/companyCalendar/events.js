@@ -13,10 +13,11 @@ import {
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { addDays, checkTimes, daysBetween, readDay, readEventDay, readTime, todayIST } from '../salesCalendar/when.js';
 import { longText, oneLine, oneOf } from '../salesCalendar/text.js';
-import { assertStaff, canEdit, canSee, fail, idOf, isInvited, mayMake, ownerTeamFor, seesPeople } from './access.js';
+import { assertStaff, canEdit, canSee, fail, idOf, isInvited, mayMake, ownerTeamFor, same, seesPeople } from './access.js';
 import { daySpan, hasAnyDate, isRuleDay, nextReminder, remindersOf } from './occurrences.js';
 import { eventNotice } from './notices.js';
 import { readAudience } from './people.js';
+import { carryReplies, isAsked, replyFor, shapeReplies } from './replies.js';
 import { ruleAfterMove, readReminders, readRule, untilOf } from './rules.js';
 
 const OWN = ['title', 'description', 'location'];
@@ -76,12 +77,14 @@ function baseShape(e, viewer) {
       mode, teams, label: e.kind === PERSONAL ? 'Only you' : mode === 'all' ? 'Everyone' : mode === 'teams' ? teams.map((t) => STAFF_TEAM_LABELS[t]).join(', ') : `${people.length} ${people.length === 1 ? 'person' : 'people'}`,
     },
     can: { edit: canEdit(viewer, e) },
+    asked: isAsked(viewer, e),
   };
 }
 export const shapeOccurrence = (e, o, viewer) => ({
   ...baseShape(e, viewer),
   key: `company:${idOf(e._id)}:${o.onDay}`,
   onDay: o.onDay, day: o.day, endDay: o.endDay, time: o.startTime || null, endTime: o.endTime || null, moved: o.moved,
+  reply: replyFor(e, o, viewer._id),
   ...(o.title && { title: o.title }), ...(o.location != null && { location: o.location }),
 });
 export function shapeFull(e, viewer) {
@@ -95,6 +98,8 @@ export function shapeFull(e, viewer) {
     repeatUntil: e.repeatUntil || null,
     exceptions: (e.exceptions || []).map((x) => ({ day: x.day, cancelled: x.cancelled, toDay: x.toDay || null, time: x.startTime || null, endTime: x.endTime || null, ...pick(x, OWN) })),
     audience: { ...base.audience, people: seesPeople(viewer, e) ? e.audience.people.map((p) => ({ id: idOf(p.user), name: p.name || 'Someone' })) : [] },
+    // Why somebody cannot come is for whoever runs the event, and themselves.
+    replies: shapeReplies(e, (r) => canEdit(viewer, e) || same(r.user, viewer._id)).filter((r) => seesPeople(viewer, e) || r.id === idOf(viewer._id)),
     reminderMin: e.reminderMin ?? null,
     reminders: remindersOf(e),
     cancelled: e.status === 'cancelled',
@@ -105,7 +110,7 @@ export function shapeFull(e, viewer) {
   };
 }
 
-async function loadVisible(actor, id) {
+export async function loadVisible(actor, id) {
   assertStaff(actor);
   const e = mongoose.isValidObjectId(id) ? await repo.findById(id) : null;
   if (!e || !canSee(actor, e)) throw gone();
@@ -311,6 +316,7 @@ async function changeFollowing(actor, e, body) {
   const set = await readChanges(actor, rest, body);
   const next = { ...rest, ...set };
   next.exceptions = carryExceptions(rest, next);
+  next.replies = carryReplies(e, rest, next);
   if (!hasAnyDate(next)) throw fail('No dates would be left. Cancel the event instead.');
   const changes = diff(rest, next);
   if (!changes.length) return { outcome: 'unchanged', event: shapeFull(e, actor) };

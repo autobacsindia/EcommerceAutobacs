@@ -15,11 +15,20 @@ export type AudienceMode = 'all' | 'teams' | 'people';
 export type Person = { id: string; name: string };
 export type Audience = { mode: AudienceMode; teams: string[]; label: string };
 
+export type Answer = 'yes' | 'no' | 'maybe';
+/** `onDay` null = for every date. The note comes only to whoever runs the event, and to its writer. */
+export type Reply = { id: string; name: string; answer: Answer; onDay: string | null; note?: string };
+export type Availability = {
+  people: (Person & { busy: { day: string; start: string; end: string }[]; away: { day: string; half: boolean }[] })[];
+  closed: { day: string; name: string }[]; suggest: { day: string; start: string; end: string }[];
+};
+
 /** One date of a company event. `onDay` names it in its series, also after it was moved. */
 export type CompanyOccurrence = Extras & {
   key: string; kind: 'company'; id: string; title: string; category: CompanyKind; repeat: Repeat; rev: number; mine: boolean;
   audience: Audience; can: { edit: boolean };
   onDay: string; day: string; endDay: string; time: string | null; endTime: string | null; moved: boolean;
+  /** Is the viewer asked if they come, and what they said. */ asked?: boolean; reply?: Answer | '';
 };
 /** A sales-calendar item or the viewer's own task, exactly as the sales calendar sends it. */
 export type SalesItem = CalendarItem & { endDay: string };
@@ -40,7 +49,7 @@ export type CompanyEvent = Extras & {
   kind: 'company'; id: string; title: string; category: CompanyKind; kindLabel: string; description: string; repeat: Repeat; rule?: Rule | null; repeatUntil: string | null;
   day: string; endDay: string; time: string | null; endTime: string | null;
   exceptions: { day: string; cancelled: boolean; toDay: string | null; time: string | null; endTime: string | null; title?: string; description?: string; location?: string }[];
-  audience: Audience & { people: Person[] }; reminderMin: number | null; reminders?: number[]; rev: number; can: { edit: boolean };
+  audience: Audience & { people: Person[] }; reminderMin: number | null; reminders?: number[]; replies?: Reply[]; asked?: boolean; rev: number; can: { edit: boolean };
   cancelled: boolean; cancelNote: string; createdByName: string; updatedByName: string; updatedAt: string;
 };
 export type PickList = { teams: { key: string; label: string }[]; people: (Person & { team: string })[] };
@@ -123,8 +132,10 @@ export function whenText(i: Timed): string {
 }
 /** "All day" says nothing about a holiday. */
 export const itemTime = (i: FeedItem) => (i.kind !== 'hr' ? timeText(i) : i.half ? 'Half day' : i.optional ? 'Optional' : '');
-export const spoken = (i: FeedItem) => [lookOf(i).one, i.title, itemTime(i), i.kind === 'company' ? i.audience.label : ''].filter(Boolean).join(', ');
+export const spoken = (i: FeedItem) => [lookOf(i).one, i.title, itemTime(i), i.kind === 'company' ? i.audience.label : '', i.kind === 'company' && i.reply && { yes: 'you are coming', maybe: 'you may come', no: 'you are not coming' }[i.reply]].filter(Boolean).join(', ');
 
+/** Invited by name, and not answered yet. */
+export const isWaiting = (i: FeedItem) => i.kind === 'company' && !!i.asked && i.mine && !i.reply;
 /** The item's bar on one day: a timed event over several days fills the days between. */
 export const allDayOn = (i: FeedItem) => !i.time || i.day !== i.endDay;
 

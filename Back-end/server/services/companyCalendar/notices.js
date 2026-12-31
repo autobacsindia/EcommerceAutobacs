@@ -7,6 +7,7 @@
  *     and cancelled within that time is never mentioned.
  *   - Quiet hours: quiet.js.
  *   - Whoever made the change is not told about it, unless someone else changed it too.
+ *   - Whoever made an event hears who cannot come. A yes or a maybe is only shown on the event.
  *   - While the calendar is switched off for staff only admins hear anything, per app.
  *   - RV Team is "only once" by a unique key. A website pop-up that is retried carries the
  *     same tag, so it replaces itself.
@@ -24,9 +25,10 @@ import { sendToUsers } from '../pushService.js';
 import { formatDayMonthIST } from '../salesCalendar/format.js';
 import { clock } from '../salesCalendar/notify.js';
 import { addDays, startsAt, todayIST } from '../salesCalendar/when.js';
-import { idOf, isInvited } from './access.js';
+import { canEdit, idOf, isInvited, same } from './access.js';
 import { isRuleDay, nextReminder, occurrences } from './occurrences.js';
 import { sendTime } from './quiet.js';
+import { dateOf, repliesOf, replyFor } from './replies.js';
 
 const MIN_MS = 60_000;
 const KEY = 'company-calendar';
@@ -135,6 +137,25 @@ async function sendEvent(row, users, now) {
   if (change) await send(has.filter((u) => knew.has(idOf(u._id))), 'chg', change);
 }
 
+/** To whoever made the event: who said no in the last few minutes, and has not changed their mind. */
+async function sendReplies(row, users, now) {
+  const e = await eventRepo.findById(row.event);
+  const maker = e && users.find((u) => same(u._id, e.createdBy));
+  if (!maker || e.status === 'cancelled') return;
+  const asked = new Set((row.items || []).map((i) => `${idOf(i.user)}|${i.onDay}`));
+  const no = repliesOf(e).filter((r) => r.answer === 'no' && asked.has(`${idOf(r.user)}|${r.onDay || ''}`));
+  if (!no.length) return;
+  const names = [...new Set(no.map((r) => r.name || 'Someone'))];
+  const line = (r) => {
+    const o = r.onDay ? dateOf(e, r.onDay) : null;
+    return [names.length > 1 && r.name, o ? whenText(o) : describe(e, now), canEdit(maker, e) && r.note].filter(Boolean).join(', ');
+  };
+  await tell([maker], {
+    key: `cal:${idOf(e._id)}:no:${row.createdAt.getTime()}:${row.seq}`, tag: `company-calendar-no-${idOf(e._id)}`, path: idOf(e._id),
+    title: `${names.length === 1 ? names[0] : `${names.length} people`} cannot come: ${e.title}`, body: no.slice(0, 4).map(line).join('. '),
+  });
+}
+
 async function sendHolidays(row, users, now) {
   const today = todayIST(now);
   // Added and removed again, or changed twice: only how each one ended up.
@@ -206,7 +227,7 @@ export async function runCompanyNotices(now = new Date()) {
       }
       users ??= await userRepository.findChatUsers();
       const sentAs = row.event ? await eventRepo.findById(row.event) : null;
-      await (row.event ? sendEvent : row._id === 'holidays' ? sendHolidays : sendSalary)(row, users, now);
+      await (row._id.startsWith('replies:') ? sendReplies : row.event ? sendEvent : row._id === 'holidays' ? sendHolidays : sendSalary)(row, users, now);
       await noticeRepo.finish(row, { was: row.event ? sentAs : row.was, sendAt: later(now, NOTICE_WAIT_MIN) });
       out.sent += 1;
     } catch (err) {
@@ -233,7 +254,7 @@ export async function runCompanyReminders(now = new Date()) {
       if (!(await eventRepo.moveReminder(e, nextReminder(e, now)))) continue;
       if (!starts || starts < later(now, -1) || now - new Date(e.remindAt) > REMINDER_LATE_MAX_MIN * MIN_MS) { out.dropped += 1; continue; }
       users ??= await userRepository.findChatUsers();
-      await tell(users.filter((u) => isInvited(u, e)), {
+      await tell(users.filter((u) => isInvited(u, e) && replyFor(e, o, u._id) !== 'no'), {
         reminder: true, key: `cal:${idOf(e._id)}:remind:${o.onDay}:${starts.getTime()}${e.remindMin == null ? '' : `:${e.remindMin}`}`, tag: `company-calendar-${idOf(e._id)}`, path: idOf(e._id), title: `Reminder: ${o.title || e.title}`, body: [whenText(o), o.location ?? e.location].filter(Boolean).join('. '),
       });
       out.sent += 1;

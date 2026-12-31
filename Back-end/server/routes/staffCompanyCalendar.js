@@ -16,6 +16,9 @@
  *   POST  /events/:id/cancel { rev, onDay?, following?, note? }
  *   POST  /events/:id/restore { rev, onDay? }   put back what was cancelled
  *
+ *   POST  /events/:id/reply { answer, onDay?, note? }   am I coming; '' takes it back
+ *   POST  /availability { kind, audience, from, to, length? }   busy or away, and times that suit all
+ *
  * `?v=2`: the caller knows personal events, rules and the rest of the 2027 calendar. Without it
  * (an RV Team app not updated yet) a personal event is an ordinary one that can only be read.
  *   PUT   /salary/:month { date|null, was }    HR and admin: one month's salary date
@@ -29,11 +32,13 @@ import { hrOrAdmin, isAdminUser } from '../middleware/hrAuth.js';
 import { setSalaryDate } from '../services/hr/salaryDate.js';
 import { isFeatureOn } from '../services/featureFlagService.js';
 import { companyFeed } from '../services/companyCalendar/feed.js';
+import { availabilityFor } from '../services/companyCalendar/availability.js';
 import { clashesFor } from '../services/companyCalendar/clashes.js';
 import { holidaysOf } from '../services/companyCalendar/hrFacts.js';
 import { searchCalendar } from '../services/companyCalendar/search.js';
 import { pickList } from '../services/companyCalendar/people.js';
 import { cancelEvent, createEvent, eventHistory, getEvent, restoreEvent, updateEvent } from '../services/companyCalendar/events.js';
+import { replyToEvent } from '../services/companyCalendar/respond.js';
 import { calendarHistory } from '../services/companyCalendar/history.js';
 import { fail } from '../services/companyCalendar/access.js';
 import { PERSONAL } from '../config/companyCalendar.js';
@@ -91,8 +96,12 @@ router.post('/events/:id/cancel', asyncHandler(async (req, res) => {
 router.post('/events/:id/restore', asyncHandler(async (req, res) => {
   answer(res, await restoreEvent(req.user, req.params.id, req.body || {}));
 }));
-/** A read, sent as POST because of the list of people. */
+router.post('/events/:id/reply', asyncHandler(async (req, res) => {
+  res.json({ success: true, event: forCaller(req, await replyToEvent(req.user, req.params.id, req.body || {})) });
+}));
+/** Reads, sent as POST because of the list of people. */
 router.post('/clashes', asyncHandler(async (req, res) => { res.json({ success: true, ...(await clashesFor(req.user, req.body || {})) }); }));
+router.post('/availability', asyncHandler(async (req, res) => { res.json({ success: true, ...(await availabilityFor(req.user, req.body || {})) }); }));
 router.put('/salary/:month', hrOrAdmin, asyncHandler(async (req, res) => {
   const { date, was } = req.body || {};
   res.json({ success: true, salary: await setSalaryDate(req.user, req.params.month, { date, was }, req) });

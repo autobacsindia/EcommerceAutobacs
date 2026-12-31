@@ -5,12 +5,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { DANGER, FIELD, LABEL, PLAIN, PRIMARY, Problem } from '@/components/staff/calendar/Popup';
 import { errorMessage } from '@/components/staff/sales/types';
-import { formatDueTime } from '@/components/tasks/types';
+import { formatDueTime, todayIST } from '@/components/tasks/types';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { cancelCompanyEvent, conflictOf, restoreCompanyEvent, updateCompanyEvent, useCompanyEvent, useCompanyHistory } from './api';
 import CompanyEventForm, { type Scope } from './CompanyEventForm';
+import { Answers, ReplyBar } from './ReplyBar';
 import { repeatText, ruleText } from './recurrence';
 import { LAYERS, lookOfEvent, reminderText, remindersOf, whenText, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type HistoryRow, type Rule } from './types';
 import { hereText } from './zone';
@@ -97,6 +98,8 @@ export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate,
         {description && <Row label="Details"><span className="whitespace-pre-wrap"><WithLinks text={description} /></span></Row>}
         {!personal && <Row label="Added by">{e.createdByName || 'Someone'}</Row>}
       </dl>
+      {!personal && <Answers e={e} on={one} />}
+      {mode === 'view' && e.asked && !e.cancelled && (on ?? e).endDay >= todayIST() && <ReplyBar e={e} on={one} me={you.id} onSaved={(event) => { put(event); onChanged(''); }} />}
       <Problem>{error}</Problem>
       {mode === 'ask-edit' && one && (
         <div className="space-y-2 rounded-lg bg-gray-50 p-3">

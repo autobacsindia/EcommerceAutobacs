@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import {
-  ALL_KINDS, AUDIENCES, CANCEL_NOTE_MAX, COMPANY_COLOURS, LOCATION_MAX, REPEATS, RULE_FREQS, RULE_MONTH_BY,
+  ALL_KINDS, ANSWERS, AUDIENCES, CANCEL_NOTE_MAX, COMPANY_COLOURS, LOCATION_MAX, REPEATS, REPLY_NOTE_MAX, RULE_FREQS, RULE_MONTH_BY,
 } from '../config/companyCalendar.js';
 import { DESCRIPTION_MAX, TITLE_MAX } from '../config/salesCalendar.js';
 import { STAFF_TEAM_VALUES } from '../config/staff.js';
@@ -25,6 +25,7 @@ import { STAFF_TEAM_VALUES } from '../config/staff.js';
  *   reminders  minutes before the start, soonest-to-start first. reminderMin = the first, for app
  *              versions that know only one. Events from before 2027 have reminderMin alone.
  *   remindAt   the next reminder still to send; null = none.
+ *   replies    who is coming (services/companyCalendar/replies.js). Written without raising rev.
  *   rev        goes up on every write; an edit names the rev it saw.
  *
  * Never deleted. A cancelled event leaves the calendar but can still be opened.
@@ -52,6 +53,16 @@ const RuleSchema = new mongoose.Schema({
   weekdays: { type: [Number], default: [] }, // 0 = Sunday; for 'week'
   by: { type: String, enum: RULE_MONTH_BY, default: 'date' }, // for 'month'
   count: { type: Number, default: null },
+}, { _id: false });
+
+const ReplySchema = new mongoose.Schema({
+  user: { type: ObjectId, ref: 'User', required: true },
+  name: { type: String, default: '', maxlength: 120 },
+  onDay: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ }, // '' = every date
+  answer: { type: String, enum: ANSWERS, required: true },
+  note: { type: String, default: '', maxlength: REPLY_NOTE_MAX },
+  at: { type: Date, required: true },
+  when: { type: String, default: '' }, // the time it was given for
 }, { _id: false });
 
 const CompanyEventSchema = new mongoose.Schema({
@@ -92,6 +103,8 @@ const CompanyEventSchema = new mongoose.Schema({
   remindAt: { type: Date, default: null },
   remindDay: { type: String, default: '' }, // which date (onDay) that reminder is for
   remindMin: { type: Number, default: null }, // and which of its reminders
+
+  replies: { type: [ReplySchema], default: undefined },
 
   status: { type: String, enum: ['live', 'cancelled'], default: 'live', required: true },
   cancelNote: { type: String, default: '', maxlength: CANCEL_NOTE_MAX },

@@ -7,9 +7,10 @@ import DateField from '@/components/ui/DateField';
 import { errorMessage } from '@/components/staff/sales/types';
 import { firstTime } from '@/components/staff/calendar/EventForm';
 import { FIELD, LABEL, PLAIN, PRIMARY, Problem } from '@/components/staff/calendar/Popup';
-import { newClientId } from '@/components/tasks/types';
+import { newClientId, todayIST } from '@/components/tasks/types';
 import { addDays, dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { conflictOf, createCompanyEvent, updateCompanyEvent, useClashes, usePickList } from './api';
+import FindTime from './FindTime';
 import { repeatBody, repeatForDay, repeatForm, repeatProblem } from './recurrence';
 import type { Draft } from './QuickAdd';
 import RepeatFields from './RepeatFields';
@@ -138,6 +139,8 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
   const clash = useClashes(personal || !f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
   // Private and shared do not turn into each other.
   const kinds = existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
+  const [finding, setFinding] = useState(false);
+  const canFind = !personal && f.kind !== 'deadline' && f.kind !== 'announcement' && !several && !!f.day && (f.mode === 'people' ? f.people.length > 0 : f.mode === 'teams' && f.teams.length > 0);
   const [tried, setTried] = useState(false);
   const flip = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
 
@@ -227,6 +230,13 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
               </div>
             )}
           </fieldset>}
+          {canFind && (
+            <div className="space-y-2">
+              <button type="button" aria-expanded={finding} onClick={() => setFinding(!finding)} className="text-sm font-semibold text-[#0a6b3b] hover:underline">{finding ? 'Hide who is free' : 'Find a time that suits them'}</button>
+              {finding && <FindTime ask={{ kind: f.kind, audience, ...(existing ? { ignore: existing.id } : {}) }} day={f.day} today={todayIST()} startTime={f.allDay ? '' : f.startTime} endTime={f.allDay ? '' : f.endTime}
+                onPick={(t) => { length.current = minutesBetween(t.startTime, t.endTime); set({ ...t, allDay: false, repeat: repeatForDay(f.repeat, f.day, t.day), endDay: t.day }); }} />}
+            </div>
+          )}
         </>
       )}
       <div><label htmlFor="cc-place" className={LABEL}>Place or meeting link (optional)</label>

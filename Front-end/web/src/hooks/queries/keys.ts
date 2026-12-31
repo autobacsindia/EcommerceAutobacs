@@ -331,6 +331,7 @@ export const staffKeys = {
   companyEventHistory: (id: string) => [...staffKeys.calendar(), 'company', 'history', id] as const,
   companyHistory: () => [...staffKeys.calendar(), 'company', 'history-all'] as const,
   companyClashes: (ask: string) => [...staffKeys.calendar(), 'company-clashes', ask] as const,
+  companyAvailability: (ask: string) => [...staffKeys.calendar(), 'company-availability', ask] as const,
   companyHolidays: (year: string) => [...staffKeys.calendar(), 'company', 'holidays', year] as const,
   companyPeople: () => [...staffKeys.all, 'company-calendar-people'] as const,
   /** GTM activity + the daily follow-up target — invalidate after a follow-up, message or call tap. */

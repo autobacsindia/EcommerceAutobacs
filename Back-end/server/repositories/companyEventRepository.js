@@ -47,6 +47,19 @@ const companyEventRepository = {
     return insert(next.doc, next.log, next.notice, session);
   }),
 
+  /**
+   * One person's answer in place of their last one, in one atomic step: two people answering at
+   * once both count. Not a change to the event: no rev, no history, updatedAt stays. null = cancelled.
+   */
+  reply: (id, reply, { forgetBefore, notice }) => inTransaction(async (session) => {
+    const isMine = { $and: [{ $eq: ['$$r.user', reply.user] }, ...(reply.onDay ? [{ $eq: ['$$r.onDay', reply.onDay] }] : [])] };
+    const isOld = { $and: [{ $ne: ['$$r.onDay', ''] }, { $lt: ['$$r.onDay', forgetBefore] }] };
+    const kept = { $filter: { input: { $ifNull: ['$replies', []] }, as: 'r', cond: { $not: [{ $or: [isMine, isOld] }] } } };
+    const e = await CompanyEvent.findOneAndUpdate({ _id: id, status: 'live' }, [{ $set: { replies: { $concatArrays: [kept, reply.answer ? [{ $literal: reply }] : []] } } }], { new: true, timestamps: false, updatePipeline: true, session }).lean();
+    if (e && notice) await noticeRepo.add(notice, session);
+    return e;
+  }),
+
   /** Live events that can fall in [from, to] and match `scope`. */
   inRange: (from, to, scope, limit) => CompanyEvent.find({ status: 'live', lastDay: { $gte: from }, firstDay: { $lte: to }, ...scope }, { description: 0 })
     .sort({ firstDay: 1, _id: 1 }).limit(limit).lean(),
