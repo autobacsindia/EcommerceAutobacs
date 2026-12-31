@@ -91,6 +91,44 @@ export interface MyMonth {
   ratingsExcluded: number;
 }
 
+/** Sales that reach a level: one more order, or more orders like the one entered. `null` = not reachable. */
+export interface SalesNeeded { oneOrder: number | null; sameOrders: { count: number; total: number } | null }
+
+export interface Standing {
+  points: number;
+  ledgerPoints: number;
+  slab: string | null;
+  ratePerPoint: number;
+  payout: number;
+  returnRate: number;
+  returnFactor: number;
+  ratingFactor: number;
+  next: (NextSlab & { sales: SalesNeeded }) | null;
+}
+
+/** GET /incentives/me/calculator — an estimate; amounts are with or without GST, as asked. */
+export interface PointsEstimate {
+  month: string;
+  /** What every "sales needed" amount assumes: GST basis, and whether a discount or other detail is in it. */
+  includesGst: boolean;
+  usesDetails: boolean;
+  current: Standing;
+  calculation: {
+    amount: number; includesGst: boolean; billed: number; gst: number; valueExGst: number; pointsPerRupee: number;
+    portions: { from: number; to: number; multiplier: number; points: number }[];
+    valuePoints: number; discountPercent: number; discountKeep: number; specialSourcing: boolean; sourcingKeep: number; isB2B: boolean;
+    corePoints: number; orderBonus: number; priorityPoints: number; total: number;
+  } | null;
+  after: Standing | null;
+  levels: (Slab & { pointsToGo: number; sales: SalesNeeded | null })[];
+  options: {
+    gstRate: number; maxAmount: number; discountKeep: Rules['discountKeep']; specialSourcingKeep: number;
+    perOrderBonus: number; perOrderBonusMinValue: number; b2bDealerDiscountPercent: number;
+    priority: { key: string; label: string; b2c: number; b2b: number }[];
+  };
+  policy: { rating: Rules['rating']; returnRateThresholdPercent: number; returnPenaltyMultiplier: number; returnWindowDays: number };
+}
+
 export interface MyOrderLine {
   _id: string;
   type: 'earn' | 'reverse';
@@ -254,6 +292,10 @@ export function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
+/** How far `points` is from the level it is in (`from`) to the next one (`to`), 0–100. */
+export const levelProgress = (points: number, from: number, to: number | null) =>
+  (to === null ? 100 : Math.max(0, Math.min(100, ((points - from) / (to - from)) * 100)));
+
 export const points = (n: number) => Math.round(n).toLocaleString('en-IN');
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
