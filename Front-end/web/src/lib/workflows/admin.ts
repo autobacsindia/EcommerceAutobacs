@@ -191,7 +191,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
       { title: 'Record it', icon: 'edit', link: HAND, do: ['You or HR press **Record a resignation** and type the last day.'] },
       { title: 'Choose who takes over', icon: 'move', link: HAND, do: ['Ask the team head who it should be. Name the person and press **Start handover**. Tasks, leads and quotations move together.'] },
       { title: 'Check that nothing is left', icon: 'list', link: HAND, do: ['Open the person’s handover again and look for work that is still open.'] },
-      { title: 'Remove access on the last day', icon: 'lock', link: STAFF, do: ['Remove the login. HR marking them as left does not do this.'] },
+      { title: 'Access ends by itself', icon: 'lock', link: STAFF, do: ['Their login switches off the day after the last day. To end it sooner, remove it here.'] },
       { title: 'Look back later', icon: 'clock', link: a('past-members', 'Past members'), do: ['Their history stays under **Past members**.'] },
     ],
   },

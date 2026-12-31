@@ -21,6 +21,7 @@
  */
 import * as Sentry from '@sentry/node';
 import userRepository from '../repositories/userRepository.js';
+import departureRepository from '../repositories/staffDepartureRepository.js';
 import handoverRepository from '../repositories/staffHandoverRepository.js';
 import { releaseFromLeavers } from './staffTaskService.js';
 
@@ -35,6 +36,8 @@ async function leaversSince(from) {
     userRepository.findAccessRemovedSince(new Date(`${from}T00:00:00+05:30`)),
   ]);
   const out = new Map(removed.map((u) => [idOf(u), null]));
+  // Losing access closes the resignation, so the replacement on it is read from closed ones too.
+  if (removed.length) for (const d of await departureRepository.successorsOf(removed.map((u) => u._id))) out.set(idOf(d.user), d.successor);
   for (const d of left) if (d.lastDay >= from || out.has(idOf(d.user))) out.set(idOf(d.user), d.successor || null);
   return out;
 }

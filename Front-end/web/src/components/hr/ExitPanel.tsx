@@ -164,6 +164,7 @@ function OpenExit({ exit, onDone }: { exit: ExitCase; onDone: () => Promise<unkn
       <p className="text-gray-900">
         Last working day: <strong>{dayLabel(exit.lastDay)}</strong> <span className="text-gray-500">({exit.noticeDays} days&apos; notice)</span>
       </p>
+      <p className="text-xs text-gray-500">Their staff login switches off by itself the day after.</p>
       {exit.reason && <p className="text-gray-600">{exit.reason}</p>}
 
       {exit.assets.length > 0 && (

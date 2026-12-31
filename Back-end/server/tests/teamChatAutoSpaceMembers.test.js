@@ -170,7 +170,7 @@ describe('Team chat — the admin manages automatic spaces', () => {
       expect((await hari.post(`/channels/${id}/members`, { userIds: [olu.id] })).status).toBe(403);
       const customer = await User.create({ name: 'Cust', email: 'cust@example.com', role: 'customer', phone: '9876543210', passwordHash: 'x' });
       expect((await boss.post(`/channels/${id}/members`, { userIds: [String(customer._id)] })).status).toBe(400);
-      await StaffDeparture.collection.insertOne({ user: ravi.user._id, active: true, lastDay: '2026-01-01' });
+      await StaffDeparture.collection.insertOne({ user: ravi.user._id, active: true, lastDay: '2026-01-01', createdAt: new Date() });
       expect(names((await info(boss, id)).members)).toEqual(['Hari', 'Mona']);
       expect((await boss.post(`/channels/${id}/members`, { userIds: [ravi.id] })).status).toBe(400);
     });
