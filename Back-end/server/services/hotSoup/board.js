@@ -20,6 +20,8 @@ import AppError from '../../utils/AppError.js';
 import { loadHotSoupConfig, HEAT_LEVELS, SOUP_SOURCES } from '../../config/hotSoup.js';
 import { FOLLOWUP_REASONS } from '../../config/followUp.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
+import staffTaskRepository from '../../repositories/staffTaskRepository.js';
+import { peopleOf, updateTask } from '../staffTaskService.js';
 import { loadPeople, isActiveStaff, FALLBACK_SOURCES, ADMIN_TO_ACT_SOURCE } from '../followUp/people.js';
 import { collectOpenItems, collectOpenItemsCached, attachRows, heldBy, resetSoupSnapshot } from './items.js';
 
@@ -171,6 +173,8 @@ export async function assignSoup(viewer, { key, userId }, { now = new Date(), en
   }
   if (item.owner.id === idOf(target._id)) throw fail(`${target.name} already holds this.`, 409);
 
+  if (item.subject === 'task') return giveTask(viewer, item, target, people, repo, now);
+
   const row = await repo.ensure(key, item.seed);
   if (!row?.open) throw fail('That item is no longer waiting.', 404);
   const person = { user: target._id, name: target.name || '', team: target.staff?.team || '' };
@@ -186,6 +190,24 @@ export async function assignSoup(viewer, { key, userId }, { now = new Date(), en
   if (!updated) throw fail('That item is no longer waiting.', 404);
   resetSoupSnapshot(); // this replica shows it at once; others within a minute
   return { item: { ...item, owner: { id: idOf(target._id), name: person.name, team: person.team, source: 'assigned' } }, row: updated, from: item.owner };
+}
+
+/**
+ * A task is handed over on the task itself, so whoever gets it can finish it:
+ * noted on the soup alone, they would hold a task they may not touch. Anyone on it
+ * who still works here stays; the record of who changed it is the task's history.
+ */
+async function giveTask(viewer, item, target, people, repo, now) {
+  const row = await repo.ensure(item.key, item.seed);
+  const t = await staffTaskRepository.findById(item.seed.ref);
+  if (!row?.open || !t || t.bucket !== 'open') throw fail('That item is no longer waiting.', 404);
+  const stay = peopleOf(t).map((p) => idOf(p.user)).filter((id) => isActiveStaff(people.byId.get(id)));
+  await updateTask(viewer, t._id, { rev: t.rev, assigneeIds: [...new Set([...stay, idOf(target._id)])] });
+  // The old holder's step is over; the new one starts with the new person.
+  const closed = await repo.resolve(row._id, now, 'moved_on');
+  resetSoupSnapshot();
+  const owner = { id: idOf(target._id), name: target.name || '', team: target.staff?.team || '', source: 'holder' };
+  return { item: { ...item, owner }, row: closed || row, from: item.owner };
 }
 
 /** Items that went late per IST day over the last `days`, per source. */

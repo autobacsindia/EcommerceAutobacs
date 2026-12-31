@@ -56,10 +56,11 @@ const loadSeller = (q) => userRepository.model.findById(idOf(q.salesUser)).selec
 /** Who gets the "approval needed" pop-up: admins and the seller's team heads (not the seller or requester). */
 async function notifyApprovers(q, actor) {
   try {
-    const people = await userRepository.model.find({
+    // withoutLeft: a head past their last day is not asked to decide anything.
+    const people = await userRepository.model.find(await userRepository.withoutLeft({
       $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true, 'staff.team': STAFF_TEAMS.SALES, 'staff.isHead': true }],
       _id: { $nin: [idOf(q.salesUser), idOf(actor._id)] },
-    }).select('_id role').lean();
+    })).select('_id role').lean();
     if (!people.length) return;
     const a = q.discountApproval;
     // The phone line shows on a lock screen: no customer, amount or reason. Never throws.

@@ -148,7 +148,8 @@ function shape(d, viewer, { full = false, today = todayIST(), left = false } = {
 async function loadSuccessor(leaverId, successorId) {
   if (!successorId) return { successor: null, successorName: '' };
   if (same(successorId, leaverId)) throw fail('Choose someone else to take over.', 400);
-  const person = await userRepository.findById(successorId);
+  // Not findById: someone past their own last day still has an active account.
+  const [person] = await userRepository.findChatUsersByIds([successorId]);
   if (!isActiveStaff(person)) throw fail('Choose an active team member to take over.', 400);
   return { successor: person._id, successorName: person.name || '' };
 }

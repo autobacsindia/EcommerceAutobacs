@@ -13,6 +13,9 @@
  *   status    the same, plus the people doing it — never a follower
  *   people    whoever gave it, those heads and the admin — anyone in the panel
  *             (the people doing it cannot pass it on)
+ *   cover     everyone on it has left and its team has no head: the team's members
+ *             hold it (as in the hot soup), so they may move it and pass it on
+ *             (services/taskCover.js)
  *   follow    anyone who sees it may follow or stop following it themselves;
  *             the editors may add or remove anyone in the panel
  *   comments  everyone who sees it
@@ -74,6 +77,8 @@ import { getTaskRules, checkDue, daysAhead } from './taskDueRules.js';
 import { listForTask, liveList } from './staffTaskListService.js';
 import { inProjectAccess, loadVisibleProject, projectForTask, projectName, projectById, stageFor } from './staffProjectService.js';
 import { orderNumber } from './invoiceService.js';
+import { withCover, soupTeamOf } from './taskCover.js';
+import { resetSoupSnapshot } from './hotSoup/snapshot.js';
 import { cleanRepeat, nextDueOn, shiftStart, repeatLabel, sameRepeat } from './taskRepeat.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { STAFF_TEAM_LABELS } from '../config/staff.js';
@@ -188,8 +193,16 @@ const inTaskProject = (u, t) => !!t.project && inProjectAccess(u, t.project);
 const ownPersonal = (u, t) => same(u?._id, t.createdBy);
 export const canSee = (u, t) => (t.personal ? ownPersonal(u, t) : isAdmin(u) || isDoing(u, t) || isFollowing(u, t) || same(u?._id, t.createdBy) || teamOnTask(u, t) || inTaskProject(u, t) || awaitsHead(u, t));
 export const canEdit = (u, t) => (t.personal ? ownPersonal(u, t) : isAdmin(u) || same(u?._id, t.createdBy) || headOnTask(u, t));
-const canSetStatus = (u, t) => canEdit(u, t) || isDoing(u, t);
-const canReassign = (u, t) => !t.personal && canEdit(u, t);
+/** Everyone on `t` has left and `u`'s team holds it now (`coverTeam`: services/taskCover.js). */
+const covers = (u, t) => !!t.coverTeam && teamOf(u) === t.coverTeam;
+/** `u` is the one who marked it done, so may take that back. (Only a whole task has its history.) */
+function finishedBy(u, t) {
+  if (t.bucket !== 'done' || !t.history) return false;
+  const last = t.history.findLast((h) => h.action === 'status');
+  return same(last?.by, u?._id);
+}
+const canSetStatus = (u, t) => canEdit(u, t) || isDoing(u, t) || covers(u, t) || (finishedBy(u, t) && canSee(u, t));
+const canReassign = (u, t) => !t.personal && (canEdit(u, t) || covers(u, t));
 
 /*
   ── Who approves a date (owner, 2026-11-30) ─────────────────────────────────
@@ -555,7 +568,10 @@ export function shape(t, viewer, { full = false, today = todayIST(), now = timeI
     needsReason: late && !t.personal && isDoing(viewer, t) && lr?.status !== 'pending',
     // The first person, for screens that show one; `assignees` is everyone.
     assignee: { id: idOf(peopleOf(t)[0]?.user), name: peopleOf(t)[0]?.name || '' },
-    assignees: peopleOf(t).map((p) => ({ id: idOf(p.user), name: p.name || '' })),
+    // `left`: no longer works here (open tasks only; finished ones stay under their name).
+    assignees: peopleOf(t).map((p) => ({ id: idOf(p.user), name: p.name || '', ...(t.gone?.includes(idOf(p.user)) && { left: true }) })),
+    // Everyone on it has left: it waits for someone to finish it or take it over.
+    orphaned: !!t.orphaned,
     followers: followersOf(t).map((p) => ({ id: idOf(p.user), name: p.name || '' })),
     following: isFollowing(viewer, t),
     team: t.team || null,
@@ -792,7 +808,7 @@ const dueText = (t) => (t.dueOn ? `due ${dueKey(t.dueOn, t.dueTime)}` : '');
 async function notifyAssigned(t, actor, ids, key = revKey(t, 'assigned')) {
   await toInbox(t, actor, ids, { kind: 'assigned', key, text: dueText(t) });
   void notifyPeople(t, actor, ids, {
-    title: `New task from ${actor.name || 'your team'}`,
+    title: `New task from ${(actor._id && actor.name) || 'your team'}`,
     body: `T-${t.number} · ${t.title}${t.dueOn ? ` · ${dueText(t)}` : ''}`,
   });
 }
@@ -853,7 +869,14 @@ async function loadVisible(actor, id) {
   const t = await staffTaskRepository.findById(id);
   // Not "forbidden": a task you cannot see does not exist for you.
   if (!t || !canSee(actor, t)) throw fail('Task not found.', 404);
+  await withCover([t]);
   return t;
+}
+
+/** A task just saved, as `actor` sees it: who covers it may have changed with the save. */
+async function shapeSaved(t, actor) {
+  await withCover([t]);
+  return shape(t, actor, { full: true });
 }
 
 /**
@@ -1051,7 +1074,7 @@ export async function listTasks(actor, { view = 'mine', state = 'open', due, due
       find: staffTaskRepository.pageSorted,
     });
     return {
-      tasks: await withTime(items.map((t) => shape(t, actor, { today, now }))),
+      tasks: await withTime((await withCover(items)).map((t) => shape(t, actor, { today, now }))),
       nextCursor,
       sort,
       ...(counted ? { summary: await counted } : {}),
@@ -1062,7 +1085,7 @@ export async function listTasks(actor, { view = 'mine', state = 'open', due, due
   const more = rows.length > TASK_PAGE_SIZE;
   const tasks = more ? rows.slice(0, TASK_PAGE_SIZE) : rows;
   return {
-    tasks: await withTime(tasks.map((t) => shape(t, actor, { today, now }))),
+    tasks: await withTime((await withCover(tasks)).map((t) => shape(t, actor, { today, now }))),
     nextCursor: more ? encodeCursor(tasks[tasks.length - 1]) : null,
     sort: 'due',
     ...(counted ? { summary: await counted } : {}),
@@ -1561,6 +1584,10 @@ async function applyUpdate(actor, t, input, req) {
       Object.assign(set, personFields(list));
       note('assignee', namesOf(before), namesOf(list));
       added = list.filter((p) => !before.some((b) => same(b.user, p.user))).map((p) => p.user);
+      // Covering for someone who left and passing it to another team: they keep seeing what they passed on.
+      if (covers(actor, t) && !canSee(actor, { ...t, ...set })) {
+        set.followers = [...followersOf(t), { user: actor._id, name: actor.name || '' }];
+      }
     }
   }
   // The list: a new one sent, or the old one dropped when the task left its team.
@@ -1665,6 +1692,9 @@ async function applyUpdate(actor, t, input, req) {
   const next = await staffTaskRepository.updateIfRev(t._id, rev, set, entries, more);
   if (!next) throw fail('Someone changed this task just now. It has been reloaded — check it and try again.', 409);
 
+  // It left the hot soup, came back, or changed hands: the next view of the soup reads afresh.
+  if (next.bucket !== t.bucket || set.assignees || next.dueOn !== t.dueOn) resetSoupSnapshot();
+
   // Sub-tasks follow their parent's archive; a parent's count follows its sub-tasks.
   if (set.archivedAt !== undefined) await moveSubtasksWith(actor, next, !!set.archivedAt, req);
   if (t.parent && next.bucket !== t.bucket) await recountSubtasks(t.parent.task);
@@ -1679,11 +1709,59 @@ async function applyUpdate(actor, t, input, req) {
   if (set.status !== undefined) await notifyStatus(next, actor, added);
   if (set.dueApproval?.status === 'pending') await notifyApprovers(next, actor);
   const copy = next.bucket === 'done' && t.bucket !== 'done' ? await makeNextRepeat(actor, next, req) : null;
-  return shape(withNext(next, copy), actor, { full: true });
+  return shapeSaved(withNext(next, copy), actor);
 }
 
 /** The task as just saved, pointing at the repeat copy made after the save (so "Next: T-…" shows at once). */
 const withNext = (t, copy) => (copy && !t.repeatNext ? { ...t, repeatNext: { task: copy._id, number: copy.number } } : t);
+
+/** The people fields a task keeps once those who have left are taken off (unchanged when nobody has, or nobody can take over). */
+async function peopleStillHere(t) {
+  const kept = {
+    assignee: t.assignee, assigneeName: t.assigneeName || '', team: t.team ?? null,
+    ...(t.assignees ? { assignees: t.assignees } : {}), ...(t.teams ? { teams: t.teams } : {}),
+  };
+  if (t.personal) return kept;
+  const next = await nextHolders(t);
+  if (!next) return kept;
+  return personFields(await nextPeople(SYSTEM_ACTOR, t, next.ids));
+}
+
+/**
+ * Who should be on `t` now that someone on it has left: the others already on it;
+ * else `successor` (the replacement named on the resignation), the head of its
+ * team, or the team's only member. Null when nobody on it has left, or when it
+ * stays with a team of several to pick up (services/taskCover.js).
+ * @returns {Promise<{ ids: string[], how: 'others'|'successor'|'head'|'member' }|null>}
+ */
+export async function nextHolders(t, successor = null) {
+  const on = peopleOf(t).map((p) => idOf(p.user));
+  const here = new Set((await userRepository.findChatUsersByIds([...on, successor].filter(Boolean))).map((u) => idOf(u._id)));
+  const stay = on.filter((x) => here.has(x));
+  if (stay.length === on.length) return null;
+  if (stay.length) return { ids: stay, how: 'others' };
+  if (successor && here.has(idOf(successor))) return { ids: [idOf(successor)], how: 'successor' };
+  const team = soupTeamOf(t);
+  if (!team) return null;
+  const members = await userRepository.findActiveStaff(team);
+  const head = members.find(isHead);
+  if (head) return { ids: [idOf(head._id)], how: 'head' };
+  return members.length === 1 ? { ids: [idOf(members[0]._id)], how: 'member' } : null;
+}
+
+/**
+ * Take whoever has left off open task `id` and give it to nextHolders. One write
+ * against the rev it was read at, so a second run, or a person changing it at the
+ * same moment, never overwrites. Null when there is nothing to do.
+ */
+export async function releaseFromLeavers(id, { successor = null, apply = true } = {}) {
+  const t = await staffTaskRepository.findById(id);
+  if (!t || t.bucket !== 'open' || t.personal) return null;
+  const next = await nextHolders(t, successor);
+  if (!next) return null;
+  if (apply) await applyUpdate(LEAVER_ACTOR, t, { rev: t.rev, assigneeIds: next.ids });
+  return { id: idOf(t._id), number: t.number, status: t.status, dueOn: t.dueOn || null, was: peopleOf(t).map((p) => idOf(p.user)), ...next };
+}
 
 /**
  * A repeating task was just marked done: make its next copy, due on the next
@@ -1722,6 +1800,8 @@ export async function makeNextRepeat(actor, src, req) {
   const list = src.list ? await liveList(src.list) : null;
   const status = stage ? stage.type : 'todo';
   const now = new Date();
+  // Whoever has left since is not given the next one. All of them left: whoever takes over their work.
+  const people = await peopleStillHere(src);
   const number = await counterRepository.next(COUNTER);
   let copy;
   try {
@@ -1737,11 +1817,7 @@ export async function makeNextRepeat(actor, src, req) {
       ...(src.tags?.length ? { tags: src.tags } : {}),
       ...(stage ? { stage: stage._id, stageName: stage.name } : {}),
       ...(projectList ? { projectList: projectList._id } : {}),
-      assignee: src.assignee,
-      assigneeName: src.assigneeName || '',
-      team: src.team ?? null,
-      ...(src.assignees ? { assignees: src.assignees } : {}),
-      ...(src.teams ? { teams: src.teams } : {}),
+      ...people,
       ...(src.followers?.length ? { followers: src.followers } : {}),
       ...(src.personal ? { personal: true } : {}),
       ...(src.estimateMinutes ? { estimateMinutes: src.estimateMinutes } : {}),
@@ -1753,7 +1829,7 @@ export async function makeNextRepeat(actor, src, req) {
       repeat: { every: src.repeat.every, unit: src.repeat.unit, ...(src.repeat.day ? { day: src.repeat.day } : {}) },
       repeatOf: src._id,
       ...placeOf({ status, dueOn, dueTime: src.dueTime || null }),
-      history: [{ at: now, by: actor._id, byName: actor.name || '', action: 'created', from: `repeat of T-${src.number}`, to: namesOf(peopleOf(src)) }],
+      history: [{ at: now, by: actor._id, byName: actor.name || '', action: 'created', from: `repeat of T-${src.number}`, to: namesOf(peopleOf(people)) }],
     });
   } catch (err) {
     // Two "done"s at the same moment: the unique index let one copy through.
@@ -1805,7 +1881,7 @@ export async function decideDueApproval(actor, id, { rev: rawRev, decision, note
   if (!next) throw fail('Someone changed this task just now. It has been reloaded — check it and try again.', 409);
   auditLogger.logAction(req, 'UPDATE', 'StaffTask', t._id, { number: t.number, dueApproval: status, dueOn: a.dueOn });
   await notifyDueDecision(next, actor);
-  return shape(next, actor, { full: true });
+  return shapeSaved(next, actor);
 }
 
 // ── A new date: asked by the person doing it, approved by whoever gave it ──
@@ -1855,7 +1931,9 @@ async function notifyNewDateAsked(t, actor) {
 }
 
 /** No person did it: deadline alerts come from the system (services/taskAlertService.js). */
-const SYSTEM_ACTOR = Object.freeze({ _id: null, name: '' });
+const SYSTEM_ACTOR = Object.freeze({ _id: null, name: '', role: 'admin' });
+/** The system, taking a leaver off their open tasks: named in the history, so nobody wonders who did it. */
+const LEAVER_ACTOR = Object.freeze({ _id: null, name: 'Automatic (someone left)', role: 'admin' });
 
 /**
  * One deadline alert about task `t` to `ids`: an Inbox line keyed by `key` (so a
@@ -1900,7 +1978,7 @@ export async function acceptTask(actor, id, input = {}, req) {
   const next = await staffTaskRepository.updateIfRev(t._id, rev, { assignees }, [entry]);
   if (!next) throw fail(STALE, 409);
   auditLogger.logAction(req, 'UPDATE', 'StaffTask', t._id, { number: t.number, accepted: true });
-  return shape(next, actor, { full: true });
+  return shapeSaved(next, actor);
 }
 
 /**
@@ -1955,7 +2033,7 @@ export async function askNewDate(actor, id, input = {}, req) {
   if (!next) throw fail(STALE, 409);
   auditLogger.logAction(req, 'UPDATE', 'StaffTask', t._id, { number: t.number, lateRequest: 'asked', late, atStart, reason, fromDue, to: dueKey(dueOn, dueTime) });
   await notifyNewDateAsked(next, actor);
-  return shape(next, actor, { full: true });
+  return shapeSaved(next, actor);
 }
 
 /**
@@ -2030,7 +2108,7 @@ export async function decideNewDate(actor, id, input = {}, req) {
   if (!next) throw fail(STALE, 409);
   auditLogger.logAction(req, 'UPDATE', 'StaffTask', t._id, { number: t.number, lateRequest: next.lateRequest.status, due: dueKey(next.dueOn, next.dueTime) });
   await notifyNewDateDecided(next, actor);
-  return shape(next, actor, { full: true });
+  return shapeSaved(next, actor);
 }
 
 /** A sub-task archived with (or apart from) its parent comes back only once the parent is back. */
@@ -2361,7 +2439,7 @@ export async function changeFollowers(actor, id, { add = [], remove = [] } = {})
   if (followersOf(t).length - toRemove.length + toAdd.length > FOLLOWERS_MAX) throw fail(FOLLOWERS_FULL, 400);
 
   const next = await writeFollowers(actor, t, await loadFollowers(actor, toAdd), toRemove);
-  return { task: canSee(actor, next) ? { ...shape(next, actor, { full: true }), siblings: await siblingsOf(actor, next) } : null };
+  return { task: canSee(actor, next) ? { ...(await shapeSaved(next, actor)), siblings: await siblingsOf(actor, next) } : null };
 }
 
 // ── Comments ────────────────────────────────────────────────────────────────

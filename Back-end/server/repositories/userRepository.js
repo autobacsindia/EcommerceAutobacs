@@ -1,6 +1,8 @@
 import BaseRepository from './baseRepository.js';
 import User from '../models/User.js';
 import StaffDeparture from '../models/StaffDeparture.js';
+import EmployeeProfile from '../models/hr/EmployeeProfile.js';
+import { STAFF_TEAMS } from '../config/staff.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { escapeRegex as escapeRegexForSearch } from '../utils/listQuery.js';
 
@@ -221,10 +223,44 @@ class UserRepository extends BaseRepository {
    * alone still calls them staff: this is the other half of "no longer works
    * here". The last day itself is still a working day. Cancelled and closed
    * records have no `active` flag, so they never match. Rides staff_departure_due.
+   *
+   * HR can also record the exit on the employee file alone (services/hr/exit), so a
+   * last day passed there counts the same. Someone given access again after that day
+   * has come back, and is not left out.
    */
   async findLeftStaffIds(today = formatIsoDateIST(new Date())) {
-    const rows = await StaffDeparture.find({ active: true, lastDay: { $lt: today } }).select('user').limit(1000).lean();
-    return rows.map((d) => d.user);
+    return (await this.findLeftStaff(today)).map((d) => d.user);
+  }
+
+  /** The same people with the last day recorded for each: `{ user, lastDay, successor }`. */
+  async findLeftStaff(today = formatIsoDateIST(new Date())) {
+    // One round trip: this rides on nearly every staff read (withoutLeft).
+    const rows = await StaffDeparture.aggregate([
+      { $match: { active: true, lastDay: { $lt: today } } },
+      { $limit: 1000 },
+      { $project: { _id: 0, user: 1, lastDay: 1, successor: 1 } },
+      { $unionWith: {
+        coll: EmployeeProfile.collection.name,
+        pipeline: [
+          { $match: { status: { $in: ['notice', 'exited'] }, exitDate: { $type: 'string', $lt: today }, user: { $type: 'objectId' } } },
+          { $limit: 1000 },
+          { $lookup: { from: User.collection.name, localField: 'user', foreignField: '_id', pipeline: [{ $project: { 'staff.addedAt': 1 } }], as: 'login' } },
+          { $project: { _id: 0, user: 1, lastDay: '$exitDate', addedAt: { $first: '$login.staff.addedAt' } } },
+        ],
+      } },
+    ]);
+    const seen = new Set();
+    return rows.filter((d) => {
+      const back = d.addedAt && formatIsoDateIST(new Date(d.addedAt)) > d.lastDay;
+      if (back || seen.has(String(d.user))) return false;
+      seen.add(String(d.user));
+      return true;
+    });
+  }
+
+  /** Whose staff access was removed at or after `since`. A handful of rows a year (staff_past_members). */
+  async findAccessRemovedSince(since) {
+    return User.find({ 'staff.team': { $in: Object.values(STAFF_TEAMS) }, 'staff.active': false, 'staff.deactivatedAt': { $gte: since } }).select('staff.team staff.deactivatedAt').limit(1000).lean();
   }
 
   /** `filter`, minus the people findLeftStaffIds names (no-op when nobody has left). */
@@ -259,7 +295,7 @@ class UserRepository extends BaseRepository {
   /** Active heads of `teams` (the managers of a task's due date). A handful of rows. */
   async findTeamHeads(teams) {
     if (!teams?.length) return [];
-    return User.find({ role: 'staff', 'staff.active': true, 'staff.isHead': true, 'staff.team': { $in: teams } })
+    return User.find(await this.withoutLeft({ role: 'staff', 'staff.active': true, 'staff.isHead': true, 'staff.team': { $in: teams } }))
       .select('_id name role staff').lean();
   }
 

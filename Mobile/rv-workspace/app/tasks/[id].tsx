@@ -21,6 +21,7 @@ import { richTextToPlain } from '../../src/lib/richText';
 import { minutesText, openSubtasksQuestion, repeatText, stageOf } from '../../src/lib/taskDetails';
 import { TASK_FILES_MAX } from '../../src/lib/taskFiles';
 import { followerCandidates, followerChange, followersLine } from '../../src/lib/tasks';
+import { leaverNote, mayReassign } from '../../src/lib/leaverTask';
 import { DEFAULT_TASK_RULES, dueCheck, dueRequired } from '../../src/lib/taskDueRules';
 import { useMe } from '../../src/auth/session';
 import { DatePanel } from '../../src/tasks/DatePanel';
@@ -121,8 +122,8 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<Edit
     onError: onFail,
   });
   const tabs: { value: EditTab; label: string }[] = [
-    { value: 'date', label: 'Due date' }, { value: 'priority', label: 'Priority' },
-    ...(t.personal ? [] : [{ value: 'people' as const, label: 'People' }]),
+    ...(t.can.edit ? [{ value: 'date' as const, label: 'Due date' }, { value: 'priority' as const, label: 'Priority' }] : []),
+    ...(!mayReassign(t) ? [] : [{ value: 'people' as const, label: 'People' }]),
     ...(t.can.followers ? [{ value: 'followers' as const, label: 'Followers' }] : []),
   ];
 
@@ -246,6 +247,7 @@ function TaskScreenContent() {
   });
   const stage = useMutation({ mutationFn: (stageId: string) => tasksApi.update(q.data!, { stageId }), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
   const accept = useMutation({ mutationFn: () => tasksApi.accept(q.data!), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
+  const take = useMutation({ mutationFn: () => tasksApi.update(q.data!, { assigneeIds: [me.id] }), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
   const followMe = useMutation({
     mutationFn: (on: boolean) => tasksApi.setFollowers(id, on ? { add: [me.id] } : { remove: [me.id] }),
     meta: { haptic: true },
@@ -262,7 +264,8 @@ function TaskScreenContent() {
   if (v.kind === 'failed') return <Screen><ErrorState message={errorMessage(v.error)} onRetry={() => void q.refetch()} /></Screen>;
   const t = v.data;
   const notes = richTextToPlain(t.description);
-  const busy = status.isPending || stage.isPending || accept.isPending;
+  const busy = status.isPending || stage.isPending || accept.isPending || take.isPending;
+  const left = leaverNote(t);
   const due = dueWords(t);
   const history = t.history ?? [];
   const live = t.bucket !== 'archived';
@@ -325,11 +328,11 @@ function TaskScreenContent() {
           <Avatar name={t.createdBy.name || '?'} size={24} />
           <T kind="bodyBold">{t.createdBy.name || 'Your team'}</T>
         </View>
-        <Pressable disabled={!t.can.edit || !!t.personal} onPress={() => setEditing('people')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole={t.can.edit ? 'button' : undefined}>
+        <Pressable disabled={!mayReassign(t)} onPress={() => setEditing('people')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole={mayReassign(t) ? 'button' : undefined}>
           <T kind="caption" style={{ width: 64 }}>For</T>
           <AvatarStack names={t.assignees.map((a) => a.name)} max={4} size={24} />
-          <T kind="small" style={{ flex: 1 }} numberOfLines={1}>{t.assignees.map((a) => a.name).join(', ')}</T>
-          {t.can.edit ? <Ionicons name="chevron-forward" size={16} color={colors.muted} /> : null}
+          <T kind="small" style={{ flex: 1 }} numberOfLines={1}>{t.assignees.map((a) => (a.left ? `${a.name} (left)` : a.name)).join(', ')}</T>
+          {mayReassign(t) ? <Ionicons name="chevron-forward" size={16} color={colors.muted} /> : null}
         </Pressable>
         <Pressable disabled={!t.can.edit} onPress={() => setEditing('date')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole={t.can.edit ? 'button' : undefined}>
           <T kind="caption" style={{ width: 64 }}>Due</T>
@@ -394,6 +397,20 @@ function TaskScreenContent() {
           <T kind="bodyBold" style={{ color: colors.info }}>This task is new for you</T>
           <T kind="small">Accept it so {t.createdBy.name || 'the giver'} knows you have taken it on.</T>
           <Button label="Accept task" variant="primary" icon="hand-right-outline" loading={accept.isPending} onPress={() => accept.mutate()} />
+        </Card>
+      ) : null}
+
+      {left ? (
+        <Card style={{ gap: spacing.sm, backgroundColor: colors.warnSoft, borderColor: colors.warnSoft }}>
+          <T kind="bodyBold">{left.title}</T>
+          <T kind="small">{left.text}</T>
+          {left.canDone ? <Button label="Mark as done" variant="primary" icon="checkmark-done-outline" loading={status.isPending} disabled={busy} onPress={() => { if (openSubs) setAsking(true); else status.mutate('done'); }} /> : null}
+          {left.canGive ? (
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {me.role !== 'admin' ? <Button label="I’ll take it over" style={{ flex: 1 }} loading={take.isPending} disabled={busy} onPress={() => take.mutate()} /> : null}
+              <Button label="Give to someone" style={{ flex: 1 }} disabled={busy} onPress={() => setEditing('people')} />
+            </View>
+          ) : null}
         </Card>
       ) : null}
 

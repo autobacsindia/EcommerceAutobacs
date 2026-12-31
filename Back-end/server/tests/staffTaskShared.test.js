@@ -239,7 +239,7 @@ describe('changing who does it', () => {
     const t = await sharedTask();
     await User.updateOne({ _id: procA._id }, { $set: { 'staff.active': false } });
     const next = await tasks.updateTask(procHead, t.id, { rev: t.rev, assigneeIds: [String(procA._id)] }, req);
-    expect(next.assignees).toEqual([{ id: String(procA._id), name: 'Arun' }]);
+    expect(next.assignees).toEqual([{ id: String(procA._id), name: 'Arun', left: true }]);
     expect((await raw(t.id)).teams).toEqual(['procurement']);
   });
 
