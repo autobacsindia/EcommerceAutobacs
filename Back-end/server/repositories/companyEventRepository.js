@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import CompanyEvent from '../models/CompanyEvent.js';
 import CompanyEventChange from '../models/CompanyEventChange.js';
+import { PERSONAL } from '../config/companyCalendar.js';
 import noticeRepo from './companyNoticeRepository.js';
 
 /** Data access for the company calendar. Who may do what: services/companyCalendar/access.js. */
@@ -12,29 +13,38 @@ async function inTransaction(fn) {
     await session.endSession();
   }
 }
-const changeRow = (e, log) => ({ _id: `${e._id}:${e.rev}`, event: e._id, rev: e.rev, title: e.title, at: new Date(), ...log });
+const changeRow = (e, log) => ({ _id: `${e._id}:${e.rev}`, event: e._id, rev: e.rev, title: e.title, at: new Date(), ...(e.kind === PERSONAL && { personal: true }), ...log });
+
+async function insert(doc, log, notice, session) {
+  const [row] = await CompanyEvent.create([doc], { session });
+  const e = row.toObject();
+  await CompanyEventChange.create([changeRow(e, log)], { session });
+  if (notice) await noticeRepo.add(notice, session);
+  return e;
+}
+async function change({ id, rev, set, log, notice, status }, session) {
+  const e = await CompanyEvent.findOneAndUpdate(
+    { _id: id, rev, status }, { $set: set, $inc: { rev: 1 } }, { new: true, runValidators: true, session },
+  ).lean();
+  if (!e) return null;
+  await CompanyEventChange.create([changeRow(e, log)], { session });
+  if (notice) await noticeRepo.add(notice, session);
+  return e;
+}
 
 const companyEventRepository = {
   findById: (id) => CompanyEvent.findById(id).lean(),
 
   /** The event and its first history row together, or neither. A repeated _id throws 11000. */
-  create: (doc, log, notice) => inTransaction(async (session) => {
-    const [row] = await CompanyEvent.create([doc], { session });
-    const e = row.toObject();
-    await CompanyEventChange.create([changeRow(e, log)], { session });
-    await noticeRepo.add(notice, session);
-    return e;
-  }),
+  create: (doc, log, notice) => inTransaction((session) => insert(doc, log, notice, session)),
 
   /** Compare-and-set on `rev`; null = someone else saved first. The history row and the waiting notice commit with it. */
-  update: (id, rev, set, log, notice) => inTransaction(async (session) => {
-    const e = await CompanyEvent.findOneAndUpdate(
-      { _id: id, rev, status: 'live' }, { $set: set, $inc: { rev: 1 } }, { new: true, runValidators: true, session },
-    ).lean();
-    if (!e) return null;
-    await CompanyEventChange.create([changeRow(e, log)], { session });
-    await noticeRepo.add(notice, session);
-    return e;
+  update: (id, rev, set, log, notice, status = 'live') => inTransaction((session) => change({ id, rev, set, log, notice, status }, session)),
+
+  /** End one series and start the next in its place, together or not at all; null = someone else saved first. */
+  split: (old, next) => inTransaction(async (session) => {
+    if (!(await change({ ...old, status: 'live' }, session))) return null;
+    return insert(next.doc, next.log, next.notice, session);
   }),
 
   /** Live events that can fall in [from, to] and match `scope`. */
@@ -51,9 +61,9 @@ const companyEventRepository = {
 
   /** Ids of the events `scope` matches, newest first: cancelled ones too, their history stays readable. */
   idsIn: async (scope, limit) => (await CompanyEvent.find(scope, { _id: 1 }).sort({ _id: -1 }).limit(limit).lean()).map((e) => e._id),
-  /** Changes to every event (`events` null) or to these, newest first, after `at` / `id`. */
+  /** Changes to every event (`events` null; never someone's personal ones) or to these, newest first, after `at` / `id`. */
   changesAcross: (events, after, limit) => CompanyEventChange.find({
-    ...(events ? { event: { $in: events } } : {}),
+    ...(events ? { event: { $in: events } } : { personal: { $ne: true } }),
     ...(after ? { $or: [{ at: { $lt: after.at } }, { at: after.at, _id: { $lt: after.id } }] } : {}),
   }).sort({ at: -1, _id: -1 }).limit(limit).lean(),
 };
