@@ -129,6 +129,7 @@ class CronService {
     this.scheduleHotSoup();
     this.scheduleTaskAlerts();
     this.scheduleLeaverTasks();
+    this.scheduleLeaverAccess();
     this.scheduleCustomerProgress();
     import('./hr/attendance/cronJobs.js').then((m) => m.scheduleHrAttendanceJobs(this)).catch((err) => console.error('[CronService] HR attendance jobs NOT scheduled:', err.message));
     import('./hr/leave/cronJobs.js').then((m) => m.scheduleHrLeaveJobs(this)).catch((err) => console.error('[CronService] HR leave grants NOT scheduled:', err.message));
@@ -662,6 +663,24 @@ class CronService {
       );
     }, { scheduled: true, timezone: 'Asia/Kolkata' });
     this.scheduledTasks.push({ name: 'leaverTasks', task, schedule, description: 'Open tasks of people who have left go to their replacement, team head or team' });
+  }
+
+  /**
+   * Just after midnight, every day: staff access of people whose last day was yesterday
+   * ends (services/staffLeaverAccess.js). The later runs only retry. A last day typed
+   * wrongly can so be corrected until midnight. LEAVER_ACCESS=off stops it.
+   */
+  scheduleLeaverAccess() {
+    const schedule = '5 0-5 * * *';
+    const task = cron.schedule(schedule, () => {
+      if (process.env.LEAVER_ACCESS === 'off') return undefined;
+      return this.withDistributedLock('cron:lock:leaverAccess', 10 * 60, () =>
+        import('./staffLeaverAccess.js').then((m) => m.endLeaversAccess())
+          .then((r) => { if (r.removed || r.failed) console.log(`[CronService] Leavers' access: ${r.removed} removed, ${r.failed} failed`); })
+          .catch((err) => console.error('[CronService] Leavers\' access failed:', err.message))
+      );
+    }, { scheduled: true, timezone: 'Asia/Kolkata' });
+    this.scheduledTasks.push({ name: 'leaverAccess', task, schedule, description: 'Staff access ends the day after someone\'s last day' });
   }
 
   /**

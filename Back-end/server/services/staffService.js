@@ -131,17 +131,23 @@ function resolveTeamScope(actor, requestedTeam) {
 /** Active members and open invites for one team. Any active member may view their own team. */
 export async function listTeam(actor, requestedTeam) {
   const team = resolveTeamScope(actor, requestedTeam);
-  const [members, invites] = await Promise.all([
+  const [members, invites, left] = await Promise.all([
     // Past their last day but access not yet removed: still listed, so it can be removed here.
     userRepository.findActiveStaff(team, { includeLeft: true }),
     staffInviteRepository.findPendingByTeam(team),
+    userRepository.findLeftStaff(),
   ]);
   const now = Date.now();
+  const lastDays = new Map(left.map((d) => [String(d.user), d.lastDay]));
   return {
     team,
     teamLabel: STAFF_TEAM_LABELS[team],
     canManage: isAdmin(actor) || isActiveHead(actor),
-    members: members.map((m) => ({ ...publicMember(m), canViewPassword: canViewPassword(actor, m) })),
+    members: members.map((m) => ({
+      ...publicMember(m), canViewPassword: canViewPassword(actor, m),
+      // Their last day, once it has passed: they are only listed so access can be removed.
+      leftOn: lastDays.get(String(m._id)) || null,
+    })),
     invites: invites.map((i) => ({ ...publicInvite(i), expired: new Date(i.expiresAt).getTime() <= now })),
   };
 }
@@ -272,6 +278,20 @@ export async function deactivateMember(actor, userId, req) {
   await import('./staffLeaverTasks.js').then((m) => m.releaseLeaverTasks())
     .catch((err) => console.error('[Staff] moving a leaver’s tasks failed (the hourly check retries):', err.message));
   return publicMember(target);
+}
+
+/**
+ * The same removal, made by the system the day after `lastDay` (services/staffLeaverAccess.js).
+ * False when they no longer have staff access. Moving their tasks is left to the hourly check.
+ */
+export async function removeLeaverAccess(userId, lastDay) {
+  const updated = await userRepository.revokeStaff(userId, null);
+  if (!updated) return false;
+  await revokeAllRefreshTokens(updated);
+  auditLogger.logAction(null, 'UPDATE', 'User', userId, {
+    change: 'staff_access_removed', team: updated.staff.team, wasHead: updated.staff.isHead, automatic: true, lastDay,
+  });
+  return true;
 }
 
 /**

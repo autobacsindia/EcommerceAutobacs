@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, peopleApi, type Invite, type Member, type TeamList } from '../src/api';
 import { useMe } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
+import { dayLabel } from '../src/lib/handover';
 import { canRemoveMember, filterMembers, isEmail, isIndianMobile, isUsername, MEMBER_SORTS, memberRoles, type MemberSort } from '../src/lib/people';
 import { MEMBERS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
@@ -133,7 +134,9 @@ function MemberCard({ m, team, myId, isAdmin }: { m: Member; team: TeamList; myI
           <T kind="small">{[m.username ? `Login: ${m.username}` : m.email, m.phone].filter(Boolean).join(' · ') || 'No contact details'}</T>
           <T kind="caption">Added {formatWhen(m.addedAt)}</T>
         </View>
-        <Chip label={m.roleLabel || (m.isHead ? 'Head' : 'Member')} tone={m.isHead ? 'info' : 'grey'} />
+        {m.leftOn
+          ? <Chip label={`Left ${dayLabel(m.leftOn)}`} tone="warn" />
+          : <Chip label={m.roleLabel || (m.isHead ? 'Head' : 'Member')} tone={m.isHead ? 'info' : 'grey'} />}
       </View>
       {resettable && changing ? (
         <>

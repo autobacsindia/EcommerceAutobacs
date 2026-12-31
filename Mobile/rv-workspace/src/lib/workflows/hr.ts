@@ -95,7 +95,7 @@ export const HR_WORKFLOWS: Workflow[] = [
       { title: 'Their work moves on', icon: 'move', link: { href: '/team/handover', label: 'Handover' }, do: ['On **Handover**, name who takes over and press **Start handover**. Tasks, leads and quotations move together.', 'Their team head can see the page and tells you who it should be.'] },
       { title: 'Collect the things', icon: 'box', link: EMP, do: ['Tick each item when it comes back.'] },
       { title: 'Mark as left', icon: 'check', link: EMP, do: ['On the last day press **Mark as left**. The profile can then only be read.'] },
-      { title: 'Ask to close the login', icon: 'lock', link: { href: '/team/chat', label: 'Team chat' }, do: ['Ask the admin to switch off the staff login the same day.'], notes: [{ kind: 'rule', text: 'Marking someone as left does not switch off their panel login.' }] },
+      { title: 'The login closes by itself', icon: 'lock', do: ['Their staff login switches off the day after the last day.'], notes: [{ kind: 'rule', text: 'To end it sooner, ask the admin.' }] },
       { title: 'Last pay', icon: 'money', link: PAYROLL, do: ['The normal payroll pays up to the last day. Add leave payout or deductions as extra lines.'], notes: [{ kind: 'rule', text: 'The system does not work out a final settlement.' }] },
     ],
   },

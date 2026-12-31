@@ -257,7 +257,7 @@ function Staying({ d }: { d: Departure }) {
       ) : (
         <>
           <Button label="They are staying" onPress={() => { cancel.reset(); setAsking(true); }} />
-          <T kind="caption">Removing their access is on RV web.</T>
+          <T kind="caption">Their login switches off the day after the last day. Ending it sooner is on RV web.</T>
         </>
       )}
     </Card>
