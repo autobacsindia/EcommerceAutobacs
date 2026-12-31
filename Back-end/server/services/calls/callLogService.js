@@ -337,7 +337,7 @@ export async function markCalledBack(user, id, { result = 'answered', now = new 
   if (result === 'answered') await phoneCalls.markCalledBack(row._id, who);
   else {
     await phoneCalls.noteNoAnswer(row._id, {
-      ...who, dueAt: addOfficeMinutes(now, RETRY_DUE_MIN), quietMs: SAME_TRY_MS, keep: MAX_TRIES,
+      ...who, late: !!row.callback?.dueAt && now > new Date(row.callback.dueAt), dueAt: addOfficeMinutes(now, RETRY_DUE_MIN), quietMs: SAME_TRY_MS, keep: MAX_TRIES,
     });
   }
   return rowOf(await phoneCalls.findById(row._id), user, now);

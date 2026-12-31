@@ -91,6 +91,7 @@ const PhoneCallSchema = new mongoose.Schema(
       tries: {
         type: [new mongoose.Schema({
           by: personSnapshot, byName: { type: String, default: '', maxlength: 100 }, at: { type: Date, required: true },
+          late: { type: Boolean, default: false }, // tried after it was due
         }, { _id: false })],
         default: undefined,
       },
