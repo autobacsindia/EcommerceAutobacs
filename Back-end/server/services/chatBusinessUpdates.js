@@ -397,7 +397,7 @@ const WORKFLOW_EVENTS = {
       space: SPACE.sales,
       key: `pay-later-approved-sales-${idOf(order._id)}`,
       mention: owners,
-      text: `✅ ${by || 'The admin'} let ${orderNumber(order)} ship before payment. ${address(owners, 'GTM')}: ${customerOf(order)} gets a payment link when it is dispatched.`,
+      text: `✅ ${by || 'The admin'} let ${orderNumber(order)} ship before payment. ${address(owners, 'GTM')}: please collect the payment from ${customerOf(order)} after it is dispatched. No link is sent by itself.`,
     });
   },
 
