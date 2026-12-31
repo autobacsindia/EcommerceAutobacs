@@ -13,6 +13,8 @@ import { FollowUpForm } from '../../../src/leads/FollowUpForm';
 import { useLeadWrite } from '../../../src/leads/useLeadWrite';
 import { leadDueAt, whenOf, type LeadKind } from '../../../src/lib/calendar';
 import { formatDay, istDate, istInstant } from '../../../src/lib/dates';
+import { useHoursOn } from '../../../src/hooks/useOfficeHours';
+import { hoursText } from '../../../src/lib/officeHours';
 import { LATE_REASON_MIN } from '../../../src/lib/leads';
 import { colors, spacing } from '../../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../../src/ui';
@@ -91,6 +93,7 @@ function MoveForm({ start, time, saving, onSave, onCancel }: {
 }) {
   const today = istDate();
   const [when, setWhen] = useState({ date: start && start > today ? start : today, time: time ?? '11:00' });
+  const hours = useHoursOn(when.date);
   const [reason, setReason] = useState('');
   const [tried, setTried] = useState(false);
   const ready = /^\d{4}-\d{2}-\d{2}$/.test(when.date) && /^\d{2}:\d{2}$/.test(when.time);
@@ -99,7 +102,7 @@ function MoveForm({ start, time, saving, onSave, onCancel }: {
     : reason.trim().length < LATE_REASON_MIN ? 'Say why you are moving it.' : null;
   return (
     <Card style={{ gap: spacing.md, borderColor: colors.green }}>
-      <WhenField label="Move the follow-up to" value={when} onChange={setWhen} defaultTime="11:00" hint="Follow-up times are 10 am to 7 pm, Monday to Saturday. Other times move to the next opening." />
+      <WhenField label="Move the follow-up to" value={when} onChange={setWhen} defaultTime="11:00" hint={`Follow-up times are ${hours ? hoursText(hours) : 'office hours'}, Monday to Saturday. Other times move to the next opening.`} />
       <Field label="Why are you moving it? (needed)" value={reason} onChangeText={setReason} multiline maxLength={500} />
       {tried && problem ? <T style={{ color: colors.bad }}>{problem}</T> : null}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>

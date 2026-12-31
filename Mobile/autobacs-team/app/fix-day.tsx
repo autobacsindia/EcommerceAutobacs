@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type AttendanceStatus, type Correction, type PunchType } from '../src/api';
 import { addDays, formatDay, formatTime, istDate, istInstant, isRealDate } from '../src/lib/dates';
 import { FIX_MAX_AGE_DAYS } from '../src/lib/dayDetail';
+import { useHoursOn } from '../src/hooks/useOfficeHours';
 import { newClientId } from '../src/lib/device';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, Field, haptic, LinkRow, Row, Screen, Segmented, T, type Tone } from '../src/ui';
@@ -80,10 +81,14 @@ export default function FixDay() {
   const asked = useLocalSearchParams<{ date?: string }>().date ?? '';
   const [date, setDate] = useState(isRealDate(asked) && asked <= today && asked >= addDays(today, -FIX_MAX_AGE_DAYS) ? asked : addDays(today, -1));
   const [punchType, setPunchType] = useState<PunchType>('out');
-  // Starts at the person's own shift time for what they are fixing, until they pick a time.
+  // Starts at the shift time of the day being fixed, until they pick a time. A day before the
+  // company's hours changed had the hours of then, not today's.
   const shift = qc.getQueryData<AttendanceStatus>(['status'])?.shift;
+  const now = useHoursOn(today);
+  const then = useHoursOn(date);
+  const hours = then && then.from !== now?.from ? then : shift;
   const [picked, setTime] = useState<string | null>(null);
-  const time = picked ?? (punchType === 'in' ? shift?.start ?? '10:00' : shift?.end ?? '18:00');
+  const time = picked ?? (punchType === 'in' ? hours?.start ?? '09:00' : hours?.end ?? '17:00');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);

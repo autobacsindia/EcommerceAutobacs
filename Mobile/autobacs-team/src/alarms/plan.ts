@@ -3,7 +3,7 @@
  * is in tests/alarms.test.ts. The phone schedules these as local alarms, so
  * they ring with no internet and with the app closed.
  *
- *   clock_in   start + grace on each working day of the next week (not on a
+ *   clock_in   that day's start + grace on each working day of the next week (not on a
  *              quiet day, not once clocked in). "Late until 11:30" moves
  *              today's alarm to 11:30; any other answer ends it for today.
  *   clock_out  shift end, while clocked in. "Still working, 1 h" moves it to 1 h
@@ -107,7 +107,8 @@ export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] 
       const date = addDay(s.date, d);
       if (plan.quietDays[date]) continue;
       if (d > 0 && (shift.weeklyOff || []).includes(weekday(date))) continue;
-      let base = istAt(date, shift.start) + grace * MIN;
+      const start = istAt(date, plan.startByDate?.[date] ?? shift.start);
+      let base = start + grace * MIN;
       let round = date;
       if (d === 0) {
         if (state !== 'none') continue; // already clocked in (or out) today
@@ -122,7 +123,7 @@ export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] 
       out.push(
         ...repeats('clock_in', round, base, plan, now, (i) => ({
           title: late ? `You said you'd be here by ${clock(base)}${again(i)}` : `You haven't clocked in${again(i)}`,
-          body: late ? 'Clock in now, or tell us when you will arrive.' : `Your shift started at ${clock(istAt(date, shift.start))}. Clock in, or tell us why.`,
+          body: late ? 'Clock in now, or tell us when you will arrive.' : `Your shift started at ${clock(start)}. Clock in, or tell us why.`,
         })),
       );
     }

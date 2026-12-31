@@ -58,6 +58,17 @@ const answer = (x: Partial<AlarmAnswer>): AlarmAnswer => ({
 const today = (rings: ReturnType<typeof ringsFor>) => rings.filter((r) => r.id.includes(TUE));
 
 describe('when the phone rings', () => {
+  test('hours that change on a date: each day rings by its own start, even for a phone not opened since', () => {
+    // Thursday 31 December, still on 10 to 6. Friday 1 January is a holiday; Saturday opens at 9.
+    const s = status('in', { quietDays: { '2027-01-01': 'holiday' }, startByDate: { '2026-12-31': '10:00', '2027-01-01': '09:00', '2027-01-02': '09:00', '2027-01-04': '09:00' } }, { date: '2026-12-31' });
+    const rings = ringsFor(s, ist('2026-12-31', '16:00'));
+    const first = (day: string) => rings.find((r) => r.id === `alarm-clock_in-${day}-0`);
+    expect(first('2027-01-01')).toBeUndefined();
+    expect(first('2027-01-02')!.at).toBe(ist('2027-01-02', '09:10'));
+    expect(first('2027-01-02')!.body).toContain('9:00 am');
+    expect(rings.find((r) => r.kind === 'clock_out')!.at).toBe(ist('2026-12-31', '18:00')); // today is unchanged
+  });
+
   test('clock-in: 10:10, 10:15, 10:20 today, then each working day; never on Sunday', () => {
     const rings = ringsFor(status('none'), ist(TUE, '08:00'));
     const t = today(rings).filter((r) => r.kind === 'clock_in');

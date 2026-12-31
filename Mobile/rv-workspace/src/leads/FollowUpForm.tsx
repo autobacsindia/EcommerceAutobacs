@@ -8,7 +8,8 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import type { FollowUpInput } from '../api';
 import type { NoBuyReason } from '../lib/couponFollowUp';
-import { formatWhen } from '../lib/dates';
+import { useHoursOn } from '../hooks/useOfficeHours';
+import { formatWhen, istDate } from '../lib/dates';
 import { asksNextDate, asksNoBuy, mustNoBuy, FOLLOW_UP_NOTE_MAX, FOLLOW_UP_OPTIONS, followUpProblem, nextChoices, type FollowUpForm as Form } from '../lib/leads';
 import { colors, font, radius, spacing } from '../theme';
 import { Button, Card, Field, T } from '../ui';
@@ -52,7 +53,8 @@ export function FollowUpForm({
 }) {
   const [f, setF] = useState<Form>({ status: '', note: '', nextAt: '', lateReason: '', noBuyReason: '' });
   const [tried, setTried] = useState(false);
-  const choices = useMemo(() => nextChoices(), []);
+  const closing = useHoursOn(istDate())?.end;
+  const choices = useMemo(() => nextChoices(new Date(), closing), [closing]);
   const rules = { hasDeadline, lateReasonNeeded, noBuyReasons };
   const problem = followUpProblem(f, rules);
   const hint = FOLLOW_UP_OPTIONS.find((o) => o.value === f.status)?.hint;
